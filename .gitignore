@@ -1,0 +1,6 @@
+node_modules/
+dist/
+reference/
+*.mp4
+.env
+.wrangler/

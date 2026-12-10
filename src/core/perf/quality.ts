@@ -1,0 +1,76 @@
+export interface QualitySettings {
+  lowSpec: boolean;
+  dpr: [number, number];
+  shadows: boolean;
+  shadowMapSize: 1024 | 512;
+  treeDensity: number;
+  isTouchDevice: boolean;
+  isMobile: boolean;
+  ultraPost: boolean;
+}
+
+const LOW_SPEC_STORAGE_KEY = 'mvit_lowspec_v2';
+
+export function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0 ||
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+export function detectAutoLowSpec(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  const urlOverride = params.get('lowspec');
+  if (urlOverride === '1' || urlOverride === 'true') return true;
+  if (urlOverride === '0' || urlOverride === 'false') return false;
+
+  const saved = window.localStorage.getItem(LOW_SPEC_STORAGE_KEY);
+  if (saved === 'true') return true;
+  if (saved === 'false') return false;
+
+  const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent
+  );
+  return isMobileUA;
+}
+
+export function persistLowSpecPreference(lowSpec: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(LOW_SPEC_STORAGE_KEY, String(lowSpec));
+}
+
+export function getQualitySettings(lowSpec: boolean): QualitySettings {
+  const isTouch = detectTouchDevice();
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+      isTouch);
+  const isUltra =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('ultra') === '1';
+  if (lowSpec) {
+    return {
+      lowSpec: true,
+      dpr: [1, 1.0],
+      shadows: true,
+      shadowMapSize: 512,
+      treeDensity: 0.65,
+      isTouchDevice: isTouch,
+      isMobile,
+      ultraPost: false,
+    };
+  }
+  return {
+    lowSpec: false,
+    dpr: [1, 1.15],
+    shadows: true,
+    shadowMapSize: isMobile ? 512 : 1024,
+    treeDensity: isTouch ? 0.78 : 1,
+    isTouchDevice: isTouch,
+    isMobile,
+    ultraPost: isUltra && !isMobile,
+  };
+}

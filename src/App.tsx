@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { Canvas } from '@react-three/fiber';
+import { KeyboardControls, type KeyboardControlsEntry } from '@react-three/drei';
+import { CampusWorld } from './core/world/CampusWorld';
+import { buildWorldPalette } from './core/world/palette';
+import { DISTRICTS, detectDistrict, type DistrictZone } from './core/world/layout';
+import { Player, type TeleportCommand } from './core/controller/Player';
+import { MobileControls } from './core/controller/MobileControls';
+import { CampusNPCs } from './core/npcs/CampusNPCs';
+import type { CampusNPC } from './core/npcs/mockRoster';
+import {
+  detectAutoLowSpec,
+  getQualitySettings,
+  persistLowSpecPreference,
+} from './core/perf/quality';
+import { resolveActiveSeason } from './seasons/registry';
+import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
+import { CampusHUD } from './ui/CampusHUD';
+import { ProfileDrawer } from './ui/ProfileDrawer';
+import { DebugOverlay, DebugProbe, type DebugTelemetry } from './ui/DebugOverlay';
+
+const KEYBOARD_MAP: KeyboardControlsEntry[] = [
+  { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
+  { name: 'backward', keys: ['ArrowDown', 'KeyS'] },
+  { name: 'leftward', keys: ['ArrowLeft', 'KeyA'] },
+  { name: 'rightward', keys: ['ArrowRight', 'KeyD'] },
+  { name: 'jump', keys: ['Space'] },
+  { name: 'run', keys: ['ShiftLeft', 'ShiftRight'] },
+];
+
+export function App() {
+  const searchParams = useMemo(
+    () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : ''),
+    []
+  );
+  const debugEnabled = searchParams.has('debug');
+  const showSatelliteOverlay = searchParams.get('debug') === 'map';
+  const timeParam = searchParams.get('time');
+  const forceTouch = searchParams.get('touch') === '1';
+
+  const { plugin: activeSeason } = useMemo(() => resolveActiveSeason(), []);
+  const palette = useMemo(
+    () => buildWorldPalette(timeParam, activeSeason.palettePatch),
+    [timeParam, activeSeason.palettePatch]
+  );
+
+  const [lowSpec, setLowSpec] = useState<boolean>(() => detectAutoLowSpec());
+  const quality = useMemo(() => getQualitySettings(lowSpec), [lowSpec]);
+
+  const [profile, setProfile] = useState<PlayerProfile>(() => loadSavedProfile());
+  const [spawnModalOpen, setSpawnModalOpen] = useState<boolean>(
+    () => !searchParams.has('autospawn')
+  );
+  const [district, setDistrict] = useState<DistrictZone>(DISTRICTS[0]);
+  const [headingDeg, setHeadingDeg] = useState<number>(0);
+  const [nearestNpc, setNearestNpc] = useState<CampusNPC | null>(null);
+  const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
+  const [teleportCmd, setTeleportCmd] = useState<TeleportCommand | null>(null);
+  const [telemetry, setTelemetry] = useState<DebugTelemetry>({
+    fps: 60,
+    calls: 0,
+    triangles: 0,
+    playerX: 0,
+    playerY: 0.8,
+    playerZ: 7.6,
+  });
+
+  const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
+  const playerPosRef = useRef({ x: 0, y: 0.8, z: 7.6 });
+
+  const handleToggleLowSpec = useCallback(() => {
+    setLowSpec((prev) => {
+      const next = !prev;
+      persistLowSpecPreference(next);
+      return next;
+    });
+  }, []);
+
+  const handleTeleport = useCallback((target: DistrictZone) => {
+    setTeleportCmd({
+      position: target.teleportPos,
+      yaw: target.teleportYaw,
+      nonce: Date.now(),
+    });
+    setDistrict(target);
+  }, []);
+
+  const handlePlayerMove = useCallback(
+    (x: number, y: number, z: number, heading: number) => {
+      playerPosRef.current = { x, y, z };
+      setHeadingDeg(heading);
+      const nextDistrict = detectDistrict(x, z);
+      setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
+      if (debugEnabled) {
+        setTelemetry((prev) => ({
+          ...prev,
+          playerX: x,
+          playerY: y,
+          playerZ: z,
+        }));
+      }
+    },
+    [debugEnabled]
+  );
+
+  const handleDebugSample = useCallback((calls: number, triangles: number, fps: number) => {
+    setTelemetry((prev) => ({
+      ...prev,
+      calls,
+      triangles,
+      fps,
+    }));
+  }, []);
+
+  // 'E' key shortcut to inspect nearest NPC
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (spawnModalOpen) return;
+      if (e.code === 'KeyE' && nearestNpc) {
+        setSelectedNpc((prev) => (prev?.id === nearestNpc.id ? null : nearestNpc));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [nearestNpc, spawnModalOpen]);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      <KeyboardControls map={KEYBOARD_MAP}>
+        <Canvas
+          shadows="soft"
+          dpr={quality.dpr}
+          camera={{ fov: 46, near: 0.25, far: 900, position: [0, 5.5, 24] }}
+          gl={{
+            antialias: true,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.05,
+          }}
+        >
+          <CampusWorld
+            palette={palette}
+            quality={quality}
+            season={activeSeason}
+            playerPosRef={playerPosRef}
+            showSatelliteOverlay={showSatelliteOverlay}
+          />
+
+          <CampusNPCs
+            nearestNpcId={nearestNpc?.id ?? null}
+            selectedNpcId={selectedNpc?.id ?? null}
+            onSelectNpc={setSelectedNpc}
+            livePositionsRef={liveNpcPositionsRef}
+          />
+
+          <Player
+            accentColor={profile.color}
+            spawned={!spawnModalOpen}
+            teleportCmd={teleportCmd}
+            liveNpcPositionsRef={liveNpcPositionsRef}
+            onNearestNpcChange={setNearestNpc}
+            onPlayerMove={handlePlayerMove}
+          />
+
+          <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
+        </Canvas>
+      </KeyboardControls>
+
+      <CampusHUD
+        district={district}
+        headingDeg={headingDeg}
+        timeLabel={palette.timeLabel}
+        lowSpec={lowSpec}
+        isTouchDevice={quality.isTouchDevice || forceTouch}
+        profile={profile}
+        nearestNpc={spawnModalOpen ? null : nearestNpc}
+        onToggleLowSpec={handleToggleLowSpec}
+        onTeleport={handleTeleport}
+        onOpenProfileModal={() => setSpawnModalOpen(true)}
+        onInspectNpc={setSelectedNpc}
+      />
+
+      <MobileControls
+        visible={!spawnModalOpen && (quality.isTouchDevice || forceTouch)}
+        nearestNpc={nearestNpc}
+        onInteractNpc={setSelectedNpc}
+      />
+
+      <ProfileDrawer npc={selectedNpc} onClose={() => setSelectedNpc(null)} />
+
+      <SpawnModal
+        open={spawnModalOpen}
+        initialProfile={profile}
+        seasonBadge={activeSeason.badgeText}
+        onSpawn={(updated) => {
+          setProfile(updated);
+          setSpawnModalOpen(false);
+        }}
+      />
+
+      <DebugOverlay
+        enabled={debugEnabled}
+        telemetry={telemetry}
+        seasonId={activeSeason.id}
+        timeLabel={palette.timeLabel}
+        lowSpec={lowSpec}
+        dpr={quality.dpr}
+      />
+    </div>
+  );
+}
+
+export default App;
