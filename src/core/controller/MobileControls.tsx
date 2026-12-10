@@ -1,6 +1,12 @@
-import React from 'react';
-import { Joystick, VirtualButton } from 'bvhecctrl';
+import React, { useRef, useState } from 'react';
 import type { CampusNPC } from '../npcs/mockRoster';
+
+export const mobileControlState = {
+  joyX: 0,
+  joyY: 0,
+  run: false,
+  jump: false,
+};
 
 interface MobileControlsProps {
   visible: boolean;
@@ -8,63 +14,141 @@ interface MobileControlsProps {
   onInteractNpc: (npc: CampusNPC) => void;
 }
 
+const JOY_MAX_RADIUS = 42;
+
 export const MobileControls: React.FC<MobileControlsProps> = ({
   visible,
   nearestNpc,
   onInteractNpc,
 }) => {
+  const joyPointerIdRef = useRef<number | null>(null);
+  const jumpPointerIdRef = useRef<number | null>(null);
+  const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [jumpPressed, setJumpPressed] = useState(false);
+
   if (!visible) return null;
 
-  return (
-    <div className="pointer-events-none fixed inset-0 z-20">
-      <Joystick
-        joystickMaxRadius={42}
-        joystickWrapperStyle={{
-          left: '20px',
-          bottom: '22px',
-          width: '124px',
-          height: '124px',
-        }}
-        joystickBaseStyle={{
-          width: '94px',
-          height: '94px',
-          background: 'rgba(252, 249, 244, 0.32)',
-          border: '1.5px solid rgba(255, 255, 255, 0.55)',
-          backdropFilter: 'blur(8px)',
-        }}
-        joystickKnobStyle={{
-          width: '44px',
-          height: '44px',
-          background: 'rgba(255, 255, 255, 0.92)',
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.18)',
-        }}
-      />
+  const updateJoystickFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, JOY_MAX_RADIUS);
+    const scale = dist > 0.001 ? clamped / dist : 0;
+    const kx = dx * scale;
+    const ky = dy * scale;
 
-      <VirtualButton
-        id="jump"
-        label="JUMP"
-        buttonWrapperStyle={{
-          right: '24px',
-          bottom: '28px',
-          width: '66px',
-          height: '66px',
-          background: 'rgba(252, 249, 244, 0.28)',
-          border: '1.5px solid rgba(255, 255, 255, 0.55)',
-          backdropFilter: 'blur(8px)',
+    setKnobOffset({ x: kx, y: ky });
+
+    const nx = kx / JOY_MAX_RADIUS;
+    // Pushing thumb UP on screen (negative dy) => +1 forward in BVHEcctrl
+    const ny = -ky / JOY_MAX_RADIUS;
+    const mag = Math.hypot(nx, ny);
+    mobileControlState.joyX = nx;
+    mobileControlState.joyY = ny;
+    mobileControlState.run = mag > 0.8;
+  };
+
+  const resetJoystick = () => {
+    joyPointerIdRef.current = null;
+    mobileControlState.joyX = 0;
+    mobileControlState.joyY = 0;
+    mobileControlState.run = false;
+    setKnobOffset({ x: 0, y: 0 });
+  };
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-30">
+      {/* Custom Pointer-Captured Virtual Joystick */}
+      <div
+        data-ui-control="true"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (joyPointerIdRef.current !== null) return;
+          joyPointerIdRef.current = e.pointerId;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updateJoystickFromEvent(e);
         }}
-        buttonCapStyle={{
-          width: '50px',
-          height: '50px',
-          background: 'rgba(255, 255, 255, 0.92)',
-          color: '#1f1c18',
-          fontSize: '11px',
-          fontWeight: 700,
+        onPointerMove={(e) => {
+          if (e.pointerId !== joyPointerIdRef.current) return;
+          e.stopPropagation();
+          updateJoystickFromEvent(e);
         }}
-      />
+        onPointerUp={(e) => {
+          if (e.pointerId !== joyPointerIdRef.current) return;
+          e.stopPropagation();
+          resetJoystick();
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerId !== joyPointerIdRef.current) return;
+          e.stopPropagation();
+          resetJoystick();
+        }}
+        onLostPointerCapture={(e) => {
+          if (e.pointerId !== joyPointerIdRef.current) return;
+          resetJoystick();
+        }}
+        className="pointer-events-auto fixed bottom-5 left-5 flex h-[124px] w-[124px] items-center justify-center rounded-full"
+      >
+        <div className="flex h-[94px] w-[94px] items-center justify-center rounded-full border-[1.5px] border-white/55 bg-[#fcf9f4]/32 shadow-sm backdrop-blur-md">
+          <div
+            style={{
+              transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
+            }}
+            className="h-[44px] w-[44px] rounded-full bg-white/92 shadow-md transition-transform duration-75 ease-out"
+          />
+        </div>
+      </div>
+
+      {/* Pointer-Captured JUMP Button */}
+      <button
+        type="button"
+        data-ui-control="true"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          jumpPointerIdRef.current = e.pointerId;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          mobileControlState.jump = true;
+          setJumpPressed(true);
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerId !== jumpPointerIdRef.current) return;
+          e.stopPropagation();
+          jumpPointerIdRef.current = null;
+          mobileControlState.jump = false;
+          setJumpPressed(false);
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerId !== jumpPointerIdRef.current) return;
+          e.stopPropagation();
+          jumpPointerIdRef.current = null;
+          mobileControlState.jump = false;
+          setJumpPressed(false);
+        }}
+        onLostPointerCapture={(e) => {
+          if (e.pointerId !== jumpPointerIdRef.current) return;
+          jumpPointerIdRef.current = null;
+          mobileControlState.jump = false;
+          setJumpPressed(false);
+        }}
+        className={`pointer-events-auto fixed right-6 bottom-7 flex h-[66px] w-[66px] items-center justify-center rounded-full border-[1.5px] border-white/55 bg-[#fcf9f4]/28 backdrop-blur-md transition ${
+          jumpPressed ? 'scale-95' : ''
+        }`}
+      >
+        <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-white/92 text-[11px] font-bold text-[#1f1c18] shadow">
+          JUMP
+        </span>
+      </button>
 
       {nearestNpc && (
         <button
           type="button"
+          data-ui-control="true"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onInteractNpc(nearestNpc)}
           className="pointer-events-auto fixed right-6 bottom-28 flex items-center gap-1.5 rounded-full border border-white/60 bg-[#a62632] px-4 py-2 text-xs font-semibold text-white shadow-lg active:scale-95"
         >

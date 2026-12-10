@@ -126,7 +126,7 @@ export function App() {
   }, [nearestNpc, spawnModalOpen]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden">
+    <div className="relative h-full w-full overflow-hidden touch-none select-none">
       <KeyboardControls map={KEYBOARD_MAP}>
         <Canvas
           shadows="soft"
@@ -150,6 +150,7 @@ export function App() {
           <CampusNPCs
             nearestNpcId={nearestNpc?.id ?? null}
             selectedNpcId={selectedNpc?.id ?? null}
+            isTouchDevice={quality.isTouchDevice || forceTouch}
             onSelectNpc={setSelectedNpc}
             livePositionsRef={liveNpcPositionsRef}
           />

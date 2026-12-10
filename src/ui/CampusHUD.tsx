@@ -43,7 +43,10 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       {/* Minimal Translucent Top Bar */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         {/* Left: Compass + District + IST Clock */}
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-3 py-1.5 text-xs text-[#1f1c18] shadow-sm backdrop-blur-md">
+        <div
+          data-ui-control="true"
+          className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-2.5 py-1 text-xs text-[#1f1c18] shadow-sm backdrop-blur-md sm:gap-2.5 sm:px-3 sm:py-1.5"
+        >
           <div
             className="flex h-6 w-6 items-center justify-center rounded-full bg-[#efe7da]"
             title={`Heading ${Math.round(headingDeg)}°`}
@@ -66,8 +69,11 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
 
         {/* Right: Quick Teleport Chips + Low-Spec Toggle + Player Badge */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-1 rounded-full border border-white/55 bg-[#fcf9f3]/82 p-1 shadow-sm backdrop-blur-md">
+        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5">
+          <div
+            data-ui-control="true"
+            className="flex max-w-[calc(100vw-24px)] items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-white/55 bg-[#fcf9f3]/82 p-0.5 shadow-sm backdrop-blur-md sm:gap-1 sm:p-1"
+          >
             {TELEPORT_CHIPS.map((chip) => {
               const target = DISTRICTS.find((d) => d.id === chip.id);
               if (!target) return null;
@@ -76,8 +82,9 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 <button
                   key={chip.id}
                   type="button"
+                  data-ui-control="true"
                   onClick={() => onTeleport(target)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition sm:px-2.5 sm:py-1 sm:text-[11px] ${
                     isActive
                       ? 'bg-[#1f1c18] text-[#fcf9f3]'
                       : 'text-[#4a423a] hover:bg-[#ece3d5]'
@@ -91,9 +98,10 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
 
           <button
             type="button"
+            data-ui-control="true"
             onClick={onToggleLowSpec}
             title="Toggle Low-Spec performance mode"
-            className={`rounded-full border px-2.5 py-1.5 text-[11px] font-semibold shadow-sm backdrop-blur-md transition ${
+            className={`rounded-full border px-2 py-1 text-[10.5px] font-semibold shadow-sm backdrop-blur-md transition sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
               lowSpec
                 ? 'border-[#4e8a48]/50 bg-[#e4f2e2]/90 text-[#265422]'
                 : 'border-white/55 bg-[#fcf9f3]/82 text-[#4a423a] hover:bg-[#fcf9f3]'
@@ -104,8 +112,9 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
 
           <button
             type="button"
+            data-ui-control="true"
             onClick={onOpenProfileModal}
-            className="flex items-center gap-1.5 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-2.5 py-1.5 text-[11px] font-semibold text-[#1f1c18] shadow-sm backdrop-blur-md transition hover:bg-[#fcf9f3]"
+            className="flex items-center gap-1.5 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-2 py-1 text-[10.5px] font-semibold text-[#1f1c18] shadow-sm backdrop-blur-md transition hover:bg-[#fcf9f3] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
           >
             <span
               className="h-2 w-2 rounded-full"
@@ -122,6 +131,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         {nearestNpc && !isTouchDevice && (
           <button
             type="button"
+            data-ui-control="true"
             onClick={() => onInspectNpc(nearestNpc)}
             className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/60 bg-[#1f1c18]/88 px-3.5 py-1.5 text-xs font-medium text-[#fcf9f3] shadow-lg backdrop-blur-md transition hover:bg-[#1f1c18]"
           >

@@ -8,6 +8,7 @@ import { MOCK_NPC_ROSTER, type CampusNPC } from './mockRoster';
 interface CampusNPCsProps {
   nearestNpcId: string | null;
   selectedNpcId: string | null;
+  isTouchDevice?: boolean;
   onSelectNpc: (npc: CampusNPC) => void;
   /** Mutable array updated every frame with each NPC's live [x, y, z] for proximity checks */
   livePositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
@@ -19,6 +20,7 @@ const _color = new THREE.Color();
 export const CampusNPCs: React.FC<CampusNPCsProps> = ({
   nearestNpcId,
   selectedNpcId,
+  isTouchDevice = false,
   onSelectNpc,
   livePositionsRef,
 }) => {
@@ -253,7 +255,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
               <span className="max-w-[130px] truncate text-[10px] italic text-[#8a7f73]">
                 “{npc.quote}”
               </span>
-              {isNearest && (
+              {isNearest && !isTouchDevice && (
                 <span className="ml-0.5 rounded bg-[#9c2932] px-1 py-0.5 text-[9px] font-bold text-white">
                   E
                 </span>

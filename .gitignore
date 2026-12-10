@@ -4,3 +4,7 @@ reference/
 *.mp4
 .env
 .wrangler/
+
+.dev.vars*
+!.dev.vars.example
+!.env.example

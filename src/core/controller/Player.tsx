@@ -7,6 +7,7 @@ import BVHEcctrl, {
   type BVHEcctrlApi,
 } from 'bvhecctrl';
 import { StudentAvatar } from '../characters/AvatarKit';
+import { mobileControlState } from './MobileControls';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
 import type { CampusNPC } from '../npcs/mockRoster';
 
@@ -50,27 +51,34 @@ export const Player: React.FC<PlayerProps> = ({
   const camDist = useRef<number>(16.5);
   const smoothTarget = useRef(new THREE.Vector3(...PLAYER_SPAWN.position));
   const isDragging = useRef(false);
+  const cameraPointerIdRef = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
   const lastNearestId = useRef<string | null>(null);
   const uiTickAccum = useRef(0);
 
-  // Pointer orbit & scroll zoom on WebGL canvas
+  // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
   useEffect(() => {
     const dom = gl.domElement;
 
     const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-ui-control="true"], button, input')) return;
+      if (cameraPointerIdRef.current !== null) return;
+      cameraPointerIdRef.current = e.pointerId;
       isDragging.current = true;
       lastPointer.current = { x: e.clientX, y: e.clientY };
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!isDragging.current) return;
+      if (!isDragging.current || e.pointerId !== cameraPointerIdRef.current) return;
       const dx = e.clientX - lastPointer.current.x;
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current = { x: e.clientX, y: e.clientY };
       camYaw.current -= dx * 0.0065;
       camPitch.current = THREE.MathUtils.clamp(camPitch.current + dy * 0.005, 0.1, 1.34);
     };
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId !== cameraPointerIdRef.current) return;
+      cameraPointerIdRef.current = null;
       isDragging.current = false;
     };
     const onWheel = (e: WheelEvent) => {
@@ -80,12 +88,14 @@ export const Player: React.FC<PlayerProps> = ({
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     dom.addEventListener('wheel', onWheel, { passive: true });
 
     return () => {
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       dom.removeEventListener('wheel', onWheel);
     };
   }, [gl.domElement]);
@@ -156,6 +166,13 @@ export const Player: React.FC<PlayerProps> = ({
     const lookYOffset = camDist.current > 24 ? 1.05 : 2.75;
     _lookTarget.set(smoothTarget.current.x, smoothTarget.current.y + lookYOffset, smoothTarget.current.z);
     camera.lookAt(_lookTarget);
+
+    // Drive BVHEcctrl from custom pointer-captured mobile joystick & jump button
+    ecctrlRef.current?.setMovement({
+      joystick: { x: mobileControlState.joyX, y: mobileControlState.joyY },
+      run: mobileControlState.run,
+      jump: mobileControlState.jump,
+    });
 
     // Subtle walk/run leg & arm stride animation state
     const status = characterStatus.animationStatus;
