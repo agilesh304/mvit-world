@@ -52,6 +52,24 @@ import { TEA_RUN_SPEC } from '../src/core/activities/teaRun';
 import { eatSnack, perkEffect, tickPerks } from '../src/core/canteen/perks';
 import { MAX_JUMP_BOOST, MAX_SPEED_BOOST, SNACKS } from '../src/core/canteen/snacks';
 import { arrowTurn } from '../src/ui/ActivityCard';
+import { LOOK_HOLD, TurnFollow, type Steering } from '../src/core/controller/turnFollow';
+import { SHOT_SECONDS, ShotBlend, cameraShot } from '../src/core/controller/cameraShot';
+import { BenchFx } from '../src/core/activities/penFight/benchFx';
+import { SAFE, benchShot } from '../src/core/activities/penFight/benchShot';
+import { BOT_TIERS, BotMind, seeded, tierById, type TierId } from '../src/core/activities/penFight/bots';
+import { PenGame } from '../src/core/activities/penFight/game';
+import { CLUTCH_ROOM, PenMatch } from '../src/core/activities/penFight/match';
+import { createRestingPenMesh } from '../src/core/activities/penFight/PenBenchLayer';
+import { createPenGeometry, penMaterial } from '../src/core/activities/penFight/penMesh';
+import { STEP as PEN_STEP, applyFlick, edgeRoom, isStill, newBody, stepPens, tryFlick, type PenBody } from '../src/core/activities/penFight/physics';
+import { CANCEL_PX, aimed, gripAt, pullBack } from '../src/core/activities/penFight/slingshot';
+import { isJuice } from '../src/core/canteen/snacks';
+import { FULL_FRESH, MAX_SWAY, STEADY_FROM, aimSway, changeFreshness, freshnessAt, steadiness } from '../src/core/data/freshness';
+import { BENCH_RANKS, PENS, penById, rankOf, type PenId } from '../src/core/data/pens';
+import { PAID_WINS_PER_DAY, PEN_FIGHT_ID, finishMatch, ownsPen, penInHand, takePen, tirePlayer } from '../src/core/data/progressRules';
+import type { MatchReport } from '../src/core/data/types';
+import { AVATAR_HEIGHT } from '../src/core/characters/avatarMesh';
+import { PEN_BENCH, PLAYER_SPOT, RIVAL_SPOT, atBench, toBench } from '../src/core/world/penBench';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -177,7 +195,8 @@ star.name = 'courtyard-star';
 const steam = createSteam();
 const beacon = createBeacon();
 beacon.frustumCulled = false; // it can stand anywhere, so it counts in every view
-extras.add(flags, star, steam, beacon);
+const restingPens = createRestingPenMesh();
+extras.add(flags, star, steam, beacon, restingPens);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -587,6 +606,58 @@ check('camera keeps its minimum distance to the player', tooClose === 0);
   check('every arrival view has room behind the player', cramped.length === 0, cramped.join(', ') || `${arrivals.length} views`);
 }
 
+{
+  // Steering, frame by frame, at 60 a second
+  const drive = (f: TurnFollow, seconds: number, s: Partial<Steering>) => {
+    let turned = 0;
+    for (let i = 0; i < seconds * 60; i++) turned += f.update(1 / 60, { x: 0, y: 1, speed: 10.2, looking: false, strength: 1, ...s });
+    return turned;
+  };
+  const deg = THREE.MathUtils.radToDeg;
+  const right = drive(new TurnFollow(), 1, { x: 1, y: 0 });
+  const left = drive(new TurnFollow(), 1, { x: -1, y: 0 });
+  check('steering to a side swings the view round behind the player', right < -0.8 && right > -2.2 && Math.abs(left + right) < 1e-9, `${deg(-right).toFixed(0)} degrees in a second at a run`);
+  const back = Math.max(...[-0.2, -0.1, 0, 0.1, 0.2].map((x) => Math.abs(drive(new TurnFollow(), 3, { x, y: -0.98 }))));
+  const tap = Math.abs(drive(new TurnFollow(), 0.12, { x: 1, y: 0 }));
+  const ahead = Math.abs(drive(new TurnFollow(), 5, { x: 0.08, y: 1 }));
+  const wall = Math.abs(drive(new TurnFollow(), 3, { x: 1, y: 0.5, speed: 0 }));
+  check('backing up, a tapped key, a crooked thumb and a wall never whip the view round', deg(back) < 3 && deg(tap) < 6 && ahead === 0 && wall === 0, `${deg(back).toFixed(1)} degrees in 3 s of backing up, ${deg(tap).toFixed(1)} for a tap`);
+  const f = new TurnFollow();
+  drive(f, 1, { x: 1, y: 0 });
+  f.look();
+  const held = drive(f, 1, { x: 1, y: 0, looking: true });
+  const waiting = drive(f, LOOK_HOLD - 0.05, { x: 1, y: 0 });
+  const eased = Math.abs(drive(f, 0.25, { x: 1, y: 0 }));
+  const resumed = Math.abs(drive(f, 1.5, { x: 1, y: 0 }));
+  check('a hand on the camera wins, and the follow returns gently once it is gone', held === 0 && waiting === 0 && LOOK_HOLD >= 1.5 && LOOK_HOLD <= 2 && deg(eased) < 5 && deg(resumed) > 60, `${LOOK_HOLD} s pause, then ${deg(eased).toFixed(1)} degrees in the first quarter second`);
+  const bad = [drive(new TurnFollow(), 1, { x: NaN }), drive(new TurnFollow(), 1, { speed: Infinity }), new TurnFollow().update(NaN, { x: 1, y: 0, speed: 5, looking: false, strength: 1 }), drive(new TurnFollow(), 1, { x: 1, strength: 0 })];
+  check('bad input and the other views leave the heading alone', bad.every((n) => n === 0));
+
+  // The glide to the pen bench and back, over a player view that keeps moving
+  const own = (t: number) => new THREE.Vector3(20 + t, 4, 20);
+  const camera = new THREE.PerspectiveCamera(46, 1, 0.25, 900);
+  const blend = new ShotBlend();
+  const goal = benchShot(0.46);
+  let jump = 0;
+  let finite = true;
+  let arrived = Infinity;
+  const was = own(0);
+  for (let i = 0; i < 60 * 6; i++) {
+    const t = i / 60;
+    cameraShot.current = t < 3 ? goal : null;
+    camera.position.copy(own(t));
+    camera.quaternion.identity();
+    camera.fov = 46;
+    blend.apply(camera, 1 / 60);
+    if (i) jump = Math.max(jump, camera.position.distanceTo(was));
+    was.copy(camera.position);
+    finite &&= camera.position.toArray().every(Number.isFinite) && camera.quaternion.toArray().every(Number.isFinite);
+    if (t < 3 && t > SHOT_SECONDS + 0.1) arrived = camera.position.distanceTo(goal.position);
+  }
+  cameraShot.current = null;
+  check('the camera glides to the bench and returns exactly to the view the player had', finite && arrived < 1e-3 && jump < 0.8 && blend.amount === 0 && camera.fov === 46 && camera.position.distanceTo(own((60 * 6 - 1) / 60)) < 1e-9, `largest step ${jump.toFixed(2)}`);
+}
+
 // ================================================================ View modes
 console.log('\n== View modes ==');
 {
@@ -895,6 +966,286 @@ console.log('\n== Canteen and activities ==');
   // Facing -Z, something on +X lies to the right; having turned left by 90 degrees (facing -X) it lies behind
   const turn = (d: number) => ((d % 360) + 360) % 360;
   check('the arrow on the activity card points the right way', turn(arrowTurn(0, -5, 0)) === 0 && Math.abs(turn(arrowTurn(5, 0, 0)) - 90) < 1e-6 && Math.abs(turn(arrowTurn(5, 0, 90)) - 180) < 1e-6);
+}
+
+// ================================================================ Pen Fight
+console.log('\n== Pen Fight ==');
+{
+  // ---- The arena
+  const { x: bx, z: bz, ground, width, depth } = PEN_BENCH;
+  const beside = walkable.filter(([x, z, y]) => Math.hypot(x - bx, z - bz) < 2 && Math.abs(y - ground) < 0.15);
+  const there = atBench(...toBench(bx + 1, bz - 2)); // both ways round
+  check('the pen bench can be walked up to and opens the pen fight', beside.length > 5 && beside.every(([x, z]) => spotNear(x, z) === 'pens') && Math.hypot(there[0] - bx - 1, there[1] - bz + 2) < 1e-9, `${beside.length} places to stand`);
+  const spotHits = [hitAt(RIVAL_SPOT[0], RIVAL_SPOT[2], 0.25, RIVAL_SPOT[1]), hitAt(PLAYER_SPOT[0], PLAYER_SPOT[2], BODY, ground)];
+  check('rival and player have room beside the bench', spotHits.every((h) => h === null), spotHits.filter(Boolean).join(', '));
+
+  const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const forests = [1, 0.78, 0.65].map((d) => canopiesOf(buildFoliagePlan(context, d)));
+  const framing: string[] = [];
+  const at = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  let head = -Infinity;
+  for (const aspect of [0.42, 0.46, 0.56, 0.75, 1, 1.33, 1.78, 2.17]) {
+    const shot = benchShot(aspect);
+    const cam = new THREE.PerspectiveCamera(shot.fov, aspect, 0.12, 900);
+    cam.position.copy(shot.position);
+    cam.quaternion.copy(shot.quaternion);
+    cam.updateMatrixWorld();
+    for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0, 0.5]) {
+      const [wx, wz] = atBench(u * width, v * depth);
+      at.set(wx, PEN_BENCH.y + 0.02, wz);
+      look.copy(at).sub(shot.position);
+      const len = look.length();
+      look.divideScalar(len);
+      // The bench itself is no obstacle: its collider is taller than the slab, so that nobody climbs on
+      const wall = new THREE.Raycaster(shot.position, look, 0, len - 0.05).intersectObject(world).some((h) => {
+        const [u2, v2] = toBench(h.point.x, h.point.z);
+        return Math.abs(u2) > width / 2 + 0.02 || Math.abs(v2) > depth / 2 + 0.02;
+      });
+      const leaf = forests.some((f) => f.some((c) => {
+        const t = Math.max(0, Math.min(len, (c.x - shot.position.x) * look.x + (c.y - shot.position.y) * look.y + (c.z - shot.position.z) * look.z));
+        return Math.hypot(shot.position.x + look.x * t - c.x, shot.position.y + look.y * t - c.y, shot.position.z + look.z * t - c.z) < c.r;
+      }));
+      if (wall || leaf) framing.push(`${wall ? 'a wall' : 'leaves'} in the way at ${aspect}`);
+      at.project(cam);
+      if (Math.abs(at.x) > SAFE.side + 0.01 || at.y < SAFE.bottom - 0.01 || at.y > SAFE.top + 0.01) framing.push(`bench leaves the safe area at ${aspect}: ${at.x.toFixed(2)}, ${at.y.toFixed(2)}`);
+    }
+    at.set(RIVAL_SPOT[0], RIVAL_SPOT[1] + AVATAR_HEIGHT, RIVAL_SPOT[2]).project(cam);
+    head = Math.max(head, at.y);
+    if (at.y > 1 || Math.abs(at.x) > 1) framing.push(`the rival is cut off at ${aspect}`);
+  }
+  check('the whole bench and the rival are in view on every screen, with nothing in between', framing.length === 0, [...new Set(framing)].slice(0, 4).join('; ') || `rival at most ${(head * 100).toFixed(0)}% up`);
+
+  // The match itself: two pens, the chalk layer, the rival and the blob shadow instead of the resting pens and the beacon
+  const kit = new THREE.Group();
+  const fx = new BenchFx();
+  kit.add(...([0, 1] as const).map((i) => new THREE.Mesh(createPenGeometry(PENS[3 * i], i), penMaterial())), fx.mesh, createAvatarMesh([MOCK_NPC_ROSTER[0].look]), createBlobMesh(1));
+  const dear: string[] = [];
+  let most = 0;
+  for (const scene of [full, low]) for (const aspect of [0.46, 1.78, 2.17]) {
+    const shot = benchShot(aspect);
+    const cam = new THREE.PerspectiveCamera(shot.fov, aspect, 0.12, 900);
+    cam.position.copy(shot.position);
+    cam.quaternion.copy(shot.quaternion);
+    cam.updateMatrixWorld();
+    scene.updateDetail(cam.position);
+    aimSun(sun, day, bx, bz);
+    sun.shadow.updateMatrices(sun);
+    const calls = cost(scene.group, cam).calls + cost(scene.group, sun.shadow.camera, true).calls + meshesOf(kit).length + 3 + AVATAR_CALLS;
+    most = Math.max(most, calls);
+    if (calls > MAX_CALLS) dear.push(`${calls} at ${aspect}`);
+  }
+  const shapes = [restingPens, ...PENS.map((p) => new THREE.Mesh(createPenGeometry(p, 0)))];
+  const sound = shapes.every((m) => Object.values(m.geometry.attributes).every((a) => a.count > 0 && (a.array as Float32Array).every(Number.isFinite)));
+  check(`a match stays within ${MAX_CALLS} draw calls, shadow map included`, dear.length === 0 && sound, dear.join(', ') || `${most} calls, pens of ${Math.max(...shapes.slice(1).map(trisOf))} triangles`);
+
+  // ---- Physics
+  const pair = (a: PenId, b: PenId): [PenBody, PenBody] => [newBody(penById(a), -0.3, 0, Math.PI / 2), newBody(penById(b), 0.3, 0, Math.PI / 2)];
+  const roll = (pens: [PenBody, PenBody], seconds = 6) => {
+    let hit = 0;
+    let t = 0;
+    for (; t < seconds && !pens.every((p) => (p.fall ? p.fall.rest : isStill(p))); t += PEN_STEP) hit = Math.max(hit, stepPens(pens)?.force ?? 0);
+    return { hit, t };
+  };
+  const east = { dx: 1, dz: 0 };
+  const ram = pair('ballpoint', 'ballpoint');
+  applyFlick(ram[0], { grip: 0, power: 1, ...east });
+  const straight = { ...ram[0] };
+  const rammed = roll(ram);
+  const whip = newBody(penById('ballpoint'), 0, 0, Math.PI / 2);
+  applyFlick(whip, { grip: 0.9, power: 1, ...east });
+  check('a flick in the middle rams, at the end it spins', Math.abs(straight.w) < 1e-6 && Math.abs(whip.w) > 8 && Math.hypot(whip.vx, whip.vz) < straight.vx * 0.8 && rammed.hit > 0.75 && ram[1].x - 0.3 > 0.3, `${straight.vx.toFixed(1)} units/s straight; ${Math.abs(whip.w).toFixed(0)} rad/s from the end`);
+  const selfish = pair('metal', 'ballpoint');
+  applyFlick(selfish[0], { grip: 0, dx: -1, dz: 0, power: 1 });
+  roll(selfish);
+  const creeping = newBody(penById('gel'), width / 2 - 0.01, 0, 0);
+  const asleep = roll([creeping, newBody(penById('gel'), -0.5, 0, 0)]);
+  const over = selfish[0].fall;
+  check('too much power carries your own pen over the edge, where it tumbles to the ground', over !== null && over.rest && over.landed && over.y < 0.05 - PEN_BENCH.height + 0.05 && Math.abs(Math.sin(over.tilt)) < 0.03 && selfish[1].fall === null && creeping.fall === null && asleep.t === 0, `${over ? `${(over.tilt / Math.PI).toFixed(0)} half turns` : ''}`);
+  // Wild flicks from everywhere: always finite, always over soon, and pens never end up inside each other
+  const rand = seeded(7);
+  const wild: string[] = [];
+  let longest = 0;
+  for (let i = 0; i < 400; i++) {
+    const pens: [PenBody, PenBody] = [newBody(PENS[i % 4], (rand() - 0.5) * 1.3, (rand() - 0.5) * 0.9, rand() * 7), newBody(PENS[(i >> 2) % 4], (rand() - 0.5) * 1.3, (rand() - 0.5) * 0.9, rand() * 7)];
+    const a = rand() * 7;
+    applyFlick(pens[0], { grip: rand() * 2 - 1, dx: Math.cos(a), dz: Math.sin(a), power: rand() });
+    const { t } = roll(pens, 12);
+    longest = Math.max(longest, t);
+    if (t >= 12) wild.push(`${i} never rests`);
+    if (pens.some((p) => ![p.x, p.z, p.a, p.vx, p.vz, p.w, p.fall?.y ?? 0, p.fall?.tilt ?? 0].every(Number.isFinite) || Math.hypot(p.x, p.z) > 6)) wild.push(`${i} is lost`);
+    if (pens.some((p) => !p.fall && edgeRoom(p) < 0)) wild.push(`${i} floats beside the bench`);
+  }
+  check('pens always come to rest, on the bench or on the ground', wild.length === 0, wild.slice(0, 4).join(', ') || `400 wild flicks, at most ${longest.toFixed(1)} s`);
+
+  // ---- Whole matches, played by the bots on both sides
+  interface Tally { wins: number; flicks: number; rounds: number; open: number; calls: Set<string>; longest: number }
+  const play = (a: TierId, b: TierId, penA: PenId, penB: PenId, n: number): Tally => {
+    const tally: Tally = { wins: 0, flicks: 0, rounds: 0, open: 0, calls: new Set(), longest: 0 };
+    for (let i = 0; i < n; i++) {
+      const m = new PenMatch({ mode: 'duo', tier: 'fresher', pen: penA, seed: i * 13 + 5 });
+      const r = seeded(i * 91 + 36);
+      let t = 0;
+      let saves = 0;
+      for (; m.phase !== 'over' && t < 600; t += 1 / 60) {
+        for (const e of m.events.splice(0)) {
+          if (e.type === 'round') m.pens[1].spec = penById(penB);
+          if (e.type === 'round') tally.rounds++;
+          if (e.type === 'callout') tally.calls.add(e.kind);
+          if (e.type === 'callout' && e.kind === 'edge' && e.side === 0) saves++;
+        }
+        if (m.phase === 'aim') m.flick(new BotMind(m.pens, m.turn, tierById(m.turn ? b : a), r).think(999)!);
+        m.step(1 / 60);
+      }
+      const { won, score, edgeSaves } = m.report();
+      if (m.phase !== 'over' || Math.max(...score) !== 2 || Math.min(...score) > 1 || won !== score[0] > score[1] || edgeSaves !== saves) tally.open++;
+      tally.longest = Math.max(tally.longest, t);
+      tally.flicks += m.flicks;
+      if (won) tally.wins++;
+    }
+    return tally;
+  };
+  const pct = (t: Tally, n: number) => Math.round((t.wins / n) * 100);
+  const N = 40;
+  const ladder = [play('hostel', 'fresher', 'ballpoint', 'ballpoint', N), play('legend', 'hostel', 'ballpoint', 'ballpoint', N), play('legend', 'fresher', 'ballpoint', 'ballpoint', N)];
+  const heard = new Set(ladder.flatMap((t) => [...t.calls]));
+  const pace = ladder.reduce((n, t) => n + t.flicks, 0) / ladder.reduce((n, t) => n + t.rounds, 0);
+  check('every match ends after two rounds won', ladder.every((t) => t.open === 0), `${(pace).toFixed(1)} flicks a round, longest match ${Math.max(...ladder.map((t) => t.longest)).toFixed(0)} s`);
+  check('Fresher, Hostel Pro and Bench Legend are a ladder', ladder.every((t) => pct(t, N) > 58) && BOT_TIERS.length === 3, ladder.map((t) => `${pct(t, N)}%`).join(', '));
+  const unheard = Object.keys(COPY.general.penFight.callouts).filter((k) => k !== 'double' && !heard.has(k));
+  check('every shout comes up in play', unheard.length === 0, unheard.join(', ') || [...heard].join(', '));
+  const pairs: string[] = [];
+  const lopsided: string[] = [];
+  for (let i = 0; i < PENS.length; i++) for (let j = i + 1; j < PENS.length; j++) {
+    const share = pct(play('hostel', 'hostel', PENS[i].id, PENS[j].id, N), N);
+    pairs.push(`${PENS[i].id}/${PENS[j].id} ${share}`);
+    if (share < 25 || share > 75) lopsided.push(pairs.at(-1)!);
+  }
+  check('no pen beats another by itself: hand against hand, every pairing stays open', lopsided.length === 0, (lopsided.length ? lopsided : pairs).join(', '));
+
+  // Solo through the same door as the scene: the bot plays by itself, the rematch starts clean
+  const game = new PenGame({ mode: 'solo', tier: 'legend', pen: 'gel' });
+  const first = game.match;
+  const me = seeded(3);
+  for (let t = 0; t < 600 && game.match.phase !== 'over'; t += 1 / 60) {
+    if (game.match.canAim) game.match.flick(new BotMind(game.match.pens, 0, tierById('fresher'), me).think(999)!);
+    game.match.step(1 / 60);
+  }
+  const ended = first.phase === 'over' && !first.flick({ grip: 0, dx: 1, dz: 0, power: 1 });
+  game.booked = true;
+  game.rematch();
+  const refusesNaN = (() => {
+    while (!game.match.canAim) game.match.step(0.1);
+    return !game.match.flick({ grip: NaN, dx: 1, dz: 0, power: 1 }) && game.match.canAim;
+  })();
+  check('a rematch starts from nothing, and flicks count only on your turn', ended && game.match !== first && !game.booked && game.match.score.join() === '0,0' && game.view.get().result === null && refusesNaN && CLUTCH_ROOM < PENS[0].half);
+
+  // ---- The slingshot
+  const body = newBody(penById('ballpoint'), 0, 0, 0);
+  const plane = [0.003, 0, 0, 0.004] as const;
+  const weak: string[] = [];
+  for (const [w, h] of [[360, 640], [412, 915], [800, 360], [1920, 1080]]) for (let a = 0; a < 24; a++) {
+    // A pen anywhere on the bench, pulled towards any side of the screen
+    for (const [sx, sy] of [[0.12, 0.6], [0.5, 0.65], [0.88, (1 - SAFE.bottom) / 2]]) {
+      const start = { x: w * sx, y: h * sy };
+      const u = [Math.cos((a / 24) * Math.PI * 2), Math.sin((a / 24) * Math.PI * 2)];
+      let best = 0;
+      for (let px = 0; px < 400; px += 4) {
+        const now = { x: start.x + u[0] * px, y: start.y + u[1] * px };
+        if (now.x < 1 || now.y < 1 || now.x > w - 1 || now.y > h - 1) break;
+        best = Math.max(best, pullBack(0, start, now, plane, { width: w, height: h }).power);
+      }
+      if (best < 0.999) weak.push(`${w}x${h} at ${a * 15} degrees: ${best.toFixed(2)}`);
+    }
+  }
+  check('full power is within reach before the finger leaves the screen', weak.length === 0, weak.length ? `${weak.length}, ${weak.slice(0, 3).join('; ')}` : '4 screens, 24 directions');
+  const screen = { width: 412, height: 915 };
+  const pull = pullBack(0.5, { x: 200, y: 500 }, { x: 200, y: 600 }, plane, screen);
+  const tiny = pullBack(0, { x: 200, y: 500 }, { x: 200, y: 500 + CANCEL_PX - 4 }, plane, screen);
+  const swayed = aimed(pull, MAX_SWAY);
+  check('the pen goes opposite to the pull, the middle snaps, and a short pull is taken back', pull.dz === -1 && pull.power > 0.4 && tiny.px < CANCEL_PX && gripAt(body, 0.02, 0.01).grip === 0 && gripAt(body, 1, 0).grip > 0.9 && gripAt(body, -1, 0).grip < -0.9 && Math.abs(Math.hypot(swayed.dx, swayed.dz) - 1) < 1e-9 && pullBack(0, { x: NaN, y: 0 }, { x: 1, y: 1 }, plane, screen).power === 0);
+  check('a bot thinks on copies and leaves the bench alone', (() => {
+    const pens = pair('gel', 'marker');
+    const before = JSON.stringify(pens.map((p) => [p.x, p.z, p.a, p.vx]));
+    tryFlick(pens, 0, { grip: 0.4, power: 1, ...east });
+    return JSON.stringify(pens.map((p) => [p.x, p.z, p.a, p.vx])) === before;
+  })());
+
+  // ---- Freshness, shared by all games
+  const today = '2026-12-11';
+  const noon = Date.UTC(2026, 11, 11, 6, 30);
+  let tired = emptyProgress();
+  let matches = 0;
+  while (steadiness({ freshness: freshnessAt(tired.energy, today, noon), steady: false }) === 1 && matches < 50) {
+    for (let round = 0; round < 3; round++) tired = tirePlayer(tired, today, noon, 4).next;
+    matches++;
+  }
+  for (let i = 0; i < 100; i++) tired = tirePlayer(tired, today, noon, 4).next;
+  const empty = freshnessAt(tired.energy, today, noon);
+  const later = freshnessAt(tired.energy, today, noon + 20 * 60_000);
+  const tomorrow = freshnessAt(tired.energy, '2026-12-12', noon + 86_400_000);
+  const setBack = freshnessAt(tired.energy, today, noon - 3_600_000);
+  check('matches tire slowly, rest and a new day restore', matches >= 3 && matches <= 6 && empty === 0 && later === 30 && tomorrow === FULL_FRESH && setBack === 0 && freshnessAt(emptyProgress().energy, today, noon) === FULL_FRESH, `aim begins to drift after ${matches} full matches, ${later} points back after 20 minutes`);
+  let widest = 0;
+  for (let t = 0; t < 60; t += 0.05) widest = Math.max(widest, Math.abs(aimSway(0, t)));
+  check('a tired hand only wanders, and nobody is locked out', widest > MAX_SWAY * 0.8 && widest <= MAX_SWAY && THREE.MathUtils.radToDeg(MAX_SWAY) < 10 && aimSway(steadiness({ freshness: STEADY_FROM, steady: false }), 1.3) === 0 && steadiness({ freshness: NaN, steady: false }) === 1, `at most ${THREE.MathUtils.radToDeg(widest).toFixed(1)} degrees`);
+  const juices = SNACKS.filter(isJuice);
+  const poor = { ...tired, coins: 500 };
+  const drinks = juices.map((j) => {
+    const r = buySnack(poor, j.id, j.price, { day: today, now: noon, freshness: j.freshness! }).next;
+    return { id: j.id, gained: freshnessAt(r.energy, today, noon), steady: perkEffect(eatSnack([], j)).steady, after: perkEffect(tickPerks(eatSnack([], j), j.seconds)).steady };
+  });
+  check('every juice restores freshness and steadies the hand for a while', juices.length === 3 && drinks.every((d, i) => d.gained === juices[i].freshness && d.steady && !d.after) && steadiness({ freshness: 0, steady: true }) === 1 && !perkEffect(plateOf('samosa')).steady && buySnack(poor, 'tea', 10).next.energy === poor.energy && changeFreshness(tired.energy, today, noon, NaN).level === 0, drinks.map((d) => `${d.id} +${d.gained}`).join(', '));
+
+  // ---- Coins, experience, pens
+  const report = (o: Partial<MatchReport> = {}): MatchReport => ({ mode: 'solo', tier: 'legend', won: true, score: [2, 1], edgeSaves: 0, ...o });
+  let p = emptyProgress();
+  const pay: number[] = [];
+  for (let i = 0; i < PAID_WINS_PER_DAY + 1; i++) {
+    const r = finishMatch(p, today, report());
+    p = r.next;
+    pay.push(r.payout.coins);
+  }
+  const lost = finishMatch(p, today, report({ won: false, score: [0, 2] }));
+  const sweep = finishMatch(emptyProgress(), today, report({ score: [2, 0], edgeSaves: 9 }));
+  const plain = finishMatch(emptyProgress(), today, report());
+  const duo = finishMatch(p, today, report({ mode: 'duo' }));
+  check('wins pay coins up to a daily limit, losses still teach', pay.slice(0, -1).every((c) => c === pay[0] && c > 0) && pay.at(-1) === 0 && lost.payout.xp > 0 && lost.payout.coins === 0 && lost.next.bench.streak === 0 && p.bench.streak === pay.length && lost.next.bench.bestStreak === pay.length && duo.payout.coins === 0 && duo.next.bench.wins === p.bench.wins && finishMatch(p, '2026-12-12', report()).payout.coins === pay[0] && finishMatch(p, '2026-12-10', report()).payout.coins === 0, `${pay.join(', ')} coins; ${lost.payout.xp} XP for a loss`);
+  check('style earns a bonus, with a limit', sweep.payout.xp > plain.payout.xp && sweep.payout.bonus.map((b) => b.id).join() === 'sweep,edge' && plain.payout.bonus.map((b) => b.id).join() === 'comeback' && sweep.payout.bonus[1].xp <= 16, `${sweep.payout.xp} against ${plain.payout.xp} XP`);
+  const start = emptyProgress();
+  const locked = PENS.filter((x) => !ownsPen(start, x.id));
+  const bought = takePen({ ...start, coins: 70 }, 'gel');
+  const ranked = { ...start, bench: { ...start.bench, xp: BENCH_RANKS.at(-1)!.xp } };
+  check('one pen is free, the others come by coins or by Bench Rank', PENS.length === 4 && locked.length === 3 && takePen(start, 'gel').next === start && bought.next.coins === 10 && penInHand(bought.next) === 'gel' && bought.events[0].type === 'pen' && takePen(bought.next, 'ballpoint').next.coins === 10 && takePen(ranked, 'marker').next.coins === 0 && penInHand(takePen(ranked, 'marker').next) === 'marker' && locked.every((x) => x.rank > 0 && x.rank < BENCH_RANKS.length) && BENCH_RANKS.every((r, i) => rankOf(r.xp) === i && (!i || r.xp > BENCH_RANKS[i - 1].xp)), `${BENCH_RANKS.length} ranks`);
+  const kept = parseProgress(JSON.parse(JSON.stringify({ ...lost.next, energy: tired.energy })));
+  const older = parseProgress({ version: 1, coins: 50, snacks: { tea: 1 } });
+  const bent = parseProgress({ coins: 5, energy: { level: 900, at: -4, day: today }, bench: { xp: 'x', wins: -1, pens: ['laser', 'gel', 'gel'], pen: 'marker' } });
+  check('saves from before the pen fight still load, and tampered ones are repaired', JSON.stringify(kept.bench) === JSON.stringify(lost.next.bench) && kept.energy.level === tired.energy.level && kept.activities[PEN_FIGHT_ID].wins === pay.length && older.coins === 50 && older.bench.pen === 'ballpoint' && freshnessAt(older.energy, today, noon) === FULL_FRESH && bent.bench.pens.join() === 'gel' && bent.bench.pen === 'ballpoint' && bent.bench.xp === 0 && bent.energy.level === FULL_FRESH);
+
+  // ---- The plugin and the copy
+  const plugin = getActivity(PEN_FIGHT_ID)!;
+  check('the board features the pen fight, with a lobby and the whole screen', listActivities()[0] === plugin && plugin.lobby === 'pens' && plugin.immersive === true && !!plugin.Overlay && listActivities().some((a) => a.id === 'tea-run' && a.status === 'open'));
+  const copyFaults: string[] = [];
+  for (const [voiceName, c] of Object.entries(COPY)) {
+    if (c.hud.jump !== 'Jump') copyFaults.push(`${voiceName}: the jump button says ${c.hud.jump}`);
+    for (const lines of [...Object.values(c.penFight.callouts), ...Object.values(c.penFight.cheer)]) if (!lines.length || lines.some((l) => !l.trim() || l.length > 90)) copyFaults.push(`${voiceName}: a shout is empty or too long`);
+    if (Object.values(c.penFight.callouts).flat().some((l) => l.length > 32)) copyFaults.push(`${voiceName}: a shout does not fit a phone`);
+  }
+  for (const x of [...PENS.flatMap((y) => [y.name, y.feel]), ...BENCH_RANKS.map((y) => y.title), ...BOT_TIERS.flatMap((y) => [y.name, y.pitch])]) if (!x.general.trim() || !x.local.trim()) copyFaults.push(`${x.general} needs two voices`);
+  // Words that once slipped in, or that read as something else in Pondicherry
+  const MISHAPS = /\b(kudh|kudi|moonji|mooji|ottai|thanni|sooth|kunj|naaye|loosu|poda\b)\w*/i;
+  const said: string[] = [];
+  const listen = (v: unknown) => {
+    if (typeof v === 'string' || typeof v === 'function') said.push(String(v));
+    else if (Array.isArray(v)) v.forEach(listen);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
+  };
+  [COPY.local, SNACKS, TEA_RUN_SPEC.steps, listActivities().map((a) => [a.title, a.pitch]), PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
+  for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
+  check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
+}
+function plateOf(id: string) {
+  return eatSnack([], SNACKS.find((s) => s.id === id)!);
 }
 
 // ================================================================ Lighting

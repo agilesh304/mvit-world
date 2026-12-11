@@ -1,7 +1,8 @@
+import { BENCH_REACH, PEN_BENCH } from './penBench';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen, onVeranda } from './newsStands';
 
 /** Everything on campus that opens a window when you walk up to it */
-export type SpotAction = 'paper' | 'canteen' | 'board';
+export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens';
 
 export interface Spot {
   action: SpotAction;
@@ -29,6 +30,7 @@ export const SPOTS: Spot[] = [
   ...NEWS_STANDS.map(({ position: [x, , z] }): Spot => ({ action: 'paper', x, z, reach: STAND_REACH })),
   { action: 'canteen', x: COUNTER_X, z: COUNTER_Z, reach: 2.2 },
   { action: 'board', x: CAMPUS_BOARD.position[0], z: CAMPUS_BOARD.position[2] + 0.5, reach: 2 },
+  { action: 'pens', x: PEN_BENCH.x, z: PEN_BENCH.z, reach: BENCH_REACH },
 ];
 
 export function spotNear(x: number, z: number): SpotAction | null {

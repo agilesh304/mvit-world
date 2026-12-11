@@ -4,6 +4,7 @@ import type { LossReason } from '../core/activities/types';
 import { snackById } from '../core/canteen/snacks';
 import { voice, type Copy, type Vibe } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
+import { penById } from '../core/data/pens';
 import type { ProgressEvent } from '../core/data/progressRules';
 import type { TwoVoices } from '../core/data/types';
 
@@ -30,6 +31,7 @@ function textOf(event: GameEvent, copy: Copy, vibe: Vibe): { title: string; body
     const snack = snackById(event.id);
     return snack ? { title: copy.toasts.snack(snack.name), body: voice(snack.eaten, vibe) } : { title: event.id, body: '' };
   }
+  if (event.type === 'pen') return copy.toasts.pen(voice(penById(event.id).name, vibe));
   return copy.toasts.voted;
 }
 

@@ -10,7 +10,7 @@ interface StudentAvatarProps {
   accentColor: string;
   isMovingRef: React.MutableRefObject<boolean>;
   isRunningRef: React.MutableRefObject<boolean>;
-  /** 1 = solid, 0 = gone: the camera is at the player's own head */
+  /** 1 = solid, 0 = gone: the camera is at the player's own head. Below 0 the ground shadow goes too */
   fadeRef: React.MutableRefObject<number>;
 }
 
@@ -49,7 +49,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMov
     state.amount += (target - state.amount) * (1 - Math.exp(-11 * dt));
     state.phase += dt * (isRunningRef.current ? 11.5 : 8);
     setAvatarStride(body, 0, state.phase, state.amount);
-    setAvatarFade(body, 0, fadeRef.current);
+    setAvatarFade(body, 0, Math.max(0, fadeRef.current));
+    blob.visible = fadeRef.current >= 0;
     body.visible = fadeRef.current > 0.02;
   });
 

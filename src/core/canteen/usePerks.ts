@@ -22,6 +22,5 @@ export function usePerks(paused: boolean) {
   }, [running]);
 
   const eat = useCallback((snack: Snack) => setActive((a) => eatSnack(a, snack)), []);
-  const { speed, jump } = perkEffect(active);
-  return { active, speed, jump, eat };
+  return { active, ...perkEffect(active), eat };
 }

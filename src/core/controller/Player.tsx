@@ -12,7 +12,9 @@ import { mobileControlState } from './MobileControls';
 import { PLAYER_MOTION } from './motion';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
+import { ShotBlend, cameraShot } from './cameraShot';
 import { clampToCanopies, duckBelowCanopies } from './canopyCamera';
+import { TurnFollow } from './turnFollow';
 import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, eyeDirection, moveInCameraFrame, viewPosition, type CameraMode } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 
@@ -20,6 +22,8 @@ export interface TeleportCommand {
   position: [number, number, number];
   yaw: number;
   nonce: number;
+  /** The camera goes there at once instead of flying across the campus */
+  snap?: boolean;
 }
 
 interface PlayerProps {
@@ -40,6 +44,12 @@ interface PlayerProps {
 /** Far enough back on arrival to take in the gate, the sign and the rotunda */
 const SPAWN_CAMERA_DISTANCE = 10.5;
 const TELEPORT_CAMERA_DISTANCE = 8.5;
+/** Radians per pixel. A finger has a phone's width to turn in, a mouse a whole desk */
+const LOOK_SPEED = { touch: 0.0086, mouse: 0.0065 };
+/** A finger may tremble this far before a tap on a student counts as a look around */
+const LOOK_SLOP = 4;
+/** How strongly the camera follows a turn. From the eyes only the thumb stick turns you: A and D stay a sidestep there */
+const FOLLOW = { third: 1, firstTouch: 0.62 };
 
 /** The controller gets its input from setMovement() only, so its own key bindings are switched off */
 const NO_KEYS: [] = [];
@@ -94,6 +104,14 @@ export const Player: React.FC<PlayerProps> = ({
   const isDragging = useRef(false);
   const cameraPointerIdRef = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
+  const lookTravel = useRef(0);
+  const [follow] = useState(() => new TurnFollow());
+  const [shot] = useState(() => new ShotBlend());
+  /** The player's own camera position while a shot is on top of it */
+  const ownCamera = useRef(new THREE.Vector3(NaN, 0, 0));
+  const lastPos = useRef(new THREE.Vector3(...startPosition.current));
+  const speed = useRef(0);
+  const snap = useRef(false);
   const lastNearestId = useRef<string | null>(null);
   const uiTickAccum = useRef(0);
 
@@ -104,9 +122,10 @@ export const Player: React.FC<PlayerProps> = ({
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('[data-ui-control="true"], button, input')) return;
-      if (cameraPointerIdRef.current !== null) return;
+      if (cameraPointerIdRef.current !== null || cameraShot.current) return;
       cameraPointerIdRef.current = e.pointerId;
       isDragging.current = true;
+      lookTravel.current = 0;
       lastPointer.current = { x: e.clientX, y: e.clientY };
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -114,8 +133,11 @@ export const Player: React.FC<PlayerProps> = ({
       const dx = e.clientX - lastPointer.current.x;
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current = { x: e.clientX, y: e.clientY };
-      camYaw.current -= dx * 0.0065;
-      rig.addPitch(dy * 0.005);
+      const turn = e.pointerType === 'touch' ? LOOK_SPEED.touch : LOOK_SPEED.mouse;
+      camYaw.current -= dx * turn;
+      rig.addPitch(dy * turn * 0.77);
+      lookTravel.current += Math.hypot(dx, dy);
+      if (lookTravel.current > LOOK_SLOP) follow.look();
     };
     const onPointerUp = (e: PointerEvent) => {
       if (e.pointerId !== cameraPointerIdRef.current) return;
@@ -123,7 +145,7 @@ export const Player: React.FC<PlayerProps> = ({
       isDragging.current = false;
     };
     const onWheel = (e: WheelEvent) => {
-      rig.addZoom(e.deltaY * 0.02);
+      if (!cameraShot.current) rig.addZoom(e.deltaY * 0.02);
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
@@ -139,7 +161,7 @@ export const Player: React.FC<PlayerProps> = ({
       window.removeEventListener('pointercancel', onPointerUp);
       dom.removeEventListener('wheel', onWheel);
     };
-  }, [gl.domElement, rig]);
+  }, [gl.domElement, rig, follow]);
 
   useEffect(() => rig.setMode(cameraMode), [rig, cameraMode]);
 
@@ -156,7 +178,9 @@ export const Player: React.FC<PlayerProps> = ({
     smoothTarget.current.set(...teleportCmd.position);
     camYaw.current = teleportCmd.yaw;
     ecctrlRef.current.model?.rotation.set(0, teleportCmd.yaw + Math.PI, 0); // back to the camera
+    lastPos.current.set(...teleportCmd.position);
     rig.resetFollow(0.16, TELEPORT_CAMERA_DISTANCE);
+    snap.current = teleportCmd.snap === true;
   }, [teleportCmd, rig]);
 
   useFrame(({ size }, delta) => {
@@ -185,6 +209,32 @@ export const Player: React.FC<PlayerProps> = ({
     // One camera for every view, with BVH wall collision when in street-level range
     // (one NaN would otherwise stick in these lerped values forever and blank the view)
     if (!Number.isFinite(camYaw.current)) camYaw.current = PLAYER_SPAWN.yaw;
+    if (shot.amount > 0 && isFiniteVec3(ownCamera.current)) camera.position.copy(ownCamera.current);
+
+    // Keys and thumb stick, length 0..1
+    const keys = getKeys();
+    let moveX = mobileControlState.joyX + (keys.rightward ? 1 : 0) - (keys.leftward ? 1 : 0);
+    let moveY = mobileControlState.joyY + (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+    const push = Math.hypot(moveX, moveY);
+    if (push > 1) {
+      moveX /= push;
+      moveY /= push;
+    }
+
+    // Turn with the player: steering to a side while moving swings the view round behind the new heading
+    if (isFiniteVec3(pos)) {
+      const covered = Math.hypot(pos.x - lastPos.current.x, pos.z - lastPos.current.z) / Math.max(dt, 1e-3);
+      speed.current += (Math.min(14, covered) - speed.current) * (1 - Math.exp(-12 * dt));
+      lastPos.current.copy(pos);
+    }
+    const onStick = Math.hypot(mobileControlState.joyX, mobileControlState.joyY) > 0.05;
+    camYaw.current += follow.update(dt, {
+      x: moveX,
+      y: moveY,
+      speed: speed.current,
+      looking: isDragging.current,
+      strength: !spawned ? 0 : cameraMode === 'third' ? FOLLOW.third : cameraMode === 'first' && onStick ? FOLLOW.firstTouch : 0,
+    });
     const view = rig.update(dt, size.width / Math.max(1, size.height));
     if (isFiniteVec3(pos)) smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
     if (!isFiniteVec3(smoothTarget.current)) smoothTarget.current.set(...PLAYER_SPAWN.position);
@@ -280,7 +330,9 @@ export const Player: React.FC<PlayerProps> = ({
     if (isFiniteVec3(_desiredCamPos)) {
       if (isFiniteVec3(camera.position)) {
         // Move in quickly when something blocks the view, ease out gently afterwards; the eyes do not lag at all
-        camera.position.lerp(_desiredCamPos, Math.max(1 - Math.exp(-(pulledIn ? 26 : 14) * dt), view.eyes));
+        // and it keeps up with a hand that looks around
+        camera.position.lerp(_desiredCamPos, snap.current ? 1 : Math.max(1 - Math.exp(-(pulledIn ? 26 : isDragging.current ? 24 : 14) * dt), view.eyes));
+        snap.current = false;
         // The smoothed position can still sweep through leaves on its way: never render a frame from in there
         for (const c of liveCanopies) {
           if (Math.hypot(camera.position.x - c.x, camera.position.y - c.y, camera.position.z - c.z) < c.r) {
@@ -321,15 +373,12 @@ export const Player: React.FC<PlayerProps> = ({
     const headGap = Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z);
     bodyFade.current = THREE.MathUtils.smoothstep(headGap, 0.7, 1.5);
 
-    // Keys and thumb stick steer by heading; the controller wants them in the visible camera's frame
-    const keys = getKeys();
-    let moveX = mobileControlState.joyX + (keys.rightward ? 1 : 0) - (keys.leftward ? 1 : 0);
-    let moveY = mobileControlState.joyY + (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
-    const push = Math.hypot(moveX, moveY);
-    if (push > 1) {
-      moveX /= push;
-      moveY /= push;
-    }
+    // A shot (the pen fight bench) lies on top of the player's own view. Out of sight until the camera comes back
+    ownCamera.current.copy(camera.position);
+    shot.apply(camera as THREE.PerspectiveCamera, dt);
+    if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);
+
+    // Steering goes by heading; the controller wants them in the visible camera's frame
     moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, cameraMode === 'front');
     ecctrlRef.current?.setMovement({
       joystick: _move,

@@ -483,8 +483,8 @@ export const BENCHES: Array<[number, number, number]> = [
   [-3.2, -94.0, -1.35], [-12.6, -83.6, 0.12],
 ];
 
-/** Plain stone slab seats along the outer walk behind the striped lawn: [x, z, rotY, ground level] */
-export const STONE_BENCHES: Array<[number, number, number, number]> = [50, 74, 104, 128].map((d) => {
+/** Plain stone slab seats along the outer walk behind the striped lawn: [x, z, rotY, ground level]. The one at 104 degrees is the Pen Fight Arena (penBench.ts) */
+export const STONE_BENCHES: Array<[number, number, number, number]> = [50, 74, 128].map((d) => {
   const [x, z] = apjPoint(APJ_SPACE_SPEC.walk[1] - 0.34, d * DEG);
   return [x, z, -Math.PI / 2 - d * DEG, APJ_SPACE_SPEC.lawnLevel];
 });

@@ -72,6 +72,39 @@ export interface ActivityRecord {
   paid: number;
 }
 
+/** How fresh the player is. Shared by every game (see freshness.ts) */
+export interface Energy {
+  /** 0 to 100, at the moment `at` (ms). It has recovered since */
+  level: number;
+  at: number;
+  day: PressDay | null;
+}
+
+/** Pen Fight career */
+export interface BenchRecord {
+  xp: number;
+  matches: number;
+  wins: number;
+  /** solo wins in a row */
+  streak: number;
+  bestStreak: number;
+  /** bought pens; the starter and pens given by rank are not listed */
+  pens: string[];
+  /** the pen in hand */
+  pen: string;
+}
+
+/** What a finished match tells the reward rules */
+export interface MatchReport {
+  mode: 'solo' | 'duo';
+  /** strength of the rival in a solo match */
+  tier: string;
+  /** did the owner of this device (left player) win */
+  won: boolean;
+  score: [number, number];
+  edgeSaves: number;
+}
+
 export interface PlayerProgress {
   version: 1;
   /** Canteen Coins */
@@ -89,4 +122,6 @@ export interface PlayerProgress {
   snacks: Record<string, number>;
   /** activity id -> record */
   activities: Record<string, ActivityRecord>;
+  energy: Energy;
+  bench: BenchRecord;
 }

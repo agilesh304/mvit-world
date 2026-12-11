@@ -1,5 +1,7 @@
+import { changeFreshness, freshEnergy } from './freshness';
+import { PENS, isPen, penById, rankOf, type PenId } from './pens';
 import { daysBetween, isPressDay } from './pressDay';
-import type { ActivityRecord, MilestoneId, PlayerProgress, PressDay } from './types';
+import type { ActivityRecord, MatchReport, MilestoneId, PlayerProgress, PressDay } from './types';
 
 /** Headlines that make a finished briefing */
 export const BRIEFING_GOAL = 3;
@@ -14,6 +16,7 @@ export type ProgressEvent =
   | { type: 'milestone'; id: MilestoneId }
   | { type: 'voted' }
   | { type: 'snack'; id: string }
+  | { type: 'pen'; id: PenId }
   | { type: 'activity-won'; id: string; coins: number; seconds: number; best: boolean };
 
 export interface ProgressResult {
@@ -33,6 +36,8 @@ export function emptyProgress(): PlayerProgress {
     milestones: {},
     snacks: {},
     activities: {},
+    energy: freshEnergy(),
+    bench: { xp: 0, matches: 0, wins: 0, streak: 0, bestStreak: 0, pens: [], pen: 'ballpoint' },
   };
 }
 
@@ -92,11 +97,16 @@ export function votePoll(p: PlayerProgress, pollId: string, optionId: string): P
   return { next: { ...p, pollVotes: { ...p.pollVotes, [pollId]: optionId } }, events: [{ type: 'voted' }] };
 }
 
-/** Nothing happens, and no event is sent, when the coins do not cover the price */
-export function buySnack(p: PlayerProgress, snackId: string, price: number): ProgressResult {
+/** Nothing happens, and no event is sent, when the coins do not cover the price. A juice also brings freshness back */
+export function buySnack(p: PlayerProgress, snackId: string, price: number, juice?: { day: PressDay; now: number; freshness: number }): ProgressResult {
   if (!(price > 0) || p.coins < price) return { next: p, events: [] };
   return {
-    next: { ...p, coins: p.coins - price, snacks: { ...p.snacks, [snackId]: (p.snacks[snackId] ?? 0) + 1 } },
+    next: {
+      ...p,
+      coins: p.coins - price,
+      snacks: { ...p.snacks, [snackId]: (p.snacks[snackId] ?? 0) + 1 },
+      energy: juice ? changeFreshness(p.energy, juice.day, juice.now, juice.freshness) : p.energy,
+    },
     events: [{ type: 'snack', id: snackId }],
   };
 }
@@ -130,6 +140,85 @@ export function winActivity(p: PlayerProgress, day: PressDay, id: string, second
     next: { ...p, coins: p.coins + coins, activities: { ...p.activities, [id]: record } },
     events: [{ type: 'activity-won', id, coins, seconds, best: best && r.wins > 0 }],
   };
+}
+
+/** Playing costs freshness. Any game calls this through `tire()` of its scene, a little at a time */
+export function tirePlayer(p: PlayerProgress, day: PressDay, now: number, amount: number): ProgressResult {
+  return amount > 0 ? { next: { ...p, energy: changeFreshness(p.energy, day, now, -amount) }, events: [] } : { next: p, events: [] };
+}
+
+// ---------------------------------------------------------------- Pen Fight
+export const PEN_FIGHT_ID = 'pen-fight';
+/** Wins against a bot that pay coins per day. Experience is always paid */
+export const PAID_WINS_PER_DAY = 5;
+const MATCH_PAY: Record<string, { coins: number; win: number; loss: number }> = {
+  fresher: { coins: 10, win: 30, loss: 12 },
+  hostel: { coins: 20, win: 50, loss: 20 },
+  legend: { coins: 35, win: 80, loss: 30 },
+};
+/** Two friends on one phone: a little experience for the owner, whoever won, and no coins */
+const DUO_XP = 15;
+export const STYLE_XP = { sweep: 15, comeback: 10, edge: 8 };
+const MOST_EDGE_SAVES = 2;
+export const MAX_MATCH_COINS = Math.max(...Object.values(MATCH_PAY).map((m) => m.coins));
+
+export interface MatchPayout {
+  coins: number;
+  /** everything together */
+  xp: number;
+  /** the part of `xp` that was earned by style */
+  bonus: Array<{ id: keyof typeof STYLE_XP; xp: number }>;
+  /** index in BENCH_RANKS, before and after */
+  rankBefore: number;
+  rank: number;
+  streak: number;
+}
+
+/** Pays a finished match. Losing pays too, so a hard rival is always worth another try */
+export function finishMatch(p: PlayerProgress, day: PressDay, report: MatchReport): { next: PlayerProgress; payout: MatchPayout } {
+  const pay = MATCH_PAY[report.tier] ?? MATCH_PAY.fresher;
+  const solo = report.mode === 'solo';
+  const won = solo && report.won;
+  const bonus: MatchPayout['bonus'] = [];
+  if (won && report.score[1] === 0) bonus.push({ id: 'sweep', xp: STYLE_XP.sweep });
+  if (won && report.score[1] > 0) bonus.push({ id: 'comeback', xp: STYLE_XP.comeback });
+  const saves = solo ? Math.min(MOST_EDGE_SAVES, Math.max(0, Math.floor(report.edgeSaves) || 0)) : 0;
+  if (saves) bonus.push({ id: 'edge', xp: saves * STYLE_XP.edge });
+  const xp = (solo ? (won ? pay.win : pay.loss) : DUO_XP) + bonus.reduce((n, b) => n + b.xp, 0);
+
+  const record = recordOf(p, PEN_FIGHT_ID);
+  const pays = won && paidRunsLeft(p, day, PEN_FIGHT_ID, { coins: pay.coins, paidPerDay: PAID_WINS_PER_DAY }) > 0;
+  const coins = pays ? pay.coins : 0;
+  const streak = solo ? (won ? p.bench.streak + 1 : 0) : p.bench.streak;
+  const bench = {
+    ...p.bench,
+    xp: p.bench.xp + xp,
+    matches: p.bench.matches + 1,
+    wins: p.bench.wins + (won ? 1 : 0),
+    streak,
+    bestStreak: Math.max(p.bench.bestStreak, streak),
+  };
+  const activities = won
+    ? { ...p.activities, [PEN_FIGHT_ID]: { wins: record.wins + 1, bestSeconds: null, day: pays ? day : record.day, paid: pays ? (record.day === day ? record.paid : 0) + 1 : record.paid } }
+    : p.activities;
+  return { next: { ...p, coins: p.coins + coins, bench, activities }, payout: { coins, xp, bonus, rankBefore: rankOf(p.bench.xp), rank: rankOf(bench.xp), streak } };
+}
+
+/** Bought, free, or given away by rank */
+export const ownsPen = (p: PlayerProgress, id: PenId): boolean => {
+  const pen = penById(id);
+  return pen.price === 0 || p.bench.pens.includes(id) || rankOf(p.bench.xp) >= pen.rank;
+};
+/** The pen in hand, or the starter if the saved one is not owned */
+export const penInHand = (p: PlayerProgress): PenId => (isPen(p.bench.pen) && ownsPen(p, p.bench.pen) ? p.bench.pen : 'ballpoint');
+
+/** Takes a pen in hand, and buys it first if need be */
+export function takePen(p: PlayerProgress, id: PenId): ProgressResult {
+  const pen = PENS.find((x) => x.id === id);
+  if (!pen) return { next: p, events: [] };
+  if (ownsPen(p, id)) return penInHand(p) === id ? { next: p, events: [] } : { next: { ...p, bench: { ...p.bench, pen: id } }, events: [] };
+  if (p.coins < pen.price) return { next: p, events: [] };
+  return { next: { ...p, coins: p.coins - pen.price, bench: { ...p.bench, pens: [...p.bench.pens, id], pen: id } }, events: [{ type: 'pen', id }] };
 }
 
 const MILESTONES: MilestoneId[] = ['press-badge', 'reader-glasses', 'gold-lanyard'];
@@ -168,6 +257,22 @@ export function parseProgress(raw: unknown): PlayerProgress {
       day: dated ? a.day : null,
       paid: dated ? count(a.paid) : 0,
     };
+  }
+  const { energy, bench } = r;
+  if (isPressDay(energy?.day) && typeof energy.level === 'number' && Number.isFinite(energy.level)) {
+    out.energy = { level: Math.min(100, Math.max(0, energy.level)), at: count(energy.at, 1e14), day: energy.day };
+  }
+  if (bench && typeof bench === 'object') {
+    out.bench = {
+      xp: count(bench.xp),
+      matches: count(bench.matches),
+      wins: count(bench.wins),
+      streak: count(bench.streak),
+      bestStreak: count(bench.bestStreak),
+      pens: Array.isArray(bench.pens) ? [...new Set<string>(bench.pens.filter(isPen))] : [],
+      pen: 'ballpoint',
+    };
+    if (isPen(bench.pen) && ownsPen(out, bench.pen)) out.bench.pen = bench.pen;
   }
   return out;
 }

@@ -140,22 +140,23 @@ export function getCanteenTexture(): THREE.CanvasTexture {
 
     ctx.fillStyle = '#1d2a2b';
     ctx.fillRect(0, 128, 512, 384);
-    text("TODAY'S MENU", 256, 166, '800 42px', '#f0c51c', 460);
+    text("TODAY'S MENU", 256, 160, '800 38px', '#f0c51c', 460);
     ctx.fillStyle = '#f0c51c';
-    ctx.fillRect(36, 194, 440, 4);
+    ctx.fillRect(36, 186, 440, 4);
     SNACKS.forEach((s, i) => {
-      const y = 232 + i * 56;
-      text(s.name, 40, y, '700 40px', '#fbf7ea', 320, 'left');
-      text(String(s.price), 472, y, '800 42px', '#f0c51c', 90, 'right');
+      const y = 218 + i * 37;
+      text(s.name, 40, y, '700 32px', '#fbf7ea', 330, 'left');
+      text(String(s.price), 472, y, '800 33px', '#f0c51c', 90, 'right');
     });
 
     ctx.fillStyle = '#234a3a';
     ctx.fillRect(512, 128, 512, 384);
     text('CAMPUS BOARD', 768, 172, '800 50px', '#fbf7ea', 460);
     const notes: Array<[string, string, string, number, number]> = [
-      ['#f0c51c', 'TEA RUN', 'Help wanted', 540, 216],
-      ['#f4f1e6', 'CLASH SQUAD', 'Soon', 786, 226],
-      ['#e7b9c3', 'CAMPUS TASKS', 'Soon', 664, 366],
+      ['#f0c51c', 'PEN FIGHT', 'APJ Space bench', 540, 212],
+      ['#f4f1e6', 'TEA RUN', 'Help wanted', 782, 220],
+      ['#cfe0d2', 'CLASH SQUAD', 'Soon', 546, 358],
+      ['#e7b9c3', 'CAMPUS TASKS', 'Soon', 776, 364],
     ];
     for (const [paper, title, line, x, y] of notes) {
       ctx.fillStyle = paper;

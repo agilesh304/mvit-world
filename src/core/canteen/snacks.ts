@@ -1,6 +1,6 @@
 import type { TwoVoices } from '../data/types';
 
-export type SnackId = 'tea' | 'samosa' | 'egg-puff' | 'medu-vada' | 'bajji';
+export type SnackId = 'tea' | 'samosa' | 'egg-puff' | 'medu-vada' | 'bajji' | 'fresh-lime' | 'rose-milk' | 'sugarcane';
 
 export interface Snack {
   id: SnackId;
@@ -10,6 +10,8 @@ export interface Snack {
   /** Multipliers on the controller's own speeds, 1 = no change */
   speed: number;
   jump: number;
+  /** Juices only: freshness it gives back, and a steady hand in every game for as long as it lasts (core/data/freshness.ts) */
+  freshness?: number;
   seconds: number;
   perk: TwoVoices;
   eaten: TwoVoices;
@@ -37,19 +39,37 @@ export const SNACKS: Snack[] = [
   },
   {
     id: 'medu-vada', name: 'Medu Vada', price: 15, speed: 1, jump: 1.2, seconds: 60,
-    perk: { general: 'Much higher jumps', local: 'Kudhicha vada maadhiri bounce' },
-    eaten: { general: 'Light in the middle, and now so are you. Try a jump.', local: 'Naduvula ottai, adhaan ivlo lightu. Kudhichu paaru!' },
+    perk: { general: 'Much higher jumps', local: 'Jump panna rubber ball maadhiri bounce' },
+    eaten: { general: 'Light in the middle, and now so are you. Try a jump.', local: 'Vada round, energy full. Oru jump panni paaru!' },
   },
   {
     id: 'egg-puff', name: 'Egg Puff', price: 20, speed: 1.15, jump: 1.15, seconds: 60,
     perk: { general: 'Quicker steps and higher jumps', local: 'Speed um undu, jump um undu' },
-    eaten: { general: 'Flaky, filling and good for everything.', local: 'Shirt full ah thool, aana full energy. Paadhi muttai enga nu kekkaadha.' },
+    eaten: { general: 'Flaky, filling and good for everything.', local: 'Shirt full ah crumbs, aana full energy. Egg paadhi thaan irukkum, adhu tradition.' },
   },
   {
     id: 'bajji', name: 'Bajji', price: 25, speed: 1.35, jump: 1, seconds: 30,
     perk: { general: 'Top speed, for a short time', local: 'Full speed, 30 seconds thaan' },
-    eaten: { general: 'Straight from the oil. Go while it lasts!', local: 'Milagaai bajji! Kaaram yerudhu, thanni thedi odu!' },
+    eaten: { general: 'Straight from the oil. Go while it lasts!', local: 'Milagaai bajji! Kaaram yerudhu, water cooler thedi odu!' },
+  },
+  {
+    id: 'fresh-lime', name: 'Fresh Lime', price: 10, speed: 1, jump: 1, freshness: 35, seconds: 90,
+    perk: { general: 'Wakes you up, steadies the hand', local: 'Oru sip, kan thirandhudum' },
+    eaten: { general: 'Salt and sweet, over ice. Your hands stop shaking.', local: 'Salt-sweet mix, Pondy veyil ku correct. Kai ippo steady.' },
+  },
+  {
+    id: 'rose-milk', name: 'Rose Milk', price: 20, speed: 1, jump: 1, freshness: 60, seconds: 150,
+    perk: { general: 'Cold, pink and calming', local: 'Pink colour, full cool' },
+    eaten: { general: 'Chilled to the last drop. You could thread a needle.', local: 'Chill ah oru glass. Ippo oosi la nool kooda first try la pogum.' },
+  },
+  {
+    id: 'sugarcane', name: 'Sugarcane Juice', price: 30, speed: 1, jump: 1, freshness: 100, seconds: 240,
+    perk: { general: 'Completely fresh again', local: 'Karumbu juice, full charge' },
+    eaten: { general: 'Pressed with ginger and lime. Good as new.', local: 'Inji, elumichai, karumbu. Battery 100 percent machi!' },
   },
 ];
+
+/** Keeps a hand steady while it lasts */
+export const isJuice = (s: Snack): boolean => (s.freshness ?? 0) > 0;
 
 export const snackById = (id: string): Snack | undefined => SNACKS.find((s) => s.id === id);

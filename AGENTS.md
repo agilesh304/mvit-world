@@ -29,15 +29,17 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |
 | `src/core/world/textures.ts` | Registry that restores every procedural texture after a GPU purge |
 | `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
-| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `canopyCamera.ts`, `MobileControls.tsx` |
+| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `turnFollow.ts` (swings the view behind a turning player), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx` |
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and poses, one instanced avatar mesh |
 | `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
-| `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed |
+| `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed, `freshness.ts` is the tiredness every game shares, `pens.ts` holds the pens and Bench Ranks |
+| `src/core/audio/sfx.ts` | Synthesized sounds and vibration, with one mute switch. No audio files |
 | `src/core/world/newsStands.ts` | Stand positions and the canteen site. `build/newsStands.ts` builds the racks, `NewsStandLayer.tsx` draws the flags |
-| `src/core/world/spots.ts` | Every place that answers to `E` or a tap (paper, canteen, campus board). Add new interactive places here |
+| `src/core/world/spots.ts` | Every place that answers to `E` or a tap (paper, canteen, campus board, pen bench). Add new interactive places here |
 | `src/core/canteen/` | Snacks, prices and perks. `snacks.ts` is the data, `perks.ts` is pure, `usePerks.ts` runs the clock |
-| `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`) and the Tea Run |
-| `src/ui/daily/`, `src/ui/canteen/` | The MVIT Daily; the canteen menu and the perk chips |
+| `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`), the Tea Run and `penFight/` |
+| `src/core/activities/penFight/` | `physics.ts`, `match.ts`, `bots.ts`, `slingshot.ts` are plain rules without three.js; `PenFightScene.tsx` draws them, `benchShot.ts` frames them. The bench itself: `world/penBench.ts` and `build/apj.ts` |
+| `src/ui/daily/`, `src/ui/canteen/`, `src/ui/penFight/` | The MVIT Daily; the canteen menu and the perk chips; lobby, scoreboard, result and share card of the pen fight. `shareImage.ts` holds what both 1080 x 1920 share cards use |
 | `src/ui/` (`CampusBoard`, `ActivityCard`, `Sheet`, `ScrollArea`) | Activity board, running-activity card, shared window frame, scrolling area with a fade and a "More below" cue |
 | `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow) |
 | `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
@@ -58,6 +60,9 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - New text goes into `core/copy/dictionary.ts` in both voices, or into the feed as `{ general, local }`. Never write it in a component.
 - News must be real: check every story at its source before it goes into `editions.json`, 50 to 60 words each.
 - A window that covers the campus must pause the player and hide the touch controls (`busy` in `App.tsx`).
+- Local copy must be safe for college: no word that reads as something else in Pondicherry. `npm run verify` has a list; add to it. The jump button
+  says "Jump" in both voices.
+- `ctx.pave()` after the first pass re-rolls every tree on campus. To clear a small spot, filter the finished plan (`inPenBenchView` in `foliage.ts`).
 - A type-check and build do not prove the scene renders. Say what was not visually checked.
 
 ## Adding an activity or a snack
@@ -65,7 +70,13 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   `teaRun.ts`, and list it in `registry.ts`. The board card, timer, beacon, minimap marker, payout and saved record follow.
 - **Anything else** (Clash Squad): write an `ActivityPlugin` with its own `Scene`, mounted inside the Canvas. It sets `session.status`, stops its
   clock while `paused`, keeps its run in `session.memory` (survives an Android tab resume) and calls `onFinish` once. `Overlay` adds HUD.
-- Activities never touch coins. They declare `reward`; the host pays it through `progressRules.ts`.
+- **Choices before the start** (rival, pen): set `lobby` to a `SpotAction`; the board opens that window, and the window calls `start(plugin, options)`.
+- **The whole screen**: `immersive: true` makes the player wait and hides the HUD and the touch controls. Set `cameraShot.current` to take the
+  camera and to `null` to give it back; never move the camera yourself.
+- **Tiredness**: call `tire(points)` after a round, and read `steadiness(vitals)` or `aimSway()` for anything that needs a steady hand.
+  It may make a game harder, never lock it. Every juice steadies the hand in every game.
+- Activities never touch coins. They declare `reward`, or call `onMatch(report)` when one session holds several matches; the host pays through
+  `progressRules.ts`.
 - **Snack**: add it to `SNACKS`. Perks take the strongest boost, they never multiply, and stay under `MAX_SPEED_BOOST` and `MAX_JUMP_BOOST`.
   Higher values let the player pass through thin walls in one frame, or jump the fence; `npm run verify` checks both.
 

@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
 import type { ActivePerk } from '../../core/canteen/perks';
-import { SNACKS, type Snack } from '../../core/canteen/snacks';
+import { SNACKS, isJuice, type Snack } from '../../core/canteen/snacks';
 import { voice } from '../../core/copy/dictionary';
 import { useVibe } from '../../core/copy/VibeContext';
 import { BRIEFING_COINS, briefingDoneOn } from '../../core/data/progressRules';
+import type { Vitals } from '../../core/data/freshness';
 import type { PlayerProgress, PressDay } from '../../core/data/types';
+import { FreshnessChip } from '../FreshnessChip';
 import { CoinIcon } from '../ProgressCard';
 import { Sheet } from '../Sheet';
 import { SnackIcon } from './SnackIcon';
@@ -13,6 +15,7 @@ interface CanteenMenuProps {
   progress: PlayerProgress;
   day: PressDay;
   active: ActivePerk[];
+  vitals: Vitals;
   onOrder: (snack: Snack) => void;
   onReadPaper: () => void;
   onSeeBoard: () => void;
@@ -22,11 +25,11 @@ interface CanteenMenuProps {
 const percent = (factor: number) => Math.round((factor - 1) * 100);
 const FOOTER_BUTTON = 'min-h-[44px] flex-1 rounded-[10px] border border-white/25 px-3 text-[13px] leading-tight font-semibold hover:bg-white/10';
 
-export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active, onOrder, onReadPaper, onSeeBoard, onClose }) => {
+export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active, vitals, onOrder, onReadPaper, onSeeBoard, onClose }) => {
   const { vibe, copy } = useVibe();
   const text = copy.canteen;
 
-  // 1 to 5 order from the keyboard
+  // 1 to 8 order from the keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -36,6 +39,34 @@ export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active,
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onOrder]);
+
+  const line = (s: Snack) => {
+    const missing = s.price - progress.coins;
+    const effects = [s.speed > 1 && text.effect.speed(percent(s.speed)), s.jump > 1 && text.effect.jump(percent(s.jump)), s.freshness && text.effect.fresh(s.freshness), text.effect.time(s.seconds)].filter(Boolean);
+    return (
+      <li key={s.id} className="bg-slate-deep/60 flex items-center gap-3 rounded-[11px] py-1 pr-1 pl-2.5">
+        <SnackIcon id={s.id} size={30} />
+        <div className="min-w-0 flex-1">
+          {/* Name and effect share a line where there is room, so the menu stays short */}
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h4 className="font-display text-[16px] leading-tight font-bold">{s.name}</h4>
+            <p className="text-steel-dim text-[12px] leading-tight">{effects.join(', ')}</p>
+            {active.some((p) => p.id === s.id) && <span className="text-canary text-[12px] leading-tight font-semibold">{text.active}</span>}
+          </div>
+          <p className="text-[13px] leading-tight">{voice(s.perk, vibe)}</p>
+        </div>
+        <button
+          type="button"
+          disabled={missing > 0}
+          onClick={() => onOrder(s)}
+          aria-label={`${s.name}, ${text.price(s.price)}`}
+          className="bg-crimson enabled:hover:bg-crimson-bright disabled:bg-slate-line disabled:text-steel-dim min-h-[44px] w-[92px] shrink-0 rounded-[10px] px-1.5 text-[13px] leading-tight font-semibold text-white transition enabled:active:scale-95"
+        >
+          {missing > 0 ? text.short(missing) : text.price(s.price)}
+        </button>
+      </li>
+    );
+  };
 
   return (
     <Sheet
@@ -65,35 +96,18 @@ export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active,
         </div>
       }
     >
-      <ul className="flex flex-col gap-1">
-        {SNACKS.map((s) => {
-          const missing = s.price - progress.coins;
-          const effects = [s.speed > 1 && text.effect.speed(percent(s.speed)), s.jump > 1 && text.effect.jump(percent(s.jump)), text.effect.time(s.seconds)].filter(Boolean);
-          return (
-            <li key={s.id} className="bg-slate-deep/60 flex items-center gap-3 rounded-[11px] py-1 pr-1 pl-2.5">
-              <SnackIcon id={s.id} size={30} />
-              <div className="min-w-0 flex-1">
-                {/* Name and effect share a line where there is room, so all five snacks fit without scrolling */}
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <h3 className="text-[16px] leading-tight font-bold">{s.name}</h3>
-                  <p className="text-steel-dim text-[12px] leading-tight">{effects.join(', ')}</p>
-                  {active.some((p) => p.id === s.id) && <span className="text-canary text-[12px] leading-tight font-semibold">{text.active}</span>}
-                </div>
-                <p className="text-[13px] leading-tight">{voice(s.perk, vibe)}</p>
-              </div>
-              <button
-                type="button"
-                disabled={missing > 0}
-                onClick={() => onOrder(s)}
-                aria-label={`${s.name}, ${text.price(s.price)}`}
-                className="bg-crimson enabled:hover:bg-crimson-bright disabled:bg-slate-line disabled:text-steel-dim min-h-[44px] w-[92px] shrink-0 rounded-[10px] px-1.5 text-[13px] leading-tight font-semibold text-white transition enabled:active:scale-95"
-              >
-                {missing > 0 ? text.short(missing) : text.price(s.price)}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {[
+        [text.snacks, SNACKS.filter((s) => !isJuice(s))] as const,
+        [text.juices, SNACKS.filter(isJuice)] as const,
+      ].map(([heading, list], i) => (
+        <section key={heading}>
+          <div className={`mb-1 flex items-center justify-between gap-3 px-1 ${i ? 'mt-3' : ''}`}>
+            <h3 className="text-[13px] font-bold">{heading}</h3>
+            {i === 1 && <FreshnessChip vitals={vitals} always />}
+          </div>
+          <ul className="flex flex-col gap-1">{list.map(line)}</ul>
+        </section>
+      ))}
     </Sheet>
   );
 };

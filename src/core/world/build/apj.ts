@@ -1,7 +1,8 @@
-import { SURF, type P2 } from '../geo';
+import { SURF, type GeoBuilder, type P2 } from '../geo';
 import {
   APJ_DECK_Y, APJ_FACADE_BEDS, APJ_SCULPTURE, APJ_SPACE_SPEC, APJ_TERRACE, APJ_WEDGE, STONE_BENCHES, STRIPED_LAWN, apjPoint, apjSector,
 } from '../layout';
+import { PEN_BENCH, atBench } from '../penBench';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -15,6 +16,58 @@ const GREY = '#969da1';
 const PEBBLE = '#dfdcd2';
 /** Segments of the crescent: geometry and collider share them, so feet meet the steps exactly where they are drawn */
 const ARC = 20;
+
+/** A line drawn by hand with a stub of chalk: short strokes that wander and thin out */
+function chalk(b: GeoBuilder, pts: readonly P2[], width = 0.009, seed = 1): void {
+  const y = 0.0022;
+  let k = seed;
+  const jitter = () => (((k = (k * 16807) % 2147483647) / 2147483647) - 0.5) * 2;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [p, q] = [pts[i], pts[i + 1]];
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const n = Math.max(1, Math.round(len / 0.16));
+    const at = (t: number): P2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    let from = at(0);
+    for (let s = 0; s < n; s++) {
+      const to = at((s + 1) / n);
+      const end: P2 = [to[0] + jitter() * 0.004, to[1] + jitter() * 0.004];
+      b.ribbon([from, end], width * (0.8 + jitter() * 0.3), y);
+      from = s % 3 === 1 ? [end[0] + ((q[0] - p[0]) / len) * 0.012, end[1] + ((q[1] - p[1]) / len) * 0.012] : end; // the chalk skips
+    }
+  }
+}
+
+/** The Pen Fight Arena: a stone bench with a deep slab, scratched and chalked by years of free periods */
+function penBench(ctx: CampusContext): void {
+  const b = ctx.chunks.apj;
+  const { x, z, rotationY, width: W, depth: D, height, slab, ground } = PEN_BENCH;
+  b.push(x, ground, z, rotationY);
+  b.mat(SURF.CONCRETE, '#b9b2a6');
+  for (const s of [-1, 1]) b.box(s * (W / 2 - 0.2), 0, 0, 0.18, height - slab, D - 0.24, { top: false });
+  b.mat(SURF.CONCRETE, '#8f574c').box(0, height - slab, 0, W, slab, D, { bottom: true });
+  b.pop();
+
+  b.push(x, ground + height, z, rotationY);
+  b.mat(SURF.PAINT, '#e9e4d6');
+  const [cx, cz] = [W / 2 - 0.045, D / 2 - 0.045];
+  chalk(b, [[-cx, -cz], [cx, -cz], [cx, cz], [-cx, cz], [-cx, -cz]], 0.008, 7);
+  chalk(b, [[0, -cz], [0, cz]], 0.006, 11);
+  const ring = Array.from({ length: 15 }, (_, i): P2 => [Math.cos((i / 14) * 6.2) * 0.13, Math.sin((i / 14) * 6.2) * 0.13]);
+  chalk(b, ring, 0.006, 23);
+  // Where the two pens start, and the score of some long finished match
+  for (const s of [-1, 1]) chalk(b, [[s * 0.4 - 0.03, -0.2], [s * 0.4 + 0.03, -0.2]], 0.005, 31), chalk(b, [[s * 0.4 - 0.03, 0.2], [s * 0.4 + 0.03, 0.2]], 0.005, 37);
+  b.mat(SURF.PAINT, '#c9bfae');
+  for (let i = 0; i < 4; i++) chalk(b, [[0.53 + i * 0.022, 0.33], [0.536 + i * 0.022, 0.4]], 0.005, 41 + i);
+  chalk(b, [[0.515, 0.385], [0.615, 0.345]], 0.005, 47);
+  chalk(b, [[-0.62, -0.4], [-0.57, -0.33], [-0.52, -0.4], [-0.645, -0.355], [-0.5, -0.355], [-0.62, -0.4]], 0.0045, 53); // a star
+  b.pop();
+  ctx.colliders.box('prop', x, z, W, D, 0, ground + height + 0.24, rotationY);
+  ctx.shade.skirt([atBench(-W / 2 + 0.1, -D / 2), atBench(-W / 2 + 0.1, D / 2), atBench(W / 2 - 0.1, D / 2), atBench(W / 2 - 0.1, -D / 2)], 0.35, 0.45, ground + 0.02);
+
+  // Grass worn down to the earth where everyone stands to watch. foliage.ts keeps plants off it (inPenBenchView)
+  const worn = apjSector(APJ_SPACE_SPEC.walk[1] - 0.12, 18.5, 96 * DEG, 112 * DEG, 6);
+  ctx.chunks.ground.mat(SURF.EARTH, '#a98d66').poly(worn, 0.055);
+}
 
 export function buildApjSpace(ctx: CampusContext): void {
   const b = ctx.chunks.apj;
@@ -114,6 +167,12 @@ export function buildApjSpace(ctx: CampusContext): void {
   b.mat(SURF.BRICK, '#b4786a');
   ring(A.walk[0], A.walk[1], L);
   b.mat(SURF.CONCRETE, '#a9a69d').cyl(px, 0, pz, A.walk[1], A.walk[1], L, 16, { top: false, a0: l0, a1: l1 });
+  // Edges of the two kerbs, or the pen fight camera looks in under them
+  const kerb = (r: number, inside: boolean) => b.mat(SURF.CONCRETE, '#a29f96').cyl(px, L, pz, r, r, 0.05, 16, { top: false, inside, a0: l0, a1: l1 });
+  kerb(A.walk[0], false);
+  kerb(A.lawn[0], false);
+  kerb(A.path[1], true);
+  kerb(A.lawn[1], true);
   // Retaining wall where the crescent has ended but the lawn has not
   b.mat(SURF.CONCRETE, GREY).cyl(px, 0, pz, A.path[0], A.path[0], L, 3, { top: false, inside: true, a0: A.a1, a1: l1 });
   C.prism('low', STRIPED_LAWN, 0, L);
@@ -144,6 +203,8 @@ export function buildApjSpace(ctx: CampusContext): void {
     b.pop();
     C.box('prop', x, z, 1.6, 0.46, 0, y + 0.7, rot);
   }
+
+  penBench(ctx);
 
   // ---- Long shrub planter with a granite seat along both sides, and the dark spire sculpture
   b.mat(SURF.CONCRETE, GREY).wallAlong(APJ_WEDGE, 0.32, 0, 0.52, true);

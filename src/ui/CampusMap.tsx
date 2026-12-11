@@ -7,6 +7,7 @@ import {
 import { placeLabel, useCopy } from '../core/copy/VibeContext';
 import type { ActivitySession } from '../core/activities/types';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
+import { PEN_BENCH } from '../core/world/penBench';
 import type { P2 } from '../core/world/geo';
 
 type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
@@ -49,6 +50,10 @@ const CampusPlan: React.FC = React.memo(() => {
         <rect key={s.id} x={s.position[0] - 1.3} y={s.position[2] - 1.3} width={2.6} height={2.6} rx={0.5} fill="#f0c51c" stroke="#1c2328" strokeWidth={0.5} />
       ))}
       <rect x={SMALL_CANTEEN_SITE.position[0] - 1.5} y={SMALL_CANTEEN_SITE.position[2] - 1.7} width={3} height={3.4} rx={0.5} fill="#c22349" stroke="#fff" strokeWidth={0.6} />
+      <g transform={`translate(${PEN_BENCH.x} ${PEN_BENCH.z}) rotate(-40)`}>
+        <rect x={-1.9} y={-1.3} width={3.8} height={2.6} rx={0.5} fill="#8f574c" stroke="#fff" strokeWidth={0.5} />
+        <path d="M-1.1,0.3 L1.1,-0.3" stroke="#f0c51c" strokeWidth={0.7} strokeLinecap="round" />
+      </g>
     </g>
   );
 });

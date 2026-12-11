@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useCopy } from '../core/copy/VibeContext';
 import type { PlayerProgress, PressDay } from '../core/data/types';
+import type { Vitals } from '../core/data/freshness';
 import { ProgressCard } from './ProgressCard';
 
 export interface PlayerProfile {
@@ -52,6 +53,7 @@ interface SpawnModalProps {
   returning: boolean;
   progress: PlayerProgress;
   day: PressDay;
+  vitals: Vitals;
   onSpawn: (profile: PlayerProfile) => void;
 }
 
@@ -62,6 +64,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   returning,
   progress,
   day,
+  vitals,
   onSpawn,
 }) => {
   const copy = useCopy();
@@ -92,7 +95,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
       >
         <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-[-0.015em] text-balance sm:text-[38px]">{returning ? copy.progress.title : copy.arrival.title}</h1>
         {returning ? (
-          <ProgressCard progress={progress} day={day} />
+          <ProgressCard progress={progress} day={day} vitals={vitals} />
         ) : (
           <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">
             {seasonBadge ? `${seasonBadge}. ` : ''}
@@ -138,7 +141,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
           </div>
         </fieldset>
 
-        <button type="submit" className="action-button mt-6 w-full text-[16px]">
+        <button type="submit" className="action-button sticky bottom-0 mt-6 w-full shrink-0 text-[16px]">
           {returning ? copy.arrival.back : copy.arrival.enter}
         </button>
       </form>

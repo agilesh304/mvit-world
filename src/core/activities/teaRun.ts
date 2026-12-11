@@ -12,7 +12,7 @@ export const TEA_RUN_SPEC: MissionSpec = {
       objective: { general: 'Tea for Sanjay, Sports Ground', local: 'Sanjay ku tea, Ground la' },
       arrived: {
         title: { general: 'Sanjay has his tea', local: 'Sanjay happy' },
-        body: { general: '“Perfect timing. We were about to start the second half.”', local: '“Semma timing da! Second half ippo namakku thaan.”' },
+        body: { general: '“Perfect timing. We were about to start the second half.”', local: '“Semma timing! Second half ippo namakku thaan.”' },
       },
     },
     {
@@ -20,8 +20,8 @@ export const TEA_RUN_SPEC: MissionSpec = {
       target: { npcId: 'npc-imran' },
       objective: { general: 'Tea for Imran, Campus Pond', local: 'Imran ku tea, Pond kitta' },
       arrived: {
-        title: { general: 'Imran has his tea', local: 'Imran ku tea pochu' },
-        body: { general: '“Thank you. Quietly now, there is a kingfisher behind you.”', local: '“Nandri! Aana mella po, pinnaadi kingfisher irukku.”' },
+        title: { general: 'Imran has his tea', local: 'Imran ku tea kuduthaachu' },
+        body: { general: '“Thank you. Quietly now, there is a kingfisher behind you.”', local: '“Nandri! Aana mella nada, anga oru kingfisher irukku.”' },
       },
     },
     {

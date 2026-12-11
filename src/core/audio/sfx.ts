@@ -1,0 +1,148 @@
+import { createStore } from '../activities/store';
+
+const KEY = 'mvit_world_muted';
+const readMuted = () => {
+  try {
+    return window.localStorage.getItem(KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** Sound on or off, for every game. Saved on the device */
+export const muted = createStore<boolean>(typeof window !== 'undefined' && readMuted());
+
+export function setMuted(value: boolean): void {
+  muted.set(value);
+  try {
+    window.localStorage.setItem(KEY, value ? '1' : '0');
+  } catch {
+    // private browsing: the choice lasts for this visit
+  }
+}
+
+/**
+ * Small synthesised sounds, no files. Browsers only allow sound after a tap or a key, so nothing exists until unlock() is called from one;
+ * before that, and wherever Web Audio is missing, every call is silent.
+ */
+class Sfx {
+  private ctx: AudioContext | null = null;
+  private out: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+
+  /** Call from a pointer or key handler */
+  unlock(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!this.ctx) {
+        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return;
+        this.ctx = new Ctor();
+        this.out = this.ctx.createGain();
+        this.out.gain.value = 0.5;
+        this.out.connect(this.ctx.destination);
+        const length = Math.floor(this.ctx.sampleRate * 0.5);
+        this.noise = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+        const data = this.noise.getChannelData(0);
+        for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
+    } catch {
+      this.ctx = null; // no sound on this device, and no harm done
+    }
+  }
+
+  private get ready(): boolean {
+    return this.ctx !== null && this.ctx.state === 'running' && !muted.get();
+  }
+
+  /** Burst of filtered noise: the body of every knock, scrape and rustle */
+  private burst(freq: number, q: number, seconds: number, gain: number, delay = 0, type: BiquadFilterType = 'bandpass'): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(Math.max(1e-4, gain), t);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + seconds);
+    src.connect(filter).connect(g).connect(this.out!);
+    src.start(t, Math.random() * 0.2, seconds + 0.02);
+  }
+
+  private ping(freq: number, seconds: number, gain: number, delay = 0, type: OscillatorType = 'sine', to = freq): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (to !== freq) osc.frequency.exponentialRampToValueAtTime(to, t + seconds);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(1e-4, gain), t + 0.004);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + seconds);
+    osc.connect(g).connect(this.out!);
+    osc.start(t);
+    osc.stop(t + seconds + 0.03);
+  }
+
+  /** Fingernail on a barrel, then the pen slides off */
+  flick(power: number): void {
+    this.burst(2600, 2, 0.035, 0.35 + 0.35 * power);
+    this.ping(1500 + 400 * power, 0.04, 0.16);
+    this.burst(900, 0.8, 0.12 + 0.3 * power, 0.07 + 0.08 * power, 0.02);
+  }
+
+  /** Plastic on plastic. `force` 0..1, `weight` 1 = a ballpoint; a metal pen rings */
+  clack(force: number, weight = 1, metal = false): void {
+    const f = Math.min(1, Math.max(0.05, force));
+    this.burst(3200 / weight, 3, 0.03 + 0.03 * f, 0.9 * f);
+    this.ping((1850 + Math.random() * 260) / weight, 0.05, 0.4 * f, 0, 'triangle');
+    this.ping(640 / weight, 0.06, 0.3 * f);
+    if (metal) {
+      this.ping(4100, 0.28, 0.12 * f);
+      this.ping(6230, 0.2, 0.06 * f);
+    }
+    if (f > 0.6) this.ping(150, 0.12, 0.5 * f, 0, 'sine', 70);
+  }
+
+  /** Over the edge */
+  slip(): void {
+    this.ping(760, 0.32, 0.14, 0, 'triangle', 240);
+  }
+
+  /** On the bricks: one knock and two smaller ones */
+  drop(): void {
+    [0, 0.09, 0.15].forEach((delay, i) => {
+      this.burst(1500 + i * 300, 4, 0.05, 0.5 / (i + 1), delay);
+      this.ping(980 + i * 140, 0.05, 0.22 / (i + 1), delay, 'triangle');
+    });
+  }
+
+  /** Short tune: up for a win, two soft notes for a loss */
+  result(won: boolean): void {
+    const notes = won ? [523, 659, 784, 1047] : [392, 330];
+    notes.forEach((n, i) => this.ping(n, won ? 0.22 : 0.3, won ? 0.22 : 0.14, i * (won ? 0.1 : 0.17), 'triangle'));
+  }
+
+  tick(): void {
+    this.ping(1200, 0.03, 0.08, 0, 'triangle');
+  }
+
+  /** Short buzz in the hand, on phones that can */
+  buzz(ms: number): void {
+    if (muted.get() || typeof navigator === 'undefined') return;
+    try {
+      navigator.vibrate?.(ms);
+    } catch {
+      // some browsers refuse: nothing lost
+    }
+  }
+}
+
+export const sfx = new Sfx();

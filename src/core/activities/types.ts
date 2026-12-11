@@ -1,8 +1,10 @@
 import type React from 'react';
-import type { ActivityReward } from '../data/progressRules';
-import type { TwoVoices } from '../data/types';
+import type { Vitals } from '../data/freshness';
+import type { ActivityReward, MatchPayout } from '../data/progressRules';
+import type { MatchReport, PlayerProgress, PressDay, TwoVoices } from '../data/types';
 import type { CampusNPC } from '../npcs/mockRoster';
 import type { ArenaSiteAnchor } from '../world/anchors';
+import type { SpotAction } from '../world/spots';
 import type { Store } from './store';
 
 /**
@@ -24,7 +26,11 @@ export interface ActivityPlugin {
   /** Mounted inside the Canvas while the activity runs. Required for `open` plugins */
   Scene?: React.FC<ActivitySceneProps>;
   /** Extra HUD over the standard card, for example a scoreboard or a weapon slot */
-  Overlay?: React.FC<{ session: ActivitySession }>;
+  Overlay?: React.FC<ActivityOverlayProps>;
+  /** Window that asks for choices (rival, pen) before the start. The board opens it instead of starting right away */
+  lobby?: SpotAction;
+  /** The activity has the whole screen: the player waits, the campus HUD and the touch controls step aside */
+  immersive?: boolean;
   /** For kind 'arena' */
   arena?: ArenaSpec;
 }
@@ -55,9 +61,29 @@ export interface ActivitySession {
 }
 
 export type LossReason = 'time' | 'travel' | 'quit';
-export type ActivityResult = { outcome: 'won'; seconds: number } | { outcome: 'lost'; reason: LossReason };
+/** `left`: closed without a result, such as a match whose result is already paid */
+export type ActivityResult = { outcome: 'won'; seconds: number } | { outcome: 'lost'; reason: LossReason } | { outcome: 'left' };
 
-export interface ActivitySceneProps {
+/** The player's condition, the same for every game. Read it with steadiness() and aimSway() from core/data/freshness.ts */
+export interface ActivityHealth {
+  vitals: Vitals;
+  /** Playing costs freshness: call it a little at a time, such as after each round */
+  tire: (amount: number) => void;
+}
+
+export interface ActivityOverlayProps {
+  session: ActivitySession;
+  vitals: Vitals;
+  progress: PlayerProgress;
+  day: PressDay;
+  player: { name: string; color: string };
+  isTouchDevice: boolean;
+  onFinish: (result: ActivityResult) => void;
+  /** Back to the window given as `lobby` */
+  onLobby: () => void;
+}
+
+export interface ActivitySceneProps extends ActivityHealth {
   session: ActivitySession;
   /** A window covers the campus: clocks stand still */
   paused: boolean;
@@ -65,6 +91,9 @@ export interface ActivitySceneProps {
   liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
   /** A short message on screen, such as a thank-you */
   say: (title: TwoVoices, body: TwoVoices) => void;
-  teleport: (position: [number, number, number], yaw: number) => void;
+  /** `snap` puts the camera there at once, for jumps across the campus */
+  teleport: (position: [number, number, number], yaw: number, snap?: boolean) => void;
+  /** Books a finished match and returns what it paid. The session goes on, for a rematch. null = the record could not be reached */
+  onMatch: (report: MatchReport) => MatchPayout | null;
   onFinish: (result: ActivityResult) => void;
 }

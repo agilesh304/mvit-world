@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { newsFeed, progressRepository } from './index';
 import { isPressDay, msToNextPress, pressDay } from './pressDay';
+import { freshnessAt } from './freshness';
+import type { PenId } from './pens';
 import {
-  buySnack, emptyProgress, readStory, votePoll, winActivity, type ActivityReward, type ProgressEvent, type ProgressResult,
+  buySnack, emptyProgress, finishMatch, readStory, takePen, tirePlayer, votePoll, winActivity,
+  type ActivityReward, type MatchPayout, type ProgressEvent, type ProgressResult,
 } from './progressRules';
-import type { DailyPaper, PlayerProgress, PressDay } from './types';
+import type { DailyPaper, MatchReport, PlayerProgress, PressDay } from './types';
 
 /** Today's edition day. Turns over at 7:00 AM IST while the app is open. `?day=YYYY-MM-DD` fixes it for testing */
 export function usePressDay(override: string | null): PressDay {
@@ -80,10 +83,42 @@ export function useProgress(onEvents: (events: ProgressEvent[]) => void) {
 
   const markRead = useCallback((day: PressDay, storyId: string) => apply((p) => readStory(p, day, storyId)), [apply]);
   const vote = useCallback((pollId: string, optionId: string) => apply((p) => votePoll(p, pollId, optionId)), [apply]);
-  const buy = useCallback((snackId: string, price: number) => apply((p) => buySnack(p, snackId, price)), [apply]);
+  const buy = useCallback(
+    (day: PressDay, snackId: string, price: number, freshness = 0) => apply((p) => buySnack(p, snackId, price, freshness > 0 ? { day, now: Date.now(), freshness } : undefined)),
+    [apply]
+  );
+  const tire = useCallback((day: PressDay, amount: number) => void apply((p) => tirePlayer(p, day, Date.now(), amount)), [apply]);
+  const chosePen = useCallback((id: PenId) => apply((p) => takePen(p, id)), [apply]);
+  const playMatch = useCallback(
+    (day: PressDay, report: MatchReport): MatchPayout | null => {
+      let payout: MatchPayout | null = null;
+      apply((p) => {
+        const done = finishMatch(p, day, report);
+        payout = done.payout;
+        return { next: done.next, events: [] };
+      });
+      return payout;
+    },
+    [apply]
+  );
   const win = useCallback(
     (day: PressDay, activityId: string, seconds: number, reward: ActivityReward) => apply((p) => winActivity(p, day, activityId, seconds, reward)),
     [apply]
   );
-  return { progress, markRead, vote, buy, win };
+  return { progress, markRead, vote, buy, win, tire, chosePen, playMatch };
+}
+
+const FRESHNESS_TICK_MS = 10_000;
+
+/** Freshness as it recovers, in whole points */
+export function useFreshness(progress: PlayerProgress, day: PressDay): number {
+  const { energy } = progress;
+  const [, tick] = useState(0);
+  const value = Math.round(freshnessAt(energy, day, Date.now()));
+  useEffect(() => {
+    if (value >= 100) return;
+    const id = window.setInterval(() => tick((n) => n + 1), FRESHNESS_TICK_MS);
+    return () => window.clearInterval(id);
+  }, [value >= 100]);
+  return value;
 }

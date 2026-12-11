@@ -18,9 +18,10 @@ export function useActivity(onEnd: (plugin: ActivityPlugin, result: ActivityResu
   }, []);
 
   const start = useCallback(
-    (plugin: ActivityPlugin) => {
+    /** `options` are the choices made in the lobby; the Scene finds them in session.memory.options */
+    (plugin: ActivityPlugin, options?: unknown) => {
       if (plugin.status !== 'open' || !plugin.Scene) return;
-      live.current = { nonce: Date.now(), plugin, status: createStore<ActivityStatus | null>(null), memory: {} };
+      live.current = { nonce: Date.now(), plugin, status: createStore<ActivityStatus | null>(null), memory: { options } };
       setSession(live.current);
     },
     []

@@ -10,6 +10,8 @@ import type { PlayerProgress, PressDay } from '../core/data/types';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
 import { ActivityCard } from './ActivityCard';
+import type { Vitals } from '../core/data/freshness';
+import { FreshnessChip } from './FreshnessChip';
 import { PerkChips } from './canteen/PerkChips';
 import { CoinIcon } from './ProgressCard';
 import type { PlayerProfile } from './SpawnModal';
@@ -31,6 +33,7 @@ interface CampusHUDProps {
   spot: SpotAction | null;
   onSpot: () => void;
   perks: ActivePerk[];
+  vitals: Vitals;
   session: ActivitySession | null;
   onQuitActivity: () => void;
   nearestNpc: CampusNPC | null;
@@ -97,6 +100,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   spot,
   onSpot,
   perks,
+  vitals,
   session,
   onQuitActivity,
   nearestNpc,
@@ -160,6 +164,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           <div className="flex flex-col items-start gap-2 [@media(max-height:480px)]:flex-row">
             <VibeToggle />
             {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} onQuit={onQuitActivity} />}
+            <FreshnessChip vitals={vitals} />
             <PerkChips perks={perks} />
           </div>
           </div>

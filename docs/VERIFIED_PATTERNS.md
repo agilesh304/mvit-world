@@ -122,3 +122,18 @@ Checked in an offline render only, not yet in the app.
 
 ## Pattern 17: Name plates
 - A student's floating plate shows only on mouse hover, and never for the student named on the "Talk to" button. On touch there are no plates.
+
+## Pattern 18: Pen Fight bench (`build/apj.ts`, `penBench.ts`, `activities/penFight/`)
+Checked in an offline render only (shapes and colours), not yet in the app.
+- One of the stone benches with a deeper slab, thin chalk lines, a tally and a worn patch of earth where people stand. The resting pens are one mesh and vanish
+  beyond 24 units.
+- Draw calls of a match: two pens, one dynamic chalk layer (aim, ghost path, dust, contact shadows), rival and blob shadow. The resting pens and the
+  mission beacon are gone meanwhile.
+- The camera distance is worked out from the screen shape so that the slab stays inside `SAFE`. Its lower limit leaves room to pull back a thumb.
+- Physics runs at a fixed 1/300 s in the axes of the bench. The preview uses the same code as the flick, and the flick is what the arrow showed at release.
+- Slow motion, hops and camera shake are off with reduced motion.
+
+## Pattern 19: Turn-follow (`controller/turnFollow.ts`)
+- Only sideways steering swings the view, by how far the stick is turned and how fast the body really moves. Straight back turns nothing.
+- Looking around by hand pauses it for 1.75 s after release; it returns over 0.8 s, and only while the player steers.
+- The heading grows to the left: steering right returns a negative change.

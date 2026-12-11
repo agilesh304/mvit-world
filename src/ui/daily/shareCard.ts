@@ -2,57 +2,7 @@ import { voice, type Copy, type Vibe } from '../../core/copy/dictionary';
 import { formatPressDay } from '../../core/data/pressDay';
 import type { NewsStory, PressDay } from '../../core/data/types';
 import { CATEGORY_INK } from './categories';
-
-export const SHARE_SIZE = { width: 1080, height: 1920 };
-const PAPER = '#eceae3';
-const INK = '#1b1d1f';
-const CANARY = '#f0c51c';
-const CRIMSON = '#a3173a';
-const DISPLAY = '"Bricolage Grotesque", "Segoe UI", Roboto, sans-serif';
-const TEXT = '"DM Sans", "Segoe UI", Roboto, sans-serif';
-
-type Ctx = CanvasRenderingContext2D;
-
-function wrap(ctx: Ctx, text: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = '';
-  for (const word of text.split(/\s+/)) {
-    const longer = line ? `${line} ${word}` : word;
-    if (line && ctx.measureText(longer).width > width) {
-      lines.push(line);
-      line = word;
-    } else line = longer;
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-interface Block {
-  lines: string[];
-  size: number;
-  leading: number;
-  height: number;
-  font: string;
-}
-
-/** Largest size at which the text fits the box */
-function fit(ctx: Ctx, text: string, weight: number, family: string, width: number, maxHeight: number, from: number, to: number, spacing: number): Block {
-  for (let size = from; ; size -= 2) {
-    const font = `${weight} ${size}px ${family}`;
-    ctx.font = font;
-    const lines = wrap(ctx, text, width);
-    const leading = size * spacing;
-    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    if ((lines.length * leading <= maxHeight && widest <= width) || size <= to) return { lines, size, leading, height: lines.length * leading, font };
-  }
-}
-
-function write(ctx: Ctx, block: Block, x: number, y: number, colour: string): number {
-  ctx.font = block.font;
-  ctx.fillStyle = colour;
-  block.lines.forEach((l, i) => ctx.fillText(l, x, y + block.size * 0.86 + i * block.leading));
-  return y + block.height;
-}
+import { CANARY, CRIMSON, DISPLAY, INK, PAPER, SHARE_SIZE, TEXT, fit, shareImage, write, type Ctx, type ShareOutcome } from '../shareImage';
 
 /**
  * Vertical 9:16 story image. Nothing important sits in the top 220 or bottom 250 pixels, where Instagram and WhatsApp put their own
@@ -108,38 +58,6 @@ export function drawStoryCard(ctx: Ctx, story: NewsStory, day: PressDay, vibe: V
   write(ctx, source, M, y, ink);
 }
 
-export type ShareOutcome = 'shared' | 'saved' | 'cancelled';
-
 /** Share sheet on phones, PNG download everywhere else */
-export async function shareStory(story: NewsStory, day: PressDay, vibe: Vibe, copy: Copy, isTouchDevice: boolean): Promise<ShareOutcome> {
-  // A canvas does not wait for web fonts by itself. If they cannot load (offline), the system font is used
-  await Promise.all([document.fonts.load('800 100px "Bricolage Grotesque"'), document.fonts.load('600 40px "DM Sans"')]).catch(() => undefined);
-  const canvas = document.createElement('canvas');
-  canvas.width = SHARE_SIZE.width;
-  canvas.height = SHARE_SIZE.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('No 2D canvas');
-  drawStoryCard(ctx, story, day, vibe, copy);
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
-  if (!blob) throw new Error('The image is empty');
-  const file = new File([blob], `mvit-daily-${story.id}.png`, { type: 'image/png' });
-
-  if (isTouchDevice && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], text: copy.daily.shareText(voice(story.headline, vibe)) });
-      return 'shared';
-    } catch (e) {
-      if ((e as DOMException)?.name === 'AbortError') return 'cancelled';
-      // the sheet was refused: fall through to a download
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return 'saved';
-}
+export const shareStory = (story: NewsStory, day: PressDay, vibe: Vibe, copy: Copy, isTouchDevice: boolean): Promise<ShareOutcome> =>
+  shareImage(`mvit-daily-${story.id}.png`, copy.daily.shareText(voice(story.headline, vibe)), isTouchDevice, (ctx) => drawStoryCard(ctx, story, day, vibe, copy));

@@ -6,6 +6,8 @@ import type { ActivityPlugin, ActivitySceneProps } from './types';
 
 const BEACON_HEIGHT = 16;
 const PUBLISH_SECONDS = 0.1;
+/** An errand costs this much freshness for every stretch on your feet */
+const TIRE = { every: 10, by: 1.5 };
 
 /** Column of light that fades towards the top, with a ring at its foot: one draw call, about 80 triangles */
 export function createBeacon(): THREE.Mesh {
@@ -39,7 +41,7 @@ export function createBeacon(): THREE.Mesh {
 }
 
 /** Runs any MissionSpec: beacon on the next target, clock, hand-overs and the result */
-const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec }> = ({ spec, session, paused, playerPosRef, liveNpcPositionsRef, say, onFinish }) => {
+const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec }> = ({ spec, session, paused, playerPosRef, liveNpcPositionsRef, say, tire, onFinish }) => {
   const beacon = useMemo(createBeacon, []);
   const run = (session.memory.run ??= newRun()) as MissionRun;
   const sincePublish = useRef(PUBLISH_SECONDS); // the first frame already tells the HUD where to go
@@ -66,7 +68,9 @@ const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec }> = ({ sp
     };
     let target = locate();
     if (!paused) {
+      const before = run.elapsed;
       const arrived = advanceRun(spec, run, delta, playerPosRef.current, target);
+      if (Math.floor(run.elapsed / TIRE.every) > Math.floor(before / TIRE.every)) tire(TIRE.by);
       if (arrived) {
         if (arrived.arrived) say(arrived.arrived.title, arrived.arrived.body);
         target = locate();

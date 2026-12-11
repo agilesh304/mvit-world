@@ -37,6 +37,32 @@ const ART: Record<SnackId, React.ReactNode> = {
       <path d="M8 18c1.5-3.5 4-6 7.5-8" fill="none" stroke="#f3c777" strokeWidth="1.6" strokeLinecap="round" />
     </>
   ),
+  'fresh-lime': (
+    <>
+      <path d="M8 8h12l-1.4 15a1.6 1.6 0 0 1-1.6 1.4h-6A1.6 1.6 0 0 1 9.4 23z" fill="#dfe8c0" />
+      <path d="M8.3 11.500h11.400l-1.1 11.500a1.6 1.6 0 0 1-1.6 1.400h-6A1.6 1.6 0 0 1 9.4 23z" fill="#c4d873" />
+      <circle cx="20" cy="8" r="4.6" fill="#5f9a3c" />
+      <circle cx="20" cy="8" r="3.5" fill="#d9e78f" />
+      <path d="M20 4.800v6.400M16.8 8h6.4" stroke="#5f9a3c" strokeWidth="0.9" />
+      <path d="M12 14v7" stroke="#f4f8e4" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  ),
+  'rose-milk': (
+    <>
+      <path d="M15 12l3-9.5" stroke="#eef1f0" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M8 7h12l-1.5 16a1.6 1.6 0 0 1-1.6 1.400h-5.800A1.6 1.6 0 0 1 9.5 23z" fill="#e88aa6" />
+      <path d="M8 7h12l-.3 3.200H8.300z" fill="#f9d9e2" />
+      <path d="M11.5 13.500v7" stroke="#f9d9e2" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  ),
+  sugarcane: (
+    <>
+      <path d="M21 3.500l-3 20" stroke="#7a9a3f" strokeWidth="3.6" strokeLinecap="round" />
+      <path d="M18.8 8.500l3.4.5M18 14l3.4.5" stroke="#4f6b25" strokeWidth="1.1" />
+      <path d="M4.5 9h12l-1.4 14a1.6 1.6 0 0 1-1.6 1.400h-6A1.6 1.6 0 0 1 5.9 23z" fill="#c9c46a" />
+      <path d="M4.5 9h12l-.3 3H4.800z" fill="#f0edc4" />
+    </>
+  ),
 };
 
 export const SnackIcon: React.FC<{ id: SnackId; size?: number }> = ({ id, size = 28 }) => (

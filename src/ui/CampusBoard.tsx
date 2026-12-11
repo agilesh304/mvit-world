@@ -43,7 +43,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
                     {a.reward && (
                       <p className="flex items-center gap-1.5 font-semibold">
                         {left > 0 && <CoinIcon />}
-                        {left > 0 ? text.pays(a.reward.coins, left) : text.paidOut}
+                        {left > 0 ? (a.lobby ? text.paysUpTo : text.pays)(a.reward.coins, left) : text.paidOut}
                       </p>
                     )}
                     {best != null && <p>{text.best(best)}</p>}

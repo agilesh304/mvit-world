@@ -45,6 +45,7 @@ Stands are in `src/core/world/newsStands.ts`, all interactive places in `spots.t
 | Stand, Main Block | `(5.6, -10.4)`, right of the rotunda entrance |
 | Stand, APJ Space | `(27.5, -9.1)`, between planter and plaza |
 | Stand, veranda | `(10.1, -73.2)`, 0.5 up, at the west end beside the campus board |
+| Pen Fight bench | `(29.9, 8.65)`, on the outer walk of APJ Space at 104 degrees, slab 1.45 x 1.0 (`PEN_BENCH` in `penBench.ts`, `CAMPUS_ANCHORS.PEN_BENCH`). The match camera looks from the outer side over the bench to the black frames; keep plants out of `inPenBenchView` |
 | Small Canteen | `(2.4, -72.35)`, 3.4 x 1.35, against the blue-roofed shed and facing `+X` along the veranda (`CAMPUS_ANCHORS.SMALL_CANTEEN`). Canopy over the corridor, three benches. Also a map destination |
 | Canteen corridor | `x 3.1..5.2, z -84..-64`, between shed and auditorium. Keep it open: it leads from the avenue to the sports ground, and steps at `x 5.2..6.1` join it to the veranda |
 | Campus board | `(8.3, -74)`, on the veranda wall in its westernmost bay (`CAMPUS_ANCHORS.CAMPUS_BOARD`) |

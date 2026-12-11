@@ -31,7 +31,7 @@
           "category": "security",
           "headline": {
             "general": "Node.js patches 17 vulnerabilities, four rated high",
-            "local": "Node la 17 ottai. Update podu, apram saapudu"
+            "local": "Node la 17 security gap. Update podu, apram saapudu"
           },
           "summary": "Node.js released security updates on 9 December for its 26, 24 and 22 lines. They fix 17 vulnerabilities, four of them rated high. One lets a remote client crash some HTTP/2 servers without logging in. Another can leave an unauthorised TLS client marked as authorised. Update to 26.15.0, 24.24.0 or 22.24.0, then redeploy.",
           "localTake": "Terminal la 'node -v' adichu paaru. Pazhaya version na update podu. Symposium website nadu raathiri down aana, phone un number ku thaan varum.",

@@ -1,4 +1,5 @@
 import { CAMPUS_ANCHORS } from '../world/anchors';
+import { penFight } from './penFight';
 import { teaRun } from './teaRun';
 import type { ActivityPlugin } from './types';
 
@@ -7,6 +8,7 @@ import type { ActivityPlugin } from './types';
  * set `status: 'open'`; nothing else in the app has to change.
  */
 const ACTIVITIES: ActivityPlugin[] = [
+  penFight,
   teaRun,
   {
     id: 'clash-squad',
@@ -15,7 +17,7 @@ const ACTIVITIES: ActivityPlugin[] = [
     title: { general: 'Stationery Clash Squad', local: 'Stationery Clash Squad' },
     pitch: {
       general: 'Room matches, 1v1 or 4v4, with pen fights and rubber-band shooters. Canteen Coins will buy your kit.',
-      local: 'Last bench pen fight, ippo full ground la. 1v1, 4v4, rubber band gun kooda. Coins ah sethu vai machi!',
+      local: 'Last bench pen fight, ippo full ground la. 1v1, 4v4, rubber band shooter kooda. Coins ah sethu vai machi!',
     },
     arena: { site: CAMPUS_ANCHORS.CLASH_ARENA, teamSizes: [1, 4] },
   },

@@ -1,5 +1,7 @@
 import type { CameraMode } from '../controller/viewModes';
 import type { LossReason } from '../activities/types';
+import type { CalloutKind } from '../activities/penFight/match';
+import type { STYLE_XP } from '../data/progressRules';
 import type { MilestoneId, StoryCategory, TwoVoices } from '../data/types';
 import type { DistrictZone } from '../world/layout';
 import type { SpotAction } from '../world/spots';
@@ -82,7 +84,9 @@ export interface Copy {
     close: string;
     price(coins: number): string;
     short(coins: number): string;
-    effect: { speed(percent: number): string; jump(percent: number): string; time(seconds: number): string };
+    effect: { speed(percent: number): string; jump(percent: number): string; fresh(points: number): string; time(seconds: number): string };
+    snacks: string;
+    juices: string;
     active: string;
     earnTitle: string;
     earnPaper(coins: number): string;
@@ -98,10 +102,59 @@ export interface Copy {
     limit(seconds: number): string;
     pays(coins: number, left: number): string;
     paidOut: string;
+    /** for matches, where the pay depends on the rival */
+    paysUpTo(coins: number, left: number): string;
     best(seconds: number): string;
     teams(sizes: number[]): string;
   };
   activity: { metres(n: number): string; quit: string };
+  /** The player's condition, shared by all games */
+  freshness: { label: string; value(n: number): string; steady: string; tired: string };
+  sound: { on: string; off: string };
+  penFight: {
+    title: string;
+    intro: string;
+    close: string;
+    rival: string;
+    duo: { name: string; pitch: string };
+    pays(coins: number): string;
+    pens: string;
+    stats: { weight: string; spin: string; grip: string };
+    inHand: string;
+    take: string;
+    buy(coins: number): string;
+    short(coins: number): string;
+    orRank(title: string): string;
+    start: string;
+    you: string;
+    player(n: number): string;
+    round(n: number, last: boolean): string;
+    yourTurn: string;
+    rivalTurn(name: string): string;
+    handoff(n: number): string;
+    hint: string;
+    aim: { ram: string; spin: string; cancel: string };
+    leave: string;
+    /** the scene picks a line by number, so both voices may have different counts */
+    callouts: Record<CalloutKind, string[]>;
+    won: string;
+    lost: string;
+    duoWon(n: number): string;
+    cheer: { won: string[]; lost: string[]; duo: string[] };
+    xp(n: number): string;
+    coins(n: number): string;
+    noCoins: string;
+    bonus: Record<keyof typeof STYLE_XP, string>;
+    newRank(title: string): string;
+    toNext(xp: number, title: string): string;
+    streak(n: number): string;
+    rematch: string;
+    change: string;
+    share: string;
+    rank: string;
+    record(wins: number, matches: number): string;
+    card: { headline(name: string): string; against(rival: string): string; withPen(pen: string): string; dare: string; footer: string; text(rival: string): string };
+  };
   progress: {
     title: string;
     coins: string;
@@ -119,6 +172,7 @@ export interface Copy {
     milestone(id: MilestoneId): { title: string; body: string };
     voted: { title: string; body: string };
     snack(name: string): string;
+    pen(name: string): { title: string; body: string };
     won(title: string, seconds: number, coins: number, best: boolean): { title: string; body: string };
     lost: Record<LossReason, { title: string; body: string }>;
   };
@@ -154,7 +208,7 @@ const GENERAL: Copy = {
     fullHint: 'Switch to fast graphics for slower devices',
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight' },
     controls: { walk: 'walk', run: 'run', jump: 'jump', look: 'look around', view: 'change view' },
     jump: 'Jump',
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
@@ -269,7 +323,9 @@ const GENERAL: Copy = {
     close: 'Close the menu',
     price: (coins) => `${coins} coins`,
     short: (coins) => `${coins} more needed`,
-    effect: { speed: (p) => `Speed +${p}%`, jump: (p) => `Jump +${p}%`, time: (s) => `${s} seconds` },
+    effect: { speed: (p) => `Speed +${p}%`, jump: (p) => `Jump +${p}%`, fresh: (n) => `Freshness +${n}, steady hand`, time: (s) => `${s} seconds` },
+    snacks: 'Snacks',
+    juices: 'Juices, for a steady hand in every game',
     active: 'Active',
     earnTitle: 'Earn Canteen Coins',
     earnPaper: (coins) => `Read the paper, +${coins}`,
@@ -284,11 +340,76 @@ const GENERAL: Copy = {
     soon: 'Coming soon',
     limit: (s) => `${s} seconds`,
     pays: (coins, left) => `${coins} coins, ${left} paid ${left === 1 ? 'run' : 'runs'} left today`,
-    paidOut: 'No more coins today. Run for your best time',
+    paidOut: 'No more coins today. Play for the record',
+    paysUpTo: (coins, left) => `Up to ${coins} coins, ${left} paid ${left === 1 ? 'win' : 'wins'} left today`,
     best: (s) => `Your best: ${s.toFixed(1)} s`,
     teams: (sizes) => sizes.map((n) => `${n}v${n}`).join(' and '),
   },
   activity: { metres: (n) => `${n} m`, quit: 'Give up' },
+  freshness: { label: 'Freshness', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired hand. A juice from the canteen helps' },
+  sound: { on: 'Turn sound on', off: 'Turn sound off' },
+  penFight: {
+    title: 'Pen Fight',
+    intro: 'Flick the other pen off the bench. First to two.',
+    close: 'Close',
+    rival: 'Choose a match',
+    duo: { name: 'Two players, one phone', pitch: 'Take turns with a friend. Both use your pen, so it is fair.' },
+    pays: (coins) => `${coins} coins`,
+    pens: 'Choose your pen',
+    stats: { weight: 'Weight', spin: 'Spin', grip: 'Grip' },
+    inHand: 'In hand',
+    take: 'Use',
+    buy: (coins) => `${coins} coins`,
+    short: (coins) => `${coins} more`,
+    orRank: (title) => `or reach ${title}`,
+    start: 'Start the match',
+    you: 'You',
+    player: (n) => `Player ${n}`,
+    round: (n, last) => (last ? 'Deciding round' : `Round ${n}`),
+    yourTurn: 'Your flick',
+    rivalTurn: (name) => `${name} is thinking`,
+    handoff: (n) => `Pass to Player ${n}`,
+    hint: 'Hold your pen, pull back, let go. The middle rams, the ends spin.',
+    aim: { ram: 'Straight ram', spin: 'Spin whip', cancel: 'Let go here to take it back' },
+    leave: 'Leave the bench',
+    callouts: {
+      direct: ['Direct hit!', 'Clean contact!', 'Right in the middle!'],
+      whip: ['Spin whip!', 'What a sweep!', 'Round and round!'],
+      edge: ['Clutch save!', 'Hanging on the edge!', 'By a pen’s width!'],
+      ko: ['Ring out!', 'Off the bench!', 'Down it goes!'],
+      self: ['Too much power!', 'Overboard by itself!'],
+      double: ['Both down! Play it again'],
+      miss: ['Missed!', 'Nothing but stone'],
+    },
+    won: 'You win!',
+    lost: 'So close!',
+    duoWon: (n) => `Player ${n} wins!`,
+    cheer: {
+      won: ['The bench is yours. Who is next?', 'They will be talking about that flick in the canteen.', 'Calm hand, sharp aim. Well played.'],
+      lost: ['One good flick changes everything. Again?', 'You have seen how they play now. Use it.', 'Every champion of this bench lost here first.'],
+      duo: ['The other player asks for a rematch. Obviously.', 'Best of three more?'],
+    },
+    xp: (n) => `+${n} XP`,
+    coins: (n) => `+${n} coins`,
+    noCoins: 'Coins for today are all won',
+    bonus: { sweep: 'Clean sweep', comeback: 'Won the decider', edge: 'Edge save' },
+    newRank: (title) => `New Bench Rank: ${title}`,
+    toNext: (xp, title) => `${xp} XP to ${title}`,
+    streak: (n) => `${n} wins in a row`,
+    rematch: 'Rematch',
+    change: 'Change rival or pen',
+    share: 'Share the win',
+    rank: 'Bench Rank',
+    record: (wins, matches) => `${wins} won of ${matches}`,
+    card: {
+      headline: (name) => `${name} rules the bench`,
+      against: (rival) => `against ${rival}`,
+      withPen: (pen) => `with the ${pen}`,
+      dare: 'Think your pen can do better?',
+      footer: 'Pen Fight at APJ Space, mvit-world.pages.dev',
+      text: (rival) => `I beat ${rival} at Pen Fight in MVIT World. Your turn: https://mvit-world.pages.dev`,
+    },
+  },
   progress: {
     title: 'Your progress',
     coins: 'Canteen Coins',
@@ -305,6 +426,7 @@ const GENERAL: Copy = {
     milestone: (id) => ({ title: `Milestone: ${GENERAL.progress.milestones[id]}`, body: 'Saved to your profile. You can wear it in a later update.' }),
     voted: { title: 'Vote saved', body: 'Thank you for taking part.' },
     snack: (name) => `${name}, served`,
+    pen: (name) => ({ title: `${name} is yours`, body: 'Already in your hand. Take it to the bench at APJ Space.' }),
     won: (title, s, coins, best) => ({
       title: best ? `${title}: new best time` : `${title} completed`,
       body: `${s.toFixed(1)} seconds. ${coins ? `+${coins} Canteen Coins.` : 'Today’s coins for this one are all paid out.'}`,
@@ -335,9 +457,9 @@ const LOCAL: Copy = {
     canteen: { label: 'Canteen', tagline: 'Class ku late, tea ku correct time' },
   },
   views: {
-    third: { label: 'Follow', hint: 'Un pinnaadiye varum, friend maadhiri' },
+    third: { label: 'Follow', hint: 'Un koodave varum, friend maadhiri' },
     first: { label: 'Eyes', hint: 'Un kannu vazhiya paaru' },
-    front: { label: 'Selfie', hint: 'Un moonji camera va paakkum' },
+    front: { label: 'Selfie', hint: 'Camera unna paakkum, smile pannu' },
     drone: { label: 'Drone', hint: 'Mela irundhu full campus' },
   },
   hud: {
@@ -345,44 +467,44 @@ const LOCAL: Copy = {
     fastOff: 'Full gethu',
     fastShort: 'Speed',
     fullShort: 'Gethu',
-    fastHint: 'Speed mode la irukku. Full detail venumna thattu',
-    fullHint: 'Phone soodaagudha? Speed mode ku maathu',
+    fastHint: 'Speed mode la irukku. Full detail venumna tap pannu',
+    fullHint: 'Phone heat aagudha? Speed mode ku maathu',
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?' },
-    controls: { walk: 'nada', run: 'odu, bell adichaachu', jump: 'kudhi', look: 'suthi paaru', view: 'view maathu' },
-    jump: 'Kudhi',
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?' },
+    controls: { walk: 'nada', run: 'odu, bell adichaachu', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
+    jump: 'Jump',
     nextView: (now, next) => `Camera ippo ${now}. ${next} ku maathu`,
     viewKey: (hint) => `${hint}. Adutha view ku V`,
   },
-  map: { title: 'Enga poganum?', intro: 'Edam thattu, nadakka vendaam.', open: 'Map thira', close: 'Map moodu' },
+  map: { title: 'Enga poganum?', intro: 'Edam tap pannu, nadakka vendaam.', open: 'Map open pannu', close: 'Map close pannu' },
   arrival: {
     title: 'Vaanga, MVIT ku',
     intro: 'Gate la irundhu start. ID card potta maadhiri nadandhu po, yaarum ketka maattaanga.',
     name: 'Un peru',
     dept: 'Department (shirt colour idhu thaan decide pannum)',
-    enter: 'Ulla po',
+    enter: 'Campus ulla polaam',
     back: 'Campus ku thirumbu',
     fallbackName: 'Explorer',
   },
-  person: { wave: 'Kai kaattu', waved: (name) => `${name} ku hi sollitta`, close: 'Profile moodu' },
+  person: { wave: 'Kai kaattu', waved: (name) => `${name} ku hi sollitta`, close: 'Profile close pannu' },
   npcs: {
     'npc-aarav': say('npc-aarav', 'Oru bug fix panna vandhen, ippo maintainer aagitten. 4 manikku courtyard steps ku vaa, pudhu build kaatren.'),
-    'npc-divya': say('npc-divya', 'Inga nillu. Gate, Buddha, rotunda moonum ore line la varum. Phone ah straight ah pudi, avlo thaan.'),
+    'npc-divya': say('npc-divya', 'Inga nillu. Gate, Buddha, rotunda moonum ore line la varum. Phone ah straight ah vechuko, avlo thaan.'),
     'npc-karthik': say('npc-karthik', 'Mela paaru, solar panel. Lab bench ku paadhi current anga irundhu thaan. Pona ESP32 mattum en kaasu.'),
     'npc-meera': say('npc-meera', 'Quiz team ku oru aal venum. GK theriyalana paravaala, buzzer ah first adikka theriyanum.'),
     'npc-rohit': say('npc-rohit', "Auditorium la 'hello hello, mic testing' nu ketta, adhu naan thaan. Moonu varushama adhe dialogue."),
     'npc-nivedha': say('npc-nivedha', 'Rendu lab ku naduvula 10 minutes kedacha, striped lawn. AC vendaam, indha kaathu podhum.'),
     'npc-sanjay': say('npc-sanjay', 'Energy ah save pannu, Pongal games varudhu. Pona varusham runner-up. Indha varusham vida maattom.'),
-    'npc-priya': say('npc-priya', 'Festival varattum, indha ground eh maarum. Kolam ku volunteer venum. Kai valikkum, ippove solliten.'),
+    'npc-priya': say('npc-priya', 'Festival varattum, indha ground eh maarum. Kolam ku volunteer venum. Periya kolam, neraya pulli, ippove solliten.'),
     'npc-vignesh': say('npc-vignesh', "Resume la 'team player' nu ellaarum poduvaanga. Nee oru demo link podu, HR click pannuvaanga."),
     'npc-ananya': say('npc-ananya', 'Evening gazebo la guitar. Song request ok, aana ellaarum ore paatta kekkaadheenga.'),
-    'npc-harish': say('npc-harish', 'Vaanga vaanga! ID card bag kulla irukka? Kazhuthula podunga, munnaadi paakuraanga.'),
-    'npc-kavya': say('npc-kavya', 'Black frame ku naduvula nillu, Main Block correct ah ulla okkarum. 47 retake aachu, worth.'),
+    'npc-harish': say('npc-harish', 'Vaanga vaanga! ID card bag kulla irukka? Eduthu maatikonga, gate la check irukku.'),
+    'npc-kavya': say('npc-kavya', 'Black frame ku naduvula nillu, Main Block correct ah frame la fit aagum. 47 retake aachu, worth.'),
     'npc-keerthana': say('npc-keerthana', 'Book venumna eduthutu po, thirumba kuduthaa podhum. Library maadhiri fine ellaam illa.'),
     'npc-imran': say('npc-imran', 'Mella nada. Kingfisher um namma maadhiri thaan, attendance kuduthutu udane parandhudum.'),
-    'npc-anna': say('npc-anna', 'Enna venum, sollunga! Account la ellaam kudukka maatten, coins eduthu vai.'),
-    'npc-tamizh': say('npc-tamizh', 'Enakku 75 percent attendance, canteen la mattum 100. Tea Delivery ku munnaadi oru samosa podu, speed theriyum.'),
+    'npc-anna': say('npc-anna', 'Enna venum, sollunga! Account la ellaam kudukka maatten, coins kudunga.'),
+    'npc-tamizh': say('npc-tamizh', 'Enakku 75 percent attendance, canteen la mattum 100. Tea Delivery ku munnaadi oru samosa saapdu, speed theriyum.'),
   },
   daily: {
     dateline: (date, number) => `${date}, edition ${number}`,
@@ -397,7 +519,7 @@ const LOCAL: Copy = {
     shareText: (headline) => `${headline}. The MVIT Daily la irundhu`,
     previous: 'Munnaadi',
     next: 'Adutha',
-    close: 'Paper ah madi',
+    close: 'Paper ah close pannu',
     goTo: (n) => `Card ${n} ku po`,
     backPage: 'Campus Back Page',
     backPageIntro: 'OD letter ku reason inga kedaikkum.',
@@ -413,10 +535,12 @@ const LOCAL: Copy = {
   more: 'Keezha innum irukku',
   canteen: {
     title: 'Namma Canteen',
-    close: 'Menu moodu',
+    close: 'Menu close pannu',
     price: (coins) => `${coins} coins`,
     short: (coins) => `Innum ${coins} venum`,
-    effect: { speed: (p) => `Vegam +${p}%`, jump: (p) => `Kudhi +${p}%`, time: (s) => `${s} seconds` },
+    effect: { speed: (p) => `Vegam +${p}%`, jump: (p) => `Jump +${p}%`, fresh: (n) => `Fresh +${n}, steady hand`, time: (s) => `${s} seconds` },
+    snacks: 'Snacks',
+    juices: 'Juice, ella game kum steady hand',
     active: 'Odudhu',
     earnTitle: 'Coins illaya? Kavalai vendaam',
     earnPaper: (coins) => `Paper padi, +${coins}`,
@@ -425,17 +549,82 @@ const LOCAL: Copy = {
   board: {
     title: 'Campus board',
     intro: 'Velai irukku, coins um irukku.',
-    close: 'Board moodu',
+    close: 'Board close pannu',
     start: 'Naan ready',
     restart: 'Marubadiyum start',
     soon: 'Seekiram varudhu',
     limit: (s) => `${s} seconds`,
     pays: (coins, left) => `${coins} coins, innaiku innum ${left} thadava`,
-    paidOut: 'Innaiku coins over. Best time ku odu',
+    paidOut: 'Innaiku coins over. Record ku aadu',
+    paysUpTo: (coins, left) => `${coins} coins varaikkum, innaiku innum ${left} win`,
     best: (s) => `Un best: ${s.toFixed(1)} s`,
     teams: (sizes) => sizes.map((n) => `${n}v${n}`).join(', '),
   },
-  activity: { metres: (n) => `${n} m`, quit: 'Vitudalaam' },
+  activity: { metres: (n) => `${n} m`, quit: 'Podhum, stop' },
+  freshness: { label: 'Energy', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired ah irukka. Canteen juice oru glass podhum' },
+  sound: { on: 'Sound on pannu', off: 'Sound off pannu' },
+  penFight: {
+    title: 'Pen Fight',
+    intro: 'Rival pen ah bench la irundhu keezha thallu. First to two.',
+    close: 'Close pannu',
+    rival: 'Yaar kooda match?',
+    duo: { name: 'Friend kooda, ore phone', pitch: 'Maathi maathi aadunga. Rendu perukkum un pen thaan, so fair match.' },
+    pays: (coins) => `${coins} coins`,
+    pens: 'Un pen edhu?',
+    stats: { weight: 'Weight', spin: 'Spin', grip: 'Grip' },
+    inHand: 'Kaila irukku',
+    take: 'Idhu podhum',
+    buy: (coins) => `${coins} coins`,
+    short: (coins) => `Innum ${coins}`,
+    orRank: (title) => `illana ${title} rank`,
+    start: 'Match start',
+    you: 'Nee',
+    player: (n) => `Player ${n}`,
+    round: (n, last) => (last ? 'Final round!' : `Round ${n}`),
+    yourTurn: 'Un turn',
+    rivalTurn: (name) => `${name} plan podraaru`,
+    handoff: (n) => `Phone ah Player ${n} kitta kudu`,
+    hint: 'Pen ah touch pannu, back ku drag pannu, vidu. Naduvula straight hit, corner la spin.',
+    aim: { ram: 'Straight hit', spin: 'Spin whip', cancel: 'Inga vitta cancel' },
+    leave: 'Bench la irundhu kelambu',
+    callouts: {
+      direct: ['Semma hit!', 'Correct ah pattudhu!', 'Straight ah naduvula!'],
+      whip: ['Spin ku oru whistle!', 'Fan maadhiri suthudhu!', 'Semma sweep!'],
+      edge: ['Just escape!', 'Nool ezhaila escape!', 'Edge la balance, mass!'],
+      ko: ['Pen out!', 'Bench ah vittu keezha!', 'Avlo thaan, kelambu!'],
+      self: ['Konjam over power!', 'Thaana poi vizhundhuchu!'],
+      double: ['Rendu pen um keezha! Marubadiyum'],
+      miss: ['Just miss!', 'Kaathu mattum thaan pattudhu'],
+    },
+    won: 'Jeyichaachu!',
+    lost: 'Just miss!',
+    duoWon: (n) => `Player ${n} jeyichaachu!`,
+    cheer: {
+      won: ['Indha bench ippo unnodadhu. Adutha aal yaaru?', 'Indha flick pathi canteen full ah pesuvaanga.', 'Kai steady, aim sharp. Mass!'],
+      lost: ['Oru nalla flick podhum, match maarum. Innoru round?', 'Avanga style ippo theriyum la? Adutha match namakku.', 'Legend kooda first inga thothu thaan kathukittaanga.'],
+      duo: ['Rematch kekkaraanga. Vera vazhi illa.', 'Innum oru best of three?'],
+    },
+    xp: (n) => `+${n} XP`,
+    coins: (n) => `+${n} coins`,
+    noCoins: 'Innaiku coins over, gethu mattum',
+    bonus: { sweep: 'Clean sweep', comeback: 'Final round win', edge: 'Edge escape' },
+    newRank: (title) => `Pudhu rank: ${title}`,
+    toNext: (xp, title) => `${title} ku innum ${xp} XP`,
+    streak: (n) => `Thodarndhu ${n} win`,
+    rematch: 'Innoru match!',
+    change: 'Rival / pen maathu',
+    share: 'Group la gethu kaattu',
+    rank: 'Bench Rank',
+    record: (wins, matches) => `${matches} la ${wins} win`,
+    card: {
+      headline: (name) => `${name} thaan bench oda gethu`,
+      against: (rival) => `${rival} kooda match`,
+      withPen: (pen) => `Pen: ${pen}`,
+      dare: 'Un pen ku dhairiyam irukka?',
+      footer: 'Pen Fight, APJ Space. mvit-world.pages.dev',
+      text: (rival) => `Pen Fight la ${rival} ah jeyichitten! Nee ready ah? https://mvit-world.pages.dev`,
+    },
+  },
   progress: {
     title: 'Un kanakku',
     coins: 'Canteen Coins',
@@ -450,16 +639,17 @@ const LOCAL: Copy = {
   toasts: {
     briefing: { title: 'Morning briefing mudinjudhu', body: (coins, _days, attendance) => `+${coins} Canteen Coins. Attendance ippo ${attendance}%, condonation form vendaam.` },
     milestone: (id) => ({ title: `${LOCAL.progress.milestones[id]} un peru la`, body: 'Profile la save aachu. Potukka adutha update varaikkum wait pannu.' }),
-    voted: { title: 'Vote potaachu', body: 'Viral la mai mattum illa.' },
+    voted: { title: 'Vote potaachu', body: 'Kaila mai mattum thaan illa.' },
     snack: (name) => `${name} vandhaachu`,
+    pen: (name) => ({ title: `${name} ippo unnodadhu`, body: 'Kaila ready. APJ Space bench ku vaa.' }),
     won: (title, s, coins, best) => ({
       title: best ? `${title}: pudhu record!` : `${title} mudinjudhu`,
       body: `${s.toFixed(1)} seconds. ${coins ? `+${coins} coins, Anna happy.` : 'Innaiku coins over, gethu mattum thaan.'}`,
     }),
     lost: {
-      time: { title: 'Tea aaripochu', body: 'Aarina tea yaar kudippa? Anna pudhusa poduvaaru, innoru thadava vaa.' },
+      time: { title: 'Tea aaripochu', body: 'Aarina tea yaarukkum venaam. Anna pudhusa poduvaaru, innoru thadava vaa.' },
       travel: { title: 'Map la parandha tea sindhidum', body: 'Idhu nadandhu pona thaan kanakku. Board la irundhu start pannu.' },
-      quit: { title: 'Paadhila vittutiya?', body: 'Paravaala, board anga thaan irukkum.' },
+      quit: { title: 'Paadhila stop ah?', body: 'Paravaala, board anga thaan irukkum.' },
     },
   },
   festive: { star: 'Star ready aagudhu, thodaadha' },

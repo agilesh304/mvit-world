@@ -1,4 +1,4 @@
-import { MAX_JUMP_BOOST, MAX_SPEED_BOOST, snackById, type Snack, type SnackId } from './snacks';
+import { MAX_JUMP_BOOST, MAX_SPEED_BOOST, isJuice, snackById, type Snack, type SnackId } from './snacks';
 
 export interface ActivePerk {
   id: SnackId;
@@ -10,8 +10,10 @@ export interface ActivePerk {
 export interface PerkEffect {
   speed: number;
   jump: number;
+  /** a juice at work: no sway in any game */
+  steady: boolean;
 }
-export const NO_PERK: PerkEffect = { speed: 1, jump: 1 };
+export const NO_PERK: PerkEffect = { speed: 1, jump: 1, steady: false };
 
 /** Eating the same thing again starts its time afresh */
 export const eatSnack = (active: ActivePerk[], snack: Snack): ActivePerk[] =>
@@ -28,6 +30,7 @@ export function perkEffect(active: readonly ActivePerk[]): PerkEffect {
     if (!s) continue;
     out.speed = Math.min(MAX_SPEED_BOOST, Math.max(out.speed, s.speed));
     out.jump = Math.min(MAX_JUMP_BOOST, Math.max(out.jump, s.jump));
+    out.steady ||= isJuice(s);
   }
   return out;
 }

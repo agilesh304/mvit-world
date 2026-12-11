@@ -12,6 +12,7 @@ import {
 } from './layout';
 import type { P2 } from './geo';
 import { SMALL_CANTEEN_SITE } from './newsStands';
+import { PEN_BENCH } from './penBench';
 import { CAMPUS_BOARD } from './spots';
 
 export type Vec3Tuple = [number, number, number];
@@ -59,6 +60,8 @@ export interface CampusAnchors {
   CAMPUS_BOARD: { position: Vec3Tuple; rotationY: number };
   /** The clay court behind the auditorium: kept free for Stationery Clash Squad, and checked by `npm run verify` */
   CLASH_ARENA: ArenaSiteAnchor;
+  /** The stone bench at APJ Space where pens fight: centre of the slab's top */
+  PEN_BENCH: ArenaSiteAnchor;
 }
 
 const ROOF_EDGE_Y = WING_ROOF_Y + PARAPET_H + 0.05;
@@ -118,4 +121,5 @@ export const CAMPUS_ANCHORS: CampusAnchors = {
   SMALL_CANTEEN: { ...SMALL_CANTEEN_SITE },
   CAMPUS_BOARD: { position: [...CAMPUS_BOARD.position], rotationY: CAMPUS_BOARD.rotationY },
   CLASH_ARENA: { position: [22, 0, -95], rotationY: 0, width: 18, depth: 8 },
+  PEN_BENCH: { position: [PEN_BENCH.x, PEN_BENCH.y, PEN_BENCH.z], rotationY: PEN_BENCH.rotationY, width: PEN_BENCH.width, depth: PEN_BENCH.depth },
 };

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
+import { toBench } from './penBench';
 import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, splinePoints, APJ_FACADE_BEDS, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
@@ -259,6 +260,14 @@ export const distToSolid = (x: number, z: number, s: Solid): number =>
 /** The hero view from the gate road down the X = 0 axis stays open */
 export const inGateSightline = (x: number, z: number) => Math.abs(x) < 7.6 && z > 11 && z < 30;
 
+/** Leaves move in the wind */
+const CANOPY_AIR = 0.3;
+/** Would a plant with a crown of this radius hang between the Pen Fight Arena and the camera that looks down on it */
+export const inPenBenchView = (px: number, pz: number, crown: number) => {
+  const [x, z] = toBench(px, pz);
+  return Math.abs(x) < 0.9 + crown && z > -1 && z < 3 + crown;
+};
+
 /** May a plant of this crown radius grow at (x, z)? Crowns clear buildings, trunks clear paving, fences and props */
 export function createSiteTest(ctx: CampusContext): (x: number, z: number, crownR: number, trunkGap?: number) => boolean {
   const solids = ctx.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds');
@@ -426,7 +435,13 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
     const p = near[i];
     if (p.x < minX || p.x > maxX || p.z < minZ || p.z > maxZ) far.push(...near.splice(i, 1));
   }
-  return { near, far, palms, shrubs };
+  // Last, so that no other tree moves: the crowns between the match camera and the pen fight bench make way
+  return {
+    near: near.filter((p) => !inPenBenchView(p.x, p.z, (BROADLEAF_CANOPY.r + CANOPY_AIR) * p.s)),
+    far,
+    palms,
+    shrubs: shrubs.filter((p) => !inPenBenchView(p.x, p.z, 0.4 * p.s)),
+  };
 }
 
 /** Solid trunks for the trees and palms the player can reach */
