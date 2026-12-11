@@ -3,9 +3,9 @@
 _Last updated: 2026-12-11. Update this file at the end of every session._
 
 ## Status
-- **APJ Space, auditorium surroundings and the view switcher: LOCAL ONLY. Not committed, pushed or deployed.** They sit in the working
-  tree on top of `16e6343` (full campus redesign, committed).
-- The live site, https://mvit-world.pages.dev, was not touched this session.
+- **V1 release: tag `v1.0`.** APJ Space, auditorium surroundings and the view switcher are in `229a4ae`, on top of `16e6343`
+  (full campus redesign). The release commit itself only updates this file.
+- Live site: https://mvit-world.pages.dev (Cloudflare Pages project `mvit-world`, deployed by hand with wrangler).
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass.
 
 ## What changed
@@ -45,6 +45,6 @@ were inspected at 16:30 and 00:30.
 Useful URLs: `?debug`, `?view=first`, `?time=00:30`, `?lowspec=1`, `?touch=1`, `?debug=map` (satellite overlay), `?ultra=1` (desktop post effects).
 
 ## Next steps
-1. User playtest, then commit.
+1. Playtest V1 on a real laptop and phone (list above).
 2. **Sprint 2: Christmas plugin** in `src/seasons/christmas/`, registered in `src/seasons/registry.ts`. It activates automatically 18-27
    December IST; preview with `?season=christmas`. It has about 3,000 triangles to work with in the worst view.
