@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries as mergeGeometriesRaw } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Text, useTexture } from '@react-three/drei';
 import type { WorldPalette } from './palette';
 import {
@@ -53,6 +53,23 @@ function mulberry32(seed: number) {
 
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
+
+/**
+ * Null-safe merge. three's mergeGeometries returns `null` when indexed primitives (Circle/Box/Cylinder)
+ * are mixed with non-indexed ones (spline ribbons), and a <mesh geometry={null}> makes the renderer throw
+ * every frame, blanking the ENTIRE canvas. Normalize mixed inputs, and never hand `null` to a mesh.
+ */
+function mergeGeometries(parts: THREE.BufferGeometry[], useGroups = false): THREE.BufferGeometry {
+  const mixed = parts.some((p) => p.index) && parts.some((p) => !p.index);
+  const inputs = mixed ? parts.map((p) => (p.index ? p.toNonIndexed() : p)) : parts;
+  const merged = mergeGeometriesRaw(inputs, useGroups) as THREE.BufferGeometry | null;
+  if (mixed) inputs.forEach((g, i) => g !== parts[i] && g.dispose());
+  if (!merged) {
+    console.error('[kit] mergeGeometries failed (incompatible attributes); skipping this mesh.');
+    return new THREE.BufferGeometry();
+  }
+  return merged;
+}
 
 function withVertexColor(geo: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();

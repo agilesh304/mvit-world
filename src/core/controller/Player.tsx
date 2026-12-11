@@ -33,6 +33,9 @@ const _rayOrigin = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _camRaycaster = new THREE.Raycaster();
 
+const isFiniteVec3 = (v: THREE.Vector3) =>
+  Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+
 export const Player: React.FC<PlayerProps> = ({
   accentColor,
   spawned,
@@ -136,7 +139,10 @@ export const Player: React.FC<PlayerProps> = ({
     }
 
     // Smooth third-person follow camera with BVH wall collision when in street-level range
-    smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
+    // (one NaN would otherwise stick in these lerped values forever and blank the view)
+    if (!Number.isFinite(camDist.current)) camDist.current = 16.5;
+    if (isFiniteVec3(pos)) smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
+    if (!isFiniteVec3(smoothTarget.current)) smoothTarget.current.set(...PLAYER_SPAWN.position);
     const horizDist = Math.cos(camPitch.current) * camDist.current;
     const vertDist = Math.sin(camPitch.current) * camDist.current + 1.5;
 
@@ -206,13 +212,19 @@ export const Player: React.FC<PlayerProps> = ({
           }
         }
 
-        if (clampedDist < targetLen) {
+        if (Number.isFinite(clampedDist) && clampedDist < targetLen) {
           _desiredCamPos.copy(_rayOrigin).addScaledVector(_rayDir, clampedDist);
         }
       }
     }
 
-    camera.position.lerp(_desiredCamPos, 1 - Math.exp(-14 * dt));
+    if (isFiniteVec3(_desiredCamPos)) {
+      if (isFiniteVec3(camera.position)) {
+        camera.position.lerp(_desiredCamPos, 1 - Math.exp(-14 * dt));
+      } else {
+        camera.position.copy(_desiredCamPos);
+      }
+    }
     const lookYOffset = camDist.current > 24 ? 1.05 : 2.75;
     _lookTarget.set(smoothTarget.current.x, smoothTarget.current.y + lookYOffset, smoothTarget.current.z);
     camera.lookAt(_lookTarget);
