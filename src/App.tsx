@@ -9,6 +9,7 @@ import { PLAYER_SPAWN, detectDistrict, type DistrictZone } from './core/world/la
 import { Player, type TeleportCommand } from './core/controller/Player';
 import { nextCameraMode, parseCameraMode, type CameraMode } from './core/controller/viewModes';
 import { MobileControls } from './core/controller/MobileControls';
+import { thumbStick } from './core/controller/sprintStick';
 import { CampusNPCs } from './core/npcs/CampusNPCs';
 import type { CampusNPC } from './core/npcs/mockRoster';
 import {
@@ -147,6 +148,10 @@ export function App() {
   }, [open]);
   /** A window covers the campus: the player waits and the HUD steps aside */
   const busy = spawnModalOpen || openWindow !== null;
+  // Windows, matches and benches let go of the thumb stick in MobileControls, the map in CampusHUD. A student's card does it here
+  useEffect(() => {
+    if (selectedNpc) thumbStick.release();
+  }, [selectedNpc]);
 
   // Canteen snacks
   const perks = usePerks(busy);
@@ -160,6 +165,10 @@ export function App() {
     else if (result.outcome === 'lost') pushToasts([{ type: 'activity-lost', reason: result.reason }]);
   });
   const immersive = session?.plugin.immersive === true;
+  // Every errand and every match starts from standing
+  useEffect(() => {
+    if (session?.nonce) thumbStick.release();
+  }, [session?.nonce]);
   onStage.current = immersive;
   /** The player walks: no window is open and no match has the screen */
   const roaming = !busy && !immersive;
@@ -216,6 +225,7 @@ export function App() {
   const handleTeleport = useCallback((target: DistrictZone) => {
     finish({ outcome: 'lost', reason: 'travel' }); // an errand is run on foot
     standUp();
+    thumbStick.release();
     movePlayer(target.teleportPos, target.teleportYaw);
     setDistrict(target);
   }, [finish, movePlayer, standUp]);

@@ -7,6 +7,7 @@ import type { SpotAction } from '../core/world/spots';
 import { placeLabel, useCopy } from '../core/copy/VibeContext';
 import { currentAttendance, currentStreak } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
+import { thumbStick } from '../core/controller/sprintStick';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
 import { ActivityCard } from './ActivityCard';
@@ -113,6 +114,11 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   const copy = useCopy();
   const [mapOpen, setMapOpen] = useState(false);
   const [showHint, setShowHint] = useState(() => typeof window !== 'undefined' && !window.localStorage.getItem(HINT_KEY));
+
+  // Nobody runs on behind the map
+  useEffect(() => {
+    if (mapOpen) thumbStick.release();
+  }, [mapOpen]);
 
   useEffect(() => {
     if (!visible) return;

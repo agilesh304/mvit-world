@@ -29,7 +29,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |
 | `src/core/world/textures.ts` | Registry that restores every procedural texture after a GPU purge |
 | `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
-| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `turnFollow.ts` (swings the view behind a turning player), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx` |
+| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `turnFollow.ts` (swings the view behind a turning player), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx`, `sprintStick.ts` (thumb stick: walk, run, sprint lock) |
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and walks, `greeter.ts` (the friend who waves at the pen bench), one instanced avatar mesh. `iPose` carries fade, wave and sit; 15 of 16 vertex attributes are in use, so pack new per-person values into it |
 | `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
 | `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed, `freshness.ts` is the tiredness every game shares, `pens.ts` holds the pens and Bench Ranks |
@@ -61,6 +61,8 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - New text goes into `core/copy/dictionary.ts` in both voices, or into the feed as `{ general, local }`. Never write it in a component.
 - News must be real: check every story at its source before it goes into `editions.json`, 50 to 60 words each.
 - A window that covers the campus must pause the player and hide the touch controls (`busy` in `App.tsx`).
+- Anything new that opens, covers the screen or moves the player must call `thumbStick.release()` (`sprintStick.ts`), or a locked sprint runs on behind it.
+  Windows, immersive activities, seats, errand starts, the map and student cards do this already.
 - Students walk a circle round `homeAnchor`. `npm run verify` checks the whole body against walls, frames, hedges, kerbs, shrubs, seats and the
   floor height. Standing on a raised floor needs that height in `homeAnchor`.
 - Anything worn over the shirt takes its depth from `chestZ()` plus `STRAP_AIR` in `avatarMesh.ts`, or it pokes through up close.

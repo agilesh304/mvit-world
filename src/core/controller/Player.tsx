@@ -10,6 +10,7 @@ import BVHEcctrl, {
 import { PLAYER_REST_HEIGHT, StudentAvatar } from '../characters/AvatarKit';
 import { SEATED_LIFT } from '../characters/avatarMesh';
 import { mobileControlState } from './MobileControls';
+import { thumbStick, walkPace } from './sprintStick';
 import { PLAYER_MOTION } from './motion';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
@@ -98,6 +99,9 @@ export const Player: React.FC<PlayerProps> = ({
   const ecctrlRef = useRef<BVHEcctrlApi | null>(null);
   const isMovingRef = useRef(false);
   const isRunningRef = useRef(false);
+  /** Share of the walking speed the thumb asks for */
+  const [pace, setPace] = useState(1);
+  const paceRef = useRef(1);
 
   const { camera, gl } = useThree();
   const camYaw = useRef<number>(PLAYER_SPAWN.yaw);
@@ -265,12 +269,20 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Keys and thumb stick, length 0..1
     const keys = getKeys();
-    let moveX = mobileControlState.joyX + (keys.rightward ? 1 : 0) - (keys.leftward ? 1 : 0);
-    let moveY = mobileControlState.joyY + (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+    const steersByKey = Boolean(keys.forward || keys.backward || keys.leftward || keys.rightward);
+    if (steersByKey && thumbStick.locked) thumbStick.release();
+    let moveX = thumbStick.x + (keys.rightward ? 1 : 0) - (keys.leftward ? 1 : 0);
+    let moveY = thumbStick.y + (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
     const push = Math.hypot(moveX, moveY);
     if (push > 1) {
       moveX /= push;
       moveY /= push;
+    }
+    // Letting go keeps the last pace, or slowing down would show as a change of step
+    const wantedPace = steersByKey || thumbStick.run ? 1 : push > 0 ? walkPace(push) : paceRef.current;
+    if (wantedPace !== paceRef.current) {
+      paceRef.current = wantedPace;
+      setPace(wantedPace);
     }
 
     // On a bench, any step or jump gets you up again
@@ -289,7 +301,7 @@ export const Player: React.FC<PlayerProps> = ({
       speed.current += (Math.min(14, covered) - speed.current) * (1 - Math.exp(-12 * dt));
       lastPos.current.copy(pos);
     }
-    const onStick = Math.hypot(mobileControlState.joyX, mobileControlState.joyY) > 0.05;
+    const onStick = Math.hypot(thumbStick.x, thumbStick.y) > 0.05;
     camYaw.current += follow.update(dt, {
       x: moveX,
       y: moveY,
@@ -445,7 +457,7 @@ export const Player: React.FC<PlayerProps> = ({
     moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, cameraMode === 'front');
     ecctrlRef.current?.setMovement({
       joystick: _move,
-      run: mobileControlState.run || Boolean(keys.run),
+      run: thumbStick.run || Boolean(keys.run),
       jump: mobileControlState.jump || Boolean(keys.jump),
     });
 
@@ -498,7 +510,7 @@ export const Player: React.FC<PlayerProps> = ({
       delay={0.1}
       colliderCapsuleArgs={[PLAYER_MOTION.radius, 0.65, 4, 8]}
       floatHeight={0.18}
-      maxWalkSpeed={PLAYER_MOTION.walk * speedBoost}
+      maxWalkSpeed={PLAYER_MOTION.walk * speedBoost * pace}
       maxRunSpeed={PLAYER_MOTION.run * speedBoost}
       jumpVel={PLAYER_MOTION.jump * jumpBoost}
       turnSpeed={14}
@@ -507,6 +519,7 @@ export const Player: React.FC<PlayerProps> = ({
         accentColor={accentColor}
         isMovingRef={isMovingRef}
         isRunningRef={isRunningRef}
+        paceRef={paceRef}
         fadeRef={bodyFade}
         sitRef={sitAmount}
       />

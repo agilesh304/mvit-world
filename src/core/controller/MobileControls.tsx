@@ -2,13 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import type { SpotAction } from '../world/spots';
+import { useStore } from '../activities/store';
+import { STICK, thumbStick } from './sprintStick';
 
-export const mobileControlState = {
-  joyX: 0,
-  joyY: 0,
-  run: false,
-  jump: false,
-};
+/** The stick itself is `thumbStick` */
+export const mobileControlState = { jump: false };
 
 interface MobileControlsProps {
   visible: boolean;
@@ -21,7 +19,8 @@ interface MobileControlsProps {
   seated: boolean;
 }
 
-const JOY_MAX_RADIUS = 42;
+/** How far the knob follows the thumb: inside the ring at a walk, over its edge at a run */
+const KNOB_REACH = { walk: 21, run: 34 };
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   visible,
@@ -32,7 +31,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   seated,
 }) => {
   const copy = useCopy();
-  const joyPointerIdRef = useRef<number | null>(null);
+  const phase = useStore(thumbStick.phase);
   const jumpPointerIdRef = useRef<number | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [jumpPressed, setJumpPressed] = useState(false);
@@ -40,15 +39,29 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   // A window that opens under a moving thumb takes the stick away before pointerup: let go for it, or the player walks on
   useEffect(() => {
     if (visible) return;
-    joyPointerIdRef.current = null;
+    thumbStick.release();
     jumpPointerIdRef.current = null;
-    Object.assign(mobileControlState, { joyX: 0, joyY: 0, run: false, jump: false });
-    setKnobOffset({ x: 0, y: 0 });
+    mobileControlState.jump = false;
     setJumpPressed(false);
   }, [visible]);
-  // A jump that was held down while sitting down ends here: its button is gone
+  // Leaving the tab, a call, the notification shade: nobody runs on while nobody looks
+  useEffect(() => {
+    const letGo = () => thumbStick.release();
+    const onHide = () => document.hidden && letGo();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', letGo);
+    window.addEventListener('blur', letGo);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', letGo);
+      window.removeEventListener('blur', letGo);
+      letGo();
+    };
+  }, []);
+  // Sitting down ends a run, and a jump that was held down: its button is gone
   useEffect(() => {
     if (!seated) return;
+    thumbStick.release();
     jumpPointerIdRef.current = null;
     mobileControlState.jump = false;
     setJumpPressed(false);
@@ -56,39 +69,17 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
   if (!visible) return null;
 
-  const updateJoystickFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+  /** Where the finger is, measured from the middle of the ring */
+  const fromCentre = (e: React.PointerEvent<HTMLDivElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = e.clientX - cx;
-    const dy = e.clientY - cy;
+    return [e.clientX - rect.left - rect.width / 2, e.clientY - rect.top - rect.height / 2];
+  };
+  const drawKnob = ([dx, dy]: [number, number]) => {
     const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(dist, JOY_MAX_RADIUS);
-    const scale = dist > 0.001 ? clamped / dist : 0;
-    const kx = dx * scale;
-    const ky = dy * scale;
-
-    const maxVisualOffset = 21; // ringRadius (47) - knobRadius (22) - 4px
-    const visualClamped = Math.min(dist, maxVisualOffset);
-    const visualScale = dist > 0.001 ? visualClamped / dist : 0;
-    setKnobOffset({ x: dx * visualScale, y: dy * visualScale });
-
-    const nx = kx / JOY_MAX_RADIUS;
-    // Pushing thumb UP on screen (negative dy) => +1 forward in BVHEcctrl
-    const ny = -ky / JOY_MAX_RADIUS;
-    const mag = Math.hypot(nx, ny);
-    mobileControlState.joyX = nx;
-    mobileControlState.joyY = ny;
-    mobileControlState.run = mag > 0.8;
+    const scale = dist > 0.001 ? Math.min(dist, thumbStick.run ? KNOB_REACH.run : KNOB_REACH.walk) / dist : 0;
+    setKnobOffset({ x: dx * scale, y: dy * scale });
   };
-
-  const resetJoystick = () => {
-    joyPointerIdRef.current = null;
-    mobileControlState.joyX = 0;
-    mobileControlState.joyY = 0;
-    mobileControlState.run = false;
-    setKnobOffset({ x: 0, y: 0 });
-  };
+  const knob = phase === 'locked' ? { x: 0, y: -KNOB_REACH.run } : phase === 'idle' ? { x: 0, y: 0 } : knobOffset;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30">
@@ -98,36 +89,57 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         style={{ touchAction: 'none', userSelect: 'none' }}
         onPointerDown={(e) => {
           e.stopPropagation();
-          if (joyPointerIdRef.current !== null) return;
-          joyPointerIdRef.current = e.pointerId;
+          const at = fromCentre(e);
+          if (!thumbStick.down(e.pointerId, ...at)) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          updateJoystickFromEvent(e);
+          drawKnob(at);
         }}
         onPointerMove={(e) => {
-          if (e.pointerId !== joyPointerIdRef.current) return;
+          if (e.pointerId !== thumbStick.pointer) return;
           e.stopPropagation();
-          updateJoystickFromEvent(e);
+          const at = fromCentre(e);
+          thumbStick.move(e.pointerId, ...at);
+          drawKnob(at);
         }}
         onPointerUp={(e) => {
-          if (e.pointerId !== joyPointerIdRef.current) return;
+          if (e.pointerId !== thumbStick.pointer) return;
           e.stopPropagation();
-          resetJoystick();
+          thumbStick.up(e.pointerId);
         }}
         onPointerCancel={(e) => {
-          if (e.pointerId !== joyPointerIdRef.current) return;
+          if (e.pointerId !== thumbStick.pointer) return;
           e.stopPropagation();
-          resetJoystick();
+          thumbStick.release();
         }}
         onLostPointerCapture={(e) => {
-          if (e.pointerId !== joyPointerIdRef.current) return;
-          resetJoystick();
+          // after a normal pointerup the stick has let go of the finger already, and a locked run goes on
+          if (e.pointerId === thumbStick.pointer) thumbStick.release();
         }}
         className="pointer-events-auto fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-5 flex h-[124px] w-[124px] items-center justify-center rounded-full"
       >
+        {/* Sprint lock. A child of the stick, so touching it during a locked run ends the run like touching the stick does */}
+        {thumbStick.run && !seated && (
+          <div
+            aria-hidden="true"
+            style={{ top: 62 - STICK.lockSign - 18 }}
+            className={`absolute left-[44px] grid h-9 w-9 place-items-center rounded-full border-2 transition duration-150 ${
+              phase === 'run'
+                ? 'pointer-events-none border-white/60 bg-slate-deep/40 text-white/80'
+                : phase === 'armed'
+                  ? 'pointer-events-none scale-115 border-canary bg-canary text-slate-deep'
+                  : 'pointer-events-auto border-canary/80 bg-slate-deep/60 text-canary'
+            }`}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="7" width="10" height="7" rx="1.6" fill="currentColor" />
+              <path d={phase === 'run' ? 'M5.2 7V4.6a2.8 2.8 0 0 1 5.4-1' : 'M5.2 7V4.6a2.8 2.8 0 0 1 5.6 0V7'} />
+            </svg>
+          </div>
+        )}
         <div className="flex h-[94px] w-[94px] items-center justify-center touch-ring rounded-full">
           <div
             style={{
-              transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
+              transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
             }}
             className="h-[44px] w-[44px] rounded-full bg-steel shadow-md transition-transform duration-75 ease-out"
           />

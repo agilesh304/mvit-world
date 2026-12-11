@@ -10,6 +10,8 @@ interface StudentAvatarProps {
   accentColor: string;
   isMovingRef: React.MutableRefObject<boolean>;
   isRunningRef: React.MutableRefObject<boolean>;
+  /** 0..1 of the full walking speed: a stroll takes shorter, slower steps */
+  paceRef: React.MutableRefObject<number>;
   /** 1 = solid, 0 = gone: the camera is at the player's own head. Below 0 the ground shadow goes too */
   fadeRef: React.MutableRefObject<number>;
   /** 0 standing .. 1 sitting */
@@ -19,7 +21,7 @@ interface StudentAvatarProps {
 const IDENTITY = new THREE.Matrix4();
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
-export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMovingRef, isRunningRef, fadeRef, sitRef }) => {
+export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMovingRef, isRunningRef, paceRef, fadeRef, sitRef }) => {
   const { body, blob } = useMemo(() => {
     const look: AvatarLook = {
       shirt: accentColor, trouser: '#2c3442', hair: '#231d1a', skin: '#c98f68', hairStyle: 'part', backpack: true, kurta: false,
@@ -47,9 +49,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMov
   const state = useMemo(() => ({ phase: 0, amount: 0 }), []);
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const target = isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85) : 0;
+    const target = isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85 * (0.45 + 0.55 * paceRef.current)) : 0;
     state.amount += (target - state.amount) * (1 - Math.exp(-11 * dt));
-    state.phase += dt * (isRunningRef.current ? 11.5 : 8);
+    state.phase += dt * (isRunningRef.current ? 11.5 : 8 * (0.5 + 0.5 * paceRef.current));
     setAvatarStride(body, 0, state.phase, state.amount);
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
     setAvatarSit(body, 0, sitRef.current);

@@ -3,12 +3,24 @@
 _Last updated: 2026-12-11. Update this file at the end of every session._
 
 ## Status
-- **Immersion and polish pass: local only, NOT committed, NOT pushed, NOT deployed.** It sits in the working tree on top of `6f915a0` (follow camera,
-  Pen Fight, freshness, juices). Add the commit hash here once it is committed.
+- **Beta release: thumb stick with sprint lock, commit "Release MVIT World Beta" (hash recorded after the deploy).**
+  The immersion and polish pass before it is commit `b0a0c49`.
 - Live site: https://mvit-world.pages.dev (Cloudflare Pages project `mvit-world`, deployed by hand with wrangler).
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Thumb stick with sprint lock (this session)
+- `sprintStick.ts` holds the rules without React; `MobileControls.tsx` draws them; `Player.tsx` reads `thumbStick`. Distances are CSS pixels from the middle
+  of the ring (radius 47).
+- **Walk** anywhere in the ring, 2.2 to 5.6 units/s, full pace at 40 px. The stride follows the pace. Sideways and back is always a walk.
+- **Run** from 52 px out, within 50 degrees of straight up (ends under 46 px or beyond 62 degrees). The lock sign appears.
+- **Lock**: 74 px up, within 32 degrees, the sign turns yellow; let go there. Steer with the right thumb, jump as usual.
+- **Ends the lock**: touching the stick or the sign, a movement key, any window, the map, a student's card, sitting, the start of an errand or match, travel,
+  leaving the tab or losing focus.
+- `bvhecctrl` ignores how far a stick is pushed, so `Player.tsx` scales `maxWalkSpeed` in steps of 10%. Snack boosts multiply walk and run alike.
+- Tea Run by thumb is estimated at 32 of 45 s. The limit was not changed.
+
+### Immersion and polish pass
 - **Pen Fight camera** (`benchShot.ts`): upright phones look along the bench from the player's end, 65 degrees down, bench 70% of the width, rival at the
   top. Two players: 75 degrees with the phone flat between them, player 1 at the bottom, player 2 at the top. The camera never turns, and player 2's
   texts are upside down for them. Wide screens look from the long side. A low **arena shot** with the black frames opens round one and returns with
@@ -48,13 +60,15 @@ _Last updated: 2026-12-11. Update this file at the end of every session._
 | Pen fight, shadow map included | up to 47 | |
 
 ## Not checked
-**Nothing from this pass has been seen in the running app, and no sound has been heard.** Match, arena, seats, poses and canteen were drawn by an offline
+**Nothing from either pass, the thumb stick included, has been seen in the running app, and no sound has been heard.** Match, arena, seats, poses and canteen were drawn by an offline
 software renderer (shapes and colours only, with a JavaScript copy of the avatar pose, so the GLSL itself has not been compiled). Ambience levels
 are calculated. Button positions on small screens are worked out by arithmetic.
 
 **Known limit:** at 65 degrees and steeper the black frames and lights cannot be in the picture during play. The arena shot shows them instead.
 
 ## Needs a real device
+0. Thumb stick: is the lock sign easy to reach without looking, does a normal push stay a walk, Tea Run with the sprint lock, and the phone sideways (sign against the chips at
+   the top left).
 1. Pen Fight upright: pen easy to grab, full power comfortable, score clear of the rival's head? Then sideways, then two players with the phone flat.
 2. Sit on one bench per landmark: glide, subtitle size, looking around, hide and bring back the buttons, stand up with the stick.
 3. Sounds with earphones and on the phone speaker, at `?time=12:00` and `?time=21:00`, pond and canteen first. Too loud or too soft: `LEVEL` in `ambience.ts`.
@@ -68,7 +82,7 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
-1. Playtest (list above), then commit.
+1. Playtest the live beta (list above). Tune `STICK` in `sprintStick.ts` if the thumb says so.
 2. Record student voices for a few subtitles and list them in `voiceClips.ts`.
 3. **Christmas Starlight Courtyard** in `src/seasons/christmas/`, registered in `src/seasons/registry.ts`. It activates 18 to 27 December IST;
    preview with `?season=christmas`. Finish the star that is standing there now.

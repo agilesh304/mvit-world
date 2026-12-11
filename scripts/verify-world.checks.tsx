@@ -81,6 +81,7 @@ import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
 import { SHARE_SIZE } from '../src/ui/shareImage';
+import { STICK, SprintStick, walkPace } from '../src/core/controller/sprintStick';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -710,6 +711,49 @@ check('camera keeps its minimum distance to the player', tooClose === 0);
   const bad = [drive(new TurnFollow(), 1, { x: NaN }), drive(new TurnFollow(), 1, { speed: Infinity }), new TurnFollow().update(NaN, { x: 1, y: 0, speed: 5, looking: false, strength: 1 }), drive(new TurnFollow(), 1, { x: 1, strength: 0 })];
   check('bad input and the other views leave the heading alone', bad.every((n) => n === 0));
 
+  // The thumb stick: walk in the ring, run past the top, lock on the sign
+  const at = (deg: number, dist: number): [number, number] => [Math.sin((deg * Math.PI) / 180) * dist, -Math.cos((deg * Math.PI) / 180) * dist];
+  const touch = (...path: [number, number][]) => {
+    const s = new SprintStick();
+    path.forEach(([x, y], i) => (i ? s.move(1, x, y) : s.down(1, x, y)));
+    return s;
+  };
+  const phaseOf = (...path: [number, number][]) => touch(...path).phase.get();
+  const round = Array.from({ length: 72 }, (_, i) => i * 5);
+  const ramp = Array.from({ length: 48 }, (_, d) => Math.hypot(touch(at(0, d)).x, touch(at(0, d)).y));
+  check('the thumb stick walks anywhere in its ring, faster the further it is pushed', round.every((a) => !touch(at(a, 47)).run) && ramp[5] === 0 && ramp[47] === 1 && ramp.every((v, i) => !i || v >= ramp[i - 1]) && walkPace(0.1) < 0.45 && walkPace(1) === 1 && walkPace(NaN) === 1, `${(PLAYER_MOTION.walk * walkPace(0.1)).toFixed(1)} to ${PLAYER_MOTION.walk} units/s`);
+  check('past the upper edge it runs, to the sides and back it never does', [-45, 0, 45].every((a) => phaseOf(at(a, 56)) === 'run') && round.filter((a) => a > 65 && a < 295).every((a) => !touch(at(a, 160)).run) && phaseOf(at(0, 56), at(0, 49)) === 'run' && phaseOf(at(0, 56), at(0, 44)) === 'walk');
+  const lock = () => {
+    const s = touch(at(0, 30), at(0, 56), at(4, STICK.lockSign));
+    const armed = s.phase.get() === 'armed';
+    s.up(1);
+    return armed && s.locked && s.run && s.x === 0 && s.y === 1 ? s : null;
+  };
+  const short = touch(at(0, 60));
+  short.up(1);
+  const taken = touch(at(0, 90));
+  taken.release();
+  taken.up(1);
+  const wide = touch(at(45, 110));
+  wide.up(1);
+  check('letting go on the lock sign locks the run; short of it, beside it or by a system gesture it does not', lock() !== null && [short, taken, wide].every((s) => s.phase.get() === 'idle' && s.y === 0) && STICK.lockFrom < STICK.lockSign && STICK.lockFrom > STICK.runFrom + 15);
+  const pulled = lock()!;
+  pulled.down(2, 0, 10);
+  const slowed = !pulled.run && pulled.y < 0;
+  pulled.up(2);
+  const tapped = lock()!;
+  tapped.down(2, ...at(0, STICK.lockSign));
+  const noRun = !tapped.run;
+  tapped.up(2);
+  const again = lock()!;
+  again.down(2, 0, 0);
+  again.move(2, ...at(0, STICK.lockSign));
+  const second = again.down(3, 0, 0);
+  again.up(2);
+  const stopped = lock()!;
+  stopped.release();
+  check('touching the stick or the sign, or anything that opens, ends a locked run for good', slowed && pulled.phase.get() === 'idle' && noRun && tapped.phase.get() === 'idle' && again.locked && !second && stopped.phase.get() === 'idle' && stopped.x === 0 && stopped.y === 0);
+
   // The glide to the pen bench and back, over a player view that keeps moving
   const own = (t: number) => new THREE.Vector3(20 + t, 4, 20);
   const camera = new THREE.PerspectiveCamera(46, 1, 0.25, 900);
@@ -990,6 +1034,10 @@ console.log('\n== Canteen and activities ==');
   const total = legs.reduce((a, b) => a + b, 0);
   const atRun = total / PLAYER_MOTION.run;
   check('the Tea Run can be won on foot without snacks, and not by strolling', Number.isFinite(total) && atRun * 1.35 < TEA_RUN_SPEC.seconds && total / PLAYER_MOTION.walk > TEA_RUN_SPEC.seconds, `${legs.map((l) => l.toFixed(0)).join(' + ')} units: ${atRun.toFixed(0)} s running, ${(total / PLAYER_MOTION.walk).toFixed(0)} s walking, limit ${TEA_RUN_SPEC.seconds} s`);
+
+  // On a phone: 1.5 s at each stop and at the start to get the thumb up again, and a tenth of the way at a walk round corners
+  const byThumb = (total * 0.9) / PLAYER_MOTION.run + (total * 0.1) / PLAYER_MOTION.walk + 1.5 * legs.length;
+  check('the Tea Run stays comfortable with the sprint on a thumb stick', byThumb < TEA_RUN_SPEC.seconds - 8, `${byThumb.toFixed(0)} s of ${TEA_RUN_SPEC.seconds} s`);
 
   // The same errand through the rules, frame by frame
   const play = (speed: number) => {
