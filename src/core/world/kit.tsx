@@ -1781,6 +1781,23 @@ export const RoadNetworkAndLamps: React.FC<{ palette: WorldPalette; shadows: boo
       curbParts.push(buildSplineRibbonGeometry(sp.points, sp.width + 0.76, 0.032, sp.samples));
     }
 
+    // NW road cul-de-sac turnaround bulb & 2 concrete bollards at [-31.0, -86.0]
+    const culRoad = new THREE.CircleGeometry(4.35, 24);
+    culRoad.rotateX(-Math.PI / 2);
+    culRoad.translate(-31.0, 0.052, -86.0);
+    roadParts.push(culRoad);
+
+    const culCurb = new THREE.CircleGeometry(4.85, 24);
+    culCurb.rotateX(-Math.PI / 2);
+    culCurb.translate(-31.0, 0.032, -86.0);
+    curbParts.push(culCurb);
+
+    for (const bx of [-32.5, -29.5]) {
+      const bollard = new THREE.CylinderGeometry(0.15, 0.17, 0.75, 8);
+      bollard.translate(bx, 0.375, -90.4);
+      curbParts.push(bollard);
+    }
+
     for (const sw of SIDEWALK_SPLINES) {
       walkParts.push(buildSplineRibbonGeometry(sw, 1.5, 0.038, 20));
     }
@@ -1795,10 +1812,10 @@ export const RoadNetworkAndLamps: React.FC<{ palette: WorldPalette; shadows: boo
   }, []);
 
   const poolPositions = useMemo(() => {
-    const pts: Array<[number, number, number]> = LAMP_POST_POSITIONS.map(([x, , z]) => [x, 0.068, z]);
+    const pts: Array<[number, number, number]> = LAMP_POST_POSITIONS.map(([x, , z]) => [x, 0.095, z]);
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2;
-      pts.push([Math.cos(ang) * 6.5, 0.072, Math.sin(ang) * 6.5]);
+      pts.push([Math.cos(ang) * 6.5, 0.095, Math.sin(ang) * 6.5]);
     }
     return pts;
   }, []);
@@ -1819,7 +1836,7 @@ export const RoadNetworkAndLamps: React.FC<{ palette: WorldPalette; shadows: boo
     if (bulbRef.current) bulbRef.current.instanceMatrix.needsUpdate = true;
 
     poolPositions.forEach(([x, y, z], i) => {
-      const radius = i < LAMP_POST_POSITIONS.length ? 4.4 : 2.6;
+      const radius = i < LAMP_POST_POSITIONS.length ? 4.8 : 3.2;
       _dummy.position.set(x, y, z);
       _dummy.rotation.set(-Math.PI / 2, 0, 0);
       _dummy.scale.set(radius, radius, 1);
@@ -1889,6 +1906,8 @@ export const RoadNetworkAndLamps: React.FC<{ palette: WorldPalette; shadows: boo
           transparent
           opacity={palette.isNight ? 0.92 : 0.45}
           depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-2}
         />
       </instancedMesh>
     </group>
@@ -2132,8 +2151,8 @@ export const EntranceAndGazebo: React.FC<{ palette: WorldPalette; shadows: boole
       }
 
       const leaves: Array<{ hingeX: number; angle: number; dir: number }> = [
-        { hingeX: -3.2, angle: 0.72, dir: 1 },
-        { hingeX: 3.2, angle: -0.72, dir: -1 },
+        { hingeX: -3.2, angle: 1.43, dir: 1 },
+        { hingeX: 3.2, angle: -1.43, dir: -1 },
       ];
       for (const leaf of leaves) {
         const leafBasis = new THREE.Object3D();
@@ -2211,6 +2230,8 @@ export const EntranceAndGazebo: React.FC<{ palette: WorldPalette; shadows: boole
   );
 };
 
+export const liveTreePositions: Array<{ x: number; z: number; s: number }> = [];
+
 export const FoliageAndPerimeter: React.FC<{
   palette: WorldPalette;
   shadows: boolean;
@@ -2287,6 +2308,7 @@ export const FoliageAndPerimeter: React.FC<{
       [-5, -78, Math.round(3 * treeDensity), 3.6],
       [-37, -58, Math.round(3 * treeDensity), 4.2],
       [-37, -76, Math.round(3 * treeDensity), 4.2],
+      [-31, -94, Math.round(4 * treeDensity), 4.2],
       [-20, -92, Math.round(4 * treeDensity), 5.5],
       // West border & SW Gazebo / Rear Parking perimeter
       [-39, 18, Math.round(4 * treeDensity), 4.5],
@@ -2309,6 +2331,13 @@ export const FoliageAndPerimeter: React.FC<{
 
     return { trees: list, shrubs: shrubList };
   }, [treeDensity]);
+
+  useLayoutEffect(() => {
+    liveTreePositions.length = 0;
+    for (const t of trees) {
+      liveTreePositions.push({ x: t.x, z: t.z, s: t.s });
+    }
+  }, [trees]);
 
   // Keep palm trees strictly tucked inside back/side green belts (ZERO in Courtyard or on road verge!)
   const palmPositions = useMemo<Array<[number, number, number]>>(

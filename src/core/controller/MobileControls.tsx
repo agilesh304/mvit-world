@@ -40,7 +40,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const kx = dx * scale;
     const ky = dy * scale;
 
-    setKnobOffset({ x: kx, y: ky });
+    const maxVisualOffset = 21; // ringRadius (47) - knobRadius (22) - 4px
+    const visualClamped = Math.min(dist, maxVisualOffset);
+    const visualScale = dist > 0.001 ? visualClamped / dist : 0;
+    setKnobOffset({ x: dx * visualScale, y: dy * visualScale });
 
     const nx = kx / JOY_MAX_RADIUS;
     // Pushing thumb UP on screen (negative dy) => +1 forward in BVHEcctrl

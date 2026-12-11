@@ -115,10 +115,10 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           <mesh
             key={`cw-${i}`}
             visible={false}
-            position={[seg.cx, 0.9, seg.cz]}
+            position={[seg.cx, 1.4, seg.cz]}
             rotation={[0, seg.rotY, 0]}
           >
-            <boxGeometry args={[seg.len, 1.8, 0.45]} />
+            <boxGeometry args={[seg.len, 2.8, 0.45]} />
             <meshBasicMaterial />
           </mesh>
         ))}
@@ -221,7 +221,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           ]}
         >
           <boxGeometry
-            args={[AUDITORIUM_SPEC.width, AUDITORIUM_SPEC.wallHeight + 2, 19.0]}
+            args={[AUDITORIUM_SPEC.width, AUDITORIUM_SPEC.wallHeight + 2, 21.5]}
           />
           <meshBasicMaterial />
         </mesh>
@@ -250,11 +250,102 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
             <boxGeometry args={[3.3, 4.6, 0.9]} />
             <meshBasicMaterial />
           </mesh>
+          <mesh visible={false} position={[0, 4.05, 0]}>
+            <boxGeometry args={[8.8, 1.05, 1.05]} />
+            <meshBasicMaterial />
+          </mesh>
           <mesh visible={false} position={[6.6, 1.0, 1.6]}>
             <boxGeometry args={[6.7, 2.0, 0.65]} />
             <meshBasicMaterial />
           </mesh>
         </group>
+
+        {/* Courtyard 4 Curved Box-Hedge Arc Colliders (keeping 4 N/S/E/W walkways passable) */}
+        {[Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75].map((ang, i) => (
+          <mesh
+            key={`ch-${i}`}
+            visible={false}
+            position={[Math.cos(ang) * 4.35, 0.65, Math.sin(ang) * 4.35]}
+            rotation={[0, -ang + Math.PI / 2, 0]}
+          >
+            <boxGeometry args={[4.1, 1.3, 0.95]} />
+            <meshBasicMaterial />
+          </mesh>
+        ))}
+
+        {/* Rear Parking Lot Car Row Colliders (leaving 3.4m central driving aisle open) */}
+        <group position={LEFT_WING_COMPLEX.position} rotation={[0, LEFT_WING_COMPLEX.rotationY, 0]}>
+          <mesh visible={false} position={[-20.8, 0.65, -14.8]}>
+            <boxGeometry args={[2.6, 1.3, 9.2]} />
+            <meshBasicMaterial />
+          </mesh>
+          <mesh visible={false} position={[-14.8, 0.65, -14.8]}>
+            <boxGeometry args={[2.6, 1.3, 9.2]} />
+            <meshBasicMaterial />
+          </mesh>
+        </group>
+
+        {/* Gazebo 6 Perimeter Column Colliders */}
+        {Array.from({ length: 6 }).map((_, i) => {
+          const theta = (i / 6) * Math.PI * 2;
+          return (
+            <mesh
+              key={`gp-${i}`}
+              visible={false}
+              position={[
+                GAZEBO_SPEC.position[0] + Math.cos(theta) * 2.9,
+                1.5,
+                GAZEBO_SPEC.position[2] + Math.sin(theta) * 2.9,
+              ]}
+            >
+              <cylinderGeometry args={[0.25, 0.25, 3.0, 6]} />
+              <meshBasicMaterial />
+            </mesh>
+          );
+        })}
+
+        {/* 5 SW Red-Brick Portal Arch Colliders */}
+        {Array.from({ length: 5 }).map((_, a) => {
+          const theta = Math.PI * 0.6 + a * 0.3;
+          return (
+            <mesh
+              key={`ga-${a}`}
+              visible={false}
+              position={[
+                GAZEBO_SPEC.position[0] + Math.cos(theta) * 4.3,
+                1.65,
+                GAZEBO_SPEC.position[2] + Math.sin(theta) * 4.3,
+              ]}
+              rotation={[0, -theta + Math.PI / 2, 0]}
+            >
+              <boxGeometry args={[1.85, 3.3, 0.5]} />
+              <meshBasicMaterial />
+            </mesh>
+          );
+        })}
+
+        {/* APJ Notice Board Collider */}
+        <mesh visible={false} position={[11.2, 1.05, 4.4]} rotation={[0, -0.58, 0]}>
+          <boxGeometry args={[2.25, 2.1, 0.45]} />
+          <meshBasicMaterial />
+        </mesh>
+
+        {/* 8 Courtyard & APJ Concrete-and-Teak Bench Colliders */}
+        {[
+          [-8.2, -4.8, 1.05],
+          [-8.2, 4.8, 2.08],
+          [8.2, -4.8, -1.05],
+          [8.2, 4.8, -2.08],
+          [13.8, -4.8, 0.15],
+          [18.8, -4.8, -0.15],
+          [21.2, 2.4, 0.45],
+          [18.2, 6.2, -0.18],
+        ].map(([bx, bz, rotY], i) => (
+          <mesh key={`bn-${i}`} visible={false} position={[bx, 0.45, bz]} rotation={[0, rotY, 0]}>
+            <boxGeometry args={[1.7, 0.9, 0.65]} />
+            <meshBasicMaterial />
+          </mesh>
+        ))}
       </StaticCollider>
 
       {/* Canonical MVIT Campus Architectural Kit */}

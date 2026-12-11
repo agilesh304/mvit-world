@@ -227,43 +227,51 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       </instancedMesh>
 
       {/* Compact peopleofcity Floating Nameplate for Nearest / Hovered NPC */}
-      {highlightedNpcs.map(({ npc, isNearest }) => {
-        const liveIdx = MOCK_NPC_ROSTER.findIndex((n) => n.id === npc.id);
-        const pos = livePositionsRef.current[liveIdx];
-        const x = pos ? pos.x : npc.homeAnchor[0];
-        const z = pos ? pos.z : npc.homeAnchor[2];
+      {selectedNpcId === null &&
+        highlightedNpcs.map(({ npc, isNearest }) => {
+          const liveIdx = MOCK_NPC_ROSTER.findIndex((n) => n.id === npc.id);
+          const pos = livePositionsRef.current[liveIdx];
+          const x = pos ? pos.x : npc.homeAnchor[0];
+          const z = pos ? pos.z : npc.homeAnchor[2];
+          const compactMobile =
+            isTouchDevice || (typeof window !== 'undefined' && window.innerWidth < 640);
 
-        return (
-          <Html
-            key={npc.id}
-            position={[x, 1.85, z]}
-            center
-            distanceFactor={16}
-            zIndexRange={[10, 0]}
-          >
-            <button
-              type="button"
-              onClick={() => onSelectNpc(npc)}
-              className="pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/60 bg-[#fcf9f4]/92 px-2.5 py-1 text-[11px] font-medium text-[#1f1c18] shadow-md backdrop-blur-md transition hover:scale-105"
+          return (
+            <Html
+              key={npc.id}
+              position={[x, 1.85, z]}
+              center
+              distanceFactor={16}
+              zIndexRange={[10, 0]}
             >
-              <span
-                className="inline-block h-2 w-2 rounded-full"
-                style={{ backgroundColor: npc.shirtColor }}
-              />
-              <span className="font-semibold">{npc.name.split(' ')[0]}</span>
-              <span className="text-[10px] text-[#6d655c]">· {npc.dept}</span>
-              <span className="max-w-[130px] truncate text-[10px] italic text-[#8a7f73]">
-                “{npc.quote}”
-              </span>
-              {isNearest && !isTouchDevice && (
-                <span className="ml-0.5 rounded bg-[#9c2932] px-1 py-0.5 text-[9px] font-bold text-white">
-                  E
-                </span>
-              )}
-            </button>
-          </Html>
-        );
-      })}
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={() => onSelectNpc(npc)}
+                className={`pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/60 bg-[#fcf9f4]/92 font-medium text-[#1f1c18] shadow-md backdrop-blur-md transition hover:scale-105 ${
+                  compactMobile ? 'max-w-[150px] truncate px-2.5 py-1 text-xs' : 'px-2.5 py-1 text-[11px]'
+                }`}
+              >
+                <span
+                  className="inline-block h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: npc.shirtColor }}
+                />
+                <span className="truncate font-semibold">{npc.name.split(' ')[0]}</span>
+                <span className="shrink-0 text-[10px] text-[#6d655c]">· {npc.dept}</span>
+                {!compactMobile && (
+                  <span className="max-w-[130px] truncate text-[10px] italic text-[#8a7f73]">
+                    “{npc.quote}”
+                  </span>
+                )}
+                {isNearest && !isTouchDevice && (
+                  <span className="ml-0.5 rounded bg-[#9c2932] px-1 py-0.5 text-[9px] font-bold text-white">
+                    E
+                  </span>
+                )}
+              </button>
+            </Html>
+          );
+        })}
     </group>
   );
 };

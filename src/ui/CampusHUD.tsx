@@ -39,9 +39,9 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onInspectNpc,
 }) => {
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4">
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-4">
       {/* Minimal Translucent Top Bar */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
         {/* Left: Compass + District + IST Clock */}
         <div
           data-ui-control="true"
@@ -69,10 +69,10 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
 
         {/* Right: Quick Teleport Chips + Low-Spec Toggle + Player Badge */}
-        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5">
+        <div className="pointer-events-auto flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:justify-end">
           <div
             data-ui-control="true"
-            className="flex max-w-[calc(100vw-24px)] items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-white/55 bg-[#fcf9f3]/82 p-0.5 shadow-sm backdrop-blur-md sm:gap-1 sm:p-1"
+            className="order-2 flex w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-white/55 bg-[#fcf9f3]/82 p-0.5 shadow-sm backdrop-blur-md sm:order-1 sm:w-auto sm:gap-1 sm:p-1"
           >
             {TELEPORT_CHIPS.map((chip) => {
               const target = DISTRICTS.find((d) => d.id === chip.id);
@@ -96,33 +96,37 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             })}
           </div>
 
-          <button
-            type="button"
-            data-ui-control="true"
-            onClick={onToggleLowSpec}
-            title="Toggle Low-Spec performance mode"
-            className={`rounded-full border px-2 py-1 text-[10.5px] font-semibold shadow-sm backdrop-blur-md transition sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
-              lowSpec
-                ? 'border-[#4e8a48]/50 bg-[#e4f2e2]/90 text-[#265422]'
-                : 'border-white/55 bg-[#fcf9f3]/82 text-[#4a423a] hover:bg-[#fcf9f3]'
-            }`}
-          >
-            {lowSpec ? 'Low-Spec: ON' : 'Low-Spec'}
-          </button>
+          <div className="order-1 flex items-center gap-1.5 sm:order-2">
+            <button
+              type="button"
+              data-ui-control="true"
+              onClick={onToggleLowSpec}
+              title="Toggle Low-Spec performance mode"
+              className={`rounded-full border px-2 py-1 text-[10.5px] font-semibold shadow-sm backdrop-blur-md transition sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
+                lowSpec
+                  ? 'border-[#4e8a48]/50 bg-[#e4f2e2]/90 text-[#265422]'
+                  : 'border-white/55 bg-[#fcf9f3]/82 text-[#4a423a] hover:bg-[#fcf9f3]'
+              }`}
+            >
+              {lowSpec ? 'Low-Spec: ON' : 'Low-Spec'}
+            </button>
 
-          <button
-            type="button"
-            data-ui-control="true"
-            onClick={onOpenProfileModal}
-            className="flex items-center gap-1.5 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-2 py-1 text-[10.5px] font-semibold text-[#1f1c18] shadow-sm backdrop-blur-md transition hover:bg-[#fcf9f3] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
-          >
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: profile.color }}
-            />
-            <span className="max-w-[90px] truncate">{profile.name || 'Explorer'}</span>
-            <span className="text-[10px] text-[#786f65]">{profile.dept}</span>
-          </button>
+            <button
+              type="button"
+              data-ui-control="true"
+              onClick={onOpenProfileModal}
+              className="flex items-center gap-1.5 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-2 py-1 text-[10.5px] font-semibold text-[#1f1c18] shadow-sm backdrop-blur-md transition hover:bg-[#fcf9f3] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: profile.color }}
+              />
+              <span className="max-w-[78px] truncate sm:max-w-[90px]">
+                {profile.name || 'Explorer'}
+              </span>
+              <span className="text-[10px] text-[#786f65]">{profile.dept}</span>
+            </button>
+          </div>
         </div>
       </div>
 

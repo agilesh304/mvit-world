@@ -9,6 +9,7 @@ import BVHEcctrl, {
 import { StudentAvatar } from '../characters/AvatarKit';
 import { mobileControlState } from './MobileControls';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
+import { liveTreePositions } from '../world/kit';
 import type { CampusNPC } from '../npcs/mockRoster';
 
 export interface TeleportCommand {
@@ -151,13 +152,62 @@ export const Player: React.FC<PlayerProps> = ({
       const targetLen = _rayDir.length();
       if (targetLen > 0.1) {
         _rayDir.divideScalar(targetLen);
+        let clampedDist = targetLen;
+
+        // 1. BVH wall & gate beam collision pullback (0.55m safety standoff)
         _camRaycaster.set(_rayOrigin, _rayDir);
         _camRaycaster.far = targetLen;
         const colliders = useEcctrlStore.getState().colliderMeshesArray;
         const hits = _camRaycaster.intersectObjects(colliders, false);
-        if (hits.length > 0 && hits[0].distance < targetLen) {
-          const safeDist = Math.max(1.8, hits[0].distance - 0.45);
-          _desiredCamPos.copy(_rayOrigin).addScaledVector(_rayDir, safeDist);
+        if (hits.length > 0 && hits[0].distance < clampedDist) {
+          clampedDist = Math.max(1.4, hits[0].distance - 0.55);
+        }
+
+        // 2. Prevent camera sitting inside or behind nearby tree canopies/trunks
+        for (let i = 0; i < liveTreePositions.length; i++) {
+          const tree = liveTreePositions[i];
+          const dx2 = tree.x - _rayOrigin.x;
+          const dz2 = tree.z - _rayOrigin.z;
+          if (dx2 * dx2 + dz2 * dz2 > (clampedDist + 3.2) * (clampedDist + 3.2)) continue;
+
+          // Canopy sphere test (center y = 3.8 * s, radius = 2.2 * s)
+          const cy = 3.8 * tree.s;
+          const cr = 2.2 * tree.s;
+          const ocX = _rayOrigin.x - tree.x;
+          const ocY = _rayOrigin.y - cy;
+          const ocZ = _rayOrigin.z - tree.z;
+          const b = ocX * _rayDir.x + ocY * _rayDir.y + ocZ * _rayDir.z;
+          const c = ocX * ocX + ocY * ocY + ocZ * ocZ - cr * cr;
+          const disc = b * b - c;
+          if (disc >= 0) {
+            const sqrtD = Math.sqrt(disc);
+            const t0 = -b - sqrtD;
+            const t1 = -b + sqrtD;
+            if (t1 > 0.2 && t0 < clampedDist) {
+              clampedDist = t0 > 0.2 ? Math.min(clampedDist, Math.max(1.4, t0 - 0.45)) : Math.min(clampedDist, 1.4);
+            }
+          }
+
+          // Trunk cylinder test in XZ (radius = 0.45 * s)
+          const a2 = _rayDir.x * _rayDir.x + _rayDir.z * _rayDir.z;
+          if (a2 > 1e-5) {
+            const b2 = ocX * _rayDir.x + ocZ * _rayDir.z;
+            const tr = 0.45 * tree.s;
+            const c2 = ocX * ocX + ocZ * ocZ - tr * tr;
+            const disc2 = b2 * b2 - a2 * c2;
+            if (disc2 >= 0) {
+              const sqrtD2 = Math.sqrt(disc2);
+              const t0 = (-b2 - sqrtD2) / a2;
+              const t1 = (-b2 + sqrtD2) / a2;
+              if (t1 > 0.2 && t0 < clampedDist && t0 > 0.2) {
+                clampedDist = Math.min(clampedDist, Math.max(1.4, t0 - 0.45));
+              }
+            }
+          }
+        }
+
+        if (clampedDist < targetLen) {
+          _desiredCamPos.copy(_rayOrigin).addScaledVector(_rayDir, clampedDist);
         }
       }
     }

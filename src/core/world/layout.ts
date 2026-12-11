@@ -325,6 +325,8 @@ export const LAMP_POST_POSITIONS: [number, number, number][] = [
   [-18.0, 0, -38.5],
   [-9.5, 0, -3.5],
   [9.5, 0, -3.5],
+  [-18.5, 0, -29.5],
+  [-31.5, 0, -56.0],
 ];
 
 export const DISTRICTS: DistrictZone[] = [
