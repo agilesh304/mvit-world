@@ -5,7 +5,7 @@ _Last updated: 2026-12-11. Update this file at the end of every session._
 ## Status
 - **Sprint 1 (campus core):** hardened and deployed to https://mvit-world.pages.dev. Ready for **Sprint 2 (Christmas Starlight
   Courtyard)** once the user has checked the items under "Needs a real device".
-- Latest code commit: `@@HASH@@`. Earlier: `5112616` (blank-screen fix), `4d81115` (playtest fixes).
+- Latest code commit: `32a3603`. Earlier: `5112616` (blank-screen fix), `4d81115` (playtest fixes).
 
 ## Last session: mobile playtest hardening
 | # | Problem | Cause | Fix |
