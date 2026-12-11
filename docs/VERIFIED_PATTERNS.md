@@ -17,10 +17,15 @@ Visual recipes checked against the photos and walkthroughs in `reference/` and t
 - Left wing: white rooftop pergola and stepped west end. Right wing: concave sweep and crimson stair tower.
 - Roofs: clay-red terraces with rows of tilted solar strips, water tanks, stair rooms and white round stair towers.
 
-## Pattern 3: Courtyard and APJ Space (`build/courtyard.ts`)
-- Warm brick laid in rings, grey stone rim, low kerb, yellow-green shrubs around a grey stone Buddha that faces the gate.
-- APJ Space is one terracotta polygon that follows the curve of the right wing, with a white-kerbed planter wedge, a second round plaza
-  with stepped seating, and a striped lawn in front.
+## Pattern 3: Courtyard (`build/courtyard.ts`) and APJ Space (`build/apj.ts`, `APJ_SPACE_SPEC`)
+- Courtyard: warm brick laid in rings, grey stone rim, low kerb, yellow-green shrubs around a grey stone Buddha that faces the gate.
+- APJ Space is **one set of concentric arcs**. From the plaza outwards: fan-laid pavers (`SURF.FAN`) with a round grey pedestal, dark
+  granite steps, grey concrete deck with plastered end walls and side steps, brick path, lawn with radiating white pebble strips, outer
+  brick walk with stone benches.
+- The black portal frames are separate inverted U's on radial lines, one inner and one outer post each. You walk **through** them, along
+  the deck. Never join them into a pergola roof.
+- The crimson stair tower hangs clear of the ground and leans out as it rises. Below it is a white wall with a grey door, so nobody ends
+  up staring at black.
 
 ## Pattern 4: Main gate (`build/gate.ts`)
 - Slate portal `#59636b` with a crimson inner reveal, downlights in the lintel, two black picket leaves standing open.
@@ -32,8 +37,11 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
 - Trusses stand close to the wall and lean **outward 24.5 degrees as they rise**. The round shoulder overhangs the hedges and is the widest
   point. Never splay the legs outward at the ground; never model a tent or a plain barrel.
 - Outline: leg line from `(z 5.95, y 1.0)`, circular shoulder `R 1.85` at `y 7.1`, then an almost flat crown.
-- 10 slate-blue fins, 4.6 apart, with recessed corrugated cream bays, lattice trusses on olive pedestals, one tie-beam per side.
-- Cream hall with olive columns on the truss lines, low windows, one hedge per bay, open gable ends with dark infill.
+- 10 blue fins `#34629f`, 4.6 apart, with recessed corrugated cream bays, lattice trusses on ochre pedestals, one tie-beam per side.
+- Ochre-tan wall with darker ochre pilasters on the truss lines and louvred vents under the cream panels.
+- The space between wall and trusses on the avenue side is a **real veranda** (`AUD.veranda`): raised floor, steps in bays 1, 4 and 7, hanging
+  lamps, dining hall across the far end (`DINING`) with its door sign and "No food waste" banner.
+- Truss legs collide through the `thin` set: people bump into them, the camera ignores them.
 
 ## Pattern 6: Gazebo garden (`build/gate.ts`, `buildGazebo`)
 - White columns, stepped round base, cream ribbed dome with a finial.
@@ -42,6 +50,8 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
 ## Pattern 7: Neighbours (`build/neighbours.ts`)
 - Boxes with one `FACADE` surface: the shader draws floors, windows, slabs and lit rooms, so a block costs a few dozen triangles.
 - Hostels: pale walls, clay roofs, central light well, hipped corner turrets. SMVMCH: muted teal roofs. SMVEC: white roof pergolas.
+- `landmark` on a `BuildingSpec` adds a modelled front: `twinTower` (blue glass stairwells, round crown emblem) or `archedGlass` (yellow,
+  arched glazing, terracotta roof).
 
 ## Pattern 8: One surface material (`materials.ts`, `surfaces.ts`, `geo.ts`)
 - All static geometry shares one patched `MeshLambertMaterial`. Each vertex carries a surface id (`SURF` in `geo.ts`), a tint and a seed.
@@ -61,19 +71,32 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
 
 ## Pattern 11: Trees and planting (`foliage.ts`)
 - Crowns are camera-facing leaf cards around a dark core; wood, cards and fronds share one material and one wind function in GLSL.
-- Types: broadleaf near, broadleaf far (12 cards), palms with arching fronds, shrubs and crotons. Near trees are split at `z -50` for culling.
+- Types: broadleaf near, broadleaf far (12 cards), palms with arching fronds, shrubs and crotons. Far trees are split at `z -50` for culling.
+- **Level of detail** (`updateDetail()` in `campusScene.ts`, each frame): trees and palms switch to light models beyond 36 units, shrubs stop at
+  62, parked vehicles at 48. Buffers are only rewritten when a plant crosses its line. Both models must fill the same canopy sphere.
+- Avenue palms lean over the road (`lean`); their canopy sphere and trunk (`foot`) follow the lean.
 - Placement is seeded and rule-based (`createSiteTest`): clear of paving, buildings, walls, the pond and the hero axis.
 
 ## Pattern 12: People (`characters/avatarMesh.ts`, `npcs/`)
 - One 482-triangle body. Limbs swing in the vertex shader; shirt, trousers, hair, skin and options (backpack, kurta, long hair, bun) are
   instance attributes. All students are 1 draw call, plus 1 for their ground shadows.
+- Students outside the picture or within 0.75 of the lens take no instance slot (`npcInView()`).
 - `npcPose()` is the only source of student positions, so the renderer, the talk prompt and the checks agree.
 
-## Pattern 13: Follow camera (`controller/Player.tsx`, `canopyCamera.ts`)
-- Pulls in front of walls, trunks and leaves. Looks in from under the gate lintel instead of staring at it.
-- Aims above the player's head for a wide view, and levels out when something pushes the camera in close.
+## Pattern 13: One camera, four views (`controller/viewModes.ts`, `Player.tsx`, `canopyCamera.ts`)
+- Follow, Eyes (first person), Front (facing you) and Drone are sets of plain numbers: yaw offset, pitch, distance, lift, eye weight, lens.
+  `ViewRig` blends between any two in 0.75 s, also when interrupted. To add a view, add an entry to `VIEW_MODES`.
+- The heading (`camYaw`) is shared, so a change of view never turns you round. Keys and stick go through `moveInCameraFrame()`: forward is
+  always the heading. In Front view left and right follow the picture. The controller's own key bindings are off.
+- Eyes: the camera sits on the capsule axis, 0.32 from any wall, near plane 0.12, and does not lag the body.
+- Your avatar fades by screen-door dither whenever the lens comes within 1.5 of the head, in any view, also when a wall pushes it in.
+- Front: if a wall or tree takes the space, the camera sidesteps (`FRONT_SIDESTEPS`) before it moves in close.
+- Pulls in front of walls, trunks and leaves, but not posts and truss legs (`THIN_COLLIDER`). Looks in from under the gate lintel.
+- Turn the avatar by quaternion. Euler angles read back from the controller are flipped past 90 degrees.
 
 ## Pattern 14: Interface (`src/ui`, `index.css`)
 - Colours come from the gate: slate panels, crimson for the main action, canary for highlights. Bricolage Grotesque for headings, DM Sans
   for text. Solid panels, no backdrop blur (it is expensive over WebGL).
 - The map is drawn from `layout.ts`. It opens from the minimap or with `M`, and every destination is a teleport.
+- The view button sits under the minimap, same width, with icon and one-word label; `V` does the same. On a phone held sideways (height
+  under 480 px) it moves beside the map, clear of Jump and Talk.

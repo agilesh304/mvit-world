@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
-import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, splinePoints, APJ_WEDGE_SHRUBS, COURTYARD_SPEC, RIGHT_FRONT_SEGMENTS } from './layout';
+import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, splinePoints, APJ_FACADE_BEDS, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
 
@@ -11,6 +11,8 @@ export interface CanopySphere {
   z: number;
   r: number;
   trunkR: number;
+  /** where the trunk meets the ground, when the crown leans away from it */
+  foot?: readonly [number, number];
 }
 export const liveCanopies: CanopySphere[] = [];
 
@@ -25,6 +27,8 @@ export interface PlantPlacement {
   rot: number;
   /** leaf tint */
   color: string;
+  /** sideways drift per unit of height, [x, z]: coconut palms bow over the avenue */
+  lean?: readonly [number, number];
 }
 export interface FoliagePlan {
   near: PlantPlacement[];
@@ -212,6 +216,21 @@ export function createPalmGeometry(): THREE.BufferGeometry {
   return b.build(PALM_CANOPY);
 }
 
+/** The same outline for palms in the distance: a three-sided trunk and seven wider fronds */
+export function createFarPalmGeometry(): THREE.BufferGeometry {
+  const b = new LeafBuilder();
+  b.limb([0, -0.1, 0], [0.18, 3.6, 0.04], 0.25, 0.16, 3, PALM_BARK, 0, 0.16);
+  b.limb([0.18, 3.6, 0.04], [0.1, 7.0, -0.04], 0.16, 0.12, 3, PALM_BARK, 0.16, 0.3);
+  const c = new THREE.Color();
+  for (let i = 0; i < 7; i++) {
+    const upper = i % 2 === 0;
+    const l = upper ? 1.0 : 0.82;
+    c.setRGB(l, l, l * 0.9);
+    b.frond([0.1, 6.98, -0.04], (i / 7) * Math.PI * 2, upper ? 0.72 : 0.28, 2.75, 1.4, upper ? 0.72 : 0.82, c);
+  }
+  return b.build(PALM_CANOPY);
+}
+
 export function createShrubGeometry(): THREE.BufferGeometry {
   const b = new LeafBuilder();
   b.core(0, 0.24, 0, 0.3, 0.26, 'octa', SHRUB_CORE, 0);
@@ -242,7 +261,7 @@ export const inGateSightline = (x: number, z: number) => Math.abs(x) < 7.6 && z 
 
 /** May a plant of this crown radius grow at (x, z)? Crowns clear buildings, trunks clear paving, fences and props */
 export function createSiteTest(ctx: CampusContext): (x: number, z: number, crownR: number, trunkGap?: number) => boolean {
-  const solids = ctx.colliders.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds');
+  const solids = ctx.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds');
   return (x, z, crownR, trunkGap = 0.75) => {
     if (inGateSightline(x, z) || ctx.isPaved(x, z, trunkGap)) return false;
     if (Math.hypot(x, z) < COURTYARD_SPEC.outerRadius + 0.8) return false;
@@ -260,8 +279,8 @@ const PALM_TINTS = ['#567f30', '#668a38', '#4a742c'];
 const GROVES: Array<[number, number, number, number]> = [
   // Between the west fence and the left wing, and round the gazebo garden
   [-28.5, 12.0, 3, 4.0], [-36.0, 11.0, 2, 2.4], [-16.6, 15.0, 2, 2.6], [-32.0, 23.4, 2, 2.6],
-  // Lawn strip behind the sign wall and the striped lawn
-  [16.5, 11.2, 2, 1.4], [38.0, 11.2, 4, 5.0], [46.4, 10.0, 2, 2.0],
+  // Shaded verge round the striped lawn, between the outer walk and the compound wall
+  [15.6, 9.4, 3, 3.4], [19.0, 5.6, 2, 2.6], [26.0, 11.0, 3, 2.8], [33.0, 11.4, 2, 2.6], [40.6, 11.0, 3, 2.8], [46.2, 9.0, 2, 2.2],
   // Rear court and the strip towards the service road
   [4.0, -44.5, 4, 5.6], [18.0, -42.0, 5, 6.0], [28.0, -55.0, 4, 5.0], [-31.0, -52.0, 5, 6.0], [-38.0, -52.0, 3, 4.0], [0.0, -55.5, 3, 4.5],
   // Round the pond
@@ -283,7 +302,7 @@ const FAR_GROVES: Array<[number, number, number, number]> = [
 /** Coconut and date palms: avenues beside the roads, then loose groups */
 const PALM_GROUPS: Array<[number, number, number, number]> = [
   [-24.0, 14.2, 1, 1.5], [-33.6, 16.0, 2, 2.4], [-19.6, 17.0, 1, 1.6], [0.6, 28.5, 0, 1], [10.0, 29.6, 2, 2.4], [-9.0, 30.0, 2, 2.6], [12.8, 55.0, 2, 2.6], [-19.0, 54.6, 2, 3.0],
-  [-27.6, -82.0, 2, 3.0], [-5.6, -110.0, 2, 2.6], [-34.0, -105.0, 2, 3.0], [42.0, 10.6, 1, 1.6], [24.0, 11.0, 1, 1.2], [-36.5, 4.0, 1, 1.6],
+  [-27.6, -82.0, 2, 3.0], [-5.6, -110.0, 2, 2.6], [-34.0, -105.0, 2, 3.0], [0.6, -69.0, 3, 2.6], [-36.5, 4.0, 1, 1.6],
   [-70, -100, 2, 12], [84, -84, 2, 8], [-72, 100, 2, 12], [92, -140, 2, 12], [0, -176, 2, 14],
 ];
 
@@ -344,6 +363,16 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
   avenue('east-road', 1, 16, 150, 11.5);
   avenue('gate-road', 1, 36, 100, 10.5);
   avenue('west-road', -1, 92, 220, 15);
+  // Dense coconut row on the main-block side of the avenue, bowing over the road
+  for (let x = 2.6; x < 49; x += 3.0 / Math.max(0.7, density)) {
+    const px = x + (rand() - 0.5) * 0.9;
+    const pz = AVENUE_SPEC.palmZ + (rand() - 0.5) * 0.7;
+    const k = 0.74 + rand() * 0.3;
+    const placed: PlantPlacement = { x: px, z: pz, s: k, rot: rand() * 6.28, color: PALM_TINTS[Math.floor(rand() * 3)], lean: [(rand() - 0.5) * 0.1, -0.07 - rand() * 0.1] };
+    if (canPlant(px, pz, 1.1, 0.3) && spaced(px, pz, 1.3)) palms.push(placed);
+  }
+  // Golden shower trees at the courtyard end of the striped lawn
+  for (const [x, z] of [[18.4, 3.6], [22.6, 8.4]]) if (canPlant(x, z, 2.0) && spaced(x, z, 1.7)) near.push({ x, z, s: 0.78, rot: x, color: '#b9a62c' });
   scatter(PALM_GROUPS, palms, 1.2, 0.72, 1.1, 1.3, PALM_TINTS);
 
   // ---- Shrubs: the courtyard ring, planters, croton beds, park edging
@@ -356,8 +385,21 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
   }
   APJ_WEDGE_SHRUBS.forEach(([x, z]) => shrub(x, z, 0.4, 1.7, '#5f8530', 0.95));
   for (let i = 0; i < 9; i++) shrub(SIGN_WALL.x - SIGN_WALL.width / 2 + 0.45 + i * 0.81, SIGN_WALL.z + 0.7, 0.12, 0.62 + rand() * 0.12, CROTON[i % 4]);
-  // Low planting at the foot of the right wing pilasters
-  RIGHT_FRONT_SEGMENTS.bays.forEach((s, i) => i !== 2 && shrub(s.b[0] - 0.15, s.b[1] + 1.1, 0.1, 0.95, i % 2 ? '#5f8530' : '#7a8d32', 1.1));
+  // Strap-leaved plants in the low planter along the right wing
+  for (const bed of APJ_FACADE_BEDS) for (let i = 0; i < bed.length - 1; i++) {
+    const [a, b] = [bed[i], bed[i + 1]];
+    const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      shrub(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.6, 0.72 + rand() * 0.14, k % 2 ? '#7fa83a' : '#6b9634', 1.15);
+    }
+  }
+  // Dark crotons behind the stone benches on the outer walk
+  for (let i = 0; i < 13; i++) {
+    const a = ((37 + i * 9) * Math.PI) / 180;
+    const [x, z] = apjPoint(APJ_SPACE_SPEC.walk[1] + 0.75, a);
+    if (!ctx.isPaved(x, z, 0.1)) shrub(x, z, 0.06, 1.25 + rand() * 0.2, ['#6b4a34', '#5f7f30', '#7a4630'][i % 3], 1.2);
+  }
   const [gx, , gz] = GAZEBO_SPEC.position;
   for (let i = 0; i < 12; i++) {
     const a = 0.4 + (i / 12) * 2.5;
@@ -390,7 +432,7 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
 /** Solid trunks for the trees and palms the player can reach */
 export function createTrunkCollider(plan: FoliagePlan): THREE.BufferGeometry {
   const set = new ColliderSet();
-  for (const c of canopiesOf(plan)) set.cyl('tree', c.x, c.z, c.trunkR, 0, 3, 5);
+  for (const c of canopiesOf(plan)) set.cyl('tree', c.foot?.[0] ?? c.x, c.foot?.[1] ?? c.z, c.trunkR, 0, 3, 5);
   return set.build();
 }
 
@@ -400,6 +442,9 @@ export function canopiesOf(plan: FoliagePlan): CanopySphere[] {
   const inside = (p: PlantPlacement) => p.x > minX - 8 && p.x < maxX + 8 && p.z > minZ - 8 && p.z < maxZ + 8;
   return [
     ...[...plan.near, ...plan.far].filter(inside).map((p) => ({ x: p.x, y: BROADLEAF_CANOPY.y * p.s, z: p.z, r: BROADLEAF_CANOPY.r * p.s, trunkR: 0.3 * p.s })),
-    ...plan.palms.filter(inside).map((p) => ({ x: p.x, y: PALM_CANOPY.y * p.s, z: p.z, r: PALM_CANOPY.r * p.s, trunkR: 0.28 * p.s })),
+    ...plan.palms.filter(inside).map((p) => ({
+      x: p.x + (p.lean?.[0] ?? 0) * PALM_CANOPY.y * p.s, y: PALM_CANOPY.y * p.s, z: p.z + (p.lean?.[1] ?? 0) * PALM_CANOPY.y * p.s,
+      r: PALM_CANOPY.r * p.s, trunkR: 0.28 * p.s, foot: [p.x, p.z] as const,
+    })),
   ];
 }

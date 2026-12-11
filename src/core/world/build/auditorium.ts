@@ -23,10 +23,21 @@ export const AUD = {
   wallZ: 5.0,
   wallTopY: 6.05,
   hedgeOuterZ: 9.1,
+  /**
+   * Avenue side (+Z), from the job-fair still and the July 2026 clip: the hall wall stands well back and runs up to the
+   * roof, which leaves a paved corridor between the wall and the truss feet.
+   */
+  veranda: { wallZ: 2.2, wallTopY: 8.32, floorY: 0.45, floorZ: 5.25, steps: 3, tread: 0.4, stepBays: [1, 4, 7], stepWidth: 2.9 },
 };
-const TAN = Math.tan(AUD.lean);
+const FIN_BLUE = '#34629f';
+/** Walls of the corridor: warm tan below, cream panels above, ochre pilasters */
+const TAN = '#d3a064';
+/** Boys hostel dining hall: the tan block that closes the corridor at its east end */
+export const DINING = { x0: 15.2, z1: 4.95, h: 3.35, doorZ: 3.5 };
+const OCHRE = '#ad7439';
+const LEAN_TAN = Math.tan(AUD.lean);
 /** |z| of the leaning outer line (truss chord + straight fin edge) at height y */
-export const audLegZ = (y: number) => AUD.baseZ + (y - AUD.baseY) * TAN;
+export const audLegZ = (y: number) => AUD.baseZ + (y - AUD.baseY) * LEAN_TAN;
 
 export interface ProfilePoint {
   z: number;
@@ -37,7 +48,7 @@ export interface ProfilePoint {
 }
 
 /** Roof outline from the +Z lower edge, over the round shoulder and flat crown, to -Z, inset along its true normals */
-export function auditoriumProfile(bottomY: number, inset: number, arcSegs = 8): ProfilePoint[] {
+export function auditoriumProfile(bottomY: number, inset: number, arcSegs = 7): ProfilePoint[] {
   const R = AUD.shoulderR;
   const tangentY = AUD.shoulderY - R * Math.sin(AUD.lean);
   const centerZ = audLegZ(tangentY) - R * Math.cos(AUD.lean);
@@ -82,52 +93,88 @@ export function buildAuditorium(ctx: CampusContext): void {
   const bays = finXs.slice(1).map((x) => x - pitch / 2);
   const roofHalf = finXs[fins - 1];
   const hall = roofHalf - 0.55;
-  const { wallZ, wallTopY } = AUD;
-  const OLIVE = '#86a13b';
+  const { wallZ, wallTopY, veranda: V } = AUD;
 
   b.push(ax, 0, az, 0, scale);
-  // Hall: cream walls, pale plinth, dark set-back infill under the roof
-  b.mat(SURF.PLASTER, '#e6dfc2').box(0, 0, 0, hall * 2, wallTopY, wallZ * 2, { top: false });
-  b.mat(SURF.CONCRETE, '#cfd4cf').box(0, 0, 0, hall * 2 + 0.1, 0.9, wallZ * 2 + 0.1);
-  b.mat(SURF.PAINT, '#3c3d3b').box(0, wallTopY, 0, hall * 2 - 0.8, 2.2, wallZ * 2 - 0.4, { top: false });
-  b.mat(SURF.PLASTER, '#d8d0b2').box(0, wallTopY - 0.02, 0, hall * 2 + 0.2, 0.14, wallZ * 2 + 0.2, { bottom: true });
+  // Hall: one shell for the rear and the ends, dark set-back infill under the roof
+  const depth = wallZ + V.wallZ;
+  const midZ = (V.wallZ - wallZ) / 2;
+  b.mat(SURF.PLASTER, '#dcbb85').box(0, 0, midZ, hall * 2, wallTopY, depth, { top: false, front: false });
+  b.mat(SURF.CONCRETE, '#b9ada0').box(0, 0, midZ - 0.05, hall * 2 + 0.1, 0.9, depth, { front: false });
+  b.mat(SURF.PAINT, '#3c3d3b').box(0, wallTopY, midZ - 0.1, hall * 2 - 0.8, 2.2, depth - 0.3, { top: false, front: false });
 
-  for (const side of [1, -1] as const) {
-    b.push(0, 0, 0, side > 0 ? 0 : Math.PI);
-    for (const x of finXs) {
-      const cx = THREE.MathUtils.clamp(x, 0.25 - hall, hall - 0.25);
-      b.mat(SURF.PLASTER, OLIVE).box(cx, 0, wallZ + 0.1, 0.5, wallTopY, 0.24, { back: false, top: false });
-      b.box(x, 0, 5.62, 0.62, AUD.baseY, 1.0);
+  // ---- Rear (-Z): pilasters on the truss lines, low windows, vents
+  b.push(0, 0, 0, Math.PI);
+  for (const x of finXs) {
+    const cx = THREE.MathUtils.clamp(x, 0.25 - hall, hall - 0.25);
+    b.mat(SURF.PLASTER, OCHRE).box(cx, 0, wallZ + 0.1, 0.5, wallTopY, 0.24, { back: false, top: false });
+    b.mat(SURF.PLASTER, TAN).box(x, 0, 5.62, 0.62, AUD.baseY, 1.0);
+  }
+  b.mat(SURF.PLASTER, '#cbb083').box(0, 2.6, wallZ + 0.28, hall * 2, 0.12, 0.6, { back: false, bottom: true });
+  bays.forEach((x, i) => {
+    b.mat(SURF.WINDOW, '#ffffff', 500 + i);
+    b.quad([x - 1.32, 0.95, wallZ + 0.06], [x + 1.32, 0.95, wallZ + 0.06], [x + 1.32, 2.45, wallZ + 0.06], [x - 1.32, 2.45, wallZ + 0.06], [[0, 0], [2.64, 0], [2.64, 0.68], [0, 0.68]]);
+    b.mat(SURF.PAINT, '#2a2e31').quad([x - 1.5, 2.85, wallZ + 0.03], [x + 1.5, 2.85, wallZ + 0.03], [x + 1.5, 3.35, wallZ + 0.03], [x - 1.5, 3.35, wallZ + 0.03]);
+  });
+  b.pop();
+
+  // ---- Avenue side (+Z): the walk-through veranda
+  const wz = V.wallZ;
+  b.mat(SURF.CONCRETE, '#8f9c92').box(0, 0, (wz + V.floorZ) / 2, hall * 2, V.floorY, V.floorZ - wz, { back: false });
+  const band = (y0: number, y1: number, surf: number, colour: string) =>
+    b.mat(surf, colour).quad([-hall, y0, wz], [hall, y0, wz], [hall, y1, wz], [-hall, y1, wz]);
+  band(V.floorY, 3.5, SURF.PLASTER, TAN);
+  band(3.5, V.wallTopY, SURF.PLASTER, '#e8cd97');
+  for (const x of finXs) {
+    const cx = THREE.MathUtils.clamp(x, 0.3 - hall, hall - 0.3);
+    b.mat(SURF.PLASTER, OCHRE).box(cx, V.floorY, wz + 0.19, 0.6, V.wallTopY - V.floorY, 0.38, { back: false, top: false });
+    // Long tan plinth under each truss foot, high enough to sit on
+    b.mat(SURF.PLASTER, '#d6a565').box(x, 0, 5.82, 0.8, AUD.baseY, 1.5);
+  }
+  bays.forEach((x, i) => {
+    const half = pitch / 2 - 0.3;
+    // Louvred vents under the cream panels: the ribs of the sheet texture, turned on their side
+    b.mat(SURF.RIBBED, '#6f6250').quad([x - half, 3.62, wz + 0.03], [x + half, 3.62, wz + 0.03], [x + half, 4.6, wz + 0.03], [x - half, 4.6, wz + 0.03], [[0, 0], [0, 4], [1.5, 4], [1.5, 0]]);
+    b.mat(SURF.PLASTER, OCHRE).box(x, 3.46, wz + 0.1, half * 2, 0.14, 0.2, { back: false, left: false, right: false, bottom: true });
+    if (V.stepBays.includes(i)) {
+      // Doorway with a jutting lintel slab, and a flight of steps from the avenue
+      const y = V.floorY;
+      b.mat(SURF.PAINT, '#7a6450').quad([x - 0.85, y, wz + 0.04], [x + 0.85, y, wz + 0.04], [x + 0.85, y + 2.15, wz + 0.04], [x - 0.85, y + 2.15, wz + 0.04]);
+      b.mat(SURF.PAINT, '#e8e4d8');
+      for (const s of [-1, 1]) b.box(x + s * 1.18, y, wz + 0.12, 0.72, 2.1, 0.07, { back: false }); // white leaves folded open
+      b.mat(SURF.PLASTER, OCHRE).box(x, y + 2.2, wz + 0.28, 2.5, 0.26, 0.56, { back: false, bottom: true });
+      for (let k = 1; k < V.steps; k++) b.mat(SURF.CONCRETE, '#a3aca2').box(x, 0, V.floorZ + V.tread * (k - 0.5), V.stepWidth, (V.floorY * (V.steps - k)) / V.steps, V.tread, { back: false });
+      b.mat(SURF.PAVER, '#a9aca2').quad([x - 1.5, 0.035, 11.35], [x + 1.5, 0.035, 11.35], [x + 1.5, 0.035, 6.05], [x - 1.5, 0.035, 6.05]);
+    } else {
+      b.mat(SURF.LEAF, i % 2 ? '#4f7a2e' : '#587f33').box(x, 0, 7.25, 2.9, 0.85, 1.15);
+      b.mat(SURF.PAINT, i % 2 ? '#efe9dc' : '#c9d6dc').quad([x - 0.35, 1.75, wz + 0.03], [x + 0.35, 1.75, wz + 0.03], [x + 0.35, 2.6, wz + 0.03], [x - 0.35, 2.6, wz + 0.03]); // notices
     }
-    b.mat(SURF.PLASTER, '#cfc7a8').box(0, 2.6, wallZ + 0.28, hall * 2, 0.12, 0.6, { back: false, bottom: true });
-    bays.forEach((x, i) => {
-      const door = i === 2 || i === 6;
-      if (door) {
-        b.mat(SURF.PAINT, '#4b3a30').quad([x - 0.75, 0.2, wallZ + 0.07], [x + 0.75, 0.2, wallZ + 0.07], [x + 0.75, 2.5, wallZ + 0.07], [x - 0.75, 2.5, wallZ + 0.07]);
-        b.mat(SURF.CONCRETE, '#c8c3b8').box(x, 0, wallZ + 0.5, 1.9, 0.18, 0.9, { back: false });
-      } else {
-        b.mat(SURF.WINDOW, '#ffffff', 500 + i);
-        b.quad([x - 1.32, 0.95, wallZ + 0.06], [x + 1.32, 0.95, wallZ + 0.06], [x + 1.32, 2.45, wallZ + 0.06], [x - 1.32, 2.45, wallZ + 0.06], [[0, 0], [2.64, 0], [2.64, 0.68], [0, 0.68]]);
-      }
-      b.mat(SURF.PAINT, '#2a2e31').quad([x - 1.5, 2.85, wallZ + 0.03], [x + 1.5, 2.85, wallZ + 0.03], [x + 1.5, 3.35, wallZ + 0.03], [x - 1.5, 3.35, wallZ + 0.03]);
-    });
-    b.pop();
-  }
+    // Round lamp hanging from the purlins
+    b.mat(SURF.LAMP, '#efe6cf').lathe(x, 3.9, [[0, 6.6], [0.2, 6.75], [0.2, 6.95], [0.06, 7.1]], 6);
+    b.mat(SURF.PAINT, '#4a4f54').bar([x, 7.1, 3.9], [x, 8.35, 3.9], 0.05, 3);
+  });
+
+  // Dining hall across the far end of the corridor
+  const dx0 = DINING.x0;
+  b.mat(SURF.PLASTER, TAN).box((dx0 + hall) / 2, 0, (wz + DINING.z1) / 2, hall - dx0, DINING.h, DINING.z1 - wz, { back: false });
+  b.mat(SURF.PAINT, '#6d5a49').quad([dx0 - 0.03, V.floorY, DINING.doorZ - 0.6], [dx0 - 0.03, V.floorY, DINING.doorZ + 0.6], [dx0 - 0.03, V.floorY + 2.15, DINING.doorZ + 0.6], [dx0 - 0.03, V.floorY + 2.15, DINING.doorZ - 0.6]);
+  b.mat(SURF.RIBBED, '#868b8d').quad([dx0 - 0.5, DINING.h + 1.0, 6.4], [hall, DINING.h + 1.0, 6.4], [hall, DINING.h + 1.35, wz], [dx0 - 0.5, DINING.h + 1.35, wz]);
+  b.quad([hall, DINING.h + 0.98, 6.4], [dx0 - 0.5, DINING.h + 0.98, 6.4], [dx0 - 0.5, DINING.h + 1.33, wz], [hall, DINING.h + 1.33, wz]);
+
   for (const end of [1, -1] as const) {
-    b.push(end * hall, 0, 0, end * (Math.PI / 2));
-    b.mat(SURF.PLASTER, OLIVE);
-    for (const z of [-4.7, -1.7, 1.7, 4.7]) b.box(z, 0, 0.1, 0.5, wallTopY, 0.22, { back: false, top: false });
-    b.mat(SURF.PAINT, '#3b3029').quad([-1.3, 0.1, 0.07], [1.3, 0.1, 0.07], [1.3, 2.7, 0.07], [-1.3, 2.7, 0.07]);
-    b.mat(SURF.PLASTER, '#cfc7a8').box(0, 2.9, 0.7, 3.4, 0.2, 1.5, { back: false, bottom: true });
+    b.push(end * hall, 0, midZ, end * (Math.PI / 2));
+    b.mat(SURF.PLASTER, OCHRE);
+    for (const z of [-3.3, 0, 3.3]) b.box(z, 0, 0.1, 0.5, wallTopY, 0.22, { back: false, top: false });
+    b.mat(SURF.PAINT, '#3b3029').quad([-2.6, 0.1, 0.07], [-0.6, 0.1, 0.07], [-0.6, 2.7, 0.07], [-2.6, 2.7, 0.07]);
     b.pop();
   }
 
-  // Deep slate-blue arched fins with a pale bracket at the shoulder
+  // Deep blue arched fins with a pale bracket at the shoulder
   const outer = auditoriumProfile(AUD.finBottomY, 0);
   const inner = auditoriumProfile(AUD.finBottomY, AUD.finDepth);
   const t = AUD.finThickness / 2;
   for (const x of finXs) {
-    b.mat(SURF.PAINT, '#31566e');
+    b.mat(SURF.PAINT, FIN_BLUE);
     skin(b, outer, x - t, x + t, 1);
     skin(b, inner, x - t, x + t, -1);
     for (let i = 0; i < outer.length - 1; i++) {
@@ -144,7 +191,7 @@ export function buildAuditorium(ctx: CampusContext): void {
       b.push(x, 0, 0, side > 0 ? 0 : Math.PI);
       b.mat(SURF.PAINT, '#d5dade').box(0, by, audLegZ(by) - 0.28, AUD.finThickness + 0.1, 0.14, 0.74, { bottom: true, back: false });
       b.pop();
-      b.mat(SURF.PAINT, '#31566e');
+      b.mat(SURF.PAINT, FIN_BLUE);
     }
   }
 
@@ -154,10 +201,17 @@ export function buildAuditorium(ctx: CampusContext): void {
     b.mat(SURF.RIBBED, ['#eae6d6', '#e4dfc8', '#eeeadd'][i % 3], i);
     skin(b, sheet, x - pitch / 2 + t, x + pitch / 2 - t, 1);
   });
-  b.mat(SURF.RIBBED, '#5d6167');
-  skin(b, auditoriumProfile(AUD.sheetBottomY, AUD.soffitInset), -roofHalf, roofHalf, -1);
+  // Seen from the corridor: bare metal sheet on long purlins
+  const soffit = auditoriumProfile(AUD.sheetBottomY, AUD.soffitInset);
+  b.mat(SURF.RIBBED, '#9a958a');
+  skin(b, soffit, -roofHalf, roofHalf, -1);
+  b.mat(SURF.PAINT, '#5d636a');
+  for (const k of [2, 4, 6, 8]) {
+    const { z, y, nz, ny } = soffit[k];
+    b.bar([-roofHalf, y - ny * 0.05, z - nz * 0.05], [roofHalf, y - ny * 0.05, z - nz * 0.05], 0.11, 3);
+  }
 
-  // Four-chord lattice trusses on olive pedestals
+  // Four-chord lattice trusses on tan plinths
   const panels = 6;
   const hw = t - 0.05;
   const at = (x: number, side: number, u: number, depth: number): P3 => {
@@ -182,16 +236,29 @@ export function buildAuditorium(ctx: CampusContext): void {
     b.bar([-roofHalf - 0.15, y, side * (audLegZ(y) + 0.04)], [roofHalf + 0.15, y, side * (audLegZ(y) + 0.04)], 0.14, 4);
   }
 
-  // One clipped hedge per bay under the overhang
-  bays.forEach((x, i) => b.mat(SURF.LEAF, i % 2 ? '#4f7a2e' : '#587f33').box(x, 0, AUD.hedgeOuterZ - 0.62, 2.9, 0.85, 1.2));
+  // Clipped hedges behind the hall
+  bays.forEach((x, i) => b.mat(SURF.LEAF, i % 2 ? '#4f7a2e' : '#587f33').box(x, 0, 0.62 - AUD.hedgeOuterZ, 2.9, 0.85, 1.2));
   b.pop();
 
   const C = ctx.colliders;
   const s = scale;
-  C.box('auditorium', ax, az, hall * 2 * s, wallZ * 2 * s, 0, 10.2);
-  for (const x of finXs) for (const side of [1, -1]) C.box('auditorium', ax + x * s, az + side * 6.3 * s, 0.7 * s, 2.4 * s, 0, 4.6 * s);
-  bays.forEach((x) => C.box('auditorium', ax + x * s, az + (AUD.hedgeOuterZ - 0.62) * s, 2.9 * s, 1.2 * s, 0, 1.0));
+  /** collider box given in the cross-section's own metres */
+  const solid = (set: typeof C, tag: 'auditorium' | 'low' | 'prop', x: number, z: number, w: number, d: number, y0: number, y1: number) =>
+    set.box(tag, ax + x * s, az + z * s, w * s, d * s, y0 * s, y1 * s);
+  solid(C, 'auditorium', 0, midZ, hall * 2, depth, 0, 9.2);
+  solid(C, 'low', 0, (wz + V.floorZ) / 2, hall * 2, V.floorZ - wz, 0, V.floorY);
+  for (const i of V.stepBays) for (let k = 1; k < V.steps; k++) solid(C, 'low', bays[i], V.floorZ + V.tread * (k - 0.5), V.stepWidth, V.tread, 0, (V.floorY * (V.steps - k)) / V.steps);
+  solid(C, 'auditorium', (dx0 + hall) / 2, (wz + DINING.z1) / 2, hall - dx0, DINING.z1 - wz, 0, DINING.h + 1.2);
+  for (const x of finXs) {
+    solid(C, 'auditorium', x, -6.3, 0.7, 2.4, 0, 4.6);
+    solid(C, 'auditorium', x, 5.82, 0.8, 1.5, 0, AUD.baseY);
+    solid(ctx.thin, 'prop', x, 6.2, 0.5, 2.1, 0, 2.6); // the leaning legs
+  }
+  bays.forEach((x, i) => {
+    solid(C, 'auditorium', x, 0.62 - AUD.hedgeOuterZ, 2.9, 1.2, 0, 0.9);
+    if (!V.stepBays.includes(i)) solid(C, 'auditorium', x, 7.25, 2.9, 1.15, 0, 0.9);
+  });
   // The roof overhang stops the follow camera from clipping into the shoulder
   C.box('auditorium', ax, az, roofHalf * 2 * s + 0.5, 8.6 * 2 * s, 5.2 * s, 9 * s);
-  ctx.shade.skirt([[ax - hall * s, az - 8.2 * s], [ax - hall * s, az + 8.2 * s], [ax + hall * s, az + 8.2 * s], [ax + hall * s, az - 8.2 * s]], 2.4, 0.6, 0.06);
+  ctx.shade.skirt([[ax - hall * s, az - 8.2 * s], [ax - hall * s, az + 5.3 * s], [ax + hall * s, az + 5.3 * s], [ax + hall * s, az - 8.2 * s]], 3.0, 0.6, 0.06);
 }

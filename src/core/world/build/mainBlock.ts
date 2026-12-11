@@ -362,14 +362,20 @@ function buildRightFront(b: GeoBuilder, ctx: CampusContext): void {
   onWall(b, s.a, s.b, () => {
     const cx = 1.85;
     const W = 2.5;
-    const D = 1.9;
+    // The tower hangs clear of the ground and widens as it rises, so its front leans out over the terrace
+    const depth = (y: number) => 1.15 + (y / WING_ROOF_Y) * 1.15;
     b.mat(SURF.PAINT, CRIMSON);
-    for (const x of [cx - W / 2 + 0.17, cx + W / 2 - 0.17]) b.box(x, 0, D, 0.34, WING_ROOF_Y + 0.5, 0.34, { top: false });
+    for (const x of [cx - W / 2 + 0.19, cx + W / 2 - 0.19]) b.bar([x, 2.4, depth(2.4) - 0.12], [x, WING_ROOF_Y + 0.5, depth(WING_ROOF_Y + 0.5) - 0.12], 0.38, 4);
     for (let f = 1; f <= WING_FLOORS; f++) {
       const y = f * FLOOR_H - 0.35;
-      b.box(cx, y, D / 2 + 0.1, W, f === WING_FLOORS ? 0.9 : 1.25, D + 0.2, { bottom: true, back: false });
+      const h = f === WING_FLOORS ? 0.9 : 1.2;
+      const d = depth(y + h / 2) + 0.12;
+      b.box(cx, y, d / 2, W, h, d, { bottom: true, back: false });
     }
-    b.mat(SURF.PAINT, '#4a0d18').quad([cx - W / 2, 0, 0.05], [cx + W / 2, 0, 0.05], [cx + W / 2, WING_ROOF_Y, 0.05], [cx - W / 2, WING_ROOF_Y, 0.05]);
+    // People walk in underneath: a lit wall with a grey steel door, or close up it would fill the screen with black
+    b.mat(SURF.PLASTER, WHITE).quad([cx - W / 2, 0, 0.05], [cx + W / 2, 0, 0.05], [cx + W / 2, 2.5, 0.05], [cx - W / 2, 2.5, 0.05]);
+    b.mat(SURF.PAINT, '#7d8b94').quad([cx - 0.5, 0, 0.08], [cx + 0.5, 0, 0.08], [cx + 0.5, 1.95, 0.08], [cx - 0.5, 1.95, 0.08]);
+    b.mat(SURF.PAINT, '#4a0d18').quad([cx - W / 2, 2.5, 0.05], [cx + W / 2, 2.5, 0.05], [cx + W / 2, WING_ROOF_Y, 0.05], [cx - W / 2, WING_ROOF_Y, 0.05]);
     b.mat(SURF.GLOSS, WHITE);
     const y0 = WING_ROOF_Y + PARAPET_H + 0.9;
     const hoop: P3[] = [[cx - 0.75, y0 - 1.4, 0.1]];
@@ -379,16 +385,16 @@ function buildRightFront(b: GeoBuilder, ctx: CampusContext): void {
   });
   const dx = (s.b[0] - s.a[0]) / RIGHT_FRONT.bayWidth;
   const dz = (s.b[1] - s.a[1]) / RIGHT_FRONT.bayWidth;
-  ctx.colliders.box('building', s.a[0] + dx * 1.85 - dz * 1.05, s.a[1] + dz * 1.85 + dx * 1.05, 2.5, 2.1, 0, WING_ROOF_Y, Math.atan2(-dz, dx));
+  ctx.colliders.box('building', s.a[0] + dx * 1.85 - dz * 1.05, s.a[1] + dz * 1.85 + dx * 1.05, 2.5, 2.1, 2.35, WING_ROOF_Y, Math.atan2(-dz, dx));
 
   // Roof-edge pergola: a slim beam on posts following the sweep
   const y = WING_ROOF_Y + PARAPET_H;
   b.mat(SURF.PLASTER, WHITE);
   bays.forEach((seg) => onWall(b, seg.a, seg.b, (len) => {
-    b.box(0, y, 0, 0.3, 1.2, 0.3, { top: false });
-    b.box(len / 2, y + 1.2, 0, len + 0.1, 0.26, 0.34, { bottom: true });
+    b.box(0, y, 0, 0.3, 1.45, 0.3, { top: false });
+    b.box(len / 2, y + 1.45, 0, len + 0.1, 0.36, 0.36, { bottom: true });
   }));
-  onWall(b, end.a, end.b, () => b.box(0, y, 0, 0.3, 1.2, 0.3, { top: false }));
+  onWall(b, end.a, end.b, () => b.box(0, y, 0, 0.3, 1.45, 0.3, { top: false }));
 }
 
 export function buildMainBlock(ctx: CampusContext): void {

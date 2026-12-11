@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarStride } from '../characters/avatarMesh';
-import { MOCK_NPC_ROSTER, NPC_DRAW_DISTANCE, npcPose, type CampusNPC, type NpcPose } from './mockRoster';
+import { MOCK_NPC_ROSTER, npcInView, npcPose, type CampusNPC, type NpcPose } from './mockRoster';
 
 interface CampusNPCsProps {
   nearestNpcId: string | null;
@@ -15,6 +15,8 @@ interface CampusNPCsProps {
 }
 
 const _dummy = new THREE.Object3D();
+const _frustum = new THREE.Frustum();
+const _viewProjection = new THREE.Matrix4();
 const _pose: NpcPose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 
 export const CampusNPCs: React.FC<CampusNPCsProps> = ({
@@ -54,7 +56,9 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
 
   useFrame(({ clock, camera }) => {
     const t = clock.getElapsedTime();
-    let slot = 0; // only nearby students occupy instance slots, so far ones cost nothing
+    camera.updateMatrixWorld();
+    _frustum.setFromProjectionMatrix(_viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let slot = 0; // only students in the picture occupy instance slots, so the others cost nothing
     MOCK_NPC_ROSTER.forEach((npc, i) => {
       npcPose(npc, t, _pose);
       const live = livePositionsRef.current[i];
@@ -62,17 +66,17 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
         live.x = _pose.x;
         live.z = _pose.z;
       }
-      if (Math.hypot(camera.position.x - _pose.x, camera.position.y, camera.position.z - _pose.z) > NPC_DRAW_DISTANCE) return;
+      if (!npcInView(npc, _pose.x, _pose.z, camera.position, _frustum)) return;
       if (slots[slot] !== i) {
         slots[slot] = i;
         setAvatarLook(bodies, slot, npc.look, i * 1.7);
       }
-      _dummy.position.set(_pose.x, 0.06, _pose.z);
+      _dummy.position.set(_pose.x, npc.homeAnchor[1] + 0.06, _pose.z);
       _dummy.rotation.set(0, _pose.yaw, 0);
       _dummy.updateMatrix();
       bodies.setMatrixAt(slot, _dummy.matrix);
       setAvatarStride(bodies, slot, _pose.phase, _pose.stride);
-      _dummy.position.y = 0.11;
+      _dummy.position.y = npc.homeAnchor[1] + 0.085;
       _dummy.updateMatrix();
       blobs.setMatrixAt(slot, _dummy.matrix);
       slot++;
@@ -85,7 +89,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     const plate = plateRef.current;
     if (plate && highlighted) {
       const live = livePositionsRef.current[highlighted.index];
-      if (live) plate.position.set(live.x, 1.85, live.z);
+      if (live) plate.position.set(live.x, highlighted.npc.homeAnchor[1] + 1.85, live.z);
     }
   });
 
@@ -119,7 +123,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       <primitive object={blobs} />
 
       {highlighted && (
-        <group ref={plateRef} position={[highlighted.npc.homeAnchor[0], 1.85, highlighted.npc.homeAnchor[2]]}>
+        <group ref={plateRef} position={[highlighted.npc.homeAnchor[0], highlighted.npc.homeAnchor[1] + 1.85, highlighted.npc.homeAnchor[2]]}>
           <Html center distanceFactor={compact ? undefined : 11} zIndexRange={[10, 0]}>
             <button
               type="button"

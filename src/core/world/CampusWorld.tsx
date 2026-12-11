@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { StaticCollider } from 'bvhecctrl';
 import type { QualitySettings } from '../perf/quality';
 import type { SeasonPlugin } from '../../seasons/types';
+import { THIN_COLLIDER } from '../controller/viewModes';
 import { Lookdev } from '../scene/Lookdev';
 import { CAMPUS_ANCHORS } from './anchors';
 import { buildCampus } from './build';
@@ -45,14 +46,15 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   const { PropsLayer, VfxLayer, Interactables } = season;
   const { highDetail, shadows, treeDensity } = quality;
   const scene = useMemo(() => createCampusScene({ highDetail, shadows, treeDensity }), [highDetail, shadows, treeDensity]);
-  const collider = useMemo(() => buildCampus().collider, []);
+  const { collider, thinCollider } = useMemo(() => buildCampus(), []);
   const trunks = useMemo(() => createTrunkCollider(scene.plan), [scene]);
 
   useMemo(() => scene.applyPalette(palette), [scene, palette]);
   useEffect(() => () => scene.dispose(), [scene]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     sharedUniforms.uTime.value = clock.elapsedTime;
+    scene.updateDetail(camera.position);
   });
 
   return (
@@ -63,6 +65,13 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
       {/* Ground, buildings, fences and props in one BVH, emitted by the same builders as the visible geometry */}
       <StaticCollider bvhName="campus-static-world">
         <mesh geometry={collider} visible={false}>
+          <meshBasicMaterial />
+        </mesh>
+      </StaticCollider>
+
+      {/* Steel posts and truss legs: solid for the player, ignored by the camera (see THIN_COLLIDER in viewModes.ts) */}
+      <StaticCollider bvhName={THIN_COLLIDER}>
+        <mesh geometry={thinCollider} visible={false}>
           <meshBasicMaterial />
         </mesh>
       </StaticCollider>

@@ -7,6 +7,7 @@ import { ContextRecovery } from './core/scene/ContextRecovery';
 import { buildWorldPalette } from './core/world/palette';
 import { PLAYER_SPAWN, detectDistrict, type DistrictZone } from './core/world/layout';
 import { Player, type TeleportCommand } from './core/controller/Player';
+import { nextCameraMode, parseCameraMode, type CameraMode } from './core/controller/viewModes';
 import { MobileControls } from './core/controller/MobileControls';
 import { CampusNPCs } from './core/npcs/CampusNPCs';
 import type { CampusNPC } from './core/npcs/mockRoster';
@@ -58,6 +59,8 @@ export function App() {
   const [headingDeg, setHeadingDeg] = useState<number>(0);
   const [nearestNpc, setNearestNpc] = useState<CampusNPC | null>(null);
   const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
+  const [cameraMode, setCameraMode] = useState<CameraMode>(() => parseCameraMode(searchParams.get('view')));
+  const cycleCameraMode = useCallback(() => setCameraMode(nextCameraMode), []);
   const [teleportCmd, setTeleportCmd] = useState<TeleportCommand | null>(null);
   const [telemetry, setTelemetry] = useState<DebugTelemetry>({
     fps: 60,
@@ -174,6 +177,7 @@ export function App() {
           />
 
           <Player
+            cameraMode={cameraMode}
             accentColor={profile.color}
             spawned={!spawnModalOpen}
             teleportCmd={teleportCmd}
@@ -190,6 +194,8 @@ export function App() {
       </KeyboardControls>
 
       <CampusHUD
+        cameraMode={cameraMode}
+        onCycleCamera={cycleCameraMode}
         visible={!spawnModalOpen}
         playerPosRef={playerPosRef}
         district={district}

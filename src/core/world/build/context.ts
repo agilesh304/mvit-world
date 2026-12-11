@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { ColliderSet, GeoBuilder, pointInPolygon, type P2 } from '../geo';
+import { ColliderSet, GeoBuilder, pointInPolygon, type P2, type Solid } from '../geo';
 
 /** Spatial chunks: each becomes one mesh (one draw call) and is frustum-culled on its own */
-export type ChunkId = 'ground' | 'mainBlock' | 'courtyard' | 'auditorium' | 'neighboursEast' | 'neighboursSouth' | 'neighboursNorth' | 'props';
+export type ChunkId = 'ground' | 'mainBlock' | 'courtyard' | 'apj' | 'auditorium' | 'neighboursEast' | 'neighboursSouth' | 'neighboursNorth' | 'props' | 'vehicles';
 
 /** Flat translucent shapes that ground objects on the terrain: building skirts and tree blobs */
 export class ShadeBuilder {
@@ -72,18 +72,26 @@ export class CampusContext {
     ground: new GeoBuilder(),
     mainBlock: new GeoBuilder(),
     courtyard: new GeoBuilder(),
+    apj: new GeoBuilder(),
     auditorium: new GeoBuilder(),
     neighboursEast: new GeoBuilder(),
     neighboursSouth: new GeoBuilder(),
     neighboursNorth: new GeoBuilder(),
     props: new GeoBuilder(),
+    vehicles: new GeoBuilder(),
   };
   /** Picket panels: uv.x in tiles of 8 pickets, uv.y 0..1 */
   readonly rails = new GeoBuilder();
   readonly colliders = new ColliderSet();
+  /** Slim posts and truss legs: they stop the player, but the follow camera looks past them instead of jumping in front */
+  readonly thin = new ColliderSet();
   readonly shade = new ShadeBuilder();
   /** Areas where nothing may grow: roads, plazas, courts. Foliage placement tests against these */
   readonly paved: Array<readonly P2[]> = [];
+
+  get solids(): Solid[] {
+    return [...this.colliders.solids, ...this.thin.solids];
+  }
 
   pave(...areas: Array<readonly P2[]>): this {
     this.paved.push(...areas);

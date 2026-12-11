@@ -87,3 +87,29 @@ export function getSignLetteringTexture(): THREE.CanvasTexture {
   };
   return proceduralTexture('gate-sign-lettering', 1024, 256, draw);
 }
+
+/** Dining hall door sign (top quarter) and the food-waste banner above it, from the July 2026 clip */
+export function getDiningSignTexture(): THREE.CanvasTexture {
+  const draw: DrawFn = (ctx) => {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#17713f';
+    ctx.fillRect(0, 0, 512, 64);
+    ctx.fillStyle = '#f4f7f2';
+    ctx.font = '700 34px "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('MVIT BOYS HOSTEL DINING HALL', 256, 34, 490);
+    ctx.fillStyle = '#6c6a60';
+    ctx.fillRect(0, 64, 512, 192);
+    ctx.fillStyle = '#8b887b';
+    ctx.fillRect(14, 78, 130, 164);
+    ctx.fillRect(352, 78, 146, 164);
+    ctx.fillStyle = '#c3283b';
+    ctx.fillRect(166, 92, 168, 70);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 54px "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('NO', 250, 130);
+    ctx.font = '700 32px "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('FOOD WASTE', 250, 202, 200);
+  };
+  return proceduralTexture('dining-signs', 512, 256, draw);
+}

@@ -45,8 +45,10 @@ export function clampToCanopies(
       // Trunk: vertical cylinder in XZ
       const a2 = dir.x * dir.x + dir.z * dir.z;
       if (a2 < 1e-5) continue;
-      const b2 = ox * dir.x + oz * dir.z;
-      const disc2 = b2 * b2 - a2 * (ox * ox + oz * oz - c.trunkR * c.trunkR);
+      const tx = c.foot ? origin.x - c.foot[0] : ox;
+      const tz = c.foot ? origin.z - c.foot[1] : oz;
+      const b2 = tx * dir.x + tz * dir.z;
+      const disc2 = b2 * b2 - a2 * (tx * tx + tz * tz - c.trunkR * c.trunkR);
       if (disc2 <= 0) continue;
       const hit = (-b2 - Math.sqrt(disc2)) / a2;
       if (hit > 0.2 && hit < dist && origin.y + dir.y * hit < c.y) {

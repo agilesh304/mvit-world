@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { AvatarLook } from '../characters/avatarMesh';
 
 export interface CampusNPC {
@@ -18,6 +19,15 @@ export interface CampusNPC {
 
 /** Students further from the camera than this are a few pixels tall: skip them */
 export const NPC_DRAW_DISTANCE = 60;
+
+const _body = new THREE.Sphere(new THREE.Vector3(), 1.3);
+/** Is the student close enough to the camera, and inside the picture, to be worth drawing? */
+export function npcInView(npc: CampusNPC, x: number, z: number, camera: THREE.Vector3, frustum: THREE.Frustum): boolean {
+  _body.center.set(x, npc.homeAnchor[1] + 0.8, z);
+  const d = camera.distanceTo(_body.center);
+  // closer than arm's length the camera would look through the inside of their head
+  return d > 0.75 && d < NPC_DRAW_DISTANCE && frustum.intersectsSphere(_body);
+}
 
 export interface NpcPose {
   x: number;
@@ -172,8 +182,8 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     club: 'Placement Prep Circle',
     bio: 'Mentors juniors on systems design, TypeScript, and building real-world demos.',
     quote: 'Keep your architecture modular: future plugins should drop right in.',
-    homeAnchor: [35.6, 0, -9.0],
-    roamRadius: 1.0,
+    homeAnchor: [37.1, 0, -8.5],
+    roamRadius: 0.8,
     roamSpeed: 0.5,
     phase: 2.7,
     look: { shirt: '#3a5fa0', trouser: '#3a3f4b', hair: '#24201e', skin: '#a06d49', hairStyle: 'part', backpack: true, kurta: false },
@@ -213,9 +223,9 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     year: 'I Year',
     club: 'Photography Club',
     bio: 'Always hunting for symmetrical frames along the crescent steps and APJ Space.',
-    quote: 'The terracotta terrace and the second plaza look great right at 3:30 PM.',
-    homeAnchor: [29.4, 0, -7.4],
-    roamRadius: 1.0,
+    quote: 'Stand between the black frames here and the whole Main Block lines up inside them.',
+    homeAnchor: [35.47, 0.6, 0.51],
+    roamRadius: 0,
     roamSpeed: 0.5,
     phase: 3.7,
     look: { shirt: '#b84a62', trouser: '#39414f', hair: '#1e1918', skin: '#ba8259', hairStyle: 'bun', backpack: true, kurta: false },

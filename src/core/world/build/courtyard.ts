@@ -1,7 +1,5 @@
-import { SURF, type GeoBuilder, type P2 } from '../geo';
-import {
-  APJ_SPACE_SPEC, APJ_TERRACE, APJ_WEDGE, COURTYARD_SPEC, PARK_SPEC, RIGHT_FRONT_SEGMENTS, STRIPED_LAWN, splinePoints,
-} from '../layout';
+import { SURF, type GeoBuilder } from '../geo';
+import { COURTYARD_SPEC, PARK_SPEC } from '../layout';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -66,45 +64,6 @@ export function buildCourtyard(ctx: CampusContext): void {
   ctx.shade.blob(0, 0, C.curbRadius + 1.0, 0.4, 0.1, 18);
   ctx.shade.blob(0, 0, 2.4, 0.55, C.discH + 0.02, 16);
 
-  // ---- APJ Space: terracotta terrace, round tan plaza, dark crescent steps
-  const A = APJ_SPACE_SPEC;
-  const [px, , pz] = A.secondPlazaCenter;
-  b.mat(SURF.BRICK, '#b3664d').poly(APJ_TERRACE, 0.07);
-  b.mat(SURF.CONCRETE, '#ddd7ca').ring(px, pz, A.secondPlazaRadius, A.secondPlazaRadius + 0.35, 0.1, 36);
-  b.mat(SURF.BRICK, '#cfa27c').ring(px, pz, 0, A.secondPlazaRadius, 0.095, 36);
-  b.mat(SURF.CONCRETE, '#3e4146').ring(px, pz, 0, 1.25, 0.112, 24);
-  b.mat(SURF.CONCRETE, '#ddd7ca').ring(px, pz, 1.25, 1.45, 0.114, 24);
-  const treads = 3;
-  const dr = (A.stepsOuterRadius - A.secondPlazaRadius - 0.35) / treads;
-  for (let i = 0; i < treads; i++) {
-    const r0 = A.secondPlazaRadius + 0.35 + dr * i;
-    const h = 0.16 * (i + 1);
-    b.mat(SURF.CONCRETE, '#54575c');
-    b.cyl(px, i * 0.16, pz, r0, r0, 0.16, 18, { top: false, inside: true, a0: A.stepsA0, a1: A.stepsA1 });
-    b.mat(SURF.CONCRETE, '#686b70').ring(px, pz, r0, r0 + dr, h, 18, A.stepsA0, A.stepsA1);
-    ctx.colliders.prism('low', [...circle(px, pz, r0, 9, A.stepsA0, A.stepsA1), ...circle(px, pz, A.stepsOuterRadius, 9, A.stepsA0, A.stepsA1).reverse()], 0, h);
-  }
-  b.mat(SURF.CONCRETE, '#d8d2c4').cyl(px, 0, pz, A.stepsOuterRadius, A.stepsOuterRadius, 0.48, 18, { top: false, a0: A.stepsA0, a1: A.stepsA1 });
-  for (const a of [A.stepsA0, A.stepsA1]) {
-    const p = (r: number): P2 => [px + Math.cos(a) * r, pz + Math.sin(a) * r];
-    b.wallAlong([p(A.secondPlazaRadius + 0.4), p(A.stepsOuterRadius)], 0.3, 0, 0.6);
-  }
-
-  // White-kerbed wedge planter
-  b.mat(SURF.PLASTER, '#ece8de').wallAlong(APJ_WEDGE, 0.3, 0, 0.5, true);
-  b.mat(SURF.GRASS, '#7d9a3c').poly(APJ_WEDGE, 0.42);
-  ctx.colliders.prism('low', APJ_WEDGE, 0, 1.0);
-
-  // Granite plinth steps run along the foot of the right wing
-  const foot: P2[] = [RIGHT_FRONT_SEGMENTS.white.a, RIGHT_FRONT_SEGMENTS.white.b, ...RIGHT_FRONT_SEGMENTS.bays.map((s) => s.b)];
-  b.mat(SURF.CONCRETE, '#8b857c').wallAlong(foot.map(([x, z]): P2 => [x - 0.12, z + 0.55]), 1.3, 0, 0.16);
-
-  // Lawn with mown diagonal stripes of white gravel, hedge on the fence side
-  b.mat(SURF.GRASS, '#7a9a3a').poly(STRIPED_LAWN, 0.06);
-  b.mat(SURF.CONCRETE, '#dcd8cc').wallAlong(STRIPED_LAWN, 0.2, 0, 0.14, true);
-  b.mat(SURF.CONCRETE, '#e6e1d5');
-  for (let x = 21; x < 45; x += 2.9) b.ribbon([[x, 9.0 - Math.max(0, x - 30) * 0.12], [x + 3.2, 3.4]], 0.34, 0.072);
-
   // ---- Central park: bronze figure on a round plinth, flower beds
   const [sx, , sz] = PARK_SPEC.statue;
   b.mat(SURF.CONCRETE, '#c4bcab').cyl(sx, 0, sz, 2.7, 2.7, 0.45, 24, { top: false });
@@ -129,6 +88,4 @@ export function buildCourtyard(ctx: CampusContext): void {
     ctx.colliders.cyl('low', x, z, r, 0, 1.0, 10);
     ctx.paved.push(circle(x, z, r + 0.3, 10));
   });
-  ctx.pave(STRIPED_LAWN);
-  void splinePoints;
 }

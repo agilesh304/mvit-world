@@ -16,6 +16,95 @@ function bounds(pts: readonly P2[]) {
   return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
 }
 
+/** Upright disc or arch segment facing +Z, with UVs in metres */
+function disc(b: GeoBuilder, x: number, y: number, z: number, r: number, seg: number, a0 = 0, a1 = Math.PI * 2): void {
+  const c = b.vert([x, y, z], [0, 0, 1], x, y);
+  for (let i = 0; i <= seg; i++) {
+    const a = a0 + ((a1 - a0) * i) / seg;
+    const k = b.vert([x + Math.cos(a) * r, y + Math.sin(a) * r, z], [0, 0, 1], x + Math.cos(a) * r, y + Math.sin(a) * r);
+    if (i > 0) b.tri(c, k - 1, k);
+  }
+}
+
+/** Local frame of a block's west front: +X runs north to south along the wall, +Z points at the campus */
+function westFront(b: GeoBuilder, s: BuildingSpec, draw: (half: number, h: number) => void): void {
+  const { x0, z0, z1 } = bounds(s.pts);
+  b.push(x0, 0, (z0 + z1) / 2, -Math.PI / 2);
+  draw((z1 - z0) / 2, s.floors * FLOOR_H);
+  b.pop();
+}
+
+/** Twin stair towers with blue glass, stepped grey crown and the round lattice emblem (auditorium clip, July 2026 stills) */
+function twinTowerFront(b: GeoBuilder, s: BuildingSpec): void {
+  westFront(b, s, (half, h) => {
+    const BLUE = '#1f62b4';
+    for (const k of [-1, 1]) {
+      const x = k * (half - 2);
+      b.mat(SURF.PLASTER, '#f4eedd').box(x, 0, 0.25, 4.6, h + 1.5, 0.5, { back: false, top: false });
+      b.mat(SURF.GLOSS, BLUE).quad([x - 0.8, 3.2, 0.53], [x + 0.8, 3.2, 0.53], [x + 0.8, h - 1.1, 0.53], [x - 0.8, h - 1.1, 0.53]);
+      disc(b, x, h + 0.25, 0.53, 0.78, 12);
+    }
+    // Rust-red sunshade over every storey
+    b.mat(SURF.PAINT, '#a8513c');
+    for (let f = 0; f < s.floors; f++) b.box(0, f * FLOOR_H + 2.06, 0.3, (half - 4.5) * 2, 0.12, 0.6, { back: false, left: false, right: false, bottom: true });
+    // Grey entrance bay
+    b.mat(SURF.PLASTER, '#b9c0c2').box(0, 0, 0.6, 3.4, FLOOR_H * 2.4, 1.2, { back: false });
+    b.mat(SURF.PAINT, '#1f2426').quad([-1.1, 0, 1.22], [1.1, 0, 1.22], [1.1, 2.3, 1.22], [-1.1, 2.3, 1.22]);
+    // Crown: merlons stepping up to a shallow gable
+    b.mat(SURF.PLASTER, '#aeb6b8');
+    const panel = (x0: number, x1: number, y0: number, y1: number) => {
+      b.quad([x0, h - 0.4, 0.36], [x1, h - 0.4, 0.36], [x1, h + y1, 0.36], [x0, h + y0, 0.36]);
+      b.quad([x1, h, -0.1], [x0, h, -0.1], [x0, h + y0, -0.1], [x1, h + y1, -0.1]);
+      b.quad([x0, h + y0, 0.36], [x1, h + y1, 0.36], [x1, h + y1, -0.1], [x0, h + y0, -0.1]);
+    };
+    panel(-8.2, -6.2, 1.5, 1.6);
+    panel(-5.7, 0, 1.9, 2.9);
+    panel(0, 5.7, 2.9, 1.9);
+    panel(6.2, 8.2, 1.6, 1.5);
+    // Emblem: white ring, lattice and mast
+    const [ey, R] = [h + 2.75, 1.5];
+    b.mat(SURF.PAINT, '#f6f6f2');
+    for (let i = 0; i < 16; i++) {
+      const p = (r: number, n: number): [number, number, number] => [Math.cos((n / 16) * Math.PI * 2) * r, ey + Math.sin((n / 16) * Math.PI * 2) * r, 0.5];
+      b.quad(p(R - 0.14, i), p(R, i), p(R, i + 1), p(R - 0.14, i + 1));
+    }
+    for (const t of [-0.8, -0.27, 0.27, 0.8]) {
+      const c = Math.sqrt(R * R - t * t);
+      b.quad([t - 0.05, ey - c, 0.5], [t + 0.05, ey - c, 0.5], [t + 0.05, ey + c, 0.5], [t - 0.05, ey + c, 0.5]);
+      b.quad([-c, ey + t - 0.05, 0.5], [c, ey + t - 0.05, 0.5], [c, ey + t + 0.05, 0.5], [-c, ey + t + 0.05, 0.5]);
+    }
+    b.mat(SURF.PAINT, '#59666c').bar([0, ey - R - 0.9, 0.52], [0, ey + R + 0.9, 0.52], 0.12, 4);
+  });
+}
+
+/** Yellow end pavilions, terracotta eaves, and a hipped centre with a tall arch of blue glass */
+function archedGlassFront(b: GeoBuilder, s: BuildingSpec): void {
+  westFront(b, s, (half, h) => {
+    const YELLOW = '#ecc44c';
+    const CLAY = '#b06650';
+    const arch = (x: number, y0: number, spring: number, r: number, z: number, seg: number) => {
+      b.quad([x - r, y0, z], [x + r, y0, z], [x + r, spring, z], [x - r, spring, z], [[x - r, y0], [x + r, y0], [x + r, spring], [x - r, spring]]);
+      disc(b, x, spring, z, r, seg, 0, Math.PI);
+    };
+    for (const k of [-1, 1]) {
+      const x = k * (half - 4.2);
+      b.mat(SURF.PLASTER, YELLOW).box(x, 0, 0.7, 8.4, h + 0.9, 1.4, { back: false });
+      b.mat(SURF.GLOSS, '#33424a');
+      for (const dx of [-2.3, 2.3]) for (const f of [0, 1, 2]) arch(x + dx, f * FLOOR_H + 0.8, f * FLOOR_H + 1.6, 0.62, 1.43, 5);
+      // Clay-tiled eaves between the pavilions and the centre
+      const [a, e] = k < 0 ? [-half + 8.4, -6.6] : [6.6, half - 8.4];
+      b.mat(SURF.ROOF, CLAY).quad([a, h - 0.2, 1.5], [e, h - 0.2, 1.5], [e, h + 1.1, -0.2], [a, h + 1.1, -0.2]);
+    }
+    b.mat(SURF.PLASTER, '#ead8b6').box(0, 0, 1.1, 13.2, h + 1.6, 2.2, { back: false, top: false });
+    b.box(0, h, -5, 13.2, 1.6, 10, { front: false, top: false });
+    b.mat(SURF.ROOF, CLAY).hipRoof(0, h + 1.6, -3.9, 14.8, 13.6, 3.4);
+    b.mat(SURF.PLASTER, '#f6edd8');
+    arch(0, 0, 5.6, 3.7, 2.22, 12);
+    b.mat(SURF.CURTAIN, '#ffffff', 55);
+    arch(0, 0.2, 5.6, 3.3, 2.25, 12);
+  });
+}
+
 function block(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
   const h = s.floors * FLOOR_H;
   const seed = packColor(s.accent);
@@ -61,6 +150,8 @@ function block(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
     for (const z of [z0 + 0.8, z0 + 4.4]) b.box(cx, h + 2.3, z, x1 - x0 - 1, 0.35, 0.4, { bottom: true });
     for (let x = x0 + 1; x <= x1 - 1; x += 2.3) b.box(x, h + 2.6, z0 + 2.6, 0.2, 0.24, 5, { bottom: true });
   }
+  if (s.landmark === 'twinTower') twinTowerFront(b, s);
+  if (s.landmark === 'archedGlass') archedGlassFront(b, s);
   ctx.colliders.prism('building', s.pts, 0, h);
   ctx.shade.skirt(s.pts, 2.2, 0.55, 0.058);
   ctx.pave(s.pts);

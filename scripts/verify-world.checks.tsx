@@ -2,26 +2,31 @@
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
-import { MOCK_NPC_ROSTER, NPC_DRAW_DISTANCE, npcPose } from '../src/core/npcs/mockRoster';
+import {
+  CAMERA_MODES, FRONT_SIDESTEPS, VIEW_BLEND_SECONDS, VIEW_MODES, ViewRig, eyeDirection, moveInCameraFrame, nextCameraMode, parseCameraMode, viewPosition,
+  type CameraMode,
+} from '../src/core/controller/viewModes';
+import { MOCK_NPC_ROSTER, npcInView, npcPose } from '../src/core/npcs/mockRoster';
 import { SHADOW_STEP, aimSun, configureSunShadow } from '../src/core/scene/sun';
 import { CAMPUS_ANCHORS } from '../src/core/world/anchors';
 import { buildCampus } from '../src/core/world/build';
 import { SIGN_WALL } from '../src/core/world/build/gate';
+import { AUD } from '../src/core/world/build/auditorium';
 import { CampusWorld } from '../src/core/world/CampusWorld';
 import { createCampusScene } from '../src/core/world/campusScene';
 import {
-  BROADLEAF_CANOPY, PALM_CANOPY, buildFoliagePlan, canopiesOf, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry,
+  BROADLEAF_CANOPY, PALM_CANOPY, buildFoliagePlan, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry,
   createTrunkCollider, distToSolid, inGateSightline, liveCanopies,
 } from '../src/core/world/foliage';
 import { pointInPolygon } from '../src/core/world/geo';
 import {
-  COMPOUND_WALL_PATHS, DISTRICTS, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
+  APJ_DECK_Y, APJ_SPACE_SPEC, AUDITORIUM_SPEC, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
   ROAD_SPLINES, WORLD_BOUNDS, detectDistrict, splinePoints,
 } from '../src/core/world/layout';
 import { sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
 import { getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from '../src/core/world/surfaces';
-import { getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
+import { getDiningSignTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
 import { defaultSeason } from '../src/seasons/default';
 
 const MAX_CALLS = 60;
@@ -83,7 +88,7 @@ let pointLights = elements.filter((e) => /^(point|spot|rectArea)Light$/i.test(e.
 for (const o of objects) o.traverse((c: any) => { if (c.isLight) lights++; if (c.isPointLight || c.isSpotLight || c.isRectAreaLight) pointLights++; });
 check('lighting is one hemisphere and one sun, no point lights', lights === 2 && pointLights === 0, `${lights} lights`);
 const colliderMeshes = elements.filter((e) => e.collider && e.type === 'mesh');
-check('campus and tree trunks are colliders and stay invisible', colliderMeshes.length === 2 && colliderMeshes.every((m) => m.props.visible === false && m.props.geometry?.attributes.position.count > 0));
+check('campus, slim posts and tree trunks are colliders and stay invisible', colliderMeshes.length === 3 && colliderMeshes.every((m) => m.props.visible === false && m.props.geometry?.attributes.position.count > 0));
 check('the static campus is mounted', objects.some((o) => o.name === 'campus'));
 
 // ================================================================ Geometry and budget
@@ -151,28 +156,48 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   for (const { name, p: [x, , z] } of stops) {
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
-    const shadow = cost(scene.group, sun.shadow.camera, true);
-    for (let yaw = 0; yaw < 16; yaw++) for (const dist of [8.5, 40, 115]) {
+    let shadow = { calls: 0, tris: 0 };
+    // dist 0 is the view from the eyes, with its wider lens
+    for (const dist of [0, 8.5, 40, 62, 115]) for (let yaw = 0; yaw < 16; yaw++) {
       const a = (yaw / 16) * Math.PI * 2;
-      const cam = new THREE.PerspectiveCamera(46, 2.2, 0.25, 900);
-      cam.position.set(x + Math.sin(a) * dist, dist > 10 ? dist * 0.7 : 3.8, z + Math.cos(a) * dist);
-      cam.lookAt(x, 2, z);
+      const cam = new THREE.PerspectiveCamera(dist ? 46 : VIEW_MODES.first.fov[0], 2.2, 0.25, 900);
+      cam.position.set(x + Math.sin(a) * dist, dist > 10 ? dist * 0.7 : dist ? 3.8 : 1.35, z + Math.cos(a) * dist);
+      if (dist) cam.lookAt(x, 2, z);
+      else cam.lookAt(x - Math.sin(a), 1.35, z - Math.cos(a));
       cam.updateMatrixWorld();
+      scene.updateDetail(cam.position);
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const near = MOCK_NPC_ROSTER.filter((n) => {
         npcPose(n, 0, pose);
-        return Math.hypot(pose.x - cam.position.x, cam.position.y, pose.z - cam.position.z) < NPC_DRAW_DISTANCE;
+        return npcInView(n, pose.x, pose.z, cam.position, frustum);
       }).length;
       const c = cost(scene.group, cam);
       const calls = c.calls + AVATAR_CALLS;
       const tris = c.tris + (near + 1) * avatarTris;
       if (tris > worst.tris) Object.assign(worst, { tris, at: name });
       worst.calls = Math.max(worst.calls, calls);
+      if (!yaw) shadow = cost(scene.group, sun.shadow.camera, true); // follows the tree detail at this distance
       refresh.calls = Math.max(refresh.calls, calls + shadow.calls);
       refresh.tris = Math.max(refresh.tris, tris + shadow.tris);
     }
   }
   check(`${tier}: worst view stays within ${MAX_CALLS} calls and ${num(MAX_TRIS)} triangles`, worst.calls <= MAX_CALLS && worst.tris < MAX_TRIS, `${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
   check(`${tier}: calls also fit on a frame that redraws the shadow map`, refresh.calls <= MAX_CALLS, `${refresh.calls} calls, ${num(refresh.tris)} triangles, one frame per ${SHADOW_STEP} units walked`);
+}
+
+{
+  const near = meshesOf(full.group).find((m) => m.name === 'trees-near') as THREE.InstancedMesh;
+  const far = meshesOf(full.group).filter((m) => m.name.startsWith('trees-far')) as THREE.InstancedMesh[];
+  const total = full.plan.near.length + full.plan.far.length;
+  const counts: number[] = [];
+  let lost = 0;
+  for (const [x, z] of [[0, 15], [30, -7], [25, -61], [-40, -30], [300, 300]]) {
+    full.updateDetail(new THREE.Vector3(x, 2, z));
+    counts.push(near.count);
+    if (near.count + far.reduce((n, m) => n + m.count, 0) !== total) lost++;
+  }
+  full.updateDetail(new THREE.Vector3(NaN, 2, 0));
+  check('trees swap detail with distance and none go missing', lost === 0 && counts[4] === 0 && counts[0] > 0, `${counts.join(', ')} of ${total} in full detail`);
 }
 
 // ================================================================ Shader patches
@@ -211,43 +236,80 @@ const BODY = 0.32;
 const trunks = canopiesOf(full.plan);
 /** Solids that stop a person: steps up to 0.5 can be climbed, beams above head height walked under */
 const blocking = solids.filter((s) => s.tag !== 'ground' && s.y1 > 0.5 && s.y0 < 1.6);
-const hitAt = (x: number, z: number, r = BODY): string | null => {
-  const s = blocking.find((b) => distToSolid(x, z, b) < r);
+/** Solids by 4-unit cell, so a flood fill over the whole map stays quick */
+const CELL = 4;
+const solidGrid = new Map<string, typeof solids>();
+for (const s of solids) {
+  const xs = s.pts.map((p) => p[0]);
+  const zs = s.pts.map((p) => p[1]);
+  for (let i = Math.floor((Math.min(...xs) - 1) / CELL); i <= Math.floor((Math.max(...xs) + 1) / CELL); i++)
+    for (let j = Math.floor((Math.min(...zs) - 1) / CELL); j <= Math.floor((Math.max(...zs) + 1) / CELL); j++) {
+      const k = `${i},${j}`;
+      solidGrid.set(k, [...(solidGrid.get(k) ?? []), s]);
+    }
+}
+const solidsNear = (x: number, z: number) => solidGrid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? [];
+/** `feet`: height of the ground the person stands on; `rise`: highest step they take */
+const hitAt = (x: number, z: number, r = BODY, feet = 0, rise = 0.5): string | null => {
+  const s = solidsNear(x, z).find((b) => b.tag !== 'ground' && b.y1 > feet + rise && b.y0 < feet + 1.6 && distToSolid(x, z, b) < r);
   if (s) return s.tag;
   return trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.trunkR + r) ? 'tree' : null;
 };
 check('collider mesh is complete', (campus.collider.attributes.position.array as Float32Array).every(Number.isFinite) && campus.collider.index!.count > 3000, `${solids.length} solids, ${trunks.length} trunks, ${num(campus.collider.index!.count / 3)} triangles`);
 check('trunk collider and follow camera know the same trees', createTrunkCollider(full.plan).index!.count > 0 && liveCanopies.length === trunks.length);
 check('spawn is free', hitAt(PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2], 0.8) === null);
-const badTeleports = DISTRICTS.filter((d) => hitAt(d.teleportPos[0], d.teleportPos[2], 0.6)).map((d) => `${d.label}: ${hitAt(d.teleportPos[0], d.teleportPos[2], 0.6)}`);
+const CAPSULE_REST = 0.825;
+const badTeleports = DISTRICTS.filter((d) => hitAt(d.teleportPos[0], d.teleportPos[2], 0.6, Math.max(0, d.teleportPos[1] - CAPSULE_REST))).map((d) => `${d.label}: ${hitAt(d.teleportPos[0], d.teleportPos[2], 0.6, Math.max(0, d.teleportPos[1] - CAPSULE_REST))}`);
 check('every teleport lands on free ground', badTeleports.length === 0, badTeleports.join(', ') || `${DISTRICTS.length} destinations`);
 const wrongDistrict = DISTRICTS.filter((d) => detectDistrict(d.teleportPos[0], d.teleportPos[2]).id !== d.id).map((d) => d.label);
 check('every teleport is recognised as its own district', wrongDistrict.length === 0, wrongDistrict.join(', '));
 
 // Flood fill from the spawn: every place a player could walk to
 const STEP = 0.4;
+const RISE = 0.3; // stairs and kerbs; anything taller has to be walked round or jumped
+/** Height of the floor here for someone whose feet are at `feet` */
+const floorAt = (x: number, z: number, feet: number) =>
+  solidsNear(x, z).reduce((y, s) => (s.y1 > y && s.y1 <= feet + RISE && distToSolid(x, z, s) === 0 ? s.y1 : y), 0);
 const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS;
 const key = (i: number, j: number) => `${i},${j}`;
-const reached = new Map<string, readonly [number, number]>();
+const reached = new Map<string, readonly [number, number, number]>();
 {
   const start = [Math.round(PLAYER_SPAWN.position[0] / STEP), Math.round(PLAYER_SPAWN.position[2] / STEP)] as const;
-  const queue: Array<readonly [number, number]> = [start];
-  reached.set(key(...start), [start[0] * STEP, start[1] * STEP]);
+  const queue: Array<readonly [number, number, number]> = [[...start, 0]];
+  reached.set(`${key(...start)},0`, [start[0] * STEP, start[1] * STEP, 0]);
   while (queue.length) {
-    const [i, j] = queue.pop()!;
+    const [i, j, feet] = queue.pop()!;
     for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]] as const) {
-      const k = key(a, b);
       const x = a * STEP;
       const z = b * STEP;
-      if (reached.has(k) || x < minX - 4 || x > maxX + 4 || z < minZ - 4 || z > maxZ + 4 || hitAt(x, z)) continue;
-      reached.set(k, [x, z]);
-      queue.push([a, b]);
+      if (x < minX - 4 || x > maxX + 4 || z < minZ - 4 || z > maxZ + 4 || hitAt(x, z, BODY, feet) || hitAt(x, z, 1e-6, feet, RISE)) continue; // a body spans two treads at once
+      const y = floorAt(x, z, feet);
+      const k = `${key(a, b)},${Math.round(y * 12)}`;
+      if (reached.has(k)) continue;
+      reached.set(k, [x, z, y]);
+      queue.push([a, b, y]);
     }
   }
 }
 const walkable = [...reached.values()];
 const unreachable = DISTRICTS.filter((d) => !walkable.some(([x, z]) => Math.hypot(x - d.teleportPos[0], z - d.teleportPos[2]) < 0.8)).map((d) => d.label);
 check('every destination can be walked to from the gate', unreachable.length === 0, unreachable.join(', ') || `${num(walkable.length * STEP * STEP)} square units of walkable ground`);
+{
+  const C = APJ_SPACE_SPEC;
+  const rad = Math.PI / 180;
+  const standAt = (x: number, z: number, y: number, r = 0.45) => walkable.some((p) => Math.abs(p[2] - y) < 0.06 && Math.hypot(p[0] - x, p[1] - z) < r);
+  const missed: string[] = [];
+  for (let a = C.a0 / rad + 5; a <= C.a1 / rad - 5; a += 5) {
+    if (!standAt(...apjPoint((C.frames.inner + C.frames.outer) / 2, a * rad), APJ_DECK_Y)) missed.push(`deck under the frames at ${a.toFixed(0)}`);
+    if (!standAt(...apjPoint((C.lawn[0] + C.lawn[1]) / 2, a * rad), C.lawnLevel, 0.6)) missed.push(`lawn at ${a.toFixed(0)}`);
+  }
+  check('APJ Space: deck under the black frames and striped lawn can be walked end to end', missed.length === 0, missed.slice(0, 6).join(', '));
+  const { position: [ax, , az], scale: s } = AUDITORIUM_SPEC;
+  const v = AUD.veranda;
+  const gap: string[] = [];
+  for (let x = -13; x <= 13; x += 1) if (!standAt(ax + x * s, az + ((v.wallZ + v.floorZ) / 2) * s, v.floorY * s, 0.6)) gap.push((ax + x * s).toFixed(0));
+  check('auditorium: the shaded veranda can be walked from end to end', gap.length === 0, gap.length ? `blocked at x ${gap.join(', ')}` : '');
+}
 const escaped = walkable.filter(([x, z]) => x < minX - 1 || x > maxX + 1 || z < minZ - 1 || z > maxZ + 1);
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
 const trespassing = walkable.filter(([x, z]) => pointInPolygon(x, z, MAIN_BLOCK_OUTLINE) || pointInPolygon(x, z, POND_SPEC.shore));
@@ -274,7 +336,7 @@ const npcCrowding: string[] = [];
 for (const npc of MOCK_NPC_ROSTER) {
   for (let t = 0; t < 240; t += 0.5) {
     npcPose(npc, t, pose);
-    const hit = hitAt(pose.x, pose.z, 0.2);
+    const hit = hitAt(pose.x, pose.z, 0.2, npc.homeAnchor[1]);
     if (hit) {
       npcHits.push(`${npc.name}: ${hit} at ${pose.x.toFixed(1)}, ${pose.z.toFixed(1)}`);
       break;
@@ -360,7 +422,7 @@ console.log('\n== Follow camera ==');
     return max;
   };
   const tree = Math.max(reach(createNearTreeGeometry(), BROADLEAF_CANOPY.y), reach(createFarTreeGeometry(), BROADLEAF_CANOPY.y));
-  const palm = reach(createPalmGeometry(), PALM_CANOPY.y);
+  const palm = Math.max(reach(createPalmGeometry(), PALM_CANOPY.y), reach(createFarPalmGeometry(), PALM_CANOPY.y));
   check('padded canopy spheres enclose the drawn leaves', tree <= BROADLEAF_CANOPY.r + CANOPY_PADDING && palm <= PALM_CANOPY.r + CANOPY_PADDING, `trees ${tree.toFixed(2)} in ${BROADLEAF_CANOPY.r} + ${CANOPY_PADDING}, palms ${palm.toFixed(2)} in ${PALM_CANOPY.r} + ${CANOPY_PADDING}`);
 }
 const origin = new THREE.Vector3();
@@ -405,6 +467,92 @@ check('camera keeps its minimum distance to the player', tooClose === 0);
   check('every arrival view has room behind the player', cramped.length === 0, cramped.join(', ') || `${arrivals.length} views`);
 }
 
+// ================================================================ View modes
+console.log('\n== View modes ==');
+{
+  const order: CameraMode[] = ['third'];
+  while (order.length < 5) order.push(nextCameraMode(order[order.length - 1]));
+  check('V runs through all four views and back', order.join() === [...CAMERA_MODES, 'third'].join() && parseCameraMode('nonsense') === 'third' && parseCameraMode('first') === 'first');
+
+  const target = new THREE.Vector3(3, 0.825, -4);
+  const prev = new THREE.Vector3();
+  const now = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  let bad = 0;
+  let jump = 0;
+  let blends = 0;
+  for (const from of CAMERA_MODES) for (const to of CAMERA_MODES) for (const cutShort of [1, 0.4]) {
+    if (from === to) continue;
+    blends++;
+    const rig = new ViewRig(from);
+    rig.update(0.016, 1.6);
+    rig.setMode(to);
+    viewPosition(prev, target, 0.7, rig.params);
+    const span = Math.max(VIEW_MODES[from].dist, VIEW_MODES[to].dist, 1);
+    for (let t = 0; t < VIEW_BLEND_SECONDS * 2.2; t += 1 / 60) {
+      if (cutShort < 1 && t < VIEW_BLEND_SECONDS * cutShort && t + 1 / 60 >= VIEW_BLEND_SECONDS * cutShort) rig.setMode(nextCameraMode(to)); // pressed again halfway
+      const p = rig.update(1 / 60, 1.6);
+      viewPosition(now, target, 0.7, p);
+      eyeDirection(eye, 0.7, p);
+      if (![now.x, now.y, now.z, eye.x, eye.y, eye.z, p.fov].every(Number.isFinite) || Math.abs(eye.length() - 1) > 1e-6 || p.fov < 40 || p.fov > 75 || now.y < target.y - 0.4) bad++;
+      jump = Math.max(jump, now.distanceTo(prev) / Math.max(span, rig.mode === 'drone' ? 62 : 1));
+      prev.copy(now);
+    }
+    if (!rig.settled) bad++;
+  }
+  check('every change of view is finite and without a jump, also when interrupted', bad === 0 && jump < 0.12, `${blends} blends, largest step ${(jump * 100).toFixed(1)}% of the distance`);
+
+  const rig = new ViewRig('third');
+  rig.addPitch(NaN);
+  rig.addZoom(NaN);
+  rig.setMode('first');
+  rig.update(NaN, NaN);
+  rig.addPitch(99);
+  for (let i = 0; i < 90; i++) rig.update(1 / 60, 0.5);
+  check('bad input never reaches the camera', Object.values(rig.params).every(Number.isFinite) && rig.params.pitch === VIEW_MODES.first.pitchRange[1] && rig.params.fov === VIEW_MODES.first.fov[1]);
+
+  // Eyes: inside the body capsule, so walls keep their distance
+  viewPosition(now, target, 1.1, rig.params);
+  check('first person looks out of the head, inside the body capsule', Math.hypot(now.x - target.x, now.z - target.z) < 1e-6 && Math.abs(now.y - target.y - 0.525) < 1e-6);
+
+  // Forward means the heading in every view; in front view left and right follow the picture
+  const out = { x: 0, y: 0 };
+  let off = 0;
+  for (let h = 0; h < 12; h++) for (let c = 0; c < 12; c++) {
+    const yaw = (h / 12) * Math.PI * 2;
+    const cam = (c / 12) * Math.PI * 2;
+    const look = new THREE.Vector3(-Math.sin(cam) * 0.4, -0.9, -Math.cos(cam) * 0.4); // steep, as from the drone
+    for (const [x, y] of [[0, 1], [1, 0], [-0.6, 0.6]]) {
+      moveInCameraFrame(out, x, y, yaw, look, false);
+      // back to the world through the camera's own axes
+      const wx = -Math.sin(cam) * out.y + Math.cos(cam) * out.x;
+      const wz = -Math.cos(cam) * out.y - Math.sin(cam) * out.x;
+      off = Math.max(off, Math.hypot(wx - (-Math.sin(yaw) * y + Math.cos(yaw) * x), wz - (-Math.cos(yaw) * y - Math.sin(yaw) * x)));
+    }
+  }
+  moveInCameraFrame(out, 1, 0, 0, new THREE.Vector3(0, 0, 1), true); // heading -Z, camera in front looking +Z
+  check('forward follows the heading in every view', off < 1e-9 && Math.abs(out.x - 1) < 1e-9 && Math.abs(out.y) < 1e-9);
+
+  // Front view: room for the camera, after a sidestep if need be, wherever a visitor arrives
+  const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const front = new ViewRig('front').update(0, 1.6);
+  const tight: string[] = [];
+  for (const d of [{ label: 'Spawn', teleportPos: PLAYER_SPAWN.position, teleportYaw: PLAYER_SPAWN.yaw }, ...DISTRICTS]) {
+    target.set(...d.teleportPos);
+    const best = Math.max(...FRONT_SIDESTEPS.map((side) => {
+      viewPosition(now, target, d.teleportYaw + side, front);
+      origin.set(target.x, target.y + front.lift, target.z);
+      dir.subVectors(now, origin);
+      const length = dir.length();
+      dir.divideScalar(length);
+      const hit = new THREE.Raycaster(origin, dir, 0, length).intersectObject(world)[0]?.distance ?? Infinity;
+      return Math.min(hit, clampToCanopies(origin, dir, length, trunks, true), length);
+    }));
+    if (best < 2.5) tight.push(`${d.label} ${best.toFixed(1)}`);
+  }
+  check('front view finds room at every arrival', tight.length === 0, tight.join(', '));
+}
+
 // ================================================================ Lighting
 console.log('\n== Lighting ==');
 const istDate = (h: number, m: number) => new Date(Date.UTC(2026, 11, 11, h, m) - 5.5 * 3600e3);
@@ -440,7 +588,7 @@ check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !poo
 
 // ================================================================ Texture recovery
 console.log('\n== Texture recovery ==');
-const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture()];
+const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture(), getDiningSignTexture()];
 const versions = textures.map((t) => t.version);
 const opsBefore = canvases.map((c) => c.ops);
 canvases.forEach((c) => { c.ops = 0; c.width = 0; });

@@ -228,6 +228,32 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     return mix(grass, mix(grass * 0.7, c * furrow, bund), out1 * 0.85);
   }
 
+  /** Segmental fan cobbles: overlapping half discs, each split into three arcs of small stones */
+  void shadeFan(inout vec3 col, vec3 detail) {
+    vec2 p = vSUv / 1.25;
+    float fw = max(fwidth(p.x), fwidth(p.y));
+    float row = floor(p.y * 2.0);
+    float y = p.y * 2.0 - row; // 0..1 inside a half-radius row
+    float x = p.x + 0.5 * mod(row, 2.0);
+    vec2 c = vec2(fract(x) - 0.5, y * 0.5);
+    float id = floor(x);
+    if (length(c) > 0.5) { // the fan of the row below shows through
+      row -= 1.0;
+      x = p.x + 0.5 * mod(row, 2.0);
+      c = vec2(fract(x) - 0.5, y * 0.5 + 0.5);
+      id = floor(x);
+    }
+    float r = length(c) * 8.0; // four arcs of stones per fan
+    float arc = floor(r);
+    float n = 2.0 + arc * 2.0;
+    float a = atan(c.x, c.y) / 3.1416 * n;
+    float joint = max(aaLine(min(fract(r), 1.0 - fract(r)) / 8.0, 0.011, fw), aaLine(min(fract(a), 1.0 - fract(a)) / n * 0.39 * r, 0.009, fw));
+    joint *= 1.0 - smoothstep(0.03, 0.14, fw);
+    float tone = cHash(vec2(id * 7.0 + floor(a), row * 5.0 + arc)) - 0.5;
+    col *= detail * (1.0 + tone * 0.2 * (1.0 - smoothstep(0.05, 0.2, fw)));
+    col = mix(col, col * 0.5, joint * 0.85);
+  }
+
   vec3 bumpNormal(vec3 pos, vec3 n, float h, float face) {
     vec3 dpx = dFdx(pos);
     vec3 dpy = dFdy(pos);
@@ -313,6 +339,10 @@ const SURFACE_COLOR = /* glsl */ `
       sBump = 0.008;
       sOcc = mix(1.0, 0.7 + 0.3 * low, upright);
       shadeFacade(col, detail);
+    } else if (sid == ${SURF.FAN}) {
+      shadeFan(col, detail);
+      col *= 0.86 + 0.28 * macro.r;
+      sRough = 0.86;
     } else if (sid == ${SURF.LAMP}) {
       sEmissive = uLampGlow;
       sRough = 0.4;

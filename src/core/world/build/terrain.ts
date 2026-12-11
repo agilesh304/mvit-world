@@ -1,6 +1,6 @@
 import { SURF, polygonArea, type P2 } from '../geo';
 import {
-  APJ_TERRACE, AUDITORIUM_SPEC, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT, PARKING_LOT,
+  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_SPEC, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT, PARKING_LOT,
   PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT, SPORTS_GROUND, WORLD_BOUNDS, splinePoints,
 } from '../layout';
 import type { CampusContext } from './context';
@@ -128,6 +128,12 @@ export function buildTerrain(ctx: CampusContext): void {
   const ringLine = circle(24, -122, 4.4, 25);
   line([...ringLine, ringLine[0]]);
   line([[12, -91.6], [33, -91.2], [32.4, -98.2], [13, -98.4], [12, -91.6]], 0.14);
+
+  // Tiled scooter strip on the lawn across the avenue
+  const [kx, kz, kw, kd] = AVENUE_SPEC.strip;
+  const strip: P2[] = [[kx - kw / 2, kz - kd / 2], [kx + kw / 2, kz - kd / 2], [kx + kw / 2, kz + kd / 2], [kx - kw / 2, kz + kd / 2]];
+  b.mat(SURF.PAVER, '#c9a878').poly(strip, 0.034);
+  ctx.pave(strip);
 
   // Central park: lawns, sandy plaza, paths, flower beds
   b.mat(SURF.GRASS, LAWN).poly(PARK_SPEC.outline, 0.018);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, type Solid } from '../geo';
 import { POND_SPEC } from '../layout';
+import { buildApjSpace } from './apj';
 import { buildAuditorium } from './auditorium';
 import { CampusContext, type ChunkId } from './context';
 import { buildCourtyard } from './courtyard';
@@ -18,6 +19,8 @@ export interface CampusGeometry {
   shade: THREE.BufferGeometry;
   water: THREE.BufferGeometry;
   collider: THREE.BufferGeometry;
+  /** see CampusContext.thin */
+  thinCollider: THREE.BufferGeometry;
   solids: readonly Solid[];
   context: CampusContext;
 }
@@ -60,6 +63,7 @@ export function buildCampus(): CampusGeometry {
   buildTerrain(ctx);
   buildMainBlock(ctx);
   buildCourtyard(ctx);
+  buildApjSpace(ctx);
   buildGate(ctx);
   buildGazebo(ctx);
   buildAuditorium(ctx);
@@ -68,6 +72,6 @@ export function buildCampus(): CampusGeometry {
   const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
   const rails = ctx.rails.build();
   rails.deleteAttribute('surf');
-  cache = { chunks, rails, shade: ctx.shade.build(), water: buildWater(), collider: ctx.colliders.build(), solids: ctx.colliders.solids, context: ctx };
+  cache = { chunks, rails, shade: ctx.shade.build(), water: buildWater(), collider: ctx.colliders.build(), thinCollider: ctx.thin.build(), solids: ctx.solids, context: ctx };
   return cache;
 }

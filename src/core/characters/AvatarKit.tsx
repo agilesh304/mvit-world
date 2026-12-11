@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { createAvatarMesh, createBlobMesh, setAvatarStride, type AvatarLook } from './avatarMesh';
+import { createAvatarMesh, createBlobMesh, setAvatarFade, setAvatarStride, type AvatarLook } from './avatarMesh';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -10,12 +10,14 @@ interface StudentAvatarProps {
   accentColor: string;
   isMovingRef: React.MutableRefObject<boolean>;
   isRunningRef: React.MutableRefObject<boolean>;
+  /** 1 = solid, 0 = gone: the camera is at the player's own head */
+  fadeRef: React.MutableRefObject<number>;
 }
 
 const IDENTITY = new THREE.Matrix4();
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
-export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMovingRef, isRunningRef }) => {
+export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMovingRef, isRunningRef, fadeRef }) => {
   const { body, blob } = useMemo(() => {
     const look: AvatarLook = {
       shirt: accentColor, trouser: '#2c3442', hair: '#231d1a', skin: '#c98f68', hairStyle: 'part', backpack: true, kurta: false,
@@ -47,12 +49,14 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMov
     state.amount += (target - state.amount) * (1 - Math.exp(-11 * dt));
     state.phase += dt * (isRunningRef.current ? 11.5 : 8);
     setAvatarStride(body, 0, state.phase, state.amount);
+    setAvatarFade(body, 0, fadeRef.current);
+    body.visible = fadeRef.current > 0.02;
   });
 
   return (
     <group position={[0, -PLAYER_REST_HEIGHT, 0]}>
       <primitive object={body} />
-      <primitive object={blob} position={[0, 0.07, 0]} />
+      <primitive object={blob} position={[0, 0.02, 0]} />
     </group>
   );
 };

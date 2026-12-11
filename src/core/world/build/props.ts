@@ -136,20 +136,22 @@ export function buildProps(ctx: CampusContext): void {
     ctx.pave(circle(x, z, 1.3, 8));
   }
 
+  // Parked cars and scooters are their own chunk, dropped from the picture when they are only a few pixels tall
+  const v = ctx.chunks.vehicles;
   const PAINTS = ['#eceef0', '#8f9498', '#a3201f', '#26364f', '#dcdcd6', '#3f4347'];
   for (const [x, z, rot, colour] of PARKING_LOT.cars) {
-    b.push(x, 0.04, z, rot);
-    car(b, PAINTS[colour]);
-    b.pop();
+    v.push(x, 0.04, z, rot);
+    car(v, PAINTS[colour]);
+    v.pop();
     ctx.colliders.box('car', x, z, 1.5, 3.35, 0, 1.4, rot);
     ctx.shade.blob(x, z, 2.1, 0.6, 0.06, 10);
   }
   const BIKES = ['#1d1f22', '#8e1b1b', '#22406e', '#3a3d40'];
   for (const [x, z, rot, count] of PARKING_LOT.bikes) {
     for (let i = 0; i < count; i++) {
-      b.push(x + Math.cos(rot) * i * 0.72, 0.04, z - Math.sin(rot) * i * 0.72, rot + 0.12);
-      motorbike(b, BIKES[(i * 3 + count) % 4]);
-      b.pop();
+      v.push(x + Math.cos(rot) * i * 0.72, 0.04, z - Math.sin(rot) * i * 0.72, rot + 0.12);
+      motorbike(v, BIKES[(i * 3 + count) % 4]);
+      v.pop();
     }
     const w = (count - 1) * 0.72;
     ctx.colliders.box('car', x + (Math.cos(rot) * w) / 2, z - (Math.sin(rot) * w) / 2, w + 0.7, 1.6, 0, 1.2, rot);

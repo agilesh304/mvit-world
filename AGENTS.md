@@ -15,18 +15,18 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`) |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext` |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
 | `src/core/world/materials.ts`, `surfaces.ts` | All GLSL (surface, foliage, water, sky, lamp pools) and the generated texture array |
 | `src/core/world/campusScene.ts` | `createCampusScene()`: the static world as plain three.js objects, used by the app and by `npm run verify` |
-| `src/core/world/CampusWorld.tsx` | Mounts that scene, the two `StaticCollider`s, lights and the season layers |
+| `src/core/world/CampusWorld.tsx` | Mounts that scene, the three `StaticCollider`s (world, slim posts, tree trunks), lights and the season layers |
 | `src/core/world/palette.ts` | IST time-of-day keyframes: sky, fog, lights |
 | `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |
 | `src/core/world/textures.ts` | Registry that restores every procedural texture after a GPU purge |
 | `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
-| `src/core/controller/` | `Player.tsx` (BVHEcctrl + follow camera), `canopyCamera.ts`, `MobileControls.tsx` |
+| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `canopyCamera.ts`, `MobileControls.tsx` |
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and poses, one instanced avatar mesh |
 | `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow) |
 | `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
@@ -35,6 +35,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - Build static geometry with `GeoBuilder` into a chunk of `CampusContext`, not with three's `mergeGeometries`: it returns `null` for mixed
   indexed and non-indexed parts, and one `null` geometry blanks the whole canvas.
 - Add the collider in the same builder as the geometry. `npm run verify` fails on walls you can walk through and on invisible walls.
+- Posts thinner than a person go into `ctx.thin`, not `ctx.colliders`, or the camera jumps forward each time one passes behind you.
 - Collider-only meshes must have `visible={false}` and must not enclose the spawn point `(0, 0.9, 15.4)`.
 - Create canvas textures only through `proceduralTexture()`, and register typed-array textures with `registerDataTexture()` (both in
   `textures.ts`), or they turn black after an Android tab resume.

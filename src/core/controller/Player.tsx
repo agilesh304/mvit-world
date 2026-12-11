@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { KeyboardControls, useKeyboardControls } from '@react-three/drei';
 import BVHEcctrl, {
   characterStatus,
   useEcctrlStore,
@@ -10,7 +11,8 @@ import { StudentAvatar } from '../characters/AvatarKit';
 import { mobileControlState } from './MobileControls';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
-import { MIN_CAMERA_DISTANCE, clampToCanopies, duckBelowCanopies } from './canopyCamera';
+import { clampToCanopies, duckBelowCanopies } from './canopyCamera';
+import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, eyeDirection, moveInCameraFrame, viewPosition, type CameraMode } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 
 export interface TeleportCommand {
@@ -20,6 +22,7 @@ export interface TeleportCommand {
 }
 
 interface PlayerProps {
+  cameraMode: CameraMode;
   accentColor: string;
   spawned: boolean;
   teleportCmd: TeleportCommand | null;
@@ -34,6 +37,9 @@ interface PlayerProps {
 const SPAWN_CAMERA_DISTANCE = 10.5;
 const TELEPORT_CAMERA_DISTANCE = 8.5;
 
+/** The controller gets its input from setMovement() only, so its own key bindings are switched off */
+const NO_KEYS: [] = [];
+
 const _desiredCamPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 const _rayOrigin = new THREE.Vector3();
@@ -41,11 +47,18 @@ const _rayDir = new THREE.Vector3();
 const _camRaycaster = new THREE.Raycaster();
 const _overRay = new THREE.Vector3();
 const _overOrigin = new THREE.Vector3();
+const _eyeDir = new THREE.Vector3();
+const _lookDir = new THREE.Vector3();
+const _move = { x: 0, y: 0 };
+const _turn = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
+const _sightBlockers: THREE.Mesh[] = [];
 
 const isFiniteVec3 = (v: THREE.Vector3) =>
   Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 
 export const Player: React.FC<PlayerProps> = ({
+  cameraMode,
   accentColor,
   spawned,
   teleportCmd,
@@ -61,8 +74,10 @@ export const Player: React.FC<PlayerProps> = ({
 
   const { camera, gl } = useThree();
   const camYaw = useRef<number>(PLAYER_SPAWN.yaw);
-  const camPitch = useRef<number>(0.14);
-  const camDist = useRef<number>(SPAWN_CAMERA_DISTANCE);
+  const [rig] = useState(() => new ViewRig(cameraMode, SPAWN_CAMERA_DISTANCE));
+  const frontSide = useRef({ goal: 0, now: 0 });
+  const bodyFade = useRef(1);
+  const [, getKeys] = useKeyboardControls();
   const startPosition = useRef<[number, number, number]>([
     resumePositionRef.current.x,
     resumePositionRef.current.y,
@@ -94,7 +109,7 @@ export const Player: React.FC<PlayerProps> = ({
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current = { x: e.clientX, y: e.clientY };
       camYaw.current -= dx * 0.0065;
-      camPitch.current = THREE.MathUtils.clamp(camPitch.current + dy * 0.005, 0.1, 1.34);
+      rig.addPitch(dy * 0.005);
     };
     const onPointerUp = (e: PointerEvent) => {
       if (e.pointerId !== cameraPointerIdRef.current) return;
@@ -102,7 +117,7 @@ export const Player: React.FC<PlayerProps> = ({
       isDragging.current = false;
     };
     const onWheel = (e: WheelEvent) => {
-      camDist.current = THREE.MathUtils.clamp(camDist.current + e.deltaY * 0.02, 5.2, 115.0);
+      rig.addZoom(e.deltaY * 0.02);
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
@@ -118,7 +133,9 @@ export const Player: React.FC<PlayerProps> = ({
       window.removeEventListener('pointercancel', onPointerUp);
       dom.removeEventListener('wheel', onWheel);
     };
-  }, [gl.domElement]);
+  }, [gl.domElement, rig]);
+
+  useEffect(() => rig.setMode(cameraMode), [rig, cameraMode]);
 
   // Arrive with your back to the camera, looking at the campus
   useEffect(() => {
@@ -133,11 +150,10 @@ export const Player: React.FC<PlayerProps> = ({
     smoothTarget.current.set(...teleportCmd.position);
     camYaw.current = teleportCmd.yaw;
     ecctrlRef.current.model?.rotation.set(0, teleportCmd.yaw + Math.PI, 0); // back to the camera
-    camPitch.current = 0.16;
-    camDist.current = TELEPORT_CAMERA_DISTANCE;
-  }, [teleportCmd]);
+    rig.resetFollow(0.16, TELEPORT_CAMERA_DISTANCE);
+  }, [teleportCmd, rig]);
 
-  useFrame((_, delta) => {
+  useFrame(({ size }, delta) => {
     const dt = Math.min(delta, 0.05);
     const group = ecctrlRef.current?.group;
     const pos = group ? group.position : smoothTarget.current;
@@ -160,62 +176,96 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
 
-    // Smooth third-person follow camera with BVH wall collision when in street-level range
+    // One camera for every view, with BVH wall collision when in street-level range
     // (one NaN would otherwise stick in these lerped values forever and blank the view)
-    if (!Number.isFinite(camDist.current)) camDist.current = SPAWN_CAMERA_DISTANCE;
+    if (!Number.isFinite(camYaw.current)) camYaw.current = PLAYER_SPAWN.yaw;
+    const view = rig.update(dt, size.width / Math.max(1, size.height));
     if (isFiniteVec3(pos)) smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
     if (!isFiniteVec3(smoothTarget.current)) smoothTarget.current.set(...PLAYER_SPAWN.position);
-    const horizDist = Math.cos(camPitch.current) * camDist.current;
-    const vertDist = Math.sin(camPitch.current) * camDist.current + 1.5;
+    if (isFiniteVec3(pos)) {
+      // Eyes sit on the body itself; only steps are smoothed
+      smoothTarget.current.x = THREE.MathUtils.lerp(smoothTarget.current.x, pos.x, view.eyes);
+      smoothTarget.current.z = THREE.MathUtils.lerp(smoothTarget.current.z, pos.z, view.eyes);
+    }
 
-    _desiredCamPos.set(
-      smoothTarget.current.x + Math.sin(camYaw.current) * horizDist,
-      smoothTarget.current.y + vertDist,
-      smoothTarget.current.z + Math.cos(camYaw.current) * horizDist
-    );
+    const target = smoothTarget.current;
+    const colliders = useEcctrlStore.getState().colliderMeshesArray;
+    _sightBlockers.length = 0;
+    for (const c of colliders) if (c.name !== THIN_COLLIDER) _sightBlockers.push(c);
+    const streetLevel = view.dist < 28;
+    /** Clear distance from the head along a unit ray, short of walls */
+    const wallDistance = (from: THREE.Vector3, dir: THREE.Vector3, far: number) => {
+      _camRaycaster.set(from, dir);
+      _camRaycaster.far = far;
+      return _camRaycaster.intersectObjects(_sightBlockers, false)[0]?.distance ?? Infinity;
+    };
 
-    _rayOrigin.set(smoothTarget.current.x, smoothTarget.current.y + 1.15, smoothTarget.current.z);
+    _rayOrigin.set(target.x, target.y + THREE.MathUtils.lerp(1.15, view.lift, view.yawOffset / Math.PI), target.z);
+
+    // In front view a wall may stand right where the camera wants to be: step to whichever side has room
+    let sideGoal = 0;
+    if (cameraMode === 'front') {
+      const freeAt = (side: number) => {
+        viewPosition(_desiredCamPos, target, camYaw.current + side, view);
+        _rayDir.subVectors(_desiredCamPos, _rayOrigin);
+        const len = _rayDir.length();
+        if (len < 0.1) return 1;
+        _rayDir.divideScalar(len);
+        return Math.min(1, clampToCanopies(_rayOrigin, _rayDir, Math.min(len, wallDistance(_rayOrigin, _rayDir, len) - 0.35), liveCanopies, true) / len);
+      };
+      sideGoal = frontSide.current.goal;
+      if (sideGoal !== 0 && freeAt(0) > 0.95) sideGoal = 0;
+      if (freeAt(sideGoal) < 0.7) {
+        let best = -Infinity;
+        for (const side of FRONT_SIDESTEPS) {
+          const free = freeAt(side) - Math.abs(side) * 0.05;
+          if (free > best + 1e-3) {
+            best = free;
+            sideGoal = side;
+          }
+        }
+      }
+    }
+    frontSide.current.goal = sideGoal;
+    frontSide.current.now += (sideGoal - frontSide.current.now) * (1 - Math.exp(-5 * dt));
+    if (!Number.isFinite(frontSide.current.now)) frontSide.current.now = 0;
+    const boomYaw = camYaw.current + frontSide.current.now;
+
+    viewPosition(_desiredCamPos, target, boomYaw, view);
     _rayDir.subVectors(_desiredCamPos, _rayOrigin);
     const targetLen = _rayDir.length();
     let pulledIn = false;
     let ducked = false;
-    if (targetLen > 0.1) {
+    // From the eyes there is nothing between the camera and the head to look for
+    if (targetLen > 0.1 && view.dist > 0.3) {
       _rayDir.divideScalar(targetLen);
-      const streetLevel = camDist.current < 28 && _desiredCamPos.y < 18;
+      const nearStreet = streetLevel && _desiredCamPos.y < 18;
       let clampedDist = targetLen;
       let hitDist = Infinity;
 
-      // 1. BVH wall & gate beam collision pullback (0.55m safety standoff)
-      if (streetLevel) {
-        _camRaycaster.set(_rayOrigin, _rayDir);
-        _camRaycaster.far = targetLen;
-        const colliders = useEcctrlStore.getState().colliderMeshesArray;
-        const hits = _camRaycaster.intersectObjects(colliders, false);
-        if (hits.length > 0) hitDist = hits[0].distance;
-        if (hitDist < clampedDist) {
-          clampedDist = Math.max(MIN_CAMERA_DISTANCE, hits[0].distance - 0.55);
-        }
+      // 1. BVH wall & gate beam collision pullback (0.55m safety standoff, less when squeezed against a wall)
+      if (nearStreet) {
+        hitDist = wallDistance(_rayOrigin, _rayDir, targetLen + 0.35);
+        if (hitDist < targetLen + 0.35) clampedDist = Math.min(targetLen, Math.max(hitDist - 0.55, hitDist * 0.45));
       }
 
       // 1b. Something overhead (the gate lintel) hides the view although the player is visible: look in from under it
-      if (streetLevel && hitDist === Infinity) {
+      if (nearStreet && hitDist === Infinity && cameraMode === 'third' && rig.settled) {
         _overOrigin.copy(_rayOrigin);
         _overOrigin.y += 1.0;
         _overRay.copy(_desiredCamPos).sub(_overOrigin);
         _overRay.y += 1.0;
         const len = _overRay.length();
-        _camRaycaster.set(_overOrigin, _overRay.divideScalar(len));
-        _camRaycaster.far = len;
-        ducked = _camRaycaster.intersectObjects(useEcctrlStore.getState().colliderMeshesArray, false).length > 0;
+        ducked = wallDistance(_overOrigin, _overRay.divideScalar(len), len) < len;
       }
 
       // 2. Tree canopies & trunks (containment is checked at every zoom level)
-      clampedDist = clampToCanopies(_rayOrigin, _rayDir, clampedDist, liveCanopies, streetLevel);
+      clampedDist = Math.min(clampedDist, clampToCanopies(_rayOrigin, _rayDir, clampedDist, liveCanopies, nearStreet));
 
       if (Number.isFinite(clampedDist) && clampedDist < targetLen) {
         pulledIn = true;
         _desiredCamPos.copy(_rayOrigin).addScaledVector(_rayDir, clampedDist);
-        _desiredCamPos.y = duckBelowCanopies(_desiredCamPos, liveCanopies, smoothTarget.current.y + 0.3);
+        _desiredCamPos.y = duckBelowCanopies(_desiredCamPos, liveCanopies, target.y + 0.3);
       }
     }
 
@@ -223,8 +273,8 @@ export const Player: React.FC<PlayerProps> = ({
 
     if (isFiniteVec3(_desiredCamPos)) {
       if (isFiniteVec3(camera.position)) {
-        // Move in quickly when something blocks the view, ease out gently afterwards
-        camera.position.lerp(_desiredCamPos, 1 - Math.exp(-(pulledIn ? 26 : 14) * dt));
+        // Move in quickly when something blocks the view, ease out gently afterwards; the eyes do not lag at all
+        camera.position.lerp(_desiredCamPos, Math.max(1 - Math.exp(-(pulledIn ? 26 : 14) * dt), view.eyes));
         // The smoothed position can still sweep through leaves on its way: never render a frame from in there
         for (const c of liveCanopies) {
           if (Math.hypot(camera.position.x - c.x, camera.position.y - c.y, camera.position.z - c.z) < c.r) {
@@ -237,18 +287,56 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
     // Aim above the head for a wide view of the buildings, but level out when something has pushed the camera close in
-    const reach = Math.hypot(_desiredCamPos.x - smoothTarget.current.x, _desiredCamPos.z - smoothTarget.current.z);
-    const lookGoal = ducked || camDist.current > 24 ? 1.05 : THREE.MathUtils.lerp(1.05, 2.75, THREE.MathUtils.smoothstep(reach, 2.5, 7));
+    const reach = Math.hypot(_desiredCamPos.x - target.x, _desiredCamPos.z - target.z);
+    const lookGoal =
+      cameraMode === 'front' ? 0.3 : ducked || view.dist > 24 ? 1.05 : THREE.MathUtils.lerp(1.05, 2.75, THREE.MathUtils.smoothstep(reach, 2.5, 7));
     lookY.current += (lookGoal - lookY.current) * (1 - Math.exp(-6 * dt));
-    _lookTarget.set(smoothTarget.current.x, smoothTarget.current.y + lookY.current, smoothTarget.current.z);
-    camera.lookAt(_lookTarget);
+    if (!Number.isFinite(lookY.current)) lookY.current = lookGoal;
+    _lookDir.set(target.x, target.y + lookY.current, target.z).sub(camera.position);
+    const lookLen = _lookDir.length();
+    eyeDirection(_eyeDir, boomYaw, view);
+    // Look along the eye line well before the camera reaches the head, where "at the player" stops meaning anything
+    const eyeLine = lookLen > 0.05 ? THREE.MathUtils.smoothstep(view.eyes, 0, 0.5) : 1;
+    _lookDir.divideScalar(Math.max(lookLen, 1e-4)).lerp(_eyeDir, eyeLine);
+    if (_lookDir.lengthSq() < 1e-4 || !isFiniteVec3(_lookDir)) _lookDir.copy(_eyeDir);
+    camera.lookAt(_lookTarget.copy(camera.position).add(_lookDir));
 
-    // Drive BVHEcctrl from custom pointer-captured mobile joystick & jump button
+    if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      const lens = camera as THREE.PerspectiveCamera;
+      const near = view.eyes > 0.4 || view.dist < 2 || pulledIn ? 0.12 : 0.25; // the eyes get within 0.32 of a wall
+      if (Math.abs(lens.fov - view.fov) > 0.01 || lens.near !== near) {
+        lens.fov = view.fov;
+        lens.near = near;
+        lens.updateProjectionMatrix();
+      }
+    }
+
+    // Fade yourself out as the camera reaches your head, however it got there
+    const headGap = Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z);
+    bodyFade.current = THREE.MathUtils.smoothstep(headGap, 0.7, 1.5);
+
+    // Keys and thumb stick steer by heading; the controller wants them in the visible camera's frame
+    const keys = getKeys();
+    let moveX = mobileControlState.joyX + (keys.rightward ? 1 : 0) - (keys.leftward ? 1 : 0);
+    let moveY = mobileControlState.joyY + (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+    const push = Math.hypot(moveX, moveY);
+    if (push > 1) {
+      moveX /= push;
+      moveY /= push;
+    }
+    moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, cameraMode === 'front');
     ecctrlRef.current?.setMovement({
-      joystick: { x: mobileControlState.joyX, y: mobileControlState.joyY },
-      run: mobileControlState.run,
-      jump: mobileControlState.jump,
+      joystick: _move,
+      run: mobileControlState.run || Boolean(keys.run),
+      jump: mobileControlState.jump || Boolean(keys.jump),
     });
+
+    // Standing still in front view, turn to the camera; from the eyes, the body follows the gaze
+    const model = ecctrlRef.current?.model;
+    if (model && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
+      // by quaternion: the controller's own turns come back as flipped Euler angles past 90 degrees
+      model.quaternion.slerp(_turn.setFromAxisAngle(_up, camYaw.current + Math.PI), 1 - Math.exp(-8 * dt));
+    }
 
     // Subtle walk/run leg & arm stride animation state
     const status = characterStatus.animationStatus;
@@ -283,6 +371,7 @@ export const Player: React.FC<PlayerProps> = ({
   if (!hasColliders) return null;
 
   return (
+    <KeyboardControls map={NO_KEYS}>
     <BVHEcctrl
       ref={ecctrlRef}
       position={startPosition.current}
@@ -299,7 +388,9 @@ export const Player: React.FC<PlayerProps> = ({
         accentColor={accentColor}
         isMovingRef={isMovingRef}
         isRunningRef={isRunningRef}
+        fadeRef={bodyFade}
       />
     </BVHEcctrl>
+    </KeyboardControls>
   );
 };

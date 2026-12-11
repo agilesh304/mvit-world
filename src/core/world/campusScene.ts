@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { buildCampus } from './build';
+import { AUD, DINING } from './build/auditorium';
 import { SIGN_WALL } from './build/gate';
 import {
-  canopiesOf, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies,
+  canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies,
   type FoliagePlan, type PlantPlacement,
 } from './foliage';
-import { LAMP_POST_POSITIONS } from './layout';
+import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS } from './layout';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
   createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
-import { getSignLetteringTexture } from './textures';
+import { getDiningSignTexture, getSignLetteringTexture } from './textures';
 
 export interface CampusSceneOptions {
   /** Bump detail and the larger texture array */
@@ -24,6 +25,8 @@ export interface CampusScene {
   group: THREE.Group;
   plan: FoliagePlan;
   applyPalette(palette: WorldPalette): void;
+  /** Cheap per-frame level of detail: light trees and no parked vehicles far from the camera */
+  updateDetail(camera: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -34,18 +37,60 @@ const _s = new THREE.Vector3();
 const _c = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** Full tree models stand within this distance of the camera; beyond it the 40-triangle model takes over */
+export const TREE_LOD_DISTANCE = 36;
+const LOD_BAND = 5;
+/** Shrubs are knee-high: past this distance they are a pixel or two against the grass */
+const SHRUB_DISTANCE = 62;
+/** Parked cars and scooters are dropped when the nearest of them is further away than this */
+const VEHICLE_DISTANCE = 48;
+
+type Plant = PlantPlacement & { y?: number; sy?: number };
+
+function placePlant(mesh: THREE.InstancedMesh, i: number, p: Plant): void {
+  _m.compose(_p.set(p.x, p.y ?? 0, p.z), _q.setFromAxisAngle(UP, p.rot), _s.set(p.s, p.s * (p.sy ?? 1), p.s));
+  if (p.lean) {
+    _m.elements[4] += p.lean[0] * p.s;
+    _m.elements[6] += p.lean[1] * p.s;
+  }
+  mesh.setMatrixAt(i, _m);
+  mesh.setColorAt(i, _c.set(p.color).multiplyScalar(1.3));
+}
+
 function instance(
-  name: string, geometry: THREE.BufferGeometry, material: THREE.Material, plants: Array<PlantPlacement & { y?: number; sy?: number }>
+  name: string, geometry: THREE.BufferGeometry, material: THREE.Material, plants: Plant[]
 ): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geometry, material, plants.length);
-  plants.forEach((p, i) => {
-    _m.compose(_p.set(p.x, p.y ?? 0, p.z), _q.setFromAxisAngle(UP, p.rot), _s.set(p.s, p.s * (p.sy ?? 1), p.s));
-    mesh.setMatrixAt(i, _m);
-    mesh.setColorAt(i, _c.set(p.color).multiplyScalar(1.3));
-  });
+  plants.forEach((p, i) => placePlant(mesh, i, p));
   mesh.name = name;
   mesh.computeBoundingSphere();
   return mesh;
+}
+
+/** Door sign and banner on the dining hall wall, facing down the corridor (-X) */
+function diningSigns(): THREE.BufferGeometry {
+  const { position: [ax, , az], scale: s } = AUDITORIUM_SPEC;
+  const x = ax + (DINING.x0 - 0.06) * s;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const plate = (z0: number, z1: number, y0: number, y1: number, v0: number, v1: number) => {
+    const i = pos.length / 3;
+    for (const [z, y, u, v] of [[z0, y0, 0, v0], [z1, y0, 1, v0], [z1, y1, 1, v1], [z0, y1, 0, v1]]) {
+      pos.push(x, y * s, az + z * s);
+      uv.push(u, v);
+    }
+    idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  };
+  const idx: number[] = [];
+  const door = AUD.veranda.floorY + 2.22;
+  plate(DINING.doorZ - 0.8, DINING.doorZ + 0.8, door, door + 0.22, 0.75, 1);
+  plate(AUD.veranda.wallZ + 0.1, DINING.z1, DINING.h + 0.02, DINING.h + 1.0, 0, 0.75);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 0 ? -1 : 0)), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
 }
 
 /**
@@ -87,19 +132,24 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   own(leaf.material);
   own(leaf.depth);
   const plan = buildFoliagePlan(campus.context, treeDensity);
-  // Trees are split north/south of the service road so half of them can be culled
+  // The light trees are split north/south of the service road so half of them can be culled
   const north = (p: PlantPlacement) => p.z < -50;
   const south = (p: PlantPlacement) => !north(p);
-  const nearTree = createNearTreeGeometry();
+  const shrubs: Plant[] = plan.shrubs;
+  const farTree = createFarTreeGeometry();
+  const trees = [...plan.near, ...plan.far];
   const plants: Array<[string, THREE.BufferGeometry, PlantPlacement[], boolean]> = [
-    ['trees-near-south', nearTree, plan.near.filter(south), true],
-    ['trees-near-north', nearTree, plan.near.filter(north), true],
-    ['trees-far', createFarTreeGeometry(), plan.far, false],
-    ['palms', createPalmGeometry(), plan.palms, true],
-    ['shrubs', createShrubGeometry(), plan.shrubs, false],
+    ['trees-near', createNearTreeGeometry(), plan.near, true],
+    ['trees-far-south', farTree, trees.filter(south), true],
+    ['trees-far-north', farTree, trees.filter(north), true],
+    ['palms-near', createPalmGeometry(), plan.palms, true],
+    ['palms-far', createFarPalmGeometry(), plan.palms, true],
+    ['shrubs', createShrubGeometry(), shrubs, false],
   ];
+  const planted: Record<string, THREE.InstancedMesh> = {};
   for (const [name, geometry, list, casts] of plants) {
     const mesh = own(instance(name, own(geometry), leaf.material, list));
+    planted[name] = mesh;
     mesh.castShadow = shadows && casts;
     mesh.receiveShadow = shadows;
     mesh.customDepthMaterial = leaf.depth;
@@ -129,6 +179,10 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   sign.name = 'sign-lettering';
   add(sign, 5);
 
+  const diningMaterial = own(new THREE.MeshLambertMaterial({ map: getDiningSignTexture(), emissive: '#ffffff', emissiveMap: getDiningSignTexture(), emissiveIntensity: 0.12 }));
+  const dining = add(new THREE.Mesh(own(diningSigns()), diningMaterial));
+  dining.name = 'dining-signs';
+
   const sky = add(new THREE.Mesh(own(new THREE.SphereGeometry(1, 12, 8)), own(createSkyMaterial())), 10);
   sky.name = 'sky';
   sky.frustumCulled = false;
@@ -142,12 +196,52 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   pools.name = 'lamp-pools';
   add(pools, 6);
 
+  // ---- Level of detail
+  const vehicles = group.children.find((o) => o.name === 'chunk-vehicles') as THREE.Mesh;
+  const vehicleSphere = vehicles.geometry.boundingSphere!;
+  const isNear = new Array<boolean>(plan.near.length).fill(true);
+  const palmNear = new Array<boolean>(plan.palms.length).fill(true);
+  const shrubNear = new Array<boolean>(shrubs.length).fill(true);
+  let firstDetail = true;
+  const lodAt = new THREE.Vector3(Infinity, 0, 0);
+  const updateDetail = (camera: THREE.Vector3) => {
+    vehicles.visible = camera.distanceTo(vehicleSphere.center) - vehicleSphere.radius < VEHICLE_DISTANCE;
+    if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
+    lodAt.copy(camera);
+    let changed = false;
+    for (const [list, state, height, limit] of [[plan.near, isNear, 4, TREE_LOD_DISTANCE], [plan.palms, palmNear, 5, TREE_LOD_DISTANCE], [shrubs, shrubNear, 0, SHRUB_DISTANCE]] as const) {
+      list.forEach((p, i) => {
+        // the band stops plants on the edge from flickering between the two models
+        const now = Math.hypot(p.x - camera.x, height - camera.y, p.z - camera.z) < limit + (state[i] ? LOD_BAND : 0);
+        if (now !== state[i]) changed = true;
+        state[i] = now;
+      });
+    }
+    if (!changed && !firstDetail) return; // nothing crossed its line: no buffer is touched
+    firstDetail = false;
+    const lists: Record<string, Plant[]> = { 'trees-near': [], 'trees-far-south': [], 'trees-far-north': [], 'palms-near': [], 'palms-far': [], shrubs: shrubs.filter((_, i) => shrubNear[i]) };
+    plan.palms.forEach((p, i) => lists[palmNear[i] ? 'palms-near' : 'palms-far'].push(p));
+    plan.near.forEach((p, i) => lists[isNear[i] ? 'trees-near' : north(p) ? 'trees-far-north' : 'trees-far-south'].push(p));
+    for (const p of plan.far) lists[north(p) ? 'trees-far-north' : 'trees-far-south'].push(p);
+    for (const [name, list] of Object.entries(lists)) {
+      const mesh = planted[name];
+      list.forEach((p, i) => placePlant(mesh, i, p));
+      mesh.count = list.length;
+      mesh.visible = list.length > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  };
+
   return {
     group,
     plan,
+    updateDetail,
     applyPalette(palette) {
       applyPaletteToUniforms(palette);
       signMaterial.emissiveIntensity = palette.nightFactor * 0.85; // backlit steel letters after dark
+      diningMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.35;
       pools.visible = palette.lampBulbIntensity > 0.2;
     },
     dispose() {

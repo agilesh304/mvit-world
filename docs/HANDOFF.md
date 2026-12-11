@@ -3,49 +3,48 @@
 _Last updated: 2026-12-11. Update this file at the end of every session._
 
 ## Status
-- **Full redesign of layout, graphics, avatars and UI: LOCAL ONLY. Not committed, pushed or deployed.** It sits in the working tree on
-  top of `49c0fc5` (auditorium rebuild).
-- The live site, https://mvit-world.pages.dev, still shows the older version.
+- **APJ Space, auditorium surroundings and the view switcher: LOCAL ONLY. Not committed, pushed or deployed.** They sit in the working
+  tree on top of `16e6343` (full campus redesign, committed).
+- The live site, https://mvit-world.pages.dev, was not touched this session.
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass.
 
 ## What changed
-- **Layout** re-measured from the satellite image, the photos and 3 new drone videos. New scale (1 unit is about 1.2 m), new positions for
-  everything, spawn moved outside the gate. See `docs/CAMPUS_BLUEPRINT.md`.
-- **Geometry**: `kit.tsx` is gone. `src/core/world/build/` has one builder per area, each emitting its own colliders.
-- **Graphics**: one GLSL surface material over a generated texture array, new sky, water, foliage, railings and lamp light. The baked
-  environment map was removed (too slow on the laptop). The shadow map is cached.
-- **People**: one instanced avatar mesh animated in the vertex shader, 14 students.
-- **UI**: new HUD, minimap and campus map (`M`), spawn screen, student drawer, touch controls.
-- **Performance**: `AdaptiveResolution` lowers the pixel ratio in steps, down to 0.7, when frames are slow.
-- **Checks**: `scripts/verify-world.checks.tsx` rewritten for the new world, including a walkability flood fill and collider-versus-geometry tests.
+- **APJ Space** rebuilt from the 2024 walk-through clips (`build/apj.ts`): granite crescent, deck with 11 walk-through black frames, fan-paved
+  plaza and pedestal, striped lawn, sculpture planter, planter bed along the right wing, shade trees. New arrival point `(24.6, -4.6)`.
+- **Auditorium**: walkable veranda with steps, ochre walls, louvres, lamps and dining hall; blue fins; palm avenue; twin-tower hostel at the end of the
+  avenue; yellow arched-glass block to the north-east.
+- **Four views** (`V`, or the button under the minimap): Follow, Eyes, Front, Drone. `?view=first` starts in one.
+- **Budget**: distant trees and palms use light models, distant shrubs and vehicles are skipped, students out of view are not drawn.
+- **Checks**: the flood fill now knows floor heights and proves the deck, lawn and veranda can be walked; new section for the views.
+- Patterns 3, 5, 7, 11, 12 and 13 in `docs/VERIFIED_PATTERNS.md` are updated.
 
 ## Measured cost
 | View | Draw calls | Triangles |
 |---|---|---|
-| Street level, all map destinations | 16-24 | 28k-53.1k |
-| Worst view found (whole map sampled, night) | 24 | 53.6k |
-| Same, low-spec | 24 | 47.7k |
-| Frame that redraws the shadow map | up to 34 | up to 90k |
+| Worst view found (whole map, all view distances, night) | 28 | 52.0k |
+| Same, low-spec | 28 | 47.2k |
+| Frame that redraws the shadow map | up to 42 | up to 91k |
 
-The last row happens on one frame per 6 units walked, so `?debug` can briefly show more than 55k. There are about 1,400 triangles of
-headroom in the worst view, so **a season plugin must bring its own savings** or stay small (see Next steps). With `?ultra=1` the
-overlay reads 0 calls, because the last post-effect pass hides the count.
+The last row happens on one frame per 6 units walked, so `?debug` can briefly show more than 55k. Headroom in the worst view is about
+3,000 triangles and 32 calls. With `?ultra=1` the overlay reads 0 calls, because the last post-effect pass hides the count.
 
 ## How it was checked
-The real app was run in Node with a headless WebGL context (no browser): spawn, walking, every teleport, joystick with a camera
-drag, jump, talking to a student, the low-spec switch, tab resume and Canvas remount. Screenshots of the 3D view were inspected by day, in
-the afternoon, at 20:30 and at 00:30.
+The real app was run in Node with a headless WebGL context (no browser): all four views, walking speed and direction in each, quick repeated
+`V` presses, squeezing against the facade, climbing the crescent, map travel, a 412 x 860 touch screen, joystick with a
+camera drag, jump, low-spec switch, tab resume and Canvas remount after a lost context. Screenshots of the 3D view
+were inspected at 16:30 and 00:30.
 
 **Not checked:** how the HTML interface looks (only that it works), and anything on a real phone or in a real browser.
 
 ## Needs a real device
-1. HUD, map, spawn screen, student drawer and touch controls: spacing, fonts, overlaps, on laptop and phone.
-2. Frame rate on the laptop and on Android, at full detail and low-spec.
-3. Android Chrome: leave the tab for a few minutes, return, and confirm textures and shadows are intact.
+1. View button: spacing on laptop, phone upright and phone sideways (it must clear Jump and Talk).
+2. Feel of the views: turn speed in Eyes, the 0.75 s blend, Front next to walls.
+3. Frame rate on the laptop and on Android, at full detail and low-spec.
+4. Android Chrome: leave the tab for a few minutes, return, and confirm textures and shadows are intact.
 
-Useful URLs: `?debug`, `?time=00:30`, `?lowspec=1`, `?touch=1`, `?debug=map` (satellite overlay), `?ultra=1` (desktop post effects).
+Useful URLs: `?debug`, `?view=first`, `?time=00:30`, `?lowspec=1`, `?touch=1`, `?debug=map` (satellite overlay), `?ultra=1` (desktop post effects).
 
 ## Next steps
 1. User playtest, then commit.
 2. **Sprint 2: Christmas plugin** in `src/seasons/christmas/`, registered in `src/seasons/registry.ts`. It activates automatically 18-27
-   December IST; preview with `?season=christmas`. Make triangle room first, for example fewer far trees (40 triangles each).
+   December IST; preview with `?season=christmas`. It has about 3,000 triangles to work with in the worst view.

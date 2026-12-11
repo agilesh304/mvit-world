@@ -117,6 +117,8 @@ const RIG_PARS = /* glsl */ `
   attribute vec3 iTrouser;
   attribute vec3 iHair;
   attribute vec3 iSkin;
+  attribute float iFade;
+  varying float vFade;
   attribute vec4 iAnim; // stride phase, stride amount 0..1, look bits, idle phase
   uniform float uTime;
   varying vec3 vAvatarColor;
@@ -185,6 +187,7 @@ export function getAvatarMaterial(): THREE.Material {
         '#include <begin_vertex>',
         `vec3 transformed = posed;
         vSWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        vFade = iFade;
         vAvatarColor = color.rgb * (rig.y < 0.5 ? vec3(1.0) : rig.y < 1.5 ? iShirt : rig.y < 2.5 ? iTrouser : rig.y < 3.5 ? iHair : iSkin);`
       );
     shader.fragmentShader = shader.fragmentShader
@@ -192,11 +195,14 @@ export function getAvatarMaterial(): THREE.Material {
         '#include <common>',
         `#include <common>
         varying vec3 vAvatarColor;
+        varying float vFade;
         varying vec3 vSWorld;
         uniform vec3 uSkyLight;
         uniform float uNight;`
       )
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vAvatarColor;')
+      .replace('#include <color_fragment>', `// screen-door fade: no sorting and no blending
+        if (vFade < 0.99 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= vFade) discard;
+        diffuseColor.rgb = vAvatarColor;`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -228,6 +234,7 @@ export function createAvatarMesh(looks: readonly AvatarLook[]): THREE.InstancedM
     return a;
   };
   for (const name of ['iShirt', 'iTrouser', 'iHair', 'iSkin']) attr(name, 3);
+  attr('iFade', 1).array.fill(1);
   attr('iAnim', 4).setUsage(THREE.DynamicDrawUsage);
   const mesh = new THREE.InstancedMesh(g, getAvatarMaterial(), n);
   looks.forEach((l, i) => setAvatarLook(mesh, i, l, i * 1.7));
@@ -254,6 +261,14 @@ export function setAvatarStride(mesh: THREE.InstancedMesh, i: number, phase: num
   const a = mesh.geometry.attributes.iAnim as THREE.InstancedBufferAttribute;
   a.setX(i, phase);
   a.setY(i, amount);
+  a.needsUpdate = true;
+}
+
+/** 1 = solid, 0 = gone */
+export function setAvatarFade(mesh: THREE.InstancedMesh, i: number, fade: number): void {
+  const a = mesh.geometry.attributes.iFade as THREE.InstancedBufferAttribute;
+  if (a.getX(i) === fade || !Number.isFinite(fade)) return;
+  a.setX(i, fade);
   a.needsUpdate = true;
 }
 

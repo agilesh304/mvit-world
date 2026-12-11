@@ -18,26 +18,29 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 | Main block, left wing | from `(-5.6, -15.2)` to the nose `(-26.6, 8.2)` | White bays near the rotunda, then yellow pilasters and a rooftop pergola |
 | Main block, right wing | from `(6.6, -17.4)` to about `(44, -8)` | Seven bays that turn 0.11 to 0.29 rad, giving the concave sweep; crimson stair in bay 3 |
 | Main block, rear | to `z -52` | One measured roof outline (`MAIN_BLOCK_OUTLINE`) with the rear-left bar, rear court, deep right bar, 3 stair towers |
-| APJ Space | `x 9..48, z -13..4` | Terracotta terrace, planter wedge with 3 round shrubs, second plaza `(34.5, -6.4)` with stepped seating, striped lawn |
+| APJ Space | `x 9..48, z -13..10` | Brick terrace; concentric arcs around the plaza `(33.8, -6.9)`, `r 4.95`: 4 dark granite steps, deck (0.64 up, to `r 8.8`) under 11 black portal frames, brick path, striped lawn (0.48 up), outer walk to `r 16.6`; planter wedge with sculpture at `(13.9, -6.2)` |
 | Gazebo Garden | `(-25, 18.6)` | Domed pavilion, terracotta portals on the building side, croton beds, fenced garden |
 | West Parking | around `(-36, -32)` | Car park behind the left wing, 9 cars, two-wheeler rows |
-| MVIT Auditorium | `(26.2, -76.4)` | 10 fins, 43 long, across the north service road |
+| MVIT Auditorium | `(26.2, -76.4)` | 10 fins, 43 long, across the avenue; walkable veranda (0.5 up) on the avenue side with the dining hall at its east end |
+| Avenue | `z -61.4`, palms at `z -57.4` | Concrete service road between main block and auditorium, coconut palm row, two-wheeler strip; closed at the east end by the twin-tower hostel |
 | Campus Pond | `(-17.5, -98)` | Traced shoreline, shrubs, benches |
 | Sports Ground | around `(22, -118)` | Bare earth pitch with goals, clay court beside the auditorium, bus yard at `z -142` |
 | Central Park | `(6.6, 45)` | Statue plaza, paths, flower beds, between the gate road and SMVMCH |
 
 Roads (`ROAD_SPLINES`): gate road, east road `x ~53`, north service road `z -61.4`, west road `x -31..-47`, medical road, park lane.
 
-Backdrop: 3 square hostels east of the east road, 2 north hostels west of the west road, SMVEC blocks south-east, SMVMCH (curved front,
-teal roofs) south-west, nursing college, yellow block, school, staff quarters, blue sheds.
+Backdrop: 3 square hostels east of the east road (`hostel-1` is the white twin-tower block facing the avenue), the yellow arched-glass
+block `yellow-arch` north-east of the auditorium, 2 north hostels west of the west road, SMVEC blocks south-east, SMVMCH (curved front,
+teal roofs) south-west, north-east block, school, staff quarters, blue sheds.
 
 ## 3. Arrival points
 Spawn is `(0, 15.4)` on the brick apron **outside** the gate, looking along `-Z`. Map destinations are in `DISTRICTS`. Each one needs free
-ground, at least 5 units of clear air behind the player for the camera, and no student standing on it. `npm run verify` checks all three.
+ground (or a raised deck at the height of the arrival point), at least 5 units of clear air behind the player for the camera, and no student standing on it. `npm run verify` checks all three.
 
 ## 4. Invariants
 1. **Hero axis (`x = 0`)**: from the spawn, gate, Buddha and rotunda line up. Nothing is planted in `|x| < 7.6, 11 < z < 30`.
 2. The gate is the only opening in the front wall between the cabin and the sign wall.
 3. The compound wall stays off the asphalt on every side.
 4. Every district can be reached on foot from the spawn, and nobody can leave `WORLD_BOUNDS`.
-5. `<= 60` draw calls, `< 55,000` triangles, 1 hemisphere and 1 directional light, no point lights.
+5. The APJ deck, the striped lawn and the whole veranda can be walked end to end, with no rise above 0.3.
+6. `<= 60` draw calls, `< 55,000` triangles, 1 hemisphere and 1 directional light, no point lights.

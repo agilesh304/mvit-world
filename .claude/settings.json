@@ -2,9 +2,7 @@
     "permissions": {
         "deny": [
             "Read(dist/**)",
-            "Read(node_modules/**)",
-            "Read(package-lock.json)",
-            "Read(**/*.mp4)"
+            "Read(package-lock.json)"
         ]
     }
 }

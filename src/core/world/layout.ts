@@ -176,39 +176,78 @@ export const ROOF_ROOMS: Array<[number, number, number, number, number, number, 
 ];
 
 // ---------------------------------------------------------------- Plazas
+const DEG = Math.PI / 180;
+/**
+ * APJ Space is one set of concentric arcs (satellite tile, then the 2024 walk-through clips): plaza, dark granite steps,
+ * raised deck with the black portal frames, brick path, striped lawn, outer brick walk. Angles: x = cos, z = sin.
+ */
 export const APJ_SPACE_SPEC = {
-  secondPlazaCenter: [34.5, 0, -6.4] as [number, number, number],
-  secondPlazaRadius: 4.8,
-  stepsOuterRadius: 7.7,
-  stepsA0: 0.25,
-  stepsA1: Math.PI - 0.1,
+  center: [33.8, 0, -6.9] as [number, number, number],
+  plazaRadius: 4.95,
+  /** raised grey pedestal in the middle of the plaza */
+  pedestal: { r: 1.45, h: 0.62 },
+  steps: { count: 4, rise: 0.16, tread: 0.45 },
+  deckOuter: 8.8,
+  /** the crescent */
+  a0: 28 * DEG,
+  a1: 136 * DEG,
+  /** side entry steps climb between these radii at both ends of the deck */
+  sideSteps: [6.75, 8.15] as [number, number],
+  frames: { count: 11, a0: 35 * DEG, a1: 129 * DEG, inner: 6.72, outer: 8.46, height: 2.75, tube: 0.13 },
+  /** ground behind the deck lies almost level with it */
+  lawnLevel: 0.48,
+  lawnA0: 30 * DEG,
+  lawnA1: 152 * DEG,
+  path: [8.8, 10.5] as [number, number],
+  lawn: [10.65, 14.9] as [number, number],
+  walk: [15.05, 16.6] as [number, number],
 };
+export const APJ_DECK_Y = APJ_SPACE_SPEC.steps.count * APJ_SPACE_SPEC.steps.rise;
+export const apjPoint = (r: number, a: number): P2 => [APJ_SPACE_SPEC.center[0] + Math.cos(a) * r, APJ_SPACE_SPEC.center[2] + Math.sin(a) * r];
+/** Ring sector around the plaza centre as a closed outline */
+export function apjSector(r0: number, r1: number, a0: number, a1: number, seg: number): P2[] {
+  const at = (r: number) => Array.from({ length: seg + 1 }, (_, i) => apjPoint(r, a0 + ((a1 - a0) * i) / seg));
+  return [...at(r1), ...(r0 > 0.01 ? at(r0).reverse() : [APJ_SPACE_SPEC.center].map((c): P2 => [c[0], c[2]]))];
+}
+export const STRIPED_LAWN: P2[] = apjSector(APJ_SPACE_SPEC.path[0], APJ_SPACE_SPEC.walk[1], APJ_SPACE_SPEC.lawnA0, APJ_SPACE_SPEC.lawnA1, 16);
 
-const inset = (p: P2, d: number): P2 => [p[0] - 0.2 * d, p[1] + d]; // out of the facade, towards +Z
-/** Terracotta terrace between the right wing and the curved lawn */
+/** Point `d` units out of the right wing facade, at facade position (i bays + t) */
+const offFacade = (i: number, t: number, d: number): P2 => {
+  const { a, b } = RIGHT_FRONT_SEGMENTS.bays[i];
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return [a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / l) * d, a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / l) * d];
+};
+/** Centre lines of the low curved planter that hugs the right wing, left and right of the crimson stair */
+export const APJ_FACADE_BEDS: P2[][] = [
+  [offFacade(0, 0.1, 0.96), offFacade(0, 1, 0.96), offFacade(1, 0.96, 0.96)],
+  [offFacade(2, 0.86, 0.96), offFacade(2, 1, 0.96), offFacade(3, 1, 0.96), offFacade(4, 1, 0.96), offFacade(5, 1, 0.96), offFacade(6, 0.94, 0.96)],
+];
+/** Brick terrace between the right wing and the crescent */
 export const APJ_TERRACE: P2[] = [
   [9.3, -5.9],
   [10.4, -11.6],
   [15.3, -12.6],
-  ...RIGHT_FRONT_SEGMENTS.bays.map((s) => inset(s.b, 1.3)),
-  [47.6, -6.4],
-  [47.6, -3.0],
-  [42.0, -0.4],
-  [36.0, 1.2],
-  [28.6, -0.6],
-  [23.0, -1.0],
-  [17.0, 0.4],
+  ...RIGHT_FRONT_SEGMENTS.bays.map((_, i) => (i < 6 ? offFacade(i, 1, 0.5) : offFacade(6, 1, 0.3))),
+  [47.6, -8.6],
+  [47.8, -1.0],
+  apjPoint(9.2, 28 * DEG),
+  apjPoint(6.9, 40 * DEG),
+  apjPoint(6.5, 82 * DEG),
+  apjPoint(6.9, 124 * DEG),
+  apjPoint(9.0, 152 * DEG),
+  [19.6, -0.6],
+  [15.4, 1.4],
   [12.4, 3.2],
   [10.6, 4.2],
   [11.2, 0],
 ];
 
-/** White-kerbed planter wedge with three round shrubs */
-export const APJ_WEDGE: P2[] = [[12.6, -7.4], [25.6, -10.0], [26.2, -7.4], [14.4, -3.6]];
-export const APJ_WEDGE_SHRUBS: P2[] = [[15.2, -6.3], [18.8, -7.2], [22.4, -8.0]];
+/** Long grey-kerbed planter with three round shrubs and the dark spire sculpture at its courtyard end */
+export const APJ_WEDGE: P2[] = [[11.9, -7.7], [24.8, -9.3], [25.2, -6.6], [13.6, -3.9]];
+export const APJ_WEDGE_SHRUBS: P2[] = [[16.6, -6.6], [19.7, -7.2], [22.7, -7.7]];
+export const APJ_SCULPTURE: P2 = [13.9, -6.2];
 export const ROTUNDA_LAWN_RIGHT: P2[] = [[7.4, -15.6], [14.4, -14.6], [13.4, -12.2], [9.6, -11.2]];
 export const ROTUNDA_LAWN_LEFT: P2[] = [[-7.4, -12.2], [-8.6, -9.0], [-16.6, 0.2], [-18.0, -1.2]];
-export const STRIPED_LAWN: P2[] = [[18.5, 2.2], [27.8, 0.8], [36.0, 2.6], [46.0, 0.4], [47.6, 3.0], [46.2, 8.0], [30.0, 10.6], [18.5, 9.4]];
 
 // ---------------------------------------------------------------- Gate and gazebo
 export const ENTRANCE_ARCH_SPEC = {
@@ -240,9 +279,10 @@ export const AUDITORIUM_SPEC = {
   finPitch: 4.6,
   width: 43.0,
   wallHeight: 6.4,
-  hedgeZ: 9.1 * 1.11,
   colliderSize: [42.6, 20.2] as [number, number],
 };
+/** Paved avenue kerb, scooter strip and lawn between the main block and the auditorium (October 2022 photo) */
+export const AVENUE_SPEC = { z: -61.4, palmZ: -57.4, strip: [20.5, -54.6, 13.0, 2.6] as [number, number, number, number] };
 
 // ---------------------------------------------------------------- Roads
 export interface SplineRoadSpec {
@@ -273,7 +313,7 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
     points: [[-47, -61.4], [-20, -61.4], [10, -61.4], [53, -61.4]],
     width: 4.6,
     samples: 14,
-    surface: 'asphalt',
+    surface: 'concrete',
   },
   {
     id: 'west-road',
@@ -328,7 +368,7 @@ export const PARKING_LOT: { outline: P2[]; apron: P2[]; cars: Array<[number, num
     [-39.8, -40.6, 1.57, 2], [-39.8, -38.2, 1.57, 0],
   ],
   /** rows of two-wheelers: [x, z, rotY, count] */
-  bikes: [[-40.6, -21.0, 0.0, 8], [-38.0, -42.6, 1.57, 5]],
+  bikes: [[-40.6, -21.0, 0.0, 8], [-38.0, -42.6, 1.57, 5], [AVENUE_SPEC.strip[0] - 4.6, AVENUE_SPEC.strip[1], 0.0, 9]],
 };
 
 // ---------------------------------------------------------------- North: pond, sports ground, bus yard
@@ -379,13 +419,14 @@ export interface BuildingSpec {
   solar?: boolean;
   /** hipped corner turrets */
   turrets?: boolean;
+  /** extra geometry on the west front, which closes the view down the avenue */
+  landmark?: 'twinTower' | 'archedGlass';
 }
 const rect = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-const WHITE = '#efece6';
 const TILE = '#b87262';
 
 export const HOSTEL_BLOCKS: BuildingSpec[] = [
-  { id: 'hostel-1', pts: rect(62.4, -72.4, 87.6, -46.4), floors: 4, wall: WHITE, accent: '#d8a79b', well: [75, -59.6, 9], roof: TILE, turrets: true },
+  { id: 'hostel-1', pts: rect(62.4, -72.4, 87.6, -46.4), floors: 5, wall: '#f1ead8', accent: '#d8a79b', well: [75, -59.6, 9], roof: TILE, turrets: true, landmark: 'twinTower' },
   { id: 'hostel-2', pts: rect(63.6, -37.4, 89, -11.6), floors: 4, wall: '#eceff1', accent: '#9fb9c9', well: [76, -24.6, 9], roof: TILE, turrets: true },
   { id: 'hostel-3', pts: rect(64.8, -3.6, 90.4, 19.4), floors: 4, wall: '#f0e4de', accent: '#d8a79b', well: [77.4, 7.8, 9], roof: TILE, turrets: true, solar: true },
 ];
@@ -401,9 +442,9 @@ export const OTHER_BLOCKS: BuildingSpec[] = [
   // SMVMCH medical college beyond the west road: curved white front, muted teal roofs
   { id: 'smvmch-front', pts: [[-58, 47], [-55.4, 54], [-54.6, 63], [-55.4, 72], [-58, 80], [-76, 80], [-76, 47]], floors: 5, wall: '#e9e6de', accent: '#b9c3c9', roof: '#4f8f98', teal: true },
   { id: 'smvmch-rear', pts: rect(-100, 44, -76, 88), floors: 6, wall: '#e4dccb', accent: '#b9c3c9', roof: '#4f8f98', teal: true },
-  // East of the road, north of the hostels: nursing college and the yellow block
-  { id: 'nursing', pts: rect(63, -128, 78, -92), floors: 3, wall: '#f0e7d6', accent: '#e0b24e', roof: TILE, solar: true },
-  { id: 'yellow-block', pts: rect(62, -168, 78, -138), floors: 3, wall: '#ead9a6', accent: '#c98a4e', roof: '#a8564a', turrets: true },
+  // East of the road, north of the hostels: the yellow block with the arched blue glass, then a white one
+  { id: 'yellow-arch', pts: rect(64, -138, 79, -92), floors: 3, wall: '#f0e4c4', accent: '#d8b98a', roof: TILE, landmark: 'archedGlass' },
+  { id: 'north-east', pts: rect(62, -172, 78, -146), floors: 3, wall: '#f0ece4', accent: '#c98a4e', roof: '#a8564a', turrets: true },
   { id: 'smv-school', pts: [[2, -196], [16, -196], [16, -192], [32, -192], [32, -196], [48, -196], [48, -210], [2, -210]], floors: 4, wall: '#f1ece0', accent: '#5f8d94', roof: TILE },
   // Staff quarters south-east
   { id: 'staff-a', pts: rect(82, 28, 98, 46), floors: 4, wall: '#edd8d0', accent: '#c98d80', roof: TILE, solar: true },
@@ -421,7 +462,7 @@ export const BLUE_SHEDS: Array<[number, number, number, number, number]> = [
 // ---------------------------------------------------------------- Street furniture
 export const LAMP_POST_POSITIONS: [number, number, number][] = [
   // courtyard rim and APJ terrace
-  [-9.2, 0, -8.2], [10.2, 0, 7.4], [-10.2, 0, 7.4], [20.2, 0, -1.8], [29.0, 0, -12.2], [43.6, 0, -2.6],
+  [-9.2, 0, -8.2], [10.2, 0, 7.4], [-10.2, 0, 7.4], [18.4, 0, 0.0], [26.6, 0, -11.4], [44.6, 0, -4.4],
   // gate road
   [-11.0, 0, 18.4], [9.0, 0, 13.6], [22.0, 0, 13.8], [36.0, 0, 13.8], [-20.6, 0, 26.6],
   // junction and west road
@@ -437,14 +478,20 @@ export const LAMP_POST_POSITIONS: [number, number, number][] = [
 /** Concrete-and-teak benches: [x, z, rotY] */
 export const BENCHES: Array<[number, number, number]> = [
   [-8.1, -5.4, 0.98], [-8.1, 5.4, 2.16], [8.1, -5.4, -0.98], [8.1, 5.4, -2.16],
-  [28.8, -11.2, 0.22], [40.4, -8.4, -0.5], [23.6, -2.2, 3.14], [17.2, -10.9, 0.15],
+  [44.9, -7.4, -1.35], [18.6, -10.9, 0.15],
   [-0.6, 45.0, 1.57], [13.8, 45.0, -1.57], [6.6, 52.2, 3.14], [-10.8, 37.6, 0.2],
   [-3.2, -94.0, -1.35], [-12.6, -83.6, 0.12],
 ];
 
+/** Plain stone slab seats along the outer walk behind the striped lawn: [x, z, rotY, ground level] */
+export const STONE_BENCHES: Array<[number, number, number, number]> = [50, 74, 104, 128].map((d) => {
+  const [x, z] = apjPoint(APJ_SPACE_SPEC.walk[1] - 0.34, d * DEG);
+  return [x, z, -Math.PI / 2 - d * DEG, APJ_SPACE_SPEC.lawnLevel];
+});
+
 export const DISTRICTS: DistrictZone[] = [
   { id: 'courtyard', label: 'Buddha Courtyard', center: [0, 0, 0], radius: 12.5, teleportPos: [5.8, 0.9, 5.6], teleportYaw: 0.62 },
-  { id: 'main_block', label: 'APJ Space', center: [29, 0, -5], radius: 19, teleportPos: [30.0, 0.8, 0.4], teleportYaw: 0.25 },
+  { id: 'main_block', label: 'APJ Space', center: [29, 0, -5], radius: 19, teleportPos: [24.6, 0.9, -4.6], teleportYaw: -1.35 },
   { id: 'entrance', label: 'Main Gate', center: [0, 0, 18], radius: 10, teleportPos: [0, 0.9, 15.4], teleportYaw: 0 },
   { id: 'gazebo', label: 'Gazebo Garden', center: [-26, 0, 18.6], radius: 12, teleportPos: [-23.0, 0.8, 11.0], teleportYaw: 2.88 },
   { id: 'auditorium', label: 'MVIT Auditorium', center: [26, 0, -70], radius: 24, teleportPos: [9.0, 0.8, -61.4], teleportYaw: -0.95 },

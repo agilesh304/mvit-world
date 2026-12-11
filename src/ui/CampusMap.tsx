@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
-  APJ_TERRACE, AUDITORIUM_SPEC, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
+  APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
   MAIN_BLOCK_OUTLINE, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, SPORTS_GROUND,
   splinePoints, type DistrictZone,
 } from '../core/world/layout';
@@ -29,6 +29,9 @@ const CampusPlan: React.FC = React.memo(() => {
       <polygon points={pts(JUNCTION_PLAZA)} fill="#59605f" />
       <polygon points={pts(PARKING_LOT.outline)} fill="#b9b3a6" />
       <polygon points={pts(APJ_TERRACE)} fill="#c27a60" />
+      <polygon points={pts(STRIPED_LAWN)} fill="#7fa04a" stroke="#c27a60" strokeWidth={1.2} />
+      <circle cx={APJ_SPACE_SPEC.center[0]} cy={APJ_SPACE_SPEC.center[2]} r={APJ_SPACE_SPEC.plazaRadius} fill="#dbb796" />
+      <polygon points={pts(apjSector(APJ_SPACE_SPEC.plazaRadius, APJ_SPACE_SPEC.deckOuter, APJ_SPACE_SPEC.a0, APJ_SPACE_SPEC.a1, 12))} fill="#4a5054" />
       <circle r={COURTYARD_SPEC.outerRadius} fill="#dbb796" />
       <circle r={COURTYARD_SPEC.curbRadius} fill="#8fa566" />
       <circle r={1.8} fill="#6c7377" />

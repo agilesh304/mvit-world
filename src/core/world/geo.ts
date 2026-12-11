@@ -32,6 +32,8 @@ export const SURF = {
   LAMP: 16,
   /** Painted metal / car bodies: smooth and slightly reflective */
   GLOSS: 17,
+  /** Fish-scale cobbles of the APJ plaza. u, v in metres */
+  FAN: 18,
 } as const;
 
 const _a = new THREE.Vector3();
