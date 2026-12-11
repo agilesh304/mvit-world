@@ -3,7 +3,7 @@
 _Last updated: 2026-12-11. Update this file at the end of every session._
 
 ## Status
-- **Beta release: thumb stick with sprint lock, commit "Release MVIT World Beta" (hash recorded after the deploy).**
+- **Beta release: thumb stick with sprint lock, commit `c3f26e4`, deployed live on 2026-12-11 (https://f45e0fe6.mvit-world.pages.dev).**
   The immersion and polish pass before it is commit `b0a0c49`.
 - Live site: https://mvit-world.pages.dev (Cloudflare Pages project `mvit-world`, deployed by hand with wrangler).
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
