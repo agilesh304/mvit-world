@@ -15,6 +15,7 @@ import {
   GAZEBO_SPEC,
   LEFT_STAIRWELL_LOCAL,
   LEFT_WING_COMPLEX,
+  PARKING_LOT,
   RIGHT_CRIMSON_STAIR_LOCAL,
   RIGHT_STAIRWELL_LOCAL,
   RIGHT_WING_COMPLEX,
@@ -37,6 +38,8 @@ interface CampusWorldProps {
   quality: QualitySettings;
   season: SeasonPlugin;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
+  /** Bumped by ContextRecovery to re-bake the environment map */
+  envVersion?: number;
   showSatelliteOverlay?: boolean;
 }
 
@@ -45,6 +48,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   quality,
   season,
   playerPosRef,
+  envVersion = 0,
   showSatelliteOverlay = false,
 }) => {
   const { PropsLayer, VfxLayer, Interactables } = season;
@@ -78,7 +82,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
       {/* Atmospheric Sky, Horizon-Synced FogExp2 & Lookdev Pipeline */}
       <SkyDome palette={palette} />
       <fogExp2 attach="fog" args={[palette.skyHorizon, palette.fogDensity]} />
-      <Lookdev palette={palette} quality={quality} playerPosRef={playerPosRef} />
+      <Lookdev palette={palette} quality={quality} playerPosRef={playerPosRef} envVersion={envVersion} />
 
       {/* BVH Static Colliders: 600m Circular Ground + Solid Envelopes + Continuous Compound Wall */}
       <StaticCollider bvhName="campus-static-world">
@@ -115,10 +119,10 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           <mesh
             key={`cw-${i}`}
             visible={false}
-            position={[seg.cx, 1.4, seg.cz]}
+            position={[seg.cx, 2.1, seg.cz]}
             rotation={[0, seg.rotY, 0]}
           >
-            <boxGeometry args={[seg.len, 2.8, 0.45]} />
+            <boxGeometry args={[seg.len, 4.2, 0.45]} />
             <meshBasicMaterial />
           </mesh>
         ))}
@@ -211,7 +215,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           </mesh>
         </group>
 
-        {/* Rebuilt MVIT Auditorium Collider (30 x 19m footprint) */}
+        {/* MVIT Auditorium Collider: out to the truss footings & road-side hedges, short of the service road */}
         <mesh
           visible={false}
           position={[
@@ -221,7 +225,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           ]}
         >
           <boxGeometry
-            args={[AUDITORIUM_SPEC.width, AUDITORIUM_SPEC.wallHeight + 2, 21.5]}
+            args={[AUDITORIUM_SPEC.colliderSize[0], AUDITORIUM_SPEC.wallHeight + 2, AUDITORIUM_SPEC.colliderSize[1]]}
           />
           <meshBasicMaterial />
         </mesh>
@@ -242,8 +246,8 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
             <boxGeometry args={[1.05, 4.4, 1.05]} />
             <meshBasicMaterial />
           </mesh>
-          <mesh visible={false} position={[-5.2, 1.25, -0.3]}>
-            <boxGeometry args={[2.1, 2.5, 2.2]} />
+          <mesh visible={false} position={[-5.2, 2.1, -0.3]}>
+            <boxGeometry args={[2.1, 4.2, 2.2]} />
             <meshBasicMaterial />
           </mesh>
           <mesh visible={false} position={[5.95, 2.3, 0.42]}>
@@ -254,8 +258,8 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
             <boxGeometry args={[8.8, 1.05, 1.05]} />
             <meshBasicMaterial />
           </mesh>
-          <mesh visible={false} position={[6.6, 1.0, 1.6]}>
-            <boxGeometry args={[6.7, 2.0, 0.65]} />
+          <mesh visible={false} position={[6.6, 2.1, 1.6]}>
+            <boxGeometry args={[6.7, 4.2, 0.65]} />
             <meshBasicMaterial />
           </mesh>
         </group>
@@ -273,16 +277,18 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           </mesh>
         ))}
 
-        {/* Rear Parking Lot Car Row Colliders (leaving 3.4m central driving aisle open) */}
+        {/* Rear Parking Lot Car Row Colliders (leaving the 3.8m central driving aisle open) */}
         <group position={LEFT_WING_COMPLEX.position} rotation={[0, LEFT_WING_COMPLEX.rotationY, 0]}>
-          <mesh visible={false} position={[-20.8, 0.65, -14.8]}>
-            <boxGeometry args={[2.6, 1.3, 9.2]} />
-            <meshBasicMaterial />
-          </mesh>
-          <mesh visible={false} position={[-14.8, 0.65, -14.8]}>
-            <boxGeometry args={[2.6, 1.3, 9.2]} />
-            <meshBasicMaterial />
-          </mesh>
+          {/* 2.6m tall (no hopping onto car roofs) and closed up to the wing walls, so nobody gets wedged behind a car */}
+          {[
+            [PARKING_LOT.rowCx.wing - PARKING_LOT.carLength / 2, -13.0],
+            [PARKING_LOT.rowCx.outer - PARKING_LOT.carLength / 2, PARKING_LOT.rowCx.outer + PARKING_LOT.carLength / 2],
+          ].map(([x0, x1], i) => (
+            <mesh key={`car-row-${i}`} visible={false} position={[(x0 + x1) / 2, 1.3, (-9.0 - 19.45) / 2]}>
+              <boxGeometry args={[x1 - x0, 2.6, 19.45 - 9.0]} />
+              <meshBasicMaterial />
+            </mesh>
+          ))}
         </group>
 
         {/* Gazebo 6 Perimeter Column Colliders */}
@@ -305,16 +311,15 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
         })}
 
         {/* 5 SW Red-Brick Portal Arch Colliders */}
-        {Array.from({ length: 5 }).map((_, a) => {
-          const theta = Math.PI * 0.6 + a * 0.3;
+        {GAZEBO_SPEC.archThetas.map((theta, a) => {
           return (
             <mesh
               key={`ga-${a}`}
               visible={false}
               position={[
-                GAZEBO_SPEC.position[0] + Math.cos(theta) * 4.3,
+                GAZEBO_SPEC.position[0] + Math.cos(theta) * GAZEBO_SPEC.archRadius,
                 1.65,
-                GAZEBO_SPEC.position[2] + Math.sin(theta) * 4.3,
+                GAZEBO_SPEC.position[2] + Math.sin(theta) * GAZEBO_SPEC.archRadius,
               ]}
               rotation={[0, -theta + Math.PI / 2, 0]}
             >

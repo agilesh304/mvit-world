@@ -147,12 +147,33 @@ export const APJ_SPACE_SPEC = {
   terraceCenter: [16.5, 0, -2.5] as [number, number, number],
   secondPlazaCenter: [23.5, 0, -4.0] as [number, number, number],
   secondPlazaRadius: 4.6,
+  amphitheaterOuterRadius: 7.6,
   lawnCenter: [25.5, 0, 4.5] as [number, number, number],
 };
 
+/** APJ paved terrace outline. Shape coordinates are (x, -z): the geometry is rotated -90 deg about X. */
+export function buildApjTerraceShape(): THREE.Shape {
+  const shape = new THREE.Shape();
+  shape.moveTo(6.5, 9.8);
+  shape.quadraticCurveTo(14.0, 10.6, 22.8, 9.4);
+  shape.quadraticCurveTo(29.8, 7.6, 30.2, 1.8);
+  shape.quadraticCurveTo(29.4, -4.4, 23.0, -6.2);
+  shape.quadraticCurveTo(16.2, -5.8, 10.2, -5.2);
+  shape.quadraticCurveTo(7.4, -1.8, 6.5, 9.8);
+  return shape;
+}
+
+export const APJ_FOOTPATHS: Array<{ points: [number, number][]; width: number; samples: number }> = [
+  { points: [[18.5, 4.0], [24.0, 4.2], [29.5, 3.2], [33.5, 0.5]], width: 1.2, samples: 14 },
+  { points: [[15.0, 9.5], [22.5, 10.2], [29.5, 8.8]], width: 1.15, samples: 12 },
+];
+
+/** College bus parked on the outer SW road shoulder, clear of the asphalt */
+export const COLLEGE_BUS = { position: [-18.0, 0.03, 25.9] as [number, number, number], rotationY: 0.08, length: 6.9, width: 2.4 };
+
 export const AUDITORIUM_SPEC = {
-  /** Single West/Back-Road Auditorium: shifted 1.35m back to z=-52.35 for clean curb clearance */
-  position: [14.0, 0, -52.35] as [number, number, number],
+  /** Set back so the +Z truss footings & hedges (z=-44.9) stand clear of the service road curb (z=-44.48) */
+  position: [14.0, 0, -55.0] as [number, number, number],
   width: 30.0,
   hallLength: 26.8,
   depth: 11.2,
@@ -160,6 +181,23 @@ export const AUDITORIUM_SPEC = {
   wallHeight: 5.8,
   eaveY: 4.65,
   apexY: 11.25,
+  /** Player-blocking footprint: 22 truss footings (rx +-14.7, z +-9.65, 0.8m pads) + road-side box hedges */
+  colliderSize: [30.4, 20.5] as [number, number],
+};
+
+/** Rear Left-Wing Parking Lot, in LEFT_WING_COMPLEX local coordinates */
+export const PARKING_LOT = {
+  cx: -18.6,
+  cz: -14.7,
+  width: 10.4,
+  depth: 11.2,
+  carLength: 2.75,
+  carWidth: 1.25,
+  /** Wing-side row stands 0.7m clear of the yellow pilaster faces (lx=-13.34); 3.8m aisle between rows */
+  rowCx: { wing: -15.415, outer: -21.965 },
+  stallCz: [-10.64, -12.67, -14.7, -16.73, -18.76],
+  /** Drive apron continuing the central aisle out to the west road */
+  apron: { cx: -18.69, cz: -23.2, width: 3.8, depth: 5.8 },
 };
 
 export const OPEN_GROUND_SPEC = {
@@ -169,8 +207,11 @@ export const OPEN_GROUND_SPEC = {
 };
 
 export const GAZEBO_SPEC = {
-  position: [-20.2, 0, 14.6] as [number, number, number],
+  position: [-19.0, 0, 13.4] as [number, number, number],
   radius: 2.4,
+  /** 5 brick portal arches on the SW side, between the pavilion and the compound fence */
+  archRadius: 4.3,
+  archThetas: [0, 1, 2, 3, 4].map((a) => Math.PI * 0.78 + a * 0.3),
 };
 
 export const ENTRANCE_ARCH_SPEC = {
@@ -195,53 +236,85 @@ const PERIMETER_ROAD_POINTS: [number, number][] = [
   [41.5, -86.0],
 ];
 
-function sampleInwardOffsetCurve(
-  points2D: [number, number][],
-  inwardOffset: number,
-  tStart: number,
-  tEnd: number,
-  steps: number
-): [number, number][] {
-  const curve = new THREE.CatmullRomCurve3(
+const PERIMETER_ROAD_WIDTH = 5.4;
+const WEST_ROAD_WIDTH = 5.0;
+
+/** West road centerline: runs outside the Rear Parking Lot (satellite: x ~ -36 beside the Left Wing) */
+const WEST_ROAD_POINTS: [number, number][] = [
+  [-32.0, 22.0],
+  [-35.5, 6.0],
+  [-37.4, -14.0],
+  [-34.5, -41.5],
+  [-35.0, -64.0],
+  [-31.0, -86.0],
+];
+
+/** Fence centerline to asphalt edge. Pillars are 0.38m wide, so their outer face stays >= 1.6m clear. */
+export const FENCE_ROAD_CLEARANCE = 1.85;
+/** Brick sidewalk (1.5m wide) sits between the curb and the fence's exterior face */
+const SIDEWALK_ROAD_CLEARANCE = 0.88;
+
+function sampleCenterline(points2D: [number, number][], samples = 240): THREE.Vector3[] {
+  return new THREE.CatmullRomCurve3(
     points2D.map(([x, z]) => new THREE.Vector3(x, 0, z)),
     false,
     'centripetal'
-  );
+  ).getPoints(samples);
+}
+
+/**
+ * Trace a line on the campus side of a road at a constant distance from its asphalt edge, keeping only points
+ * that hold that distance from BOTH boundary roads (so tight bends and the SW junction never fold onto asphalt).
+ */
+function traceInsideRoad(
+  road: 'perimeter' | 'west',
+  clearance: number,
+  keep: (x: number, z: number) => boolean,
+  spacing = 3.0
+): [number, number][] {
+  const roads = {
+    perimeter: { pts: sampleCenterline(PERIMETER_ROAD_POINTS), half: PERIMETER_ROAD_WIDTH / 2, inward: 1 },
+    west: { pts: sampleCenterline(WEST_ROAD_POINTS), half: WEST_ROAD_WIDTH / 2, inward: -1 },
+  };
+  const { pts, half, inward } = roads[road];
   const out: [number, number][] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = tStart + (tEnd - tStart) * (i / steps);
-    const pt = curve.getPointAt(t);
-    const tan = curve.getTangentAt(t);
-    out.push([pt.x + tan.z * inwardOffset, pt.z - tan.x * inwardOffset]);
+  let last: [number, number] | null = null;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const tx = pts[i + 1].x - pts[i - 1].x;
+    const tz = pts[i + 1].z - pts[i - 1].z;
+    const k = (inward * (half + clearance)) / (Math.hypot(tx, tz) || 1);
+    const x = pts[i].x + tz * k;
+    const z = pts[i].z - tx * k;
+    const valid =
+      keep(x, z) &&
+      Object.values(roads).every((r) =>
+        r.pts.every((p) => Math.hypot(p.x - x, p.z - z) >= r.half + clearance - 0.02)
+      );
+    if (!valid) continue;
+    last = [x, z];
+    const prev = out[out.length - 1];
+    if (!prev || Math.hypot(x - prev[0], z - prev[1]) >= spacing) out.push(last);
   }
+  if (last && out[out.length - 1] !== last) out.push(last);
   return out;
 }
 
-export const COMPOUND_WALL_PATHS = {
+/** Compound fence: always on the campus side of the road curb, joined to the cabin and the stone sign wall */
+export const COMPOUND_WALL_PATHS: { left: [number, number][]; right: [number, number][] } = {
   left: [
-    [-6.6, 13.0],
-    [-12.0, 15.2],
-    [-17.5, 19.6],
-    [-23.5, 19.8],
-    [-28.0, 16.5],
-    [-29.2, 8.0],
-    [-29.2, -2.0],
-  ] as [number, number][],
+    [-6.1, 13.0],
+    ...traceInsideRoad('perimeter', FENCE_ROAD_CLEARANCE, (x) => x < -10.5).reverse(),
+    ...traceInsideRoad('west', FENCE_ROAD_CLEARANCE, (_x, z) => z > -2.0),
+  ],
   right: [
-    [10.2, 14.6],
-    ...sampleInwardOffsetCurve(PERIMETER_ROAD_POINTS, 4.45, 0.38, 0.62, 10),
-  ] as [number, number][],
+    [9.8, 14.6],
+    ...traceInsideRoad('perimeter', FENCE_ROAD_CLEARANCE, (x, z) => x > 12.5 && z > -18.0),
+  ],
 };
 
 export const SIDEWALK_SPLINES: [number, number][][] = [
-  [
-    [-4.6, 15.0],
-    ...sampleInwardOffsetCurve(PERIMETER_ROAD_POINTS, 3.55, 0.25, 0.02, 10),
-  ],
-  [
-    [4.6, 15.0],
-    ...sampleInwardOffsetCurve(PERIMETER_ROAD_POINTS, 3.55, 0.32, 0.62, 14),
-  ],
+  traceInsideRoad('perimeter', SIDEWALK_ROAD_CLEARANCE, (x) => x < -3.9).reverse(),
+  traceInsideRoad('perimeter', SIDEWALK_ROAD_CLEARANCE, (x, z) => x > 3.9 && z > -18.0),
 ];
 
 /** 3 Square Courtyard Hostels strictly across East Perimeter Road (calibrated to satellite-mvit.jpg) */
@@ -272,7 +345,7 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
   {
     id: 'south-east-loop',
     points: PERIMETER_ROAD_POINTS,
-    width: 5.4,
+    width: PERIMETER_ROAD_WIDTH,
     samples: 64,
   },
   {
@@ -288,15 +361,8 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
   },
   {
     id: 'west-connector',
-    points: [
-      [-32.0, 22.0],
-      [-33.5, 4.0],
-      [-31.5, -18.0],
-      [-33.5, -41.5],
-      [-35.0, -64.0],
-      [-31.0, -86.0],
-    ],
-    width: 5.0,
+    points: WEST_ROAD_POINTS,
+    width: WEST_ROAD_WIDTH,
     samples: 36,
   },
   {
@@ -311,10 +377,10 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
 ];
 
 export const LAMP_POST_POSITIONS: [number, number, number][] = [
-  [-6.5, 0, 16.5],
-  [10.8, 0, 16.5],
+  [-6.5, 0, 16.2],
+  [10.8, 0, 16.2],
   [-16.5, 0, 17.5],
-  [19.5, 0, 16.8],
+  [19.5, 0, 16.3],
   [30.5, 0, 17.2],
   [38.5, 0, 6.0],
   [38.5, 0, -10.0],

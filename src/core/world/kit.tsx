@@ -12,16 +12,30 @@ import {
   getCorrugatedRoofMaps,
   getCourtyardRadialPaverTexture,
   getGateConcreteTexture,
+  getLightPoolTexture,
   getParkingLotTexture,
   getSoffitRafterTexture,
   getSolarBankTexture,
   getTerracottaRoofTexture,
+  getStoneSignTexture,
+  getStripedLawnTexture,
   getWindowMullionTexture,
 } from './textures';
 import {
+  BROADLEAF_CANOPY,
+  CYPRESS_IN_PLANTERS,
+  CYPRESS_POSITIONS,
+  PALM_CANOPY,
+  PALM_POSITIONS,
+  buildTreePlacements,
+  liveCanopies,
+} from './foliage';
+import {
+  APJ_FOOTPATHS,
   APJ_SPACE_SPEC,
   AUDITORIUM_SPEC,
   CENTRAL_CORE_SPEC,
+  COLLEGE_BUS,
   COMPOUND_WALL_PATHS,
   COURTYARD_SPEC,
   ENTRANCE_ARCH_SPEC,
@@ -30,6 +44,7 @@ import {
   LAMP_POST_POSITIONS,
   LEFT_STAIRWELL_LOCAL,
   LEFT_WING_COMPLEX,
+  PARKING_LOT,
   RIGHT_CRIMSON_STAIR_LOCAL,
   RIGHT_STAIRWELL_LOCAL,
   RIGHT_WING_COMPLEX,
@@ -38,6 +53,7 @@ import {
   SATELLITE_CALIBRATION,
   SIDEWALK_SPLINES,
   SMVMCH_BACKDROP_BLOCKS,
+  buildApjTerraceShape,
 } from './layout';
 
 function mulberry32(seed: number) {
@@ -192,91 +208,6 @@ function samplePolylineSpans(
   return spans;
 }
 
-function createStripedLawnTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const stripes = 8;
-  const sw = 256 / stripes;
-  for (let i = 0; i < stripes; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#74a84f' : '#5e9140';
-    ctx.fillRect(i * sw, 0, sw, 256);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createStoneSignTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 320;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#2a2b2e';
-  ctx.fillRect(0, 0, 1024, 320);
-
-  const rand = mulberry32(417);
-  for (let y = 0; y < 320; y += 24) {
-    let x = 0;
-    while (x < 1024) {
-      const w = 85 + rand() * 130;
-      const v = 36 + Math.round(rand() * 14);
-      ctx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 5})`;
-      ctx.fillRect(x + 2, y + 2, w - 4, 20);
-      x += w;
-    }
-  }
-
-  // Generous 96px left/right margins so zero characters are ever clipped
-  ctx.fillStyle = 'rgba(16, 18, 22, 0.5)';
-  ctx.fillRect(96, 48, 832, 224);
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-  ctx.font = '700 44px "Space Grotesk", "DM Sans", sans-serif';
-  ctx.fillText('MANAKULA VINAYAGAR', 514, 124, 800);
-  ctx.font = '700 38px "Space Grotesk", "DM Sans", sans-serif';
-  ctx.fillText('INSTITUTE OF TECHNOLOGY', 514, 186, 800);
-
-  const grad = ctx.createLinearGradient(0, 90, 0, 220);
-  grad.addColorStop(0, '#f4f6f9');
-  grad.addColorStop(0.55, '#dce1e8');
-  grad.addColorStop(1, '#b6bec9');
-  ctx.fillStyle = grad;
-  ctx.font = '700 44px "Space Grotesk", "DM Sans", sans-serif';
-  ctx.fillText('MANAKULA VINAYAGAR', 512, 120, 800);
-  ctx.font = '700 38px "Space Grotesk", "DM Sans", sans-serif';
-  ctx.fillText('INSTITUTE OF TECHNOLOGY', 512, 182, 800);
-
-  ctx.fillStyle = '#9e1f2c';
-  ctx.fillRect(292, 228, 440, 7);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createLightPoolTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255, 214, 138, 0.56)');
-  grad.addColorStop(0.45, 'rgba(255, 198, 108, 0.24)');
-  grad.addColorStop(1, 'rgba(255, 188, 90, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 /** Mounted ONLY when ?debug=map is active to calibrate footprint against satellite imagery */
 export const SatelliteCalibrationPlane: React.FC = () => {
   const texture = useTexture(SATELLITE_CALIBRATION.url);
@@ -349,7 +280,7 @@ export const CourtyardAndAPJ: React.FC<{ palette: WorldPalette; shadows: boolean
 
   const courtyardRadialTex = useMemo(() => getCourtyardRadialPaverTexture(), []);
   const apjPlazaTex = useMemo(() => getApjPlazaTexture(), []);
-  const stripedLawnTex = useMemo(() => createStripedLawnTexture(), []);
+  const stripedLawnTex = useMemo(() => getStripedLawnTexture(), []);
 
   // Merged Concrete-and-Teak Bench geometry (1 InstancedMesh draw call for all 8 benches)
   const benchGeo = useMemo(() => {
@@ -387,15 +318,7 @@ export const CourtyardAndAPJ: React.FC<{ palette: WorldPalette; shadows: boolean
 
   // Sweeping APJ Space Sandstone-Terracotta Paved Plaza connecting Courtyard +X rim smoothly around 2nd Plaza
   const apjTerraceGeo = useMemo(() => {
-    const shape = new THREE.Shape();
-    shape.moveTo(6.5, 9.8);
-    shape.quadraticCurveTo(14.0, 10.6, 22.8, 9.4);
-    shape.quadraticCurveTo(29.8, 7.6, 30.2, 1.8);
-    shape.quadraticCurveTo(29.4, -4.4, 23.0, -6.2);
-    shape.quadraticCurveTo(16.2, -5.8, 10.2, -5.2);
-    shape.quadraticCurveTo(7.4, -1.8, 6.5, 9.8);
-
-    const geo = new THREE.ShapeGeometry(shape, 24);
+    const geo = new THREE.ShapeGeometry(buildApjTerraceShape(), 24);
     geo.rotateX(-Math.PI / 2);
     return geo;
   }, []);
@@ -438,9 +361,24 @@ export const CourtyardAndAPJ: React.FC<{ palette: WorldPalette; shadows: boolean
       parts.push(withVertexColor(shrub, '#4f863d'));
     }
 
+    for (const p of parts) {
+      p.rotateY(0.18);
+      p.translate(14.25, 0, 0.15);
+    }
+
+    // Raised curbed planters for the facade cypresses that stand within the APJ paving
+    for (const [tx, , tz] of CYPRESS_IN_PLANTERS) {
+      const box = new THREE.BoxGeometry(1.1, 0.36, 1.1);
+      box.rotateY(RIGHT_WING_COMPLEX.rotationY);
+      box.translate(tx, 0.18, tz);
+      parts.push(withVertexColor(box, '#e8e4dc'));
+      const soil = new THREE.BoxGeometry(0.86, 0.04, 0.86);
+      soil.rotateY(RIGHT_WING_COMPLEX.rotationY);
+      soil.translate(tx, 0.37, tz);
+      parts.push(withVertexColor(soil, '#6ca04d'));
+    }
+
     const merged = mergeGeometries(parts, false);
-    merged.rotateY(0.18);
-    merged.translate(14.25, 0, 0.15);
     parts.forEach((p) => p.dispose());
     return merged;
   }, []);
@@ -479,33 +417,12 @@ export const CourtyardAndAPJ: React.FC<{ palette: WorldPalette; shadows: boolean
     }
 
     // Curved concrete footpaths leading outward from APJ Space & Courtyard-to-Rotunda walkway
-    const pathA = buildSplineRibbonGeometry(
-      [
-        [18.5, 4.0],
-        [24.0, 4.2],
-        [29.5, 3.2],
-        [33.5, 0.5],
-      ],
-      1.2,
-      0.048,
-      14
-    );
-    parts.push(withVertexColor(pathA, '#dcd8cf'));
-
-    const pathB = buildSplineRibbonGeometry(
-      [
-        [15.0, 9.5],
-        [22.5, 10.2],
-        [29.5, 8.8],
-      ],
-      1.15,
-      0.048,
-      12
-    );
-    parts.push(withVertexColor(pathB, '#dcd8cf'));
+    for (const path of APJ_FOOTPATHS) {
+      parts.push(withVertexColor(buildSplineRibbonGeometry(path.points, path.width, 0.048, path.samples), '#dcd8cf'));
+    }
 
     const rotundaWalk = withVertexColor(new THREE.BoxGeometry(5.2, 0.05, 5.2), palette.courtyardStone);
-    rotundaWalk.translate(0, 0.036, -8.5);
+    rotundaWalk.translate(0, 0.026, -8.5);
     parts.push(rotundaWalk);
 
     const merged = mergeGeometries(parts, false);
@@ -616,8 +533,8 @@ export const CourtyardAndAPJ: React.FC<{ palette: WorldPalette; shadows: boolean
   useLayoutEffect(() => {
     if (stoneDiscsRef.current) {
       const discs: Array<{ pos: [number, number, number]; r: number; h: number; color: string }> = [
-        // Courtyard outer stone curb + inner planter curb + manicured grass + turquoise basin + stepped granite plinth
-        { pos: [cx, cy + 0.055, cz], r: COURTYARD_SPEC.outerRadius + 0.18, h: 0.05, color: palette.courtyardCurb },
+        // Courtyard outer stone curb (top y=0.04: must stay BELOW the brick disc at y=0.062 or it hides the bricks) + inner planter curb + manicured grass + turquoise basin + stepped granite plinth
+        { pos: [cx, cy + 0.015, cz], r: COURTYARD_SPEC.outerRadius + 0.18, h: 0.05, color: palette.courtyardCurb },
         { pos: [cx, cy + 0.17, cz], r: COURTYARD_SPEC.planterOuterRadius + 0.18, h: 0.34, color: '#e0dcd4' },
         { pos: [cx, cy + 0.19, cz], r: COURTYARD_SPEC.planterOuterRadius - 0.16, h: 0.28, color: '#74a654' },
         { pos: [cx, cy + 0.31, cz], r: COURTYARD_SPEC.monumentRadius + 0.35, h: 0.14, color: '#7da9b5' },
@@ -836,11 +753,17 @@ export const MainAcademicBlock: React.FC<{ palette: WorldPalette; shadows: boole
       vg.translate(x, y, z);
       parts.push(vg);
     };
-    // Raised light-concrete border curbs around parking pocket (lx: -22.3..-13.3, lz: -20.4..-9.0)
-    add(0.28, 0.14, 11.6, -22.3, 0.07, -14.7, '#dcd8cf');
-    add(9.2, 0.14, 0.28, -17.8, 0.07, -20.4, '#dcd8cf');
-    // Drive apron connecting parking pocket smoothly toward SW outer road
-    add(3.6, 0.03, 5.5, -20.2, 0.018, -22.8, '#585d66');
+    // Raised light-concrete border curbs: outer edge + rear edge, split so the central aisle drives straight out
+    const { cx, cz, width, depth, apron } = PARKING_LOT;
+    const rearZ = cz - depth / 2 - 0.1;
+    add(0.28, 0.14, depth + 0.4, cx - width / 2, 0.07, cz, '#dcd8cf');
+    for (const side of [-1, 1]) {
+      const inner = apron.cx + (side * apron.width) / 2;
+      const outer = cx + (side * width) / 2;
+      add(Math.abs(outer - inner), 0.14, 0.28, (outer + inner) / 2, 0.07, rearZ, '#dcd8cf');
+    }
+    // Drive apron continuing the aisle to the west road
+    add(apron.width, 0.03, apron.depth, apron.cx, 0.018, apron.cz, '#585d66');
     const merged = mergeGeometries(parts, false);
     parts.forEach((p) => p.dispose());
     return merged;
@@ -848,7 +771,7 @@ export const MainAcademicBlock: React.FC<{ palette: WorldPalette; shadows: boole
 
   // Proportionate 60%-Scale Parked Car Geometry (2.75 x 1.25 x 1.05m, < 500 tris total for 10 cars)
   const { carChassisGeo, carCabinGeo } = useMemo(() => {
-    const body = new THREE.BoxGeometry(2.75, 0.48, 1.25);
+    const body = new THREE.BoxGeometry(PARKING_LOT.carLength, 0.48, PARKING_LOT.carWidth);
     body.translate(0, 0.3, 0);
 
     const cabinParts: THREE.BufferGeometry[] = [];
@@ -975,16 +898,8 @@ export const MainAcademicBlock: React.FC<{ palette: WorldPalette; shadows: boole
 
     // 10 Ordered 60%-Scale Parked Cars in 2 facing stall rows with wide 3.8m central drive aisle
     const carSlots: Array<[number, number, number]> = [
-      [-14.7, -10.8, 0.02],
-      [-14.7, -12.7, -0.02],
-      [-14.7, -14.6, 0.01],
-      [-14.7, -16.5, -0.02],
-      [-14.7, -18.4, 0.03],
-      [-20.8, -10.9, 3.13],
-      [-20.8, -12.8, 3.16],
-      [-20.8, -14.7, 3.12],
-      [-20.8, -16.6, 3.15],
-      [-20.8, -18.5, 3.13],
+      ...PARKING_LOT.stallCz.map((cz, i): [number, number, number] => [PARKING_LOT.rowCx.wing, cz, (i % 2 ? -1 : 1) * 0.02]),
+      ...PARKING_LOT.stallCz.map((cz, i): [number, number, number] => [PARKING_LOT.rowCx.outer, cz, Math.PI + (i % 2 ? 1 : -1) * 0.02]),
     ];
     for (const [cxL, czL, yawL] of carSlots) {
       pushTo(cars, cxL, 0, czL, 1, 1, 1, 0, yawL, 0);
@@ -1323,8 +1238,8 @@ export const MainAcademicBlock: React.FC<{ palette: WorldPalette; shadows: boole
           <meshStandardMaterial vertexColors roughness={0.84} />
         </mesh>
         {/* Rear Left-Wing Parking Lot Asphalt + Stalls + Border Curb */}
-        <mesh position={[-17.8, 0.035, -14.7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={shadows}>
-          <planeGeometry args={[9.0, 11.2]} />
+        <mesh position={[PARKING_LOT.cx, 0.035, PARKING_LOT.cz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={shadows}>
+          <planeGeometry args={[PARKING_LOT.width, PARKING_LOT.depth]} />
           <meshStandardMaterial map={parkingLotTex} roughness={0.9} />
         </mesh>
         <mesh geometry={parkingCurbGeo} receiveShadow={shadows}>
@@ -1755,7 +1670,7 @@ export const RoadNetworkAndLamps: React.FC<{ palette: WorldPalette; shadows: boo
   const bulbRef = useRef<THREE.InstancedMesh>(null);
   const lightPoolRef = useRef<THREE.InstancedMesh>(null);
 
-  const poolTex = useMemo(() => createLightPoolTexture(), []);
+  const poolTex = useMemo(() => getLightPoolTexture(), []);
   const asphaltTex = useMemo(() => getAsphaltTexture(), []);
   const sidewalkTex = useMemo(() => getApjPlazaTexture(), []);
 
@@ -1816,7 +1731,7 @@ export const RoadNetworkAndLamps: React.FC<{ palette: WorldPalette; shadows: boo
     }
 
     for (const sw of SIDEWALK_SPLINES) {
-      walkParts.push(buildSplineRibbonGeometry(sw, 1.5, 0.038, 20));
+      walkParts.push(buildSplineRibbonGeometry(sw, 1.5, 0.038, 44));
     }
 
     const mr = mergeGeometries(roadParts, false);
@@ -1889,8 +1804,8 @@ export const RoadNetworkAndLamps: React.FC<{ palette: WorldPalette; shadows: boo
       {/* Stylized MVIT Yellow College Bus parked neatly along straight outer SW road shoulder */}
       <mesh
         geometry={busGeo}
-        position={[-18.0, 0.03, 24.8]}
-        rotation={[0, 0.08, 0]}
+        position={COLLEGE_BUS.position}
+        rotation={[0, COLLEGE_BUS.rotationY, 0]}
         receiveShadow={shadows}
       >
         <meshStandardMaterial vertexColors roughness={0.55} />
@@ -1943,7 +1858,7 @@ export const EntranceAndGazebo: React.FC<{ palette: WorldPalette; shadows: boole
   const compoundIronRef = useRef<THREE.InstancedMesh>(null);
 
   const gateConcreteTex = useMemo(() => getGateConcreteTexture(), []);
-  const stoneSignTex = useMemo(() => createStoneSignTexture(), []);
+  const stoneSignTex = useMemo(() => getStoneSignTexture(), []);
   const cabinWindowTex = useMemo(() => getWindowMullionTexture(), []);
   const signMaterials = useMemo(() => {
     const charcoal = new THREE.MeshStandardMaterial({ color: '#2a2b2e', roughness: 0.86 });
@@ -2060,9 +1975,8 @@ export const EntranceAndGazebo: React.FC<{ palette: WorldPalette; shadows: boole
     if (brickAndCrimsonRef.current) {
       let idx = 0;
       _color.set('#963b33');
-      for (let a = 0; a < 5; a++) {
-        const theta = Math.PI * 0.6 + a * 0.3;
-        const r = 4.3;
+      for (const theta of GAZEBO_SPEC.archThetas) {
+        const r = GAZEBO_SPEC.archRadius;
         const px = gx + Math.cos(theta) * r;
         const pz = gz + Math.sin(theta) * r;
         const rotY = -theta + Math.PI / 2;
@@ -2247,16 +2161,13 @@ export const EntranceAndGazebo: React.FC<{ palette: WorldPalette; shadows: boole
   );
 };
 
-export const liveTreePositions: Array<{ x: number; z: number; s: number }> = [];
-
 export const FoliageAndPerimeter: React.FC<{
   palette: WorldPalette;
   shadows: boolean;
   treeDensity: number;
 }> = ({ palette, shadows, treeDensity }) => {
-  const { trees, shrubs } = useMemo(() => {
-    const rand = mulberry32(42069);
-    const list: Array<{ x: number; z: number; s: number; shade: number }> = [];
+  const trees = useMemo(() => buildTreePlacements(treeDensity), [treeDensity]);
+  const shrubs = useMemo(() => {
     const shrubList: Array<{ x: number; z: number; s: number }> = [];
 
     // Gate & Main Block walkway accent shrubs (Auditorium box hedges are crisp BoxGeometry in northSolidsGeo)
@@ -2271,123 +2182,31 @@ export const FoliageAndPerimeter: React.FC<{
       shrubList.push({ x: sx, z: sz, s: 0.78 });
     }
 
-    // Helper to spawn lush overlapping natural groves (0 extra draw calls)
-    const addGrove = (cx: number, cz: number, count: number, spread: number) => {
-      for (let g = 0; g < count; g++) {
-        const ang = rand() * Math.PI * 2;
-        const dist = (0.15 + rand() * 0.85) * spread;
-        const gx = cx + Math.cos(ang) * dist;
-        const gz = cz + Math.sin(ang) * dist;
-        // Keep X = -7.5..+7.5 Gate Sightline open on the South side
-        if (gz > 18 && Math.abs(gx) < 7.6) continue;
-        list.push({
-          x: gx,
-          z: gz,
-          s: 0.85 + rand() * 0.6, // 0.85..1.45 natural height/crown variation
-          shade: Math.floor(rand() * 3),
-        });
-      }
-    };
+    return shrubList;
+  }, []);
 
-    // ~135 clustered broadleaf trees filling real campus green zones (40 tris/tree => ~5,400 tris total)
-    const groveCenters: Array<[number, number, number, number]> = [
-      // Dense curved grove belt between APJ terraced lawn and +Z/East compound wall
-      [25.5, 11.2, Math.round(5 * treeDensity), 3.6],
-      [31.5, 9.2, Math.round(5 * treeDensity), 3.4],
-      [34.2, 2.2, Math.round(5 * treeDensity), 3.4],
-      [34.8, -5.8, Math.round(5 * treeDensity), 3.4],
-      // Lush back-buffer belt between Main Block rear wall & back service road (z ~ -33..-37)
-      [-22.0, -34.0, Math.round(4 * treeDensity), 3.8],
-      [-8.0, -34.5, Math.round(4 * treeDensity), 3.8],
-      [8.0, -34.5, Math.round(4 * treeDensity), 3.8],
-      [24.0, -34.5, Math.round(4 * treeDensity), 3.8],
-      // South buffer between MVIT & SMVMCH (framing X=0 Gate avenue)
-      [-26, 28, Math.round(4 * treeDensity), 5.5],
-      [-15, 29, Math.round(4 * treeDensity), 5.2],
-      [15, 29, Math.round(4 * treeDensity), 5.2],
-      [27, 29, Math.round(4 * treeDensity), 5.5],
-      [38, 28, Math.round(3 * treeDensity), 5.0],
-      [-20, 40, Math.round(4 * treeDensity), 6.5],
-      [20, 42, Math.round(4 * treeDensity), 6.5],
-      // East road outside APJ Space (framing Hostels border)
-      [45, 16, Math.round(3 * treeDensity), 4.2],
-      [46, 2, Math.round(3 * treeDensity), 4.0],
-      [46, -14, Math.round(3 * treeDensity), 4.0],
-      [46, -30, Math.round(3 * treeDensity), 4.0],
-      [46, -48, Math.round(3 * treeDensity), 4.2],
-      [46, -68, Math.round(3 * treeDensity), 4.5],
-      // Behind Auditorium & framing NW Open Green Ground
-      [8, -64, Math.round(4 * treeDensity), 5.2],
-      [22, -64, Math.round(4 * treeDensity), 5.2],
-      [33, -64, Math.round(3 * treeDensity), 4.8],
-      [16, -78, Math.round(4 * treeDensity), 5.8],
-      [-5, -62, Math.round(3 * treeDensity), 3.6],
-      [-5, -78, Math.round(3 * treeDensity), 3.6],
-      [-37, -58, Math.round(3 * treeDensity), 4.2],
-      [-37, -76, Math.round(3 * treeDensity), 4.2],
-      [-31, -94, Math.round(4 * treeDensity), 4.2],
-      [-20, -92, Math.round(4 * treeDensity), 5.5],
-      // West border & SW Gazebo / Rear Parking perimeter
-      [-39, 18, Math.round(4 * treeDensity), 4.5],
-      [-38, 0, Math.round(4 * treeDensity), 4.5],
-      [-38, -20, Math.round(4 * treeDensity), 4.5],
-      [-39, -38, Math.round(4 * treeDensity), 4.5],
-    ];
-    groveCenters.forEach(([cx, cz, cnt, sp]) => addGrove(cx, cz, Math.max(2, cnt), sp));
-
-    // Curated campus accent trees (courtyard pockets, SW gazebo, APJ edges)
-    const accents: Array<[number, number, number, number]> = [
-      [-10.5, -2.0, 0.96, 0],
-      [-14.5, 6.2, 1.04, 1],
-      [11.5, 9.2, 0.98, 2],
-      [-28.0, -25.0, 1.18, 2],
-      [-4.0, -45.5, 1.12, 0],
-      [34.5, -45.0, 1.1, 2],
-    ];
-    accents.forEach(([x, z, s, shade]) => list.push({ x, z, s, shade }));
-
-    return { trees: list, shrubs: shrubList };
-  }, [treeDensity]);
-
+  // Publish the mounted canopies for the follow camera
   useLayoutEffect(() => {
-    liveTreePositions.length = 0;
+    liveCanopies.length = 0;
     for (const t of trees) {
-      liveTreePositions.push({ x: t.x, z: t.z, s: t.s });
+      liveCanopies.push({
+        x: t.x,
+        y: BROADLEAF_CANOPY.y * t.s,
+        z: t.z,
+        r: BROADLEAF_CANOPY.r * t.s,
+        trunkR: 0.45 * t.s,
+      });
     }
+    for (const [x, , z] of PALM_POSITIONS) {
+      liveCanopies.push({ x, y: PALM_CANOPY.y, z, r: PALM_CANOPY.r, trunkR: 0.35 });
+    }
+    return () => {
+      liveCanopies.length = 0;
+    };
   }, [trees]);
 
-  // Keep palm trees strictly tucked inside back/side green belts (ZERO in Courtyard or on road verge!)
-  const palmPositions = useMemo<Array<[number, number, number]>>(
-    () => [
-      [-14.5, 0, -35.6],
-      [-6.5, 0, -35.6],
-      [1.5, 0, -35.6],
-      [9.5, 0, -35.6],
-      [17.5, 0, -35.6],
-      [25.5, 0, -35.6],
-      [33.5, 0, -35.6],
-      [36.5, 0, -24.0],
-      [36.5, 0, -14.0],
-      [-31.0, 0, -16.0],
-    ],
-    []
-  );
-
-  // Slim vertical pencil-cypress / Ashoka trees along the white Main Block facade planter beds (Fix 4)
-  const cypressPositions = useMemo<Array<[number, number, number]>>(
-    () => [
-      [-6.8, 0, -8.8],
-      [-9.2, 0, -6.2],
-      [-11.8, 0, -3.5],
-      [-14.5, 0, -0.8],
-      [6.8, 0, -11.4],
-      [10.2, 0, -10.5],
-      [13.6, 0, -9.6],
-      [21.2, 0, -7.5],
-      [24.6, 0, -6.6],
-    ],
-    []
-  );
+  const palmPositions = PALM_POSITIONS;
+  const cypressPositions = CYPRESS_POSITIONS;
 
   // Stylized low-poly 6-frond radial star Palm Canopy (< 900 tris total for 10 palms)
   const palmCanopyGeo = useMemo(() => {

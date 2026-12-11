@@ -9,7 +9,8 @@ import BVHEcctrl, {
 import { StudentAvatar } from '../characters/AvatarKit';
 import { mobileControlState } from './MobileControls';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
-import { liveTreePositions } from '../world/kit';
+import { liveCanopies } from '../world/foliage';
+import { MIN_CAMERA_DISTANCE, clampToCanopies, duckBelowCanopies } from './canopyCamera';
 import type { CampusNPC } from '../npcs/mockRoster';
 
 export interface TeleportCommand {
@@ -22,6 +23,8 @@ interface PlayerProps {
   accentColor: string;
   spawned: boolean;
   teleportCmd: TeleportCommand | null;
+  /** Last known position: the player resumes here if the Canvas has to be remounted */
+  resumePositionRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
   onNearestNpcChange: (npc: CampusNPC | null) => void;
   onPlayerMove?: (x: number, y: number, z: number, headingDeg: number) => void;
@@ -40,6 +43,7 @@ export const Player: React.FC<PlayerProps> = ({
   accentColor,
   spawned,
   teleportCmd,
+  resumePositionRef,
   liveNpcPositionsRef,
   onNearestNpcChange,
   onPlayerMove,
@@ -53,7 +57,12 @@ export const Player: React.FC<PlayerProps> = ({
   const camYaw = useRef<number>(PLAYER_SPAWN.yaw);
   const camPitch = useRef<number>(0.18);
   const camDist = useRef<number>(16.5);
-  const smoothTarget = useRef(new THREE.Vector3(...PLAYER_SPAWN.position));
+  const startPosition = useRef<[number, number, number]>([
+    resumePositionRef.current.x,
+    resumePositionRef.current.y,
+    resumePositionRef.current.z,
+  ]);
+  const smoothTarget = useRef(new THREE.Vector3(...startPosition.current));
   const isDragging = useRef(false);
   const cameraPointerIdRef = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
@@ -152,75 +161,47 @@ export const Player: React.FC<PlayerProps> = ({
       smoothTarget.current.z + Math.cos(camYaw.current) * horizDist
     );
 
-    if (camDist.current < 28 && _desiredCamPos.y < 18) {
-      _rayOrigin.set(smoothTarget.current.x, smoothTarget.current.y + 1.15, smoothTarget.current.z);
-      _rayDir.subVectors(_desiredCamPos, _rayOrigin);
-      const targetLen = _rayDir.length();
-      if (targetLen > 0.1) {
-        _rayDir.divideScalar(targetLen);
-        let clampedDist = targetLen;
+    _rayOrigin.set(smoothTarget.current.x, smoothTarget.current.y + 1.15, smoothTarget.current.z);
+    _rayDir.subVectors(_desiredCamPos, _rayOrigin);
+    const targetLen = _rayDir.length();
+    let pulledIn = false;
+    if (targetLen > 0.1) {
+      _rayDir.divideScalar(targetLen);
+      const streetLevel = camDist.current < 28 && _desiredCamPos.y < 18;
+      let clampedDist = targetLen;
 
-        // 1. BVH wall & gate beam collision pullback (0.55m safety standoff)
+      // 1. BVH wall & gate beam collision pullback (0.55m safety standoff)
+      if (streetLevel) {
         _camRaycaster.set(_rayOrigin, _rayDir);
         _camRaycaster.far = targetLen;
         const colliders = useEcctrlStore.getState().colliderMeshesArray;
         const hits = _camRaycaster.intersectObjects(colliders, false);
         if (hits.length > 0 && hits[0].distance < clampedDist) {
-          clampedDist = Math.max(1.4, hits[0].distance - 0.55);
+          clampedDist = Math.max(MIN_CAMERA_DISTANCE, hits[0].distance - 0.55);
         }
+      }
 
-        // 2. Prevent camera sitting inside or behind nearby tree canopies/trunks
-        for (let i = 0; i < liveTreePositions.length; i++) {
-          const tree = liveTreePositions[i];
-          const dx2 = tree.x - _rayOrigin.x;
-          const dz2 = tree.z - _rayOrigin.z;
-          if (dx2 * dx2 + dz2 * dz2 > (clampedDist + 3.2) * (clampedDist + 3.2)) continue;
+      // 2. Tree canopies & trunks (containment is checked at every zoom level)
+      clampedDist = clampToCanopies(_rayOrigin, _rayDir, clampedDist, liveCanopies, streetLevel);
 
-          // Canopy sphere test (center y = 3.8 * s, radius = 2.2 * s)
-          const cy = 3.8 * tree.s;
-          const cr = 2.2 * tree.s;
-          const ocX = _rayOrigin.x - tree.x;
-          const ocY = _rayOrigin.y - cy;
-          const ocZ = _rayOrigin.z - tree.z;
-          const b = ocX * _rayDir.x + ocY * _rayDir.y + ocZ * _rayDir.z;
-          const c = ocX * ocX + ocY * ocY + ocZ * ocZ - cr * cr;
-          const disc = b * b - c;
-          if (disc >= 0) {
-            const sqrtD = Math.sqrt(disc);
-            const t0 = -b - sqrtD;
-            const t1 = -b + sqrtD;
-            if (t1 > 0.2 && t0 < clampedDist) {
-              clampedDist = t0 > 0.2 ? Math.min(clampedDist, Math.max(1.4, t0 - 0.45)) : Math.min(clampedDist, 1.4);
-            }
-          }
-
-          // Trunk cylinder test in XZ (radius = 0.45 * s)
-          const a2 = _rayDir.x * _rayDir.x + _rayDir.z * _rayDir.z;
-          if (a2 > 1e-5) {
-            const b2 = ocX * _rayDir.x + ocZ * _rayDir.z;
-            const tr = 0.45 * tree.s;
-            const c2 = ocX * ocX + ocZ * ocZ - tr * tr;
-            const disc2 = b2 * b2 - a2 * c2;
-            if (disc2 >= 0) {
-              const sqrtD2 = Math.sqrt(disc2);
-              const t0 = (-b2 - sqrtD2) / a2;
-              const t1 = (-b2 + sqrtD2) / a2;
-              if (t1 > 0.2 && t0 < clampedDist && t0 > 0.2) {
-                clampedDist = Math.min(clampedDist, Math.max(1.4, t0 - 0.45));
-              }
-            }
-          }
-        }
-
-        if (Number.isFinite(clampedDist) && clampedDist < targetLen) {
-          _desiredCamPos.copy(_rayOrigin).addScaledVector(_rayDir, clampedDist);
-        }
+      if (Number.isFinite(clampedDist) && clampedDist < targetLen) {
+        pulledIn = true;
+        _desiredCamPos.copy(_rayOrigin).addScaledVector(_rayDir, clampedDist);
+        _desiredCamPos.y = duckBelowCanopies(_desiredCamPos, liveCanopies, smoothTarget.current.y + 0.3);
       }
     }
 
     if (isFiniteVec3(_desiredCamPos)) {
       if (isFiniteVec3(camera.position)) {
-        camera.position.lerp(_desiredCamPos, 1 - Math.exp(-14 * dt));
+        // Move in quickly when something blocks the view, ease out gently afterwards
+        camera.position.lerp(_desiredCamPos, 1 - Math.exp(-(pulledIn ? 26 : 14) * dt));
+        // The smoothed position can still sweep through leaves on its way: never render a frame from in there
+        for (const c of liveCanopies) {
+          if (Math.hypot(camera.position.x - c.x, camera.position.y - c.y, camera.position.z - c.z) < c.r) {
+            camera.position.copy(_desiredCamPos);
+            break;
+          }
+        }
       } else {
         camera.position.copy(_desiredCamPos);
       }
@@ -271,7 +252,7 @@ export const Player: React.FC<PlayerProps> = ({
   return (
     <BVHEcctrl
       ref={ecctrlRef}
-      position={PLAYER_SPAWN.position}
+      position={startPosition.current}
       paused={!spawned}
       delay={0.1}
       colliderCapsuleArgs={[0.32, 0.65, 4, 8]}

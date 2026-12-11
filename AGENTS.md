@@ -20,7 +20,10 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/CampusWorld.tsx` | World composition and all `StaticCollider` meshes |
 | `src/core/world/kit.tsx` | Merged and instanced campus geometry |
 | `src/core/world/palette.ts` | IST time-of-day keyframes: sky, fog, lights |
-| `src/core/controller/` | `Player.tsx` (BVHEcctrl + follow camera), `MobileControls.tsx` |
+| `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |
+| `src/core/world/textures.ts` | Registry of every procedural canvas texture |
+| `src/core/scene/` | `Lookdev.tsx` (lights, baked environment), `ContextRecovery.tsx` (Android tab-resume) |
+| `src/core/controller/` | `Player.tsx` (BVHEcctrl + follow camera), `canopyCamera.ts`, `MobileControls.tsx` |
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and avatar geometry |
 | `src/core/perf/quality.ts` | DPR, shadow and low-spec tiers |
 | `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
@@ -29,11 +32,15 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - In `kit.tsx`, merge only through the local null-safe `mergeGeometries` wrapper. Three's version returns `null` when
   indexed (`Box`/`Circle`/`Cylinder`) and non-indexed (spline ribbon) parts are mixed, and one `null` geometry blanks the whole canvas.
 - Collider-only meshes must have `visible={false}` and must not enclose the spawn point `(0, 0.8, 7.6)`.
+- Create canvas textures only through `proceduralTexture()` in `textures.ts`, or they turn black after an Android tab resume.
+- Solid discs under the courtyard must stay below the brick circle (`y = 0.062`).
+- Move objects clear of a road rather than growing a collider over it.
 - Keep the `Number.isFinite` guards on the camera in `Player.tsx`.
 - A type-check and build do not prove the scene renders. Say what was not visually checked.
 
 ## Verify and deploy
 ```sh
+npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { KeyboardControls, type KeyboardControlsEntry } from '@react-three/drei';
 import { CampusWorld } from './core/world/CampusWorld';
+import { ContextRecovery } from './core/scene/ContextRecovery';
 import { buildWorldPalette } from './core/world/palette';
 import { DISTRICTS, detectDistrict, type DistrictZone } from './core/world/layout';
 import { Player, type TeleportCommand } from './core/controller/Player';
@@ -69,6 +70,15 @@ export function App() {
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
   const playerPosRef = useRef({ x: 0, y: 0.8, z: 7.6 });
 
+  // Android tab-resume recovery: re-bake lighting, or remount the Canvas if its WebGL context never returns
+  const [envVersion, setEnvVersion] = useState(0);
+  const [canvasKey, setCanvasKey] = useState(0);
+  const handleRebakeEnvironment = useCallback(() => setEnvVersion((v) => v + 1), []);
+  const handleContextUnrecoverable = useCallback(() => {
+    setTeleportCmd(null); // a stale teleport must not replay on the fresh Player
+    setCanvasKey((k) => k + 1);
+  }, []);
+
   const handleToggleLowSpec = useCallback(() => {
     setLowSpec((prev) => {
       const next = !prev;
@@ -129,6 +139,7 @@ export function App() {
     <div className="relative h-full w-full overflow-hidden touch-none select-none">
       <KeyboardControls map={KEYBOARD_MAP}>
         <Canvas
+          key={canvasKey}
           shadows="soft"
           dpr={quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 5.5, 24] }}
@@ -139,11 +150,17 @@ export function App() {
             toneMappingExposure: 1.05,
           }}
         >
+          <ContextRecovery
+            onRebakeEnvironment={handleRebakeEnvironment}
+            onContextUnrecoverable={handleContextUnrecoverable}
+          />
+
           <CampusWorld
             palette={palette}
             quality={quality}
             season={activeSeason}
             playerPosRef={playerPosRef}
+            envVersion={envVersion}
             showSatelliteOverlay={showSatelliteOverlay}
           />
 
@@ -159,6 +176,7 @@ export function App() {
             accentColor={profile.color}
             spawned={!spawnModalOpen}
             teleportCmd={teleportCmd}
+            resumePositionRef={playerPosRef}
             liveNpcPositionsRef={liveNpcPositionsRef}
             onNearestNpcChange={setNearestNpc}
             onPlayerMove={handlePlayerMove}

@@ -269,20 +269,21 @@ function lerpNum(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-export function getCurrentISTHour(): { hourFloat: number; label: string } {
-  const now = new Date();
+export function getCurrentISTHour(now: Date = new Date()): { hourFloat: number; label: string } {
   const istString = now.toLocaleTimeString('en-GB', {
     timeZone: 'Asia/Kolkata',
-    hour12: false,
+    hourCycle: 'h23',
     hour: '2-digit',
     minute: '2-digit',
   });
   const [hStr, mStr] = istString.split(':');
-  const h = Number(hStr) || 16;
-  const m = Number(mStr) || 30;
+  // 0 is a real hour/minute (never `|| fallback`), and some engines print midnight as "24"
+  const h = Number(hStr) % 24;
+  const m = Number(mStr);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return { hourFloat: 16.5, label: '16:30 IST' };
   return {
     hourFloat: h + m / 60,
-    label: `${hStr}:${mStr} IST`,
+    label: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} IST`,
   };
 }
 

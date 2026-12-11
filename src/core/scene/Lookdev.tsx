@@ -11,6 +11,7 @@ interface LookdevProps {
   palette: WorldPalette;
   quality: QualitySettings;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
+  envVersion: number;
 }
 
 const SHADOW_FRUSTUM_HALF = 36;
@@ -44,7 +45,7 @@ const BakedEnvironment = React.memo<{ intensity: number }>(({ intensity }) => (
   </Environment>
 ));
 
-export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef }) => {
+export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef, envVersion }) => {
   const dirLightRef = useRef<THREE.DirectionalLight>(null);
   const targetObj = useMemo(() => new THREE.Object3D(), []);
   const enablePost = quality.ultraPost;
@@ -72,8 +73,8 @@ export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef
 
   return (
     <>
-      {/* Zero-download baked IBL via Lightformers (frames=1 => baked once) */}
-      <BakedEnvironment intensity={palette.isNight ? 0.22 : 0.32} />
+      {/* Zero-download baked IBL via Lightformers (frames=1 => baked once per envVersion) */}
+      <BakedEnvironment key={envVersion} intensity={palette.isNight ? 0.22 : 0.32} />
 
       {/* Strict 2-Light Budget: 1 HemisphereLight + 1 Player-Following DirectionalLight */}
       <hemisphereLight

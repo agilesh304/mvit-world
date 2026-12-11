@@ -1,0 +1,62 @@
+/**
+ * Headless geometry & layout checks: `npm run verify`. No browser, no WebGL.
+ * Bundles scripts/verify-world.checks.tsx with stubs for React hooks, R3F, drei and bvhecctrl, so the REAL
+ * CampusWorld tree (geometry, instance matrices, colliders) is built and measured in Node.
+ */
+import { build } from 'esbuild';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+const stubs = {
+  react: `
+    export const effects = [];
+    export const useMemo = (f) => f();
+    export const useCallback = (f) => f;
+    export const useRef = (v) => ({ current: v });
+    export const useState = (v) => [typeof v === 'function' ? v() : v, () => {}];
+    export const useEffect = () => {};
+    export const useLayoutEffect = (f) => { effects.push(f); };
+    export const memo = (c) => c;
+    export const Fragment = 'fragment';
+    export const Suspense = 'suspense';
+    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense };`,
+  'react/jsx-runtime': `
+    export const Fragment = 'fragment';
+    export const jsx = (type, props, key) => ({ type, props, key });
+    export const jsxs = jsx;`,
+  '@react-three/fiber': `export const useFrame = () => {}; export const useThree = () => ({});`,
+  '@react-three/drei': `
+    export const Text = () => null, Environment = () => null, Lightformer = () => null, useTexture = () => ({});`,
+  '@react-three/postprocessing': `
+    export const EffectComposer = () => null, N8AO = () => null, Bloom = () => null, Vignette = () => null, ToneMapping = () => null;`,
+  postprocessing: `export const ToneMappingMode = {};`,
+  bvhecctrl: `export const StaticCollider = 'collider';`,
+};
+
+const result = await build({
+  entryPoints: [path.join(here, 'verify-world.checks.tsx')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  jsx: 'automatic',
+  write: false,
+  logLevel: 'error',
+  plugins: [
+    {
+      name: 'stubs',
+      setup(b) {
+        b.onResolve({ filter: /.*/ }, (a) => (a.path in stubs ? { path: a.path, namespace: 'stub' } : undefined));
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubs[a.path], loader: 'js' }));
+      },
+    },
+  ],
+});
+
+new Function('require', 'module', 'exports', result.outputFiles[0].text)(
+  createRequire(import.meta.url),
+  { exports: {} },
+  {}
+);
