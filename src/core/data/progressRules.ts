@@ -1,5 +1,5 @@
 import { daysBetween, isPressDay } from './pressDay';
-import type { MilestoneId, PlayerProgress, PressDay } from './types';
+import type { ActivityRecord, MilestoneId, PlayerProgress, PressDay } from './types';
 
 /** Headlines that make a finished briefing */
 export const BRIEFING_GOAL = 3;
@@ -12,7 +12,9 @@ export const WEEK_GOAL = 7;
 export type ProgressEvent =
   | { type: 'briefing-done'; coins: number; attendance: number; streak: number }
   | { type: 'milestone'; id: MilestoneId }
-  | { type: 'voted' };
+  | { type: 'voted' }
+  | { type: 'snack'; id: string }
+  | { type: 'activity-won'; id: string; coins: number; seconds: number; best: boolean };
 
 export interface ProgressResult {
   next: PlayerProgress;
@@ -29,6 +31,8 @@ export function emptyProgress(): PlayerProgress {
     briefingsDone: 0,
     pollVotes: {},
     milestones: {},
+    snacks: {},
+    activities: {},
   };
 }
 
@@ -88,6 +92,46 @@ export function votePoll(p: PlayerProgress, pollId: string, optionId: string): P
   return { next: { ...p, pollVotes: { ...p.pollVotes, [pollId]: optionId } }, events: [{ type: 'voted' }] };
 }
 
+/** Nothing happens, and no event is sent, when the coins do not cover the price */
+export function buySnack(p: PlayerProgress, snackId: string, price: number): ProgressResult {
+  if (!(price > 0) || p.coins < price) return { next: p, events: [] };
+  return {
+    next: { ...p, coins: p.coins - price, snacks: { ...p.snacks, [snackId]: (p.snacks[snackId] ?? 0) + 1 } },
+    events: [{ type: 'snack', id: snackId }],
+  };
+}
+
+export interface ActivityReward {
+  coins: number;
+  /** Finishes that pay per day. After that it is for the best time only */
+  paidPerDay: number;
+}
+
+const recordOf = (p: PlayerProgress, id: string): ActivityRecord => p.activities[id] ?? { wins: 0, bestSeconds: null, day: null, paid: 0 };
+
+export function paidRunsLeft(p: PlayerProgress, day: PressDay, id: string, reward: ActivityReward): number {
+  const r = recordOf(p, id);
+  if (r.day && day < r.day) return 0; // a clock set back pays nothing
+  return Math.max(0, reward.paidPerDay - (r.day === day ? r.paid : 0));
+}
+
+export function winActivity(p: PlayerProgress, day: PressDay, id: string, seconds: number, reward: ActivityReward): ProgressResult {
+  const r = recordOf(p, id);
+  const pays = paidRunsLeft(p, day, id, reward) > 0;
+  const best = r.bestSeconds === null || seconds < r.bestSeconds;
+  const record: ActivityRecord = {
+    wins: r.wins + 1,
+    bestSeconds: best ? seconds : r.bestSeconds,
+    day: pays ? day : r.day,
+    paid: pays ? (r.day === day ? r.paid : 0) + 1 : r.paid,
+  };
+  const coins = pays ? reward.coins : 0;
+  return {
+    next: { ...p, coins: p.coins + coins, activities: { ...p.activities, [id]: record } },
+    events: [{ type: 'activity-won', id, coins, seconds, best: best && r.wins > 0 }],
+  };
+}
+
 const MILESTONES: MilestoneId[] = ['press-badge', 'reader-glasses', 'gold-lanyard'];
 const count = (v: unknown, max = 1e9) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
 
@@ -112,6 +156,18 @@ export function parseProgress(raw: unknown): PlayerProgress {
   // In stored order, which is the order they were earned in
   for (const [id, day] of Object.entries(r.milestones ?? {})) {
     if (MILESTONES.includes(id as MilestoneId) && isPressDay(day)) out.milestones[id as MilestoneId] = day;
+  }
+  for (const [id, n] of Object.entries(r.snacks ?? {})) if (count(n) > 0) out.snacks[id] = count(n);
+  for (const [id, a] of Object.entries((r.activities ?? {}) as Record<string, any>)) {
+    if (!a || typeof a !== 'object') continue;
+    const best = a.bestSeconds;
+    const dated = isPressDay(a.day);
+    out.activities[id] = {
+      wins: count(a.wins),
+      bestSeconds: typeof best === 'number' && Number.isFinite(best) && best > 0 ? best : null,
+      day: dated ? a.day : null,
+      paid: dated ? count(a.paid) : 0,
+    };
   }
   return out;
 }

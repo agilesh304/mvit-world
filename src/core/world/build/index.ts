@@ -4,6 +4,7 @@ import { POND_SPEC } from '../layout';
 import { buildApjSpace } from './apj';
 import { buildAuditorium } from './auditorium';
 import { CampusContext, type ChunkId } from './context';
+import { buildCanteen } from './canteen';
 import { buildCourtyard } from './courtyard';
 import { buildGate, buildGazebo } from './gate';
 import { buildMainBlock } from './mainBlock';
@@ -71,6 +72,7 @@ export function buildCampus(): CampusGeometry {
   buildNeighbours(ctx);
   buildProps(ctx);
   buildNewsStands(ctx);
+  buildCanteen(ctx);
   const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
   const rails = ctx.rails.build();
   rails.deleteAttribute('surf');

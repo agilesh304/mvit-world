@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCampus } from './build';
 import { AUD, DINING } from './build/auditorium';
+import { AVENUE_SIGN, CANTEEN_MENU, CANTEEN_SIGN } from './build/canteen';
 import { SIGN_WALL } from './build/gate';
 import {
   canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies,
@@ -13,11 +14,12 @@ import {
   createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
-import { NEWS_STANDS, STAND_SIZE } from './newsStands';
-import { getDiningSignTexture, getNewsTexture, getSignLetteringTexture } from './textures';
+import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_SIZE, atCanteen } from './newsStands';
+import { CAMPUS_BOARD } from './spots';
+import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteringTexture } from './textures';
 
 export interface CampusSceneOptions {
-  /** Bump detail and the larger texture array */
+  /** Bump detail, the larger texture array, and full models further out (DETAIL_REACH) */
   highDetail: boolean;
   shadows: boolean;
   treeDensity: number;
@@ -39,13 +41,18 @@ const _s = new THREE.Vector3();
 const _c = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Full tree models stand within this distance of the camera; beyond it the 40-triangle model takes over */
-export const TREE_LOD_DISTANCE = 36;
+/**
+ * Distance from the camera at which things become simpler, for each setting of the graphics switch.
+ * - tree: the full model gives way to the 40-triangle one
+ * - shrub: knee-high, so past this a pixel or two against the grass
+ * - vehicle: parked cars and scooters are dropped when the nearest of them is further away
+ * - stall: the same for the canteen and the campus board, a few pixels under the veranda roof from there
+ */
+const DETAIL_REACH = {
+  full: { tree: 36, shrub: 62, vehicle: 48, stall: 70 },
+  fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45 },
+};
 const LOD_BAND = 5;
-/** Shrubs are knee-high: past this distance they are a pixel or two against the grass */
-const SHRUB_DISTANCE = 62;
-/** Parked cars and scooters are dropped when the nearest of them is further away than this */
-const VEHICLE_DISTANCE = 48;
 
 type Plant = PlantPlacement & { y?: number; sy?: number };
 
@@ -107,6 +114,25 @@ function standSigns(): THREE.BufferGeometry {
     b.quad([w, y0, -0.2], [-w, y0, -0.2], [-w, y1, -0.2], [w, y1, -0.2], uv);
     b.pop();
   }
+  const g = b.build();
+  g.deleteAttribute('color');
+  g.deleteAttribute('surf');
+  return g;
+}
+
+/** Lettering of the canteen signboard, its menu and the campus board: one mesh, one texture */
+function canteenSigns(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  const plate = (x: number, y: number, z: number, w: number, h: number, [u0, v0, u1, v1]: readonly number[]) =>
+    b.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+  b.push(...SMALL_CANTEEN_SITE.position, SMALL_CANTEEN_SITE.rotationY);
+  plate(0, CANTEEN_SIGN.bottom, CANTEEN_SIGN.z, CANTEEN_SIGN.width, CANTEEN_SIGN.height, [0, 0.75, 1, 1]);
+  plate(CANTEEN_MENU.x, CANTEEN_MENU.bottom, CANTEEN_MENU.z, CANTEEN_MENU.width, CANTEEN_MENU.height, [0, 0, 0.5, 0.75]);
+  b.pop();
+  plate(AVENUE_SIGN.x, AVENUE_SIGN.bottom, AVENUE_SIGN.z, AVENUE_SIGN.width, AVENUE_SIGN.height, [0, 0.75, 1, 1]);
+  b.push(...CAMPUS_BOARD.position, CAMPUS_BOARD.rotationY);
+  plate(0, CAMPUS_BOARD.bottom, 0.085, CAMPUS_BOARD.width, CAMPUS_BOARD.height, [0.5, 0, 1, 0.75]);
+  b.pop();
   const g = b.build();
   g.deleteAttribute('color');
   g.deleteAttribute('surf');
@@ -207,33 +233,46 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const news = add(new THREE.Mesh(own(standSigns()), newsMaterial));
   news.name = 'news-signs';
 
+  const canteenMaterial = own(new THREE.MeshLambertMaterial({ map: getCanteenTexture(), emissive: '#ffffff', emissiveMap: getCanteenTexture(), emissiveIntensity: 0.12 }));
+  const canteen = add(new THREE.Mesh(own(canteenSigns()), canteenMaterial));
+  canteen.name = 'canteen-signs';
+
   const sky = add(new THREE.Mesh(own(new THREE.SphereGeometry(1, 12, 8)), own(createSkyMaterial())), 10);
   sky.name = 'sky';
   sky.frustumCulled = false;
 
-  const pools = own(new THREE.InstancedMesh(own(new THREE.CircleGeometry(1, 10)), own(createLampPoolMaterial()), LAMP_POST_POSITIONS.length));
+  const pools = own(new THREE.InstancedMesh(own(new THREE.CircleGeometry(1, 10)), own(createLampPoolMaterial()), LAMP_POST_POSITIONS.length + 1));
   LAMP_POST_POSITIONS.forEach(([x, , z], i) => {
     _m.compose(_p.set(x, 0.11, z), _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _s.set(5.6, 5.6, 1));
     pools.setMatrixAt(i, _m);
   });
+  // Warm light from the canteen bulbs on the corridor, narrow enough to stop at the veranda steps. Its long side runs along the counter (Z)
+  const [cx, cz] = atCanteen(0, 1.35);
+  _m.compose(_p.set(cx, 0.11, cz), _q, _s.set(1.4, 3.4, 1));
+  pools.setMatrixAt(LAMP_POST_POSITIONS.length, _m);
   pools.computeBoundingSphere();
   pools.name = 'lamp-pools';
   add(pools, 6);
 
   // ---- Level of detail
-  const vehicles = group.children.find((o) => o.name === 'chunk-vehicles') as THREE.Mesh;
-  const vehicleSphere = vehicles.geometry.boundingSphere!;
+  const reach = highDetail ? DETAIL_REACH.full : DETAIL_REACH.fast;
+  const part = (name: string) => group.children.find((o) => o.name === name) as THREE.Mesh;
+  const droppedWhenFar: Array<[THREE.Mesh, THREE.Sphere, number]> = [
+    [part('chunk-vehicles'), part('chunk-vehicles').geometry.boundingSphere!, reach.vehicle],
+    [part('chunk-canteen'), part('chunk-canteen').geometry.boundingSphere!, reach.stall],
+    [canteen, part('chunk-canteen').geometry.boundingSphere!, reach.stall],
+  ];
   const isNear = new Array<boolean>(plan.near.length).fill(true);
   const palmNear = new Array<boolean>(plan.palms.length).fill(true);
   const shrubNear = new Array<boolean>(shrubs.length).fill(true);
   let firstDetail = true;
   const lodAt = new THREE.Vector3(Infinity, 0, 0);
   const updateDetail = (camera: THREE.Vector3) => {
-    vehicles.visible = camera.distanceTo(vehicleSphere.center) - vehicleSphere.radius < VEHICLE_DISTANCE;
+    for (const [mesh, sphere, limit] of droppedWhenFar) mesh.visible = camera.distanceTo(sphere.center) - sphere.radius < limit;
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
-    for (const [list, state, height, limit] of [[plan.near, isNear, 4, TREE_LOD_DISTANCE], [plan.palms, palmNear, 5, TREE_LOD_DISTANCE], [shrubs, shrubNear, 0, SHRUB_DISTANCE]] as const) {
+    for (const [list, state, height, limit] of [[plan.near, isNear, 4, reach.tree], [plan.palms, palmNear, 5, reach.tree], [shrubs, shrubNear, 0, reach.shrub]] as const) {
       list.forEach((p, i) => {
         // the band stops plants on the edge from flickering between the two models
         const now = Math.hypot(p.x - camera.x, height - camera.y, p.z - camera.z) < limit + (state[i] ? LOD_BAND : 0);
@@ -267,6 +306,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       signMaterial.emissiveIntensity = palette.nightFactor * 0.85; // backlit steel letters after dark
       diningMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.35;
       newsMaterial.emissiveIntensity = 0.1 + palette.nightFactor * 0.5;
+      canteenMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.6;
       pools.visible = palette.lampBulbIntensity > 0.2;
     },
     dispose() {

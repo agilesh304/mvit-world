@@ -1,6 +1,6 @@
 import type { ChunkId } from './build/context';
 import { AUD } from './build/auditorium';
-import { AUDITORIUM_SPEC } from './layout';
+import { AUDITORIUM_SPEC, BLUE_SHEDS } from './layout';
 
 export type NewsStandId = 'main-block' | 'apj-space' | 'veranda';
 
@@ -12,6 +12,10 @@ export interface NewsStand {
   rotationY: number;
   /** merged into this chunk, so the stands add no draw calls of their own */
   chunk: ChunkId;
+  /** Distance from the middle of the stand to a wall behind it. The flag slides forward instead of cutting into that wall */
+  wallBehind?: number;
+  /** Upper limit for the flag, where something stands next to it */
+  flagMax?: number;
 }
 
 /** Body of the stand, shared by geometry, collider and tap target */
@@ -20,42 +24,44 @@ export const STAND_SIZE = { width: 0.84, depth: 0.5, height: 1.72 };
 export const STAND_REACH = 2.6;
 
 /** A spot on the auditorium veranda, given in the metres of its cross-section (see AUD) */
-const onVeranda = (x: number, z: number): [number, number, number] => {
+export const onVeranda = (x: number, z: number): [number, number, number] => {
   const { position: [ax, , az], scale: s } = AUDITORIUM_SPEC;
   return [ax + x * s, AUD.veranda.floorY * s, az + z * s];
 };
 
-/** Along the corridor wall, just before the steps to the dining hall: pilaster 8 of 10 */
-const PILASTER_X = 10.36;
+/** Depth of the ochre pilasters on the corridor wall, and the gap to the stand, in the same metres */
+const PILASTER = 0.38;
+const OFF_PILASTER = 0.26;
+/** Along the corridor wall at its west end, one bay from the canteen: pilaster 2 of 10 */
+const PILASTER_X = -14.504;
 
 export const NEWS_STANDS: NewsStand[] = [
   // Right of the rotunda entrance, turned towards people who cross the courtyard
   { id: 'main-block', position: [5.6, 0.06, -10.4], rotationY: -0.48, chunk: 'courtyard' },
   // Between the planter and the plaza, in view from the arrival point
   { id: 'apj-space', position: [27.5, 0.07, -9.1], rotationY: -0.6, chunk: 'apj' },
-  { id: 'veranda', position: onVeranda(PILASTER_X, AUD.veranda.wallZ + 0.38 + 0.26), rotationY: 0, chunk: 'auditorium' },
+  { id: 'veranda', position: onVeranda(PILASTER_X, AUD.veranda.wallZ + PILASTER + OFF_PILASTER), rotationY: 0, chunk: 'auditorium', wallBehind: OFF_PILASTER * AUDITORIUM_SPEC.scale, flagMax: 1.25 },
 ];
 
+const [SHED_X, SHED_Z, SHED_W] = BLUE_SHEDS[0];
+/** Wall of the blue-roofed shed that the stall leans on, and the middle of the stall to that wall */
+export const CANTEEN_WALL_X = SHED_X + SHED_W / 2;
+export const CANTEEN_BACK = 0.72;
+
 /**
- * Reserved for the Small Canteen: the empty wall bay right beside the veranda stand. The counter backs on to the wall and leaves
- * a lane to walk past. `npm run verify` fails if anything is built here before the canteen is.
+ * The Small Canteen: in the corridor between the auditorium and the blue-roofed shed. The stall backs on to the shed and looks along the
+ * veranda, so it closes the view for anyone walking west. Built by build/canteen.ts; where to stand and what opens is in spots.ts.
  */
 export const SMALL_CANTEEN_SITE = {
-  position: onVeranda(PILASTER_X - 2.3, AUD.veranda.wallZ + 0.65),
-  rotationY: 0,
+  position: [CANTEEN_WALL_X + CANTEEN_BACK, 0.05, SHED_Z - 0.95] as [number, number, number],
+  rotationY: Math.PI / 2,
   width: 3.4,
   depth: 1.35,
 };
 
-export function standNear(x: number, z: number): NewsStand | null {
-  let best: NewsStand | null = null;
-  let reach = STAND_REACH;
-  for (const s of NEWS_STANDS) {
-    const d = Math.hypot(s.position[0] - x, s.position[2] - z);
-    if (d < reach) {
-      reach = d;
-      best = s;
-    }
-  }
-  return best;
-}
+/** From the stall's own axes (x along the counter, z towards the customer) to the campus */
+export const atCanteen = (x: number, z: number): [number, number] => {
+  const { position: [cx, , cz], rotationY } = SMALL_CANTEEN_SITE;
+  const [c, s] = [Math.cos(rotationY), Math.sin(rotationY)];
+  return [cx + x * c + z * s, cz - x * s + z * c];
+};

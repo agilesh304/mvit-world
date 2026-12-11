@@ -5,7 +5,8 @@ import {
   splinePoints, type DistrictZone,
 } from '../core/world/layout';
 import { placeLabel, useCopy } from '../core/copy/VibeContext';
-import { NEWS_STANDS } from '../core/world/newsStands';
+import type { ActivitySession } from '../core/activities/types';
+import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
 import type { P2 } from '../core/world/geo';
 
 type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
@@ -47,6 +48,7 @@ const CampusPlan: React.FC = React.memo(() => {
       {NEWS_STANDS.map((s) => (
         <rect key={s.id} x={s.position[0] - 1.3} y={s.position[2] - 1.3} width={2.6} height={2.6} rx={0.5} fill="#f0c51c" stroke="#1c2328" strokeWidth={0.5} />
       ))}
+      <rect x={SMALL_CANTEEN_SITE.position[0] - 1.5} y={SMALL_CANTEEN_SITE.position[2] - 1.7} width={3} height={3.4} rx={0.5} fill="#c22349" stroke="#fff" strokeWidth={0.6} />
     </g>
   );
 });
@@ -70,6 +72,32 @@ function usePlayerMarker(playerPosRef: LivePosition, headingDeg: number, svg: Re
   return marker;
 }
 
+/** Where the running activity sends you. On the minimap (`span` > 0) it waits at the edge while the target is outside the picture */
+const TargetDot: React.FC<{ session: ActivitySession | null; playerPosRef: LivePosition; span: number; scale: number }> = ({ session, playerPosRef, span, scale }) => {
+  const dot = useRef<SVGGElement>(null);
+  useEffect(() => {
+    if (!session) return;
+    const update = () => {
+      const target = session.status.get()?.target;
+      dot.current?.setAttribute('visibility', target ? 'visible' : 'hidden');
+      if (!target) return;
+      const { x, z } = playerPosRef.current;
+      const keep = (v: number, centre: number) => (span ? Math.min(centre + span - 5, Math.max(centre - span + 5, v)) : v);
+      dot.current?.setAttribute('transform', `translate(${keep(target.x, x).toFixed(2)} ${keep(target.z, z).toFixed(2)}) scale(${scale})`);
+    };
+    update();
+    const id = window.setInterval(update, 80);
+    return () => window.clearInterval(id);
+  }, [session, playerPosRef, span, scale]);
+  if (!session) return null;
+  return (
+    <g ref={dot} visibility="hidden">
+      <circle r={4} fill="#c22349" stroke="#fff" strokeWidth={1.4} />
+      <circle r={1.3} fill="#fff" />
+    </g>
+  );
+};
+
 const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; scale: number }> = ({ markerRef, scale }) => (
   <g ref={markerRef}>
     <g transform={`scale(${scale})`}>
@@ -78,7 +106,7 @@ const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; sc
   </g>
 );
 
-export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; onOpen: () => void }> = ({ playerPosRef, headingDeg, onOpen }) => {
+export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; session: ActivitySession | null; onOpen: () => void }> = ({ playerPosRef, headingDeg, session, onOpen }) => {
   const copy = useCopy();
   const svgRef = useRef<SVGSVGElement>(null);
   const marker = usePlayerMarker(playerPosRef, headingDeg, svgRef, 34);
@@ -92,6 +120,7 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
     >
       <svg ref={svgRef} viewBox="-34 -34 68 68" className="block h-full w-full">
         <CampusPlan />
+        <TargetDot session={session} playerPosRef={playerPosRef} span={34} scale={1} />
         <PlayerArrow markerRef={marker} scale={1.05} />
       </svg>
       <span className="absolute right-1.5 bottom-1.5 hidden sm:block">
@@ -104,18 +133,19 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
 /** Label offsets so neighbouring names do not collide: [dx, dy, anchor] */
 const LABEL: Record<DistrictZone['id'], [number, number, 'start' | 'middle' | 'end']> = {
   courtyard: [0, 7, 'middle'], main_block: [2, 8, 'start'], auditorium: [0, 1.6, 'middle'], open_ground: [0, 0, 'middle'], entrance: [8, 7.5, 'start'],
-  pond: [0, 1.6, 'middle'], central_park: [4, 4, 'middle'], gazebo: [-3, 12, 'end'], parking: [-6, 1.6, 'end'],
+  pond: [0, 1.6, 'middle'], central_park: [4, 4, 'middle'], gazebo: [-3, 12, 'end'], parking: [-6, 1.6, 'end'], canteen: [-5, 1.6, 'end'],
 };
 
 interface MapPanelProps {
   playerPosRef: LivePosition;
   headingDeg: number;
   currentId: DistrictZone['id'];
+  session: ActivitySession | null;
   onTravel: (zone: DistrictZone) => void;
   onClose: () => void;
 }
 
-export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, currentId, onTravel, onClose }) => {
+export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, currentId, session, onTravel, onClose }) => {
   const marker = usePlayerMarker(playerPosRef, headingDeg, null, 0);
   const copy = useCopy();
   return (
@@ -153,6 +183,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
               </text>
             );
           })}
+          <TargetDot session={session} playerPosRef={playerPosRef} span={0} scale={1.3} />
           <PlayerArrow markerRef={marker} scale={1.5} />
         </svg>
         <div className="flex min-h-0 flex-col p-4 sm:w-[236px] sm:p-5">

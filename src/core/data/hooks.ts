@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { newsFeed, progressRepository } from './index';
 import { isPressDay, msToNextPress, pressDay } from './pressDay';
-import { emptyProgress, readStory, votePoll, type ProgressEvent, type ProgressResult } from './progressRules';
+import {
+  buySnack, emptyProgress, readStory, votePoll, winActivity, type ActivityReward, type ProgressEvent, type ProgressResult,
+} from './progressRules';
 import type { DailyPaper, PlayerProgress, PressDay } from './types';
 
 /** Today's edition day. Turns over at 7:00 AM IST while the app is open. `?day=YYYY-MM-DD` fixes it for testing */
@@ -64,17 +66,24 @@ export function useProgress(onEvents: (events: ProgressEvent[]) => void) {
     };
   }, []);
 
-  const apply = useCallback((rule: (p: PlayerProgress) => ProgressResult) => {
-    if (!current.current) return;
+  /** True if the rule changed anything: a purchase without enough coins does not */
+  const apply = useCallback((rule: (p: PlayerProgress) => ProgressResult): boolean => {
+    if (!current.current) return false;
     const { next, events } = rule(current.current);
-    if (next === current.current) return;
+    if (next === current.current) return false;
     current.current = next;
     setProgress(next);
     progressRepository.save(next).catch((e) => console.warn('Progress could not be saved', e));
     if (events.length) notify.current(events);
+    return true;
   }, []);
 
   const markRead = useCallback((day: PressDay, storyId: string) => apply((p) => readStory(p, day, storyId)), [apply]);
   const vote = useCallback((pollId: string, optionId: string) => apply((p) => votePoll(p, pollId, optionId)), [apply]);
-  return { progress, markRead, vote };
+  const buy = useCallback((snackId: string, price: number) => apply((p) => buySnack(p, snackId, price)), [apply]);
+  const win = useCallback(
+    (day: PressDay, activityId: string, seconds: number, reward: ActivityReward) => apply((p) => winActivity(p, day, activityId, seconds, reward)),
+    [apply]
+  );
+  return { progress, markRead, vote, buy, win };
 }

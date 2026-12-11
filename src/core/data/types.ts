@@ -62,6 +62,16 @@ export interface DailyPaper {
 /** Tracked only. The wearables they will unlock are not built yet */
 export type MilestoneId = 'press-badge' | 'reader-glasses' | 'gold-lanyard';
 
+/** Record of one activity: errands today, matches later */
+export interface ActivityRecord {
+  /** finished, ever */
+  wins: number;
+  bestSeconds: number | null;
+  /** last day with a paid finish, and how many were paid that day */
+  day: PressDay | null;
+  paid: number;
+}
+
 export interface PlayerProgress {
   version: 1;
   /** Canteen Coins */
@@ -75,4 +85,8 @@ export interface PlayerProgress {
   pollVotes: Record<string, string>;
   /** milestone -> day it was reached */
   milestones: Partial<Record<MilestoneId, PressDay>>;
+  /** snack id -> how many were bought */
+  snacks: Record<string, number>;
+  /** activity id -> record */
+  activities: Record<string, ActivityRecord>;
 }

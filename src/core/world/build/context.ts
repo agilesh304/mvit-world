@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ColliderSet, GeoBuilder, pointInPolygon, type P2, type Solid } from '../geo';
 
 /** Spatial chunks: each becomes one mesh (one draw call) and is frustum-culled on its own */
-export type ChunkId = 'ground' | 'mainBlock' | 'courtyard' | 'apj' | 'auditorium' | 'neighboursEast' | 'neighboursSouth' | 'neighboursNorth' | 'props' | 'vehicles';
+export type ChunkId = 'ground' | 'mainBlock' | 'courtyard' | 'apj' | 'auditorium' | 'canteen' | 'neighboursEast' | 'neighboursSouth' | 'neighboursNorth' | 'props' | 'vehicles';
 
 /** Flat translucent shapes that ground objects on the terrain: building skirts and tree blobs */
 export class ShadeBuilder {
@@ -74,6 +74,7 @@ export class CampusContext {
     courtyard: new GeoBuilder(),
     apj: new GeoBuilder(),
     auditorium: new GeoBuilder(),
+    canteen: new GeoBuilder(),
     neighboursEast: new GeoBuilder(),
     neighboursSouth: new GeoBuilder(),
     neighboursNorth: new GeoBuilder(),

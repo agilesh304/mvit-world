@@ -9,7 +9,10 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 
 ## Hard constraints (low-end Windows laptop)
 - NEVER launch automated browser windows, Chrome QA, or browser subagents. The user checks in one Chrome tab.
-- `dpr <= 1.15`, draw calls `<= 60`, triangles `< 55,000`. The user can read live numbers with `?debug`.
+- `dpr <= 1.15`, draw calls `<= 60`. The user can read live numbers with `?debug`.
+- Triangles have no fixed ceiling. Spend them where players stand close, and keep the practical habits: merge into chunks, instance repeats,
+  drop or simplify what is far away (`DETAIL_REACH` in `campusScene.ts`). **Fast must stay clearly lighter than Full**: `npm run verify`
+  fails when Fast draws more than 90% of Full's triangles.
 - Lights: 1 `HemisphereLight` + 1 `DirectionalLight`. No `PointLight`s.
 
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
@@ -30,8 +33,12 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and poses, one instanced avatar mesh |
 | `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
 | `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed |
-| `src/core/world/newsStands.ts` | Stand positions, reach, and the reserved Small Canteen site. `build/newsStands.ts` builds them, `NewsStandLayer.tsx` draws the flags |
-| `src/ui/daily/` | The MVIT Daily: card stack, Back Page, share image |
+| `src/core/world/newsStands.ts` | Stand positions and the canteen site. `build/newsStands.ts` builds the racks, `NewsStandLayer.tsx` draws the flags |
+| `src/core/world/spots.ts` | Every place that answers to `E` or a tap (paper, canteen, campus board). Add new interactive places here |
+| `src/core/canteen/` | Snacks, prices and perks. `snacks.ts` is the data, `perks.ts` is pure, `usePerks.ts` runs the clock |
+| `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`) and the Tea Run |
+| `src/ui/daily/`, `src/ui/canteen/` | The MVIT Daily; the canteen menu and the perk chips |
+| `src/ui/` (`CampusBoard`, `ActivityCard`, `Sheet`, `ScrollArea`) | Activity board, running-activity card, shared window frame, scrolling area with a fade and a "More below" cue |
 | `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow) |
 | `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
 
@@ -52,6 +59,15 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - News must be real: check every story at its source before it goes into `editions.json`, 50 to 60 words each.
 - A window that covers the campus must pause the player and hide the touch controls (`busy` in `App.tsx`).
 - A type-check and build do not prove the scene renders. Say what was not visually checked.
+
+## Adding an activity or a snack
+- **Task mission**: write a `MissionSpec` (steps with a target, an objective and an optional thank-you), wrap it in `createMission()` like
+  `teaRun.ts`, and list it in `registry.ts`. The board card, timer, beacon, minimap marker, payout and saved record follow.
+- **Anything else** (Clash Squad): write an `ActivityPlugin` with its own `Scene`, mounted inside the Canvas. It sets `session.status`, stops its
+  clock while `paused`, keeps its run in `session.memory` (survives an Android tab resume) and calls `onFinish` once. `Overlay` adds HUD.
+- Activities never touch coins. They declare `reward`; the host pays it through `progressRules.ts`.
+- **Snack**: add it to `SNACKS`. Perks take the strongest boost, they never multiply, and stay under `MAX_SPEED_BOOST` and `MAX_JUMP_BOOST`.
+  Higher values let the player pass through thin walls in one frame, or jump the fence; `npm run verify` checks both.
 
 ## Verify and deploy
 ```sh

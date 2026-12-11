@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AvatarLook } from '../characters/avatarMesh';
+import { ANNA_SPOT, REGULAR_SPOT } from '../world/spots';
 
 /** What each student says lives in src/core/copy/dictionary.ts, keyed by `id` */
 export interface CampusNPC {
@@ -14,6 +15,8 @@ export interface CampusNPC {
   roamSpeed: number;
   phase: number;
   look: AvatarLook;
+  /** Works here: opens the canteen instead of a student profile, and is never the one you "talk to" */
+  keeper?: boolean;
 }
 
 /** Students further from the camera than this are a few pixels tall: skip them */
@@ -228,5 +231,29 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     roamSpeed: 0.4,
     phase: 2.0,
     look: { shirt: '#6b8f9c', trouser: '#4b4538', hair: '#211b19', skin: '#a8714b', hairStyle: 'crop', backpack: true, kurta: false },
+  },
+  {
+    id: 'npc-anna',
+    name: 'Anna',
+    dept: 'Small Canteen',
+    year: '',
+    homeAnchor: ANNA_SPOT,
+    roamRadius: 0,
+    roamSpeed: 0,
+    phase: Math.PI / 2 + 0.1,
+    look: { shirt: '#e9e2cf', trouser: '#5a4632', hair: '#2a2624', skin: '#8a5a3b', hairStyle: 'part', backpack: false, kurta: false },
+    keeper: true,
+  },
+  {
+    id: 'npc-tamizh',
+    name: 'Tamizh Selvan',
+    dept: 'CSE',
+    year: 'II Year',
+    club: 'Canteen Regular',
+    homeAnchor: REGULAR_SPOT,
+    roamRadius: 0,
+    roamSpeed: 0,
+    phase: 0.9,
+    look: { shirt: '#5b7f4a', trouser: '#2c313a', hair: '#1d1a18', skin: '#a06d49', hairStyle: 'crop', backpack: true, kurta: false },
   },
 ];

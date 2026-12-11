@@ -12,6 +12,7 @@ import {
 } from './layout';
 import type { P2 } from './geo';
 import { SMALL_CANTEEN_SITE } from './newsStands';
+import { CAMPUS_BOARD } from './spots';
 
 export type Vec3Tuple = [number, number, number];
 
@@ -21,6 +22,14 @@ export interface BannerSlotAnchor {
   rotationY: number;
   width: number;
   height: number;
+}
+
+/** Level open ground for a match */
+export interface ArenaSiteAnchor {
+  position: Vec3Tuple;
+  rotationY: number;
+  width: number;
+  depth: number;
 }
 
 export interface CampusAnchors {
@@ -39,13 +48,17 @@ export interface CampusAnchors {
     rotationY: number;
     width: number;
   };
-  /** Empty wall bay beside the veranda news stand, kept free for the Small Canteen. Faces rotationY */
+  /** Counter and stall of the Small Canteen, between the auditorium and the blue-roofed shed. Faces rotationY */
   SMALL_CANTEEN: {
     position: Vec3Tuple;
     rotationY: number;
     width: number;
     depth: number;
   };
+  /** Where errands and matches are announced, on the veranda wall beside the canteen */
+  CAMPUS_BOARD: { position: Vec3Tuple; rotationY: number };
+  /** The clay court behind the auditorium: kept free for Stationery Clash Squad, and checked by `npm run verify` */
+  CLASH_ARENA: ArenaSiteAnchor;
 }
 
 const ROOF_EDGE_Y = WING_ROOF_Y + PARAPET_H + 0.05;
@@ -103,4 +116,6 @@ export const CAMPUS_ANCHORS: CampusAnchors = {
     width: ENTRANCE_ARCH_SPEC.width,
   },
   SMALL_CANTEEN: { ...SMALL_CANTEEN_SITE },
+  CAMPUS_BOARD: { position: [...CAMPUS_BOARD.position], rotationY: CAMPUS_BOARD.rotationY },
+  CLASH_ARENA: { position: [22, 0, -95], rotationY: 0, width: 18, depth: 8 },
 };

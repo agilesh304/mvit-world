@@ -6,7 +6,8 @@ import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarStride } from
 import { MOCK_NPC_ROSTER, npcInView, npcPose, type CampusNPC, type NpcPose } from './mockRoster';
 
 interface CampusNPCsProps {
-  nearestNpcId: string | null;
+  /** The student named on the "Talk to ..." button. The button already says who it is, so they get no name plate on top of it */
+  talkNpcId: string | null;
   selectedNpcId: string | null;
   isTouchDevice?: boolean;
   onSelectNpc: (npc: CampusNPC) => void;
@@ -20,7 +21,7 @@ const _viewProjection = new THREE.Matrix4();
 const _pose: NpcPose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 
 export const CampusNPCs: React.FC<CampusNPCsProps> = ({
-  nearestNpcId,
+  talkNpcId,
   selectedNpcId,
   isTouchDevice = false,
   onSelectNpc,
@@ -100,7 +101,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
   };
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
-    if (typeof e.instanceId !== 'number') return;
+    if (typeof e.instanceId !== 'number' || e.pointerType === 'touch') return; // a finger never hovers, and would leave the plate behind
     setHoveredIdx(slots[e.instanceId]);
     document.body.style.cursor = 'pointer';
   };
@@ -109,11 +110,11 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     document.body.style.cursor = 'auto';
   };
 
-  // One name plate at a time: whoever the pointer is on, otherwise the nearest student
+  // A name plate for the student under the pointer
   const highlighted = useMemo(() => {
-    const index = hoveredIdx ?? MOCK_NPC_ROSTER.findIndex((n) => n.id === nearestNpcId);
-    return index >= 0 && selectedNpcId === null ? { npc: MOCK_NPC_ROSTER[index], index } : null;
-  }, [hoveredIdx, nearestNpcId, selectedNpcId]);
+    if (hoveredIdx === null || selectedNpcId !== null || MOCK_NPC_ROSTER[hoveredIdx].id === talkNpcId) return null;
+    return { npc: MOCK_NPC_ROSTER[hoveredIdx], index: hoveredIdx };
+  }, [hoveredIdx, talkNpcId, selectedNpcId]);
 
   const compact = isTouchDevice || (typeof window !== 'undefined' && window.innerWidth < 640);
 
@@ -134,7 +135,6 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
               <span className="name-plate-dot" style={{ backgroundColor: highlighted.npc.look.shirt }} />
               <span className="font-semibold">{highlighted.npc.name.split(' ')[0]}</span>
               <span className="opacity-65">{highlighted.npc.dept}</span>
-              {highlighted.npc.id === nearestNpcId && !isTouchDevice && <kbd className="name-plate-key">E</kbd>}
             </button>
           </Html>
         </group>

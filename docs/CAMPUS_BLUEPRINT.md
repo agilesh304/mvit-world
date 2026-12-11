@@ -37,15 +37,19 @@ teal roofs) south-west, north-east block, school, staff quarters, blue sheds.
 Spawn is `(0, 15.4)` on the brick apron **outside** the gate, looking along `-Z`. Map destinations are in `DISTRICTS`. Each one needs free
 ground (or a raised deck at the height of the arrival point), at least 5 units of clear air behind the player for the camera, and no student standing on it. `npm run verify` checks all three.
 
-### News stands and reserved ground
-Positions are in `src/core/world/newsStands.ts`.
+### News stands, canteen and activity ground
+Stands are in `src/core/world/newsStands.ts`, all interactive places in `spots.ts`, anchors in `anchors.ts`.
 
 | What | Where `(x, z)` |
 |---|---|
 | Stand, Main Block | `(5.6, -10.4)`, right of the rotunda entrance |
 | Stand, APJ Space | `(27.5, -9.1)`, between planter and plaza |
-| Stand, veranda | about `(37.7, -73.2)`, 0.5 up, beside the steps nearest the dining hall |
-| **Reserved: Small Canteen** | 3.4 x 1.35 against the wall, just west of the veranda stand (`CAMPUS_ANCHORS.SMALL_CANTEEN`). Keep it empty |
+| Stand, veranda | `(10.1, -73.2)`, 0.5 up, at the west end beside the campus board |
+| Small Canteen | `(2.4, -72.35)`, 3.4 x 1.35, against the blue-roofed shed and facing `+X` along the veranda (`CAMPUS_ANCHORS.SMALL_CANTEEN`). Canopy over the corridor, three benches. Also a map destination |
+| Canteen corridor | `x 3.1..5.2, z -84..-64`, between shed and auditorium. Keep it open: it leads from the avenue to the sports ground, and steps at `x 5.2..6.1` join it to the veranda |
+| Campus board | `(8.3, -74)`, on the veranda wall in its westernmost bay (`CAMPUS_ANCHORS.CAMPUS_BOARD`) |
+| Dining hall end of the veranda | Kept bare, as in the photos |
+| **Reserved: Clash Squad** | Clay court `(22, -95)`, 18 x 8 (`CAMPUS_ANCHORS.CLASH_ARENA`). Keep it open |
 | December star | `(-10.5, 1.9)`, 1 to 26 December, until the Christmas plugin exists |
 
 ## 4. Invariants
@@ -54,4 +58,4 @@ Positions are in `src/core/world/newsStands.ts`.
 3. The compound wall stays off the asphalt on every side.
 4. Every district can be reached on foot from the spawn, and nobody can leave `WORLD_BOUNDS`.
 5. The APJ deck, the striped lawn and the whole veranda can be walked end to end, with no rise above 0.3.
-6. `<= 60` draw calls, `< 55,000` triangles, 1 hemisphere and 1 directional light, no point lights.
+6. `<= 60` draw calls, Fast clearly lighter than Full, 1 hemisphere and 1 directional light, no point lights.

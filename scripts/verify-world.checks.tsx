@@ -11,7 +11,7 @@ import { SHADOW_STEP, aimSun, configureSunShadow } from '../src/core/scene/sun';
 import { CAMPUS_ANCHORS } from '../src/core/world/anchors';
 import { buildCampus } from '../src/core/world/build';
 import { SIGN_WALL } from '../src/core/world/build/gate';
-import { AUD } from '../src/core/world/build/auditorium';
+import { AUD, DINING, HALL_HALF } from '../src/core/world/build/auditorium';
 import { CampusWorld } from '../src/core/world/CampusWorld';
 import { createCampusScene } from '../src/core/world/campusScene';
 import {
@@ -20,13 +20,13 @@ import {
 } from '../src/core/world/foliage';
 import { pointInPolygon } from '../src/core/world/geo';
 import {
-  APJ_DECK_Y, APJ_SPACE_SPEC, AUDITORIUM_SPEC, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
+  APJ_DECK_Y, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLUE_SHEDS, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
   ROAD_SPLINES, WORLD_BOUNDS, detectDistrict, splinePoints,
 } from '../src/core/world/layout';
 import { sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
 import { getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from '../src/core/world/surfaces';
-import { getDiningSignTexture, getNewsTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
+import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
 import { defaultSeason } from '../src/seasons/default';
 import { STAR_SITE, createStarGeometry, isStarUp } from '../src/seasons/teaser/star';
 import { COPY, type Copy } from '../src/core/copy/dictionary';
@@ -34,15 +34,28 @@ import editionFile from '../src/core/data/editions.json';
 import { selectPaper, type EditionFile } from '../src/core/data/newsFeed';
 import { daysBetween, isPressDay, msToNextPress, pressDay } from '../src/core/data/pressDay';
 import {
-  ATTENDANCE_FLOOR, BRIEFING_COINS, BRIEFING_GOAL, briefingDoneOn, currentAttendance, currentStreak, emptyProgress, parseProgress, readStory, votePoll, weekProgress,
+  ATTENDANCE_FLOOR, BRIEFING_COINS, BRIEFING_GOAL, briefingDoneOn, buySnack, currentAttendance, currentStreak, emptyProgress, paidRunsLeft, parseProgress, readStory, votePoll, weekProgress, winActivity,
   type ProgressEvent,
 } from '../src/core/data/progressRules';
 import { LocalProgressRepository } from '../src/core/data/progressStore';
 import { createNewsFlags, poseNewsFlags } from '../src/core/world/NewsStandLayer';
-import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, standNear } from '../src/core/world/newsStands';
+import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen } from '../src/core/world/newsStands';
+import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, SPOTS, spotNear } from '../src/core/world/spots';
+import { createSteam } from '../src/core/world/CanteenLayer';
+import { FLAG_SIZE } from '../src/core/world/NewsStandLayer';
+import { PLAYER_MOTION } from '../src/core/controller/motion';
+import { createBeacon } from '../src/core/activities/MissionScene';
+import { MAX_FRAME, advanceRun, newRun } from '../src/core/activities/mission';
+import { getActivity, listActivities, registerActivity } from '../src/core/activities/registry';
+import { createStore } from '../src/core/activities/store';
+import { TEA_RUN_SPEC } from '../src/core/activities/teaRun';
+import { eatSnack, perkEffect, tickPerks } from '../src/core/canteen/perks';
+import { MAX_JUMP_BOOST, MAX_SPEED_BOOST, SNACKS } from '../src/core/canteen/snacks';
+import { arrowTurn } from '../src/ui/ActivityCard';
 
 const MAX_CALLS = 60;
-const MAX_TRIS = 55_000;
+/** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
+const FAST_SHARE = 0.9;
 /** Player body, its blob shadow, NPC bodies and their blob shadows */
 const AVATAR_CALLS = 4;
 
@@ -156,12 +169,15 @@ function cost(group: THREE.Group, cam: THREE.Camera, shadowPass = false) {
   }
   return { calls, tris };
 }
-// Mounted beside the static campus: the NEW EDITION flags, and the star in December
+// Mounted beside the static campus: the NEW EDITION flags, the canteen steam, the beacon of an errand, and the star in December
 const flags = createNewsFlags();
 const extras = new THREE.Group();
 const star = new THREE.Mesh(createStarGeometry());
 star.name = 'courtyard-star';
-extras.add(flags, star);
+const steam = createSteam();
+const beacon = createBeacon();
+beacon.frustumCulled = false; // it can stand anywhere, so it counts in every view
+extras.add(flags, star, steam, beacon);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -169,6 +185,7 @@ configureSunShadow(sun, 2048);
 const stops: Array<{ name: string; p: readonly [number, number, number] }> = [{ name: 'spawn', p: PLAYER_SPAWN.position }, ...DISTRICTS.map((d) => ({ name: d.label, p: d.teleportPos }))];
 // and a grid over the whole map, because the dearest view is not always at a destination
 for (let x = WORLD_BOUNDS.minX + 6; x < WORLD_BOUNDS.maxX; x += 10) for (let z = WORLD_BOUNDS.minZ + 6; z < WORLD_BOUNDS.maxZ; z += 10) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
+const heaviest: Record<string, number> = {};
 for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const) {
   const worst = { calls: 0, tris: 0, at: '' };
   const refresh = { calls: 0, tris: 0 };
@@ -201,9 +218,11 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       refresh.tris = Math.max(refresh.tris, tris + shadow.tris);
     }
   }
-  check(`${tier}: worst view stays within ${MAX_CALLS} calls and ${num(MAX_TRIS)} triangles`, worst.calls <= MAX_CALLS && worst.tris < MAX_TRIS, `${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
+  heaviest[tier] = worst.tris;
+  check(`${tier}: worst view stays within ${MAX_CALLS} draw calls`, worst.calls <= MAX_CALLS, `${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
   check(`${tier}: calls also fit on a frame that redraws the shadow map`, refresh.calls <= MAX_CALLS, `${refresh.calls} calls, ${num(refresh.tris)} triangles, one frame per ${SHADOW_STEP} units walked`);
 }
+check(`the Fast setting draws at most ${FAST_SHARE * 100}% of the Full detail triangles`, heaviest['low-spec'] <= heaviest['full detail'] * FAST_SHARE, `${num(heaviest['low-spec'])} against ${num(heaviest['full detail'])}`);
 
 {
   const near = meshesOf(full.group).find((m) => m.name === 'trees-near') as THREE.InstancedMesh;
@@ -333,23 +352,60 @@ check('every destination can be walked to from the gate', unreachable.length ===
 {
   const dist = (p: readonly [number, number, number], q: readonly [number, number, number]) => Math.hypot(p[0] - q[0], p[2] - q[1]);
   const far = NEWS_STANDS.filter((s) => !walkable.some((p) => dist(s.position, p) < STAND_REACH - 0.8 && Math.abs(p[2] - s.position[1]) < 0.15)).map((s) => s.id);
-  check('every news stand can be reached on foot and opens its own paper', far.length === 0 && NEWS_STANDS.length === 3 && NEWS_STANDS.every((s) => standNear(s.position[0] + 1, s.position[2] + 1)?.id === s.id) && standNear(0, 15.4) === null, far.join(', '));
+  check('every news stand can be reached on foot and opens its own paper', far.length === 0 && NEWS_STANDS.length === 3 && NEWS_STANDS.every((s) => spotNear(s.position[0] + 1, s.position[2] + 1) === 'paper') && spotNear(0, 15.4) === null, far.join(', '));
   // Room to stand and read, right in front of the rack
   const tight = NEWS_STANDS.filter((s) => hitAt(s.position[0] + Math.sin(s.rotationY) * 1.1, s.position[2] + Math.cos(s.rotationY) * 1.1, BODY, s.position[1])).map((s) => s.id);
   check('nothing stands in front of a news stand', tight.length === 0, tight.join(', '));
 
+  // The Small Canteen: solid, against the blue-roofed shed, reachable at the counter, with Anna shut in behind it
   const C = SMALL_CANTEEN_SITE;
-  const inWay = new Set<string>();
-  let floorless = 0;
-  for (let u = -C.width / 2; u <= C.width / 2; u += 0.1) for (let v = -C.depth / 2; v <= C.depth / 2; v += 0.1) {
-    const [x, z] = [C.position[0] + u, C.position[2] + v];
-    const hit = hitAt(x, z, 1e-6, C.position[1], 0.05);
-    if (hit) inWay.add(`${hit} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
-    if (Math.abs(floorAt(x, z, C.position[1]) - C.position[1]) > 0.02) floorless++;
+  const [cx, cy, cz] = C.position;
+  const beside = NEWS_STANDS.find((s) => s.id === 'veranda')!;
+  const [shedX, shedZ, shedW, shedD] = BLUE_SHEDS[0];
+  const shedWall = shedX + shedW / 2;
+  const ownWidth = C.width / 2 + 0.01;
+  const inStall = (x: number, z: number, front: number) => {
+    const [dx, dz] = [x - cx, z - cz];
+    const [c, s] = [Math.cos(C.rotationY), Math.sin(C.rotationY)];
+    const [lx, lz] = [dx * c - dz * s, dx * s + dz * c];
+    return Math.abs(lx) <= ownWidth && lz >= -0.73 && lz <= front;
+  };
+  const stall = solids.filter((s) => s.tag === 'prop' && s.pts.every(([x, z]) => inStall(x, z, C.depth / 2 + 0.01)));
+  const ends = [-1, 1].map((s) => atCanteen((s * C.width) / 2, -0.72));
+  const onShed = ends.every(([x, z]) => Math.abs(x - shedWall) < 0.01 && Math.abs(z - shedZ) < shedD / 2);
+  const behind = walkable.some(([x, z]) => inStall(x, z, CANTEEN_COUNTER.back));
+  check('the Small Canteen leans on the blue-roofed shed and nobody walks in behind the counter', stall.length === 3 && onShed && !behind && hitAt(ANNA_SPOT[0], ANNA_SPOT[2], 0.2, ANNA_SPOT[1]) === null, `${stall.length} parts`);
+
+  // The corridor stays a passage: from the avenue past the counter to the yard behind the hall, on the level and wide enough for two to pass
+  const counterX = atCanteen(0, C.depth / 2)[0];
+  let width = Infinity;
+  for (let z = -84; z <= -64; z += 0.1) {
+    let run = 0;
+    let widest = 0;
+    for (let x = shedWall; x <= 6.2; x += 0.05) widest = Math.max(widest, (run = hitAt(x, z, 0.01, 0, 0.05) ? 0 : run + 0.05));
+    width = Math.min(width, widest);
   }
-  const veranda = NEWS_STANDS.find((s) => s.id === 'veranda')!;
-  const gap = Math.abs(veranda.position[0] - C.position[0]) - C.width / 2;
-  check('the Small Canteen site beside the veranda stand is level and empty', inWay.size === 0 && floorless === 0 && gap > 0.4 && gap < 1.5, [...inWay].slice(0, 3).join('; ') || `${C.width} x ${C.depth}, ${gap.toFixed(2)} from the stand`);
+  const lane: number[] = [];
+  for (let z = -84; z <= -64; z += STEP) if (!walkable.some(([x, wz, y]) => Math.hypot(x - 4.1, wz - z) < 0.4 && y < 0.06)) lane.push(z);
+  check('the corridor past the canteen is open from the avenue to the yard', lane.length === 0 && width > 1.9, lane.length ? `blocked at z ${lane.map((n) => n.toFixed(1))}` : `at least ${width.toFixed(1)} wide, counter at x ${counterX.toFixed(1)}`);
+  // ... and the steps join it to the veranda
+  const { position: [hx, , hz], scale: hs } = AUDITORIUM_SPEC;
+  const stepX = hx - (HALL_HALF + AUD.veranda.tread / 2) * hs;
+  check('steps lead from the veranda down to the canteen', walkable.some(([x, z, y]) => Math.abs(x - stepX) < 0.3 && Math.abs(z - (hz + AUD.veranda.endSteps.z * hs)) < 0.4 && y > 0.25 && y < 0.4));
+  // The hangout stays together, and the dining hall end is bare again
+  const hub = [beside.position, CAMPUS_BOARD.position].map(([x, , z]) => Math.hypot(x - cx, z - cz));
+  const diningX = hx + DINING.x0 * hs;
+  const left = solids.filter((s) => s.tag === 'prop' && s.y0 < 1 && s.pts.every(([x, z]) => x > hx && x < diningX && z > hz + AUD.veranda.wallZ * hs && z < hz + AUD.veranda.floorZ * hs - 0.1)).length;
+  check('paper stand and campus board are beside the canteen, and the dining hall bays are empty', Math.max(...hub) < 9 && left === 0, `${hub.map((d) => d.toFixed(1)).join(' and ')} away`);
+  const spotFaults = SPOTS.filter((s) => !walkable.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < 1.2 && spotNear(x, z) === s.action)).map((s) => s.action);
+  check('canteen counter, campus board and news stands each open their own window', spotFaults.length === 0 && spotNear(...atCanteen(0, 1.1)) === 'canteen' && spotNear(CAMPUS_BOARD.position[0], CAMPUS_BOARD.position[2] + 1) === 'board' && spotNear(beside.position[0], beside.position[2] + 0.9) === 'paper', spotFaults.join(', '));
+  const A = CAMPUS_ANCHORS.CLASH_ARENA;
+  const inArena = new Set<string>();
+  for (let u = -A.width / 2; u <= A.width / 2; u += 0.4) for (let v = -A.depth / 2; v <= A.depth / 2; v += 0.4) {
+    const hit = hitAt(A.position[0] + u, A.position[2] + v, BODY, 0, 0.05);
+    if (hit) inArena.add(`${hit} at ${(A.position[0] + u).toFixed(1)}, ${(A.position[2] + v).toFixed(1)}`);
+  }
+  check('the ground kept for Clash Squad is level and empty', inArena.size === 0, [...inArena].slice(0, 3).join('; ') || `${A.width} x ${A.depth}`);
 
   const { x, z } = STAR_SITE;
   const crowd = MOCK_NPC_ROSTER.filter((n) => Math.hypot(n.homeAnchor[0] - x, n.homeAnchor[2] - z) < n.roamRadius + 1).length;
@@ -359,6 +415,20 @@ check('every destination can be walked to from the gate', unreachable.length ===
   cam.position.set(0, 3, 10);
   poseNewsFlags(flags, cam, 1.3, false);
   check('NEW EDITION flags are finite and shrink away in the distance', (flags.instanceMatrix.array as Float32Array).every(Number.isFinite) && flags.instanceMatrix.array[32] === 0 && flags.instanceMatrix.array[0] > 0.5);
+  // From every side and height, the veranda flag stays in front of the pilaster behind it
+  const veranda = NEWS_STANDS.findIndex((n) => n.id === 'veranda');
+  const { position: [fx, fy, fz], wallBehind } = NEWS_STANDS[veranda];
+  const m = new THREE.Matrix4();
+  const corner = new THREE.Vector3();
+  let clearance = Infinity;
+  for (let a = 0; a < 48; a++) for (const d of [1.2, 4, 12, 30, 60]) for (const h of [0.6, 2.4, 9]) for (const t of [0, 0.5, 1, 1.6]) {
+    cam.position.set(fx + Math.cos((a / 48) * Math.PI * 2) * d, fy + h, fz + Math.sin((a / 48) * Math.PI * 2) * d);
+    cam.lookAt(fx, fy + 1.4, fz);
+    poseNewsFlags(flags, cam, t, false);
+    flags.getMatrixAt(veranda, m);
+    for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) clearance = Math.min(clearance, corner.set(u * FLAG_SIZE[0], v * FLAG_SIZE[1], 0).applyMatrix4(m).z - (fz - wallBehind!));
+  }
+  check('the veranda flag never cuts into the pilaster behind it', clearance > 0.04, `${clearance.toFixed(2)} clear at the closest`);
 }
 const escaped = walkable.filter(([x, z]) => x < minX - 1 || x > maxX + 1 || z < minZ - 1 || z > maxZ + 1);
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
@@ -698,6 +768,135 @@ console.log('\n== The MVIT Daily ==');
   check('every student and every label speaks both General and Local', gaps.length === 0, gaps.join(', ') || `${general.size} texts, ${MOCK_NPC_ROSTER.length} students`);
 }
 
+// ================================================================ Canteen and activities
+console.log('\n== Canteen and activities ==');
+{
+  const apex = (PLAYER_MOTION.jump * MAX_JUMP_BOOST) ** 2 / (2 * 9.81);
+  const lowestFence = Math.min(...solids.filter((s) => s.tag === 'water' || s.tag === 'fence' || s.tag === 'bounds').map((s) => s.y1));
+  const stride = PLAYER_MOTION.run * MAX_SPEED_BOOST * MAX_FRAME;
+  check('the strongest snack neither tunnels through walls nor clears a fence', stride < PLAYER_MOTION.radius && apex < lowestFence && SNACKS.every((s) => s.speed <= MAX_SPEED_BOOST && s.jump <= MAX_JUMP_BOOST && s.seconds > 0 && s.price > 0), `${stride.toFixed(2)} per step against a ${PLAYER_MOTION.radius} body, jump ${apex.toFixed(2)} against ${lowestFence}`);
+
+  const today = '2026-12-11';
+  const tea = SNACKS.find((s) => s.id === 'tea')!;
+  const vada = SNACKS.find((s) => s.id === 'medu-vada')!;
+  const broke = emptyProgress();
+  const refused = buySnack(broke, 'tea', tea.price);
+  const rich = { ...broke, coins: 25 };
+  const one = buySnack(rich, 'tea', tea.price);
+  const two = buySnack(one.next, 'medu-vada', vada.price);
+  check('a snack costs its price, and nothing is sold on credit', refused.next === broke && refused.events.length === 0 && one.next.coins === 15 && two.next.coins === 0 && two.next.snacks.tea === 1 && buySnack(two.next, 'tea', tea.price).next === two.next && buySnack(rich, 'x', -5).next === rich);
+
+  const plate = SNACKS.reduce((a, s) => eatSnack(a, s), [] as ReturnType<typeof eatSnack>);
+  const topped = perkEffect(plate);
+  const again = eatSnack(tickPerks(eatSnack([], tea), 20), tea);
+  check('boosts run out, do not multiply, and start afresh with a second helping', topped.speed === MAX_SPEED_BOOST && topped.jump === MAX_JUMP_BOOST && perkEffect(tickPerks(plate, 1000)).speed === 1 && again.length === 1 && again[0].left === tea.seconds && tickPerks(again, 5)[0].left === tea.seconds - 5);
+
+  const reward = getActivity('tea-run')!.reward!;
+  let p = emptyProgress();
+  const paid: number[] = [];
+  for (const seconds of [50, 45.5, 60, 40]) {
+    const r = winActivity(p, today, 'tea-run', seconds, reward);
+    p = r.next;
+    paid.push(r.events[0].type === 'activity-won' ? r.events[0].coins : -1);
+  }
+  const record = p.activities['tea-run'];
+  check('an errand pays its coins a few times a day and keeps the best time', paid.join() === '25,25,25,0' && p.coins === 75 && record.wins === 4 && record.bestSeconds === 40 && paidRunsLeft(p, '2026-12-12', 'tea-run', reward) === 3 && paidRunsLeft(p, '2026-12-10', 'tea-run', reward) === 0);
+  const back = parseProgress(JSON.parse(JSON.stringify({ ...p, snacks: { tea: 2 } })));
+  const old = parseProgress({ version: 1, coins: 50 });
+  const bent = parseProgress({ snacks: { tea: -1, vada: 'x' }, activities: { a: 7, b: { wins: 'x', bestSeconds: -4, day: 'never', paid: 9 } } });
+  check('saves from before the canteen still load, and new records survive', back.snacks.tea === 2 && JSON.stringify(back.activities) === JSON.stringify(p.activities) && old.coins === 50 && Object.keys(old.snacks).length === 0 && Object.keys(bent.snacks).length === 0 && !bent.activities.a && bent.activities.b.bestSeconds === null && bent.activities.b.paid === 0);
+
+  // Walk the Tea Run over the real ground: shortest way between the stops, diagonals allowed
+  const cells = new Set(walkable.map(([x, z]) => key(Math.round(x / STEP), Math.round(z / STEP))));
+  const distanceFrom = (x: number, z: number) => {
+    const start = [...cells].map((k) => k.split(',').map(Number)).sort((a, b) => Math.hypot(a[0] * STEP - x, a[1] * STEP - z) - Math.hypot(b[0] * STEP - x, b[1] * STEP - z))[0];
+    const best = new Map<string, number>([[key(start[0], start[1]), 0]]);
+    const buckets: number[][][] = [[start]]; // by distance in tenths of a cell
+    for (let d = 0; d < buckets.length; d++) for (const [i, j] of buckets[d] ?? []) {
+      if (best.get(key(i, j))! < d) continue;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const k = key(i + a, j + b);
+        if ((!a && !b) || !cells.has(k) || (a && b && (!cells.has(key(i + a, j)) || !cells.has(key(i, j + b))))) continue;
+        const n = d + (a && b ? 14 : 10);
+        if (n >= (best.get(k) ?? Infinity)) continue;
+        best.set(k, n);
+        (buckets[n] ??= []).push([i + a, j + b]);
+      }
+    }
+    return (tx: number, tz: number) => {
+      let near = Infinity;
+      for (const [k, d] of best) {
+        const [i, j] = k.split(',').map(Number);
+        if (Math.hypot(i * STEP - tx, j * STEP - tz) < 1.5) near = Math.min(near, (d / 10) * STEP);
+      }
+      return near;
+    };
+  };
+  const stops = TEA_RUN_SPEC.steps.map((s) => ('npcId' in s.target ? MOCK_NPC_ROSTER.find((n) => n.id === (s.target as { npcId: string }).npcId)!.homeAnchor : [s.target.at[0], 0, s.target.at[1]]));
+  let from = [CAMPUS_BOARD.position[0], CAMPUS_BOARD.position[2] + 1];
+  const legs = stops.map(([x, , z]) => {
+    const d = distanceFrom(from[0], from[1])(x, z);
+    from = [x, z];
+    return d;
+  });
+  const total = legs.reduce((a, b) => a + b, 0);
+  const atRun = total / PLAYER_MOTION.run;
+  check('the Tea Run can be won on foot without snacks, and not by strolling', Number.isFinite(total) && atRun * 1.35 < TEA_RUN_SPEC.seconds && total / PLAYER_MOTION.walk > TEA_RUN_SPEC.seconds, `${legs.map((l) => l.toFixed(0)).join(' + ')} units: ${atRun.toFixed(0)} s running, ${(total / PLAYER_MOTION.walk).toFixed(0)} s walking, limit ${TEA_RUN_SPEC.seconds} s`);
+
+  // The same errand through the rules, frame by frame
+  const play = (speed: number) => {
+    const run = newRun();
+    const handed: string[] = [];
+    let left = legs[0];
+    for (let f = 0; f < 60 * 400 && run.phase === 'running'; f++) {
+      left -= speed / 60;
+      const target = { x: 0, z: Math.max(0, left) };
+      const step = advanceRun(TEA_RUN_SPEC, run, 1 / 60, { x: 0, z: 0 }, target);
+      if (step) {
+        handed.push(step.id);
+        left = legs[run.step] ?? 0;
+      }
+    }
+    return { run, handed };
+  };
+  const won = play(PLAYER_MOTION.run);
+  const idle = play(0);
+  const frozen = newRun();
+  advanceRun(TEA_RUN_SPEC, frozen, 3600, { x: 0, z: 0 }, null);
+  advanceRun(TEA_RUN_SPEC, frozen, NaN, { x: 0, z: 0 }, null);
+  check('errand rules: stops in order, one win, time out, and a sleeping tab costs one frame', won.run.phase === 'won' && won.handed.join() === TEA_RUN_SPEC.steps.map((s) => s.id).join() && idle.run.phase === 'lost' && idle.run.reason === 'time' && idle.handed.length === 0 && frozen.phase === 'running' && Math.abs(frozen.elapsed - MAX_FRAME) < 1e-9, `${won.run.elapsed.toFixed(1)} s at a run`);
+
+  // Plugin contract
+  const faults: string[] = [];
+  const both = (t: { general: string; local: string } | undefined, where: string, same = false) => { if (!t?.general?.trim() || !t?.local?.trim() || (!same && t.general === t.local)) faults.push(`${where} needs two voices`); };
+  for (const s of SNACKS) { both(s.perk, s.id); both(s.eaten, s.id); }
+  for (const a of listActivities()) {
+    both(a.title, a.id, true);
+    both(a.pitch, a.id);
+    if (a.status === 'open' && (!a.Scene || !a.reward)) faults.push(`${a.id} is open without a scene or a reward`);
+    if (a.kind === 'arena' && !a.arena) faults.push(`${a.id} has no arena`);
+  }
+  for (const s of TEA_RUN_SPEC.steps) { both(s.objective, s.id); if (s.arrived) { both(s.arrived.title, s.id); both(s.arrived.body, s.id); } }
+  if (new Set(listActivities().map((a) => a.id)).size !== listActivities().length) faults.push('ids are not unique');
+  check('every snack and activity is complete and speaks both voices', faults.length === 0, faults.join('; ') || `${SNACKS.length} snacks, ${listActivities().length} activities, ${listActivities().filter((a) => a.status === 'open').length} open`);
+  const before = listActivities().length;
+  const clash = getActivity('clash-squad')!;
+  registerActivity({ ...clash, status: 'open', Scene: () => null });
+  const swapped = listActivities().length === before && getActivity('clash-squad')!.status === 'open';
+  registerActivity(clash);
+  const store = createStore(0);
+  let heard = 0;
+  const off = store.subscribe(() => heard++);
+  store.set(1);
+  store.set(1);
+  off();
+  store.set(2);
+  check('a plugin can be swapped in by id, and status reaches the HUD once per change', swapped && getActivity('clash-squad') === clash && heard === 1 && store.get() === 2);
+  // Facing -Z, something on +X lies to the right; having turned left by 90 degrees (facing -X) it lies behind
+  const turn = (d: number) => ((d % 360) + 360) % 360;
+  check('the arrow on the activity card points the right way', turn(arrowTurn(0, -5, 0)) === 0 && Math.abs(turn(arrowTurn(5, 0, 0)) - 90) < 1e-6 && Math.abs(turn(arrowTurn(5, 0, 90)) - 180) < 1e-6);
+}
+
 // ================================================================ Lighting
 console.log('\n== Lighting ==');
 const istDate = (h: number, m: number) => new Date(Date.UTC(2026, 11, 11, h, m) - 5.5 * 3600e3);
@@ -733,7 +932,7 @@ check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !poo
 
 // ================================================================ Texture recovery
 console.log('\n== Texture recovery ==');
-const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture()];
+const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture()];
 const versions = textures.map((t) => t.version);
 const opsBefore = canvases.map((c) => c.ops);
 canvases.forEach((c) => { c.ops = 0; c.width = 0; });

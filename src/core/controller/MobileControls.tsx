@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
+import type { SpotAction } from '../world/spots';
 
 export const mobileControlState = {
   joyX: 0,
@@ -13,9 +14,9 @@ interface MobileControlsProps {
   visible: boolean;
   nearestNpc: CampusNPC | null;
   onInteractNpc: (npc: CampusNPC) => void;
-  /** Standing at a news stand: reading comes before talking */
-  nearStand: boolean;
-  onReadPaper: () => void;
+  /** Standing at a news stand, the canteen or the board: that comes before talking */
+  spot: SpotAction | null;
+  onSpot: () => void;
 }
 
 const JOY_MAX_RADIUS = 42;
@@ -24,8 +25,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   visible,
   nearestNpc,
   onInteractNpc,
-  nearStand,
-  onReadPaper,
+  spot,
+  onSpot,
 }) => {
   const copy = useCopy();
   const joyPointerIdRef = useRef<number | null>(null);
@@ -164,15 +165,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </span>
       </button>
 
-      {(nearStand || nearestNpc) && (
+      {(spot || nearestNpc) && (
         <button
           type="button"
           data-ui-control="true"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => (nearStand ? onReadPaper() : nearestNpc && onInteractNpc(nearestNpc))}
+          onClick={() => (spot ? onSpot() : nearestNpc && onInteractNpc(nearestNpc))}
           className="pointer-events-auto fixed right-5 bottom-28 flex min-h-[46px] items-center rounded-[11px] bg-crimson px-4 text-[14px] font-semibold text-white shadow-lg active:scale-95"
         >
-          {nearStand ? copy.hud.readPaper : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
+          {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
         </button>
       )}
     </div>

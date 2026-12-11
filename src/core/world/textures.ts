@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SNACKS } from '../canteen/snacks';
 
 type DrawFn = (ctx: CanvasRenderingContext2D) => void;
 
@@ -114,6 +115,58 @@ export function getNewsTexture(): THREE.CanvasTexture {
     ctx.fillText('NEW EDITION', 256, 181, 440);
   };
   return proceduralTexture('news-stands', 512, 256, draw);
+}
+
+/**
+ * Small Canteen: signboard (top quarter), menu board (lower left) and campus board (lower right). Names and prices come from the same
+ * list as the order window.
+ */
+export function getCanteenTexture(): THREE.CanvasTexture {
+  const draw: DrawFn = (ctx) => {
+    const face = '"Segoe UI", Roboto, sans-serif';
+    const text = (value: string, x: number, y: number, font: string, colour: string, width: number, align: CanvasTextAlign = 'center') => {
+      ctx.textAlign = align;
+      ctx.font = `${font} ${face}`;
+      ctx.fillStyle = colour;
+      ctx.fillText(value, x, y, width);
+    };
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#a3173a';
+    ctx.fillRect(0, 0, 1024, 128);
+    ctx.fillStyle = '#f0c51c';
+    ctx.fillRect(0, 8, 1024, 8);
+    ctx.fillRect(0, 112, 1024, 8);
+    text('SMALL CANTEEN', 512, 66, '800 84px', '#fbf7ea', 900);
+
+    ctx.fillStyle = '#1d2a2b';
+    ctx.fillRect(0, 128, 512, 384);
+    text("TODAY'S MENU", 256, 166, '800 42px', '#f0c51c', 460);
+    ctx.fillStyle = '#f0c51c';
+    ctx.fillRect(36, 194, 440, 4);
+    SNACKS.forEach((s, i) => {
+      const y = 232 + i * 56;
+      text(s.name, 40, y, '700 40px', '#fbf7ea', 320, 'left');
+      text(String(s.price), 472, y, '800 42px', '#f0c51c', 90, 'right');
+    });
+
+    ctx.fillStyle = '#234a3a';
+    ctx.fillRect(512, 128, 512, 384);
+    text('CAMPUS BOARD', 768, 172, '800 50px', '#fbf7ea', 460);
+    const notes: Array<[string, string, string, number, number]> = [
+      ['#f0c51c', 'TEA RUN', 'Help wanted', 540, 216],
+      ['#f4f1e6', 'CLASH SQUAD', 'Soon', 786, 226],
+      ['#e7b9c3', 'CAMPUS TASKS', 'Soon', 664, 366],
+    ];
+    for (const [paper, title, line, x, y] of notes) {
+      ctx.fillStyle = paper;
+      ctx.fillRect(x, y, 212, 124);
+      ctx.fillStyle = '#a3173a';
+      ctx.fillRect(x + 100, y + 6, 12, 12);
+      text(title, x + 106, y + 52, '800 30px', '#1b1d1f', 190);
+      text(line, x + 106, y + 90, '600 26px', '#4a4f52', 190);
+    }
+  };
+  return proceduralTexture('small-canteen', 1024, 512, draw);
 }
 
 /** Dining hall door sign (top quarter) and the food-waste banner above it, from the July 2026 clip */

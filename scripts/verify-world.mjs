@@ -18,13 +18,14 @@ const stubs = {
     export const useRef = (v) => ({ current: v });
     export const useState = (v) => [typeof v === 'function' ? v() : v, () => {}];
     export const useEffect = () => {};
+    export const useSyncExternalStore = (_subscribe, get) => get();
     export const useLayoutEffect = (f) => { effects.push(f); };
     export const memo = (c) => c;
     export const Fragment = 'fragment';
     export const Suspense = 'suspense';
     export const createContext = (value) => ({ value });
     export const useContext = (c) => c.value;
-    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense, createContext, useContext };`,
+    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense, createContext, useContext, useSyncExternalStore };`,
   'react/jsx-runtime': `
     export const Fragment = 'fragment';
     export const jsx = (type, props, key) => ({ type, props, key });

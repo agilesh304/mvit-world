@@ -21,7 +21,15 @@ import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, usePressDay, useProgress } from './core/data/hooks';
 import { briefingDoneOn } from './core/data/progressRules';
-import { standNear } from './core/world/newsStands';
+import { spotNear, type SpotAction } from './core/world/spots';
+import { CanteenLayer } from './core/world/CanteenLayer';
+import { useActivity } from './core/activities/useActivity';
+import type { ActivityPlugin } from './core/activities/types';
+import { usePerks } from './core/canteen/usePerks';
+import type { Snack } from './core/canteen/snacks';
+import type { TwoVoices } from './core/data/types';
+import { CanteenMenu } from './ui/canteen/CanteenMenu';
+import { CampusBoard } from './ui/CampusBoard';
 import { NewsStandLayer } from './core/world/NewsStandLayer';
 import { Newspaper } from './ui/daily/Newspaper';
 import { Toasts, useToasts } from './ui/Toasts';
@@ -82,16 +90,44 @@ export function App() {
   const { toasts, push: pushToasts, drop: dropToast } = useToasts();
   const day = usePressDay(searchParams.get('day'));
   const paper = useDailyPaper(day);
-  const { progress, markRead, vote } = useProgress(pushToasts);
-  const [nearStand, setNearStand] = useState(false);
-  const [paperOpen, setPaperOpen] = useState(false);
-  const openPaper = useCallback(() => {
+  const { progress, markRead, vote, buy, win } = useProgress(pushToasts);
+
+  /** Where E opens something: a news stand, the canteen counter, the campus board */
+  const [spot, setSpot] = useState<SpotAction | null>(null);
+  const [openWindow, setOpenWindow] = useState<SpotAction | null>(null);
+  const open = useCallback((which: SpotAction) => {
     setSelectedNpc(null);
-    setPaperOpen(true);
+    setOpenWindow(which);
   }, []);
-  const closePaper = useCallback(() => setPaperOpen(false), []);
+  const openPaper = useCallback(() => open('paper'), [open]);
+  const openCanteen = useCallback(() => open('canteen'), [open]);
+  const openBoard = useCallback(() => open('board'), [open]);
+  const openSpot = useCallback(() => spot && open(spot), [spot, open]);
+  const closeWindow = useCallback(() => setOpenWindow(null), []);
+  const selectNpc = useCallback((npc: CampusNPC) => (npc.keeper ? open('canteen') : setSelectedNpc(npc)), [open]);
   /** A window covers the campus: the player waits and the HUD steps aside */
-  const busy = spawnModalOpen || paperOpen;
+  const busy = spawnModalOpen || openWindow !== null;
+
+  // Canteen snacks
+  const perks = usePerks(busy);
+  const { eat } = perks;
+  const orderSnack = useCallback((snack: Snack) => buy(snack.id, snack.price) && eat(snack), [buy, eat]);
+
+  // Errands and, later, matches (core/activities)
+  const { session, start, finish } = useActivity((plugin, result) => {
+    if (result.outcome === 'won') win(day, plugin.id, result.seconds, plugin.reward ?? { coins: 0, paidPerDay: 0 });
+    else pushToasts([{ type: 'activity-lost', reason: result.reason }]);
+  });
+  const startActivity = useCallback(
+    (plugin: ActivityPlugin) => {
+      start(plugin);
+      setOpenWindow(null);
+    },
+    [start]
+  );
+  const quitActivity = useCallback(() => finish({ outcome: 'lost', reason: 'quit' }), [finish]);
+  const say = useCallback((title: TwoVoices, body: TwoVoices) => pushToasts([{ type: 'say', title, body }]), [pushToasts]);
+  const movePlayer = useCallback((position: [number, number, number], yaw: number) => setTeleportCmd({ position, yaw, nonce: Date.now() }), []);
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
   const playerPosRef = useRef({ x: PLAYER_SPAWN.position[0], y: PLAYER_SPAWN.position[1], z: PLAYER_SPAWN.position[2] });
@@ -114,19 +150,16 @@ export function App() {
   }, []);
 
   const handleTeleport = useCallback((target: DistrictZone) => {
-    setTeleportCmd({
-      position: target.teleportPos,
-      yaw: target.teleportYaw,
-      nonce: Date.now(),
-    });
+    finish({ outcome: 'lost', reason: 'travel' }); // an errand is run on foot
+    movePlayer(target.teleportPos, target.teleportYaw);
     setDistrict(target);
-  }, []);
+  }, [finish, movePlayer]);
 
   const handlePlayerMove = useCallback(
     (x: number, y: number, z: number, heading: number) => {
       playerPosRef.current = { x, y, z };
       setHeadingDeg(heading);
-      setNearStand(standNear(x, z) !== null);
+      setSpot(spotNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -150,18 +183,18 @@ export function App() {
     }));
   }, []);
 
-  // 'E': read at a news stand, otherwise talk to the nearest student
+  // 'E': open what you stand at, otherwise talk to the nearest student
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (busy || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code !== 'KeyE') return;
-      if (nearStand) openPaper();
+      if (spot) open(spot);
       else if (nearestNpc) {
         setSelectedNpc((prev) => (prev?.id === nearestNpc.id ? null : nearestNpc));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nearestNpc, nearStand, busy, openPaper]);
+  }, [nearestNpc, spot, busy, open]);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">
@@ -193,18 +226,34 @@ export function App() {
           />
 
           <CampusNPCs
-            nearestNpcId={nearestNpc?.id ?? null}
+            talkNpcId={busy || spot ? null : (nearestNpc?.id ?? null)}
             selectedNpcId={selectedNpc?.id ?? null}
             isTouchDevice={quality.isTouchDevice || forceTouch}
-            onSelectNpc={setSelectedNpc}
+            onSelectNpc={selectNpc}
             livePositionsRef={liveNpcPositionsRef}
           />
 
           <NewsStandLayer unread={!briefingDoneOn(progress, day)} onOpen={openPaper} />
+          <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
+
+          {session?.plugin.Scene && (
+            <session.plugin.Scene
+              key={session.nonce}
+              session={session}
+              paused={busy}
+              playerPosRef={playerPosRef}
+              liveNpcPositionsRef={liveNpcPositionsRef}
+              say={say}
+              teleport={movePlayer}
+              onFinish={finish}
+            />
+          )}
 
           <Player
             cameraMode={cameraMode}
             accentColor={profile.color}
+            speedBoost={perks.speed}
+            jumpBoost={perks.jump}
             spawned={!busy}
             teleportCmd={teleportCmd}
             resumePositionRef={playerPosRef}
@@ -232,8 +281,11 @@ export function App() {
         profile={profile}
         progress={progress}
         day={day}
-        nearStand={nearStand}
-        onReadPaper={openPaper}
+        spot={spot}
+        onSpot={openSpot}
+        perks={perks.active}
+        session={session}
+        onQuitActivity={quitActivity}
         nearestNpc={busy ? null : nearestNpc}
         onToggleLowSpec={handleToggleLowSpec}
         onTeleport={handleTeleport}
@@ -245,13 +297,15 @@ export function App() {
         visible={!busy && (quality.isTouchDevice || forceTouch)}
         nearestNpc={nearestNpc}
         onInteractNpc={setSelectedNpc}
-        nearStand={nearStand}
-        onReadPaper={openPaper}
+        spot={spot}
+        onSpot={openSpot}
       />
+
+      {session?.plugin.Overlay && !busy && <session.plugin.Overlay key={session.nonce} session={session} />}
 
       <ProfileDrawer npc={selectedNpc} onClose={() => setSelectedNpc(null)} />
 
-      {paperOpen && (
+      {openWindow === 'paper' && (
         <Newspaper
           paper={paper}
           day={day}
@@ -259,9 +313,13 @@ export function App() {
           isTouchDevice={quality.isTouchDevice || forceTouch}
           onRead={markRead}
           onVote={vote}
-          onClose={closePaper}
+          onClose={closeWindow}
         />
       )}
+      {openWindow === 'canteen' && (
+        <CanteenMenu progress={progress} day={day} active={perks.active} onOrder={orderSnack} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
+      )}
+      {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={startActivity} onClose={closeWindow} />}
 
       <Toasts toasts={toasts} onDrop={dropToast} />
 

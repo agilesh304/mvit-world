@@ -25,10 +25,13 @@ export const AUD = {
   hedgeOuterZ: 9.1,
   /**
    * Avenue side (+Z), from the job-fair still and the July 2026 clip: the hall wall stands well back and runs up to the
-   * roof, which leaves a paved corridor between the wall and the truss feet.
+   * roof, which leaves a paved corridor between the wall and the truss feet. The campus board (build/canteen.ts) hangs in
+   * `boardBay`, and steps at the west end lead down to the Small Canteen.
    */
-  veranda: { wallZ: 2.2, wallTopY: 8.32, floorY: 0.45, floorZ: 5.25, steps: 3, tread: 0.4, stepBays: [1, 4, 7], stepWidth: 2.9 },
+  veranda: { wallZ: 2.2, wallTopY: 8.32, floorY: 0.45, floorZ: 5.25, steps: 3, tread: 0.4, stepBays: [1, 4, 7], stepWidth: 2.9, boardBay: 0, endSteps: { z: 3.6, width: 2.7 } },
 };
+/** Half the length of the hall walls, in the same metres. The roof reaches 0.55 further */
+export const HALL_HALF = ((AUDITORIUM_SPEC.fins - 1) * AUDITORIUM_SPEC.finPitch) / AUDITORIUM_SPEC.scale / 2 - 0.55;
 const FIN_BLUE = '#34629f';
 /** Walls of the corridor: warm tan below, cream panels above, ochre pilasters */
 const TAN = '#d3a064';
@@ -92,7 +95,7 @@ export function buildAuditorium(ctx: CampusContext): void {
   const finXs = Array.from({ length: fins }, (_, i) => (i - (fins - 1) / 2) * pitch);
   const bays = finXs.slice(1).map((x) => x - pitch / 2);
   const roofHalf = finXs[fins - 1];
-  const hall = roofHalf - 0.55;
+  const hall = HALL_HALF;
   const { wallZ, wallTopY, veranda: V } = AUD;
 
   b.push(ax, 0, az, 0, scale);
@@ -147,12 +150,15 @@ export function buildAuditorium(ctx: CampusContext): void {
       b.mat(SURF.PAVER, '#a9aca2').quad([x - 1.5, 0.035, 11.35], [x + 1.5, 0.035, 11.35], [x + 1.5, 0.035, 6.05], [x - 1.5, 0.035, 6.05]);
     } else {
       b.mat(SURF.LEAF, i % 2 ? '#4f7a2e' : '#587f33').box(x, 0, 7.25, 2.9, 0.85, 1.15);
-      b.mat(SURF.PAINT, i % 2 ? '#efe9dc' : '#c9d6dc').quad([x - 0.35, 1.75, wz + 0.03], [x + 0.35, 1.75, wz + 0.03], [x + 0.35, 2.6, wz + 0.03], [x - 0.35, 2.6, wz + 0.03]); // notices
+      if (i !== V.boardBay) b.mat(SURF.PAINT, i % 2 ? '#efe9dc' : '#c9d6dc').quad([x - 0.35, 1.75, wz + 0.03], [x + 0.35, 1.75, wz + 0.03], [x + 0.35, 2.6, wz + 0.03], [x - 0.35, 2.6, wz + 0.03]); // notices
     }
     // Round lamp hanging from the purlins
     b.mat(SURF.LAMP, '#efe6cf').lathe(x, 3.9, [[0, 6.6], [0.2, 6.75], [0.2, 6.95], [0.06, 7.1]], 6);
     b.mat(SURF.PAINT, '#4a4f54').bar([x, 7.1, 3.9], [x, 8.35, 3.9], 0.05, 3);
   });
+
+  // Steps at the open west end, down to the canteen
+  for (let k = 1; k < V.steps; k++) b.mat(SURF.CONCRETE, '#a3aca2').box(-hall - V.tread * (k - 0.5), 0, V.endSteps.z, V.tread, (V.floorY * (V.steps - k)) / V.steps, V.endSteps.width, { right: false });
 
   // Dining hall across the far end of the corridor
   const dx0 = DINING.x0;
@@ -248,6 +254,7 @@ export function buildAuditorium(ctx: CampusContext): void {
   solid(C, 'auditorium', 0, midZ, hall * 2, depth, 0, 9.2);
   solid(C, 'low', 0, (wz + V.floorZ) / 2, hall * 2, V.floorZ - wz, 0, V.floorY);
   for (const i of V.stepBays) for (let k = 1; k < V.steps; k++) solid(C, 'low', bays[i], V.floorZ + V.tread * (k - 0.5), V.stepWidth, V.tread, 0, (V.floorY * (V.steps - k)) / V.steps);
+  for (let k = 1; k < V.steps; k++) solid(C, 'low', -hall - V.tread * (k - 0.5), V.endSteps.z, V.tread, V.endSteps.width, 0, (V.floorY * (V.steps - k)) / V.steps);
   solid(C, 'auditorium', (dx0 + hall) / 2, (wz + DINING.z1) / 2, hall - dx0, DINING.z1 - wz, 0, DINING.h + 1.2);
   for (const x of finXs) {
     solid(C, 'auditorium', x, -6.3, 0.7, 2.4, 0, 4.6);

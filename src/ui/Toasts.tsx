@@ -1,25 +1,42 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { Copy } from '../core/copy/dictionary';
-import { useCopy } from '../core/copy/VibeContext';
+import { getActivity } from '../core/activities/registry';
+import type { LossReason } from '../core/activities/types';
+import { snackById } from '../core/canteen/snacks';
+import { voice, type Copy, type Vibe } from '../core/copy/dictionary';
+import { useVibe } from '../core/copy/VibeContext';
 import type { ProgressEvent } from '../core/data/progressRules';
+import type { TwoVoices } from '../core/data/types';
+
+/** Changes to the saved record, plus things that only happen on screen */
+export type GameEvent = ProgressEvent | { type: 'activity-lost'; reason: LossReason } | { type: 'say'; title: TwoVoices; body: TwoVoices };
 
 interface Toast {
   key: number;
-  event: ProgressEvent;
+  event: GameEvent;
 }
 
 const SECONDS = 5;
 
-function textOf(event: ProgressEvent, copy: Copy): { title: string; body: string } {
+function textOf(event: GameEvent, copy: Copy, vibe: Vibe): { title: string; body: string } {
   if (event.type === 'briefing-done') return { title: copy.toasts.briefing.title, body: copy.toasts.briefing.body(event.coins, event.streak, event.attendance) };
   if (event.type === 'milestone') return copy.toasts.milestone(event.id);
+  if (event.type === 'say') return { title: voice(event.title, vibe), body: voice(event.body, vibe) };
+  if (event.type === 'activity-lost') return copy.toasts.lost[event.reason];
+  if (event.type === 'activity-won') {
+    const title = getActivity(event.id)?.title;
+    return copy.toasts.won(title ? voice(title, vibe) : event.id, event.seconds, event.coins, event.best);
+  }
+  if (event.type === 'snack') {
+    const snack = snackById(event.id);
+    return snack ? { title: copy.toasts.snack(snack.name), body: voice(snack.eaten, vibe) } : { title: event.id, body: '' };
+  }
   return copy.toasts.voted;
 }
 
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const key = useRef(0);
-  const push = useCallback((events: ProgressEvent[]) => {
+  const push = useCallback((events: GameEvent[]) => {
     const added = events.map((event) => ({ key: ++key.current, event }));
     setToasts((all) => [...all, ...added].slice(-3));
   }, []);
@@ -29,7 +46,8 @@ export function useToasts() {
 
 const ToastItem: React.FC<{ toast: Toast; onDrop: (key: number) => void }> = ({ toast, onDrop }) => {
   // Text is looked up while drawing, so a toast on screen follows the General/Local switch too
-  const { title, body } = textOf(toast.event, useCopy());
+  const { copy, vibe } = useVibe();
+  const { title, body } = textOf(toast.event, copy, vibe);
   useEffect(() => {
     const id = window.setTimeout(() => onDrop(toast.key), SECONDS * 1000);
     return () => window.clearTimeout(id);

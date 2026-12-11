@@ -9,6 +9,7 @@ import BVHEcctrl, {
 } from 'bvhecctrl';
 import { StudentAvatar } from '../characters/AvatarKit';
 import { mobileControlState } from './MobileControls';
+import { PLAYER_MOTION } from './motion';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
 import { clampToCanopies, duckBelowCanopies } from './canopyCamera';
@@ -24,6 +25,9 @@ export interface TeleportCommand {
 interface PlayerProps {
   cameraMode: CameraMode;
   accentColor: string;
+  /** Snack boosts: multipliers on speed and jump, 1 = none (limits in canteen/snacks.ts) */
+  speedBoost: number;
+  jumpBoost: number;
   spawned: boolean;
   teleportCmd: TeleportCommand | null;
   /** Last known position: the player resumes here if the Canvas has to be remounted */
@@ -60,6 +64,8 @@ const isFiniteVec3 = (v: THREE.Vector3) =>
 export const Player: React.FC<PlayerProps> = ({
   cameraMode,
   accentColor,
+  speedBoost,
+  jumpBoost,
   spawned,
   teleportCmd,
   resumePositionRef,
@@ -354,6 +360,7 @@ export const Player: React.FC<PlayerProps> = ({
       let nearest: CampusNPC | null = null;
       let nearestDist = 4.6;
       for (const item of liveNpcPositionsRef.current) {
+        if (item.npc.keeper) continue;
         const d = Math.hypot(item.x - pos.x, item.z - pos.z);
         if (d < nearestDist) {
           nearestDist = d;
@@ -377,11 +384,11 @@ export const Player: React.FC<PlayerProps> = ({
       position={startPosition.current}
       paused={!spawned}
       delay={0.1}
-      colliderCapsuleArgs={[0.32, 0.65, 4, 8]}
+      colliderCapsuleArgs={[PLAYER_MOTION.radius, 0.65, 4, 8]}
       floatHeight={0.18}
-      maxWalkSpeed={5.6}
-      maxRunSpeed={10.2}
-      jumpVel={5.4}
+      maxWalkSpeed={PLAYER_MOTION.walk * speedBoost}
+      maxRunSpeed={PLAYER_MOTION.run * speedBoost}
+      jumpVel={PLAYER_MOTION.jump * jumpBoost}
       turnSpeed={14}
     >
       <StudentAvatar

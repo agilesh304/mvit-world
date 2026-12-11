@@ -9,7 +9,7 @@ import type { P2 } from './geo';
 export interface DistrictZone {
   id:
     | 'courtyard' | 'main_block' | 'auditorium' | 'open_ground' | 'entrance'
-    | 'pond' | 'central_park' | 'gazebo' | 'parking';
+    | 'pond' | 'central_park' | 'gazebo' | 'parking' | 'canteen';
   label: string;
   center: [number, number, number];
   radius: number;
@@ -495,6 +495,7 @@ export const DISTRICTS: DistrictZone[] = [
   { id: 'entrance', label: 'Main Gate', center: [0, 0, 18], radius: 10, teleportPos: [0, 0.9, 15.4], teleportYaw: 0 },
   { id: 'gazebo', label: 'Gazebo Garden', center: [-26, 0, 18.6], radius: 12, teleportPos: [-23.0, 0.8, 11.0], teleportYaw: 2.88 },
   { id: 'auditorium', label: 'MVIT Auditorium', center: [26, 0, -70], radius: 24, teleportPos: [9.0, 0.8, -61.4], teleportYaw: -0.95 },
+  { id: 'canteen', label: 'Small Canteen', center: [4, 0, -72.4], radius: 8, teleportPos: [4.6, 0.88, -72.35], teleportYaw: Math.PI / 2 },
   { id: 'open_ground', label: 'Sports Ground', center: [22, 0, -122], radius: 30, teleportPos: [22, 0.8, -104.5], teleportYaw: 0 },
   { id: 'pond', label: 'Campus Pond', center: [-17.5, 0, -98], radius: 19, teleportPos: [-3.4, 0.8, -90.6], teleportYaw: 1.1 },
   { id: 'central_park', label: 'Central Park', center: [0, 0, 42], radius: 23, teleportPos: [4.6, 0.8, 30.0], teleportYaw: Math.PI },

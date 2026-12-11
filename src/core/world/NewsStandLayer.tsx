@@ -12,10 +12,14 @@ const TAP_DISTANCE = 18;
 const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _up = new THREE.Vector3();
+
+export const FLAG_SIZE: [number, number] = [1.3, 0.325];
 
 /** One instanced quad per stand: the NEW EDITION flags together are one draw call */
 export function createNewsFlags(): THREE.InstancedMesh {
-  const geometry = new THREE.PlaneGeometry(1.3, 0.325);
+  const geometry = new THREE.PlaneGeometry(...FLAG_SIZE);
   const uv = geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.5);
   const material = new THREE.MeshBasicMaterial({ map: getNewsTexture(), transparent: true, alphaTest: 0.5, toneMapped: false });
@@ -27,12 +31,22 @@ export function createNewsFlags(): THREE.InstancedMesh {
 
 /** Turns the flags to the camera and lets them breathe. `still` is for visitors who prefer less motion */
 export function poseNewsFlags(mesh: THREE.InstancedMesh, camera: THREE.Camera, time: number, still: boolean): void {
-  NEWS_STANDS.forEach(({ position: [x, y, z] }, i) => {
+  _right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  _up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  NEWS_STANDS.forEach(({ position: [x, y, z], rotationY, wallBehind, flagMax = 2 }, i) => {
     const wave = still ? 0 : Math.sin(time * 3 + i * 2);
     _p.set(x, y + FLAG_HEIGHT + wave * 0.05, z);
     const d = camera.position.distanceTo(_p);
     // Grows a little with distance, so it can be read across a plaza
-    const size = d > FLAG_DISTANCE ? 0 : THREE.MathUtils.clamp(d / 13, 0.85, 2) * (1 + wave * 0.06);
+    const size = d > FLAG_DISTANCE ? 0 : THREE.MathUtils.clamp(d / 13, 0.85, flagMax) * (1 + wave * 0.06);
+    if (wallBehind !== undefined) {
+      // Seen from along the wall, the flag turns its edge towards it: move it out by as much as it reaches back
+      const [nx, nz] = [Math.sin(rotationY), Math.cos(rotationY)];
+      const back = (size / 2) * (FLAG_SIZE[0] * Math.abs(_right.x * nx + _right.z * nz) + FLAG_SIZE[1] * Math.abs(_up.x * nx + _up.z * nz));
+      const out = Math.max(0, back + 0.06 - wallBehind);
+      _p.x += nx * out;
+      _p.z += nz * out;
+    }
     mesh.setMatrixAt(i, _m.compose(_p, camera.quaternion, _s.setScalar(size)));
   });
   mesh.instanceMatrix.needsUpdate = true;

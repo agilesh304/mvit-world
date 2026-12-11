@@ -3,6 +3,7 @@ import { useVibe } from '../../core/copy/VibeContext';
 import { formatPressDay } from '../../core/data/pressDay';
 import { BRIEFING_GOAL, briefingDoneOn, readsOn } from '../../core/data/progressRules';
 import type { DailyPaper, PlayerProgress, PressDay } from '../../core/data/types';
+import { ScrollArea } from '../ScrollArea';
 import { VibeToggle } from '../VibeToggle';
 import { BackPage } from './BackPage';
 import { StoryCard } from './StoryCard';
@@ -163,15 +164,16 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
                 style={{
                   transform: shift ? `translateX(${shift}px) rotate(${shift * 0.015}deg)` : undefined,
                   transition: shift ? 'none' : 'transform 160ms ease-out',
-                  touchAction: 'pan-y',
                 }}
-                className="newsprint h-full overflow-y-auto overscroll-contain rounded-[10px] p-4 sm:p-5"
+                className="newsprint h-full overflow-hidden rounded-[10px]"
               >
-                {story ? (
-                  <StoryCard key={story.id} story={story} editionDate={paper.edition.date} isTouchDevice={isTouchDevice} />
-                ) : (
-                  <BackPage paper={paper} votedFor={progress.pollVotes[paper.poll.id]} onVote={(option) => onVote(paper.poll.id, option)} />
-                )}
+                <ScrollArea className="p-4 sm:p-5" fade="#eceae3">
+                  {story ? (
+                    <StoryCard key={story.id} story={story} editionDate={paper.edition.date} isTouchDevice={isTouchDevice} />
+                  ) : (
+                    <BackPage paper={paper} votedFor={progress.pollVotes[paper.poll.id]} onVote={(option) => onVote(paper.poll.id, option)} />
+                  )}
+                </ScrollArea>
               </div>
             </div>
           ) : (

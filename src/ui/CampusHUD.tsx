@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import type { DistrictZone } from '../core/world/layout';
+import type { ActivitySession } from '../core/activities/types';
+import type { ActivePerk } from '../core/canteen/perks';
 import type { CampusNPC } from '../core/npcs/mockRoster';
+import type { SpotAction } from '../core/world/spots';
 import { placeLabel, useCopy } from '../core/copy/VibeContext';
 import { currentAttendance, currentStreak } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
+import { ActivityCard } from './ActivityCard';
+import { PerkChips } from './canteen/PerkChips';
 import { CoinIcon } from './ProgressCard';
 import type { PlayerProfile } from './SpawnModal';
 import { VibeToggle } from './VibeToggle';
@@ -22,9 +27,12 @@ interface CampusHUDProps {
   profile: PlayerProfile;
   progress: PlayerProgress;
   day: PressDay;
-  /** Standing at a news stand: reading comes before talking */
-  nearStand: boolean;
-  onReadPaper: () => void;
+  /** Standing at a news stand, the canteen or the board: that comes before talking */
+  spot: SpotAction | null;
+  onSpot: () => void;
+  perks: ActivePerk[];
+  session: ActivitySession | null;
+  onQuitActivity: () => void;
   nearestNpc: CampusNPC | null;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
@@ -86,8 +94,11 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   profile,
   progress,
   day,
-  nearStand,
-  onReadPaper,
+  spot,
+  onSpot,
+  perks,
+  session,
+  onQuitActivity,
   nearestNpc,
   playerPosRef,
   onToggleLowSpec,
@@ -145,7 +156,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <div className="text-steel-dim text-[12px]">{timeLabel}</div>
             </div>
           </div>
-          <VibeToggle />
+          {/* On a phone held sideways these share a row, clear of the thumb stick */}
+          <div className="flex flex-col items-start gap-2 [@media(max-height:480px)]:flex-row">
+            <VibeToggle />
+            {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} onQuit={onQuitActivity} />}
+            <PerkChips perks={perks} />
+          </div>
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-2">
@@ -181,7 +197,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             </div>
             {/* stacked, or side by side on a phone held sideways, where the action buttons need the height */}
             <div className="flex flex-col items-end gap-2 [@media(max-height:480px)]:flex-row-reverse [@media(max-height:480px)]:items-start">
-            <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} onOpen={() => setMapOpen(true)} />
+            <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} session={session} onOpen={() => setMapOpen(true)} />
             <button
               type="button"
               data-ui-control="true"
@@ -204,15 +220,15 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
 
         <div className="flex flex-col items-center gap-2">
-          {(nearStand || nearestNpc) && !isTouchDevice && (
+          {(spot || nearestNpc) && !isTouchDevice && (
             <button
               type="button"
               data-ui-control="true"
-              onClick={() => (nearStand ? onReadPaper() : nearestNpc && onInspectNpc(nearestNpc))}
+              onClick={() => (spot ? onSpot() : nearestNpc && onInspectNpc(nearestNpc))}
               className="panel panel-button pointer-events-auto"
             >
               <kbd className="key">E</kbd>
-              {nearStand ? copy.hud.readPaper : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
+              {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
             </button>
           )}
           {showHint && !isTouchDevice && (
@@ -233,6 +249,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           playerPosRef={playerPosRef}
           headingDeg={headingDeg}
           currentId={district.id}
+          session={session}
           onClose={() => setMapOpen(false)}
           onTravel={(zone) => {
             onTeleport(zone);

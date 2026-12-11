@@ -1,0 +1,45 @@
+import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen, onVeranda } from './newsStands';
+
+/** Everything on campus that opens a window when you walk up to it */
+export type SpotAction = 'paper' | 'canteen' | 'board';
+
+export interface Spot {
+  action: SpotAction;
+  /** The point you walk up to */
+  x: number;
+  z: number;
+  reach: number;
+}
+
+const SY = SMALL_CANTEEN_SITE.position[1];
+const [ANNA_X, ANNA_Z] = atCanteen(0.62, -0.26);
+const [COUNTER_X, COUNTER_Z] = atCanteen(-0.2, SMALL_CANTEEN_SITE.depth / 2);
+
+/** Counter measured from the middle of the site: `front` is the edge where customers stand */
+export const CANTEEN_COUNTER = { width: SMALL_CANTEEN_SITE.width, height: 0.94, back: 0.17, front: SMALL_CANTEEN_SITE.depth / 2 };
+/** Behind the counter, beside the menu. NPC feet are drawn 0.06 above their anchor */
+export const ANNA_SPOT: [number, number, number] = [ANNA_X, SY - 0.06, ANNA_Z];
+/** The regular, at the corner of the shed where the corridor opens to the avenue */
+export const REGULAR_SPOT: [number, number, number] = [2.35, SY - 0.06, -68.05];
+
+/** On the veranda wall, in the last bay before the canteen */
+export const CAMPUS_BOARD = { position: onVeranda(-16.15, 2.2), rotationY: 0, width: 1.6, height: 1.2, bottom: 0.85 };
+
+export const SPOTS: Spot[] = [
+  ...NEWS_STANDS.map(({ position: [x, , z] }): Spot => ({ action: 'paper', x, z, reach: STAND_REACH })),
+  { action: 'canteen', x: COUNTER_X, z: COUNTER_Z, reach: 2.2 },
+  { action: 'board', x: CAMPUS_BOARD.position[0], z: CAMPUS_BOARD.position[2] + 0.5, reach: 2 },
+];
+
+export function spotNear(x: number, z: number): SpotAction | null {
+  let best: SpotAction | null = null;
+  let nearest = Infinity;
+  for (const s of SPOTS) {
+    const d = Math.hypot(s.x - x, s.z - z);
+    if (d < s.reach && d < nearest) {
+      nearest = d;
+      best = s.action;
+    }
+  }
+  return best;
+}

@@ -107,7 +107,6 @@
     border-radius: 3px;
     box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
   }
-  .name-plate-key,
   .key {
     display: inline-grid;
     place-items: center;
@@ -135,6 +134,9 @@
     --card-from: -46px;
     animation: card-in 190ms ease-out;
   }
+  .sheet-in {
+    animation: sheet-in 170ms ease-out;
+  }
   .toast-in {
     animation: toast-in 200ms ease-out;
   }
@@ -149,6 +151,12 @@
 @keyframes card-in {
   from {
     transform: translateX(var(--card-from));
+    opacity: 0.4;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(28px);
     opacity: 0.4;
   }
 }

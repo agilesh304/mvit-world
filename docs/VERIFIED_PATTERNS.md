@@ -73,7 +73,7 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
 - Crowns are camera-facing leaf cards around a dark core; wood, cards and fronds share one material and one wind function in GLSL.
 - Types: broadleaf near, broadleaf far (12 cards), palms with arching fronds, shrubs and crotons. Far trees are split at `z -50` for culling.
 - **Level of detail** (`updateDetail()` in `campusScene.ts`, each frame): trees and palms switch to light models beyond 36 units, shrubs stop at
-  62, parked vehicles at 48. Buffers are only rewritten when a plant crosses its line. Both models must fill the same canopy sphere.
+  62, parked vehicles at 48, the canteen stall at 70. Fast uses 22, 40, 32 and 45 (`DETAIL_REACH`). Buffers are only rewritten when a plant crosses its line. Both models must fill the same canopy sphere.
 - Avenue palms lean over the road (`lean`); their canopy sphere and trunk (`foot`) follow the lean.
 - Placement is seeded and rule-based (`createSiteTest`): clear of paving, buildings, walls, the pond and the hero axis.
 
@@ -106,3 +106,19 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
   that turns to the camera. One 512 x 256 canvas texture serves both.
 - The December star (`src/seasons/teaser/`) belongs to the default season, so the Christmas plugin replaces it without any clean-up. Papered points
   use `SURF.LAMP` and glow at night.
+- A flag near a wall slides along its own turn so that no corner enters the wall or a pilaster (`wallBehind`, `flagMax`).
+
+## Pattern 16: Small Canteen (`build/canteen.ts`, `CanteenLayer.tsx`)
+Checked in an offline render only, not yet in the app.
+- Teal counter with a canary stripe and cream panels, dark top, crimson and cream awning, crimson sign, hanging slate menu board. Steel tea urn
+  with a brass lid, clay cups, two-tier snack case, jars on a shelf, bananas on a hook.
+- It leans on the blue-roofed shed west of the auditorium and faces along the veranda. A tin canopy, blue above like the shed, covers the
+  corridor; a second signboard under its edge faces the avenue. Benches stand against walls and edges, never in the walking line.
+- Place parts with `atCanteen(x, z)` (the stall's own axes), never with offsets on world X and Z.
+- The canopy has a collider, so the follow camera stays under it.
+- The lettering of sign, menu and campus board is one mesh with one canvas texture.
+- Bulbs are `SURF.LAMP` plus one additive pool on the floor. No point light. Steam only in Full detail.
+- Own chunk (`chunk-canteen`), so it disappears by distance without touching the auditorium.
+
+## Pattern 17: Name plates
+- A student's floating plate shows only on mouse hover, and never for the student named on the "Talk to" button. On touch there are no plates.
