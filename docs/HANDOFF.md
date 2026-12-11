@@ -7,7 +7,17 @@ _Last updated: 2026-12-11. Update this file at the end of every session._
   Courtyard)** once the user has checked the items under "Needs a real device".
 - Latest code commit: `32a3603`. Earlier: `5112616` (blank-screen fix), `4d81115` (playtest fixes).
 
-## Last session: mobile playtest hardening
+## Last session: auditorium rebuilt from photos (LOCAL ONLY: not committed, pushed or deployed)
+- Both earlier roofs had the trusses splaying outward at the ground. The photos show the opposite: they lean outward `24.5°` as they
+  rise, and the round shoulder overhangs the walkway. Measured specs are in Pattern 5 of `docs/VERIFIED_PATTERNS.md`.
+- `kit.tsx`: 9 solid arched fins, recessed corrugated bays, lattice trusses, tie-beams, new hall, hedges and verge (`AUD` constant).
+- `textures.ts`: stronger corrugation contrast. `CampusWorld.tsx`: collider now stops at the hedges (`z +-9.15`), so the verge is walkable.
+- `scripts/verify-world.checks.tsx`: the auditorium check reads the real collider instead of the layout spec.
+- Verified with `npm run verify`, `tsc`, and an offline render compared with both photos. **Awaiting the user's local check.**
+- Leftover: `wallHeight`, `eaveY`, `apexY`, `roofWidth`, `depth`, `hallLength` in `AUDITORIUM_SPEC` no longer describe the model (only
+  `wallHeight` is still read, for the collider height).
+
+## Earlier session: mobile playtest hardening
 | # | Problem | Cause | Fix |
 |---|---|---|---|
 | 1 | Textures black after returning to the tab on Android | Canvas pixels and GPU memory are purged in the background (inferred from the symptom) | All canvas textures go through a registry that can redraw them; `ContextRecovery.tsx` redraws, re-uploads and re-bakes lighting on resume or context restore, and remounts the Canvas if the context never returns (player keeps their position) |
@@ -23,7 +33,7 @@ placed by site rules in `foliage.ts`; bus and 3 lamps moved off the asphalt; 3 f
 
 ## Verification
 `npm run verify` builds the real scene in Node (no browser): all checks pass. Static world with nothing culled, main pass only:
-59 meshes, ~32.6k triangles (same mesh count as before this session). NPCs, player, sky post-effects and the shadow pass are not included, so read live totals with `?debug`.
+59 meshes, ~35.6k triangles. NPCs, player, sky post-effects and the shadow pass are not included, so read live totals with `?debug`.
 
 ## Needs a real device
 1. Android Chrome: leave the tab for a few minutes, return, and confirm grass, road and gate keep their textures.

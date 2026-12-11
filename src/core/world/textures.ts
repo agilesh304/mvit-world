@@ -350,7 +350,7 @@ export function getCorrugatedRoofMaps(): {
     };
 
   return {
-    map: proceduralTexture('corrugated-roof-map', size, size, drawRibs('#d8d4ca', '#f4f1ea'), 2, 4, true),
+    map: proceduralTexture('corrugated-roof-map', size, size, drawRibs('#a9a289', '#faf6ea'), 2, 4, true),
     bumpMap: proceduralTexture('corrugated-roof-bump', size, size, drawRibs('#555555', '#f0f0f0'), 2, 4, false),
   };
 }

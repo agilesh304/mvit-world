@@ -1345,10 +1345,148 @@ export const MainAcademicBlock: React.FC<{ palette: WorldPalette; shadows: boole
   );
 };
 
-export const AuditoriumAndOpenGround: React.FC<{ palette: WorldPalette; shadows: boolean }> = ({
-  palette,
-  shadows,
-}) => {
+/**
+ * MVIT Auditorium, measured from reference/1000129016.jpg (perspective-rectified, 1.6m eye height) and
+ * reference/frames/1000129008_0012.png. Each truss stands close to the hall wall and leans OUTWARD as it rises,
+ * so the round shoulder overhangs the walkway and is the widest point of the building.
+ * Heights are metres above ground, z is the distance from the hall's centerline.
+ */
+const AUD = {
+  finCount: 9,
+  finPitch: 3.7,
+  finThickness: 0.4,
+  finDepth: 0.75, // radial depth of the blade
+  sheetInset: 0.58, // corrugated bays sit this far behind the fin edge: the scalloped blade silhouette
+  soffitInset: 0.67,
+  lean: THREE.MathUtils.degToRad(24.5),
+  baseZ: 5.95, // outer truss chord at the top of its pedestal
+  baseY: 1.0,
+  finBottomY: 4.4,
+  sheetBottomY: 4.65,
+  shoulderR: 1.85,
+  shoulderY: 7.1,
+  wallZ: 5.0,
+  wallTopY: 6.05,
+  hallHalfLength: 14.1,
+  hedgeOuterZ: 9.1,
+};
+const AUD_TAN = Math.tan(AUD.lean);
+/** |z| of the leaning outer line (truss chord + straight fin edge) at height y */
+const audLegZ = (y: number) => AUD.baseZ + (y - AUD.baseY) * AUD_TAN;
+
+interface ProfilePoint {
+  z: number;
+  y: number;
+  nz: number;
+  ny: number;
+  /** arc length, for even texture spacing */
+  s: number;
+}
+
+/** Roof outline from the +Z lower edge, over the round shoulder and flat crown, to -Z, inset along its true normals */
+function auditoriumProfile(bottomY: number, inset: number): ProfilePoint[] {
+  const R = AUD.shoulderR;
+  const tangentY = AUD.shoulderY - R * Math.sin(AUD.lean);
+  const centerZ = audLegZ(tangentY) - R * Math.cos(AUD.lean);
+  const half: Array<[number, number, number, number]> = [
+    [audLegZ(bottomY), bottomY, Math.cos(AUD.lean), -Math.sin(AUD.lean)],
+  ];
+  const arcSegs = 12;
+  const arcEnd = THREE.MathUtils.degToRad(87.5);
+  for (let i = 0; i <= arcSegs; i++) {
+    const a = -AUD.lean + (arcEnd + AUD.lean) * (i / arcSegs);
+    half.push([centerZ + R * Math.cos(a), AUD.shoulderY + R * Math.sin(a), Math.cos(a), Math.sin(a)]);
+  }
+  // Nearly flat crown: a shallow parabola that leaves the shoulder arc without a kink
+  const [endZ, endY] = half[half.length - 1];
+  const k = 1 / Math.tan(arcEnd) / (2 * endZ);
+  for (const f of [0.6, 0.25]) {
+    const z = endZ * f;
+    const n = Math.hypot(2 * k * z, 1);
+    half.push([z, endY + k * (endZ * endZ - z * z), (2 * k * z) / n, 1 / n]);
+  }
+  const crown: [number, number, number, number] = [0, endY + k * endZ * endZ, 0, 1];
+  const all = [...half, crown, ...half.reverse().map(([z, y, nz, ny]): [number, number, number, number] => [-z, y, -nz, ny])];
+  let s = 0;
+  return all.map(([z, y, nz, ny], i) => {
+    if (i > 0) s += Math.hypot(z - all[i - 1][0], y - all[i - 1][1]);
+    return { z: z - nz * inset, y: y - ny * inset, nz, ny, s };
+  });
+}
+
+type Vec3 = [number, number, number];
+
+/** Collects quads with explicit normals, winding each one to face its normal (correct on DoubleSide materials) */
+class QuadBuilder {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private uv: number[] = [];
+
+  quad(p: [Vec3, Vec3, Vec3, Vec3], n: [Vec3, Vec3, Vec3, Vec3], uv: Array<[number, number]> = [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+    const e1 = p[1].map((v, i) => v - p[0][i]);
+    const e2 = p[2].map((v, i) => v - p[0][i]);
+    const facing =
+      (e1[1] * e2[2] - e1[2] * e2[1]) * n[0][0] + (e1[2] * e2[0] - e1[0] * e2[2]) * n[0][1] + (e1[0] * e2[1] - e1[1] * e2[0]) * n[0][2];
+    for (const i of facing >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+      this.pos.push(...p[i]);
+      this.nor.push(...n[i]);
+      this.uv.push(...uv[i]);
+    }
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    return g;
+  }
+}
+
+/** Curved skin between x0 and x1; `facing` 1 = seen from outside, -1 = soffit seen from below */
+function auditoriumSkin(profile: ProfilePoint[], x0: number, x1: number, facing: 1 | -1, uPerMetre: number, vPerMetre: number) {
+  const q = new QuadBuilder();
+  for (let i = 0; i < profile.length - 1; i++) {
+    const a = profile[i];
+    const b = profile[i + 1];
+    const na: Vec3 = [0, a.ny * facing, a.nz * facing];
+    const nb: Vec3 = [0, b.ny * facing, b.nz * facing];
+    q.quad(
+      [[x0, a.y, a.z], [x1, a.y, a.z], [x1, b.y, b.z], [x0, b.y, b.z]],
+      [na, na, nb, nb],
+      [[x0 * uPerMetre, a.s * vPerMetre], [x1 * uPerMetre, a.s * vPerMetre], [x1 * uPerMetre, b.s * vPerMetre], [x0 * uPerMetre, b.s * vPerMetre]]
+    );
+  }
+  return q.build();
+}
+
+/** Solid arched blade: outer rim, inner rim, both side faces and the two cut ends */
+function auditoriumFin(outer: ProfilePoint[], inner: ProfilePoint[], thickness: number): THREE.BufferGeometry {
+  const q = new QuadBuilder();
+  const t = thickness / 2;
+  for (let i = 0; i < outer.length - 1; i++) {
+    const [oa, ob, ia, ib] = [outer[i], outer[i + 1], inner[i], inner[i + 1]];
+    const na: Vec3 = [0, oa.ny, oa.nz];
+    const nb: Vec3 = [0, ob.ny, ob.nz];
+    const neg = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]];
+    q.quad([[-t, oa.y, oa.z], [t, oa.y, oa.z], [t, ob.y, ob.z], [-t, ob.y, ob.z]], [na, na, nb, nb]);
+    q.quad([[-t, ia.y, ia.z], [t, ia.y, ia.z], [t, ib.y, ib.z], [-t, ib.y, ib.z]], [neg(na), neg(na), neg(nb), neg(nb)]);
+    for (const x of [-t, t]) {
+      const n: Vec3 = [Math.sign(x), 0, 0];
+      q.quad([[x, oa.y, oa.z], [x, ia.y, ia.z], [x, ib.y, ib.z], [x, ob.y, ob.z]], [n, n, n, n]);
+    }
+  }
+  for (const i of [0, outer.length - 1]) {
+    const [o, n] = [outer[i], inner[i]];
+    const other = i === 0 ? outer[1] : outer[i - 1];
+    const len = Math.hypot(o.y - other.y, o.z - other.z);
+    const d: Vec3 = [0, (o.y - other.y) / len, (o.z - other.z) / len];
+    q.quad([[-t, o.y, o.z], [t, o.y, o.z], [t, n.y, n.z], [-t, n.y, n.z]], [d, d, d, d]);
+  }
+  return q.build();
+}
+
+export const AuditoriumAndOpenGround: React.FC<{ palette: WorldPalette; shadows: boolean }> = ({ shadows }) => {
   const corrugatedMaps = useMemo(() => getCorrugatedRoofMaps(), []);
   const soffitTex = useMemo(() => getSoffitRafterTexture(), []);
   const hostelFacadeTex = useMemo(() => getBackdropFacadeTexture('hostel'), []);
@@ -1415,174 +1553,162 @@ export const AuditoriumAndOpenGround: React.FC<{ palette: WorldPalette; shadows:
     return { hostelWallGeo: hw, smvmchWallGeo: sw, backdropRoofGeo: mr };
   }, []);
 
-  // Module 2: Exact Hooded Barrel Roof Profile, Recessed Cream/Olive Inner Hall, Collinear Box-Trusses, Rectangular Box Hedges & NW Clearing
+  // Module 2: MVIT Auditorium (deep arched fins over recessed corrugated bays, outward-leaning trusses) & NW Clearing
   const { northSolidsGeo, corrugatedRoofGeo, soffitGeo, auditoriumTrussGeo } = useMemo(() => {
     const parts: THREE.BufferGeometry[] = [];
     const trussParts: THREE.BufferGeometry[] = [];
     const [ax, , az] = AUDITORIUM_SPEC.position;
-    const roofLen = AUDITORIUM_SPEC.width; // 30.0m (-15..+15)
-    const hallLen = AUDITORIUM_SPEC.hallLength; // 26.8m (-13.4..+13.4, inset 1.6m inside both open ends)
-    const d = AUDITORIUM_SPEC.depth; // 11.2m (-5.6..+5.6)
-    const h = AUDITORIUM_SPEC.wallHeight; // 5.8m
-
-    // 1. Recessed Cream-and-Olive Inner Hall (strictly centered under overhanging roof)
-    const plinth = withVertexColor(new THREE.BoxGeometry(hallLen + 0.3, 0.45, d + 0.3), '#b9b4aa');
-    plinth.translate(ax, 0.225, az);
-    parts.push(plinth);
-
-    const creamBody = withVertexColor(new THREE.BoxGeometry(hallLen, h - 0.6, d), '#e6e2d5');
-    creamBody.translate(ax, (h - 0.6) / 2, az);
-    parts.push(creamBody);
-
-    const oliveFrieze = withVertexColor(new THREE.BoxGeometry(hallLen + 0.14, 0.65, d + 0.14), '#7a9b40');
-    oliveFrieze.translate(ax, h - 0.325, az);
-    parts.push(oliveFrieze);
-
-    // 11 vertical olive-green concrete structural pilasters aligned directly under the 11 blue ribs
-    const step = (roofLen - 0.6) / 10; // 2.94m (-14.7..+14.7)
-    for (let i = 0; i < 11; i++) {
-      const px = THREE.MathUtils.clamp(ax - 14.7 + i * step, ax - hallLen / 2 + 0.3, ax + hallLen / 2 - 0.3);
-      for (const side of [-1, 1]) {
-        const pil = withVertexColor(new THREE.BoxGeometry(0.55, h, 0.24), '#7a9b40');
-        pil.translate(px, h / 2, az + side * (d / 2 + 0.08));
-        parts.push(pil);
-      }
-    }
-
-    // Wide recessed dark mullioned hall windows (y=1.6..3.2) + upper clerestory band (y=3.6..4.5) + 2 entry stairs
-    for (let i = 0; i < 9; i++) {
-      const wx = ax - hallLen / 2 + 1.5 + i * (hallLen - 3.0) / 8;
-      for (const side of [-1, 1]) {
-        const lowWin = withVertexColor(new THREE.BoxGeometry(2.15, 1.55, 0.12), '#2e3c4a');
-        lowWin.translate(wx, 2.4, az + side * (d / 2 + 0.04));
-        parts.push(lowWin);
-        const clerestory = withVertexColor(new THREE.BoxGeometry(2.35, 0.85, 0.12), '#2b3642');
-        clerestory.translate(wx, 4.05, az + side * (d / 2 + 0.04));
-        parts.push(clerestory);
-      }
-    }
-    for (const sx of [ax - 6.5, ax + 6.5]) {
-      const stair = withVertexColor(new THREE.BoxGeometry(2.2, 0.45, 0.9), '#c8c3b8');
-      stair.translate(sx, 0.225, az + d / 2 + 0.55);
-      parts.push(stair);
-    }
-
-    // 2. Open-Ended Hooded Barrel Roof Cross-Section (-7.85, 4.65) -> (0, 11.25) -> (+7.85, 4.65)
-    const profile: Array<[number, number]> = [
-      [-7.85, 4.65],
-      [-6.85, 7.25],
-      [-5.75, 9.55],
-      [-3.8, 10.85],
-      [0, 11.25],
-      [3.8, 10.85],
-      [5.75, 9.55],
-      [6.85, 7.25],
-      [7.85, 4.65],
-    ];
-
-    const loftProfile = (x0: number, x1: number, radialOffset: number, withColorHex?: string) => {
-      const pos: number[] = [];
-      const uvs: number[] = [];
-      const idx: number[] = [];
-      const segs = profile.length - 1;
-      for (let i = 0; i <= segs; i++) {
-        const [pz, py] = profile[i];
-        const nz = pz;
-        const ny = py - 4.65;
-        const nLen = Math.hypot(nz, ny) || 1;
-        const oz = pz + (nz / nLen) * radialOffset;
-        const oy = py + (ny / nLen) * radialOffset;
-        const u = i / segs;
-        pos.push(ax + x0, oy, az + oz, ax + x1, oy, az + oz);
-        uvs.push(0, u * 2, (x1 - x0) / 4, u * 2);
-      }
-      for (let i = 0; i < segs; i++) {
-        const a = i * 2;
-        const b = a + 1;
-        const c = a + 2;
-        const dIdx = a + 3;
-        idx.push(a, b, c, b, dIdx, c);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      return withColorHex ? withVertexColor(g, withColorHex) : g;
+    const add = (g: THREE.BufferGeometry, hex: string, x = 0, y = 0, z = 0) => {
+      const vg = withVertexColor(g, hex);
+      vg.translate(ax + x, y, az + z);
+      parts.push(vg);
+      g.dispose();
     };
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: string) =>
+      add(new THREE.BoxGeometry(w, h, d), hex, x, y, z);
 
-    const corrugatedRoofGeo = loftProfile(-roofLen / 2, roofLen / 2, 0);
-    // Textured metallic grey-slate underside soffit with dark purlin/rafter lines
-    const soffitGeo = loftProfile(-roofLen / 2, roofLen / 2, -0.14);
+    const finXs = Array.from({ length: AUD.finCount }, (_, i) => (i - (AUD.finCount - 1) / 2) * AUD.finPitch);
+    const bayXs = finXs.slice(1).map((x) => x - AUD.finPitch / 2);
+    const roofHalf = finXs[finXs.length - 1];
 
-    // 11 Thick Royal-Blue Arched Structural Ribs (#244d9c) + thin white clamp bands at y ~ 7.3m
-    for (let i = 0; i < 11; i++) {
-      const rx = -14.7 + i * step;
-      parts.push(loftProfile(rx - 0.29, rx + 0.29, 0.22, palette.auditoriumBlueRib));
-      for (const side of [-1, 1]) {
-        const clamp = withVertexColor(new THREE.BoxGeometry(0.64, 0.22, 0.44), '#f2f0ea');
-        clamp.translate(ax + rx, 7.3, az + side * 6.95);
-        parts.push(clamp);
+    // 1. Inner hall: cream walls, olive columns on the truss lines, low windows under a ledge, narrow vent band above
+    const { wallZ, wallTopY, hallHalfLength } = AUD;
+    const OLIVE = '#7f9f35';
+    box(hallHalfLength * 2, wallTopY, wallZ * 2, 0, wallTopY / 2, 0, '#ddd8bd');
+    box(hallHalfLength * 2 + 0.08, 0.9, wallZ * 2 + 0.08, 0, 0.45, 0, '#dfe5e1');
+    // Dark set-back infill closes the space between the hall and the roof underside
+    box(hallHalfLength * 2 - 0.8, 2.2, wallZ * 2 - 0.4, 0, wallTopY + 1.05, 0, '#4a4b48');
+    for (const side of [-1, 1]) {
+      for (const x of finXs) {
+        box(0.5, wallTopY + 0.02, 0.24, THREE.MathUtils.clamp(x, 0.25 - hallHalfLength, hallHalfLength - 0.25), (wallTopY + 0.02) / 2, side * (wallZ + 0.1), OLIVE);
       }
+      box(hallHalfLength * 2, 0.12, 0.6, 0, 2.6, side * (wallZ + 0.28), '#cfc7a8');
+      bayXs.forEach((bayX, i) => {
+        // End bays shift inward so their openings stop at the corner columns
+        const x = THREE.MathUtils.clamp(bayX, 2.0 - hallHalfLength, hallHalfLength - 2.0);
+        const isDoor = i === 2 || i === 5;
+        if (isDoor) {
+          box(1.5, 2.45, 0.1, x, 1.3, side * (wallZ + 0.05), '#4b3a30');
+          box(1.9, 0.3, 0.8, x, 0.15, side * (wallZ + 0.4), '#c8c3b8');
+        } else {
+          box(2.3, 1.45, 0.1, x, 1.65, side * (wallZ + 0.02), '#2c3136');
+        }
+        box(3.0, 0.5, 0.1, x, 3.05, side * (wallZ + 0.01), '#2f3438');
+      });
+    }
+    // End walls: olive columns and a wide entrance
+    for (const end of [-1, 1]) {
+      for (const z of [-4.75, -1.7, 1.7, 4.75]) box(0.24, wallTopY + 0.02, 0.5, end * (hallHalfLength + 0.1), (wallTopY + 0.02) / 2, z, OLIVE);
+      box(0.1, 2.7, 2.6, end * (hallHalfLength + 0.05), 1.35, 0, '#3b3029');
     }
 
-    // 3. Collinear Structural Steel Box-Truss Legs continuing directly from (z=±7.85, y=4.65) to footing (z=±9.65, y=0)
+    // 2. Nine deep slate-blue arched fins with a pale bracket where the straight leg meets the round shoulder
+    const outer = auditoriumProfile(AUD.finBottomY, 0);
+    const inner = auditoriumProfile(AUD.finBottomY, AUD.finDepth);
+    const finGeo = auditoriumFin(outer, inner, AUD.finThickness);
+    const bracketY = outer[1].y - 0.06;
+    for (const x of finXs) {
+      add(finGeo.clone(), '#2b4a5e', x);
+      for (const side of [-1, 1]) {
+        const bracket = new THREE.BoxGeometry(AUD.finThickness + 0.1, 0.14, AUD.finDepth + 0.08);
+        bracket.translate(0, 0, -AUD.finDepth / 2);
+        bracket.rotateX(AUD.lean);
+        bracket.translate(0, bracketY, audLegZ(bracketY));
+        if (side < 0) bracket.rotateY(Math.PI);
+        add(bracket, '#d5dade', x);
+      }
+    }
+    finGeo.dispose();
+
+    // Recessed corrugated bays (ribs every ~0.2m) and the dark underside. Both run through the solid fins.
+    const sheetProfile = auditoriumProfile(AUD.sheetBottomY, AUD.sheetInset);
+    const ribTiles = 1 / 6.4; // texture repeats twice per unit, 16 ribs per tile
+    const sheet = withVertexColor(auditoriumSkin(sheetProfile, -roofHalf, roofHalf, 1, ribTiles, 0.1), '#ffffff');
+    // Weathered yellow-green tint over the shoulder and crown, clean sheets below the bracket line
+    const sheetPos = sheet.attributes.position;
+    const sheetCol = sheet.attributes.color;
+    const clean = new THREE.Color('#fffdf4');
+    const weathered = new THREE.Color('#d8cf93');
+    const tint = new THREE.Color();
+    for (let i = 0; i < sheetPos.count; i++) {
+      tint.lerpColors(clean, weathered, THREE.MathUtils.smoothstep(sheetPos.getY(i), 6.2, 7.6));
+      sheetCol.setXYZ(i, tint.r, tint.g, tint.b);
+    }
+    sheet.translate(ax, 0, az);
+    // The road-side bay at the +X end has a longer skirt
+    const skirt = new QuadBuilder();
+    const [skirtTopZ, skirtTopY] = [sheetProfile[0].z, sheetProfile[0].y];
+    const skirtLowY = skirtTopY - 0.95;
+    const skirtLowZ = skirtTopZ - 0.95 * AUD_TAN;
+    const sn: Vec3 = [0, -Math.sin(AUD.lean), Math.cos(AUD.lean)];
+    const [kx0, kx1] = [roofHalf - AUD.finPitch + 0.2, roofHalf - 0.2];
+    skirt.quad(
+      [[kx0, skirtLowY, skirtLowZ], [kx1, skirtLowY, skirtLowZ], [kx1, skirtTopY, skirtTopZ], [kx0, skirtTopY, skirtTopZ]],
+      [sn, sn, sn, sn],
+      [[kx0 * ribTiles, 0], [kx1 * ribTiles, 0], [kx1 * ribTiles, 0.1], [kx0 * ribTiles, 0.1]]
+    );
+    const skirtGeo = withVertexColor(skirt.build(), '#fffdf4');
+    skirtGeo.translate(ax, 0, az);
+    const corrugatedRoofGeo = mergeGeometries([sheet, skirtGeo], false);
+    sheet.dispose();
+    skirtGeo.dispose();
+
+    const soffitGeo = auditoriumSkin(auditoriumProfile(AUD.sheetBottomY, AUD.soffitInset), -roofHalf, roofHalf, -1, 1 / 8, 1 / 8);
+    soffitGeo.translate(ax, 0, az);
+
+    // 3. Four-chord lattice trusses on olive pedestals, leaning outward on the fins' own line, plus the long tie-beam
     const dir = new THREE.Vector3();
-    const mid = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
     const quat = new THREE.Quaternion();
-
-    const addBar = (a: THREE.Vector3, b: THREE.Vector3, thickness: number, hex: string) => {
-      dir.subVectors(b, a);
+    const addBar = (a: Vec3, b: Vec3, thickness: number, hex: string) => {
+      dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       const len = dir.length();
-      if (len < 0.01) return;
-      mid.addVectors(a, b).multiplyScalar(0.5);
-      quat.setFromUnitVectors(up, dir.clone().normalize());
-      const bar = withVertexColor(new THREE.BoxGeometry(thickness, len, thickness), hex);
+      quat.setFromUnitVectors(up, dir.divideScalar(len));
+      const g = new THREE.BoxGeometry(thickness, len, thickness);
+      const idx = Array.from(g.index!.array);
+      g.setIndex([...idx.slice(0, 12), ...idx.slice(24)]); // hidden end caps dropped
+      const bar = withVertexColor(g, hex);
       bar.applyQuaternion(quat);
-      bar.translate(mid.x, mid.y, mid.z);
+      bar.translate(ax + (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, az + (a[2] + b[2]) / 2);
       trussParts.push(bar);
+      g.dispose();
     };
-
-    for (let i = 0; i < 11; i++) {
-      const rx = ax - 14.7 + i * step;
+    const STEEL = '#59616a';
+    const LACING = '#6f7780';
+    const panels = 6;
+    const halfW = AUD.finThickness / 2 - 0.05;
+    /** Point on the truss: t 0 = pedestal, 1 = fin; `depth` is measured inward from the outer line */
+    const at = (x: number, side: number, t: number, depth: number): Vec3 => {
+      const y = AUD.baseY + (AUD.finBottomY + 0.12 - AUD.baseY) * t;
+      return [x, y + depth * Math.sin(AUD.lean), side * (audLegZ(y) - depth * Math.cos(AUD.lean))];
+    };
+    const [dOut, dIn] = [0.07, AUD.finDepth - 0.07];
+    for (const x of finXs) {
       for (const side of [-1, 1]) {
-        const zTop = az + side * 7.85;
-        const zBot = az + side * 9.65;
-        const chordOff = 0.21;
-        const tA = new THREE.Vector3(rx, 4.65, zTop - chordOff);
-        const bA = new THREE.Vector3(rx, 0.16, zBot - chordOff);
-        const tB = new THREE.Vector3(rx, 4.65, zTop + chordOff);
-        const bB = new THREE.Vector3(rx, 0.16, zBot + chordOff);
-        addBar(tA, bA, 0.1, '#5b636e');
-        addBar(tB, bB, 0.1, '#5b636e');
-
-        for (let k = 0; k < 5; k++) {
-          const u0 = k / 5;
-          const u1 = (k + 1) / 5;
-          const p0 = k % 2 === 0 ? new THREE.Vector3().lerpVectors(tA, bA, u0) : new THREE.Vector3().lerpVectors(tB, bB, u0);
-          const p1 = k % 2 === 0 ? new THREE.Vector3().lerpVectors(tB, bB, u1) : new THREE.Vector3().lerpVectors(tA, bA, u1);
-          addBar(p0, p1, 0.065, '#6e7682');
+        for (const w of [-halfW, halfW]) {
+          addBar(at(x + w, side, -0.03, dOut), at(x + w, side, 1, dOut), 0.09, STEEL);
+          addBar(at(x + w, side, -0.1, dIn), at(x + w, side, 1, dIn), 0.09, STEEL);
         }
-
-        const pad = withVertexColor(new THREE.BoxGeometry(0.8, 0.35, 0.8), '#c9c4ba');
-        pad.translate(rx, 0.175, zBot);
-        trussParts.push(pad);
+        // Zig-zag lacing on both faces along the walkway, a single central plane at the back
+        for (const w of side > 0 ? [-halfW, halfW] : [0]) {
+          for (let k = 0; k < panels; k++) {
+            const [d0, d1] = k % 2 === 0 ? [dOut, dIn] : [dIn, dOut];
+            addBar(at(x + w, side, k / panels, d0), at(x + w, side, (k + 1) / panels, d1), 0.05, LACING);
+            if (side > 0 && k > 0) addBar(at(x + w, side, k / panels, dOut), at(x + w, side, k / panels, dIn), 0.04, LACING);
+          }
+        }
+        box(0.62, AUD.baseY, 1.0, x, AUD.baseY / 2, side * 5.62, OLIVE);
       }
     }
-
-    // Warm terracotta-brick pedestrian verge along +Z road-facing side under trusses
-    const verge = withVertexColor(new THREE.BoxGeometry(roofLen, 0.05, 3.2), '#c98e6d');
-    verge.translate(ax, 0.025, az + d / 2 + 2.4);
-    parts.push(verge);
-
-    // 10 Crisp Rectangular Trimmed Box Hedges neatly tucked between each pair of +Z truss footings
-    for (let i = 0; i < 10; i++) {
-      const hx = ax - 14.7 + (i + 0.5) * step;
-      const hedge = withVertexColor(new THREE.BoxGeometry(2.05, 0.78, 0.92), '#4c7e38');
-      hedge.translate(hx, 0.39, az + 9.65);
-      parts.push(hedge);
+    for (const side of [-1, 1]) {
+      const beamY = AUD.finBottomY - 0.16;
+      const z = side * (audLegZ(beamY) + 0.04);
+      addBar([-roofHalf - 0.15, beamY, z], [roofHalf + 0.15, beamY, z], 0.11, '#a2a8ad');
     }
+
+    // 4a. Packed-earth verge up to the road curb, with one trimmed hedge per bay under the overhang
+    box(roofHalf * 2 + 0.8, 0.05, 10.35 - wallZ, 0, 0.025, (10.35 + wallZ) / 2, '#bd9468');
+    for (const x of bayXs) box(2.6, 0.85, 1.25, x, 0.425, AUD.hedgeOuterZ - 0.625, '#4c7e38');
 
     // 4. Organic NW meadow clearing behind Auditorium
     const meadow = new THREE.Shape();
@@ -1611,21 +1737,22 @@ export const AuditoriumAndOpenGround: React.FC<{ palette: WorldPalette; shadows:
     parts.forEach((p) => p.dispose());
     trussParts.forEach((p) => p.dispose());
     return { northSolidsGeo: mergedSolids, corrugatedRoofGeo, soffitGeo, auditoriumTrussGeo: mergedTrusses };
-  }, [palette.auditoriumBlueRib]);
+  }, []);
 
   return (
     <group>
-      {/* Merged Auditorium Recessed Cream/Olive Hall, Blue Ribs, Brick Verge, Box Hedges & NW Clearing */}
+      {/* Merged Auditorium Hall, Deep Arched Fins, Earth Verge, Box Hedges & NW Clearing */}
       <mesh geometry={northSolidsGeo} castShadow={shadows} receiveShadow={shadows}>
         <meshStandardMaterial vertexColors roughness={0.86} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Open-Ended Corrugated Off-White Hooded Barrel Roof */}
+      {/* Recessed Corrugated Off-White Bays */}
       <mesh geometry={corrugatedRoofGeo} castShadow={shadows} receiveShadow={shadows}>
         <meshStandardMaterial
           map={corrugatedMaps.map}
           bumpMap={corrugatedMaps.bumpMap}
-          bumpScale={0.02}
+          bumpScale={0.05}
+          vertexColors
           roughness={0.68}
           side={THREE.DoubleSide}
         />
@@ -1643,7 +1770,7 @@ export const AuditoriumAndOpenGround: React.FC<{ palette: WorldPalette; shadows:
         />
       </mesh>
 
-      {/* 22 Collinear Steel Box-Truss Legs + Concrete Footings (1 draw call) */}
+      {/* 18 Outward-Leaning Lattice Trusses + Horizontal Tie-Beams (1 draw call) */}
       <mesh geometry={auditoriumTrussGeo} castShadow={shadows} receiveShadow={shadows}>
         <meshStandardMaterial vertexColors roughness={0.5} metalness={0.45} />
       </mesh>

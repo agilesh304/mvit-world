@@ -215,7 +215,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           </mesh>
         </group>
 
-        {/* MVIT Auditorium Collider: out to the truss footings & road-side hedges, short of the service road */}
+        {/* MVIT Auditorium Collider: out to the hedges' road-side face (z +-9.15), leaving the earth verge & road walkable */}
         <mesh
           visible={false}
           position={[
@@ -225,7 +225,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
           ]}
         >
           <boxGeometry
-            args={[AUDITORIUM_SPEC.colliderSize[0], AUDITORIUM_SPEC.wallHeight + 2, AUDITORIUM_SPEC.colliderSize[1]]}
+            args={[AUDITORIUM_SPEC.colliderSize[0], AUDITORIUM_SPEC.wallHeight + 2, 18.3]}
           />
           <meshBasicMaterial />
         </mesh>

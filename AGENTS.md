@@ -47,3 +47,8 @@ npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 Live: https://mvit-world.pages.dev
 
 At session end, update `docs/HANDOFF.md`.
+
+## Local-First Workflow (Token Saver)
+- Never run `git push` or `wrangler pages deploy` unless I explicitly say "deploy" or "push".
+- After edits, run only `npm run verify` and `npx tsc --noEmit`, then stop so I can test locally on `npm run dev -- --host`.
+- Keep changes scoped strictly to the requested files; do not read `kit.tsx` in full when building inside `src/seasons/`.
