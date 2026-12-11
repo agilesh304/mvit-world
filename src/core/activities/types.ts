@@ -4,7 +4,7 @@ import type { ActivityReward, MatchPayout } from '../data/progressRules';
 import type { MatchReport, PlayerProgress, PressDay, TwoVoices } from '../data/types';
 import type { CampusNPC } from '../npcs/mockRoster';
 import type { ArenaSiteAnchor } from '../world/anchors';
-import type { SpotAction } from '../world/spots';
+import type { WindowId } from '../world/spots';
 import type { Store } from './store';
 
 /**
@@ -28,7 +28,7 @@ export interface ActivityPlugin {
   /** Extra HUD over the standard card, for example a scoreboard or a weapon slot */
   Overlay?: React.FC<ActivityOverlayProps>;
   /** Window that asks for choices (rival, pen) before the start. The board opens it instead of starting right away */
-  lobby?: SpotAction;
+  lobby?: WindowId;
   /** The activity has the whole screen: the player waits, the campus HUD and the touch controls step aside */
   immersive?: boolean;
   /** For kind 'arena' */

@@ -212,7 +212,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               }}
               aria-label={copy.hud.nextView(copy.views[cameraMode].label, copy.views[nextCameraMode(cameraMode)].label)}
               title={copy.hud.viewKey(copy.views[cameraMode].hint)}
-              className="panel panel-button pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px]"
+              className="panel panel-button pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[104px]"
             >
               <svg key={cameraMode} width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {VIEW_ICONS[cameraMode]}

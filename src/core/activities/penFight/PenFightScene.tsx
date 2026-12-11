@@ -5,10 +5,10 @@ import { sfx } from '../../audio/sfx';
 import { createAvatarMesh, createBlobMesh, setAvatarStride, type AvatarLook } from '../../characters/avatarMesh';
 import { cameraShot } from '../../controller/cameraShot';
 import { aimSway, steadiness } from '../../data/freshness';
-import { PEN_BENCH, PLAYER_SPOT, RIVAL_SPOT, toBench } from '../../world/penBench';
+import { PEN_BENCH, PLAYER_SPOT, RIVAL_SPOT, RIVAL_YAW, toBench } from '../../world/penBench';
 import type { ActivitySceneProps } from '../types';
 import { BenchFx } from './benchFx';
-import { benchShot } from './benchShot';
+import { arenaShot, benchShot } from './benchShot';
 import type { TierId } from './bots';
 import { gameOf } from './game';
 import type { MatchEvent } from './match';
@@ -93,7 +93,7 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
     const rival = mode === 'solo' ? createAvatarMesh([RIVALS[tier]]) : null;
     const rivalShade = rival && createBlobMesh(1);
     if (rival && rivalShade) {
-      rival.setMatrixAt(0, _m.makeRotationY(PEN_BENCH.rotationY).setPosition(...RIVAL_SPOT));
+      rival.setMatrixAt(0, _m.makeRotationY(RIVAL_YAW).setPosition(...RIVAL_SPOT));
       rivalShade.setMatrixAt(0, _m.setPosition(RIVAL_SPOT[0], RIVAL_SPOT[1] + 0.03, RIVAL_SPOT[2]));
       rival.frustumCulled = rivalShade.frustumCulled = false;
     }
@@ -111,10 +111,11 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
     [pieces]
   );
 
-  // Camera over the bench for as long as the match is on
-  useEffect(() => {
-    cameraShot.current = benchShot(size.width / Math.max(1, size.height));
-  }, [size.width, size.height]);
+  // The camera belongs to the match: the arena first, then down over the bench, and back out for the result
+  const shots = useMemo(() => {
+    const aspect = size.width / Math.max(1, size.height);
+    return { arena: arenaShot(aspect), bench: benchShot(aspect, mode) };
+  }, [size.width, size.height, mode]);
   useEffect(() => {
     const { x, z } = playerPosRef.current;
     // Started from the campus board: be there. Whoever walked up stays where they stand
@@ -254,6 +255,7 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
   useFrame((_, delta) => {
     const { match } = game;
     const c = clock.current;
+    cameraShot.current = match.phase === 'over' || (match.presenting && !calm) ? shots.arena : shots.bench;
     const dt = paused ? 0 : Math.min(0.05, Math.max(0, Number.isFinite(delta) ? delta : 0));
     c.time += dt;
     c.slow = Math.max(0, c.slow - dt);

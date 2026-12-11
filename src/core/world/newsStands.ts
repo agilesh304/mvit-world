@@ -1,5 +1,5 @@
 import type { ChunkId } from './build/context';
-import { AUD } from './build/auditorium';
+import { AUD, HALL_HALF } from './build/auditorium';
 import { AUDITORIUM_SPEC, BLUE_SHEDS } from './layout';
 
 export type NewsStandId = 'main-block' | 'apj-space' | 'veranda';
@@ -65,3 +65,14 @@ export const atCanteen = (x: number, z: number): [number, number] => {
   const [c, s] = [Math.cos(rotationY), Math.sin(rotationY)];
   return [cx + x * c + z * s, cz - x * s + z * c];
 };
+
+/** Seats of the hangout. Shared by build/canteen.ts, which draws them, and seats.ts, which lets people sit down */
+export const HALL_END_X = AUDITORIUM_SPEC.position[0] - HALL_HALF * AUDITORIUM_SPEC.scale;
+export const [, DECK, DECK_EDGE] = onVeranda(0, AUD.veranda.floorZ);
+export const SEAT_DEPTH = 0.36;
+/** Benches out of the walking line: [x, floor, z, length, rotationY] */
+export const CANTEEN_SEATS: Array<[number, number, number, number, number]> = [
+  [CANTEEN_WALL_X + 0.26, 0.05, SMALL_CANTEEN_SITE.position[2] + 2.9, 1.5, Math.PI / 2], // under the canopy, against the shed
+  [7.5, DECK, DECK_EDGE - 0.25, 2.1, 0], // on the edge of the veranda, opposite the campus board
+  [HALL_END_X - 0.27, 0.05, AUDITORIUM_SPEC.position[2] + 0.25, 1.8, Math.PI / 2], // against the end wall of the hall
+];

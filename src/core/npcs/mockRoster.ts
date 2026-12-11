@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AvatarLook } from '../characters/avatarMesh';
-import { ANNA_SPOT, REGULAR_SPOT } from '../world/spots';
+import { RIVAL_SPOT, RIVAL_YAW } from '../world/penBench';
+import { ANNA_SPOT, REGULAR_SPOT, type WindowId } from '../world/spots';
 
 /** What each student says lives in src/core/copy/dictionary.ts, keyed by `id` */
 export interface CampusNPC {
@@ -15,8 +16,8 @@ export interface CampusNPC {
   roamSpeed: number;
   phase: number;
   look: AvatarLook;
-  /** Works here: opens the canteen instead of a student profile, and is never the one you "talk to" */
-  keeper?: boolean;
+  /** Opens this window instead of a student profile, and is never the one you "talk to": the place they stand at has its own button */
+  opens?: WindowId;
 }
 
 /** Students further from the camera than this are a few pixels tall: skip them */
@@ -63,14 +64,30 @@ export function npcPose(npc: CampusNPC, t: number, out: NpcPose): NpcPose {
   return out;
 }
 
+/** Stands at the rival's end of the Pen Fight bench and waves people over (greeter.ts) */
+export const CHALLENGER_ID = 'npc-bala';
+
 export const MOCK_NPC_ROSTER: CampusNPC[] = [
+  {
+    id: CHALLENGER_ID,
+    name: 'Bala Murugan',
+    dept: 'MECH',
+    year: 'I Year',
+    club: 'Last Bench Association',
+    homeAnchor: [RIVAL_SPOT[0], RIVAL_SPOT[1] - 0.04, RIVAL_SPOT[2]],
+    roamRadius: 0,
+    roamSpeed: 0,
+    phase: RIVAL_YAW,
+    look: { shirt: '#f0b91c', trouser: '#2c3a55', hair: '#1c1816', skin: '#a06d49', hairStyle: 'part', backpack: false, kurta: false },
+    opens: 'pens',
+  },
   {
     id: 'npc-aarav',
     name: 'Aarav Krishnan',
     dept: 'CSE',
     year: 'III Year',
     club: 'FOSS Cell Lead',
-    homeAnchor: [-7.0, 0, 3.4],
+    homeAnchor: [-7.1, 0, 0.9],
     roamRadius: 1.2,
     roamSpeed: 0.5,
     phase: 0.2,
@@ -130,8 +147,8 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'EEE',
     year: 'III Year',
     club: 'Green Energy Cell',
-    homeAnchor: [24.0, 0, 5.6],
-    roamRadius: 1.3,
+    homeAnchor: [15.2, 0, -1.6],
+    roamRadius: 1.1,
     roamSpeed: 0.48,
     phase: 4.0,
     look: { shirt: '#4e8a48', trouser: '#e3ddcf', hair: '#1f1a18', skin: '#a8714b', hairStyle: 'wavy', backpack: false, kurta: true },
@@ -202,7 +219,7 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'CSE',
     year: 'I Year',
     club: 'Photography Club',
-    homeAnchor: [35.47, 0.6, 0.51],
+    homeAnchor: [35.5, 0, -3.95],
     roamRadius: 0,
     roamSpeed: 0.5,
     phase: 3.7,
@@ -242,7 +259,7 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     roamSpeed: 0,
     phase: Math.PI / 2 + 0.1,
     look: { shirt: '#e9e2cf', trouser: '#5a4632', hair: '#2a2624', skin: '#8a5a3b', hairStyle: 'part', backpack: false, kurta: false },
-    keeper: true,
+    opens: 'canteen',
   },
   {
     id: 'npc-tamizh',

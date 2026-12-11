@@ -17,6 +17,8 @@ interface MobileControlsProps {
   /** Standing at a news stand, the canteen or the board: that comes before talking */
   spot: SpotAction | null;
   onSpot: () => void;
+  /** On a bench only the stick stays: pushing it gets you up, and the bench brings its own buttons */
+  seated: boolean;
 }
 
 const JOY_MAX_RADIUS = 42;
@@ -27,6 +29,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onInteractNpc,
   spot,
   onSpot,
+  seated,
 }) => {
   const copy = useCopy();
   const joyPointerIdRef = useRef<number | null>(null);
@@ -43,6 +46,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     setKnobOffset({ x: 0, y: 0 });
     setJumpPressed(false);
   }, [visible]);
+  // A jump that was held down while sitting down ends here: its button is gone
+  useEffect(() => {
+    if (!seated) return;
+    jumpPointerIdRef.current = null;
+    mobileControlState.jump = false;
+    setJumpPressed(false);
+  }, [seated]);
 
   if (!visible) return null;
 
@@ -125,7 +135,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       </div>
 
       {/* Pointer-Captured JUMP Button */}
-      <button
+      {!seated && <button
         type="button"
         data-ui-control="true"
         style={{ touchAction: 'none', userSelect: 'none' }}
@@ -163,15 +173,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-steel text-[12px] font-bold text-slate-deep shadow">
           {copy.hud.jump}
         </span>
-      </button>
+      </button>}
 
-      {(spot || nearestNpc) && (
+      {!seated && (spot || nearestNpc) && (
         <button
           type="button"
           data-ui-control="true"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => (spot ? onSpot() : nearestNpc && onInteractNpc(nearestNpc))}
-          className="pointer-events-auto fixed right-5 bottom-28 flex min-h-[46px] items-center rounded-[11px] bg-crimson px-4 text-[14px] font-semibold text-white shadow-lg active:scale-95"
+          className="touch-action pointer-events-auto flex min-h-[46px] items-center rounded-[11px] bg-crimson px-4 text-[14px] font-semibold text-white shadow-lg active:scale-95"
         >
           {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
         </button>

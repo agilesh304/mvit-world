@@ -35,7 +35,9 @@ export type MatchEvent =
 export type Phase = 'ready' | 'aim' | 'think' | 'roll' | 'rest' | 'over';
 
 export const ROUNDS_TO_WIN = 2;
-const READY_SECONDS = { round: 1.5, handoff: 1.6, next: 0.25 };
+/** The first round leaves time to look at the arena before the camera goes over the bench */
+export const READY_SECONDS = { opening: 2.4, round: 1.5, handoff: 0.95, next: 0.25 };
+const OVER_THE_BENCH = 1.2;
 const REST_SECONDS = 1.5;
 const THINK_SECONDS = 0.9;
 /** A blow this hard gets a shout */
@@ -55,7 +57,7 @@ export class PenMatch {
   /** Style of the left player, for the bonus */
   edgeSaves = 0;
   winner: Side | null = null;
-  private wait = READY_SECONDS.round;
+  private wait = READY_SECONDS.opening;
   private mind: BotMind | null = null;
   private choice: Flick | null = null;
   private late = 0;
@@ -72,6 +74,11 @@ export class PenMatch {
 
   isBot(side: Side): boolean {
     return this.setup.mode === 'solo' && side === 1;
+  }
+
+  /** Nothing has happened yet, and there is a moment to show who plays where */
+  get presenting(): boolean {
+    return this.phase === 'ready' && this.round === 1 && this.flicks === 0 && this.wait > OVER_THE_BENCH;
   }
 
   /** The player may aim now */

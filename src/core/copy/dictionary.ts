@@ -4,6 +4,8 @@ import type { CalloutKind } from '../activities/penFight/match';
 import type { STYLE_XP } from '../data/progressRules';
 import type { MilestoneId, StoryCategory, TwoVoices } from '../data/types';
 import type { DistrictZone } from '../world/layout';
+import type { DayPart } from '../scenic/dayPart';
+import type { Landmark } from '../world/seats';
 import type { SpotAction } from '../world/spots';
 
 /**
@@ -14,6 +16,7 @@ import type { SpotAction } from '../world/spots';
  * Texts that belong to a piece of data (a headline, a snack, an errand) travel with it as `TwoVoices` and are read with voice().
  */
 export type Vibe = 'general' | 'local';
+export type BragKind = 'sweep' | 'decider' | 'streak';
 
 type PlaceId = DistrictZone['id'];
 
@@ -111,10 +114,20 @@ export interface Copy {
   /** The player's condition, shared by all games */
   freshness: { label: string; value(n: number): string; steady: string; tired: string };
   sound: { on: string; off: string };
+  /** Sitting on a bench (world/seats.ts). `any` fits every hour. The place of a line is also the name of its voice clip (audio/voiceClips.ts) */
+  scenic: {
+    standUp: string;
+    hideHud: string;
+    hidden: { tap: string; key: string };
+    nextLine: string;
+    lines: Record<Landmark, Record<DayPart | 'any', string[]>>;
+  };
   penFight: {
     title: string;
     intro: string;
     close: string;
+    /** what the friend at the bench calls out */
+    invite: string;
     rival: string;
     duo: { name: string; pitch: string };
     pays(coins: number): string;
@@ -153,7 +166,7 @@ export interface Copy {
     share: string;
     rank: string;
     record(wins: number, matches: number): string;
-    card: { headline(name: string): string; against(rival: string): string; withPen(pen: string): string; dare: string; footer: string; text(rival: string): string };
+    card: { title: string; headline(name: string): string; /** under the headline, by how the match went */ brag: Record<BragKind, string[]>; against(rival: string): string; withPen(pen: string): string; dare: string; footer: string; text(rival: string): string };
   };
   progress: {
     title: string;
@@ -208,7 +221,7 @@ const GENERAL: Copy = {
     fullHint: 'Switch to fast graphics for slower devices',
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit' },
     controls: { walk: 'walk', run: 'run', jump: 'jump', look: 'look around', view: 'change view' },
     jump: 'Jump',
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
@@ -282,6 +295,10 @@ const GENERAL: Copy = {
       quote: 'Walk slowly by the pond and you might spot a kingfisher on the far bank.',
       bio: 'Keeps a running list of the egrets and kingfishers that visit the campus pond.',
     },
+    'npc-bala': {
+      quote: 'I have a pen, you have a pen. You know what happens next.',
+      bio: 'First year, and already the keeper of the chalk lines on the Pen Fight bench at APJ Space.',
+    },
     'npc-anna': {
       quote: 'What will you have? The tea is fresh.',
       bio: 'Runs the Small Canteen at the end of the auditorium veranda.',
@@ -348,12 +365,131 @@ const GENERAL: Copy = {
   activity: { metres: (n) => `${n} m`, quit: 'Give up' },
   freshness: { label: 'Freshness', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired hand. A juice from the canteen helps' },
   sound: { on: 'Turn sound on', off: 'Turn sound off' },
+  scenic: {
+    standUp: 'Stand up',
+    hideHud: 'Hide the buttons',
+    hidden: { tap: 'Tap anywhere to bring the buttons back', key: 'Press H or click to bring the buttons back' },
+    nextLine: 'Next line',
+    lines: {
+      apj: {
+        morning: [
+          'First light on the steps, and nobody in a hurry yet.',
+          'The frames throw long shadows at this hour. Count them once.',
+        ],
+        day: [
+          'Eleven black frames and one wide sky.',
+          'A free hour looks better from here than from the library queue.',
+        ],
+        golden: [
+          'Golden hour hits different from these steps.',
+          'Ten minutes of this light, every evening, free of charge.',
+        ],
+        night: [
+          'Quiet breeze, glowing blocks. Not a bad spot to take five.',
+          'Somewhere behind those windows, a project is nearly working.',
+        ],
+        any: [
+          'Half of every good idea on campus started on a bench like this.',
+          'The lawn has stripes. The thoughts can wander.',
+        ],
+      },
+      pond: {
+        morning: [
+          'The egrets are always here before the first bell.',
+          'Mist first, then birds, then the buses.',
+        ],
+        day: [
+          'Sit still for a minute, and the kingfisher forgets you are here.',
+          'The deadline is still there. So is the water.',
+        ],
+        golden: [
+          'The whole sky, twice: once above and once below.',
+          'Last light on the water. Give it one more minute.',
+        ],
+        night: [
+          'Crickets on the bank, and lights far away on the avenue.',
+          'The pond keeps no timetable.',
+        ],
+        any: [
+          'Some answers come when you stop looking for them.',
+          'Small ripples, long thoughts.',
+        ],
+      },
+      courtyard: {
+        morning: [
+          'A new day, and the same calm face in the middle of it.',
+          'Everyone crosses this circle. Few sit down in it.',
+        ],
+        day: [
+          'Every batch has a first photo from right here.',
+          'The campus runs in circles around him, and he does not mind.',
+        ],
+        golden: [
+          'Even the bricks look warm at this hour.',
+          'The day slows down here first.',
+        ],
+        night: [
+          'Courtyard lights, soft steps, and a little less noise in the head.',
+          'The busiest place on campus, fast asleep.',
+        ],
+        any: [
+          'Breathe in. The next class can wait for one breath.',
+          'Four years pass through this circle, one walk at a time.',
+        ],
+      },
+      canteen: {
+        morning: [
+          'The first tea of the day is never just tea.',
+          'Steam, steel glasses, and the paper still warm from the press.',
+        ],
+        day: [
+          'Lunch break: the one subject with full attendance.',
+          'One samosa, four friends, and very careful mathematics.',
+        ],
+        golden: [
+          'Classes are over. Nobody is leaving, though.',
+          'The best seminar hall on campus has wooden benches.',
+        ],
+        night: [
+          'Bulbs on a wire, tea in a glass. That is enough light.',
+          'The last round of tea, and the longest stories.',
+        ],
+        any: [
+          'You will forget the menu. You will remember who paid.',
+          'Every group has a table. This could be yours.',
+        ],
+      },
+      park: {
+        morning: [
+          'Cool grass, long shadows, a paper under the arm.',
+          'The trees were up before everyone.',
+        ],
+        day: [
+          'Shade is a subject too. Take the double period.',
+          'The flower beds do not know about internals.',
+        ],
+        golden: [
+          'The light comes in sideways now, and everything slows down.',
+          'If today had a closing scene, it would look like this.',
+        ],
+        night: [
+          'Leaves, lamps, and no notifications.',
+          'The park at night sounds like a long breath out.',
+        ],
+        any: [
+          'Read one page. Or watch the path for a while.',
+          'Nothing to submit here.',
+        ],
+      },
+    },
+  },
   penFight: {
     title: 'Pen Fight',
     intro: 'Flick the other pen off the bench. First to two.',
     close: 'Close',
+    invite: 'Hey! Up for a quick Pen Fight?',
     rival: 'Choose a match',
-    duo: { name: 'Two players, one phone', pitch: 'Take turns with a friend. Both use your pen, so it is fair.' },
+    duo: { name: 'Two players, one phone', pitch: 'Put the phone between you, like a carrom board. Both use your pen, so it is fair.' },
     pays: (coins) => `${coins} coins`,
     pens: 'Choose your pen',
     stats: { weight: 'Weight', spin: 'Spin', grip: 'Grip' },
@@ -368,7 +504,7 @@ const GENERAL: Copy = {
     round: (n, last) => (last ? 'Deciding round' : `Round ${n}`),
     yourTurn: 'Your flick',
     rivalTurn: (name) => `${name} is thinking`,
-    handoff: (n) => `Pass to Player ${n}`,
+    handoff: (n) => `Player ${n}, your flick`,
     hint: 'Hold your pen, pull back, let go. The middle rams, the ends spin.',
     aim: { ram: 'Straight ram', spin: 'Spin whip', cancel: 'Let go here to take it back' },
     leave: 'Leave the bench',
@@ -402,7 +538,13 @@ const GENERAL: Copy = {
     rank: 'Bench Rank',
     record: (wins, matches) => `${wins} won of ${matches}`,
     card: {
+      title: 'Pen Fight',
       headline: (name) => `${name} rules the bench`,
+      brag: {
+        sweep: ['Two rounds, two pens on the floor. No decider needed.', 'A clean sweep. The bench barely noticed.'],
+        decider: ['One round each, then one perfect flick.', 'Went to the decider. Never looked worried.'],
+        streak: ['The bench has seen this name before.', 'They keep lining up. The result stays the same.'],
+      },
       against: (rival) => `against ${rival}`,
       withPen: (pen) => `with the ${pen}`,
       dare: 'Think your pen can do better?',
@@ -471,7 +613,7 @@ const LOCAL: Copy = {
     fullHint: 'Phone heat aagudha? Speed mode ku maathu',
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru' },
     controls: { walk: 'nada', run: 'odu, bell adichaachu', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     jump: 'Jump',
     nextView: (now, next) => `Camera ippo ${now}. ${next} ku maathu`,
@@ -503,6 +645,7 @@ const LOCAL: Copy = {
     'npc-kavya': say('npc-kavya', 'Black frame ku naduvula nillu, Main Block correct ah frame la fit aagum. 47 retake aachu, worth.'),
     'npc-keerthana': say('npc-keerthana', 'Book venumna eduthutu po, thirumba kuduthaa podhum. Library maadhiri fine ellaam illa.'),
     'npc-imran': say('npc-imran', 'Mella nada. Kingfisher um namma maadhiri thaan, attendance kuduthutu udane parandhudum.'),
+    'npc-bala': say('npc-bala', 'En kitta pen irukku, un kitta pen irukku. Apram enna, bench ready!'),
     'npc-anna': say('npc-anna', 'Enna venum, sollunga! Account la ellaam kudukka maatten, coins kudunga.'),
     'npc-tamizh': say('npc-tamizh', 'Enakku 75 percent attendance, canteen la mattum 100. Tea Delivery ku munnaadi oru samosa saapdu, speed theriyum.'),
   },
@@ -563,12 +706,131 @@ const LOCAL: Copy = {
   activity: { metres: (n) => `${n} m`, quit: 'Podhum, stop' },
   freshness: { label: 'Energy', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired ah irukka. Canteen juice oru glass podhum' },
   sound: { on: 'Sound on pannu', off: 'Sound off pannu' },
+  scenic: {
+    standUp: 'Ezhundhuko',
+    hideHud: 'Button ellam maraikka',
+    hidden: { tap: 'Enga venaalum tap pannu, button ellam thirumba varum', key: 'H illana click, button ellam thirumba varum' },
+    nextLine: 'Adutha line',
+    lines: {
+      apj: {
+        morning: [
+          'Kaalaila indha velicham paartha, first hour ku kooda mood varum.',
+          'Innum bell adikkala. Indha amaidhi namakku mattum thaan.',
+        ],
+        day: [
+          'Free hour na library nu solluvom, aana kaal inga thaan varum.',
+          'Padhinonnu black frame, oru periya vaanam. Vera enna venum?',
+        ],
+        golden: [
+          'Placement tension ellam konjam side la vai... indha view paaru.',
+          'Indha evening light ku filter eh thevai illa.',
+        ],
+        night: [
+          'Main Block light ellam eriyudhu. Yaaro innum record ezhudhuraanga.',
+          'Naalaiku viva. Innaiku indha kaathu.',
+        ],
+        any: [
+          'Enna vaazhka da... oru tea, indha kaathu, podhum.',
+          'Project idea ellam lab la varaadhu, inga thaan varum.',
+        ],
+      },
+      pond: {
+        morning: [
+          'Kokku ellam first hour ku munnaadiye present. Namma thaan late.',
+          'Kaalai amaidhi. Phone kooda silent la vechuko.',
+        ],
+        day: [
+          'Asaiyaama ukkaaru, kingfisher pakkathula varum.',
+          'Internal marks ah patthi meen ku kavalaiye illa.',
+        ],
+        golden: [
+          'Vaanam rendu thadava theriyudhu. Mela onnu, keezha onnu.',
+          'Innum oru nimisham. Indha color poidum.',
+        ],
+        night: [
+          'Poochi satham, dhoorathula light. Vera level amaidhi.',
+          'Arrear ah irundhaalum, indha kaathu ellaarukkum pass thaan.',
+        ],
+        any: [
+          'Manasu konjam heavy ah? Inga konja neram vechuttu po.',
+          'Chinna alai, periya yosanai.',
+        ],
+      },
+      courtyard: {
+        morning: [
+          'Pudhu naal. Buddha adhe smile oda wait pandraaru.',
+          'Ellaarum indha circle ah thaandi poraanga. Ukkaarradhu konja peru thaan.',
+        ],
+        day: [
+          'First year group photo inga thaan. Farewell photo um inga thaan.',
+          'Class ku odura koottam nadula, ivar mattum tension free.',
+        ],
+        golden: [
+          'Indha neram la sengal kooda thangam maadhiri irukku.',
+          'Day slow aagura first edam idhu thaan.',
+        ],
+        night: [
+          'Courtyard light, amaidhi, konjam kaathu. Thookam kooda nalla varum.',
+          'Pagal la evlo satham, ippo paaru evlo amaidhi.',
+        ],
+        any: [
+          'Oru deep breath. Adutha class anga thaan irukkum.',
+          'Naalu varusham, indha oru circle. Ellaam nyabagam irukkum.',
+        ],
+      },
+      canteen: {
+        morning: [
+          'First tea illaama first hour ah? Vaaippe illa.',
+          'Steel glass, soodu tea, pudhu paper. Morning set.',
+        ],
+        day: [
+          'Lunch break ku mattum full attendance, paathiya?',
+          'Oru samosa, naalu friends. Kanakku la ellaarum pro.',
+        ],
+        golden: [
+          'Class mudinju oru mani neram aachu. Yaarum kelambala.',
+          'Naalaiku seminar, innaiku tea. Priority correct ah irukku.',
+        ],
+        night: [
+          'Bulb velicham, oru glass tea, mudivilla kadhai.',
+          'Kadaisi round tea ku thaan periya periya kadhai varum.',
+        ],
+        any: [
+          'Yaar kaasu kudukkaradhu nu pesi mudikkave oru mani neram aagum.',
+          'Account la ezhudhiko Anna... illa illa, coins irukku!',
+        ],
+      },
+      park: {
+        morning: [
+          'Kaalai kaathu, pachai pul. Alarm kooda mannichidalaam.',
+          'Maram ellam seekiram ezhundhuduchu. Namma thaan late.',
+        ],
+        day: [
+          'Nizhal la ukkaandha, semester kooda chinnadha theriyum.',
+          'Phone la 2 percent, manasula 100 percent.',
+        ],
+        golden: [
+          'Padathula climax scene maadhiri irukku indha velicham.',
+          'Evening walk nu sollitu, full ah ukkaandhe irukkom.',
+        ],
+        night: [
+          'Ilai satham mattum thaan. Group la kooda message illa.',
+          'Naalaiku eppadiyo pogum. Innaiku idhu podhum.',
+        ],
+        any: [
+          'Oru page padi. Illana sutthi paaru, adhuvum padippu thaan.',
+          'Inga submit panna onnum illa. Relax.',
+        ],
+      },
+    },
+  },
   penFight: {
     title: 'Pen Fight',
     intro: 'Rival pen ah bench la irundhu keezha thallu. First to two.',
     close: 'Close pannu',
+    invite: 'Machi, oru pen fight podalaama?',
     rival: 'Yaar kooda match?',
-    duo: { name: 'Friend kooda, ore phone', pitch: 'Maathi maathi aadunga. Rendu perukkum un pen thaan, so fair match.' },
+    duo: { name: 'Friend kooda, ore phone', pitch: 'Phone ah naduvula vechu, carrom maadhiri aadunga. Rendu perukkum un pen thaan, so fair match.' },
     pays: (coins) => `${coins} coins`,
     pens: 'Un pen edhu?',
     stats: { weight: 'Weight', spin: 'Spin', grip: 'Grip' },
@@ -583,7 +845,7 @@ const LOCAL: Copy = {
     round: (n, last) => (last ? 'Final round!' : `Round ${n}`),
     yourTurn: 'Un turn',
     rivalTurn: (name) => `${name} plan podraaru`,
-    handoff: (n) => `Phone ah Player ${n} kitta kudu`,
+    handoff: (n) => `Player ${n}, un turn`,
     hint: 'Pen ah touch pannu, back ku drag pannu, vidu. Naduvula straight hit, corner la spin.',
     aim: { ram: 'Straight hit', spin: 'Spin whip', cancel: 'Inga vitta cancel' },
     leave: 'Bench la irundhu kelambu',
@@ -617,7 +879,13 @@ const LOCAL: Copy = {
     rank: 'Bench Rank',
     record: (wins, matches) => `${matches} la ${wins} win`,
     card: {
-      headline: (name) => `${name} thaan bench oda gethu`,
+      title: 'Pen Fight',
+      headline: (name) => `${name} thaan bench oda gethu!`,
+      brag: {
+        sweep: ['Rendu round, rendu flick, match over. Decider ku velaiye illa.', 'Clean sweep! Rival pen innum keezha thaan irukku.'],
+        decider: ['Final round varaikkum ponom. Kadaisi flick la mudichaachu!', 'Last round, oru flick, full bench silent.'],
+        streak: ['Thodarndhu win. Adutha aal line la vaanga!', 'Bench ku indha peru nalla theriyum.'],
+      },
       against: (rival) => `${rival} kooda match`,
       withPen: (pen) => `Pen: ${pen}`,
       dare: 'Un pen ku dhairiyam irukka?',

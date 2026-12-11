@@ -480,7 +480,7 @@ export const BENCHES: Array<[number, number, number]> = [
   [-8.1, -5.4, 0.98], [-8.1, 5.4, 2.16], [8.1, -5.4, -0.98], [8.1, 5.4, -2.16],
   [44.9, -7.4, -1.35], [18.6, -10.9, 0.15],
   [-0.6, 45.0, 1.57], [13.8, 45.0, -1.57], [6.6, 52.2, 3.14], [-10.8, 37.6, 0.2],
-  [-3.2, -94.0, -1.35], [-12.6, -83.6, 0.12],
+  [-3.2, -94.0, -1.35], [-12.6, -83.6, Math.PI + 0.12], // both look over the pond
 ];
 
 /** Plain stone slab seats along the outer walk behind the striped lawn: [x, z, rotY, ground level]. The one at 104 degrees is the Pen Fight Arena (penBench.ts) */

@@ -4,7 +4,7 @@ import { Canvas } from '@react-three/fiber';
 import { KeyboardControls, type KeyboardControlsEntry } from '@react-three/drei';
 import { CampusWorld } from './core/world/CampusWorld';
 import { ContextRecovery } from './core/scene/ContextRecovery';
-import { buildWorldPalette } from './core/world/palette';
+import { buildWorldPalette, parseTimeParam } from './core/world/palette';
 import { PLAYER_SPAWN, detectDistrict, type DistrictZone } from './core/world/layout';
 import { Player, type TeleportCommand } from './core/controller/Player';
 import { nextCameraMode, parseCameraMode, type CameraMode } from './core/controller/viewModes';
@@ -21,7 +21,12 @@ import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
 import { briefingDoneOn } from './core/data/progressRules';
-import { spotNear, type SpotAction } from './core/world/spots';
+import { spotNear, type SpotAction, type WindowId } from './core/world/spots';
+import { seatNear, type Seat } from './core/world/seats';
+import { dayPartOf } from './core/scenic/dayPart';
+import { SeatScene } from './core/scenic/SeatScene';
+import { sfx } from './core/audio/sfx';
+import { SeatOverlay } from './ui/scenic/SeatOverlay';
 import { CanteenLayer } from './core/world/CanteenLayer';
 import { useActivity } from './core/activities/useActivity';
 import { penFight } from './core/activities/penFight';
@@ -66,6 +71,8 @@ export function App() {
     [timeParam, activeSeason.palettePatch]
   );
 
+  const dayPart = useMemo(() => dayPartOf(parseTimeParam(timeParam).hourFloat), [timeParam]);
+
   const [lowSpec, setLowSpec] = useState<boolean>(() => detectAutoLowSpec());
   const quality = useMemo(() => getQualitySettings(lowSpec), [lowSpec]);
 
@@ -97,24 +104,45 @@ export function App() {
   const { progress, markRead, vote, buy, win, tire, chosePen, playMatch } = useProgress(pushToasts);
   const freshness = useFreshness(progress, day);
 
+  const playerPosRef = useRef({ x: PLAYER_SPAWN.position[0], y: PLAYER_SPAWN.position[1], z: PLAYER_SPAWN.position[2] });
+
   /** Where E opens something: a news stand, the canteen counter, the campus board */
   const [spot, setSpot] = useState<SpotAction | null>(null);
-  const [openWindow, setOpenWindow] = useState<SpotAction | null>(null);
+  const [openWindow, setOpenWindow] = useState<WindowId | null>(null);
+  /** The bench the player sits on, and whether they cleared the screen for a picture */
+  const [seat, setSeat] = useState<Seat | null>(null);
+  const [hudHidden, setHudHidden] = useState(false);
+  const standUp = useCallback(() => {
+    setSeat(null);
+    setHudHidden(false);
+  }, []);
   /** A match has the whole screen: a stray tap must not open a window over it */
   const onStage = useRef(false);
-  const open = useCallback((which: SpotAction) => {
+  const open = useCallback((which: WindowId) => {
     if (onStage.current) return;
     setSelectedNpc(null);
     setOpenWindow(which);
   }, []);
+  const answer = useCallback(
+    (which: SpotAction) => {
+      if (which !== 'sit') return open(which);
+      const { x, z } = playerPosRef.current;
+      const bench = seatNear(x, z);
+      if (!bench || onStage.current) return;
+      sfx.unlock(); // this runs inside a tap or a key press, which is when a browser allows sound
+      setSelectedNpc(null);
+      setSeat(bench);
+    },
+    [open]
+  );
   const openPaper = useCallback(() => open('paper'), [open]);
   const openCanteen = useCallback(() => open('canteen'), [open]);
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
-  const openSpot = useCallback(() => spot && open(spot), [spot, open]);
+  const openSpot = useCallback(() => spot && answer(spot), [spot, answer]);
   const closeWindow = useCallback(() => setOpenWindow(null), []);
   const selectNpc = useCallback((npc: CampusNPC) => {
-    if (npc.keeper) open('canteen');
+    if (npc.opens) open(npc.opens);
     else if (!onStage.current) setSelectedNpc(npc);
   }, [open]);
   /** A window covers the campus: the player waits and the HUD steps aside */
@@ -135,21 +163,25 @@ export function App() {
   onStage.current = immersive;
   /** The player walks: no window is open and no match has the screen */
   const roaming = !busy && !immersive;
+  const mode = (session?.memory.options as Partial<MatchSetup> | undefined)?.mode;
+  const atBench = session?.plugin.id === penFight.id;
   /** From the board. An activity with choices to make shows its lobby first */
   const pickActivity = useCallback(
     (plugin: ActivityPlugin) => {
       if (plugin.lobby) return setOpenWindow(plugin.lobby);
+      standUp();
       start(plugin);
       setOpenWindow(null);
     },
-    [start]
+    [start, standUp]
   );
   const startPenFight = useCallback(
     (setup: Omit<MatchSetup, 'seed'>) => {
+      standUp();
       start(penFight, setup);
       setOpenWindow(null);
     },
-    [start]
+    [start, standUp]
   );
   const backToLobby = useCallback(() => {
     const lobby = session?.plugin.lobby;
@@ -163,7 +195,6 @@ export function App() {
   const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => setTeleportCmd({ position, yaw, snap, nonce: Date.now() }), []);
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
-  const playerPosRef = useRef({ x: PLAYER_SPAWN.position[0], y: PLAYER_SPAWN.position[1], z: PLAYER_SPAWN.position[2] });
 
   // Android tab-resume recovery: re-bake lighting, or remount the Canvas if its WebGL context never returns
   const [envVersion, setEnvVersion] = useState(0);
@@ -184,9 +215,10 @@ export function App() {
 
   const handleTeleport = useCallback((target: DistrictZone) => {
     finish({ outcome: 'lost', reason: 'travel' }); // an errand is run on foot
+    standUp();
     movePlayer(target.teleportPos, target.teleportYaw);
     setDistrict(target);
-  }, [finish, movePlayer]);
+  }, [finish, movePlayer, standUp]);
 
   const handlePlayerMove = useCallback(
     (x: number, y: number, z: number, heading: number) => {
@@ -216,18 +248,19 @@ export function App() {
     }));
   }, []);
 
-  // 'E': open what you stand at, otherwise talk to the nearest student
+  // 'E': get up, open what you stand at, otherwise talk to the nearest student
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code !== 'KeyE') return;
-      if (spot) open(spot);
+      if (seat) standUp();
+      else if (spot) answer(spot);
       else if (nearestNpc) {
         setSelectedNpc((prev) => (prev?.id === nearestNpc.id ? null : nearestNpc));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nearestNpc, spot, roaming, open]);
+  }, [nearestNpc, spot, roaming, seat, standUp, answer]);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">
@@ -259,16 +292,18 @@ export function App() {
           />
 
           <CampusNPCs
-            talkNpcId={!roaming || spot ? null : (nearestNpc?.id ?? null)}
+            talkNpcId={!roaming || spot || seat ? null : (nearestNpc?.id ?? null)}
             selectedNpcId={selectedNpc?.id ?? null}
             isTouchDevice={quality.isTouchDevice || forceTouch}
             onSelectNpc={selectNpc}
             livePositionsRef={liveNpcPositionsRef}
+            playerPosRef={playerPosRef}
+            challenger={atBench ? (mode === 'duo' ? 'idle' : 'away') : !roaming ? 'idle' : spot === 'pens' || seat ? 'quiet' : 'invite'}
           />
 
           <NewsStandLayer unread={!briefingDoneOn(progress, day)} onOpen={openPaper} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
-          {session?.plugin.id !== penFight.id && <PenBenchLayer onOpen={openPens} />}
+          {!atBench && <PenBenchLayer onOpen={openPens} />}
 
           {session?.plugin.Scene && (
             <session.plugin.Scene
@@ -286,6 +321,8 @@ export function App() {
             />
           )}
 
+          {seat && <SeatScene seat={seat} />}
+
           <Player
             cameraMode={cameraMode}
             accentColor={profile.color}
@@ -293,6 +330,8 @@ export function App() {
             jumpBoost={perks.jump}
             spawned={roaming}
             teleportCmd={teleportCmd}
+            seat={seat}
+            onStandUp={standUp}
             resumePositionRef={playerPosRef}
             liveNpcPositionsRef={liveNpcPositionsRef}
             onNearestNpcChange={setNearestNpc}
@@ -308,7 +347,7 @@ export function App() {
       <CampusHUD
         cameraMode={cameraMode}
         onCycleCamera={cycleCameraMode}
-        visible={roaming}
+        visible={roaming && !hudHidden}
         playerPosRef={playerPosRef}
         district={district}
         headingDeg={headingDeg}
@@ -318,13 +357,13 @@ export function App() {
         profile={profile}
         progress={progress}
         day={day}
-        spot={spot}
+        spot={seat ? null : spot}
         onSpot={openSpot}
         perks={perks.active}
         vitals={vitals}
         session={session}
         onQuitActivity={quitActivity}
-        nearestNpc={roaming ? nearestNpc : null}
+        nearestNpc={roaming && !seat ? nearestNpc : null}
         onToggleLowSpec={handleToggleLowSpec}
         onTeleport={handleTeleport}
         onOpenProfileModal={() => setSpawnModalOpen(true)}
@@ -332,12 +371,26 @@ export function App() {
       />
 
       <MobileControls
-        visible={roaming && (quality.isTouchDevice || forceTouch)}
+        seated={seat !== null}
+        visible={roaming && !hudHidden && (quality.isTouchDevice || forceTouch)}
         nearestNpc={nearestNpc}
         onInteractNpc={setSelectedNpc}
         spot={spot}
         onSpot={openSpot}
       />
+
+      {seat && (
+        <SeatOverlay
+          key={seat.id}
+          seat={seat}
+          part={dayPart}
+          visible={roaming}
+          hudHidden={hudHidden}
+          onHideHud={setHudHidden}
+          onStandUp={standUp}
+          isTouchDevice={quality.isTouchDevice || forceTouch}
+        />
+      )}
 
       {session?.plugin.Overlay && !busy && (
         <session.plugin.Overlay

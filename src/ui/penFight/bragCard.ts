@@ -1,6 +1,6 @@
 import type { TierId } from '../../core/activities/penFight/bots';
 import { tierById } from '../../core/activities/penFight/bots';
-import { voice, type Copy, type Vibe } from '../../core/copy/dictionary';
+import { voice, type BragKind, type Copy, type Vibe } from '../../core/copy/dictionary';
 import { BENCH_RANKS, penById, type PenId, type PenSpec } from '../../core/data/pens';
 import { CANARY, CRIMSON, DISPLAY, INK, PAPER, SHARE_SIZE, TEXT, fit, shareImage, write, type Ctx, type ShareOutcome } from '../shareImage';
 
@@ -11,7 +11,12 @@ export interface Brag {
   pen: PenId;
   rank: number;
   streak: number;
+  /** chooses among the brag lines, so that a switch of language keeps the line */
+  pick: number;
 }
+
+/** A run of wins says more than how the last one went */
+export const bragKind = ({ score, streak }: Pick<Brag, 'score' | 'streak'>): BragKind => (streak >= 3 ? 'streak' : score[1] === 0 ? 'sweep' : 'decider');
 
 /** A pen seen from above, tip to the right, centred on the origin */
 function drawPen(ctx: Ctx, pen: PenSpec, ink: string, length: number): void {
@@ -46,9 +51,10 @@ export function drawBragCard(ctx: Ctx, brag: Brag, vibe: Vibe, copy: Copy): void
   ctx.fillStyle = CRIMSON;
   ctx.fillRect(0, 0, W, H);
 
-  write(ctx, fit(ctx, 'PEN FIGHT', 800, DISPLAY, inner, 190, 176, 80, 1.05), M, 226, CANARY);
-  const name = fit(ctx, text.headline(brag.player), 800, DISPLAY, inner, 210, 88, 46, 1.06);
-  write(ctx, name, M, 426, '#ffffff');
+  write(ctx, fit(ctx, text.title.toUpperCase(), 800, DISPLAY, inner, 190, 176, 80, 1.05), M, 226, CANARY);
+  const below = write(ctx, fit(ctx, text.headline(brag.player), 800, DISPLAY, inner, 168, 82, 44, 1.04), M, 410, '#ffffff');
+  const boasts = text.brag[bragKind(brag)];
+  write(ctx, fit(ctx, boasts[brag.pick % boasts.length], 600, TEXT, inner, 676 - below - 14, 40, 24, 1.2), M, below + 14, PAPER);
 
   // The bench from above, with the rival's pen on its way over the edge
   const top = 690;

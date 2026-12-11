@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { createAvatarMesh, createBlobMesh, setAvatarFade, setAvatarStride, type AvatarLook } from './avatarMesh';
+import { createAvatarMesh, createBlobMesh, setAvatarFade, setAvatarSit, setAvatarStride, type AvatarLook } from './avatarMesh';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -12,12 +12,14 @@ interface StudentAvatarProps {
   isRunningRef: React.MutableRefObject<boolean>;
   /** 1 = solid, 0 = gone: the camera is at the player's own head. Below 0 the ground shadow goes too */
   fadeRef: React.MutableRefObject<number>;
+  /** 0 standing .. 1 sitting */
+  sitRef: React.MutableRefObject<number>;
 }
 
 const IDENTITY = new THREE.Matrix4();
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
-export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMovingRef, isRunningRef, fadeRef }) => {
+export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMovingRef, isRunningRef, fadeRef, sitRef }) => {
   const { body, blob } = useMemo(() => {
     const look: AvatarLook = {
       shirt: accentColor, trouser: '#2c3442', hair: '#231d1a', skin: '#c98f68', hairStyle: 'part', backpack: true, kurta: false,
@@ -50,7 +52,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMov
     state.phase += dt * (isRunningRef.current ? 11.5 : 8);
     setAvatarStride(body, 0, state.phase, state.amount);
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
-    blob.visible = fadeRef.current >= 0;
+    setAvatarSit(body, 0, sitRef.current);
+    blob.visible = fadeRef.current >= 0 && sitRef.current < 0.5; // a bench has a shadow of its own
     body.visible = fadeRef.current > 0.02;
   });
 

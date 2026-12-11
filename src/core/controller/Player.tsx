@@ -7,11 +7,13 @@ import BVHEcctrl, {
   useEcctrlStore,
   type BVHEcctrlApi,
 } from 'bvhecctrl';
-import { StudentAvatar } from '../characters/AvatarKit';
+import { PLAYER_REST_HEIGHT, StudentAvatar } from '../characters/AvatarKit';
+import { SEATED_LIFT } from '../characters/avatarMesh';
 import { mobileControlState } from './MobileControls';
 import { PLAYER_MOTION } from './motion';
 import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
+import { standSpot, type Seat } from '../world/seats';
 import { ShotBlend, cameraShot } from './cameraShot';
 import { clampToCanopies, duckBelowCanopies } from './canopyCamera';
 import { TurnFollow } from './turnFollow';
@@ -34,6 +36,10 @@ interface PlayerProps {
   jumpBoost: number;
   spawned: boolean;
   teleportCmd: TeleportCommand | null;
+  /** The bench the player sits on */
+  seat: Seat | null;
+  /** They moved or jumped: the host takes the seat away */
+  onStandUp: () => void;
   /** Last known position: the player resumes here if the Canvas has to be remounted */
   resumePositionRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
@@ -50,6 +56,8 @@ const LOOK_SPEED = { touch: 0.0086, mouse: 0.0065 };
 const LOOK_SLOP = 4;
 /** How strongly the camera follows a turn. From the eyes only the thumb stick turns you: A and D stay a sidestep there */
 const FOLLOW = { third: 1, firstTouch: 0.62 };
+/** Seconds to sit down and to get up */
+const SIT_SECONDS = { down: 0.7, up: 0.35 };
 
 /** The controller gets its input from setMovement() only, so its own key bindings are switched off */
 const NO_KEYS: [] = [];
@@ -66,6 +74,7 @@ const _lookDir = new THREE.Vector3();
 const _move = { x: 0, y: 0 };
 const _turn = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
+const _seatPos = new THREE.Vector3();
 const _sightBlockers: THREE.Mesh[] = [];
 
 const isFiniteVec3 = (v: THREE.Vector3) =>
@@ -78,6 +87,8 @@ export const Player: React.FC<PlayerProps> = ({
   jumpBoost,
   spawned,
   teleportCmd,
+  seat,
+  onStandUp,
   resumePositionRef,
   liveNpcPositionsRef,
   onNearestNpcChange,
@@ -113,6 +124,11 @@ export const Player: React.FC<PlayerProps> = ({
   const speed = useRef(0);
   const snap = useRef(false);
   const lastNearestId = useRef<string | null>(null);
+  /** On the way to a bench, on it, or getting up. `armed`: the stick that led here has been let go, so moving it again means "get up" */
+  const sitting = useRef<{ seat: Seat | null; leaving: boolean; t: number; armed: boolean; from: THREE.Vector3 }>({ seat: null, leaving: false, t: 0, armed: false, from: new THREE.Vector3() });
+  const sitAmount = useRef(0);
+  /** The controller rests while we place the body ourselves: benches are solid, and it would push the player off */
+  const [held, setHeld] = useState(seat !== null);
   const uiTickAccum = useRef(0);
 
   // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
@@ -170,9 +186,24 @@ export const Player: React.FC<PlayerProps> = ({
     ecctrlRef.current?.model?.rotation.set(0, PLAYER_SPAWN.yaw + Math.PI, 0);
   }, [hasColliders]);
 
+  // Sit down and stand up. A remounted Canvas (Android tab resume) finds the player on the bench again
+  useEffect(() => {
+    const s = sitting.current;
+    const group = ecctrlRef.current?.group;
+    if (!group || seat === (s.leaving ? null : s.seat)) return;
+    s.from.copy(group.position);
+    if (seat) {
+      Object.assign(s, { seat, leaving: false, t: 0, armed: false });
+      setHeld(true);
+    } else Object.assign(s, { leaving: true, t: 1 });
+  }, [seat, hasColliders]);
+
   // Instant travel from the campus map
   useEffect(() => {
     if (!teleportCmd || !ecctrlRef.current?.group) return;
+    sitting.current.seat = null;
+    sitting.current.leaving = false;
+    setHeld(false);
     ecctrlRef.current.group.position.set(...teleportCmd.position);
     ecctrlRef.current.resetLinVel();
     smoothTarget.current.set(...teleportCmd.position);
@@ -206,6 +237,27 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
 
+    const s = sitting.current;
+    if (group && s.seat) {
+      s.t = THREE.MathUtils.clamp(s.t + (s.leaving ? -dt / SIT_SECONDS.up : dt / SIT_SECONDS.down), 0, 1);
+      const k = s.t * s.t * (3 - 2 * s.t);
+      if (s.leaving) {
+        const [x, y, z] = standSpot(s.seat);
+        group.position.lerpVectors(_seatPos.set(x, y + PLAYER_REST_HEIGHT + 0.02, z), s.from, k);
+      } else group.position.lerpVectors(s.from, _seatPos.set(s.seat.x, s.seat.top + SEATED_LIFT + PLAYER_REST_HEIGHT, s.seat.z), k);
+      ecctrlRef.current?.model?.quaternion.slerp(_turn.setFromAxisAngle(_up, s.seat.yaw), 1 - Math.exp(-10 * dt));
+      // and the view they come back to looks the same way
+      const off = s.seat.yaw + Math.PI - camYaw.current;
+      camYaw.current += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-4 * dt));
+      if (s.leaving && s.t === 0) {
+        s.seat = null;
+        s.leaving = false;
+        ecctrlRef.current?.resetLinVel();
+        setHeld(false);
+      }
+    }
+    sitAmount.current += ((s.seat && !s.leaving ? 1 : 0) - sitAmount.current) * (1 - Math.exp(-9 * dt));
+
     // One camera for every view, with BVH wall collision when in street-level range
     // (one NaN would otherwise stick in these lerped values forever and blank the view)
     if (!Number.isFinite(camYaw.current)) camYaw.current = PLAYER_SPAWN.yaw;
@@ -221,6 +273,16 @@ export const Player: React.FC<PlayerProps> = ({
       moveY /= push;
     }
 
+    // On a bench, any step or jump gets you up again
+    if (s.seat && !s.leaving && spawned) {
+      const moving = push > 0.2 || mobileControlState.jump || Boolean(keys.jump);
+      if (!moving) s.armed = true;
+      else if (s.armed) {
+        s.armed = false;
+        onStandUp();
+      }
+    }
+
     // Turn with the player: steering to a side while moving swings the view round behind the new heading
     if (isFiniteVec3(pos)) {
       const covered = Math.hypot(pos.x - lastPos.current.x, pos.z - lastPos.current.z) / Math.max(dt, 1e-3);
@@ -233,7 +295,7 @@ export const Player: React.FC<PlayerProps> = ({
       y: moveY,
       speed: speed.current,
       looking: isDragging.current,
-      strength: !spawned ? 0 : cameraMode === 'third' ? FOLLOW.third : cameraMode === 'first' && onStick ? FOLLOW.firstTouch : 0,
+      strength: !spawned || s.seat ? 0 : cameraMode === 'third' ? FOLLOW.third : cameraMode === 'first' && onStick ? FOLLOW.firstTouch : 0,
     });
     const view = rig.update(dt, size.width / Math.max(1, size.height));
     if (isFiniteVec3(pos)) smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
@@ -373,10 +435,11 @@ export const Player: React.FC<PlayerProps> = ({
     const headGap = Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z);
     bodyFade.current = THREE.MathUtils.smoothstep(headGap, 0.7, 1.5);
 
-    // A shot (the pen fight bench) lies on top of the player's own view. Out of sight until the camera comes back
+    // A shot (the pen fight, a bench with a view) lies on top of the player's own view. Out of sight until the camera comes back, unless they are part of it
     ownCamera.current.copy(camera.position);
     shot.apply(camera as THREE.PerspectiveCamera, dt);
-    if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);
+    if (shot.showsPlayer) bodyFade.current = THREE.MathUtils.smoothstep(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0.7, 1.5);
+    else if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);
 
     // Steering goes by heading; the controller wants them in the visible camera's frame
     moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, cameraMode === 'front');
@@ -388,14 +451,14 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Standing still in front view, turn to the camera; from the eyes, the body follows the gaze
     const model = ecctrlRef.current?.model;
-    if (model && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
+    if (model && !s.seat && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
       // by quaternion: the controller's own turns come back as flipped Euler angles past 90 degrees
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, camYaw.current + Math.PI), 1 - Math.exp(-8 * dt));
     }
 
     // Subtle walk/run leg & arm stride animation state
     const status = characterStatus.animationStatus;
-    isMovingRef.current = status === 'WALK' || status === 'RUN';
+    isMovingRef.current = !s.seat && (status === 'WALK' || status === 'RUN');
     isRunningRef.current = status === 'RUN';
 
     // Throttled UI state sync (~10 Hz) for HUD district, compass, and nearest NPC
@@ -409,7 +472,7 @@ export const Player: React.FC<PlayerProps> = ({
       let nearest: CampusNPC | null = null;
       let nearestDist = 4.6;
       for (const item of liveNpcPositionsRef.current) {
-        if (item.npc.keeper) continue;
+        if (item.npc.opens) continue;
         const d = Math.hypot(item.x - pos.x, item.z - pos.z);
         if (d < nearestDist) {
           nearestDist = d;
@@ -431,7 +494,7 @@ export const Player: React.FC<PlayerProps> = ({
     <BVHEcctrl
       ref={ecctrlRef}
       position={startPosition.current}
-      paused={!spawned}
+      paused={!spawned || held}
       delay={0.1}
       colliderCapsuleArgs={[PLAYER_MOTION.radius, 0.65, 4, 8]}
       floatHeight={0.18}
@@ -445,6 +508,7 @@ export const Player: React.FC<PlayerProps> = ({
         isMovingRef={isMovingRef}
         isRunningRef={isRunningRef}
         fadeRef={bodyFade}
+        sitRef={sitAmount}
       />
     </BVHEcctrl>
     </KeyboardControls>

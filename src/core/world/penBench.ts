@@ -40,8 +40,11 @@ const standing = (x: number, y: number, z: number): [number, number, number] => 
   const [wx, wz] = atBench(x, z);
   return [wx, y, wz];
 };
-/** Where a challenger stands: across the bench, on the side of the striped lawn */
-export const RIVAL_SPOT = standing(0.62, PEN_BENCH.ground, -1.3);
+/** The rival's end of the bench. A friend stands here between matches and waves people over (npcs/greeter.ts) */
+export const RIVAL_SPOT = standing(1.34, PEN_BENCH.ground, 0);
+/** Looking along the bench, at whoever shoots from the other end */
+export const RIVAL_YAW = PEN_BENCH.rotationY - Math.PI / 2;
 /** Where the player waits while the match is on, at the left end of the bench (centre of the body capsule) */
 export const PLAYER_SPOT = standing(-1.3, PEN_BENCH.ground + 0.85, 0);
-export const BENCH_REACH = 2.4;
+/** Reaches past the friend, so that the button already says "Pen fight" when you walk up to them */
+export const BENCH_REACH = 3;

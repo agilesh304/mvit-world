@@ -1,8 +1,10 @@
 import { BENCH_REACH, PEN_BENCH } from './penBench';
+import { SEATS, SIT_REACH } from './seats';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen, onVeranda } from './newsStands';
 
-/** Everything on campus that opens a window when you walk up to it */
-export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens';
+/** Everything on campus that answers when you walk up to it. `sit` takes a seat (seats.ts), the others open a window */
+export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit';
+export type WindowId = Exclude<SpotAction, 'sit'>;
 
 export interface Spot {
   action: SpotAction;
@@ -31,6 +33,7 @@ export const SPOTS: Spot[] = [
   { action: 'canteen', x: COUNTER_X, z: COUNTER_Z, reach: 2.2 },
   { action: 'board', x: CAMPUS_BOARD.position[0], z: CAMPUS_BOARD.position[2] + 0.5, reach: 2 },
   { action: 'pens', x: PEN_BENCH.x, z: PEN_BENCH.z, reach: BENCH_REACH },
+  ...SEATS.map(({ x, z }): Spot => ({ action: 'sit', x, z, reach: SIT_REACH })),
 ];
 
 export function spotNear(x: number, z: number): SpotAction | null {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GeoBuilder } from '../world/geo';
+import { GeoBuilder, type P3 } from '../world/geo';
 import { sharedUniforms } from '../world/materials';
 
 export type HairStyle = 'crop' | 'part' | 'bun' | 'wavy';
@@ -43,8 +43,39 @@ const KNEE_Y = 0.39;
 const SHOULDER_Y = 1.12;
 const ELBOW_Y = 0.87;
 const NECK_Y = 1.18;
+const ARM_X = 0.187;
+/** Seated: thighs forward and a little down, shins upright */
+const SIT_HIP = 1.36;
+const SIT_KNEE = 1.36;
+/** A seated body is drawn this far above the seat, measured from its soles: the thighs rest on the bench */
+export const SEATED_LIFT = 0.07 - HIP_Y;
 
 let geometry: THREE.BufferGeometry | null = null;
+
+/** The shirt, as [radius, height] rings, pressed flat by TORSO_DEPTH. Whatever is worn over it takes its shape from here */
+export const TORSO: ReadonlyArray<readonly [number, number]> = [[0.142, 0.68], [0.132, 0.84], [0.166, 1.03], [0.168, 1.1], [0.115, 1.17], [0.058, 1.2]];
+export const TORSO_DEPTH = 0.66;
+/** How far the front of the shirt stands out at this height, `x` away from the middle */
+export function chestZ(x: number, y: number): number {
+  const i = Math.max(1, TORSO.findIndex(([, h]) => h >= y));
+  const [[r0, y0], [r1, y1]] = [TORSO[i - 1], TORSO[i]];
+  const r = r0 + ((r1 - r0) * (y - y0)) / (y1 - y0);
+  return TORSO_DEPTH * Math.sqrt(Math.max(0, r * r - x * x));
+}
+/** Air between shirt and strap. A flat strap laid through the round chest came out of it in dark slivers seen from close by */
+export const STRAP_AIR = 0.011;
+
+/** Both straps of the backpack: up the chest, over the shoulder and down to the bag, always outside the shirt */
+function straps(b: GeoBuilder): void {
+  for (const s of [-1, 1]) {
+    const row = (y: number, x: number, z?: number): [P3, P3] => {
+      const at = (u: number): P3 => [s * u, y, z ?? chestZ(u, y) + STRAP_AIR];
+      return s > 0 ? [at(x - 0.019), at(x + 0.019)] : [at(x + 0.019), at(x - 0.019)];
+    };
+    const rows = [row(0.86, 0.098), row(0.945, 0.096), row(1.03, 0.094), row(1.1, 0.09), row(1.145, 0.086), row(1.188, 0.083, 0.03), row(1.188, 0.083, -0.04), row(1.12, 0.086, -0.118)];
+    for (let i = 0; i < rows.length - 1; i++) b.quad(rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]);
+  }
+}
 
 /** Faces +Z, soles on y = 0 */
 export function getAvatarGeometry(): THREE.BufferGeometry {
@@ -58,12 +89,12 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
   };
 
   part(BODY, SHIRT, ALWAYS, '#ffffff', () =>
-    b.lathe(0, 0, [[0.142, 0.68], [0.132, 0.84], [0.166, 1.03], [0.168, 1.1], [0.115, 1.17], [0.058, 1.2]], 8, 1, 0.66));
-  part(BODY, TROUSER, ALWAYS, '#ffffff', () => b.lathe(0, 0, [[0.08, 0.63], [0.138, 0.73]], 6, 1, 0.7));
+    b.lathe(0, 0, TORSO, 8, 1, TORSO_DEPTH));
+  part(BODY, TROUSER, ALWAYS, '#ffffff', () => b.lathe(0, 0, [[0.08, 0.63], [0.122, 0.72]], 6, 1, 0.6));
   part(BODY, SHIRT, KURTA, '#f4f4f4', () => b.lathe(0, 0, [[0.212, 0.43], [0.186, 0.6], [0.142, 0.84]], 7, 1, 0.76));
   part(BODY, FIXED, BACKPACK, '#39414d', () => {
     b.ellipsoid(0, 0.97, -0.165, 0.132, 0.19, 0.098, 6, 3);
-    for (const s of [-1, 1]) b.quad([s * 0.1 - 0.022, 0.86, 0.1], [s * 0.1 + 0.022, 0.86, 0.1], [s * 0.085 + 0.022, 1.13, 0.085], [s * 0.085 - 0.022, 1.13, 0.085]);
+    straps(b);
   });
 
   part(HEAD, SKIN, ALWAYS, '#ffffff', () => {
@@ -84,7 +115,7 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
   part(HEAD, HAIR, BUN, '#ffffff', () => b.ellipsoid(0, 1.41, -0.142, 0.062, 0.06, 0.056, 5, 3));
 
   for (const [limb, s] of [[ARM_L, -1], [ARM_R, 1]] as const) {
-    const x = s * 0.187;
+    const x = s * ARM_X;
     part(limb, SHIRT, ALWAYS, '#ffffff', () => {
       b.lathe(x, 0, [[0.045, ELBOW_Y - 0.005], [0.053, SHOULDER_Y - 0.03], [0.022, SHOULDER_Y + 0.034]], 6);
     });
@@ -117,7 +148,7 @@ const RIG_PARS = /* glsl */ `
   attribute vec3 iTrouser;
   attribute vec3 iHair;
   attribute vec3 iSkin;
-  attribute float iFade;
+  attribute vec3 iPose; // 1 solid .. 0 gone; hand raised to wave; sitting
   varying float vFade;
   attribute vec4 iAnim; // stride phase, stride amount 0..1, look bits, idle phase
   uniform float uTime;
@@ -131,23 +162,37 @@ const RIG_PARS = /* glsl */ `
     p.y += pivotY;
     n.yz = mat2(c, s, -s, c) * n.yz;
   }
+  /** The same to the side, about a joint at (pivotX, pivotY) */
+  void swingOut(inout vec3 p, inout vec3 n, vec2 pivot, float a) {
+    float c = cos(a);
+    float s = sin(a);
+    p.xy = mat2(c, s, -s, c) * (p.xy - pivot) + pivot;
+    n.xy = mat2(c, s, -s, c) * n.xy;
+  }
   void pose(inout vec3 p, inout vec3 n) {
     float limb = floor(rig.x + 0.01);
     float lower = step(0.25, rig.x - limb);
     float amt = iAnim.y;
+    float sit = iPose.z;
     float side = (limb == ${ARM_L}.0 || limb == ${LEG_L}.0) ? 1.0 : -1.0;
     float st = sin(iAnim.x) * side;
     float breath = sin(uTime * 1.9 + iAnim.w);
     if (limb >= ${LEG_L}.0) {
       if (lower > 0.5) swing(p, n, ${KNEE_Y}, (0.12 + 1.05 * max(0.0, cos(iAnim.x) * side)) * amt);
-      swing(p, n, ${HIP_Y}, -0.62 * st * amt);
+      swing(p, n, ${KNEE_Y}, ${SIT_KNEE} * sit * lower);
+      swing(p, n, ${HIP_Y}, -0.62 * st * amt - ${SIT_HIP} * sit);
     } else if (limb >= ${ARM_L}.0) {
-      if (lower > 0.5) swing(p, n, ${ELBOW_Y}, -(0.16 + (0.35 + 0.3 * max(0.0, -st)) * amt));
-      swing(p, n, ${SHOULDER_Y}, 0.55 * st * amt + 0.03 * breath * (1.0 - amt));
+      float wave = limb == ${ARM_R}.0 ? iPose.y : 0.0;
+      if (lower > 0.5) {
+        swing(p, n, ${ELBOW_Y}, -(0.16 + (0.35 + 0.3 * max(0.0, -st)) * amt + 0.75 * sit) * (1.0 - wave));
+        swingOut(p, n, vec2(${ARM_X}, ${ELBOW_Y}), wave * (0.25 + 0.55 * sin(uTime * 9.0)));
+      }
+      swing(p, n, ${SHOULDER_Y}, (0.55 * st * amt + 0.03 * breath * (1.0 - amt) - 0.5 * sit) * (1.0 - wave) - 0.22 * wave);
+      swingOut(p, n, vec2(${ARM_X}, ${SHOULDER_Y}), wave * (2.55 + 0.1 * sin(uTime * 9.0)));
       p.x -= side * 0.004 * breath;
     } else {
       if (limb == ${HEAD}.0) {
-        float look = sin(uTime * 0.55 + iAnim.w * 3.0) * 0.35 * (1.0 - amt);
+        float look = sin(uTime * 0.55 + iAnim.w * 3.0) * 0.35 * (1.0 - amt) * (1.0 - iPose.y);
         float c = cos(look);
         float s = sin(look);
         p.xz = mat2(c, -s, s, c) * p.xz;
@@ -187,7 +232,7 @@ export function getAvatarMaterial(): THREE.Material {
         '#include <begin_vertex>',
         `vec3 transformed = posed;
         vSWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
-        vFade = iFade;
+        vFade = iPose.x;
         vAvatarColor = color.rgb * (rig.y < 0.5 ? vec3(1.0) : rig.y < 1.5 ? iShirt : rig.y < 2.5 ? iTrouser : rig.y < 3.5 ? iHair : iSkin);`
       );
     shader.fragmentShader = shader.fragmentShader
@@ -234,7 +279,8 @@ export function createAvatarMesh(looks: readonly AvatarLook[]): THREE.InstancedM
     return a;
   };
   for (const name of ['iShirt', 'iTrouser', 'iHair', 'iSkin']) attr(name, 3);
-  attr('iFade', 1).array.fill(1);
+  const pose = attr('iPose', 3);
+  for (let i = 0; i < n; i++) pose.setX(i, 1);
   attr('iAnim', 4).setUsage(THREE.DynamicDrawUsage);
   const mesh = new THREE.InstancedMesh(g, getAvatarMaterial(), n);
   looks.forEach((l, i) => setAvatarLook(mesh, i, l, i * 1.7));
@@ -264,13 +310,18 @@ export function setAvatarStride(mesh: THREE.InstancedMesh, i: number, phase: num
   a.needsUpdate = true;
 }
 
-/** 1 = solid, 0 = gone */
-export function setAvatarFade(mesh: THREE.InstancedMesh, i: number, fade: number): void {
-  const a = mesh.geometry.attributes.iFade as THREE.InstancedBufferAttribute;
-  if (a.getX(i) === fade || !Number.isFinite(fade)) return;
-  a.setX(i, fade);
+function setPose(mesh: THREE.InstancedMesh, i: number, part: 0 | 1 | 2, value: number): void {
+  const a = mesh.geometry.attributes.iPose as THREE.InstancedBufferAttribute;
+  if (!Number.isFinite(value) || Math.abs(a.getComponent(i, part) - value) < 1e-4) return;
+  a.setComponent(i, part, value);
   a.needsUpdate = true;
 }
+/** 1 = solid, 0 = gone */
+export const setAvatarFade = (mesh: THREE.InstancedMesh, i: number, fade: number): void => setPose(mesh, i, 0, fade);
+/** 1 = one arm up, hand waving from side to side */
+export const setAvatarWave = (mesh: THREE.InstancedMesh, i: number, amount: number): void => setPose(mesh, i, 1, amount);
+/** 1 = sitting. Place the soles at the height of the seat plus SEATED_LIFT */
+export const setAvatarSit = (mesh: THREE.InstancedMesh, i: number, amount: number): void => setPose(mesh, i, 2, amount);
 
 /** Soft oval shadow under each person, stretched away from the sun */
 export function createBlobMesh(count: number): THREE.InstancedMesh {

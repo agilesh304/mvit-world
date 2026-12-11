@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarStride } from '../characters/avatarMesh';
-import { MOCK_NPC_ROSTER, npcInView, npcPose, type CampusNPC, type NpcPose } from './mockRoster';
+import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
+import { useCopy } from '../copy/VibeContext';
+import { Greeter, isGreeted } from './greeter';
+import { CHALLENGER_ID, MOCK_NPC_ROSTER, npcInView, npcPose, type CampusNPC, type NpcPose } from './mockRoster';
 
 interface CampusNPCsProps {
   /** The student named on the "Talk to ..." button. The button already says who it is, so they get no name plate on top of it */
@@ -11,9 +13,14 @@ interface CampusNPCsProps {
   selectedNpcId: string | null;
   isTouchDevice?: boolean;
   onSelectNpc: (npc: CampusNPC) => void;
+  playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
+  /** `invite`: the friend at the pen fight bench waves and calls. `quiet`: waves without the bubble. `away`: the rival has taken their place */
+  challenger: 'invite' | 'quiet' | 'idle' | 'away';
   /** Mutable array updated every frame with each NPC's live [x, z] for proximity checks */
   livePositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
 }
+
+const CALLER = MOCK_NPC_ROSTER.find((n) => n.id === CHALLENGER_ID);
 
 const _dummy = new THREE.Object3D();
 const _frustum = new THREE.Frustum();
@@ -26,7 +33,14 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
   isTouchDevice = false,
   onSelectNpc,
   livePositionsRef,
+  playerPosRef,
+  challenger,
 }) => {
+  const copy = useCopy();
+  const calm = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const greeter = useMemo(() => new Greeter(), []);
+  /** The player is near enough to be called over. Looked up a few times a second */
+  const [greeted, setGreeted] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const plateRef = useRef<THREE.Group>(null);
 
@@ -55,18 +69,25 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     [bodies, blobs]
   );
 
-  useFrame(({ clock, camera }) => {
+  useFrame(({ clock, camera }, delta) => {
     const t = clock.getElapsedTime();
     camera.updateMatrixWorld();
     _frustum.setFromProjectionMatrix(_viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const player = playerPosRef.current;
+    greeter.update(delta, challenger === 'invite' || challenger === 'quiet' ? player : null, calm);
+    const near = isGreeted(player.x, player.z);
+    if (near !== greeted) setGreeted(near);
     let slot = 0; // only students in the picture occupy instance slots, so the others cost nothing
     MOCK_NPC_ROSTER.forEach((npc, i) => {
       npcPose(npc, t, _pose);
+      const calling = npc.id === CHALLENGER_ID;
+      if (calling) _pose.yaw = greeter.yaw;
       const live = livePositionsRef.current[i];
       if (live) {
         live.x = _pose.x;
         live.z = _pose.z;
       }
+      if (calling && challenger === 'away') return;
       if (!npcInView(npc, _pose.x, _pose.z, camera.position, _frustum)) return;
       if (slots[slot] !== i) {
         slots[slot] = i;
@@ -77,6 +98,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       _dummy.updateMatrix();
       bodies.setMatrixAt(slot, _dummy.matrix);
       setAvatarStride(bodies, slot, _pose.phase, _pose.stride);
+      setAvatarWave(bodies, slot, calling ? greeter.wave : 0);
       _dummy.position.y = npc.homeAnchor[1] + 0.085;
       _dummy.updateMatrix();
       blobs.setMatrixAt(slot, _dummy.matrix);
@@ -122,6 +144,16 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     <group>
       <primitive object={bodies} onClick={handleClick} onPointerOver={handlePointerOver} onPointerOut={handlePointerOut} />
       <primitive object={blobs} />
+
+      {CALLER && challenger === 'invite' && greeted && (
+        <group position={[CALLER.homeAnchor[0], CALLER.homeAnchor[1] + 2.0, CALLER.homeAnchor[2]]}>
+          <Html center zIndexRange={[8, 0]}>
+            <button type="button" data-ui-control="true" onClick={() => onSelectNpc(CALLER)} className="call-bubble pointer-events-auto">
+              {copy.penFight.invite}
+            </button>
+          </Html>
+        </group>
+      )}
 
       {highlighted && (
         <group ref={plateRef} position={[highlighted.npc.homeAnchor[0], highlighted.npc.homeAnchor[1] + 1.85, highlighted.npc.homeAnchor[2]]}>

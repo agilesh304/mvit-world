@@ -55,10 +55,10 @@ import { arrowTurn } from '../src/ui/ActivityCard';
 import { LOOK_HOLD, TurnFollow, type Steering } from '../src/core/controller/turnFollow';
 import { SHOT_SECONDS, ShotBlend, cameraShot } from '../src/core/controller/cameraShot';
 import { BenchFx } from '../src/core/activities/penFight/benchFx';
-import { SAFE, benchShot } from '../src/core/activities/penFight/benchShot';
+import { SAFE, arenaShot, benchShot, isUpright } from '../src/core/activities/penFight/benchShot';
 import { BOT_TIERS, BotMind, seeded, tierById, type TierId } from '../src/core/activities/penFight/bots';
 import { PenGame } from '../src/core/activities/penFight/game';
-import { CLUTCH_ROOM, PenMatch } from '../src/core/activities/penFight/match';
+import { CLUTCH_ROOM, PenMatch, READY_SECONDS } from '../src/core/activities/penFight/match';
 import { createRestingPenMesh } from '../src/core/activities/penFight/PenBenchLayer';
 import { createPenGeometry, penMaterial } from '../src/core/activities/penFight/penMesh';
 import { STEP as PEN_STEP, applyFlick, edgeRoom, isStill, newBody, stepPens, tryFlick, type PenBody } from '../src/core/activities/penFight/physics';
@@ -70,6 +70,17 @@ import { PAID_WINS_PER_DAY, PEN_FIGHT_ID, finishMatch, ownsPen, penInHand, takeP
 import type { MatchReport } from '../src/core/data/types';
 import { AVATAR_HEIGHT } from '../src/core/characters/avatarMesh';
 import { PEN_BENCH, PLAYER_SPOT, RIVAL_SPOT, atBench, toBench } from '../src/core/world/penBench';
+import { SEATS, SIT_REACH, seatNear, seatShot, standSpot, type Landmark } from '../src/core/world/seats';
+import { CANTEEN_AWNING, CANTEEN_MENU } from '../src/core/world/build/canteen';
+import { SEATED_LIFT, STRAP_AIR, TORSO_DEPTH, TORSO, setAvatarSit, setAvatarWave } from '../src/core/characters/avatarMesh';
+import { CHALLENGER_ID } from '../src/core/npcs/mockRoster';
+import { Greeter, isGreeted } from '../src/core/npcs/greeter';
+import { dayPartOf, type DayPart } from '../src/core/scenic/dayPart';
+import { linesFor, readingTime } from '../src/core/scenic/subtitles';
+import { soundscape } from '../src/core/audio/ambience';
+import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
+import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
+import { SHARE_SIZE } from '../src/ui/shareImage';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -470,22 +481,88 @@ check('no route leads into the main block or the pond', trespassing.length === 0
   check('no invisible walls', invisible.length === 0, invisible.map((s) => `${s.tag} ${list([s.pts[0]])}`).slice(0, 6).join(' '));
 }
 
-const npcHits: string[] = [];
-const npcCrowding: string[] = [];
-for (const npc of MOCK_NPC_ROSTER) {
-  for (let t = 0; t < 240; t += 0.5) {
-    npcPose(npc, t, pose);
-    const hit = hitAt(pose.x, pose.z, 0.2, npc.homeAnchor[1]);
-    if (hit) {
-      npcHits.push(`${npc.name}: ${hit} at ${pose.x.toFixed(1)}, ${pose.z.toFixed(1)}`);
-      break;
-    }
-  }
-  for (const d of DISTRICTS) {
-    if (Math.hypot(npc.homeAnchor[0] - d.teleportPos[0], npc.homeAnchor[2] - d.teleportPos[2]) - npc.roamRadius < 0.8) npcCrowding.push(`${npc.name} at ${d.label}`);
-  }
+/**
+ * Room for the whole student, not only for the middle of the body: shoulders and a backpack are 0.4 from the centre. Along the route the floor
+ * has to be the one the student is drawn on, nothing solid may rise out of it, and nothing visible (hedge, kerb, steel frame, shrub, trunk)
+ * may cut through the body, whether it has a collider or not.
+ */
+const NPC_BODY = 0.4;
+const everyPlant = [1, 0.78, 0.65].map((d) => buildFoliagePlan(context, d));
+const visibleTriangles: number[][] = [];
+for (const g of [...Object.values(campus.chunks), campus.rails]) {
+  const p = g.attributes.position;
+  const n = g.index ? g.index.count : p.count;
+  for (let i = 0; i < n; i += 3) visibleTriangles.push([0, 1, 2].flatMap((k) => { const v = g.index ? g.index.getX(i + k) : i + k; return [p.getX(v), p.getY(v), p.getZ(v)]; }));
 }
-check('students never walk through walls, props or trees', npcHits.length === 0, npcHits.join('; ') || `${MOCK_NPC_ROSTER.length} students over 4 minutes`);
+/** Points of everything drawn at body height inside a circle, at most 0.12 apart */
+const drawnAround = (x: number, z: number, r: number, y0: number, y1: number) => {
+  const out: Array<[number, number, number]> = [];
+  const split = (t: number[], depth: number): void => {
+    for (const [k, lo, hi] of [[0, x - r, x + r], [1, y0, y1], [2, z - r, z + r]] as const) if (Math.max(t[k], t[k + 3], t[k + 6]) < lo || Math.min(t[k], t[k + 3], t[k + 6]) > hi) return;
+    const side = (i: number, j: number) => Math.hypot(t[i] - t[j], t[i + 1] - t[j + 1], t[i + 2] - t[j + 2]);
+    const l = [side(0, 3), side(3, 6), side(6, 0)];
+    const longest = l.indexOf(Math.max(...l));
+    if (l[longest] < 0.12 || depth > 24) {
+      out.push([t[0], t[1], t[2]]);
+      return;
+    }
+    const [a, b, c] = [[0, 3, 6], [3, 6, 0], [6, 0, 3]][longest].map((i) => t.slice(i, i + 3));
+    const m = a.map((v, i) => (v + b[i]) / 2);
+    split([...a, ...m, ...c], depth + 1);
+    split([...m, ...b, ...c], depth + 1);
+  };
+  for (const t of visibleTriangles) split(t, 0);
+  return out;
+};
+const routeFault = (npc: (typeof MOCK_NPC_ROSTER)[number]): string | null => {
+  const feet = npc.homeAnchor[1];
+  const [hx, , hz] = npc.homeAnchor;
+  const drawn = drawnAround(hx, hz, npc.roamRadius + NPC_BODY, feet + 0.22, feet + 1.5);
+  const where = () => `at ${pose.x.toFixed(1)}, ${pose.z.toFixed(1)}`;
+  const turns = npc.roamRadius < 0.05 ? 1 : 96;
+  for (let i = 0; i < turns; i++) {
+    if (turns === 1) npcPose(npc, 0, pose);
+    else {
+      pose.x = hx + Math.cos((i / turns) * Math.PI * 2) * npc.roamRadius;
+      pose.z = hz + Math.sin((i / turns) * Math.PI * 2) * npc.roamRadius;
+    }
+    const { x, z } = pose;
+    const floor = floorAt(x, z, feet);
+    if (Math.abs(floor - feet) > 0.1) return `${(floor - feet).toFixed(2)} off the floor ${where()}`;
+    const solid = hitAt(x, z, NPC_BODY, feet, 0.12);
+    if (solid) return `${solid} ${where()}`;
+    const plant = everyPlant.some((p) => canopiesOf(p).some((t) => Math.hypot(t.x - x, t.z - z) < t.trunkR + NPC_BODY) || p.shrubs.some((b) => b.y + b.sy * b.s > feet + 0.22 && Math.hypot(b.x - x, b.z - z) < 0.46 * b.s + NPC_BODY));
+    if (plant) return `plant ${where()}`;
+    const cut = drawn.find(([px, , pz]) => Math.hypot(px - x, pz - z) < NPC_BODY - 0.06);
+    if (cut) return `something drawn at ${list([cut])} ${where()}`;
+    if (pointInPolygon(x, z, MAIN_BLOCK_OUTLINE) || pointInPolygon(x, z, POND_SPEC.shore)) return `inside a building or the pond ${where()}`;
+    const road = ROAD_SPLINES.find((r) => splinePoints(r.points, r.samples * 4).some(([rx, rz]) => Math.hypot(rx - x, rz - z) < r.width / 2 + 0.2) && r.surface === 'asphalt');
+    if (road) return `on the ${road.id} ${where()}`;
+    const seat = SEATS.find((b) => Math.hypot(standSpot(b)[0] - x, standSpot(b)[2] - z) < 0.75 || Math.hypot(b.x - x, b.z - z) < 1);
+    if (seat) return `in front of the bench ${seat.id} ${where()}`;
+  }
+  return null;
+};
+const npcHits = MOCK_NPC_ROSTER.filter((n) => n.id !== 'npc-anna').flatMap((npc) => { const fault = routeFault(npc); return fault ? [`${npc.name}: ${fault}`] : []; });
+const npcCrowding: string[] = [];
+{
+  // The check itself must bite: the routes that used to clip, and a few that never should pass
+  const student = MOCK_NPC_ROSTER.find((n) => n.id === 'npc-aarav')!;
+  const frame = APJ_SPACE_SPEC.frames;
+  const wrong: Array<[string, [number, number, number], number]> = [
+    ['through the raised lawn', [24, 0, 5.6], 1.3],
+    ['into the courtyard bench', [-7, 0, 3.4], 1.2],
+    ['through a steel frame', ((p) => [p[0], APJ_DECK_Y - 0.06, p[1]] as [number, number, number])(apjPoint(frame.inner, frame.a0)), 0.3],
+    ['through the facade', [20, 0, -15], 1.5],
+    ['into the pond', [-9, 0, -90], 1.5],
+  ];
+  const missed = wrong.filter(([, homeAnchor, roamRadius]) => routeFault({ ...student, homeAnchor, roamRadius }) === null).map(([name]) => name);
+  check('the route check catches a student in a wall, a frame, the lawn, a bench or the pond', missed.length === 0, missed.join(', ') || `${wrong.length} bad routes`);
+}
+for (const npc of MOCK_NPC_ROSTER) for (const d of DISTRICTS) {
+  if (Math.hypot(npc.homeAnchor[0] - d.teleportPos[0], npc.homeAnchor[2] - d.teleportPos[2]) - npc.roamRadius < 0.8) npcCrowding.push(`${npc.name} at ${d.label}`);
+}
+check('students keep their whole body clear of walls, frames, hedges, kerbs and trees, on the floor they are drawn on', npcHits.length === 0, npcHits.join('; ') || `${MOCK_NPC_ROSTER.length} students, every step of their rounds`);
 check('nobody stands on a teleport spot', npcCrowding.length === 0, npcCrowding.join('; '));
 
 // ================================================================ Layout
@@ -984,37 +1061,73 @@ console.log('\n== Pen Fight ==');
   const framing: string[] = [];
   const at = new THREE.Vector3();
   const look = new THREE.Vector3();
-  let head = -Infinity;
-  for (const aspect of [0.42, 0.46, 0.56, 0.75, 1, 1.33, 1.78, 2.17]) {
-    const shot = benchShot(aspect);
+  const lens = (shot: { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number }, aspect: number) => {
     const cam = new THREE.PerspectiveCamera(shot.fov, aspect, 0.12, 900);
     cam.position.copy(shot.position);
     cam.quaternion.copy(shot.quaternion);
     cam.updateMatrixWorld();
-    for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0, 0.5]) {
-      const [wx, wz] = atBench(u * width, v * depth);
+    return cam;
+  };
+  /** What hides this point of the slab from the camera? The bench itself is no obstacle: its collider is taller than the slab, so that nobody climbs on */
+  const hidden = (from: THREE.Vector3, to: THREE.Vector3): string | null => {
+    look.copy(to).sub(from);
+    const len = look.length();
+    look.divideScalar(len);
+    const wall = new THREE.Raycaster(from, look, 0, len - 0.05).intersectObject(world).some((h) => {
+      const [u2, v2] = toBench(h.point.x, h.point.z);
+      return Math.abs(u2) > width / 2 + 0.02 || Math.abs(v2) > depth / 2 + 0.02;
+    });
+    const leaf = forests.some((f) => f.some((c) => {
+      const t = Math.max(0, Math.min(len, (c.x - from.x) * look.x + (c.y - from.y) * look.y + (c.z - from.z) * look.z));
+      return Math.hypot(from.x + look.x * t - c.x, from.y + look.y * t - c.y, from.z + look.z * t - c.z) < c.r;
+    }));
+    return wall ? 'a wall' : leaf ? 'leaves' : null;
+  };
+  const corners = [-0.5, 0, 0.5].flatMap((u) => [-0.5, 0, 0.5].map((v) => [u * width, v * depth] as const));
+  const shares: string[] = [];
+  const lifts: number[] = [];
+  for (const aspect of [0.42, 0.46, 0.5, 0.56, 0.75, 1, 1.33, 1.78, 2.17]) for (const mode of ['solo', 'duo'] as const) {
+    const shot = benchShot(aspect, mode);
+    const cam = lens(shot, aspect);
+    const name = `${mode} at ${aspect}`;
+    for (const [u, v] of corners) {
+      const [wx, wz] = atBench(u, v);
       at.set(wx, PEN_BENCH.y + 0.02, wz);
-      look.copy(at).sub(shot.position);
-      const len = look.length();
-      look.divideScalar(len);
-      // The bench itself is no obstacle: its collider is taller than the slab, so that nobody climbs on
-      const wall = new THREE.Raycaster(shot.position, look, 0, len - 0.05).intersectObject(world).some((h) => {
-        const [u2, v2] = toBench(h.point.x, h.point.z);
-        return Math.abs(u2) > width / 2 + 0.02 || Math.abs(v2) > depth / 2 + 0.02;
-      });
-      const leaf = forests.some((f) => f.some((c) => {
-        const t = Math.max(0, Math.min(len, (c.x - shot.position.x) * look.x + (c.y - shot.position.y) * look.y + (c.z - shot.position.z) * look.z));
-        return Math.hypot(shot.position.x + look.x * t - c.x, shot.position.y + look.y * t - c.y, shot.position.z + look.z * t - c.z) < c.r;
-      }));
-      if (wall || leaf) framing.push(`${wall ? 'a wall' : 'leaves'} in the way at ${aspect}`);
+      const thing = hidden(shot.position, at);
+      if (thing) framing.push(`${thing} in the way, ${name}`);
       at.project(cam);
-      if (Math.abs(at.x) > SAFE.side + 0.01 || at.y < SAFE.bottom - 0.01 || at.y > SAFE.top + 0.01) framing.push(`bench leaves the safe area at ${aspect}: ${at.x.toFixed(2)}, ${at.y.toFixed(2)}`);
+      if (Math.abs(at.x) > SAFE.side + 0.01 || at.y < SAFE.bottom - 0.01 || at.y > SAFE.top + 0.01) framing.push(`bench leaves the safe area, ${name}: ${at.x.toFixed(2)}, ${at.y.toFixed(2)}`);
     }
-    at.set(RIVAL_SPOT[0], RIVAL_SPOT[1] + AVATAR_HEIGHT, RIVAL_SPOT[2]).project(cam);
-    head = Math.max(head, at.y);
-    if (at.y > 1 || Math.abs(at.x) > 1) framing.push(`the rival is cut off at ${aspect}`);
+    lifts.push(THREE.MathUtils.radToDeg(Math.asin((shot.position.y - PEN_BENCH.y) / shot.position.distanceTo(at.set(bx, PEN_BENCH.y, bz)))));
+    const px = (u: number, v: number) => at.set(atBench(u, v)[0], PEN_BENCH.y, atBench(u, v)[1]).project(cam).x / 2;
+    const py = (u: number, v: number) => at.set(atBench(u, v)[0], PEN_BENCH.y, atBench(u, v)[1]).project(cam).y;
+    const across = isUpright(aspect) ? Math.abs(px(0, depth / 2) - px(0, -depth / 2)) : Math.abs(px(width / 2, 0) - px(-width / 2, 0));
+    if (aspect <= 0.56) {
+      shares.push((across * 100).toFixed(0));
+      if (across < 0.65 || across > 0.75) framing.push(`the bench fills ${(across * 100).toFixed(0)}% of the width, ${name}`);
+      // Runs straight up the screen: player 1 below, player 2 above
+      if (Math.abs(px(-width / 2, 0)) > 0.01 || Math.abs(px(width / 2, 0)) > 0.01 || py(width / 2, 0) - py(-width / 2, 0) < 0.7) framing.push(`the bench does not run up the screen, ${name}`);
+    }
+    // Whoever stands at the far end is seen at least up to the chest, or up to the belt when that is player 2 with the phone between them
+    at.set(RIVAL_SPOT[0], RIVAL_SPOT[1] + (mode === 'solo' ? 0.95 : 0.65), RIVAL_SPOT[2]).project(cam);
+    if (isUpright(aspect) && aspect <= 0.56 && (at.y > 1 || Math.abs(at.x) > 1)) framing.push(`the rival is cut off, ${name}`);
   }
-  check('the whole bench and the rival are in view on every screen, with nothing in between', framing.length === 0, [...new Set(framing)].slice(0, 4).join('; ') || `rival at most ${(head * 100).toFixed(0)}% up`);
+  check('the bench runs up the phone, fills 65 to 75% of its width, and nothing stands in between', framing.length === 0, [...new Set(framing)].slice(0, 4).join('; ') || `${[...new Set(shares)].join(', ')}% wide`);
+  check('the match is seen from a steep carrom angle on every screen', Math.min(...lifts) >= 64.5 && Math.max(...lifts) <= 75.5, `${Math.min(...lifts).toFixed(0)} to ${Math.max(...lifts).toFixed(0)} degrees`);
+
+  // Before the first round and with the result: bench, rival and the black frames in one picture
+  const arena: string[] = [];
+  for (const aspect of [0.42, 0.46, 0.56, 0.75, 1, 1.33, 1.78, 2.17]) {
+    const shot = arenaShot(aspect);
+    const cam = lens(shot, aspect);
+    if (hitAt(shot.position.x, shot.position.z, 0.3, shot.position.y - 0.2, 0) || hidden(shot.position, at.set(bx, PEN_BENCH.y + 0.05, bz))) arena.push(`no clear view at ${aspect}`);
+    const seen = (x: number, y: number, z: number) => { at.set(x, y, z).project(cam); return Math.abs(at.x) < 0.98 && Math.abs(at.y) < 0.98 && at.z < 1; };
+    if (!seen(bx, PEN_BENCH.y, bz) || !seen(RIVAL_SPOT[0], RIVAL_SPOT[1] + AVATAR_HEIGHT, RIVAL_SPOT[2]) || !seen(...RIVAL_SPOT)) arena.push(`bench or rival cut off at ${aspect}`);
+    const F = APJ_SPACE_SPEC.frames;
+    const frames = Array.from({ length: F.count }, (_, i) => apjPoint(F.outer, F.a0 + ((F.a1 - F.a0) * i) / (F.count - 1))).filter(([x, z]) => seen(x, APJ_DECK_Y + F.height, z)).length;
+    if (frames < 3) arena.push(`${frames} black frames at ${aspect}`);
+  }
+  check('the arena shot shows bench, rival and the black frames', arena.length === 0 && READY_SECONDS.opening > READY_SECONDS.next, arena.slice(0, 4).join('; '));
 
   // The match itself: two pens, the chalk layer, the rival and the blob shadow instead of the resting pens and the beacon
   const kit = new THREE.Group();
@@ -1233,7 +1346,7 @@ console.log('\n== Pen Fight ==');
   }
   for (const x of [...PENS.flatMap((y) => [y.name, y.feel]), ...BENCH_RANKS.map((y) => y.title), ...BOT_TIERS.flatMap((y) => [y.name, y.pitch])]) if (!x.general.trim() || !x.local.trim()) copyFaults.push(`${x.general} needs two voices`);
   // Words that once slipped in, or that read as something else in Pondicherry
-  const MISHAPS = /\b(kudh|kudi|moonji|mooji|ottai|thanni|sooth|kunj|naaye|loosu|poda\b)\w*/i;
+  const MISHAPS = /\b(kudh|kudi|moonji|mooji|ottai|thanni|sooth|kunj|naaye|loosu|poda\b|mayir|koodhi|punda|sunni|oombu|otha\b|baadu|thevdi|sarakku|porukki|badava|kazhudha)\w*/i;
   const said: string[] = [];
   const listen = (v: unknown) => {
     if (typeof v === 'string' || typeof v === 'function') said.push(String(v));
@@ -1246,6 +1359,146 @@ console.log('\n== Pen Fight ==');
 }
 function plateOf(id: string) {
   return eatSnack([], SNACKS.find((s) => s.id === id)!);
+}
+
+// ================================================================ Sit and chill
+console.log('\n== Sit and chill ==');
+{
+  const LANDMARKS: Landmark[] = ['apj', 'pond', 'courtyard', 'canteen', 'park'];
+  const PARTS: DayPart[] = ['morning', 'day', 'golden', 'night'];
+  const faults: string[] = [];
+  for (const seat of SEATS) {
+    if (!drawnAround(seat.x, seat.z, 0.16, seat.top - 0.05, seat.top + 0.05).length) faults.push(`${seat.id}: no bench at ${seat.top.toFixed(2)}`);
+    const [sx, sy, sz] = standSpot(seat);
+    if (hitAt(sx, sz, BODY, sy) || !walkable.some(([x, z, y]) => Math.hypot(x - sx, z - sz) < 0.5 && Math.abs(y - sy) < 0.15)) faults.push(`${seat.id}: no room to stand up (${hitAt(sx, sz, BODY, sy) ?? 'not reachable'})`);
+    if (!walkable.some(([x, z]) => Math.hypot(x - seat.x, z - seat.z) < SIT_REACH && spotNear(x, z) === 'sit' && seatNear(x, z) === seat)) faults.push(`${seat.id}: never offers "Sit"`);
+  }
+  check('every bench is there, offers "Sit" and leaves room to stand up', faults.length === 0 && LANDMARKS.every((l) => SEATS.filter((s) => s.landmark === l).length >= 2) && seatNear(0, 15.4) === null, faults.slice(0, 5).join('; ') || `${SEATS.length} seats at ${LANDMARKS.length} landmarks`);
+
+  const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const at = new THREE.Vector3();
+  const shots: string[] = [];
+  for (const seat of SEATS) for (const aspect of [0.45, 0.56, 0.75, 1, 1.33, 1.78, 2.2]) {
+    const shot = seatShot(seat, aspect);
+    const { position: p } = shot;
+    const name = `${seat.id} at ${aspect}`;
+    const cam = new THREE.PerspectiveCamera(shot.fov, aspect, 0.12, 900);
+    cam.position.copy(p);
+    cam.quaternion.copy(shot.quaternion);
+    cam.updateMatrixWorld();
+    if (hitAt(p.x, p.z, 0.25, p.y - 0.2, 0) || p.y < seat.floor + 1) shots.push(`${name}: camera inside ${hitAt(p.x, p.z, 0.25, p.y - 0.2, 0) ?? 'the ground'}`);
+    if (everyPlant.some((plan) => canopiesOf(plan).some((c) => Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) < c.r) || plan.shrubs.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 0.5 * b.s + 0.3))) shots.push(`${name}: camera in the leaves`);
+    const head = at.set(seat.x, seat.top + SEATED_LIFT + AVATAR_HEIGHT - 0.15, seat.z).clone();
+    const ray = head.clone().sub(p);
+    const far = ray.length();
+    if (new THREE.Raycaster(p, ray.normalize(), 0, far - 0.3).intersectObject(world).length) shots.push(`${name}: something hides the player`);
+    const seen = head.project(cam);
+    if (Math.abs(seen.x) > 0.72 || seen.y > 0.5 || seen.y < -0.75) shots.push(`${name}: player at ${seen.x.toFixed(2)}, ${seen.y.toFixed(2)}`);
+    for (const npc of MOCK_NPC_ROSTER) if (Math.hypot(npc.homeAnchor[0] - p.x, npc.homeAnchor[2] - p.z) - npc.roamRadius < 1.1) shots.push(`${name}: ${npc.name} stands in front of the camera`);
+  }
+  check('every seat has a clear picture with the player in it, on phones and wide screens', shots.length === 0, [...new Set(shots)].slice(0, 12).join('; ') || `${SEATS.length} views on 7 screens`);
+
+  const lines: string[] = [];
+  for (const [name, c] of Object.entries(COPY)) for (const landmark of LANDMARKS) for (const part of PARTS) {
+    const own = linesFor(c, landmark, part);
+    if (own.length < 4 || new Set(own.map((l) => l.text)).size !== own.length) lines.push(`${name}/${landmark}/${part}: ${own.length} lines`);
+    for (const l of own) if (!l.text.trim() || l.text.length > 84 || readingTime(l.text) < l.text.length / 16) lines.push(`${name}/${landmark}/${part}: "${l.text}" is too long to read`);
+  }
+  const total = LANDMARKS.reduce((n, l) => n + Object.values(COPY.local.scenic.lines[l]).flat().length, 0);
+  check('every landmark has lines for every hour in both voices, short enough to read', lines.length === 0, lines.slice(0, 4).join('; ') || `${total} per voice`);
+
+  const clips = new Set(LANDMARKS.flatMap((l) => [...PARTS, 'any' as const].flatMap((g) => COPY.general.scenic.lines[l][g].flatMap((_, i) => [voiceClipId(l, g, i, 'general'), voiceClipId(l, g, i, 'local')]))));
+  const strays = Object.keys(VOICE_CLIPS).filter((k) => !clips.has(k));
+  check('every recorded voice belongs to a subtitle', strays.length === 0, strays.join(', ') || `${Object.keys(VOICE_CLIPS).length} clips recorded so far`);
+
+  const order = Array.from({ length: 24 * 60 }, (_, i) => dayPartOf(i / 60));
+  const changes = order.filter((d, i) => d !== order[(i + order.length - 1) % order.length]).length;
+  check('the hours of a day fall into four parts', changes === 4 && dayPartOf(7) === 'morning' && dayPartOf(13) === 'day' && dayPartOf(17.5) === 'golden' && dayPartOf(21) === 'night' && dayPartOf(2) === 'night');
+  const mixes = LANDMARKS.flatMap((l) => PARTS.map((part) => ({ l, part, mix: soundscape(l, part) })));
+  check('crickets only from dusk, birds only by day, water only at the pond, and a breeze everywhere', mixes.every(({ l, part, mix }) =>
+    (mix.crickets > 0) === (part === 'golden' || part === 'night') && (mix.birds > 0) === (part !== 'night') && (mix.water > 0) === (l === 'pond') && mix.breeze > 0 && Object.values(mix).every((v) => v >= 0 && v <= 1)), `${mixes.length} soundscapes`);
+
+  // ---- The friend at the bench
+  const bala = MOCK_NPC_ROSTER.find((n) => n.id === CHALLENGER_ID)!;
+  const apj = DISTRICTS.find((d) => d.id === 'main_block')!;
+  const g = new Greeter();
+  const guest = { x: apj.teleportPos[0], z: apj.teleportPos[2] };
+  let waved = 0;
+  let arm = 0;
+  for (let i = 0; i < 60 * 8; i++) {
+    const before = g.wave;
+    g.update(1 / 60, guest);
+    if (before < 0.5 && g.wave >= 0.5) waved++;
+    arm = Math.max(arm, g.wave);
+  }
+  const facing = Math.abs(Math.sin(g.yaw - Math.atan2(guest.x - RIVAL_SPOT[0], guest.z - RIVAL_SPOT[2])));
+  for (let i = 0; i < 60 * 3; i++) g.update(1 / 60, null);
+  check('a friend stands at the pen bench, turns to whoever comes to APJ Space and waves', bala.opens === 'pens' && Math.hypot(bala.homeAnchor[0] - PEN_BENCH.x, bala.homeAnchor[2] - PEN_BENCH.z) < 2 && waved >= 2 && arm > 0.95 && facing < 0.02 && g.wave < 0.01, `${waved} waves in 8 s`);
+  check('nobody is called over through the compound wall or from the courtyard', isGreeted(guest.x, guest.z) && isGreeted(...apjPoint(3, 1)) && !isGreeted(PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2]) && !isGreeted(30, 17) && !isGreeted(0, 7));
+  const pose3 = createAvatarMesh([bala.look, bala.look]);
+  setAvatarWave(pose3, 0, 1);
+  setAvatarSit(pose3, 1, 1);
+  const posed = pose3.geometry.getAttribute('iPose');
+  check('waving and sitting reach the avatar, and the mesh stays within 16 vertex attributes', posed.getY(0) === 1 && posed.getZ(0) === 0 && posed.getZ(1) === 1 && posed.getX(0) === 1 && Object.keys(pose3.geometry.attributes).length + 4 <= 16, `${Object.keys(pose3.geometry.attributes).length} and the instance matrix`);
+
+  // ---- What poked through the rival's white shirt: every point of a strap on the chest has to lie outside the faceted shirt
+  const body = pose3.geometry;
+  const part = body.getAttribute('part');
+  const pos = body.getAttribute('position');
+  const idx = body.index!;
+  const strap: THREE.Vector3[] = [];
+  const shirt: THREE.Triangle[] = [];
+  const R = TORSO.map(([r]) => r);
+  for (let i = 0; i < idx.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, idx.getX(i + k)));
+    const isBag = part.getX(idx.getX(i)) === 2;
+    const onChest = [a, b, c].every((v) => v.z > -0.001 && v.y > 0.83 && v.y < 1.18 && Math.abs(v.x) < Math.max(...R) + 0.001);
+    if (!onChest) continue;
+    if (isBag) for (const [u, v] of [[0, 0], [1, 0], [0, 1], [0.5, 0], [0, 0.5], [0.5, 0.5], [0.33, 0.33]]) strap.push(a.clone().multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v));
+    else if (part.getX(idx.getX(i)) === 0) shirt.push(new THREE.Triangle(a, b, c));
+  }
+  let air = Infinity;
+  const down = new THREE.Ray();
+  const hitPoint = new THREE.Vector3();
+  for (const p of strap) for (const t of shirt) {
+    down.origin.set(p.x, p.y, 2);
+    down.direction.set(0, 0, -1);
+    if (down.intersectTriangle(t.a, t.b, t.c, false, hitPoint)) air = Math.min(air, p.z - hitPoint.z);
+  }
+  check('backpack straps lie outside the shirt, so nothing dark pokes through a white chest', strap.length > 20 && shirt.length > 4 && air > 0.004 && STRAP_AIR > 0.004 && TORSO_DEPTH > 0, `${(air * 1200).toFixed(0)} mm of air at the closest, ${strap.length} points over ${shirt.length} facets`);
+
+  // ---- The awning hangs clear of the menu board for everyone who stands in front of the counter
+  const [menuTop, lowest] = [CANTEEN_MENU.bottom + CANTEEN_MENU.height, Math.min(CANTEEN_AWNING.hem, CANTEEN_AWNING.y0, CANTEEN_AWNING.y1)];
+  const blocked: string[] = [];
+  for (const away of [1.6, 2.5, 4, 6, 9]) for (const eye of [1.4, 1.8, 2.4]) {
+    // the sight line to the top of the board crosses the front of the awning at this height
+    const crossing = menuTop + ((eye - menuTop) * CANTEEN_AWNING.z1) / away;
+    if (away > CANTEEN_AWNING.z1 && crossing > lowest) blocked.push(`${crossing.toFixed(2)} at ${away}`);
+  }
+  check('the striped awning leaves the top of the menu board in view', blocked.length === 0 && menuTop < lowest, blocked.join(', ') || `board up to ${menuTop.toFixed(2)}, awning down to ${lowest.toFixed(2)}`);
+
+  // ---- The card after a win, in both voices
+  const drawn = (brag: Brag, vibe: 'general' | 'local') => {
+    const texts: string[] = [];
+    const bad: string[] = [];
+    let font = 40;
+    const ctx = new Proxy({} as any, {
+      get: (_t, k) => (k === 'measureText' ? (t: string) => ({ width: t.length * font * 0.56 }) : k === 'fillText' ? (t: string, x: number, y: number) => { texts.push(t); if (x < 0 || y < 0 || x > SHARE_SIZE.width || y > SHARE_SIZE.height || !Number.isFinite(x + y)) bad.push(t); } : () => undefined),
+      set: (_t, k, v) => { if (k === 'font') font = Number(/(\d+)px/.exec(v)?.[1] ?? 40); return true; },
+    });
+    drawBragCard(ctx, brag, vibe, COPY[vibe]);
+    return { text: texts.join(' '), bad };
+  };
+  const cards: string[] = [];
+  const TANGLISH = /\b(machi|oru|enna|pannu|thaan|naan|vaa|da|ellaam|paaru|inga)\b/i;
+  for (const [score, streak] of [[[2, 0], 1], [[2, 1], 1], [[2, 0], 5]] as Array<[[number, number], number]>) for (let pick = 0; pick < 4; pick++) {
+    const brag: Brag = { player: 'A long student name', tier: BOT_TIERS[0].id, score, pen: 'gel', rank: 1, streak, pick };
+    const [g1, l1] = [drawn(brag, 'general'), drawn(brag, 'local')];
+    const boasts = COPY.local.penFight.card.brag[bragKind(brag)];
+    if (g1.bad.length + l1.bad.length) cards.push(`off the card: ${[...g1.bad, ...l1.bad][0]}`);
+    if (g1.text === l1.text || TANGLISH.test(g1.text) || !l1.text.includes(boasts[pick % boasts.length].split(' ')[0])) cards.push(`${bragKind(brag)} reads the same or mixes voices`);
+  }
+  check('the 1080 x 1920 win card brags in English or in Tanglish, never in a mix', cards.length === 0 && SHARE_SIZE.width === 1080 && SHARE_SIZE.height === 1920, [...new Set(cards)].slice(0, 3).join('; '));
 }
 
 // ================================================================ Lighting

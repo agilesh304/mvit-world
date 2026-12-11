@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
 import { toBench } from './penBench';
+import { SEATS, seatShot, standSpot } from './seats';
 import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, splinePoints, APJ_FACADE_BEDS, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
@@ -267,6 +268,27 @@ export const inPenBenchView = (px: number, pz: number, crown: number) => {
   const [x, z] = toBench(px, pz);
   return Math.abs(x) < 0.9 + crown && z > -1 && z < 3 + crown;
 };
+/** Or a bush in front of the low camera that shows the whole arena */
+const inArenaView = (px: number, pz: number, crown: number) => {
+  const [x, z] = toBench(px, pz);
+  return x > -2.6 - crown && x < 2.2 + crown && z > -1 && z < 4.4 + crown;
+};
+/** Where the camera of a bench stands on an upright and on a wide screen */
+const SEAT_CAMERAS = SEATS.map((s) => [seatShot(s, 0.5).position, seatShot(s, 1.6).position]);
+/** Or a bush between a bench, the camera behind it and the first steps of the view */
+const inSeatView = (px: number, pz: number, crown: number) =>
+  SEATS.some((s, i) => {
+    const [fx, , fz] = standSpot(s);
+    const spots = [[s.x, s.z], [fx, fz], [2 * fx - s.x, 2 * fz - s.z], ...SEAT_CAMERAS[i].flatMap((c) => [[c.x, c.z], [(c.x + s.x) / 2, (c.z + s.z) / 2]])];
+    return spots.some(([x, z]) => Math.hypot(px - x, pz - z) < 0.85 + crown);
+  });
+/** Or a tree whose crown or trunk swallows one of those cameras, or stands between it and the bench */
+const onSeatCamera = (p: PlantPlacement): boolean =>
+  SEATS.some((s, i) => SEAT_CAMERAS[i].some((c) => [0, 0.35, 0.7].some((t) => {
+    const [x, y, z] = [c.x + (s.x - c.x) * t, c.y + (s.top + 0.8 - c.y) * t, c.z + (s.z - c.z) * t];
+    const flat = Math.hypot(p.x - x, p.z - z);
+    return flat < 0.6 || Math.hypot(flat, BROADLEAF_CANOPY.y * p.s - y) < (BROADLEAF_CANOPY.r + CANOPY_AIR) * p.s + 0.2;
+  })));
 
 /** May a plant of this crown radius grow at (x, z)? Crowns clear buildings, trunks clear paving, fences and props */
 export function createSiteTest(ctx: CampusContext): (x: number, z: number, crownR: number, trunkGap?: number) => boolean {
@@ -435,12 +457,12 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
     const p = near[i];
     if (p.x < minX || p.x > maxX || p.z < minZ || p.z > maxZ) far.push(...near.splice(i, 1));
   }
-  // Last, so that no other tree moves: the crowns between the match camera and the pen fight bench make way
+  // Last, so that no other tree moves: whatever hangs in front of the cameras at the pen fight bench and the seats makes way
   return {
-    near: near.filter((p) => !inPenBenchView(p.x, p.z, (BROADLEAF_CANOPY.r + CANOPY_AIR) * p.s)),
+    near: near.filter((p) => !inPenBenchView(p.x, p.z, (BROADLEAF_CANOPY.r + CANOPY_AIR) * p.s) && !onSeatCamera(p)),
     far,
     palms,
-    shrubs: shrubs.filter((p) => !inPenBenchView(p.x, p.z, 0.4 * p.s)),
+    shrubs: shrubs.filter((p) => !inArenaView(p.x, p.z, 0.4 * p.s) && !inSeatView(p.x, p.z, 0.4 * p.s)),
   };
 }
 

@@ -147,6 +147,84 @@
     text-shadow: 0 2px 0 rgb(28 35 40 / 0.9), 0 0 14px rgb(28 35 40 / 0.75);
   }
 
+  /* The invitation over the friend at the pen fight bench */
+  .call-bubble {
+    position: relative;
+    translate: 0 -50%;
+    width: max-content;
+    max-width: min(230px, 62vw);
+    min-height: 44px;
+    padding: 9px 14px;
+    border-radius: 14px;
+    font-size: 15px;
+    line-height: 1.25;
+    font-weight: 700;
+    text-align: center;
+    text-wrap: balance;
+    color: #231d05;
+    background: var(--color-canary);
+    box-shadow: 0 4px 16px rgb(12 16 19 / 0.35);
+    animation: toast-in 220ms ease-out;
+  }
+  .call-bubble::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -8px;
+    translate: -50% 0;
+    border: 9px solid transparent;
+    border-bottom-width: 0;
+    border-top-color: var(--color-canary);
+  }
+
+  /* Subtitles as in a film: no box, only an outline that holds on any background */
+  .subtitle-place {
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 150px);
+    display: flex;
+    justify-content: center;
+    padding-inline: 20px;
+    transition: bottom 300ms ease-out;
+  }
+  .subtitle-place.subtitle-low {
+    bottom: 11dvh;
+  }
+  .subtitle {
+    max-width: 32em;
+    font-size: clamp(17px, 1.1rem + 0.45vw, 25px);
+    line-height: 1.32;
+    font-weight: 600;
+    text-align: center;
+    text-wrap: balance;
+    color: #fff;
+    text-shadow: 1px 1px 0 #101417, -1px 1px 0 #101417, 1px -1px 0 #101417, -1px -1px 0 #101417, 0 2px 8px rgb(12 16 19 / 0.85), 0 0 22px rgb(12 16 19 / 0.6);
+    transition: opacity 600ms ease-out;
+  }
+  /* Wide screens have room between the stick and the buttons */
+  @media (orientation: landscape) {
+    .subtitle-place,
+    .subtitle-place.subtitle-low {
+      bottom: max(1.75rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+      padding-inline: 184px;
+    }
+  }
+
+  /* "Talk to ...", "Sit" and the like: over the jump button. On a phone held sideways there the minimap would be in its way, so it moves beside it */
+  .touch-action {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 7rem;
+    max-width: calc(100vw - 2.5rem);
+  }
+  @media (max-height: 480px) {
+    .touch-action {
+      right: 106px;
+      bottom: 38px;
+      max-width: calc(100vw - 270px);
+    }
+  }
+
   .touch-ring {
     border: 2px solid rgb(255 255 255 / 0.7);
     background: rgb(28 35 40 / 0.38);

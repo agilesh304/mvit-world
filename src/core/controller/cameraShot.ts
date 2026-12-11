@@ -5,6 +5,8 @@ export interface CameraShot {
   position: THREE.Vector3;
   quaternion: THREE.Quaternion;
   fov: number;
+  /** The player is part of the picture, such as someone on a bench. Otherwise they are out of sight while the shot is on */
+  showsPlayer?: boolean;
 }
 
 /**
@@ -21,6 +23,11 @@ export class ShotBlend {
   private readonly last: CameraShot = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 46 };
   private time = 0;
 
+  /** Keeps its answer while the camera is on its way back from a shot */
+  get showsPlayer(): boolean {
+    return this.t > 0 && this.last.showsPlayer === true;
+  }
+
   get amount(): number {
     return this.t * this.t * (3 - 2 * this.t);
   }
@@ -30,10 +37,11 @@ export class ShotBlend {
     const shot = cameraShot.current;
     if (shot && shot.position.toArray().every(Number.isFinite) && Number.isFinite(shot.fov)) {
       // a shot that changes while it is on (a phone that turns) is followed, not jumped to
-      const k = this.t === 0 ? 1 : 1 - Math.exp(-8 * dt);
+      const k = this.t === 0 ? 1 : 1 - Math.exp(-5.5 * dt);
       this.last.position.lerp(shot.position, k);
       this.last.quaternion.slerp(shot.quaternion, k);
       this.last.fov += (shot.fov - this.last.fov) * k;
+      this.last.showsPlayer = shot.showsPlayer;
     }
     this.t = Math.min(1, Math.max(0, this.t + ((shot ? 1 : -1) * (Number.isFinite(dt) ? dt : 0)) / SHOT_SECONDS));
     if (this.t === 0) {

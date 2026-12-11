@@ -4,12 +4,13 @@ import { gameOf, type PenView } from '../../core/activities/penFight/game';
 import { ROUNDS_TO_WIN, type Side } from '../../core/activities/penFight/match';
 import { useStore } from '../../core/activities/store';
 import type { ActivityOverlayProps } from '../../core/activities/types';
-import { muted, setMuted, sfx } from '../../core/audio/sfx';
+import { sfx } from '../../core/audio/sfx';
 import { voice } from '../../core/copy/dictionary';
 import { useVibe } from '../../core/copy/VibeContext';
 import { BENCH_RANKS } from '../../core/data/pens';
 import { FreshnessChip } from '../FreshnessChip';
 import { CoinIcon } from '../ProgressCard';
+import { SoundButton } from '../SoundButton';
 import { RankBar } from './RankBar';
 import { shareBrag } from './bragCard';
 
@@ -47,7 +48,7 @@ const Result: React.FC<ActivityOverlayProps & { result: NonNullable<PenView['res
     if (share === 'busy') return;
     setShare('busy');
     try {
-      const done = await shareBrag({ player: player.name || copy.arrival.fallbackName, tier, score: report.score, pen, rank: payout?.rank ?? 0, streak: payout?.streak ?? 0 }, vibe, copy, isTouchDevice);
+      const done = await shareBrag({ player: player.name || copy.arrival.fallbackName, tier, score: report.score, pen, rank: payout?.rank ?? 0, streak: payout?.streak ?? 0, pick }, vibe, copy, isTouchDevice);
       setShare(done === 'cancelled' ? 'idle' : done);
     } catch {
       setShare('failed');
@@ -119,7 +120,6 @@ export const PenFightOverlay: React.FC<ActivityOverlayProps> = (props) => {
   const text = copy.penFight;
   const game = gameOf(session);
   const view = useStore(game.view);
-  const silent = useStore(muted);
   const { mode, tier } = game.match.setup;
   const duo = mode === 'duo';
   const rival = voice(tierById(tier).name, vibe);
@@ -138,6 +138,7 @@ export const PenFightOverlay: React.FC<ActivityOverlayProps> = (props) => {
   const handoff = duo && !opening;
   const banner = phase !== 'ready' || (callout && !handoff) ? null : handoff ? text.handoff(turn + 1) : opening || score[0] + score[1] > 0 ? text.round(round, last) : null;
   const lines = callout && text.callouts[callout.kind];
+  const facing = duo && turn === 1;
   const status = aim ? (aim.style === 'cancel' ? text.aim.cancel : text.aim[aim.style]) : phase === 'aim' ? (untouched ? text.hint : duo ? `${names[turn]}: ${text.yourTurn}` : text.yourTurn) : phase === 'think' ? text.rivalTurn(rival) : '';
 
   if (result) return <Result {...props} result={result} />;
@@ -152,18 +153,13 @@ export const PenFightOverlay: React.FC<ActivityOverlayProps> = (props) => {
           <span className="bg-slate-line my-2 w-px" />
           <Half name={names[1]} wins={score[1]} active={turn === 1 && phase !== 'rest'} side={1} />
         </div>
-        <button type="button" data-ui-control="true" onClick={() => setMuted(!silent)} aria-label={silent ? copy.sound.on : copy.sound.off} title={silent ? copy.sound.on : copy.sound.off} className={ICON_BUTTON}>
-          <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 8.5v5h3.5L11 17.5v-13L6.5 8.5z" fill="currentColor" />
-            {silent ? <path d="M14.5 8.5l5 5M19.5 8.5l-5 5" /> : <path d="M14.5 8c1.7 1.7 1.7 4.3 0 6M17 5.5c3.2 3.2 3.2 7.8 0 11" />}
-          </svg>
-        </button>
+        <SoundButton className={ICON_BUTTON} />
       </div>
       <div className="mt-2">
         <FreshnessChip vitals={vitals} />
       </div>
 
-      <div aria-live="polite" className="mt-[5dvh] flex flex-col items-center gap-2.5 px-2 text-center">
+      <div aria-live="polite" className={`flex flex-col items-center gap-2.5 px-2 text-center ${facing ? 'mt-[5dvh] portrait:mt-[17dvh] portrait:rotate-180' : 'mt-[5dvh]'}`}>
         {callout && lines && (
           <p key={callout.id} className="shout font-display text-[clamp(30px,9vw,56px)] leading-none font-extrabold text-white">
             {lines[callout.pick % lines.length]}
@@ -176,7 +172,8 @@ export const PenFightOverlay: React.FC<ActivityOverlayProps> = (props) => {
         )}
       </div>
 
-      <div className="mt-auto flex min-h-[40px] items-end pb-[env(safe-area-inset-bottom)]">
+      {/* Two players with the phone flat between them: player 2 reads it from the other side */}
+      <div className={`flex min-h-[40px] items-end mt-auto justify-center pb-[env(safe-area-inset-bottom)] ${facing ? 'portrait:absolute portrait:inset-x-3 portrait:top-[calc(max(0.75rem,env(safe-area-inset-top))+96px)] portrait:rotate-180 portrait:pb-0' : ''}`}>
         {status && (
           <p className="panel flex items-center gap-2.5 rounded-full px-4 py-2 text-center text-[13px] leading-snug font-semibold">
             {status}

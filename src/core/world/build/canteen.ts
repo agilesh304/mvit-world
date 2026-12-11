@@ -1,8 +1,6 @@
 import { SURF, type GeoBuilder, type P2, type P3 } from '../geo';
-import { AUDITORIUM_SPEC } from '../layout';
-import { CANTEEN_BACK, CANTEEN_WALL_X, SMALL_CANTEEN_SITE, atCanteen, onVeranda } from '../newsStands';
+import { CANTEEN_BACK, CANTEEN_SEATS, CANTEEN_WALL_X, DECK, DECK_EDGE, HALL_END_X, SEAT_DEPTH, SMALL_CANTEEN_SITE, atCanteen } from '../newsStands';
 import { CAMPUS_BOARD, CANTEEN_COUNTER } from '../spots';
-import { AUD, HALL_HALF } from './auditorium';
 import type { CampusContext } from './context';
 
 const STEEL = '#2b3238';
@@ -15,18 +13,11 @@ const WOOD = '#8a5a34';
 
 /** Heights above the veranda floor, shared with the lettering in campusScene.ts */
 export const CANTEEN_SIGN = { width: 2.9, height: 0.3625, bottom: 2.46, z: 0.7 };
-export const CANTEEN_MENU = { x: -0.62, width: 1.5, height: 1.125, bottom: 1.28, z: -0.62 };
+export const CANTEEN_MENU = { x: -0.62, width: 1.4, height: 1.05, bottom: 1.12, z: -0.62 };
+/** Short and nearly flat: it shades the counter and leaves the top lines of the menu board in view (`hem` is the lowest edge) */
+export const CANTEEN_AWNING = { z0: 0.7, y0: 2.44, z1: 1.08, y1: 2.39, hem: 2.33 };
 
 const [, , SITE_Z] = SMALL_CANTEEN_SITE.position;
-const HALL_END_X = AUDITORIUM_SPEC.position[0] - HALL_HALF * AUDITORIUM_SPEC.scale;
-const [, DECK, DECK_EDGE] = onVeranda(0, AUD.veranda.floorZ);
-const SEAT_DEPTH = 0.36;
-/** Benches out of the walking line: [x, floor, z, length, rotationY] */
-const SEATS: Array<[number, number, number, number, number]> = [
-  [CANTEEN_WALL_X + 0.26, 0.05, SITE_Z + 2.9, 1.5, Math.PI / 2], // under the canopy, against the shed
-  [7.5, DECK, DECK_EDGE - 0.25, 2.1, 0], // on the edge of the veranda, opposite the campus board
-  [HALL_END_X - 0.27, 0.05, AUDITORIUM_SPEC.position[2] + 0.25, 1.8, Math.PI / 2], // against the end wall of the hall
-];
 /** Crate with two teas, beside the veranda bench */
 const CRATE = { x: 8.95, y: DECK, z: DECK_EDGE - 0.25, size: 0.42 };
 /** Tin canopy from the shed across the corridor. The posts stand in line with the truss foot, so the lane stays open */
@@ -91,22 +82,23 @@ function stall(b: GeoBuilder): void {
   b.quad([rw, ry - 0.01, 0.64], [-rw, ry - 0.01, 0.64], [-rw, ry + 0.11, wall], [rw, ry + 0.11, wall]);
 
   // Striped awning, both sides, with a hanging hem
+  const A = CANTEEN_AWNING;
   const stripes = 10;
   const aw = 1.6;
   for (let i = 0; i < stripes; i++) {
     const x0 = -aw + (2 * aw * i) / stripes;
     const x1 = x0 + (2 * aw) / stripes;
     b.mat(SURF.PAINT, i % 2 ? CREAM : CRIMSON);
-    const hang = (y: number): [P3, P3] => [[x0, y, 1.22], [x1, y, 1.22]];
-    const [lo, hem] = [hang(2.14), hang(2.02)];
-    const top: [P3, P3] = [[x0, 2.43, 0.7], [x1, 2.43, 0.7]];
+    const hang = (y: number): [P3, P3] => [[x0, y, A.z1], [x1, y, A.z1]];
+    const [lo, hem] = [hang(A.y1), hang(A.hem)];
+    const top: [P3, P3] = [[x0, A.y0, A.z0], [x1, A.y0, A.z0]];
     b.quad(lo[0], lo[1], top[1], top[0]).quad(lo[1], lo[0], top[0], top[1]);
     b.quad(hem[0], hem[1], lo[1], lo[0]).quad(hem[1], hem[0], lo[0], lo[1]);
   }
   // Bulbs on a wire under the awning: lamp surface, so they come on at dusk with the street lights
-  b.mat(SURF.PAINT, STEEL).bar([-aw, 2.12, 1.0], [aw, 2.12, 1.0], 0.015, 3);
+  b.mat(SURF.PAINT, STEEL).bar([-aw, 2.38, 0.94], [aw, 2.38, 0.94], 0.015, 3);
   b.mat(SURF.LAMP, '#ffe2a8');
-  for (let i = 0; i < 7; i++) b.ellipsoid(-1.35 + i * 0.45, 2.06, 1.0, 0.045, 0.06, 0.045, 5, 3);
+  for (let i = 0; i < 7; i++) b.ellipsoid(-1.35 + i * 0.45, 2.33, 0.94, 0.04, 0.05, 0.04, 5, 3);
 
   // Menu board hangs from the roof (lettering: canteenSigns in campusScene.ts)
   const M = CANTEEN_MENU;
@@ -190,7 +182,7 @@ export function buildCanteen(ctx: CampusContext): void {
   C.box('prop', (CANOPY.x0 + CANOPY.x1) / 2, (CANOPY.z0 + CANOPY.z1) / 2, CANOPY.x1 - CANOPY.x0, CANOPY.z1 - CANOPY.z0, CANOPY.y0 - 0.06, CANOPY.y1);
   for (const [px, pz] of POSTS) ctx.thin.box('prop', px, pz, 0.12, 0.12, 0, CANOPY.y1);
 
-  for (const [sx, sy, sz, length, turn] of SEATS) {
+  for (const [sx, sy, sz, length, turn] of CANTEEN_SEATS) {
     b.push(sx, sy, sz, turn);
     b.mat(SURF.PAINT, WOOD);
     for (const s of [-1, 1]) b.box(0, 0.4, s * 0.095, length, 0.045, 0.17, { bottom: true });

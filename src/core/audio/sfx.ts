@@ -52,6 +52,11 @@ class Sfx {
     }
   }
 
+  /** For longer sounds that mix themselves (ambience.ts). null until unlock() has been called from a tap or a key */
+  bus(): { ctx: AudioContext; out: AudioNode } | null {
+    return this.ctx && this.out ? { ctx: this.ctx, out: this.out } : null;
+  }
+
   private get ready(): boolean {
     return this.ctx !== null && this.ctx.state === 'running' && !muted.get();
   }
