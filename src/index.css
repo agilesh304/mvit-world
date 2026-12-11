@@ -122,6 +122,23 @@
     color: #231d05;
   }
 
+  /* Grey newsprint with the faint dot screen of cheap offset printing */
+  .newsprint {
+    color: #1b1d1f;
+    background: #eceae3 radial-gradient(rgb(27 29 31 / 0.07) 0.6px, transparent 0.9px) 0 0 / 4px 4px;
+  }
+  .card-from-right {
+    --card-from: 46px;
+    animation: card-in 190ms ease-out;
+  }
+  .card-from-left {
+    --card-from: -46px;
+    animation: card-in 190ms ease-out;
+  }
+  .toast-in {
+    animation: toast-in 200ms ease-out;
+  }
+
   .touch-ring {
     border: 2px solid rgb(255 255 255 / 0.7);
     background: rgb(28 35 40 / 0.38);
@@ -129,8 +146,22 @@
   }
 }
 
+@keyframes card-in {
+  from {
+    transform: translateX(var(--card-from));
+    opacity: 0.4;
+  }
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
+    animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
 }

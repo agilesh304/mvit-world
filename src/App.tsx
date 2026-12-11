@@ -19,6 +19,12 @@ import {
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
+import { useDailyPaper, usePressDay, useProgress } from './core/data/hooks';
+import { briefingDoneOn } from './core/data/progressRules';
+import { standNear } from './core/world/newsStands';
+import { NewsStandLayer } from './core/world/NewsStandLayer';
+import { Newspaper } from './ui/daily/Newspaper';
+import { Toasts, useToasts } from './ui/Toasts';
 import { CampusHUD } from './ui/CampusHUD';
 import { ProfileDrawer } from './ui/ProfileDrawer';
 import { DebugOverlay, DebugProbe, type DebugTelemetry } from './ui/DebugOverlay';
@@ -55,6 +61,7 @@ export function App() {
   const [spawnModalOpen, setSpawnModalOpen] = useState<boolean>(
     () => !searchParams.has('autospawn')
   );
+  const [hasArrived, setHasArrived] = useState(() => searchParams.has('autospawn'));
   const [district, setDistrict] = useState<DistrictZone>(() => detectDistrict(PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2]));
   const [headingDeg, setHeadingDeg] = useState<number>(0);
   const [nearestNpc, setNearestNpc] = useState<CampusNPC | null>(null);
@@ -70,6 +77,21 @@ export function App() {
     playerY: PLAYER_SPAWN.position[1],
     playerZ: PLAYER_SPAWN.position[2],
   });
+
+  // The MVIT Daily
+  const { toasts, push: pushToasts, drop: dropToast } = useToasts();
+  const day = usePressDay(searchParams.get('day'));
+  const paper = useDailyPaper(day);
+  const { progress, markRead, vote } = useProgress(pushToasts);
+  const [nearStand, setNearStand] = useState(false);
+  const [paperOpen, setPaperOpen] = useState(false);
+  const openPaper = useCallback(() => {
+    setSelectedNpc(null);
+    setPaperOpen(true);
+  }, []);
+  const closePaper = useCallback(() => setPaperOpen(false), []);
+  /** A window covers the campus: the player waits and the HUD steps aside */
+  const busy = spawnModalOpen || paperOpen;
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
   const playerPosRef = useRef({ x: PLAYER_SPAWN.position[0], y: PLAYER_SPAWN.position[1], z: PLAYER_SPAWN.position[2] });
@@ -104,6 +126,7 @@ export function App() {
     (x: number, y: number, z: number, heading: number) => {
       playerPosRef.current = { x, y, z };
       setHeadingDeg(heading);
+      setNearStand(standNear(x, z) !== null);
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -127,17 +150,18 @@ export function App() {
     }));
   }, []);
 
-  // 'E' key shortcut to inspect nearest NPC
+  // 'E': read at a news stand, otherwise talk to the nearest student
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (spawnModalOpen) return;
-      if (e.code === 'KeyE' && nearestNpc) {
+      if (busy || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code !== 'KeyE') return;
+      if (nearStand) openPaper();
+      else if (nearestNpc) {
         setSelectedNpc((prev) => (prev?.id === nearestNpc.id ? null : nearestNpc));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nearestNpc, spawnModalOpen]);
+  }, [nearestNpc, nearStand, busy, openPaper]);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">
@@ -176,10 +200,12 @@ export function App() {
             livePositionsRef={liveNpcPositionsRef}
           />
 
+          <NewsStandLayer unread={!briefingDoneOn(progress, day)} onOpen={openPaper} />
+
           <Player
             cameraMode={cameraMode}
             accentColor={profile.color}
-            spawned={!spawnModalOpen}
+            spawned={!busy}
             teleportCmd={teleportCmd}
             resumePositionRef={playerPosRef}
             liveNpcPositionsRef={liveNpcPositionsRef}
@@ -196,7 +222,7 @@ export function App() {
       <CampusHUD
         cameraMode={cameraMode}
         onCycleCamera={cycleCameraMode}
-        visible={!spawnModalOpen}
+        visible={!busy}
         playerPosRef={playerPosRef}
         district={district}
         headingDeg={headingDeg}
@@ -204,7 +230,11 @@ export function App() {
         lowSpec={lowSpec}
         isTouchDevice={quality.isTouchDevice || forceTouch}
         profile={profile}
-        nearestNpc={spawnModalOpen ? null : nearestNpc}
+        progress={progress}
+        day={day}
+        nearStand={nearStand}
+        onReadPaper={openPaper}
+        nearestNpc={busy ? null : nearestNpc}
         onToggleLowSpec={handleToggleLowSpec}
         onTeleport={handleTeleport}
         onOpenProfileModal={() => setSpawnModalOpen(true)}
@@ -212,20 +242,40 @@ export function App() {
       />
 
       <MobileControls
-        visible={!spawnModalOpen && (quality.isTouchDevice || forceTouch)}
+        visible={!busy && (quality.isTouchDevice || forceTouch)}
         nearestNpc={nearestNpc}
         onInteractNpc={setSelectedNpc}
+        nearStand={nearStand}
+        onReadPaper={openPaper}
       />
 
       <ProfileDrawer npc={selectedNpc} onClose={() => setSelectedNpc(null)} />
 
+      {paperOpen && (
+        <Newspaper
+          paper={paper}
+          day={day}
+          progress={progress}
+          isTouchDevice={quality.isTouchDevice || forceTouch}
+          onRead={markRead}
+          onVote={vote}
+          onClose={closePaper}
+        />
+      )}
+
+      <Toasts toasts={toasts} onDrop={dropToast} />
+
       <SpawnModal
+        returning={hasArrived}
+        progress={progress}
+        day={day}
         open={spawnModalOpen}
         initialProfile={profile}
         seasonBadge={activeSeason.badgeText}
         onSpawn={(updated) => {
           setProfile(updated);
           setSpawnModalOpen(false);
+          setHasArrived(true);
         }}
       />
 

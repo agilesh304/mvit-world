@@ -15,7 +15,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`) |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext` |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
@@ -28,6 +28,10 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
 | `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `canopyCamera.ts`, `MobileControls.tsx` |
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and poses, one instanced avatar mesh |
+| `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
+| `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed |
+| `src/core/world/newsStands.ts` | Stand positions, reach, and the reserved Small Canteen site. `build/newsStands.ts` builds them, `NewsStandLayer.tsx` draws the flags |
+| `src/ui/daily/` | The MVIT Daily: card stack, Back Page, share image |
 | `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow) |
 | `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
 
@@ -44,6 +48,9 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - Adding paved ground? Call `ctx.pave()` with its outline, or trees will grow on it.
 - Move objects clear of a road rather than growing a collider over it.
 - Keep the `Number.isFinite` guards on the camera in `Player.tsx`.
+- New text goes into `core/copy/dictionary.ts` in both voices, or into the feed as `{ general, local }`. Never write it in a component.
+- News must be real: check every story at its source before it goes into `editions.json`, 50 to 60 words each.
+- A window that covers the campus must pause the player and hide the touch controls (`busy` in `App.tsx`).
 - A type-check and build do not prove the scene renders. Say what was not visually checked.
 
 ## Verify and deploy

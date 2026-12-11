@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import type { DistrictZone } from '../core/world/layout';
 import type { CampusNPC } from '../core/npcs/mockRoster';
-import { VIEW_MODES, nextCameraMode, type CameraMode } from '../core/controller/viewModes';
+import { placeLabel, useCopy } from '../core/copy/VibeContext';
+import { currentAttendance, currentStreak } from '../core/data/progressRules';
+import type { PlayerProgress, PressDay } from '../core/data/types';
+import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
+import { CoinIcon } from './ProgressCard';
 import type { PlayerProfile } from './SpawnModal';
+import { VibeToggle } from './VibeToggle';
 
 interface CampusHUDProps {
   cameraMode: CameraMode;
@@ -15,6 +20,11 @@ interface CampusHUDProps {
   lowSpec: boolean;
   isTouchDevice: boolean;
   profile: PlayerProfile;
+  progress: PlayerProgress;
+  day: PressDay;
+  /** Standing at a news stand: reading comes before talking */
+  nearStand: boolean;
+  onReadPaper: () => void;
   nearestNpc: CampusNPC | null;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
@@ -25,13 +35,13 @@ interface CampusHUDProps {
 
 const HINT_KEY = 'mvit_world_controls_seen';
 
-const CONTROLS: Array<[string, string]> = [
+const CONTROLS = [
   ['W A S D', 'walk'],
   ['Shift', 'run'],
   ['Space', 'jump'],
-  ['Drag', 'look around'],
-  ['V', 'change view'],
-];
+  ['Drag', 'look'],
+  ['V', 'view'],
+] as const;
 
 /** Where the camera stands (dot with a view cone) relative to the student */
 const VIEW_ICONS: Record<CameraMode, React.ReactNode> = {
@@ -74,6 +84,10 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   lowSpec,
   isTouchDevice,
   profile,
+  progress,
+  day,
+  nearStand,
+  onReadPaper,
   nearestNpc,
   playerPosRef,
   onToggleLowSpec,
@@ -81,6 +95,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onOpenProfileModal,
   onInspectNpc,
 }) => {
+  const copy = useCopy();
   const [mapOpen, setMapOpen] = useState(false);
   const [showHint, setShowHint] = useState(() => typeof window !== 'undefined' && !window.localStorage.getItem(HINT_KEY));
 
@@ -113,9 +128,11 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
     <>
       <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4">
         <div className="flex items-start justify-between gap-3">
-          {/* Where you are, and when */}
-          <div data-ui-control="true" className="panel pointer-events-auto flex items-center gap-3 py-2 pr-4 pl-2.5">
-            <svg width="34" height="34" viewBox="-20 -20 40 40" role="img" aria-label={`Bearing ${(360 - Math.round(headingDeg)) % 360} degrees`}>
+          {/* Where you are, and when. Below it, the voice of the app */}
+          <div className="flex min-w-0 flex-col items-start gap-2">
+          <div data-ui-control="true" className="panel pointer-events-auto flex items-center gap-3 px-3 py-2 sm:pr-4 sm:pl-2.5">
+            {/* no room on an upright phone, where the arrow on the minimap shows the same */}
+            <svg width="34" height="34" viewBox="-20 -20 40 40" className="hidden shrink-0 sm:block" role="img" aria-label={`Bearing ${(360 - Math.round(headingDeg)) % 360} degrees`}>
               <circle r="18" fill="#1c2328" stroke="#46525a" strokeWidth="1.5" />
               <g transform={`rotate(${headingDeg.toFixed(0)})`}>
                 <path d="M0,-13 L4,0 L-4,0 Z" fill="#c22349" />
@@ -123,34 +140,43 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               </g>
             </svg>
             <div className="leading-tight">
-              <div className="font-display text-[16px] font-bold sm:text-[18px]">{district.label}</div>
+              <div className="font-display text-[16px] font-bold sm:text-[18px]">{placeLabel(copy, district)}</div>
+              <div className="text-steel-dim max-w-[210px] text-[12px] sm:max-w-none">{copy.places[district.id].tagline}</div>
               <div className="text-steel-dim text-[12px]">{timeLabel}</div>
             </div>
           </div>
+          <VibeToggle />
+          </div>
 
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex shrink-0 flex-col items-end gap-2">
             <div className="flex gap-2">
               <button
                 type="button"
                 data-ui-control="true"
                 onClick={onToggleLowSpec}
                 aria-pressed={lowSpec}
-                title={lowSpec ? 'Fast graphics are on. Switch to full detail' : 'Switch to fast graphics for slower devices'}
+                title={lowSpec ? copy.hud.fastHint : copy.hud.fullHint}
                 className="panel panel-button pointer-events-auto"
               >
                 <span className={`h-2.5 w-2.5 rounded-[3px] ${lowSpec ? 'bg-canary' : 'bg-steel-dim'}`} />
-                <span className="hidden sm:inline">{lowSpec ? 'Fast graphics' : 'Full detail'}</span>
-                <span className="sm:hidden">{lowSpec ? 'Fast' : 'Full'}</span>
+                <span className="hidden sm:inline">{lowSpec ? copy.hud.fastOn : copy.hud.fastOff}</span>
+                <span className="sm:hidden">{lowSpec ? copy.hud.fastShort : copy.hud.fullShort}</span>
               </button>
               <button
                 type="button"
                 data-ui-control="true"
                 onClick={onOpenProfileModal}
-                title="Change your name or department"
+                title={`${copy.hud.profileHint}. ${copy.progress.summary(progress.coins, currentStreak(progress, day), currentAttendance(progress, day))}`}
                 className="panel panel-button pointer-events-auto"
               >
                 <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: profile.color }} />
-                <span className="max-w-[64px] truncate sm:max-w-[120px]">{profile.name || 'Explorer'}</span>
+                <span className={`max-w-[64px] truncate sm:inline sm:max-w-[120px] ${progress.coins > 0 ? 'hidden' : ''}`}>{profile.name || copy.arrival.fallbackName}</span>
+                {progress.coins > 0 && (
+                  <span className="text-canary inline-flex items-center gap-1">
+                    <CoinIcon size={12} />
+                    {progress.coins}
+                  </span>
+                )}
               </button>
             </div>
             {/* stacked, or side by side on a phone held sideways, where the action buttons need the height */}
@@ -163,14 +189,14 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 e.currentTarget.blur(); // or Space would press it again instead of jumping
                 onCycleCamera();
               }}
-              aria-label={`Camera view: ${VIEW_MODES[cameraMode].label}. Switch to ${VIEW_MODES[nextCameraMode(cameraMode)].label}`}
-              title={`${VIEW_MODES[cameraMode].hint}. Press V for the next view`}
+              aria-label={copy.hud.nextView(copy.views[cameraMode].label, copy.views[nextCameraMode(cameraMode)].label)}
+              title={copy.hud.viewKey(copy.views[cameraMode].hint)}
               className="panel panel-button pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px]"
             >
               <svg key={cameraMode} width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {VIEW_ICONS[cameraMode]}
               </svg>
-              <span>{VIEW_MODES[cameraMode].label}</span>
+              <span>{copy.views[cameraMode].label}</span>
               <kbd className="key hidden sm:inline-grid">V</kbd>
             </button>
             </div>
@@ -178,15 +204,15 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
 
         <div className="flex flex-col items-center gap-2">
-          {nearestNpc && !isTouchDevice && (
+          {(nearStand || nearestNpc) && !isTouchDevice && (
             <button
               type="button"
               data-ui-control="true"
-              onClick={() => onInspectNpc(nearestNpc)}
+              onClick={() => (nearStand ? onReadPaper() : nearestNpc && onInspectNpc(nearestNpc))}
               className="panel panel-button pointer-events-auto"
             >
               <kbd className="key">E</kbd>
-              Talk to {nearestNpc.name.split(' ')[0]}
+              {nearStand ? copy.hud.readPaper : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
             </button>
           )}
           {showHint && !isTouchDevice && (
@@ -194,7 +220,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               {CONTROLS.map(([key, what]) => (
                 <span key={key} className="flex items-center gap-1.5 whitespace-nowrap">
                   <kbd className="key">{key}</kbd>
-                  {what}
+                  {copy.hud.controls[what]}
                 </span>
               ))}
             </div>

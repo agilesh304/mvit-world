@@ -6,9 +6,6 @@ export const THIN_COLLIDER = 'campus-thin';
 export type CameraMode = 'third' | 'first' | 'front' | 'drone';
 
 export interface ViewMode {
-  /** short name on the HUD button */
-  label: string;
-  hint: string;
   /** where the camera stands around the player, relative to behind them */
   yawOffset: number;
   pitch: number;
@@ -29,10 +26,10 @@ export const CAMERA_MODES: readonly CameraMode[] = ['third', 'first', 'front', '
 const EYE_LIFT = 0.525;
 
 export const VIEW_MODES: Record<CameraMode, ViewMode> = {
-  third: { label: 'Follow', hint: 'Camera behind you', yawOffset: 0, pitch: 0.14, pitchRange: [0.1, 1.34], dist: 8.5, distRange: [5.2, 115], fov: [46, 46], lift: 1.5, eyes: 0 },
-  first: { label: 'Eyes', hint: 'See through your own eyes', yawOffset: 0, pitch: -0.03, pitchRange: [-1.2, 1.25], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1 },
-  front: { label: 'Front', hint: 'Camera in front, facing you', yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0 },
-  drone: { label: 'Drone', hint: 'High above the campus', yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0 },
+  third: { yawOffset: 0, pitch: 0.14, pitchRange: [0.1, 1.34], dist: 8.5, distRange: [5.2, 115], fov: [46, 46], lift: 1.5, eyes: 0 },
+  first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.2, 1.25], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1 },
+  front: { yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0 },
+  drone: { yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0 },
 };
 
 export function nextCameraMode(mode: CameraMode): CameraMode {

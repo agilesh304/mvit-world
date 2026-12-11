@@ -11,6 +11,7 @@ import {
   WING_ROOF_Y,
 } from './layout';
 import type { P2 } from './geo';
+import { SMALL_CANTEEN_SITE } from './newsStands';
 
 export type Vec3Tuple = [number, number, number];
 
@@ -37,6 +38,13 @@ export interface CampusAnchors {
     position: Vec3Tuple;
     rotationY: number;
     width: number;
+  };
+  /** Empty wall bay beside the veranda news stand, kept free for the Small Canteen. Faces rotationY */
+  SMALL_CANTEEN: {
+    position: Vec3Tuple;
+    rotationY: number;
+    width: number;
+    depth: number;
   };
 }
 
@@ -94,4 +102,5 @@ export const CAMPUS_ANCHORS: CampusAnchors = {
     rotationY: ENTRANCE_ARCH_SPEC.rotationY,
     width: ENTRANCE_ARCH_SPEC.width,
   },
+  SMALL_CANTEEN: { ...SMALL_CANTEEN_SITE },
 };

@@ -22,7 +22,9 @@ const stubs = {
     export const memo = (c) => c;
     export const Fragment = 'fragment';
     export const Suspense = 'suspense';
-    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense };`,
+    export const createContext = (value) => ({ value });
+    export const useContext = (c) => c.value;
+    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense, createContext, useContext };`,
   'react/jsx-runtime': `
     export const Fragment = 'fragment';
     export const jsx = (type, props, key) => ({ type, props, key });

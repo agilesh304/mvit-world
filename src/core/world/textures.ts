@@ -88,6 +88,34 @@ export function getSignLetteringTexture(): THREE.CanvasTexture {
   return proceduralTexture('gate-sign-lettering', 1024, 256, draw);
 }
 
+/** News stands: masthead board (top half) and the NEW EDITION flag that floats above an unread stand (bottom half) */
+export function getNewsTexture(): THREE.CanvasTexture {
+  const draw: DrawFn = (ctx) => {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#a3173a';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = '#f7f5ee';
+    ctx.font = '800 62px "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('THE MVIT DAILY', 256, 56, 480);
+    ctx.fillStyle = '#f0c51c';
+    ctx.fillRect(22, 96, 468, 10);
+    // Flag with a pointer underneath; everything around it stays transparent
+    ctx.fillStyle = '#f0c51c';
+    ctx.fillRect(20, 136, 472, 84);
+    ctx.beginPath();
+    ctx.moveTo(228, 219);
+    ctx.lineTo(284, 219);
+    ctx.lineTo(256, 250);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#231d05';
+    ctx.font = '800 60px "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('NEW EDITION', 256, 181, 440);
+  };
+  return proceduralTexture('news-stands', 512, 256, draw);
+}
+
 /** Dining hall door sign (top quarter) and the food-waste banner above it, from the July 2026 clip */
 export function getDiningSignTexture(): THREE.CanvasTexture {
   const draw: DrawFn = (ctx) => {

@@ -100,3 +100,9 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
 - The map is drawn from `layout.ts`. It opens from the minimap or with `M`, and every destination is a teleport.
 - The view button sits under the minimap, same width, with icon and one-word label; `V` does the same. On a phone held sideways (height
   under 480 px) it moves beside the map, clear of Jump and Talk.
+
+## Pattern 15: News stands and the half-made star
+- Racks are merged into the chunk of their area (no extra draw calls). Masthead lettering is one mesh, the NEW EDITION flags are one instanced quad
+  that turns to the camera. One 512 x 256 canvas texture serves both.
+- The December star (`src/seasons/teaser/`) belongs to the default season, so the Christmas plugin replaces it without any clean-up. Papered points
+  use `SURF.LAMP` and glow at night.

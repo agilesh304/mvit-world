@@ -6,13 +6,15 @@ import {
   canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies,
   type FoliagePlan, type PlantPlacement,
 } from './foliage';
+import { GeoBuilder } from './geo';
 import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS } from './layout';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
   createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
-import { getDiningSignTexture, getSignLetteringTexture } from './textures';
+import { NEWS_STANDS, STAND_SIZE } from './newsStands';
+import { getDiningSignTexture, getNewsTexture, getSignLetteringTexture } from './textures';
 
 export interface CampusSceneOptions {
   /** Bump detail and the larger texture array */
@@ -90,6 +92,24 @@ function diningSigns(): THREE.BufferGeometry {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 0 ? -1 : 0)), 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
+  return g;
+}
+
+/** Masthead lettering on the front and back of every news stand board */
+function standSigns(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  const w = STAND_SIZE.width / 2 + 0.03;
+  const [y0, y1] = [STAND_SIZE.height - 0.28, STAND_SIZE.height - 0.02];
+  const uv = [[0, 0.5], [1, 0.5], [1, 1], [0, 1]] as const;
+  for (const { position: [x, y, z], rotationY } of NEWS_STANDS) {
+    b.push(x, y, z, rotationY);
+    b.quad([-w, y0, -0.1], [w, y0, -0.1], [w, y1, -0.1], [-w, y1, -0.1], uv);
+    b.quad([w, y0, -0.2], [-w, y0, -0.2], [-w, y1, -0.2], [w, y1, -0.2], uv);
+    b.pop();
+  }
+  const g = b.build();
+  g.deleteAttribute('color');
+  g.deleteAttribute('surf');
   return g;
 }
 
@@ -183,6 +203,10 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const dining = add(new THREE.Mesh(own(diningSigns()), diningMaterial));
   dining.name = 'dining-signs';
 
+  const newsMaterial = own(new THREE.MeshLambertMaterial({ map: getNewsTexture(), emissive: '#ffffff', emissiveMap: getNewsTexture(), emissiveIntensity: 0.1 }));
+  const news = add(new THREE.Mesh(own(standSigns()), newsMaterial));
+  news.name = 'news-signs';
+
   const sky = add(new THREE.Mesh(own(new THREE.SphereGeometry(1, 12, 8)), own(createSkyMaterial())), 10);
   sky.name = 'sky';
   sky.frustumCulled = false;
@@ -242,6 +266,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       applyPaletteToUniforms(palette);
       signMaterial.emissiveIntensity = palette.nightFactor * 0.85; // backlit steel letters after dark
       diningMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.35;
+      newsMaterial.emissiveIntensity = 0.1 + palette.nightFactor * 0.5;
       pools.visible = palette.lampBulbIntensity > 0.2;
     },
     dispose() {

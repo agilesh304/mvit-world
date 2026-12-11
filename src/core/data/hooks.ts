@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { newsFeed, progressRepository } from './index';
+import { isPressDay, msToNextPress, pressDay } from './pressDay';
+import { emptyProgress, readStory, votePoll, type ProgressEvent, type ProgressResult } from './progressRules';
+import type { DailyPaper, PlayerProgress, PressDay } from './types';
+
+/** Today's edition day. Turns over at 7:00 AM IST while the app is open. `?day=YYYY-MM-DD` fixes it for testing */
+export function usePressDay(override: string | null): PressDay {
+  const fixed = isPressDay(override) ? override : null;
+  const [day, setDay] = useState<PressDay>(() => fixed ?? pressDay());
+  useEffect(() => {
+    if (fixed) return;
+    let timer = 0;
+    const sync = () => {
+      window.clearTimeout(timer);
+      setDay(pressDay());
+      timer = window.setTimeout(sync, msToNextPress() + 500);
+    };
+    // Phones stop timers in background tabs, so look again on return
+    const onVisible = () => document.visibilityState === 'visible' && sync();
+    sync();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [fixed]);
+  return day;
+}
+
+export function useDailyPaper(day: PressDay): DailyPaper | null {
+  const [paper, setPaper] = useState<DailyPaper | null>(null);
+  useEffect(() => {
+    let live = true;
+    newsFeed.getPaper(day).then(
+      (p) => live && setPaper(p),
+      (e) => console.warn('The MVIT Daily could not be loaded', e)
+    );
+    return () => {
+      live = false;
+    };
+  }, [day]);
+  return paper;
+}
+
+export function useProgress(onEvents: (events: ProgressEvent[]) => void) {
+  const [progress, setProgress] = useState<PlayerProgress>(emptyProgress);
+  const current = useRef<PlayerProgress | null>(null); // null until loaded, so a slow load can never be overwritten
+  const notify = useRef(onEvents);
+  notify.current = onEvents;
+
+  useEffect(() => {
+    let live = true;
+    progressRepository.load().then(
+      (p) => {
+        if (!live) return;
+        current.current = p;
+        setProgress(p);
+      },
+      (e) => console.warn('Progress could not be loaded', e)
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const apply = useCallback((rule: (p: PlayerProgress) => ProgressResult) => {
+    if (!current.current) return;
+    const { next, events } = rule(current.current);
+    if (next === current.current) return;
+    current.current = next;
+    setProgress(next);
+    progressRepository.save(next).catch((e) => console.warn('Progress could not be saved', e));
+    if (events.length) notify.current(events);
+  }, []);
+
+  const markRead = useCallback((day: PressDay, storyId: string) => apply((p) => readStory(p, day, storyId)), [apply]);
+  const vote = useCallback((pollId: string, optionId: string) => apply((p) => votePoll(p, pollId, optionId)), [apply]);
+  return { progress, markRead, vote };
+}

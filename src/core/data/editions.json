@@ -1,0 +1,160 @@
+{
+  "editions": [
+    {
+      "date": "2026-12-11",
+      "number": 1,
+      "stories": [
+        {
+          "id": "2026-12-11-orjson",
+          "category": "security",
+          "headline": {
+            "general": "No fix yet for critical flaws in Python's orjson",
+            "local": "Un project la orjson irukka? Ippove check pannu"
+          },
+          "summary": "Trail of Bits has disclosed critical flaws in orjson, a Python JSON library downloaded about eight million times a day. Untrusted data can trigger code execution or forge an admin claim in a token. No patched release exists. The researchers advise moving to the standard json module or pydantic_core, or using their temporary fork, meteorjson.",
+          "localTake": "Patch innum varala, so plain json ku maathu. Konjam slow, aana safe. Viva la idha pathi sonna, external kooda oru nimisham amaidhi aayiduvaaru.",
+          "source": { "name": "Trail of Bits", "url": "https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/", "published": "2026-12-10" }
+        },
+        {
+          "id": "2026-12-11-ergo",
+          "category": "ai",
+          "headline": {
+            "general": "Amazon opens up Ergo, its model for coding",
+            "local": "Amazon oda coding model, weights full ah open"
+          },
+          "summary": "Amazon has released Ergo, a model built for software engineering, with fully open weights. By Amazon's own figures it leads US open-weights models on seven coding benchmarks and averages $1.41 a task in its FMR-Bench test. Kimi K3.1 Pro still scores higher on the DeepSWE chart, so run a comparison on your own code.",
+          "localTake": "Weights free thaan, aana 8GB RAM laptop la try pannaadha, fan helicopter aagidum. Benchmark pottadhum avanga thaan, so nee test pannitu nambu.",
+          "source": { "name": "Amazon", "url": "https://www.aboutamazon.com/amazon-ergo", "published": "2026-12-01" }
+        },
+        {
+          "id": "2026-12-11-node",
+          "category": "security",
+          "headline": {
+            "general": "Node.js patches 17 vulnerabilities, four rated high",
+            "local": "Node la 17 ottai. Update podu, apram saapudu"
+          },
+          "summary": "Node.js released security updates on 9 December for its 26, 24 and 22 lines. They fix 17 vulnerabilities, four of them rated high. One lets a remote client crash some HTTP/2 servers without logging in. Another can leave an unauthorised TLS client marked as authorised. Update to 26.15.0, 24.24.0 or 22.24.0, then redeploy.",
+          "localTake": "Terminal la 'node -v' adichu paaru. Pazhaya version na update podu. Symposium website nadu raathiri down aana, phone un number ku thaan varum.",
+          "source": { "name": "Node.js", "url": "https://nodejs.org/en/blog/vulnerability/december-2026-security-releases", "published": "2026-12-09" }
+        },
+        {
+          "id": "2026-12-11-desktop",
+          "category": "dev",
+          "headline": {
+            "general": "GitHub Desktop 4.0 keeps your accounts apart",
+            "local": "Un commit inime friend peru la pogaadhu"
+          },
+          "summary": "GitHub Desktop 4.0 ties each repository to one account, so commits carry the right name and email when personal and college logins share a laptop. Copilot can also plan your changes, split them into focused commits and write the messages. The app is free, while the Copilot features work on every Copilot plan.",
+          "localTake": "Oru laptop, rendu account, contribution graph mattum friend ku. Andha kadhai mudinjudhu. 'final_final_v3' nu message podradhayum Copilot paathukkum.",
+          "source": { "name": "GitHub", "url": "https://blog.github.com/changelog/2026-12-10-github-desktop-4-0-account-aware-authorship-and-copilot-assisted-commits-ga-ga/", "published": "2026-12-10" }
+        },
+        {
+          "id": "2026-12-11-salem",
+          "category": "chips",
+          "headline": {
+            "general": "Salem college joins an India-Japan plan for chip ventures",
+            "local": "Tokyo la announcement, lab namma Salem la"
+          },
+          "summary": "Beyond Next Ventures, VeeVault Capital and Vee Technologies announced a partnership at Semicon Japan in Tokyo on 10 December. They aim for up to two deep-tech ventures a year, starting with semiconductors, new materials, and space and earth sciences. Sona College of Technology in Salem will provide research facilities and support design collaborations.",
+          "localTake": "ECE, EEE makkale, VLSI elective ah 'easy pass' nu mattum edukkaadheenga. Chip velai ippo bus pudichu pora dhoorathula varudhu.",
+          "source": { "name": "NationPress", "url": "https://www.nationpress.com/sciencetech/india-japan-chip-tie-up-for-deep-tech-startups", "published": "2026-12-10" }
+        }
+      ],
+      "notices": [
+        {
+          "id": "hackz26",
+          "kind": "event",
+          "title": { "general": "HackZ'26, CEG Guindy, Chennai", "local": "HackZ'26, CEG Guindy" },
+          "body": {
+            "general": "Online round closes 15 December, 10 AM. Finale on 29 and 30 January. Round 1 is free, the finale costs ₹250.",
+            "local": "15 December kaalaila 10 manikku close. 9:59 ku submit pannalaam nu ninaikkaadha, Wi-Fi adhukkaagave wait pannudhu."
+          },
+          "url": "https://www.knowafest.com/event/hackz26-chennai",
+          "until": "2026-12-14"
+        },
+        {
+          "id": "hackcelerate27",
+          "kind": "event",
+          "title": { "general": "Hackcelerate '27, SRM Ramapuram, Chennai", "local": "Hackcelerate '27, SRM Ramapuram" },
+          "body": {
+            "general": "24 hours on 29 and 30 January. Free entry, teams of 2 to 4. Registration opens soon on Devfolio.",
+            "local": "24 hours, entry free, 2 to 4 per team. PPT mattum panra oru friend um team ku venum, marakkaadha."
+          },
+          "url": "https://www.hackcelerate.org/",
+          "until": "2027-01-29"
+        },
+        {
+          "id": "club-desk",
+          "kind": "club",
+          "title": { "general": "Clubs and symposiums", "local": "Club makkale, indha edam ungaludhu" },
+          "body": {
+            "general": "This space is kept for MVIT club notices. It opens when the shared news feed goes live.",
+            "local": "Poster ottradhukku chuvaru thedaadheenga. Shared feed vandhadhum unga event inga varum."
+          }
+        },
+        {
+          "id": "courtyard-star",
+          "kind": "teaser",
+          "title": { "general": "Seen by the courtyard notice board", "local": "Notice board pakkathula enna adhu?" },
+          "body": {
+            "general": "Someone has left a half-papered star there. Plans for a December evening in the courtyard are still being drawn.",
+            "local": "Paadhi ottina oru star nikkudhu. Yaaru vechaanga nu kettaa ellaarum sirikkuraanga. Courtyard la edho plan odudhu."
+          },
+          "until": "2026-12-26"
+        }
+      ],
+      "poll": {
+        "id": "2026-12-11-snack",
+        "question": { "general": "Which snack goes best with a 4 PM tea?", "local": "4 mani tea ku correct jodi yaaru?" },
+        "options": [
+          { "id": "samosa", "label": "Samosa" },
+          { "id": "vada", "label": "Medu vada" },
+          { "id": "puff", "label": "Egg puff" },
+          { "id": "bajji", "label": "Bajji" }
+        ]
+      }
+    }
+  ],
+  "spareTopics": [
+    {
+      "id": "stack",
+      "question": { "general": "Which stack are you preparing for placements?", "local": "Placement ku endha stack mela nambikkai?" },
+      "options": [
+        { "id": "java", "label": "Java and Spring" },
+        { "id": "js", "label": "JavaScript and React" },
+        { "id": "python", "label": "Python and ML" },
+        { "id": "embedded", "label": "C and embedded" }
+      ]
+    },
+    {
+      "id": "study",
+      "question": { "general": "Where do you study best on campus?", "local": "Exam ku munnaadi naal, un spot edhu?" },
+      "options": [
+        { "id": "library", "label": "Library" },
+        { "id": "apj", "label": "APJ Space" },
+        { "id": "gazebo", "label": "Gazebo Garden" },
+        { "id": "hostel", "label": "Hostel room" }
+      ]
+    },
+    {
+      "id": "lunch",
+      "question": { "general": "What is the best lunch before a lab?", "local": "Lab ku munnaadi lunch, thookkam varaama edhu?" },
+      "options": [
+        { "id": "lemon", "label": "Lemon rice" },
+        { "id": "curd", "label": "Curd rice" },
+        { "id": "parotta", "label": "Parotta" },
+        { "id": "biryani", "label": "Biryani" }
+      ]
+    },
+    {
+      "id": "workshop",
+      "question": { "general": "Which weekend workshop would you attend?", "local": "Sunday thookkatha vittu endha workshop ku varuva?" },
+      "options": [
+        { "id": "git", "label": "Git and open source" },
+        { "id": "threed", "label": "3D on the web" },
+        { "id": "robotics", "label": "Robotics" },
+        { "id": "design", "label": "Design and motion" }
+      ]
+    }
+  ]
+}

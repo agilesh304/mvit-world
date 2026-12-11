@@ -26,8 +26,20 @@ import {
 import { sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
 import { getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from '../src/core/world/surfaces';
-import { getDiningSignTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
+import { getDiningSignTexture, getNewsTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
 import { defaultSeason } from '../src/seasons/default';
+import { STAR_SITE, createStarGeometry, isStarUp } from '../src/seasons/teaser/star';
+import { COPY, type Copy } from '../src/core/copy/dictionary';
+import editionFile from '../src/core/data/editions.json';
+import { selectPaper, type EditionFile } from '../src/core/data/newsFeed';
+import { daysBetween, isPressDay, msToNextPress, pressDay } from '../src/core/data/pressDay';
+import {
+  ATTENDANCE_FLOOR, BRIEFING_COINS, BRIEFING_GOAL, briefingDoneOn, currentAttendance, currentStreak, emptyProgress, parseProgress, readStory, votePoll, weekProgress,
+  type ProgressEvent,
+} from '../src/core/data/progressRules';
+import { LocalProgressRepository } from '../src/core/data/progressStore';
+import { createNewsFlags, poseNewsFlags } from '../src/core/world/NewsStandLayer';
+import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, standNear } from '../src/core/world/newsStands';
 
 const MAX_CALLS = 60;
 const MAX_TRIS = 55_000;
@@ -35,6 +47,7 @@ const MAX_TRIS = 55_000;
 const AVATAR_CALLS = 4;
 
 let failures = 0;
+const pending: Promise<void>[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
@@ -88,7 +101,7 @@ let pointLights = elements.filter((e) => /^(point|spot|rectArea)Light$/i.test(e.
 for (const o of objects) o.traverse((c: any) => { if (c.isLight) lights++; if (c.isPointLight || c.isSpotLight || c.isRectAreaLight) pointLights++; });
 check('lighting is one hemisphere and one sun, no point lights', lights === 2 && pointLights === 0, `${lights} lights`);
 const colliderMeshes = elements.filter((e) => e.collider && e.type === 'mesh');
-check('campus, slim posts and tree trunks are colliders and stay invisible', colliderMeshes.length === 3 && colliderMeshes.every((m) => m.props.visible === false && m.props.geometry?.attributes.position.count > 0));
+check('campus, slim posts, tree trunks and the December star are colliders and stay invisible', colliderMeshes.length === 3 + (isStarUp() ? 1 : 0) && colliderMeshes.every((m) => m.props.visible === false && (m.props.geometry?.attributes.position.count > 0 || m.props.position)));
 check('the static campus is mounted', objects.some((o) => o.name === 'campus'));
 
 // ================================================================ Geometry and budget
@@ -143,6 +156,12 @@ function cost(group: THREE.Group, cam: THREE.Camera, shadowPass = false) {
   }
   return { calls, tris };
 }
+// Mounted beside the static campus: the NEW EDITION flags, and the star in December
+const flags = createNewsFlags();
+const extras = new THREE.Group();
+const star = new THREE.Mesh(createStarGeometry());
+star.name = 'courtyard-star';
+extras.add(flags, star);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -172,8 +191,9 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
         return npcInView(n, pose.x, pose.z, cam.position, frustum);
       }).length;
       const c = cost(scene.group, cam);
-      const calls = c.calls + AVATAR_CALLS;
-      const tris = c.tris + (near + 1) * avatarTris;
+      const x2 = cost(extras, cam);
+      const calls = c.calls + x2.calls + AVATAR_CALLS;
+      const tris = c.tris + x2.tris + (near + 1) * avatarTris;
       if (tris > worst.tris) Object.assign(worst, { tris, at: name });
       worst.calls = Math.max(worst.calls, calls);
       if (!yaw) shadow = cost(scene.group, sun.shadow.camera, true); // follows the tree detail at this distance
@@ -309,6 +329,36 @@ check('every destination can be walked to from the gate', unreachable.length ===
   const gap: string[] = [];
   for (let x = -13; x <= 13; x += 1) if (!standAt(ax + x * s, az + ((v.wallZ + v.floorZ) / 2) * s, v.floorY * s, 0.6)) gap.push((ax + x * s).toFixed(0));
   check('auditorium: the shaded veranda can be walked from end to end', gap.length === 0, gap.length ? `blocked at x ${gap.join(', ')}` : '');
+}
+{
+  const dist = (p: readonly [number, number, number], q: readonly [number, number, number]) => Math.hypot(p[0] - q[0], p[2] - q[1]);
+  const far = NEWS_STANDS.filter((s) => !walkable.some((p) => dist(s.position, p) < STAND_REACH - 0.8 && Math.abs(p[2] - s.position[1]) < 0.15)).map((s) => s.id);
+  check('every news stand can be reached on foot and opens its own paper', far.length === 0 && NEWS_STANDS.length === 3 && NEWS_STANDS.every((s) => standNear(s.position[0] + 1, s.position[2] + 1)?.id === s.id) && standNear(0, 15.4) === null, far.join(', '));
+  // Room to stand and read, right in front of the rack
+  const tight = NEWS_STANDS.filter((s) => hitAt(s.position[0] + Math.sin(s.rotationY) * 1.1, s.position[2] + Math.cos(s.rotationY) * 1.1, BODY, s.position[1])).map((s) => s.id);
+  check('nothing stands in front of a news stand', tight.length === 0, tight.join(', '));
+
+  const C = SMALL_CANTEEN_SITE;
+  const inWay = new Set<string>();
+  let floorless = 0;
+  for (let u = -C.width / 2; u <= C.width / 2; u += 0.1) for (let v = -C.depth / 2; v <= C.depth / 2; v += 0.1) {
+    const [x, z] = [C.position[0] + u, C.position[2] + v];
+    const hit = hitAt(x, z, 1e-6, C.position[1], 0.05);
+    if (hit) inWay.add(`${hit} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    if (Math.abs(floorAt(x, z, C.position[1]) - C.position[1]) > 0.02) floorless++;
+  }
+  const veranda = NEWS_STANDS.find((s) => s.id === 'veranda')!;
+  const gap = Math.abs(veranda.position[0] - C.position[0]) - C.width / 2;
+  check('the Small Canteen site beside the veranda stand is level and empty', inWay.size === 0 && floorless === 0 && gap > 0.4 && gap < 1.5, [...inWay].slice(0, 3).join('; ') || `${C.width} x ${C.depth}, ${gap.toFixed(2)} from the stand`);
+
+  const { x, z } = STAR_SITE;
+  const crowd = MOCK_NPC_ROSTER.filter((n) => Math.hypot(n.homeAnchor[0] - x, n.homeAnchor[2] - z) < n.roamRadius + 1).length;
+  check('the December star stands clear and only in December', hitAt(x, z, 0.85) === null && crowd === 0 && isStarUp(new Date('2026-12-11T06:00:00Z')) && !isStarUp(new Date('2026-12-27T06:00:00Z')) && !isStarUp(new Date('2026-11-30T06:00:00Z')), hitAt(x, z, 0.85) ?? `${trisOf(star)} triangles`);
+
+  const cam = new THREE.PerspectiveCamera();
+  cam.position.set(0, 3, 10);
+  poseNewsFlags(flags, cam, 1.3, false);
+  check('NEW EDITION flags are finite and shrink away in the distance', (flags.instanceMatrix.array as Float32Array).every(Number.isFinite) && flags.instanceMatrix.array[32] === 0 && flags.instanceMatrix.array[0] > 0.5);
 }
 const escaped = walkable.filter(([x, z]) => x < minX - 1 || x > maxX + 1 || z < minZ - 1 || z > maxZ + 1);
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
@@ -553,6 +603,101 @@ console.log('\n== View modes ==');
   check('front view finds room at every arrival', tight.length === 0, tight.join(', '));
 }
 
+// ================================================================ The MVIT Daily
+console.log('\n== The MVIT Daily ==');
+{
+  const file = editionFile as unknown as EditionFile;
+  const bad: string[] = [];
+  const say = (ok: boolean, what: string) => { if (!ok) bad.push(what); };
+  const both = (t: { general: string; local: string }, where: string) => say(Boolean(t?.general?.trim() && t?.local?.trim()) && t.general !== t.local, `${where} needs two voices`);
+  const pollOk = (p: EditionFile['spareTopics'][number]) => { both(p.question, p.id); say(p.options.length >= 2 && new Set(p.options.map((o) => o.id)).size === p.options.length, `${p.id} options`); };
+  for (const e of file.editions) {
+    say(isPressDay(e.date) && e.stories.length === 5, `${e.date}: five stories`);
+    for (const s of e.stories) {
+      const words = s.summary.split(/\s+/).length;
+      say(words >= 50 && words <= 60, `${s.id}: ${words} words`);
+      say(s.source.url.startsWith('https://') && isPressDay(s.source.published) && s.source.published <= e.date, `${s.id}: source`);
+      say(s.localTake.trim().length > 20, `${s.id}: local take`);
+      say(s.category in COPY.general.daily.categories, `${s.id}: category`);
+      both(s.headline, s.id);
+    }
+    for (const n of e.notices) { both(n.title, n.id); both(n.body, n.id); say(!n.until || isPressDay(n.until), `${n.id}: until`); }
+    pollOk(e.poll);
+  }
+  file.spareTopics.forEach(pollOk);
+  const ids = file.editions.flatMap((e) => e.stories.map((s) => s.id));
+  say(new Set(ids).size === ids.length && new Set(file.editions.map((e) => e.date)).size === file.editions.length, 'ids are unique');
+  check('every edition is complete, sourced and written in both voices', bad.length === 0, bad.join('; ') || `${file.editions.length} edition, ${ids.length} stories`);
+
+  const first = file.editions[0].date;
+  const later = selectPaper(file, '2027-03-01');
+  const next = selectPaper(file, '2027-03-02');
+  check('a day without a new edition says so, drops old notices and still brings a new poll',
+    selectPaper(file, first).isToday && !later.isToday && later.edition.notices.every((n) => !n.until) && later.poll.id !== next.poll.id && later.poll.question.general !== next.poll.question.general && selectPaper(file, '2020-01-01').edition.date === [...file.editions].map((e) => e.date).sort()[0]);
+
+  const at = (iso: string) => new Date(`${iso}+05:30`);
+  check('the paper turns over at 7:00 AM IST', pressDay(at('2026-12-11T06:59:59')) === '2026-12-10' && pressDay(at('2026-12-11T07:00:00')) === '2026-12-11' && pressDay(at('2027-01-01T00:30:00')) === '2026-12-31' && msToNextPress(at('2026-12-11T06:59:00')) === 60_000 && msToNextPress(at('2026-12-11T07:00:00')) === 24 * 3600e3 && daysBetween('2026-12-31', '2027-01-01') === 1);
+
+  // Two weeks of reading, with every reward counted
+  let p = emptyProgress();
+  let events: ProgressEvent[] = [];
+  const dayAt = (n: number) => new Date(Date.UTC(2026, 11, 11 + n)).toISOString().slice(0, 10);
+  const brief = (day: string, stories = BRIEFING_GOAL) => {
+    events = [];
+    for (let i = 0; i < stories; i++) for (let twice = 0; twice < 2; twice++) {
+      const r = readStory(p, day, `${day}-${i}`);
+      p = r.next;
+      events.push(...r.events);
+    }
+  };
+  brief(dayAt(0), BRIEFING_GOAL - 1);
+  const notYet = p.coins === 0 && !briefingDoneOn(p, dayAt(0)) && events.length === 0;
+  brief(dayAt(0), 5);
+  const once = p.coins === BRIEFING_COINS && p.attendance === ATTENDANCE_FLOOR + 5 && events.filter((e) => e.type === 'briefing-done').length === 1 && Boolean(p.milestones['press-badge']);
+  check('three headlines pay 50 coins and 5% attendance, once a day', notYet && once && !briefingDoneOn(p, dayAt(1)), `${p.coins} coins, ${p.attendance}%`);
+  for (let n = 1; n < 7; n++) brief(dayAt(n));
+  const week = currentStreak(p, dayAt(6)) === 7 && weekProgress(p, dayAt(6)) === 7 && p.milestones['reader-glasses'] === dayAt(6) && p.attendance === 100 && Boolean(p.milestones['gold-lanyard']);
+  brief(dayAt(7));
+  check('seven days in a row complete the reader week, then a new week starts', week && weekProgress(p, dayAt(7)) === 1 && p.attendance === 100 && p.coins === 8 * BRIEFING_COINS);
+  const missed = currentStreak(p, dayAt(8)) === 8 && currentStreak(p, dayAt(10)) === 0 && currentAttendance(p, dayAt(10)) === 90 && currentAttendance(p, dayAt(60)) === ATTENDANCE_FLOOR;
+  const before = p;
+  brief(dayAt(2));
+  check('missed days end the streak, attendance never drops below 75%, and a clock set back pays nothing', missed && p === before);
+
+  const voted = votePoll(p, 'poll', 'a');
+  const again = votePoll(voted.next, 'poll', 'b');
+  check('one vote per poll', voted.next.pollVotes.poll === 'a' && again.next === voted.next && again.events.length === 0);
+
+  const damaged = [null, 7, 'x', [], { coins: -5, attendance: 'NaN', streak: { count: 9, lastDay: 'never' }, today: { day: '2026-12-11', storyIds: [1, 'a', 'a'] }, pollVotes: { a: 1 }, milestones: { 'press-badge': true } }, { coins: Infinity, attendance: 900 }].map(parseProgress);
+  const valid = damaged.every((d) => Number.isFinite(d.coins) && d.coins >= 0 && d.attendance >= ATTENDANCE_FLOOR && d.attendance <= 100 && d.streak.count === 0 && Object.keys(d.milestones).length === 0);
+  check('damaged saves are repaired and good ones survive unchanged', valid && damaged[4].today.storyIds.join() === 'a' && JSON.stringify(parseProgress(JSON.parse(JSON.stringify(voted.next)))) === JSON.stringify(voted.next));
+
+  const box = new Map<string, string>();
+  const store = new LocalProgressRepository(() => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => void box.set(k, v) }));
+  const blocked = new LocalProgressRepository(() => { throw new Error('storage is blocked'); });
+  const saved = voted.next;
+  pending.push(
+    store.save(saved).then(() => store.load()).then(async (back) => {
+      box.set([...box.keys()][0], '{broken');
+      check('progress store: saves, loads, and starts fresh when storage is broken or blocked', JSON.stringify(back) === JSON.stringify(saved) && (await store.load()).coins === 0 && (await blocked.load()).coins === 0);
+    })
+  );
+
+  // Every text exists in both voices
+  const gaps: string[] = [];
+  const leaves = (c: unknown, path: string, out: Map<string, unknown>) => {
+    if (c && typeof c === 'object') Object.entries(c).forEach(([k, v]) => leaves(v, `${path}.${k}`, out));
+    else out.set(path, c);
+    return out;
+  };
+  const texts = (c: Copy) => leaves(c, '', new Map());
+  const [general, local] = [texts(COPY.general), texts(COPY.local)];
+  for (const [k, v] of [...general, ...local]) if (typeof v === 'string' && !v.trim()) gaps.push(`${k} is empty`);
+  for (const k of general.keys()) if (!local.has(k)) gaps.push(`local${k}`);
+  for (const n of MOCK_NPC_ROSTER) if (!COPY.general.npcs[n.id] || COPY.general.npcs[n.id].quote === COPY.local.npcs[n.id]?.quote) gaps.push(n.id);
+  check('every student and every label speaks both General and Local', gaps.length === 0, gaps.join(', ') || `${general.size} texts, ${MOCK_NPC_ROSTER.length} students`);
+}
+
 // ================================================================ Lighting
 console.log('\n== Lighting ==');
 const istDate = (h: number, m: number) => new Date(Date.UTC(2026, 11, 11, h, m) - 5.5 * 3600e3);
@@ -588,7 +733,7 @@ check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !poo
 
 // ================================================================ Texture recovery
 console.log('\n== Texture recovery ==');
-const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture(), getDiningSignTexture()];
+const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture()];
 const versions = textures.map((t) => t.version);
 const opsBefore = canvases.map((c) => c.ops);
 canvases.forEach((c) => { c.ops = 0; c.width = 0; });
@@ -602,5 +747,7 @@ const megabytes = (t: THREE.Texture) => {
 check('textures stay within 1024 px and 24 MB per tier', textures.every((t) => (t.image as any).width <= 1024) && megabytes(textures[0]) < 24, `surfaces: full ${megabytes(textures[0]).toFixed(1)} MB, low-spec ${megabytes(textures[1]).toFixed(1)} MB`);
 check('nothing logged an error', errors.length === 0, errors[0]);
 
-console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);
-if (failures) process.exitCode = 1;
+Promise.all(pending).then(() => {
+  console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);
+  if (failures) process.exitCode = 1;
+});

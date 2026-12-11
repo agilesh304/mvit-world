@@ -8,6 +8,7 @@ import { buildCourtyard } from './courtyard';
 import { buildGate, buildGazebo } from './gate';
 import { buildMainBlock } from './mainBlock';
 import { buildNeighbours } from './neighbours';
+import { buildNewsStands } from './newsStands';
 import { buildProps } from './props';
 import { buildTerrain, offsetPolygon } from './terrain';
 
@@ -69,6 +70,7 @@ export function buildCampus(): CampusGeometry {
   buildAuditorium(ctx);
   buildNeighbours(ctx);
   buildProps(ctx);
+  buildNewsStands(ctx);
   const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
   const rails = ctx.rails.build();
   rails.deleteAttribute('surf');

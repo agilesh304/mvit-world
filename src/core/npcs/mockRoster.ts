@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import type { AvatarLook } from '../characters/avatarMesh';
 
+/** What each student says lives in src/core/copy/dictionary.ts, keyed by `id` */
 export interface CampusNPC {
   id: string;
   name: string;
   dept: string;
   year: string;
   club?: string;
-  bio: string;
-  quote: string;
   homeAnchor: [number, number, number];
   /** 0 = stands at homeAnchor facing `phase` radians */
   roamRadius: number;
@@ -68,8 +67,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'CSE',
     year: 'III Year',
     club: 'FOSS Cell Lead',
-    bio: 'Building open-source campus tools and hosting weekend Linux & WebGL workshops.',
-    quote: 'Meet by the courtyard steps after 4 PM if you want to test the new build!',
     homeAnchor: [-7.0, 0, 3.4],
     roamRadius: 1.2,
     roamSpeed: 0.5,
@@ -82,8 +79,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'AI&DS',
     year: 'IV Year',
     club: 'Design & Motion Guild',
-    bio: 'Sketches campus architecture, runs symposium branding, and curates sunset photo walks.',
-    quote: 'Stand right here outside the gate: the Buddha and the crimson rotunda line up dead centre!',
     homeAnchor: [-2.3, 0, 15.2],
     roamRadius: 0,
     roamSpeed: 0,
@@ -96,8 +91,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'ECE',
     year: 'III Year',
     club: 'Robotics & IoT Lab',
-    bio: 'Tinkering with ESP32 telemetry nodes and rooftop solar performance loggers.',
-    quote: 'Look up: those solar arrays on the main wings power half our lab benches.',
     homeAnchor: [-5.6, 0, -8.4],
     roamRadius: 1.3,
     roamSpeed: 0.45,
@@ -110,8 +103,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'IT',
     year: 'II Year',
     club: 'Quiz & Lit Society',
-    bio: 'Organizes inter-department quizzes and keeps a notebook of campus stories.',
-    quote: 'The central Buddha plaza is where every batch takes its first campus photo.',
     homeAnchor: [7.2, 0, -1.4],
     roamRadius: 1.0,
     roamSpeed: 0.5,
@@ -124,8 +115,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'MECH',
     year: 'IV Year',
     club: 'SAE & Auditorium Crew',
-    bio: 'Helps rig sound trusses and event lighting inside the slate-blue vaulted Auditorium.',
-    quote: 'Take the back service road behind the Main Block to see the vaulted Auditorium.',
     homeAnchor: [15.0, 0, -61.4],
     roamRadius: 1.7,
     roamSpeed: 0.45,
@@ -138,8 +127,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'EEE',
     year: 'III Year',
     club: 'Green Energy Cell',
-    bio: 'Tracks campus microgrid efficiency and coordinates Eco Club tree planting drives.',
-    quote: 'The striped lawn beside APJ Space is my favorite spot between labs.',
     homeAnchor: [24.0, 0, 5.6],
     roamRadius: 1.3,
     roamSpeed: 0.48,
@@ -152,8 +139,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'CSE',
     year: 'II Year',
     club: 'Sports Council',
-    bio: 'Midfielder on the college football squad and organiser for the Sports Ground leagues.',
-    quote: 'Save some energy: Pongal games on the Sports Ground are going to be epic.',
     homeAnchor: [24.0, 0, -114.0],
     roamRadius: 3.0,
     roamSpeed: 0.5,
@@ -166,8 +151,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'AI&DS',
     year: 'III Year',
     club: 'Cultural Wing',
-    bio: 'Choreographs annual day flash mobs and paints festival kolams near the courtyard.',
-    quote: 'Watch this ground transform when festival season arrives!',
     homeAnchor: [13.0, 0, -109.0],
     roamRadius: 2.0,
     roamSpeed: 0.42,
@@ -180,8 +163,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'IT',
     year: 'IV Year',
     club: 'Placement Prep Circle',
-    bio: 'Mentors juniors on systems design, TypeScript, and building real-world demos.',
-    quote: 'Keep your architecture modular: future plugins should drop right in.',
     homeAnchor: [37.1, 0, -8.5],
     roamRadius: 0.8,
     roamSpeed: 0.5,
@@ -194,8 +175,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'ECE',
     year: 'II Year',
     club: 'Music & Acoustic Club',
-    bio: 'Plays acoustic guitar at the SW domed gazebo between evening classes.',
-    quote: 'The gazebo dome and the terracotta portals catch the evening breeze.',
     homeAnchor: [-20.4, 0, 20.6],
     roamRadius: 0,
     roamSpeed: 0,
@@ -208,8 +187,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'MECH',
     year: 'III Year',
     club: 'NSS Volunteer',
-    bio: 'Helps welcome freshmen at the main gate and coordinates blood donation camps.',
-    quote: 'Welcome to MVIT! Step right through the gate towards the Buddha courtyard.',
     homeAnchor: [2.7, 0, 14.4],
     roamRadius: 0,
     roamSpeed: 0,
@@ -222,8 +199,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'CSE',
     year: 'I Year',
     club: 'Photography Club',
-    bio: 'Always hunting for symmetrical frames along the crescent steps and APJ Space.',
-    quote: 'Stand between the black frames here and the whole Main Block lines up inside them.',
     homeAnchor: [35.47, 0.6, 0.51],
     roamRadius: 0,
     roamSpeed: 0.5,
@@ -236,8 +211,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'EEE',
     year: 'II Year',
     club: 'Reading Circle',
-    bio: 'Swaps paperbacks with anyone who stops by the park benches after class.',
-    quote: 'The flower beds in the park are at their best just after the rains.',
     homeAnchor: [11.2, 0, 41.2],
     roamRadius: 1.1,
     roamSpeed: 0.45,
@@ -250,8 +223,6 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'AI&DS',
     year: 'III Year',
     club: 'Birding Club',
-    bio: 'Keeps a running list of the egrets and kingfishers that visit the campus pond.',
-    quote: 'Walk slowly by the pond and you might spot a kingfisher on the far bank.',
     homeAnchor: [-2.6, 0, -88.4],
     roamRadius: 1.0,
     roamSpeed: 0.4,

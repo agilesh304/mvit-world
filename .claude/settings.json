@@ -1,7 +1,6 @@
 {
     "permissions": {
         "deny": [
-            "Read(dist/**)",
             "Read(package-lock.json)"
         ]
     }

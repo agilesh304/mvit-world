@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useCopy } from '../core/copy/VibeContext';
 import type { CampusNPC } from '../core/npcs/mockRoster';
 
 interface ProfileDrawerProps {
@@ -19,6 +20,7 @@ function loadWavedIds(): Set<string> {
 }
 
 export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, onClose }) => {
+  const copy = useCopy();
   const [wavedIds, setWavedIds] = useState<Set<string>>(loadWavedIds);
 
   useEffect(() => {
@@ -31,6 +33,8 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, onClose }) =>
 
   if (!npc) return null;
 
+  const { quote, bio } = copy.npcs[npc.id];
+  const firstName = npc.name.split(' ')[0];
   const hasWaved = wavedIds.has(npc.id);
 
   const handleWave = () => {
@@ -79,18 +83,18 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, onClose }) =>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close student profile"
+            aria-label={copy.person.close}
             className="hover:bg-slate-line -mt-1 -mr-1 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-lg"
           >
             ✕
           </button>
         </div>
 
-        <blockquote className="font-display mt-4 text-[17px] leading-snug font-medium">“{npc.quote}”</blockquote>
-        <p className="text-steel-dim mt-3 text-[14px] leading-relaxed">{npc.bio}</p>
+        <blockquote className="font-display mt-4 text-[17px] leading-snug font-medium">“{quote}”</blockquote>
+        <p className="text-steel-dim mt-3 text-[14px] leading-relaxed">{bio}</p>
 
         <button type="button" disabled={hasWaved} onClick={handleWave} className="action-button mt-5 w-full text-[15px]">
-          {hasWaved ? `You waved to ${npc.name.split(' ')[0]}` : 'Wave'}
+          {hasWaved ? copy.person.waved(firstName) : copy.person.wave}
         </button>
       </section>
     </>

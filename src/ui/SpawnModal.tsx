@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { useCopy } from '../core/copy/VibeContext';
+import type { PlayerProgress, PressDay } from '../core/data/types';
+import { ProgressCard } from './ProgressCard';
 
 export interface PlayerProfile {
   name: string;
@@ -45,6 +48,10 @@ interface SpawnModalProps {
   open: boolean;
   initialProfile: PlayerProfile;
   seasonBadge?: string;
+  /** Reopened from the HUD: the same card doubles as the profile and shows progress */
+  returning: boolean;
+  progress: PlayerProgress;
+  day: PressDay;
   onSpawn: (profile: PlayerProfile) => void;
 }
 
@@ -52,8 +59,12 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   open,
   initialProfile,
   seasonBadge,
+  returning,
+  progress,
+  day,
   onSpawn,
 }) => {
+  const copy = useCopy();
   const [name, setName] = useState(initialProfile.name);
   const [selectedDept, setSelectedDept] = useState(
     DEPT_OPTIONS.find((d) => d.dept === initialProfile.dept) ?? DEPT_OPTIONS[0]
@@ -64,7 +75,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const finalProfile: PlayerProfile = {
-      name: name.trim() || 'Campus Explorer',
+      name: name.trim() || copy.arrival.fallbackName,
       dept: selectedDept.dept,
       color: selectedDept.color,
     };
@@ -77,15 +88,20 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
     <div className="fixed inset-0 z-40 flex items-end bg-linear-to-t from-[#12171a]/55 to-transparent sm:items-center sm:bg-linear-to-r sm:from-[#12171a]/60 sm:via-[#12171a]/15 sm:p-10 lg:p-16">
       <form
         onSubmit={handleSubmit}
-        className="panel w-full rounded-b-none px-5 pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:w-[400px] sm:rounded-b-[14px] sm:p-7"
+        className="panel max-h-full w-full overflow-y-auto rounded-b-none px-5 pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:w-[400px] sm:rounded-b-[14px] sm:p-7"
       >
-        <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-[-0.015em] text-balance sm:text-[38px]">Walk around MVIT</h1>
-        <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">
-          {seasonBadge ? `${seasonBadge}. ` : ''}You arrive at the main gate, with the courtyard straight ahead.
-        </p>
+        <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-[-0.015em] text-balance sm:text-[38px]">{returning ? copy.progress.title : copy.arrival.title}</h1>
+        {returning ? (
+          <ProgressCard progress={progress} day={day} />
+        ) : (
+          <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">
+            {seasonBadge ? `${seasonBadge}. ` : ''}
+            {copy.arrival.intro}
+          </p>
+        )}
 
         <label htmlFor="player-name" className="mt-5 mb-1.5 block text-[13px] font-semibold">
-          Your name
+          {copy.arrival.name}
         </label>
         <input
           id="player-name"
@@ -100,7 +116,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
         />
 
         <fieldset className="mt-4">
-          <legend className="mb-1.5 text-[13px] font-semibold">Department (sets your shirt colour)</legend>
+          <legend className="mb-1.5 text-[13px] font-semibold">{copy.arrival.dept}</legend>
           <div className="flex flex-wrap gap-1.5">
             {DEPT_OPTIONS.map((opt) => {
               const active = opt.dept === selectedDept.dept;
@@ -123,7 +139,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
         </fieldset>
 
         <button type="submit" className="action-button mt-6 w-full text-[16px]">
-          Enter campus
+          {returning ? copy.arrival.back : copy.arrival.enter}
         </button>
       </form>
     </div>

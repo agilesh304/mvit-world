@@ -4,6 +4,8 @@ import {
   MAIN_BLOCK_OUTLINE, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, SPORTS_GROUND,
   splinePoints, type DistrictZone,
 } from '../core/world/layout';
+import { placeLabel, useCopy } from '../core/copy/VibeContext';
+import { NEWS_STANDS } from '../core/world/newsStands';
 import type { P2 } from '../core/world/geo';
 
 type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
@@ -42,6 +44,9 @@ const CampusPlan: React.FC = React.memo(() => {
       <circle cx={ROTUNDA_SPEC.position[0]} cy={ROTUNDA_SPEC.position[2]} r={ROTUNDA_SPEC.radius + 0.8} fill="#a3173a" />
       <rect x={ax - aw / 2} y={az - ad / 2} width={aw} height={ad} fill="#31566e" />
       <circle cx={GAZEBO_SPEC.position[0]} cy={GAZEBO_SPEC.position[2]} r={3.6} fill="#f2e8cf" stroke="#b5634a" strokeWidth={0.8} />
+      {NEWS_STANDS.map((s) => (
+        <rect key={s.id} x={s.position[0] - 1.3} y={s.position[2] - 1.3} width={2.6} height={2.6} rx={0.5} fill="#f0c51c" stroke="#1c2328" strokeWidth={0.5} />
+      ))}
     </g>
   );
 });
@@ -74,6 +79,7 @@ const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; sc
 );
 
 export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; onOpen: () => void }> = ({ playerPosRef, headingDeg, onOpen }) => {
+  const copy = useCopy();
   const svgRef = useRef<SVGSVGElement>(null);
   const marker = usePlayerMarker(playerPosRef, headingDeg, svgRef, 34);
   return (
@@ -81,7 +87,7 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
       type="button"
       data-ui-control="true"
       onClick={onOpen}
-      aria-label="Open campus map"
+      aria-label={copy.map.open}
       className="panel pointer-events-auto relative h-[84px] w-[84px] overflow-hidden p-0 transition active:scale-95 sm:h-[136px] sm:w-[136px]"
     >
       <svg ref={svgRef} viewBox="-34 -34 68 68" className="block h-full w-full">
@@ -111,6 +117,7 @@ interface MapPanelProps {
 
 export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, currentId, onTravel, onClose }) => {
   const marker = usePlayerMarker(playerPosRef, headingDeg, null, 0);
+  const copy = useCopy();
   return (
     <div
       data-ui-control="true"
@@ -142,7 +149,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
                 strokeWidth={1.1}
                 paintOrder="stroke"
               >
-                {d.label}
+                {placeLabel(copy, d)}
               </text>
             );
           })}
@@ -151,13 +158,13 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
         <div className="flex min-h-0 flex-col p-4 sm:w-[236px] sm:p-5">
           <div className="flex items-center justify-between">
             <h2 id="map-title" className="text-xl font-bold">
-              Campus map
+              {copy.map.title}
             </h2>
-            <button type="button" onClick={onClose} aria-label="Close map" className="grid h-10 w-10 place-items-center rounded-lg text-lg hover:bg-slate-line">
+            <button type="button" onClick={onClose} aria-label={copy.map.close} className="grid h-10 w-10 place-items-center rounded-lg text-lg hover:bg-slate-line">
               ✕
             </button>
           </div>
-          <p className="text-steel-dim mt-0.5 mb-3 text-[13px]">Pick a place to go straight there.</p>
+          <p className="text-steel-dim mt-0.5 mb-3 text-[13px]">{copy.map.intro}</p>
           <ul className="grid min-h-0 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-1">
             {DISTRICTS.map((d) => (
               <li key={d.id}>
@@ -170,7 +177,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
                     d.id === currentId ? 'bg-crimson text-white' : 'bg-slate-deep/60 hover:bg-slate-line'
                   }`}
                 >
-                  {d.label}
+                  {placeLabel(copy, d)}
                 </button>
               </li>
             ))}

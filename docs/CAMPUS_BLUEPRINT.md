@@ -37,6 +37,17 @@ teal roofs) south-west, north-east block, school, staff quarters, blue sheds.
 Spawn is `(0, 15.4)` on the brick apron **outside** the gate, looking along `-Z`. Map destinations are in `DISTRICTS`. Each one needs free
 ground (or a raised deck at the height of the arrival point), at least 5 units of clear air behind the player for the camera, and no student standing on it. `npm run verify` checks all three.
 
+### News stands and reserved ground
+Positions are in `src/core/world/newsStands.ts`.
+
+| What | Where `(x, z)` |
+|---|---|
+| Stand, Main Block | `(5.6, -10.4)`, right of the rotunda entrance |
+| Stand, APJ Space | `(27.5, -9.1)`, between planter and plaza |
+| Stand, veranda | about `(37.7, -73.2)`, 0.5 up, beside the steps nearest the dining hall |
+| **Reserved: Small Canteen** | 3.4 x 1.35 against the wall, just west of the veranda stand (`CAMPUS_ANCHORS.SMALL_CANTEEN`). Keep it empty |
+| December star | `(-10.5, 1.9)`, 1 to 26 December, until the Christmas plugin exists |
+
 ## 4. Invariants
 1. **Hero axis (`x = 0`)**: from the spawn, gate, Buddha and rotunda line up. Nothing is planted in `|x| < 7.6, 11 < z < 30`.
 2. The gate is the only opening in the front wall between the cabin and the sign wall.

@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 
 export const mobileControlState = {
@@ -12,6 +13,9 @@ interface MobileControlsProps {
   visible: boolean;
   nearestNpc: CampusNPC | null;
   onInteractNpc: (npc: CampusNPC) => void;
+  /** Standing at a news stand: reading comes before talking */
+  nearStand: boolean;
+  onReadPaper: () => void;
 }
 
 const JOY_MAX_RADIUS = 42;
@@ -20,11 +24,24 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   visible,
   nearestNpc,
   onInteractNpc,
+  nearStand,
+  onReadPaper,
 }) => {
+  const copy = useCopy();
   const joyPointerIdRef = useRef<number | null>(null);
   const jumpPointerIdRef = useRef<number | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [jumpPressed, setJumpPressed] = useState(false);
+
+  // A window that opens under a moving thumb takes the stick away before pointerup: let go for it, or the player walks on
+  useEffect(() => {
+    if (visible) return;
+    joyPointerIdRef.current = null;
+    jumpPointerIdRef.current = null;
+    Object.assign(mobileControlState, { joyX: 0, joyY: 0, run: false, jump: false });
+    setKnobOffset({ x: 0, y: 0 });
+    setJumpPressed(false);
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -143,19 +160,19 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         }`}
       >
         <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-steel text-[12px] font-bold text-slate-deep shadow">
-          Jump
+          {copy.hud.jump}
         </span>
       </button>
 
-      {nearestNpc && (
+      {(nearStand || nearestNpc) && (
         <button
           type="button"
           data-ui-control="true"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => onInteractNpc(nearestNpc)}
+          onClick={() => (nearStand ? onReadPaper() : nearestNpc && onInteractNpc(nearestNpc))}
           className="pointer-events-auto fixed right-5 bottom-28 flex min-h-[46px] items-center rounded-[11px] bg-crimson px-4 text-[14px] font-semibold text-white shadow-lg active:scale-95"
         >
-          Talk to {nearestNpc.name.split(' ')[0]}
+          {nearStand ? copy.hud.readPaper : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
         </button>
       )}
     </div>

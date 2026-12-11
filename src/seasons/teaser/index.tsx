@@ -1,0 +1,53 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import { StaticCollider } from 'bvhecctrl';
+import { useCopy } from '../../core/copy/VibeContext';
+import { createSurfaceMaterial } from '../../core/world/materials';
+import { STAR_SITE, createStarGeometry, isStarUp } from './star';
+
+const LABEL_DISTANCE = 11;
+
+/** A hint of the Christmas season: one prop, one draw call, no change to the courtyard itself */
+const CourtyardStar: React.FC = () => {
+  const copy = useCopy();
+  const geometry = useMemo(createStarGeometry, []);
+  const material = useMemo(() => createSurfaceMaterial(false), []);
+  const [near, setNear] = useState(false);
+  const wasNear = useRef(false);
+
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      material.dispose();
+    },
+    [geometry, material]
+  );
+
+  useFrame(({ camera }) => {
+    const now = Math.hypot(camera.position.x - STAR_SITE.x, camera.position.z - STAR_SITE.z) < LABEL_DISTANCE;
+    if (now !== wasNear.current) {
+      wasNear.current = now;
+      setNear(now);
+    }
+  });
+
+  return (
+    <group>
+      <mesh name="courtyard-star" geometry={geometry} material={material} />
+      <StaticCollider bvhName="courtyard-star">
+        <mesh visible={false} position={[STAR_SITE.x, 1, STAR_SITE.z]} rotation={[0, STAR_SITE.rotationY, 0]}>
+          <boxGeometry args={[1.3, 2, 0.6]} />
+          <meshBasicMaterial />
+        </mesh>
+      </StaticCollider>
+      {near && (
+        <Html center position={[STAR_SITE.x, 2.35, STAR_SITE.z]} zIndexRange={[9, 0]} pointerEvents="none">
+          <span className="name-plate">{copy.festive.star}</span>
+        </Html>
+      )}
+    </group>
+  );
+};
+
+export const SeasonTeaser: React.FC = () => (isStarUp() ? <CourtyardStar /> : null);
