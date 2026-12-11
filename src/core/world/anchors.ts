@@ -2,9 +2,15 @@ import {
   COURTYARD_SPEC,
   ENTRANCE_ARCH_SPEC,
   LAMP_POST_POSITIONS,
+  LEFT_FRONT,
+  LEFT_NOSE,
   OPEN_GROUND_SPEC,
+  PARAPET_H,
+  RIGHT_FRONT_SEGMENTS,
   ROTUNDA_SPEC,
+  WING_ROOF_Y,
 } from './layout';
+import type { P2 } from './geo';
 
 export type Vec3Tuple = [number, number, number];
 
@@ -34,40 +40,55 @@ export interface CampusAnchors {
   };
 }
 
+const ROOF_EDGE_Y = WING_ROOF_Y + PARAPET_H + 0.05;
+const HALO_Y = ROTUNDA_SPEC.lanternTopY + 0.35;
+
+/** Banner centred `s` along a facade segment, standing `out` metres off the wall and facing outwards */
+function bannerOn(id: string, a: P2, b: P2, t: number, out = 0.75): BannerSlotAnchor {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const dx = (b[0] - a[0]) / len;
+  const dz = (b[1] - a[1]) / len;
+  // Outward normal of a wall traversed left-to-right as seen from the courtyard
+  const nx = -dz;
+  const nz = dx;
+  return {
+    id,
+    position: [a[0] + (b[0] - a[0]) * t + nx * out, 7.2, a[1] + (b[1] - a[1]) * t + nz * out],
+    rotationY: Math.atan2(nx, nz),
+    width: 3.0,
+    height: 8.4,
+  };
+}
+
+const rightBays = RIGHT_FRONT_SEGMENTS.bays;
+
 export const CAMPUS_ANCHORS: CampusAnchors = {
   COURTYARD_CENTER: [...COURTYARD_SPEC.center],
   MAIN_FACADE: {
-    position: [ROTUNDA_SPEC.position[0], 0, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.radius + 0.5],
+    position: [0, 0, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.canopyRadius],
     rotationY: 0,
-    width: 52,
+    width: 76,
   },
+  /** Parapet line from the west nose, over the rotunda halo, to the east end (festoon lights, garlands) */
   MAIN_ROOF_EDGE: [
-    [-19.5, 12.4, -0.5],
-    [-10.5, 12.4, -7.5],
-    [-3.0, 15.2, -12.6],
-    [0.0, 15.3, -9.2],
-    [3.0, 15.2, -12.6],
-    [16.0, 12.4, -9.4],
-    [29.5, 12.4, -5.7],
+    [LEFT_NOSE[0], ROOF_EDGE_Y, LEFT_NOSE[1]],
+    [(LEFT_NOSE[0] + LEFT_FRONT.start[0]) / 2, ROOF_EDGE_Y, (LEFT_NOSE[1] + LEFT_FRONT.start[1]) / 2],
+    [LEFT_FRONT.start[0], ROOF_EDGE_Y, LEFT_FRONT.start[1]],
+    [-ROTUNDA_SPEC.haloRadius, HALO_Y, ROTUNDA_SPEC.position[2]],
+    [0, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius],
+    [ROTUNDA_SPEC.haloRadius, HALO_Y, ROTUNDA_SPEC.position[2]],
+    [RIGHT_FRONT_SEGMENTS.white.a[0], ROOF_EDGE_Y, RIGHT_FRONT_SEGMENTS.white.a[1]],
+    ...rightBays.map((s): Vec3Tuple => [s.a[0], ROOF_EDGE_Y, s.a[1]]),
+    [RIGHT_FRONT_SEGMENTS.end.b[0], ROOF_EDGE_Y, RIGHT_FRONT_SEGMENTS.end.b[1]],
   ],
   FACADE_BANNER_SLOTS: [
-    {
-      id: 'left-wing-banner',
-      position: [-7.0, 6.2, -9.9],
-      rotationY: 0.66,
-      width: 3.0,
-      height: 7.4,
-    },
-    {
-      id: 'right-wing-banner',
-      position: [8.2, 6.2, -11.6],
-      rotationY: -0.28,
-      width: 3.0,
-      height: 7.4,
-    },
+    bannerOn('left-wing-banner', LEFT_NOSE, LEFT_FRONT.start, 0.82),
+    bannerOn('right-wing-banner', RIGHT_FRONT_SEGMENTS.white.a, RIGHT_FRONT_SEGMENTS.white.b, 0.55),
+    bannerOn('left-wing-outer-banner', LEFT_NOSE, LEFT_FRONT.start, 0.2),
+    bannerOn('right-wing-outer-banner', rightBays[4].a, rightBays[4].b, 0.5),
   ],
   OPEN_GROUND_CENTER: [...OPEN_GROUND_SPEC.center],
-  ROAD_POLES: LAMP_POST_POSITIONS.map(([x, y, z]) => [x, y + 4.35, z]),
+  ROAD_POLES: LAMP_POST_POSITIONS.map(([x, y, z]) => [x, y + 4.6, z]),
   ENTRANCE_ARCH: {
     position: [...ENTRANCE_ARCH_SPEC.position],
     rotationY: ENTRANCE_ARCH_SPEC.rotationY,

@@ -17,23 +17,30 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 |---|---|
 | `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
-| `src/core/world/CampusWorld.tsx` | World composition and all `StaticCollider` meshes |
-| `src/core/world/kit.tsx` | Merged and instanced campus geometry |
+| `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext` |
+| `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
+| `src/core/world/materials.ts`, `surfaces.ts` | All GLSL (surface, foliage, water, sky, lamp pools) and the generated texture array |
+| `src/core/world/campusScene.ts` | `createCampusScene()`: the static world as plain three.js objects, used by the app and by `npm run verify` |
+| `src/core/world/CampusWorld.tsx` | Mounts that scene, the two `StaticCollider`s, lights and the season layers |
 | `src/core/world/palette.ts` | IST time-of-day keyframes: sky, fog, lights |
 | `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |
-| `src/core/world/textures.ts` | Registry of every procedural canvas texture |
-| `src/core/scene/` | `Lookdev.tsx` (lights, baked environment), `ContextRecovery.tsx` (Android tab-resume) |
+| `src/core/world/textures.ts` | Registry that restores every procedural texture after a GPU purge |
+| `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
 | `src/core/controller/` | `Player.tsx` (BVHEcctrl + follow camera), `canopyCamera.ts`, `MobileControls.tsx` |
-| `src/core/npcs/`, `src/core/characters/` | NPC roster and avatar geometry |
-| `src/core/perf/quality.ts` | DPR, shadow and low-spec tiers |
+| `src/core/npcs/`, `src/core/characters/` | NPC roster and poses, one instanced avatar mesh |
+| `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow) |
 | `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
 
 ## Rules learned from bugs
-- In `kit.tsx`, merge only through the local null-safe `mergeGeometries` wrapper. Three's version returns `null` when
-  indexed (`Box`/`Circle`/`Cylinder`) and non-indexed (spline ribbon) parts are mixed, and one `null` geometry blanks the whole canvas.
-- Collider-only meshes must have `visible={false}` and must not enclose the spawn point `(0, 0.8, 7.6)`.
-- Create canvas textures only through `proceduralTexture()` in `textures.ts`, or they turn black after an Android tab resume.
-- Solid discs under the courtyard must stay below the brick circle (`y = 0.062`).
+- Build static geometry with `GeoBuilder` into a chunk of `CampusContext`, not with three's `mergeGeometries`: it returns `null` for mixed
+  indexed and non-indexed parts, and one `null` geometry blanks the whole canvas.
+- Add the collider in the same builder as the geometry. `npm run verify` fails on walls you can walk through and on invisible walls.
+- Collider-only meshes must have `visible={false}` and must not enclose the spawn point `(0, 0.9, 15.4)`.
+- Create canvas textures only through `proceduralTexture()`, and register typed-array textures with `registerDataTexture()` (both in
+  `textures.ts`), or they turn black after an Android tab resume.
+- The shadow map is drawn only on request. Anything that moves needs its own ground shadow (see the avatar blobs), or must set
+  `sun.shadow.needsUpdate`.
+- Adding paved ground? Call `ctx.pave()` with its outline, or trees will grow on it.
 - Move objects clear of a road rather than growing a collider over it.
 - Keep the `Number.isFinite` guards on the camera in `Player.tsx`.
 - A type-check and build do not prove the scene renders. Say what was not visually checked.
@@ -51,4 +58,4 @@ At session end, update `docs/HANDOFF.md`.
 ## Local-First Workflow (Token Saver)
 - Never run `git push` or `wrangler pages deploy` unless I explicitly say "deploy" or "push".
 - After edits, run only `npm run verify` and `npx tsc --noEmit`, then stop so I can test locally on `npm run dev -- --host`.
-- Keep changes scoped strictly to the requested files; do not read `kit.tsx` in full when building inside `src/seasons/`.
+- Keep changes scoped strictly to the requested files; do not read `src/core/world/build/` when building inside `src/seasons/`; `anchors.ts` is enough.

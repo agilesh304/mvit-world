@@ -1,9 +1,11 @@
-import React from 'react';
-import { DISTRICTS, type DistrictZone } from '../core/world/layout';
+import React, { useEffect, useState } from 'react';
+import type { DistrictZone } from '../core/world/layout';
 import type { CampusNPC } from '../core/npcs/mockRoster';
+import { MapPanel, MiniMap } from './CampusMap';
 import type { PlayerProfile } from './SpawnModal';
 
 interface CampusHUDProps {
+  visible: boolean;
   district: DistrictZone;
   headingDeg: number;
   timeLabel: string;
@@ -11,21 +13,24 @@ interface CampusHUDProps {
   isTouchDevice: boolean;
   profile: PlayerProfile;
   nearestNpc: CampusNPC | null;
+  playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
   onTeleport: (district: DistrictZone) => void;
   onOpenProfileModal: () => void;
   onInspectNpc: (npc: CampusNPC) => void;
 }
 
-const TELEPORT_CHIPS: Array<{ id: DistrictZone['id']; shortLabel: string }> = [
-  { id: 'courtyard', shortLabel: 'Courtyard' },
-  { id: 'main_block', shortLabel: 'APJ Space' },
-  { id: 'auditorium', shortLabel: 'Auditorium' },
-  { id: 'open_ground', shortLabel: 'Open Ground' },
-  { id: 'entrance', shortLabel: 'Gate' },
+const HINT_KEY = 'mvit_world_controls_seen';
+
+const CONTROLS: Array<[string, string]> = [
+  ['W A S D', 'walk'],
+  ['Shift', 'run'],
+  ['Space', 'jump'],
+  ['Drag', 'look around'],
 ];
 
 export const CampusHUD: React.FC<CampusHUDProps> = ({
+  visible,
   district,
   headingDeg,
   timeLabel,
@@ -33,123 +38,122 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   isTouchDevice,
   profile,
   nearestNpc,
+  playerPosRef,
   onToggleLowSpec,
   onTeleport,
   onOpenProfileModal,
   onInspectNpc,
 }) => {
+  const [mapOpen, setMapOpen] = useState(false);
+  const [showHint, setShowHint] = useState(() => typeof window !== 'undefined' && !window.localStorage.getItem(HINT_KEY));
+
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyM') setMapOpen((v) => !v);
+      if (e.key === 'Escape') setMapOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible]);
+
+  // The controls reminder leaves once the visitor has had time to read it, and does not come back
+  useEffect(() => {
+    if (!visible || !showHint) return;
+    const id = window.setTimeout(() => {
+      window.localStorage.setItem(HINT_KEY, '1');
+      setShowHint(false);
+    }, 14000);
+    return () => window.clearTimeout(id);
+  }, [visible, showHint]);
+
+  if (!visible) return null;
+
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-4">
-      {/* Minimal Translucent Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-        {/* Left: Compass + District + IST Clock */}
-        <div
-          data-ui-control="true"
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-2.5 py-1 text-xs text-[#1f1c18] shadow-sm backdrop-blur-md sm:gap-2.5 sm:px-3 sm:py-1.5"
-        >
-          <div
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-[#efe7da]"
-            title={`Heading ${Math.round(headingDeg)}°`}
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              style={{ transform: `rotate(${-headingDeg}deg)` }}
-              className="transition-transform duration-100"
-            >
-              <polygon points="12,2 16,12 12,10 8,12" fill="#a62632" />
-              <polygon points="12,22 16,12 12,14 8,12" fill="#7c7369" />
+    <>
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4">
+        <div className="flex items-start justify-between gap-3">
+          {/* Where you are, and when */}
+          <div data-ui-control="true" className="panel pointer-events-auto flex items-center gap-3 py-2 pr-4 pl-2.5">
+            <svg width="34" height="34" viewBox="-20 -20 40 40" role="img" aria-label={`Bearing ${(360 - Math.round(headingDeg)) % 360} degrees`}>
+              <circle r="18" fill="#1c2328" stroke="#46525a" strokeWidth="1.5" />
+              <g transform={`rotate(${headingDeg.toFixed(0)})`}>
+                <path d="M0,-13 L4,0 L-4,0 Z" fill="#c22349" />
+                <path d="M0,13 L4,0 L-4,0 Z" fill="#b4c0c4" />
+              </g>
             </svg>
+            <div className="leading-tight">
+              <div className="font-display text-[16px] font-bold sm:text-[18px]">{district.label}</div>
+              <div className="text-steel-dim text-[12px]">{timeLabel}</div>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="font-display font-semibold tracking-tight">{district.label}</span>
-            <span className="hidden text-[11px] text-[#786f65] sm:inline">· {timeLabel}</span>
+
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={onToggleLowSpec}
+                aria-pressed={lowSpec}
+                title={lowSpec ? 'Fast graphics are on. Switch to full detail' : 'Switch to fast graphics for slower devices'}
+                className="panel panel-button pointer-events-auto"
+              >
+                <span className={`h-2.5 w-2.5 rounded-[3px] ${lowSpec ? 'bg-canary' : 'bg-steel-dim'}`} />
+                <span className="hidden sm:inline">{lowSpec ? 'Fast graphics' : 'Full detail'}</span>
+                <span className="sm:hidden">{lowSpec ? 'Fast' : 'Full'}</span>
+              </button>
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={onOpenProfileModal}
+                title="Change your name or department"
+                className="panel panel-button pointer-events-auto"
+              >
+                <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: profile.color }} />
+                <span className="max-w-[64px] truncate sm:max-w-[120px]">{profile.name || 'Explorer'}</span>
+              </button>
+            </div>
+            <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} onOpen={() => setMapOpen(true)} />
           </div>
         </div>
 
-        {/* Right: Quick Teleport Chips + Low-Spec Toggle + Player Badge */}
-        <div className="pointer-events-auto flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:justify-end">
-          <div
-            data-ui-control="true"
-            className="order-2 flex w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-white/55 bg-[#fcf9f3]/82 p-0.5 shadow-sm backdrop-blur-md sm:order-1 sm:w-auto sm:gap-1 sm:p-1"
-          >
-            {TELEPORT_CHIPS.map((chip) => {
-              const target = DISTRICTS.find((d) => d.id === chip.id);
-              if (!target) return null;
-              const isActive = district.id === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  data-ui-control="true"
-                  onClick={() => onTeleport(target)}
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition sm:px-2.5 sm:py-1 sm:text-[11px] ${
-                    isActive
-                      ? 'bg-[#1f1c18] text-[#fcf9f3]'
-                      : 'text-[#4a423a] hover:bg-[#ece3d5]'
-                  }`}
-                >
-                  {chip.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="order-1 flex items-center gap-1.5 sm:order-2">
+        <div className="flex flex-col items-center gap-2">
+          {nearestNpc && !isTouchDevice && (
             <button
               type="button"
               data-ui-control="true"
-              onClick={onToggleLowSpec}
-              title="Toggle Low-Spec performance mode"
-              className={`rounded-full border px-2 py-1 text-[10.5px] font-semibold shadow-sm backdrop-blur-md transition sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
-                lowSpec
-                  ? 'border-[#4e8a48]/50 bg-[#e4f2e2]/90 text-[#265422]'
-                  : 'border-white/55 bg-[#fcf9f3]/82 text-[#4a423a] hover:bg-[#fcf9f3]'
-              }`}
+              onClick={() => onInspectNpc(nearestNpc)}
+              className="panel panel-button pointer-events-auto"
             >
-              {lowSpec ? 'Low-Spec: ON' : 'Low-Spec'}
+              <kbd className="key">E</kbd>
+              Talk to {nearestNpc.name.split(' ')[0]}
             </button>
-
-            <button
-              type="button"
-              data-ui-control="true"
-              onClick={onOpenProfileModal}
-              className="flex items-center gap-1.5 rounded-full border border-white/55 bg-[#fcf9f3]/82 px-2 py-1 text-[10.5px] font-semibold text-[#1f1c18] shadow-sm backdrop-blur-md transition hover:bg-[#fcf9f3] sm:px-2.5 sm:py-1.5 sm:text-[11px]"
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: profile.color }}
-              />
-              <span className="max-w-[78px] truncate sm:max-w-[90px]">
-                {profile.name || 'Explorer'}
-              </span>
-              <span className="text-[10px] text-[#786f65]">{profile.dept}</span>
-            </button>
-          </div>
+          )}
+          {showHint && !isTouchDevice && (
+            <div className="panel flex items-center gap-4 px-4 py-2 text-[13px]">
+              {CONTROLS.map(([key, what]) => (
+                <span key={key} className="flex items-center gap-1.5 whitespace-nowrap">
+                  <kbd className="key">{key}</kbd>
+                  {what}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Bottom Center: Contextual NPC Prompt or Compact Controls Hint */}
-      <div className="flex flex-col items-center gap-2 pb-1">
-        {nearestNpc && !isTouchDevice && (
-          <button
-            type="button"
-            data-ui-control="true"
-            onClick={() => onInspectNpc(nearestNpc)}
-            className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/60 bg-[#1f1c18]/88 px-3.5 py-1.5 text-xs font-medium text-[#fcf9f3] shadow-lg backdrop-blur-md transition hover:bg-[#1f1c18]"
-          >
-            <span className="rounded bg-[#a62632] px-1.5 py-0.5 text-[10px] font-bold">E</span>
-            <span>Meet {nearestNpc.name}</span>
-          </button>
-        )}
-
-        {!isTouchDevice && (
-          <div className="rounded-full border border-white/40 bg-[#fcf9f3]/70 px-3 py-1 text-[11px] font-medium text-[#544c44] backdrop-blur-sm">
-            WASD Move · Shift Run · Space Jump · Drag Orbit · Click Students
-          </div>
-        )}
-      </div>
-    </div>
+      {mapOpen && (
+        <MapPanel
+          playerPosRef={playerPosRef}
+          headingDeg={headingDeg}
+          currentId={district.id}
+          onClose={() => setMapOpen(false)}
+          onTravel={(zone) => {
+            onTeleport(zone);
+            setMapOpen(false);
+          }}
+        />
+      )}
+    </>
   );
 };

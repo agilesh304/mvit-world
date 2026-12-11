@@ -5,7 +5,7 @@ import { KeyboardControls, type KeyboardControlsEntry } from '@react-three/drei'
 import { CampusWorld } from './core/world/CampusWorld';
 import { ContextRecovery } from './core/scene/ContextRecovery';
 import { buildWorldPalette } from './core/world/palette';
-import { DISTRICTS, detectDistrict, type DistrictZone } from './core/world/layout';
+import { PLAYER_SPAWN, detectDistrict, type DistrictZone } from './core/world/layout';
 import { Player, type TeleportCommand } from './core/controller/Player';
 import { MobileControls } from './core/controller/MobileControls';
 import { CampusNPCs } from './core/npcs/CampusNPCs';
@@ -15,6 +15,7 @@ import {
   getQualitySettings,
   persistLowSpecPreference,
 } from './core/perf/quality';
+import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { CampusHUD } from './ui/CampusHUD';
@@ -53,7 +54,7 @@ export function App() {
   const [spawnModalOpen, setSpawnModalOpen] = useState<boolean>(
     () => !searchParams.has('autospawn')
   );
-  const [district, setDistrict] = useState<DistrictZone>(DISTRICTS[0]);
+  const [district, setDistrict] = useState<DistrictZone>(() => detectDistrict(PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2]));
   const [headingDeg, setHeadingDeg] = useState<number>(0);
   const [nearestNpc, setNearestNpc] = useState<CampusNPC | null>(null);
   const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
@@ -63,12 +64,12 @@ export function App() {
     calls: 0,
     triangles: 0,
     playerX: 0,
-    playerY: 0.8,
-    playerZ: 7.6,
+    playerY: PLAYER_SPAWN.position[1],
+    playerZ: PLAYER_SPAWN.position[2],
   });
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
-  const playerPosRef = useRef({ x: 0, y: 0.8, z: 7.6 });
+  const playerPosRef = useRef({ x: PLAYER_SPAWN.position[0], y: PLAYER_SPAWN.position[1], z: PLAYER_SPAWN.position[2] });
 
   // Android tab-resume recovery: re-bake lighting, or remount the Canvas if its WebGL context never returns
   const [envVersion, setEnvVersion] = useState(0);
@@ -140,9 +141,9 @@ export function App() {
       <KeyboardControls map={KEYBOARD_MAP}>
         <Canvas
           key={canvasKey}
-          shadows="soft"
+          shadows="percentage"
           dpr={quality.dpr}
-          camera={{ fov: 46, near: 0.25, far: 900, position: [0, 5.5, 24] }}
+          camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',
@@ -182,11 +183,15 @@ export function App() {
             onPlayerMove={handlePlayerMove}
           />
 
+          <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} />
+
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
         </Canvas>
       </KeyboardControls>
 
       <CampusHUD
+        visible={!spawnModalOpen}
+        playerPosRef={playerPosRef}
         district={district}
         headingDeg={headingDeg}
         timeLabel={palette.timeLabel}

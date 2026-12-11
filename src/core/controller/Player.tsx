@@ -30,11 +30,17 @@ interface PlayerProps {
   onPlayerMove?: (x: number, y: number, z: number, headingDeg: number) => void;
 }
 
+/** Far enough back on arrival to take in the gate, the sign and the rotunda */
+const SPAWN_CAMERA_DISTANCE = 10.5;
+const TELEPORT_CAMERA_DISTANCE = 8.5;
+
 const _desiredCamPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 const _rayOrigin = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _camRaycaster = new THREE.Raycaster();
+const _overRay = new THREE.Vector3();
+const _overOrigin = new THREE.Vector3();
 
 const isFiniteVec3 = (v: THREE.Vector3) =>
   Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -55,14 +61,15 @@ export const Player: React.FC<PlayerProps> = ({
 
   const { camera, gl } = useThree();
   const camYaw = useRef<number>(PLAYER_SPAWN.yaw);
-  const camPitch = useRef<number>(0.18);
-  const camDist = useRef<number>(16.5);
+  const camPitch = useRef<number>(0.14);
+  const camDist = useRef<number>(SPAWN_CAMERA_DISTANCE);
   const startPosition = useRef<[number, number, number]>([
     resumePositionRef.current.x,
     resumePositionRef.current.y,
     resumePositionRef.current.z,
   ]);
   const smoothTarget = useRef(new THREE.Vector3(...startPosition.current));
+  const lookY = useRef(2.75);
   const isDragging = useRef(false);
   const cameraPointerIdRef = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
@@ -113,15 +120,21 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, [gl.domElement]);
 
-  // Handle instant quick-teleport chips cleanly
+  // Arrive with your back to the camera, looking at the campus
+  useEffect(() => {
+    ecctrlRef.current?.model?.rotation.set(0, PLAYER_SPAWN.yaw + Math.PI, 0);
+  }, [hasColliders]);
+
+  // Instant travel from the campus map
   useEffect(() => {
     if (!teleportCmd || !ecctrlRef.current?.group) return;
     ecctrlRef.current.group.position.set(...teleportCmd.position);
     ecctrlRef.current.resetLinVel();
     smoothTarget.current.set(...teleportCmd.position);
     camYaw.current = teleportCmd.yaw;
+    ecctrlRef.current.model?.rotation.set(0, teleportCmd.yaw + Math.PI, 0); // back to the camera
     camPitch.current = 0.16;
-    camDist.current = 12.5;
+    camDist.current = TELEPORT_CAMERA_DISTANCE;
   }, [teleportCmd]);
 
   useFrame((_, delta) => {
@@ -149,7 +162,7 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Smooth third-person follow camera with BVH wall collision when in street-level range
     // (one NaN would otherwise stick in these lerped values forever and blank the view)
-    if (!Number.isFinite(camDist.current)) camDist.current = 16.5;
+    if (!Number.isFinite(camDist.current)) camDist.current = SPAWN_CAMERA_DISTANCE;
     if (isFiniteVec3(pos)) smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
     if (!isFiniteVec3(smoothTarget.current)) smoothTarget.current.set(...PLAYER_SPAWN.position);
     const horizDist = Math.cos(camPitch.current) * camDist.current;
@@ -165,10 +178,12 @@ export const Player: React.FC<PlayerProps> = ({
     _rayDir.subVectors(_desiredCamPos, _rayOrigin);
     const targetLen = _rayDir.length();
     let pulledIn = false;
+    let ducked = false;
     if (targetLen > 0.1) {
       _rayDir.divideScalar(targetLen);
       const streetLevel = camDist.current < 28 && _desiredCamPos.y < 18;
       let clampedDist = targetLen;
+      let hitDist = Infinity;
 
       // 1. BVH wall & gate beam collision pullback (0.55m safety standoff)
       if (streetLevel) {
@@ -176,9 +191,22 @@ export const Player: React.FC<PlayerProps> = ({
         _camRaycaster.far = targetLen;
         const colliders = useEcctrlStore.getState().colliderMeshesArray;
         const hits = _camRaycaster.intersectObjects(colliders, false);
-        if (hits.length > 0 && hits[0].distance < clampedDist) {
+        if (hits.length > 0) hitDist = hits[0].distance;
+        if (hitDist < clampedDist) {
           clampedDist = Math.max(MIN_CAMERA_DISTANCE, hits[0].distance - 0.55);
         }
+      }
+
+      // 1b. Something overhead (the gate lintel) hides the view although the player is visible: look in from under it
+      if (streetLevel && hitDist === Infinity) {
+        _overOrigin.copy(_rayOrigin);
+        _overOrigin.y += 1.0;
+        _overRay.copy(_desiredCamPos).sub(_overOrigin);
+        _overRay.y += 1.0;
+        const len = _overRay.length();
+        _camRaycaster.set(_overOrigin, _overRay.divideScalar(len));
+        _camRaycaster.far = len;
+        ducked = _camRaycaster.intersectObjects(useEcctrlStore.getState().colliderMeshesArray, false).length > 0;
       }
 
       // 2. Tree canopies & trunks (containment is checked at every zoom level)
@@ -190,6 +218,8 @@ export const Player: React.FC<PlayerProps> = ({
         _desiredCamPos.y = duckBelowCanopies(_desiredCamPos, liveCanopies, smoothTarget.current.y + 0.3);
       }
     }
+
+    if (ducked) _desiredCamPos.y = Math.min(_desiredCamPos.y, _rayOrigin.y + 0.35);
 
     if (isFiniteVec3(_desiredCamPos)) {
       if (isFiniteVec3(camera.position)) {
@@ -206,8 +236,11 @@ export const Player: React.FC<PlayerProps> = ({
         camera.position.copy(_desiredCamPos);
       }
     }
-    const lookYOffset = camDist.current > 24 ? 1.05 : 2.75;
-    _lookTarget.set(smoothTarget.current.x, smoothTarget.current.y + lookYOffset, smoothTarget.current.z);
+    // Aim above the head for a wide view of the buildings, but level out when something has pushed the camera close in
+    const reach = Math.hypot(_desiredCamPos.x - smoothTarget.current.x, _desiredCamPos.z - smoothTarget.current.z);
+    const lookGoal = ducked || camDist.current > 24 ? 1.05 : THREE.MathUtils.lerp(1.05, 2.75, THREE.MathUtils.smoothstep(reach, 2.5, 7));
+    lookY.current += (lookGoal - lookY.current) * (1 - Math.exp(-6 * dt));
+    _lookTarget.set(smoothTarget.current.x, smoothTarget.current.y + lookY.current, smoothTarget.current.z);
     camera.lookAt(_lookTarget);
 
     // Drive BVHEcctrl from custom pointer-captured mobile joystick & jump button
@@ -257,15 +290,13 @@ export const Player: React.FC<PlayerProps> = ({
       delay={0.1}
       colliderCapsuleArgs={[0.32, 0.65, 4, 8]}
       floatHeight={0.18}
-      maxWalkSpeed={5.4}
-      maxRunSpeed={8.8}
+      maxWalkSpeed={5.6}
+      maxRunSpeed={10.2}
       jumpVel={5.4}
       turnSpeed={14}
     >
       <StudentAvatar
         accentColor={accentColor}
-        hairStyle="part"
-        hasBackpack
         isMovingRef={isMovingRef}
         isRunningRef={isRunningRef}
       />

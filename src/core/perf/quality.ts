@@ -2,7 +2,9 @@ export interface QualitySettings {
   lowSpec: boolean;
   dpr: [number, number];
   shadows: boolean;
-  shadowMapSize: 1024 | 512;
+  /** Bump-mapped surfaces and the 512px texture array; off = 256px, no bump */
+  highDetail: boolean;
+  shadowMapSize: 2048 | 1024;
   treeDensity: number;
   isTouchDevice: boolean;
   isMobile: boolean;
@@ -56,7 +58,8 @@ export function getQualitySettings(lowSpec: boolean): QualitySettings {
       lowSpec: true,
       dpr: [1, 1.0],
       shadows: true,
-      shadowMapSize: 512,
+      highDetail: false,
+      shadowMapSize: 1024,
       treeDensity: 0.65,
       isTouchDevice: isTouch,
       isMobile,
@@ -67,7 +70,8 @@ export function getQualitySettings(lowSpec: boolean): QualitySettings {
     lowSpec: false,
     dpr: [1, 1.15],
     shadows: true,
-    shadowMapSize: isMobile ? 512 : 1024,
+    highDetail: true,
+    shadowMapSize: isMobile ? 1024 : 2048,
     treeDensity: isTouch ? 0.78 : 1,
     isTouchDevice: isTouch,
     isMobile,

@@ -1,0 +1,194 @@
+import { SURF, type GeoBuilder, type P2, type P3 } from '../geo';
+import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT } from '../layout';
+import type { CampusContext } from './context';
+import { circle } from './terrain';
+
+export const LAMP_HEIGHT = 5.2;
+
+function wheel(b: GeoBuilder, x: number, z: number, r: number, w: number, side: number, seg = 8): void {
+  // Axle along X: outer disc plus tread
+  const p = (a: number, dx: number): P3 => [x + dx, r + Math.sin(a) * r, z + Math.cos(a) * r];
+  b.mat(SURF.PAINT, '#191a1c');
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2;
+    const a1 = ((i + 1) / seg) * Math.PI * 2;
+    b.quad(p(a0, w / 2), p(a0, -w / 2), p(a1, -w / 2), p(a1, w / 2));
+  }
+  const face = side * (w / 2);
+  const hub = (rr: number, d: number, col: string) => {
+    b.mat(SURF.PAINT, col);
+    const base = b.vert([x + face + side * d, r, z], [side, 0, 0], 0, 0);
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2 * -side;
+      b.vert([x + face + side * d, r + Math.sin(a) * rr, z + Math.cos(a) * rr], [side, 0, 0], 0, 0);
+      if (i > 0) b.tri(base, base + i, base + i + 1);
+    }
+  };
+  hub(r, 0, '#191a1c');
+  if (seg > 6) hub(r * 0.58, 0.015, '#a5a9ad');
+}
+
+/** Small Indian hatchback, nose towards +Z */
+function car(b: GeoBuilder, colour: string): void {
+  const W = 0.72;
+  const body: Array<[number, number]> = [[-1.6, 0.3], [-1.66, 0.62], [-1.52, 0.84], [0.72, 0.84], [1.5, 0.68], [1.62, 0.5], [1.58, 0.3]];
+  b.mat(SURF.GLOSS, colour);
+  for (let i = 0; i < body.length - 1; i++) {
+    const [[z0, y0], [z1, y1]] = [body[i], body[i + 1]];
+    b.quad([-W, y0, z0], [-W, y1, z1], [W, y1, z1], [W, y0, z0]);
+  }
+  for (const s of [1, -1]) {
+    for (let i = 1; i < body.length - 1; i++) {
+      const k = b.vert([s * W, body[0][1], body[0][0]], [s, 0, 0], 0, 0);
+      b.vert([s * W, body[i][1], body[i][0]], [s, 0, 0], 0, 0);
+      b.vert([s * W, body[i + 1][1], body[i + 1][0]], [s, 0, 0], 0, 0);
+      if (s > 0) b.tri(k, k + 1, k + 2);
+      else b.tri(k, k + 2, k + 1);
+    }
+  }
+  // Greenhouse
+  const g: Array<[number, number]> = [[-1.5, 0.84], [-1.16, 1.26], [0.12, 1.28], [0.78, 0.84]];
+  const top = W - 0.12;
+  b.mat(SURF.GLOSS, '#1d242a');
+  b.quad([-W + 0.02, g[0][1], g[0][0]], [-top, g[1][1], g[1][0]], [top, g[1][1], g[1][0]], [W - 0.02, g[0][1], g[0][0]]);
+  b.quad([W - 0.02, g[3][1], g[3][0]], [top, g[2][1], g[2][0]], [-top, g[2][1], g[2][0]], [-W + 0.02, g[3][1], g[3][0]]);
+  b.quad([W - 0.02, g[3][1], g[3][0]], [W - 0.02, g[0][1], g[0][0]], [top, g[1][1], g[1][0]], [top, g[2][1], g[2][0]]);
+  b.quad([-W + 0.02, g[0][1], g[0][0]], [-W + 0.02, g[3][1], g[3][0]], [-top, g[2][1], g[2][0]], [-top, g[1][1], g[1][0]]);
+  b.mat(SURF.GLOSS, colour).quad([-top, g[2][1], g[2][0]], [top, g[2][1], g[2][0]], [top, g[1][1], g[1][0]], [-top, g[1][1], g[1][0]]);
+  b.mat(SURF.PAINT, '#f2efe4');
+  for (const s of [-1, 1]) b.quad([s * 0.5 - 0.16, 0.54, 1.625], [s * 0.5 + 0.16, 0.54, 1.625], [s * 0.5 + 0.16, 0.68, 1.53], [s * 0.5 - 0.16, 0.68, 1.53]);
+  b.mat(SURF.PAINT, '#8c1a1a');
+  for (const s of [-1, 1]) b.quad([s * 0.54 + 0.13, 0.6, -1.675], [s * 0.54 - 0.13, 0.6, -1.675], [s * 0.54 - 0.13, 0.78, -1.6], [s * 0.54 + 0.13, 0.78, -1.6]);
+  for (const s of [-1, 1]) for (const z of [-1.0, 1.02]) wheel(b, s * (W - 0.08), z, 0.27, 0.18, s, 8);
+}
+
+/** College bus: yellow body, dark window band, nose towards +X */
+function bus(b: GeoBuilder, detailed: boolean): void {
+  const L = COLLEGE_BUS.length;
+  const W = COLLEGE_BUS.width - 0.5;
+  b.mat(SURF.GLOSS, '#e9b01c').box(0, 0.42, 0, L, 2.0, W, { bottom: true, top: false });
+  b.mat(SURF.PAINT, '#f1efe8').box(0, 2.42, 0, L - 0.1, 0.16, W - 0.1);
+  b.mat(SURF.PAINT, '#7a1522').box(0, 0.78, 0, L + 0.02, 0.14, W + 0.02, { top: false });
+  const n = detailed ? 7 : 1;
+  const span = L - 1.0;
+  b.mat(SURF.GLOSS, '#1b2126');
+  for (let i = 0; i < n; i++) {
+    const x0 = -span / 2 + (span * i) / n + (detailed ? 0.06 : 0);
+    const x1 = -span / 2 + (span * (i + 1)) / n - (detailed ? 0.06 : 0);
+    b.quad([x0, 1.36, W / 2 + 0.02], [x1, 1.36, W / 2 + 0.02], [x1, 2.14, W / 2 + 0.02], [x0, 2.14, W / 2 + 0.02]);
+    b.quad([x1, 1.36, -W / 2 - 0.02], [x0, 1.36, -W / 2 - 0.02], [x0, 2.14, -W / 2 - 0.02], [x1, 2.14, -W / 2 - 0.02]);
+  }
+  for (const s of [1, -1]) b.quad([s * (L / 2 + 0.02), 1.2, s * (W / 2 - 0.12)], [s * (L / 2 + 0.02), 1.2, -s * (W / 2 - 0.12)], [s * (L / 2 + 0.02), 2.2, -s * (W / 2 - 0.12)], [s * (L / 2 + 0.02), 2.2, s * (W / 2 - 0.12)]);
+  b.push(0, 0, 0, Math.PI / 2);
+  for (const s of [1, -1]) for (const z of [-L * 0.3, L * 0.32]) wheel(b, s * (W / 2 - 0.1), z, 0.42, 0.24, s, detailed ? 10 : 6);
+  b.pop();
+}
+
+function motorbike(b: GeoBuilder, colour: string): void {
+  for (const z of [-0.5, 0.52]) {
+    b.mat(SURF.PAINT, '#1b1c1e');
+    for (const s of [1, -1]) {
+      const base = b.vert([s * 0.05, 0.27, z], [s, 0, 0], 0, 0);
+      for (let i = 0; i <= 7; i++) {
+        const a = (i / 7) * Math.PI * 2 * -s;
+        b.vert([s * 0.03, 0.27 + Math.sin(a) * 0.27, z + Math.cos(a) * 0.27], [s, 0, 0], 0, 0);
+        if (i > 0) b.tri(base, base + i, base + i + 1);
+      }
+    }
+  }
+  b.mat(SURF.GLOSS, colour).box(0, 0.42, 0.16, 0.22, 0.26, 0.46);
+  b.mat(SURF.PAINT, '#202225').box(0, 0.56, -0.32, 0.2, 0.1, 0.62);
+  b.box(0, 0.18, 0.0, 0.2, 0.26, 0.4);
+  b.mat(SURF.PAINT, '#85898d').bar([0, 0.28, 0.54], [0, 0.86, 0.34], 0.06, 3).bar([-0.27, 0.86, 0.32], [0.27, 0.86, 0.32], 0.045, 3);
+}
+
+function bench(b: GeoBuilder): void {
+  b.mat(SURF.CONCRETE, '#cfc9bd');
+  for (const x of [-0.72, 0.72]) b.box(x, 0, 0, 0.16, 0.4, 0.5, { top: false });
+  b.mat(SURF.PAINT, '#8a5a34');
+  for (const z of [-0.12, 0.16]) b.box(0, 0.4, z, 1.8, 0.06, 0.25);
+  b.box(0, 0.62, -0.32, 1.8, 0.32, 0.05);
+  b.mat(SURF.PAINT, '#3b4045');
+  for (const x of [-0.72, 0.72]) b.bar([x, 0.36, -0.22], [x, 0.98, -0.36], 0.07, 3);
+}
+
+export function buildProps(ctx: CampusContext): void {
+  const b = ctx.chunks.props;
+
+  // Street lamps: the arm leans over the nearest road or plaza
+  for (const [x, , z] of LAMP_POST_POSITIONS) {
+    b.mat(SURF.GLOSS, '#4a5157').cyl(x, 0, z, 0.15, 0.12, 0.5, 5, { top: false });
+    b.cyl(x, 0.4, z, 0.085, 0.055, LAMP_HEIGHT - 0.4, 4, { top: false });
+    b.box(x, LAMP_HEIGHT - 0.05, z, 1.5, 0.08, 0.1, { left: false, right: false });
+    b.mat(SURF.LAMP, '#f3eee0');
+    for (const s of [-1, 1]) b.box(x + s * 0.62, LAMP_HEIGHT - 0.16, z, 0.5, 0.1, 0.24, { bottom: true, top: false, left: s < 0, right: s > 0 });
+    ctx.colliders.cyl('prop', x, z, 0.16, 0, LAMP_HEIGHT, 6);
+    ctx.shade.blob(x, z, 0.55, 0.45, 0.1, 6);
+    ctx.pave(circle(x, z, 0.8, 6));
+  }
+
+  for (const [x, z, rot] of BENCHES) {
+    b.push(x, 0.06, z, rot);
+    bench(b);
+    b.pop();
+    ctx.colliders.box('prop', x, z, 1.8, 0.75, 0, 1.0, rot);
+    ctx.shade.blob(x, z, 1.15, 0.42, 0.1, 8);
+    ctx.pave(circle(x, z, 1.3, 8));
+  }
+
+  const PAINTS = ['#eceef0', '#8f9498', '#a3201f', '#26364f', '#dcdcd6', '#3f4347'];
+  for (const [x, z, rot, colour] of PARKING_LOT.cars) {
+    b.push(x, 0.04, z, rot);
+    car(b, PAINTS[colour]);
+    b.pop();
+    ctx.colliders.box('car', x, z, 1.5, 3.35, 0, 1.4, rot);
+    ctx.shade.blob(x, z, 2.1, 0.6, 0.06, 10);
+  }
+  const BIKES = ['#1d1f22', '#8e1b1b', '#22406e', '#3a3d40'];
+  for (const [x, z, rot, count] of PARKING_LOT.bikes) {
+    for (let i = 0; i < count; i++) {
+      b.push(x + Math.cos(rot) * i * 0.72, 0.04, z - Math.sin(rot) * i * 0.72, rot + 0.12);
+      motorbike(b, BIKES[(i * 3 + count) % 4]);
+      b.pop();
+    }
+    const w = (count - 1) * 0.72;
+    ctx.colliders.box('car', x + (Math.cos(rot) * w) / 2, z - (Math.sin(rot) * w) / 2, w + 0.7, 1.6, 0, 1.2, rot);
+  }
+
+  // Bus line-up at the far end of the ground, plus one parked out on the sand
+  const n = ctx.chunks.neighboursNorth;
+  const place = (x: number, z: number, rot: number, detailed: boolean) => {
+    n.push(x, 0.03, z, rot);
+    bus(n, detailed);
+    n.pop();
+    ctx.colliders.box('car', x, z, COLLEGE_BUS.length, COLLEGE_BUS.width - 0.3, 0, 2.8, rot);
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    const q = (u: number, v: number): P2 => [x + u * c + v * s, z - u * s + v * c];
+    ctx.shade.skirt([q(-3.8, -0.9), q(-3.8, 0.9), q(3.8, 0.9), q(3.8, -0.9)], 1.0, 0.65, 0.05);
+  };
+  for (let i = 0; i < BUS_YARD.count; i++) place(BUS_YARD.x0 + i * BUS_YARD.pitch, BUS_YARD.z, BUS_YARD.rotY, false);
+  place(COLLEGE_BUS.position[0], COLLEGE_BUS.position[2], COLLEGE_BUS.rotationY, true);
+
+  // Football goals on the sandy ground
+  b.mat(SURF.PAINT, '#ece9df');
+  for (const x of [6, 42]) {
+    b.bar([x, 0, -124.6], [x, 2.1, -124.6], 0.12, 4).bar([x, 0, -119.4], [x, 2.1, -119.4], 0.12, 4).bar([x, 2.1, -124.6], [x, 2.1, -119.4], 0.12, 4);
+    for (const z of [-124.6, -119.4]) ctx.colliders.cyl('prop', x, z, 0.1, 0, 2.2, 5);
+  }
+
+  // Notice board beside the courtyard path
+  b.push(-10.9, 0, 4.6, 1.2);
+  b.mat(SURF.GLOSS, '#3d4449');
+  for (const x of [-0.95, 0.95]) b.box(x, 0, 0, 0.1, 2.1, 0.1);
+  b.mat(SURF.PAINT, '#f3efe4').box(0, 0.85, 0, 1.8, 1.1, 0.06);
+  b.mat(SURF.PAINT, '#8f1427').box(0, 1.95, 0, 2.1, 0.16, 0.3);
+  ['#e6b93c', '#6da4c4', '#d8d2c2', '#c96a52'].forEach((c, i) => {
+    const x = -0.62 + i * 0.41;
+    b.mat(SURF.PAINT, c).quad([x - 0.16, 1.05 + (i % 2) * 0.12, 0.04], [x + 0.16, 1.05 + (i % 2) * 0.12, 0.04], [x + 0.16, 1.6 + (i % 2) * 0.12, 0.04], [x - 0.16, 1.6 + (i % 2) * 0.12, 0.04]);
+  });
+  b.pop();
+  ctx.colliders.box('prop', -10.9, 4.6, 2.0, 0.3, 0, 2.2, 1.2);
+  ctx.shade.blob(-10.9, 4.6, 1.2, 0.35, 0.1, 8);
+  ctx.pave(circle(-10.9, 4.6, 1.5, 8));
+}

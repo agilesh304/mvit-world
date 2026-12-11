@@ -73,49 +73,34 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1f1c18]/22 p-4 backdrop-blur-[3px]">
+    // The campus stays visible behind the card: a left-hand panel on desktop, a bottom sheet on phones
+    <div className="fixed inset-0 z-40 flex items-end bg-linear-to-t from-[#12171a]/55 to-transparent sm:items-center sm:bg-linear-to-r sm:from-[#12171a]/60 sm:via-[#12171a]/15 sm:p-10 lg:p-16">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-3xl border border-white/65 bg-[#fcf9f3]/94 p-6 text-[#1f1c18] shadow-2xl backdrop-blur-xl"
+        className="panel w-full rounded-b-none px-5 pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:w-[400px] sm:rounded-b-[14px] sm:p-7"
       >
-        <div className="mb-4 flex items-center justify-between">
-          <span className="rounded-full bg-[#a62632]/12 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#a62632] uppercase">
-            {seasonBadge || 'MVIT Pondicherry'}
-          </span>
-          <span className="text-[11px] font-medium text-[#756c62]">Campus Core V1</span>
-        </div>
-
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[#1f1c18]">
-          Walk the Courtyard
-        </h1>
-        <p className="mt-1 text-xs leading-relaxed text-[#6b6258]">
-          Pick your student badge and step into Manakula Vinayagar Institute of Technology.
+        <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-[-0.015em] text-balance sm:text-[38px]">Walk around MVIT</h1>
+        <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">
+          {seasonBadge ? `${seasonBadge}. ` : ''}You arrive at the main gate, with the courtyard straight ahead.
         </p>
 
-        <div className="mt-4">
-          <label
-            htmlFor="player-name"
-            className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#5e554c] uppercase"
-          >
-            Your Name
-          </label>
-          <input
-            id="player-name"
-            name="playerName"
-            type="text"
-            maxLength={24}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Anirudh"
-            autoFocus
-            className="w-full rounded-xl border border-[#dfd5c5] bg-white/90 px-3.5 py-2.5 text-sm text-[#1f1c18] outline-none transition focus:border-[#a62632] focus:ring-2 focus:ring-[#a62632]/15"
-          />
-        </div>
+        <label htmlFor="player-name" className="mt-5 mb-1.5 block text-[13px] font-semibold">
+          Your name
+        </label>
+        <input
+          id="player-name"
+          name="playerName"
+          type="text"
+          maxLength={24}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Anirudh"
+          autoComplete="given-name"
+          className="border-slate-line bg-slate-deep placeholder:text-steel-dim/60 focus:border-canary h-[46px] w-full rounded-[11px] border px-3.5 text-[16px] outline-none"
+        />
 
-        <div className="mt-4">
-          <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#5e554c] uppercase">
-            Department Badge
-          </span>
+        <fieldset className="mt-4">
+          <legend className="mb-1.5 text-[13px] font-semibold">Department (sets your shirt colour)</legend>
           <div className="flex flex-wrap gap-1.5">
             {DEPT_OPTIONS.map((opt) => {
               const active = opt.dept === selectedDept.dept;
@@ -123,29 +108,22 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
                 <button
                   key={opt.dept}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedDept(opt)}
-                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'border-[#1f1c18] bg-[#1f1c18] text-[#fcf9f3] shadow-sm'
-                      : 'border-[#e3d9ca] bg-white/80 text-[#453e37] hover:border-[#c9bda9]'
+                  className={`flex min-h-[40px] items-center gap-2 rounded-[9px] border px-3 text-[13px] font-semibold transition ${
+                    active ? 'border-canary bg-slate-line' : 'border-slate-line bg-slate-deep/60 hover:bg-slate-line'
                   }`}
                 >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: opt.color }}
-                  />
+                  <span className="h-3 w-3 rounded-[3px]" style={{ backgroundColor: opt.color }} />
                   {opt.dept}
                 </button>
               );
             })}
           </div>
-        </div>
+        </fieldset>
 
-        <button
-          type="submit"
-          className="mt-6 w-full rounded-2xl bg-[#a62632] px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-[#8f1f2a] active:scale-[0.99]"
-        >
-          Spawn in Courtyard
+        <button type="submit" className="action-button mt-6 w-full text-[16px]">
+          Enter campus
         </button>
       </form>
     </div>

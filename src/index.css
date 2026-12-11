@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Palette taken from the campus gate: slate panels, crimson reveal, brushed-steel lettering, canary pilasters */
+@theme {
+  --color-slate-deep: #1c2328;
+  --color-slate-panel: #242d33;
+  --color-slate-line: #46525a;
+  --color-steel: #eef1f0;
+  --color-steel-dim: #b4c0c4;
+  --color-crimson: #a3173a;
+  --color-crimson-bright: #c22349;
+  --color-canary: #f0c51c;
+  --font-display: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif;
+}
+
 @layer base {
   html,
   body,
@@ -15,8 +28,109 @@
 
   h1,
   h2,
-  h3,
-  .font-display {
-    font-family: 'Space Grotesk', 'DM Sans', system-ui, sans-serif;
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-canary);
+    outline-offset: 2px;
+  }
+}
+
+/* No backdrop-filter anywhere: blurring a live WebGL canvas every frame is expensive on integrated GPUs */
+@layer components {
+  .panel {
+    background: color-mix(in srgb, var(--color-slate-panel) 93%, transparent);
+    color: var(--color-steel);
+    border: 1px solid color-mix(in srgb, var(--color-slate-line) 80%, transparent);
+    border-radius: 14px;
+    box-shadow: 0 6px 22px rgb(12 16 19 / 0.28);
+  }
+
+  .panel-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 40px;
+    padding: 0 0.8rem;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background-color 120ms, transform 120ms;
+  }
+  .panel-button:hover {
+    background: var(--color-slate-line);
+  }
+  .panel-button:active {
+    transform: scale(0.97);
+  }
+
+  .action-button {
+    min-height: 46px;
+    border-radius: 11px;
+    background: var(--color-crimson);
+    color: #fff;
+    font-weight: 600;
+    transition: background-color 120ms, transform 120ms;
+  }
+  .action-button:hover:not(:disabled) {
+    background: var(--color-crimson-bright);
+  }
+  .action-button:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+  .action-button:disabled {
+    cursor: default;
+    background: #3f6d4b;
+  }
+
+  .name-plate {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.2;
+    color: var(--color-steel);
+    background: color-mix(in srgb, var(--color-slate-deep) 92%, transparent);
+    box-shadow: 0 3px 10px rgb(12 16 19 / 0.3);
+  }
+  .name-plate-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
+  }
+  .name-plate-key,
+  .key {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--color-canary);
+    color: #231d05;
+  }
+
+  .touch-ring {
+    border: 2px solid rgb(255 255 255 / 0.7);
+    background: rgb(28 35 40 / 0.38);
+    box-shadow: 0 2px 12px rgb(12 16 19 / 0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
   }
 }

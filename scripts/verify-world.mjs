@@ -1,7 +1,7 @@
 /**
  * Headless geometry & layout checks: `npm run verify`. No browser, no WebGL.
  * Bundles scripts/verify-world.checks.tsx with stubs for React hooks, R3F, drei and bvhecctrl, so the REAL
- * CampusWorld tree (geometry, instance matrices, colliders) is built and measured in Node.
+ * CampusWorld tree (geometry, instance matrices, colliders, shader patches) is built and measured in Node.
  */
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
@@ -29,7 +29,7 @@ const stubs = {
     export const jsxs = jsx;`,
   '@react-three/fiber': `export const useFrame = () => {}; export const useThree = () => ({});`,
   '@react-three/drei': `
-    export const Text = () => null, Environment = () => null, Lightformer = () => null, useTexture = () => ({});`,
+    export const Html = () => null, useTexture = () => ({});`,
   '@react-three/postprocessing': `
     export const EffectComposer = () => null, N8AO = () => null, Bloom = () => null, Vignette = () => null, ToneMapping = () => null;`,
   postprocessing: `export const ToneMappingMode = {};`,

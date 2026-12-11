@@ -94,14 +94,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           if (e.pointerId !== joyPointerIdRef.current) return;
           resetJoystick();
         }}
-        className="pointer-events-auto fixed bottom-5 left-5 flex h-[124px] w-[124px] items-center justify-center rounded-full"
+        className="pointer-events-auto fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-5 flex h-[124px] w-[124px] items-center justify-center rounded-full"
       >
-        <div className="flex h-[94px] w-[94px] items-center justify-center rounded-full border-[1.5px] border-white/55 bg-[#fcf9f4]/32 shadow-sm backdrop-blur-md">
+        <div className="flex h-[94px] w-[94px] items-center justify-center touch-ring rounded-full">
           <div
             style={{
               transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
             }}
-            className="h-[44px] w-[44px] rounded-full bg-white/92 shadow-md transition-transform duration-75 ease-out"
+            className="h-[44px] w-[44px] rounded-full bg-steel shadow-md transition-transform duration-75 ease-out"
           />
         </div>
       </div>
@@ -138,12 +138,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           mobileControlState.jump = false;
           setJumpPressed(false);
         }}
-        className={`pointer-events-auto fixed right-6 bottom-7 flex h-[66px] w-[66px] items-center justify-center rounded-full border-[1.5px] border-white/55 bg-[#fcf9f4]/28 backdrop-blur-md transition ${
+        className={`pointer-events-auto fixed right-6 bottom-7 flex h-[66px] w-[66px] items-center justify-center touch-ring rounded-full transition ${
           jumpPressed ? 'scale-95' : ''
         }`}
       >
-        <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-white/92 text-[11px] font-bold text-[#1f1c18] shadow">
-          JUMP
+        <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-steel text-[12px] font-bold text-slate-deep shadow">
+          Jump
         </span>
       </button>
 
@@ -153,7 +153,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           data-ui-control="true"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => onInteractNpc(nearestNpc)}
-          className="pointer-events-auto fixed right-6 bottom-28 flex items-center gap-1.5 rounded-full border border-white/60 bg-[#a62632] px-4 py-2 text-xs font-semibold text-white shadow-lg active:scale-95"
+          className="pointer-events-auto fixed right-5 bottom-28 flex min-h-[46px] items-center rounded-[11px] bg-crimson px-4 text-[14px] font-semibold text-white shadow-lg active:scale-95"
         >
           Talk to {nearestNpc.name.split(' ')[0]}
         </button>

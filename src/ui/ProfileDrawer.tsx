@@ -47,18 +47,20 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, onClose }) =>
       <div
         data-ui-control="true"
         onClick={onClose}
-        className="pointer-events-auto fixed inset-0 z-40 bg-black/30 sm:hidden"
+        className="pointer-events-auto fixed inset-0 z-40 bg-[#12171a]/40 sm:hidden"
         aria-hidden="true"
       />
-      <div
+      <section
         data-ui-control="true"
-        className="pointer-events-auto fixed inset-x-3 bottom-4 z-50 max-h-[58vh] overflow-y-auto rounded-2xl border border-white/65 bg-[#fcf9f3]/95 p-4 text-[#1f1c18] shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:top-16 sm:right-4 sm:bottom-auto sm:z-30 sm:max-h-none sm:w-full sm:max-w-xs sm:rounded-3xl sm:p-5"
+        aria-label={`${npc.name}, student profile`}
+        className="panel pointer-events-auto fixed inset-x-0 bottom-0 z-50 max-h-[62dvh] overflow-y-auto rounded-b-none px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:bottom-auto sm:top-20 sm:left-4 sm:z-30 sm:max-h-[calc(100dvh-7rem)] sm:w-[320px] sm:rounded-b-[14px] sm:pb-5"
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5">
+            {/* Student badge in their shirt colour */}
             <div
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold text-white shadow-sm"
-              style={{ backgroundColor: npc.shirtColor }}
+              className="font-display grid h-14 w-11 shrink-0 place-items-center rounded-[9px] text-[17px] font-bold text-white"
+              style={{ backgroundColor: npc.look.shirt, boxShadow: 'inset 0 5px 0 rgb(255 255 255 / 0.28)' }}
             >
               {npc.name
                 .split(' ')
@@ -67,50 +69,30 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, onClose }) =>
                 .join('')}
             </div>
             <div>
-              <h2 className="font-display text-base font-bold leading-tight">{npc.name}</h2>
-              <p className="mt-0.5 text-xs font-medium text-[#6f665c]">
-                {npc.dept} · {npc.year}
+              <h2 className="text-[19px] leading-tight font-bold">{npc.name}</h2>
+              <p className="text-steel-dim mt-0.5 text-[13px]">
+                {npc.dept}, {npc.year}
               </p>
+              {npc.club && <p className="text-[13px] font-medium">{npc.club}</p>}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close student profile"
-            className="rounded-full px-2 py-1 text-xs font-semibold text-[#756c62] transition hover:bg-[#ebe2d4] hover:text-[#1f1c18]"
+            className="hover:bg-slate-line -mt-1 -mr-1 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-lg"
           >
             ✕
           </button>
         </div>
 
-        {npc.club && (
-          <div className="mt-3 inline-flex items-center rounded-full bg-[#efe7da] px-2.5 py-1 text-[11px] font-semibold text-[#5b4d3f]">
-            {npc.club}
-          </div>
-        )}
+        <blockquote className="font-display mt-4 text-[17px] leading-snug font-medium">“{npc.quote}”</blockquote>
+        <p className="text-steel-dim mt-3 text-[14px] leading-relaxed">{npc.bio}</p>
 
-        <p className="mt-3 text-xs leading-relaxed text-[#433c35]">{npc.bio}</p>
-
-        <blockquote className="mt-3 rounded-2xl border-l-2 border-[#a62632] bg-[#f4ecdf] px-3 py-2.5 text-xs italic text-[#3a332d]">
-          “{npc.quote}”
-        </blockquote>
-
-        <div className="mt-4 flex items-center justify-between">
-          <button
-            type="button"
-            disabled={hasWaved}
-            onClick={handleWave}
-            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              hasWaved
-                ? 'cursor-default bg-[#4c7e38] text-white'
-                : 'bg-[#1f1c18] text-[#fcf9f3] hover:bg-[#342f29] active:scale-95'
-            }`}
-          >
-            {hasWaved ? 'Waved ✓' : 'Wave Hi'}
-          </button>
-          <span className="text-[11px] text-[#83796e]">Campus Roster · Local</span>
-        </div>
-      </div>
+        <button type="button" disabled={hasWaved} onClick={handleWave} className="action-button mt-5 w-full text-[15px]">
+          {hasWaved ? `You waved to ${npc.name.split(' ')[0]}` : 'Wave'}
+        </button>
+      </section>
     </>
   );
 };

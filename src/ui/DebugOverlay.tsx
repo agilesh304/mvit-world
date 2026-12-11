@@ -63,7 +63,7 @@ export const DebugOverlay: React.FC<DebugOverlayProps> = ({
   const overBudget = telemetry.calls > 60;
 
   return (
-    <div className="pointer-events-none fixed bottom-3 left-3 z-30 rounded-2xl border border-white/25 bg-[#14171f]/82 px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[#f1f5f9] shadow-lg backdrop-blur-md">
+    <div className="pointer-events-none fixed bottom-3 left-3 z-30 rounded-2xl border border-white/25 bg-[#14171f]/82 px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[#f1f5f9] shadow-lg">
       <div className="mb-1 flex items-center justify-between gap-4 border-b border-white/15 pb-1 text-[10px] font-bold tracking-wider text-[#94a3b8] uppercase">
         <span>MVIT Debug</span>
         <span>{seasonId}</span>

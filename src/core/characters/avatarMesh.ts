@@ -1,0 +1,293 @@
+import * as THREE from 'three';
+import { GeoBuilder } from '../world/geo';
+import { sharedUniforms } from '../world/materials';
+
+export type HairStyle = 'crop' | 'part' | 'bun' | 'wavy';
+
+/** Everything that differs between two people; one instanced mesh draws them all */
+export interface AvatarLook {
+  shirt: string;
+  trouser: string;
+  hair: string;
+  skin: string;
+  hairStyle: HairStyle;
+  backpack: boolean;
+  kurta: boolean;
+}
+
+/** Sole of the shoe to the top of the hair, in world units (1 unit = 1.2 m) */
+export const AVATAR_HEIGHT = 1.48;
+
+// Limb codes: +0.5 marks the lower half (forearm, shin)
+const BODY = 0;
+const HEAD = 1;
+const ARM_L = 2;
+const ARM_R = 3;
+const LEG_L = 4;
+const LEG_R = 5;
+// Colour slots
+const FIXED = 0;
+const SHIRT = 1;
+const TROUSER = 2;
+const HAIR = 3;
+const SKIN = 4;
+// Optional parts
+const ALWAYS = 0;
+const LONG_HAIR = 1;
+const BACKPACK = 2;
+const KURTA = 3;
+const BUN = 4;
+
+const HIP_Y = 0.71;
+const KNEE_Y = 0.39;
+const SHOULDER_Y = 1.12;
+const ELBOW_Y = 0.87;
+const NECK_Y = 1.18;
+
+let geometry: THREE.BufferGeometry | null = null;
+
+/** Faces +Z, soles on y = 0 */
+export function getAvatarGeometry(): THREE.BufferGeometry {
+  if (geometry) return geometry;
+  const b = new GeoBuilder();
+  const option: number[] = [];
+  const part = (limb: number, slot: number, opt: number, hex: string, draw: () => void) => {
+    b.mat(limb, hex, slot);
+    draw();
+    while (option.length < b.vertexCount) option.push(opt);
+  };
+
+  part(BODY, SHIRT, ALWAYS, '#ffffff', () =>
+    b.lathe(0, 0, [[0.142, 0.68], [0.132, 0.84], [0.166, 1.03], [0.168, 1.1], [0.115, 1.17], [0.058, 1.2]], 8, 1, 0.66));
+  part(BODY, TROUSER, ALWAYS, '#ffffff', () => b.lathe(0, 0, [[0.08, 0.63], [0.138, 0.73]], 6, 1, 0.7));
+  part(BODY, SHIRT, KURTA, '#f4f4f4', () => b.lathe(0, 0, [[0.212, 0.43], [0.186, 0.6], [0.142, 0.84]], 7, 1, 0.76));
+  part(BODY, FIXED, BACKPACK, '#39414d', () => {
+    b.ellipsoid(0, 0.97, -0.165, 0.132, 0.19, 0.098, 6, 3);
+    for (const s of [-1, 1]) b.quad([s * 0.1 - 0.022, 0.86, 0.1], [s * 0.1 + 0.022, 0.86, 0.1], [s * 0.085 + 0.022, 1.13, 0.085], [s * 0.085 - 0.022, 1.13, 0.085]);
+  });
+
+  part(HEAD, SKIN, ALWAYS, '#ffffff', () => {
+    b.cyl(0, 1.15, 0, 0.054, 0.05, 0.09, 5, { top: false });
+    b.ellipsoid(0, 1.325, 0.006, 0.122, 0.142, 0.13, 8, 5);
+  });
+  part(HEAD, FIXED, ALWAYS, '#191614', () => {
+    for (const s of [-1, 1]) b.quad([s * 0.046 - 0.014, 1.318, 0.1275], [s * 0.046 + 0.014, 1.318, 0.1275], [s * 0.046 + 0.014, 1.349, 0.1255], [s * 0.046 - 0.014, 1.349, 0.1255]);
+  });
+  part(HEAD, HAIR, ALWAYS, '#ffffff', () => {
+    b.pushMatrix(new THREE.Matrix4().makeTranslation(0, 1.335, -0.012).multiply(new THREE.Matrix4().makeRotationX(-0.42)));
+    b.lathe(0, 0, [[0.136, -0.016], [0.139, 0.036], [0.1, 0.11], [0, 0.142]], 8, 1, 1.06);
+    b.pop();
+  });
+  part(HEAD, HAIR, LONG_HAIR, '#ffffff', () => {
+    b.ellipsoid(0, 1.235, -0.072, 0.122, 0.18, 0.075, 6, 4);
+  });
+  part(HEAD, HAIR, BUN, '#ffffff', () => b.ellipsoid(0, 1.41, -0.142, 0.062, 0.06, 0.056, 5, 3));
+
+  for (const [limb, s] of [[ARM_L, -1], [ARM_R, 1]] as const) {
+    const x = s * 0.187;
+    part(limb, SHIRT, ALWAYS, '#ffffff', () => {
+      b.lathe(x, 0, [[0.045, ELBOW_Y - 0.005], [0.053, SHOULDER_Y - 0.03], [0.022, SHOULDER_Y + 0.034]], 6);
+    });
+    part(limb + 0.5, SKIN, ALWAYS, '#ffffff', () => {
+      b.cyl(x, 0.67, 0.005, 0.029, 0.039, ELBOW_Y - 0.65, 5, { top: false });
+      b.ellipsoid(x, 0.635, 0.012, 0.03, 0.054, 0.038, 4, 3);
+    });
+  }
+  for (const [limb, s] of [[LEG_L, -1], [LEG_R, 1]] as const) {
+    const x = s * 0.074;
+    part(limb, TROUSER, ALWAYS, '#ffffff', () => b.cyl(x, KNEE_Y - 0.015, 0, 0.062, 0.077, HIP_Y - KNEE_Y, 5, { top: false }));
+    part(limb + 0.5, TROUSER, ALWAYS, '#ffffff', () => b.cyl(x, 0.06, 0, 0.052, 0.062, KNEE_Y - 0.05, 5, { top: false }));
+    part(limb + 0.5, FIXED, ALWAYS, '#eceae4', () => b.box(x, 0.0, 0.032, 0.096, 0.08, 0.215, { back: true, bottom: false }));
+  }
+
+  const g = b.build();
+  g.setAttribute('rig', g.attributes.surf);
+  g.setAttribute('part', new THREE.Float32BufferAttribute(option, 1));
+  g.deleteAttribute('surf');
+  g.deleteAttribute('uv');
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 1.0);
+  geometry = g;
+  return g;
+}
+
+const RIG_PARS = /* glsl */ `
+  attribute vec2 rig;
+  attribute float part;
+  attribute vec3 iShirt;
+  attribute vec3 iTrouser;
+  attribute vec3 iHair;
+  attribute vec3 iSkin;
+  attribute vec4 iAnim; // stride phase, stride amount 0..1, look bits, idle phase
+  uniform float uTime;
+  varying vec3 vAvatarColor;
+  varying vec3 vSWorld;
+  void swing(inout vec3 p, inout vec3 n, float pivotY, float a) {
+    float c = cos(a);
+    float s = sin(a);
+    p.y -= pivotY;
+    p.yz = mat2(c, s, -s, c) * p.yz;
+    p.y += pivotY;
+    n.yz = mat2(c, s, -s, c) * n.yz;
+  }
+  void pose(inout vec3 p, inout vec3 n) {
+    float limb = floor(rig.x + 0.01);
+    float lower = step(0.25, rig.x - limb);
+    float amt = iAnim.y;
+    float side = (limb == ${ARM_L}.0 || limb == ${LEG_L}.0) ? 1.0 : -1.0;
+    float st = sin(iAnim.x) * side;
+    float breath = sin(uTime * 1.9 + iAnim.w);
+    if (limb >= ${LEG_L}.0) {
+      if (lower > 0.5) swing(p, n, ${KNEE_Y}, (0.12 + 1.05 * max(0.0, cos(iAnim.x) * side)) * amt);
+      swing(p, n, ${HIP_Y}, -0.62 * st * amt);
+    } else if (limb >= ${ARM_L}.0) {
+      if (lower > 0.5) swing(p, n, ${ELBOW_Y}, -(0.16 + (0.35 + 0.3 * max(0.0, -st)) * amt));
+      swing(p, n, ${SHOULDER_Y}, 0.55 * st * amt + 0.03 * breath * (1.0 - amt));
+      p.x -= side * 0.004 * breath;
+    } else {
+      if (limb == ${HEAD}.0) {
+        float look = sin(uTime * 0.55 + iAnim.w * 3.0) * 0.35 * (1.0 - amt);
+        float c = cos(look);
+        float s = sin(look);
+        p.xz = mat2(c, -s, s, c) * p.xz;
+        n.xz = mat2(c, -s, s, c) * n.xz;
+      }
+      p.z += max(0.0, p.y - ${HIP_Y}) * 0.07 * amt; // lean into the stride
+      p.xz *= 1.0 + 0.012 * breath * step(0.85, p.y) * step(p.y, ${NECK_Y});
+    }
+    p.y += abs(cos(iAnim.x)) * 0.035 * amt;
+  }
+`;
+
+let material: THREE.MeshLambertMaterial | null = null;
+
+export function getAvatarMaterial(): THREE.Material {
+  if (material) return material;
+  material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.name = 'campus-avatar';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${RIG_PARS}`)
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        vec3 posed = position;
+        pose(posed, objectNormal);
+        {
+          // look bits: 1 long hair, 2 backpack, 4 kurta, 8 bun
+          float bits = iAnim.z;
+          float shown = 1.0;
+          if (part > 0.5) shown = step(1.0, mod(floor(bits / exp2(part - 1.0) + 0.01), 2.0));
+          posed = mix(vec3(0.0, 0.9, 0.0), posed, shown);
+        }`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `vec3 transformed = posed;
+        vSWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        vAvatarColor = color.rgb * (rig.y < 0.5 ? vec3(1.0) : rig.y < 1.5 ? iShirt : rig.y < 2.5 ? iTrouser : rig.y < 3.5 ? iHair : iSkin);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vAvatarColor;
+        varying vec3 vSWorld;
+        uniform vec3 uSkyLight;
+        uniform float uNight;`
+      )
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = vAvatarColor;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
+          totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.45 * rim);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * 0.16;
+        }`
+      );
+  };
+  material.customProgramCacheKey = () => 'campus-avatar';
+  return material;
+}
+
+const _c = new THREE.Color();
+
+/** Instanced crowd of `count` people sharing one draw call. Set poses with setAvatarPose() */
+export function createAvatarMesh(looks: readonly AvatarLook[]): THREE.InstancedMesh {
+  const base = getAvatarGeometry();
+  const g = new THREE.BufferGeometry();
+  // Share the body buffers, own the per-person ones
+  for (const name of ['position', 'normal', 'color', 'rig', 'part']) g.setAttribute(name, base.attributes[name]);
+  g.setIndex(base.index);
+  g.boundingSphere = base.boundingSphere!.clone();
+  const n = looks.length;
+  const attr = (name: string, size: number) => {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size);
+    g.setAttribute(name, a);
+    return a;
+  };
+  for (const name of ['iShirt', 'iTrouser', 'iHair', 'iSkin']) attr(name, 3);
+  attr('iAnim', 4).setUsage(THREE.DynamicDrawUsage);
+  const mesh = new THREE.InstancedMesh(g, getAvatarMaterial(), n);
+  looks.forEach((l, i) => setAvatarLook(mesh, i, l, i * 1.7));
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.receiveShadow = true;
+  mesh.name = 'avatars';
+  return mesh;
+}
+
+/** Dress instance slot `i` as this person */
+export function setAvatarLook(mesh: THREE.InstancedMesh, i: number, l: AvatarLook, idlePhase: number): void {
+  const a = mesh.geometry.attributes as Record<string, THREE.InstancedBufferAttribute>;
+  for (const [name, hex] of [['iShirt', l.shirt], ['iTrouser', l.trouser], ['iHair', l.hair], ['iSkin', l.skin]]) {
+    _c.set(hex);
+    a[name].setXYZ(i, _c.r, _c.g, _c.b);
+    a[name].needsUpdate = true;
+  }
+  const bits = (l.hairStyle === 'wavy' ? 1 : 0) + (l.backpack ? 2 : 0) + (l.kurta ? 4 : 0) + (l.hairStyle === 'bun' ? 8 : 0);
+  a.iAnim.setXYZW(i, 0, 0, bits, idlePhase);
+  a.iAnim.needsUpdate = true;
+}
+
+export function setAvatarStride(mesh: THREE.InstancedMesh, i: number, phase: number, amount: number): void {
+  const a = mesh.geometry.attributes.iAnim as THREE.InstancedBufferAttribute;
+  a.setX(i, phase);
+  a.setY(i, amount);
+  a.needsUpdate = true;
+}
+
+/** Soft oval shadow under each person, stretched away from the sun */
+export function createBlobMesh(count: number): THREE.InstancedMesh {
+  const g = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2);
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+    uniforms: { uSunDir: sharedUniforms.uSunDir, uNight: sharedUniforms.uNight },
+    vertexShader: /* glsl */ `
+      uniform vec3 uSunDir;
+      varying vec2 vP;
+      void main() {
+        vP = position.xz;
+        vec3 w = (modelMatrix * instanceMatrix * vec4(position * 0.3, 1.0)).xyz;
+        vec2 away = -normalize(uSunDir.xz + vec2(1e-4));
+        float along = dot(position.xz, away);
+        w.xz += away * (along + 0.75) * 0.34;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uNight;
+      varying vec2 vP;
+      void main() {
+        float d = clamp(1.0 - length(vP), 0.0, 1.0);
+        gl_FragColor = vec4(0.05, 0.045, 0.06, smoothstep(0.0, 0.75, d) * mix(0.62, 0.4, uNight));
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(g, material, count);
+  mesh.renderOrder = 7;
+  mesh.name = 'avatar-shadows';
+  return mesh;
+}

@@ -1,35 +1,10 @@
 import * as THREE from 'three';
-import {
-  APJ_FOOTPATHS,
-  APJ_SPACE_SPEC,
-  AUDITORIUM_SPEC,
-  CENTRAL_CORE_SPEC,
-  COLLEGE_BUS,
-  COMPOUND_WALL_PATHS,
-  COURTYARD_SPEC,
-  GAZEBO_SPEC,
-  HOSTEL_BACKDROP_BLOCKS,
-  LEFT_STAIRWELL_LOCAL,
-  LEFT_WING_COMPLEX,
-  PARKING_LOT,
-  RIGHT_CRIMSON_STAIR_LOCAL,
-  RIGHT_STAIRWELL_LOCAL,
-  RIGHT_WING_COMPLEX,
-  ROAD_SPLINES,
-  ROTUNDA_SPEC,
-  SIDEWALK_SPLINES,
-  SMVMCH_BACKDROP_BLOCKS,
-  buildApjTerraceShape,
-} from './layout';
+import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
+import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, splinePoints, APJ_WEDGE_SHRUBS, COURTYARD_SPEC, RIGHT_FRONT_SEGMENTS } from './layout';
+import { SIGN_WALL } from './build/gate';
+import type { CampusContext } from './build/context';
 
-export interface TreePlacement {
-  x: number;
-  z: number;
-  s: number;
-  shade: number;
-}
-
-/** Canopy bounding sphere used by the follow camera. Filled by FoliageAndPerimeter with the trees it mounts. */
+/** Canopy bounding sphere used by the follow camera. Filled by createCampusScene() with the trees it plants */
 export interface CanopySphere {
   x: number;
   y: number;
@@ -39,44 +14,28 @@ export interface CanopySphere {
 }
 export const liveCanopies: CanopySphere[] = [];
 
-/** Spheres enclosing the rendered canopy meshes (checked against the real geometry by scripts/verify-world.mjs) */
-export const BROADLEAF_CANOPY = { y: 3.25, r: 1.75 };
-export const PALM_CANOPY = { y: 4.55, r: 2.2 };
+/** Spheres enclosing the rendered crowns at scale 1 (checked against the real geometry by scripts/verify-world) */
+export const BROADLEAF_CANOPY = { y: 4.95, r: 2.8 };
+export const PALM_CANOPY = { y: 7.1, r: 2.75 };
 
-/** Palms in the back/side green belts (none in the Courtyard, Parking Lot, or on a road verge) */
-export const PALM_POSITIONS: Array<[number, number, number]> = [
-  [-14.5, 0, -35.6],
-  [-6.5, 0, -35.6],
-  [1.5, 0, -35.6],
-  [9.5, 0, -35.6],
-  [17.5, 0, -35.6],
-  [25.5, 0, -35.6],
-  [33.5, 0, -35.6],
-  [36.5, 0, -24.0],
-  [36.5, 0, -14.0],
-  [-22.5, 0, -35.6],
-];
+export interface PlantPlacement {
+  x: number;
+  z: number;
+  s: number;
+  rot: number;
+  /** leaf tint */
+  color: string;
+}
+export interface FoliagePlan {
+  near: PlantPlacement[];
+  far: PlantPlacement[];
+  palms: PlantPlacement[];
+  shrubs: Array<PlantPlacement & { y: number; sy: number }>;
+}
 
-/** Pencil-cypress / Ashoka trees along the white Main Block facade */
-export const CYPRESS_POSITIONS: Array<[number, number, number]> = [
-  [-9.4, 0, -7.0],
-  [-12.4, 0, -4.7],
-  [-15.2, 0, -2.5],
-  [-17.9, 0, -0.4],
-  [6.8, 0, -11.4],
-  [10.2, 0, -10.5],
-  [13.5, 0, -9.2],
-  [21.1, 0, -7.1],
-  [24.5, 0, -6.1],
-];
-
-/** The last three stand where APJ paving runs up to the facade, so they grow in raised curbed planters */
-export const CYPRESS_IN_PLANTERS = CYPRESS_POSITIONS.slice(6);
-
-function mulberry32(seed: number) {
+export function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
-    a |= 0;
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -84,196 +43,363 @@ function mulberry32(seed: number) {
   };
 }
 
-type Pt = { x: number; z: number };
+// ---------------------------------------------------------------- Geometry
 
-function distToPolyline(x: number, z: number, pts: Pt[]): number {
-  let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const dx = pts[i + 1].x - a.x;
-    const dz = pts[i + 1].z - a.z;
-    const t = THREE.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
+const KIND_WOOD = 0;
+const KIND_CARD = 1;
+const KIND_FROND = 2;
+
+/** Geometry for the foliage shader: see createFoliageMaterials() for the `leaf` attribute contract */
+class LeafBuilder {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private uvs: number[] = [];
+  private col: number[] = [];
+  private leaf: number[] = [];
+  private idx: number[] = [];
+
+  vert(p: P3, n: P3, uv: P2, c: THREE.Color, leaf: readonly [number, number, number, number]): number {
+    this.pos.push(...p);
+    const l = Math.hypot(...n) || 1;
+    this.nor.push(n[0] / l, n[1] / l, n[2] / l);
+    this.uvs.push(...uv);
+    this.col.push(c.r, c.g, c.b);
+    this.leaf.push(...leaf);
+    return this.pos.length / 3 - 1;
   }
-  return best;
-}
 
-/** Distance outside a rotated rectangle (0 when inside) */
-function distToRect(
-  x: number,
-  z: number,
-  origin: readonly [number, number, number],
-  rotY: number,
-  cx: number,
-  cz: number,
-  w: number,
-  d: number
-): number {
-  const dx = x - origin[0];
-  const dz = z - origin[2];
-  const lx = dx * Math.cos(rotY) - dz * Math.sin(rotY);
-  const lz = dx * Math.sin(rotY) + dz * Math.cos(rotY);
-  return Math.hypot(Math.max(0, Math.abs(lx - cx) - w / 2), Math.max(0, Math.abs(lz - cz) - d / 2));
-}
+  tri(a: number, b: number, c: number): void {
+    this.idx.push(a, b, c);
+  }
 
-const spline = (points: [number, number][]): Pt[] =>
-  new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal').getPoints(60);
-
-function createTreeSiteTest(): (x: number, z: number, s: number) => boolean {
-  const ORIGIN = [0, 0, 0] as const;
-  const roads = ROAD_SPLINES.map((r) => ({ pts: spline(r.points), half: r.width / 2 }));
-  const walks = [
-    ...SIDEWALK_SPLINES.map((p) => ({ pts: spline(p), half: 0.75 })),
-    ...APJ_FOOTPATHS.map((p) => ({ pts: spline(p.points), half: p.width / 2 })),
-  ];
-  const fences = [COMPOUND_WALL_PATHS.left, COMPOUND_WALL_PATHS.right].map((p) => p.map(([x, z]) => ({ x, z })));
-  const terrace = buildApjTerraceShape()
-    .getPoints(16)
-    .map((p) => ({ x: p.x, z: -p.y }));
-  const insideTerrace = (x: number, z: number) => {
-    let inside = false;
-    for (let i = 0, j = terrace.length - 1; i < terrace.length; j = i++) {
-      const a = terrace[i];
-      const b = terrace[j];
-      if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+  /** Camera-facing leaf cluster */
+  card(p: P3, n: P3, size: number, spin: number, c: THREE.Color, sway: number): void {
+    const corners: P2[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const i = this.pos.length / 3;
+    for (const [x, y] of corners) {
+      const rx = (x * Math.cos(spin) - y * Math.sin(spin)) * size;
+      const ry = (x * Math.sin(spin) + y * Math.cos(spin)) * size;
+      this.vert(p, n, [0.25 + x * 0.246, 0.5 + y * 0.492], c, [rx, ry, KIND_CARD, sway]);
     }
-    return inside;
-  };
-  const [gx, , gz] = GAZEBO_SPEC.position;
-  const [px, , pz] = APJ_SPACE_SPEC.secondPlazaCenter;
-  const L = LEFT_WING_COMPLEX;
-  const R = RIGHT_WING_COMPLEX;
-  const P = PARKING_LOT;
+    this.tri(i, i + 1, i + 2);
+    this.tri(i, i + 2, i + 3);
+  }
 
-  return (x, z, s) => {
-    const canopy = BROADLEAF_CANOPY.r * s;
-    const rect = (o: readonly [number, number, number], rot: number, cx: number, cz: number, w: number, d: number) =>
-      distToRect(x, z, o, rot, cx, cz, w, d);
-
-    // Paving: the trunk stays off it (canopies may overhang, as on the real campus avenues)
-    if (roads.some((r) => distToPolyline(x, z, r.pts) < r.half + 0.9)) return false;
-    if (Math.hypot(x + 31, z + 86) < 5.6) return false; // NW cul-de-sac
-    if (walks.some((w) => distToPolyline(x, z, w.pts) < w.half + 0.5)) return false;
-    if (fences.some((f) => distToPolyline(x, z, f) < 0.8)) return false;
-    if (Math.hypot(x, z) < COURTYARD_SPEC.outerRadius + 0.9) return false;
-    if (Math.hypot(x - px, z - pz) < APJ_SPACE_SPEC.amphitheaterOuterRadius + 0.6) return false;
-    if (insideTerrace(x, z) || distToPolyline(x, z, terrace) < 0.6) return false;
-    if (rect(L.position, L.rotationY, P.cx, P.cz, P.width, P.depth) < 2.6) return false;
-    const ap = P.apron;
-    if (rect(L.position, L.rotationY, ap.cx, ap.cz, ap.width, ap.depth) < 1.0) return false;
-    if (rect(COLLEGE_BUS.position, COLLEGE_BUS.rotationY, 0, 0, COLLEGE_BUS.length, COLLEGE_BUS.width) < canopy) return false;
-
-    // Buildings: the whole canopy stays clear of campus walls
-    const wall = canopy + 0.2;
-    for (const c of [L, R]) {
-      if (c.boxes.some((b) => rect(c.position, c.rotationY, b.cx, b.cz, b.width, b.depth) < wall)) return false;
-    }
-    for (const [c, t] of [[L, LEFT_STAIRWELL_LOCAL], [R, RIGHT_STAIRWELL_LOCAL]] as const) {
-      if (rect(c.position, c.rotationY, t.cx, t.cz, 0, 0) < t.radius + wall) return false;
-    }
-    const st = RIGHT_CRIMSON_STAIR_LOCAL;
-    if (rect(R.position, R.rotationY, st.cx, st.cz, st.width, st.depth) < wall) return false;
-    const core = CENTRAL_CORE_SPEC;
-    if (rect(core.position, 0, 0, 0, core.width, core.depth) < wall) return false;
-    if (Math.hypot(x - ROTUNDA_SPEC.position[0], z - ROTUNDA_SPEC.position[2]) < ROTUNDA_SPEC.haloRadius + wall) return false;
-    const [aw, ad] = AUDITORIUM_SPEC.colliderSize;
-    if (rect(AUDITORIUM_SPEC.position, 0, 0, 0, aw, ad) < wall) return false;
-    if (Math.hypot(x - gx, z - gz) < GAZEBO_SPEC.archRadius + 0.4 + canopy * 0.6) return false;
-    if (rect(ORIGIN, 0, 1.85, 13.6, 16.6, 4.2) < canopy) return false; // Main Gate, cabin & stone sign wall
-
-    // Distant backdrops across the road: trunks and crown cores stay outside the walls
-    if (HOSTEL_BACKDROP_BLOCKS.some((b) => rect(b.center, 0, 0, 0, b.size, b.size) < 1.1)) return false;
-    if (SMVMCH_BACKDROP_BLOCKS.some((b) => rect(b.center, 0, 0, 0, b.width, b.depth) < 1.1)) return false;
-    return true;
-  };
-}
-
-/** [x, z, trees at full density, spread radius] */
-const GROVES: Array<[number, number, number, number]> = [
-  // Dense curved grove belt between APJ terraced lawn and +Z/East compound wall
-  [25.5, 12.2, 5, 3.6],
-  [31.5, 9.2, 5, 3.4],
-  [34.2, 2.2, 5, 3.4],
-  [34.8, -5.8, 5, 3.4],
-  // Lush back-buffer belt between Main Block rear wall & back service road (z ~ -33..-37)
-  [-22.0, -34.0, 4, 3.8],
-  [-8.0, -34.5, 4, 3.8],
-  [8.0, -34.5, 4, 3.8],
-  [24.0, -35.5, 4, 3.8],
-  // South buffer between MVIT & SMVMCH (framing X=0 Gate avenue)
-  [-26, 28, 4, 5.5],
-  [-15, 30, 4, 5.2],
-  [15, 29, 4, 5.2],
-  [27, 29, 4, 5.5],
-  [38, 28, 3, 5.0],
-  [-20, 40, 4, 6.5],
-  [20, 42, 4, 6.5],
-  // East road outside APJ Space (framing Hostels border)
-  [46, 17, 3, 4.2],
-  [46, -4, 3, 4.0],
-  [46, -11, 3, 4.0],
-  [46, -32, 3, 4.0],
-  [46, -55, 3, 4.2],
-  [46, -68, 3, 4.5],
-  // Behind Auditorium & framing NW Open Green Ground
-  [6, -70, 4, 5.2],
-  [20, -70, 4, 5.2],
-  [33, -70, 3, 4.8],
-  [16, -79, 4, 5.8],
-  [-5, -62, 3, 3.6],
-  [-5, -78, 3, 3.6],
-  [-40, -58, 3, 4.2],
-  [-40, -76, 3, 4.2],
-  [-31, -94, 4, 4.2],
-  [-20, -92, 4, 5.5],
-  // West border outside the west road
-  [-40, 18, 4, 4.5],
-  [-42, 0, 4, 4.5],
-  [-43.5, -20, 4, 4.5],
-  [-41, -37, 4, 4.5],
-];
-
-/** Curated accent trees (courtyard pockets, SW gazebo, APJ edges): [x, z, scale, shade] */
-const ACCENT_TREES: Array<[number, number, number, number]> = [
-  [-13.0, -1.6, 0.96, 0],
-  [-14.5, 6.2, 1.04, 1],
-  [11.5, 9.2, 0.98, 2],
-  [-27.5, -28.0, 1.18, 2],
-  [-5.5, -46.2, 1.12, 0],
-  [34.5, -46.0, 1.1, 2],
-];
-
-export function buildTreePlacements(treeDensity: number): TreePlacement[] {
-  const rand = mulberry32(42069);
-  const retryRand = mulberry32(1307);
-  const canPlant = createTreeSiteTest();
-  const list: TreePlacement[] = [];
-
-  for (const [cx, cz, fullCount, spread] of GROVES) {
-    const count = Math.max(2, Math.round(fullCount * treeDensity));
-    for (let g = 0; g < count; g++) {
-      const s = 0.85 + rand() * 0.6; // 0.85..1.45 natural height/crown variation
-      const shade = Math.floor(rand() * 3);
-      let next = rand;
-      // Re-roll inside the same grove until the site is clear of paving, fences and buildings
-      for (let attempt = 0; attempt < 40; attempt++) {
-        const ang = next() * Math.PI * 2;
-        const dist = (0.15 + next() * 0.85) * spread;
-        const x = cx + Math.cos(ang) * dist;
-        const z = cz + Math.sin(ang) * dist;
-        next = retryRand;
-        // Keep the X = -7.5..+7.5 Gate sightline open on the South side
-        if (z > 18 && Math.abs(x) < 7.6) continue;
-        if (!canPlant(x, z, s)) continue;
-        list.push({ x, z, s, shade });
-        break;
+  /** Tapered limb between two points */
+  limb(a: P3, b: P3, r0: number, r1: number, sides: number, c: THREE.Color, sway0: number, sway1: number): void {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const u = new THREE.Vector3(0, 0, 1).cross(d);
+    if (u.lengthSq() < 1e-4) u.set(1, 0, 0);
+    u.normalize();
+    const v = d.clone().cross(u);
+    const base = this.pos.length / 3;
+    for (let i = 0; i <= sides; i++) {
+      const t = (i / sides) * Math.PI * 2;
+      const n = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(v, Math.sin(t));
+      const nn: P3 = [n.x, n.y, n.z];
+      this.vert([a[0] + n.x * r0, a[1] + n.y * r0, a[2] + n.z * r0], nn, [0, 0], c, [0, 0, KIND_WOOD, sway0]);
+      this.vert([b[0] + n.x * r1, b[1] + n.y * r1, b[2] + n.z * r1], nn, [0, 0], c, [0, 0, KIND_WOOD, sway1]);
+      if (i > 0) {
+        const k = base + i * 2;
+        this.tri(k - 2, k, k - 1);
+        this.tri(k - 1, k, k + 1);
       }
     }
   }
 
-  for (const [x, z, s, shade] of ACCENT_TREES) {
-    if (canPlant(x, z, s)) list.push({ x, z, s, shade });
-    else console.warn(`[foliage] accent tree at (${x}, ${z}) is blocked and was skipped`);
+  /** Dark solid inside a crown: stops the sky from showing through the gaps */
+  core(cx: number, cy: number, cz: number, rx: number, ry: number, detail: 'ico' | 'octa', c: THREE.Color, sway: number): void {
+    const g = detail === 'ico' ? new THREE.IcosahedronGeometry(1, 0) : new THREE.OctahedronGeometry(1, 0);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const n: P3 = [p.getX(i), p.getY(i), p.getZ(i)];
+      const k = this.vert([cx + n[0] * rx, cy + n[1] * ry, cz + n[2] * rx], n, [0, 0], c, [0, 0, KIND_WOOD, sway]);
+      if (i % 3 === 2) this.tri(k - 2, k - 1, k);
+    }
+    g.dispose();
   }
-  return list;
+
+  /** Arching strip carrying the palm frond texture */
+  frond(origin: P3, azimuth: number, rise: number, length: number, width: number, droop: number, c: THREE.Color): void {
+    const segs = 2;
+    const dx = Math.cos(azimuth);
+    const dz = Math.sin(azimuth);
+    const base = this.pos.length / 3;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const out = length * t * (1 - 0.18 * droop * t);
+      const y = origin[1] + rise * length * t - droop * length * t * t;
+      const slope = rise - 2 * droop * t;
+      const n: P3 = [-dx * slope, 1, -dz * slope];
+      const w = width * (i === 0 ? 0.62 : i === segs ? 0.8 : 1) * 0.5;
+      for (const s of [-1, 1]) {
+        this.vert([origin[0] + dx * out - dz * w * s, y, origin[2] + dz * out + dx * w * s], n, [0.75 + s * 0.245, 0.02 + t * 0.96], c, [0, 0, KIND_FROND, 0.35 + t * 1.0]);
+      }
+      if (i > 0) {
+        const k = base + i * 2;
+        this.tri(k - 2, k - 1, k);
+        this.tri(k - 1, k + 1, k);
+      }
+    }
+  }
+
+  build(sphere: { y: number; r: number }): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('leaf', new THREE.Float32BufferAttribute(this.leaf, 4));
+    g.setIndex(this.idx);
+    // Cards grow in the vertex shader, so the sphere is set by hand instead of computed
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, sphere.y / 2, 0), sphere.y / 2 + sphere.r);
+    return g;
+  }
+}
+
+const BARK = new THREE.Color('#6b5a48');
+const PALM_BARK = new THREE.Color('#8b7d6a');
+const SHRUB_CORE = new THREE.Color('#5d7a34');
+const CORE = new THREE.Color('#2c4620');
+
+/** Leaf cards spread evenly over a lumpy crown; lower and inner ones are darker */
+function crown(b: LeafBuilder, count: number, cy: number, rx: number, ry: number, size: number, seed: number, floor = -0.55): void {
+  const rand = mulberry32(seed);
+  const c = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const y = 1 - ((i + 0.5) / count) * (1 - floor);
+    const a = i * 2.39996 + rand() * 0.5;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const k = 0.8 + rand() * 0.24;
+    const p: P3 = [Math.cos(a) * r * rx * k, cy + y * ry * k, Math.sin(a) * r * rx * k];
+    const light = 0.58 + 0.42 * THREE.MathUtils.smoothstep(y, -0.6, 0.75) + (rand() - 0.5) * 0.1;
+    c.setRGB(light, light, light * 0.97);
+    b.card(p, [p[0], (p[1] - cy) * 1.15 + 0.55, p[2]], size * (0.86 + rand() * 0.28), rand() * Math.PI * 2, c, 0.7 + rand() * 0.5);
+  }
+}
+
+export function createNearTreeGeometry(): THREE.BufferGeometry {
+  const b = new LeafBuilder();
+  b.limb([0, -0.1, 0], [0.12, 2.3, 0.05], 0.27, 0.17, 5, BARK, 0, 0);
+  b.limb([0.1, 2.1, 0.05], [0.95, 3.9, 0.35], 0.14, 0.06, 3, BARK, 0, 0.3);
+  b.limb([0.1, 2.2, 0.05], [-0.85, 4.0, -0.3], 0.13, 0.05, 3, BARK, 0, 0.3);
+  b.core(0, 4.85, 0, 1.3, 1.0, 'ico', CORE, 0.2);
+  crown(b, 27, 4.95, 2.0, 1.7, 1.06, 7);
+  return b.build(BROADLEAF_CANOPY);
+}
+
+export function createFarTreeGeometry(): THREE.BufferGeometry {
+  const b = new LeafBuilder();
+  b.limb([0, -0.1, 0], [0, 3.6, 0], 0.26, 0.14, 4, BARK, 0, 0);
+  b.core(0, 4.9, 0, 1.4, 1.1, 'octa', CORE, 0.2);
+  crown(b, 12, 4.95, 1.65, 1.45, 1.45, 11);
+  return b.build(BROADLEAF_CANOPY);
+}
+
+export function createPalmGeometry(): THREE.BufferGeometry {
+  const b = new LeafBuilder();
+  const path: P3[] = [[0, -0.1, 0], [0.16, 2.4, 0.05], [0.2, 4.9, 0.02], [0.1, 7.0, -0.04]];
+  const radii = [0.27, 0.17, 0.14, 0.12];
+  for (let i = 0; i < 3; i++) b.limb(path[i], path[i + 1], radii[i], radii[i + 1], 4, PALM_BARK, i * 0.1, (i + 1) * 0.1);
+  const c = new THREE.Color();
+  const top: P3 = [0.1, 6.98, -0.04];
+  for (let i = 0; i < 11; i++) {
+    const upper = i % 2 === 0;
+    const l = upper ? 1.0 : 0.82;
+    c.setRGB(l, l, l * 0.9);
+    b.frond(top, (i / 11) * Math.PI * 2 + (upper ? 0 : 0.13), upper ? 0.72 : 0.28, 2.75, 1.15, upper ? 0.72 : 0.82, c);
+  }
+  return b.build(PALM_CANOPY);
+}
+
+export function createShrubGeometry(): THREE.BufferGeometry {
+  const b = new LeafBuilder();
+  b.core(0, 0.24, 0, 0.3, 0.26, 'octa', SHRUB_CORE, 0);
+  crown(b, 11, 0.34, 0.46, 0.46, 0.36, 23, -0.25);
+  return b.build({ y: 0.5, r: 0.95 });
+}
+
+// ---------------------------------------------------------------- Placement
+
+function distToSegments(x: number, z: number, pts: readonly P2[], closed: boolean): number {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) {
+    const a = pts[i];
+    const e = pts[(i + 1) % pts.length];
+    const dx = e[0] - a[0];
+    const dz = e[1] - a[1];
+    const t = THREE.MathUtils.clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+  }
+  return best;
+}
+
+export const distToSolid = (x: number, z: number, s: Solid): number =>
+  pointInPolygon(x, z, s.pts) ? 0 : distToSegments(x, z, s.pts, true);
+
+/** The hero view from the gate road down the X = 0 axis stays open */
+export const inGateSightline = (x: number, z: number) => Math.abs(x) < 7.6 && z > 11 && z < 30;
+
+/** May a plant of this crown radius grow at (x, z)? Crowns clear buildings, trunks clear paving, fences and props */
+export function createSiteTest(ctx: CampusContext): (x: number, z: number, crownR: number, trunkGap?: number) => boolean {
+  const solids = ctx.colliders.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds');
+  return (x, z, crownR, trunkGap = 0.75) => {
+    if (inGateSightline(x, z) || ctx.isPaved(x, z, trunkGap)) return false;
+    if (Math.hypot(x, z) < COURTYARD_SPEC.outerRadius + 0.8) return false;
+    return solids.every((s) => {
+      const need = s.tag === 'building' || s.tag === 'auditorium' || s.tag === 'gate' ? crownR + 0.25 : s.tag === 'prop' || s.tag === 'car' ? 1.4 : 0.9;
+      return distToSolid(x, z, s) > need;
+    });
+  };
+}
+
+const LEAF_TINTS = ['#4f7a2c', '#44702a', '#5f8632', '#3b652a', '#6b8434'];
+const PALM_TINTS = ['#567f30', '#668a38', '#4a742c'];
+
+/** [x, z, trees, spread] around the walkable campus; full detail */
+const GROVES: Array<[number, number, number, number]> = [
+  // Between the west fence and the left wing, and round the gazebo garden
+  [-28.5, 12.0, 3, 4.0], [-36.0, 11.0, 2, 2.4], [-16.6, 15.0, 2, 2.6], [-32.0, 23.4, 2, 2.6],
+  // Lawn strip behind the sign wall and the striped lawn
+  [16.5, 11.2, 2, 1.4], [38.0, 11.2, 4, 5.0], [46.4, 10.0, 2, 2.0],
+  // Rear court and the strip towards the service road
+  [4.0, -44.5, 4, 5.6], [18.0, -42.0, 5, 6.0], [28.0, -55.0, 4, 5.0], [-31.0, -52.0, 5, 6.0], [-38.0, -52.0, 3, 4.0], [0.0, -55.5, 3, 4.5],
+  // Round the pond
+  [-30.8, -84.0, 5, 5.4], [-34.0, -97.0, 4, 4.6], [-31.0, -113.0, 5, 5.6], [-14.0, -116.0, 4, 4.8], [-3.0, -79.0, 4, 5.4], [-19.0, -78.0, 4, 5.0],
+  // Beside the auditorium
+  [-10.0, -68.0, 2, 3.0], [8.0, -84.0, 1, 2.4],
+  // Central park
+  [-13.0, 36.6, 3, 4.0], [-20.6, 47.0, 4, 5.0], [-6.0, 47.4, 3, 3.6], [19.6, 28.0, 3, 4.2], [18.6, 46.0, 2, 3.2], [6.0, 56.0, 3, 3.6], [-12.6, 54.0, 2, 3.0], [14.6, 25.6, 2, 3.0],
+];
+
+/** Simple trees outside the walls, seen from a distance */
+const FAR_GROVES: Array<[number, number, number, number]> = [
+  [-52.5, 12, 3, 6], [-53, -6, 2, 5], [-52, 26, 2, 5], [57.8, -42, 2, 6], [57.6, -80, 3, 9], [57.8, -2, 2, 6], [57.6, 12, 2, 4],
+  [-52.4, -70, 2, 7], [-54, -98, 4, 9], [-60, -125, 3, 12], [57, -120, 2, 12], [26, -158, 4, 13], [-10, -162, 3, 11], [-28, -138, 4, 9],
+  [66, 40, 3, 7], [86, 22, 2, 5], [-45, 74, 3, 8], [-18, 70, 3, 8], [-30, -180, 3, 14], [66, -182, 2, 12],
+  [-92, -20, 3, 16], [-96, -70, 3, 18], [-95, 20, 2, 12], [104, -30, 2, 13], [106, -70, 2, 13], [-84, -150, 2, 18], [110, -150, 2, 18], [62, 96, 3, 10], [-50, 108, 4, 14], [10, 112, 3, 14],
+];
+
+/** Coconut and date palms: avenues beside the roads, then loose groups */
+const PALM_GROUPS: Array<[number, number, number, number]> = [
+  [-24.0, 14.2, 1, 1.5], [-33.6, 16.0, 2, 2.4], [-19.6, 17.0, 1, 1.6], [0.6, 28.5, 0, 1], [10.0, 29.6, 2, 2.4], [-9.0, 30.0, 2, 2.6], [12.8, 55.0, 2, 2.6], [-19.0, 54.6, 2, 3.0],
+  [-27.6, -82.0, 2, 3.0], [-5.6, -110.0, 2, 2.6], [-34.0, -105.0, 2, 3.0], [42.0, 10.6, 1, 1.6], [24.0, 11.0, 1, 1.2], [-36.5, 4.0, 1, 1.6],
+  [-70, -100, 2, 12], [84, -84, 2, 8], [-72, 100, 2, 12], [92, -140, 2, 12], [0, -176, 2, 14],
+];
+
+export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
+  const rand = mulberry32(42069);
+  const canPlant = createSiteTest(ctx);
+  const near: PlantPlacement[] = [];
+  const far: PlantPlacement[] = [];
+  const palms: PlantPlacement[] = [];
+  const shrubs: FoliagePlan['shrubs'] = [];
+  const spaced = (x: number, z: number, gap: number) =>
+    [...near, ...far, ...palms].every((p) => Math.hypot(p.x - x, p.z - z) > gap * (p.s + 0.4));
+  const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS;
+
+  const scatter = (groves: typeof GROVES, out: PlantPlacement[], r: number, smin: number, smax: number, gap: number, tints: string[]) => {
+    for (const [cx, cz, full, spread] of groves) {
+      const count = full === 0 ? 0 : Math.max(1, Math.round(full * density));
+      for (let i = 0; i < count; i++) {
+        const s = smin + rand() * (smax - smin);
+        const color = tints[Math.floor(rand() * tints.length)];
+        const rot = rand() * Math.PI * 2;
+        // Re-roll inside the same grove until the site is clear of paving, fences, buildings and neighbours
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const a = rand() * Math.PI * 2;
+          const d = Math.sqrt(rand()) * spread;
+          const x = cx + Math.cos(a) * d;
+          const z = cz + Math.sin(a) * d;
+          if (!canPlant(x, z, r * s) || !spaced(x, z, gap)) continue;
+          out.push({ x, z, s, rot, color });
+          break;
+        }
+      }
+    }
+  };
+  scatter(GROVES, near, BROADLEAF_CANOPY.r * 0.86, 0.72, 1.12, 2.0, LEAF_TINTS);
+  scatter(FAR_GROVES, far, BROADLEAF_CANOPY.r * 0.86, 0.9, 1.5, 1.9, LEAF_TINTS);
+
+  // Palm avenues
+  const avenue = (road: string, side: number, from: number, to: number, pitch: number) => {
+    const spec = ROAD_SPLINES.find((r) => r.id === road)!;
+    const path = splinePoints(spec.points, 200);
+    let next = from;
+    let s = 0;
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1], path[i]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      s += l;
+      if (s < next || s > to) continue;
+      next += pitch / Math.max(0.5, density);
+      const off = side * (spec.width / 2 + 1.9);
+      const x = b[0] - ((b[1] - a[1]) / l) * off + (rand() - 0.5) * 0.5;
+      const z = b[1] + ((b[0] - a[0]) / l) * off + (rand() - 0.5) * 0.5;
+      const k = 0.78 + rand() * 0.3;
+      if (canPlant(x, z, 1.1, 0.3) && spaced(x, z, 1.3)) palms.push({ x, z, s: k, rot: rand() * 6.28, color: PALM_TINTS[Math.floor(rand() * 3)] });
+    }
+  };
+  avenue('north-service-road', -1, 4, 96, 8.4);
+  avenue('east-road', 1, 16, 150, 11.5);
+  avenue('gate-road', 1, 36, 100, 10.5);
+  avenue('west-road', -1, 92, 220, 15);
+  scatter(PALM_GROUPS, palms, 1.2, 0.72, 1.1, 1.3, PALM_TINTS);
+
+  // ---- Shrubs: the courtyard ring, planters, croton beds, park edging
+  const shrub = (x: number, z: number, y: number, s: number, color: string, sy = 1) =>
+    shrubs.push({ x, z, y, s, sy, rot: rand() * 6.28, color });
+  const CROTON = ['#a8822a', '#94452a', '#6f8a2e', '#b09a36'];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.1;
+    shrub(Math.cos(a) * 3.42, Math.sin(a) * 3.42, COURTYARD_SPEC.curbH - 0.1, 0.8 + rand() * 0.2, i % 2 ? '#8b9a32' : '#6d8c30');
+  }
+  APJ_WEDGE_SHRUBS.forEach(([x, z]) => shrub(x, z, 0.4, 1.7, '#5f8530', 0.95));
+  for (let i = 0; i < 9; i++) shrub(SIGN_WALL.x - SIGN_WALL.width / 2 + 0.45 + i * 0.81, SIGN_WALL.z + 0.7, 0.12, 0.62 + rand() * 0.12, CROTON[i % 4]);
+  // Low planting at the foot of the right wing pilasters
+  RIGHT_FRONT_SEGMENTS.bays.forEach((s, i) => i !== 2 && shrub(s.b[0] - 0.15, s.b[1] + 1.1, 0.1, 0.95, i % 2 ? '#5f8530' : '#7a8d32', 1.1));
+  const [gx, , gz] = GAZEBO_SPEC.position;
+  for (let i = 0; i < 12; i++) {
+    const a = 0.4 + (i / 12) * 2.5;
+    const x = gx + Math.cos(a) * 6.7;
+    const z = gz + Math.sin(a) * 6.7;
+    if (!ctx.isPaved(x, z, 0.2)) shrub(x, z, 0, 0.9 + rand() * 0.3, CROTON[i % 4]);
+  }
+  const [sx, , sz] = PARK_SPEC.statue;
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    const x = sx + Math.cos(a) * (PARK_SPEC.plazaRadius + 1.1);
+    const z = sz + Math.sin(a) * (PARK_SPEC.plazaRadius + 1.1);
+    if (!ctx.isPaved(x, z, 0.1)) shrub(x, z, 0, 0.95 + rand() * 0.3, i % 3 ? '#5f8530' : '#a8772a');
+  }
+  POND_SPEC.shore.forEach(([x, z], i) => {
+    if (i % 3) return;
+    const [cx, , cz] = POND_SPEC.center;
+    const k = 1.1 + rand() * 0.05;
+    shrub(cx + (x - cx) * k, cz + (z - cz) * k, 0, 1.2 + rand() * 0.7, '#5f7f30', 1.3);
+  });
+
+  // Trees the player can never get close to use the light model
+  for (let i = near.length - 1; i >= 0; i--) {
+    const p = near[i];
+    if (p.x < minX || p.x > maxX || p.z < minZ || p.z > maxZ) far.push(...near.splice(i, 1));
+  }
+  return { near, far, palms, shrubs };
+}
+
+/** Solid trunks for the trees and palms the player can reach */
+export function createTrunkCollider(plan: FoliagePlan): THREE.BufferGeometry {
+  const set = new ColliderSet();
+  for (const c of canopiesOf(plan)) set.cyl('tree', c.x, c.z, c.trunkR, 0, 3, 5);
+  return set.build();
+}
+
+/** Canopy spheres for every plant in or just outside the explorable area */
+export function canopiesOf(plan: FoliagePlan): CanopySphere[] {
+  const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS;
+  const inside = (p: PlantPlacement) => p.x > minX - 8 && p.x < maxX + 8 && p.z > minZ - 8 && p.z < maxZ + 8;
+  return [
+    ...[...plan.near, ...plan.far].filter(inside).map((p) => ({ x: p.x, y: BROADLEAF_CANOPY.y * p.s, z: p.z, r: BROADLEAF_CANOPY.r * p.s, trunkR: 0.3 * p.s })),
+    ...plan.palms.filter(inside).map((p) => ({ x: p.x, y: PALM_CANOPY.y * p.s, z: p.z, r: PALM_CANOPY.r * p.s, trunkR: 0.28 * p.s })),
+  ];
 }

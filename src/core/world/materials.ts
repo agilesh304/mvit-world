@@ -1,0 +1,668 @@
+import * as THREE from 'three';
+import type { WorldPalette } from './palette';
+import { SURF } from './geo';
+import { SURFACE_TILE_METRES, getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
+
+/**
+ * Uniforms shared by every campus shader. One object, so a palette change or the clock updates all materials at once.
+ */
+export const sharedUniforms = {
+  uTime: { value: 0 },
+  uNight: { value: 0 },
+  /** direction towards the sun (or moon), world space */
+  uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() },
+  uSunColor: { value: new THREE.Color('#ffffff') },
+  uSunDisc: { value: new THREE.Color('#ffffff') },
+  uSkyTop: { value: new THREE.Color('#4c96d6') },
+  uSkyHorizon: { value: new THREE.Color('#dfeef8') },
+  uSkyLight: { value: new THREE.Color('#ffffff') },
+  uWindowGlow: { value: new THREE.Color('#000000') },
+  uLampGlow: { value: new THREE.Color('#000000') },
+  /** strength of the warm haze around the sun */
+  uHaze: { value: 0.2 },
+  uCloud: { value: 0.5 },
+  uNoise: { value: null as THREE.Texture | null },
+};
+
+export function applyPaletteToUniforms(p: WorldPalette): void {
+  const u = sharedUniforms;
+  u.uNoise.value = getNoiseTexture();
+  u.uNight.value = p.nightFactor;
+  u.uSunDir.value.set(...p.sunPosition).normalize();
+  u.uSunColor.value.set(p.sunColor).multiplyScalar(p.sunIntensity);
+  u.uSunDisc.value.set(p.sunColor);
+  u.uSkyTop.value.set(p.skyTop);
+  u.uSkyHorizon.value.set(p.skyHorizon);
+  u.uSkyLight.value.set(p.hemiSky).multiplyScalar(p.hemiIntensity);
+  u.uWindowGlow.value.set(p.windowEmissive).multiplyScalar(p.windowEmissiveIntensity);
+  u.uLampGlow.value.set(p.lampBulbEmissive).multiplyScalar(p.lampBulbIntensity);
+  u.uHaze.value = p.haze;
+  u.uCloud.value = p.cloudCover;
+}
+
+const COMMON_GLSL = /* glsl */ `
+  uniform float uTime;
+  uniform float uNight;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunColor;
+  uniform vec3 uSkyTop;
+  uniform vec3 uSkyHorizon;
+  uniform vec3 uSkyLight;
+  uniform float uHaze;
+  uniform sampler2D uNoise;
+  float cHash(vec2 p) {
+    p = fract(p * vec2(0.1031, 0.1030));
+    p += dot(p, p.yx + 33.33);
+    return fract((p.x + p.y) * p.y * 43.37);
+  }
+  /** Cheap analytic sky for glass and water: gradient plus a little cloud. Works without an environment map */
+  vec3 skyReflection(vec3 r) {
+    float up = clamp(r.y, 0.0, 1.0);
+    vec3 c = mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 0.65, up));
+    float cloud = smoothstep(0.5, 0.78, texture(uNoise, r.xz / (up + 0.25) * 0.16).r) * smoothstep(0.02, 0.3, up);
+    c = mix(c, mix(uSkyHorizon, vec3(1.0), 0.5) * (1.0 - uNight * 0.8), cloud * 0.55);
+    return mix(c, uSkyHorizon * vec3(0.30, 0.31, 0.27), smoothstep(0.02, -0.12, r.y));
+  }
+`;
+
+/** Exponential fog with a warm glow towards the sun; SkyMaterial applies the same factor, so the horizon has no seam */
+const HAZE_GLSL = /* glsl */ `
+  vec3 applyHaze(vec3 fogCol, vec3 dir) {
+    float s = pow(max(dot(dir, uSunDir), 0.0), 5.0);
+    return fogCol * (1.0 + vec3(1.0, 0.62, 0.28) * s * uHaze);
+  }
+`;
+const FOG_GLSL = /* glsl */ `
+  #ifdef USE_FOG
+    float campusFog = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, applyHaze(fogColor, normalize(vSWorld - cameraPosition)), campusFog);
+  #endif
+`;
+
+const SURFACE_VERTEX_PARS = /* glsl */ `
+  attribute vec2 surf;
+  varying vec2 vSUv;
+  varying vec3 vSWorld;
+  varying vec3 vSWorldView;
+  varying vec3 vSNormal;
+  flat varying float vSurf;
+  flat varying float vSeed;
+`;
+
+const SURFACE_FRAGMENT_PARS = /* glsl */ `
+  precision highp sampler2DArray;
+  varying vec2 vSUv;
+  varying vec3 vSWorld;
+  varying vec3 vSWorldView;
+  varying vec3 vSNormal;
+  flat varying float vSurf;
+  flat varying float vSeed;
+  uniform sampler2DArray uSurfArray;
+  uniform vec3 uWindowGlow;
+  uniform vec3 uLampGlow;
+  ${COMMON_GLSL}
+  ${HAZE_GLSL}
+  const float S_TILE[12] = float[12](${SURFACE_TILE_METRES.map((v) => v.toFixed(2)).join(', ')});
+  float sRough;
+  float sBump;
+  float sHeight;
+  float sGlass;
+  float sOcc;
+  vec3 sEmissive;
+  vec3 sTilt;
+
+  float aaLine(float d, float halfWidth, float fw) {
+    return 1.0 - smoothstep(halfWidth - fw * 0.5, halfWidth + fw * 1.1, d);
+  }
+
+  /** Recessed sliding window: four-pane slider, curtains, white transom, dark ventilator strip above */
+  void shadeWindow(inout vec3 col) {
+    float u = vSUv.x;
+    float v = vSUv.y;
+    float fw = fwidth(u);
+    float fv = fwidth(v);
+    float pu = u / 0.66;
+    float cell = floor(pu);
+    float edge = min(fract(pu), 1.0 - fract(pu)) * 0.66;
+    float bars = aaLine(edge, 0.028, fw) * (1.0 - 0.75 * smoothstep(0.12, 0.6, fw));
+    float transom = smoothstep(0.685 - fv, 0.685 + fv, v) * (1.0 - smoothstep(0.765 - fv, 0.765 + fv, v));
+    float vent = step(0.725, v);
+    float room = cHash(vec2(vSeed, floor(cell / 4.0)));
+    float curt = cHash(vec2(vSeed * 1.7 + 3.0, floor(cell * 0.5)));
+    float closed = step(0.42, curt) * (1.0 - vent);
+    float folds = 0.82 + 0.18 * sin(u * 34.0 + curt * 20.0) * (1.0 - smoothstep(0.03, 0.12, fw));
+    vec3 cloth = mix(vec3(0.42, 0.36, 0.27), vec3(0.30, 0.07, 0.07), step(0.74, curt));
+    cloth = mix(cloth, vec3(0.34, 0.38, 0.42), step(0.88, curt));
+    vec3 inside = mix(vec3(0.022, 0.026, 0.030), cloth * folds * (0.35 + 0.3 * v), closed);
+    inside *= 1.0 - 0.55 * smoothstep(0.45, 0.68, v) * (1.0 - vent); // shade under the transom
+    vec3 frame = vec3(0.40, 0.42, 0.43);
+    col = mix(inside, frame, bars);
+    col = mix(col, vec3(0.74, 0.73, 0.69), transom);
+    sGlass = (1.0 - bars) * (1.0 - transom) * 0.075;
+    sRough = mix(0.14, 0.8, max(bars, transom));
+    sTilt = (vec3(cHash(vec2(cell, vSeed)), cHash(vec2(vSeed, cell)), 0.5) - 0.5) * 0.05;
+    float lit = step(0.58, room);
+    sEmissive = uWindowGlow * lit * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.55, closed) * mix(0.8, 1.15, curt);
+  }
+
+  /** Rotunda curtain wall: tall reflective panes, slightly out of plane so the sky breaks up between them */
+  void shadeCurtain(inout vec3 col) {
+    vec2 size = vec2(0.92, 2.75);
+    vec2 p = vSUv / size;
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+    vec2 fw = fwidth(vSUv);
+    vec2 e = min(f, 1.0 - f) * size;
+    float bars = aaLine(e.x, 0.026, fw.x) * (1.0 - 0.6 * smoothstep(0.15, 0.7, fw.x));
+    bars = max(bars, aaLine(abs(f.y - 0.36) * size.y, 0.022, fw.y) * 0.8);
+    float h = cHash(cell + vSeed);
+    vec3 inside = mix(vec3(0.012, 0.020, 0.026), vec3(0.045, 0.062, 0.070), smoothstep(0.0, 0.36, f.y) * h);
+    inside = mix(inside, vec3(0.17, 0.12, 0.03), step(0.9, cHash(cell * 1.7 + 5.0)) * 0.6); // yellow lobby wall behind some panes
+    col = mix(inside, vec3(0.10, 0.12, 0.13), bars);
+    sGlass = (1.0 - bars) * 0.13;
+    sRough = mix(0.08, 0.5, bars);
+    sTilt = (vec3(h, cHash(cell.yx + 9.0), cHash(cell + 4.0)) - 0.5) * 0.06;
+    float floorLit = step(0.35, cHash(vec2(cell.y, 3.0)));
+    sEmissive = uWindowGlow * (1.0 - bars) * (0.22 + 0.5 * floorLit * smoothstep(1.0, 0.3, f.y)) * (0.75 + 0.5 * h);
+  }
+
+  void shadeSolar(inout vec3 col) {
+    float fw = fwidth(vSUv.x);
+    float mu = fract(vSUv.x);
+    float mv = fract(vSUv.y * 2.0);
+    float frame = max(aaLine(min(mu, 1.0 - mu), 0.030, fw), aaLine(min(mv, 1.0 - mv), 0.034, fwidth(vSUv.y) * 2.0));
+    float grid = aaLine(min(fract(mu * 6.0), 1.0 - fract(mu * 6.0)) / 6.0, 0.006, fw);
+    grid = max(grid, aaLine(min(fract(mv * 4.0), 1.0 - fract(mv * 4.0)) / 4.0, 0.008, fwidth(vSUv.y) * 2.0));
+    grid *= 1.0 - smoothstep(0.02, 0.1, fw);
+    float h = cHash(floor(vec2(vSUv.x, vSUv.y * 2.0)) + vSeed);
+    col = mix(vec3(0.010, 0.026, 0.072), vec3(0.016, 0.042, 0.105), h);
+    col = mix(col, vec3(0.16, 0.22, 0.30), grid * 0.5);
+    col = mix(col, vec3(0.50, 0.53, 0.56), frame * (1.0 - 0.5 * smoothstep(0.1, 0.4, fw)));
+    sGlass = 0.085 * (1.0 - frame);
+    sRough = 0.24;
+  }
+
+  /** Whole neighbour facade from two triangles: storeys, windows, sunshades and accent fins */
+  void shadeFacade(inout vec3 col, vec3 grime) {
+    float u = vSUv.x;
+    float v = vSUv.y;
+    float fw = fwidth(u);
+    float fv = fwidth(v);
+    vec3 accent = vec3(floor(vSeed / 65536.0), mod(floor(vSeed / 256.0), 256.0), mod(vSeed, 256.0)) / 255.0;
+    accent *= accent;
+    const float BAY = 3.1;
+    const float ST = 2.75;
+    vec2 cell = floor(vec2(u / BAY, v / ST));
+    vec2 f = vec2(fract(u / BAY) * BAY, fract(v / ST) * ST);
+    vec3 wall = col * grime;
+    float fin = aaLine(min(f.x, BAY - f.x), 0.2, fw);
+    wall = mix(wall, accent * grime, fin * step(0.5, fract(cell.x * 0.5)) * 0.9);
+    float shade = smoothstep(2.0 - fv, 2.0 + fv, f.y) * (1.0 - smoothstep(2.14 - fv, 2.14 + fv, f.y)) * step(0.32, f.x) * step(f.x, BAY - 0.32);
+    vec2 hw = vec2(0.92, 0.56);
+    vec2 d = abs(f - vec2(BAY * 0.5, 1.4)) - hw;
+    float win = (1.0 - smoothstep(-fw, fw, d.x)) * (1.0 - smoothstep(-fv, fv, d.y));
+    float mull = aaLine(abs(f.x - BAY * 0.5), 0.03, fw);
+    float under = smoothstep(1.55, 1.96, f.y) * win; // sunshade shadow on the glass
+    float h = cHash(cell + floor(vSWorld.xz * 0.05 + 0.5));
+    vec3 glass = mix(vec3(0.035, 0.045, 0.055), vec3(0.16, 0.14, 0.11), step(0.55, h) * 0.8) * (1.0 - under * 0.6);
+    glass = mix(glass, vec3(0.5), mull * 0.7 * (1.0 - smoothstep(0.1, 0.5, fw)));
+    col = mix(wall * (1.0 - 0.28 * smoothstep(1.7, 1.99, f.y) * (1.0 - smoothstep(1.99, 2.01, f.y)) * (1.0 - win)), wall * 1.04, shade);
+    col = mix(col, glass, win);
+    sGlass = win * 0.07 * (1.0 - smoothstep(0.4, 1.5, fw));
+    sRough = mix(0.88, 0.2, win);
+    sEmissive = uWindowGlow * win * step(0.62, h) * (0.55 + 0.4 * h);
+  }
+
+  /** Patchwork farmland outside the campus, as seen from the drone: paddy, ploughed earth, dry straw */
+  vec3 farmland(vec3 grass, vec2 w) {
+    vec2 q = mat2(0.96, -0.28, 0.28, 0.96) * w;
+    vec2 cell = floor(q / vec2(62.0, 41.0));
+    q.x += (cHash(vec2(cell.y, 2.0)) - 0.5) * 30.0;
+    cell = floor(q / vec2(62.0, 41.0));
+    vec2 f = fract(q / vec2(62.0, 41.0));
+    float h = cHash(cell + 11.0);
+    vec3 c = h < 0.36 ? vec3(0.17, 0.30, 0.07) : h < 0.56 ? vec3(0.33, 0.26, 0.15) : h < 0.74 ? vec3(0.39, 0.34, 0.19) : vec3(0.12, 0.20, 0.06);
+    float furrow = 0.94 + 0.06 * sin(q.y * 3.0) * (1.0 - smoothstep(0.2, 1.0, fwidth(q.y)));
+    float bund = smoothstep(0.0, 0.03, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+    float out1 = smoothstep(0.0, 26.0, max(max(-96.0 - w.x, w.x - 122.0), max(-206.0 - w.y, w.y - 118.0)));
+    return mix(grass, mix(grass * 0.7, c * furrow, bund), out1 * 0.85);
+  }
+
+  vec3 bumpNormal(vec3 pos, vec3 n, float h, float face) {
+    vec3 dpx = dFdx(pos);
+    vec3 dpy = dFdy(pos);
+    vec3 r1 = cross(dpy, n);
+    vec3 r2 = cross(n, dpx);
+    float det = dot(dpx, r1) * face;
+    return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+  }
+`;
+
+const SURFACE_COLOR = /* glsl */ `
+  #include <color_fragment>
+  {
+    int sid = int(vSurf + 0.5);
+    int layer = sid < 12 ? sid : (sid == ${SURF.FACADE} ? 1 : 0);
+    vec4 dt = texture(uSurfArray, vec3(vSUv / S_TILE[layer], float(layer)));
+    vec4 macro = texture(uNoise, vSWorld.xz * 0.0105);
+    vec3 detail = dt.rgb * 2.0;
+    sHeight = dt.a;
+    sRough = 0.92;
+    sBump = 0.0;
+    sGlass = 0.0;
+    sOcc = 1.0;
+    sEmissive = vec3(0.0);
+    sTilt = vec3(0.0);
+    vec3 col = diffuseColor.rgb;
+    float upright = 1.0 - smoothstep(0.3, 0.7, abs(vSNormal.y));
+    float low = smoothstep(0.0, 1.7, vSWorld.y);
+
+    if (sid <= ${SURF.PLASTER}) {
+      col *= detail;
+      sBump = sid == 1 ? 0.012 : 0.0;
+      sRough = sid == 1 ? 0.9 : 0.72;
+      sOcc = mix(1.0, 0.66 + 0.34 * low, upright);
+      col *= mix(vec3(1.0), mix(vec3(0.86, 0.80, 0.70), vec3(1.0), smoothstep(0.0, 0.9, vSWorld.y)), upright); // splash zone
+    } else if (sid == ${SURF.GRASS}) {
+      vec4 wide = texture(uNoise, vSWorld.xz * 0.033 + 0.37);
+      col *= detail;
+      col = mix(col, col * vec3(1.34, 1.12, 0.72), smoothstep(0.5, 0.78, macro.g) * 0.8);
+      col *= 0.78 + 0.44 * wide.r;
+      col = farmland(col, vSWorld.xz);
+      sBump = 0.05;
+      sRough = 0.97;
+    } else if (sid == ${SURF.ASPHALT}) {
+      col *= detail * (0.82 + 0.36 * macro.r);
+      sBump = 0.012;
+      sRough = 0.9 - 0.12 * dt.a;
+    } else if (sid == ${SURF.CONCRETE} || sid == ${SURF.BRICK} || sid == ${SURF.PAVER}) {
+      col *= detail * (0.84 + 0.32 * macro.r);
+      col = mix(col, col * vec3(0.80, 0.84, 0.74), smoothstep(0.6, 0.85, macro.b) * 0.5); // damp moss
+      sBump = 0.022;
+      sRough = 0.86;
+      sOcc = mix(1.0, 0.75 + 0.25 * low, upright);
+    } else if (sid == ${SURF.ROOF}) {
+      col *= detail * (0.80 + 0.40 * macro.g);
+      sBump = 0.014;
+    } else if (sid == ${SURF.STONE}) {
+      col *= detail;
+      sBump = 0.06;
+      sRough = 0.74;
+    } else if (sid == ${SURF.LEAF}) {
+      col *= detail * (0.85 + 0.3 * macro.a);
+      sBump = 0.07;
+      sRough = 0.8;
+      sOcc = 0.62 + 0.38 * smoothstep(0.0, 0.7, vSWorld.y);
+    } else if (sid == ${SURF.EARTH}) {
+      col *= detail * (0.82 + 0.36 * macro.r);
+      col = mix(col, col * vec3(0.72, 0.86, 0.55), smoothstep(0.58, 0.74, macro.g) * 0.75); // weeds creeping in
+      sBump = 0.04;
+      sRough = 1.0;
+    } else if (sid == ${SURF.RIBBED}) {
+      col *= detail;
+      sBump = 0.05;
+      sRough = 0.5;
+      sGlass = 0.02;
+    } else if (sid == ${SURF.WINDOW}) {
+      shadeWindow(col);
+    } else if (sid == ${SURF.CURTAIN}) {
+      shadeCurtain(col);
+    } else if (sid == ${SURF.SOLAR}) {
+      shadeSolar(col);
+    } else if (sid == ${SURF.FACADE}) {
+      sBump = 0.008;
+      sOcc = mix(1.0, 0.7 + 0.3 * low, upright);
+      shadeFacade(col, detail);
+    } else if (sid == ${SURF.LAMP}) {
+      sEmissive = uLampGlow;
+      sRough = 0.4;
+    } else {
+      col *= 0.9 + 0.2 * dt.r;
+      sRough = 0.38;
+      sGlass = 0.05;
+    }
+    // Warm spill from street lighting on everything near the ground at night
+    sEmissive += col * vec3(1.0, 0.66, 0.34) * uNight * 0.16 * exp(-max(vSWorld.y, 0.0) * 0.22) * (0.6 + 0.8 * macro.r);
+    diffuseColor.rgb = col;
+  }
+`;
+
+type Uniforms = Record<string, { value: unknown }>;
+
+function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragmentShader: string }, high: boolean, size: 512 | 256) {
+  Object.assign(shader.uniforms, sharedUniforms, { uSurfArray: { value: getSurfaceArray(size) } });
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${SURFACE_VERTEX_PARS}`)
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vSUv = uv;
+      vSurf = surf.x;
+      vSeed = surf.y;
+      vSWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vSWorldView = (viewMatrix * vec4(vSWorld, 1.0)).xyz;
+      vSNormal = mat3(modelMatrix) * normal;`
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${SURFACE_FRAGMENT_PARS}`)
+    .replace('#include <color_fragment>', SURFACE_COLOR)
+    .replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      ${high ? 'if (sBump > 0.0) normal = bumpNormal(vSWorldView, normal, sHeight * sBump, faceDirection);' : ''}`
+    )
+    .replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      totalEmissiveRadiance += sEmissive;
+      if (sGlass > 0.0) {
+        vec3 gn = normalize(normalize(vSNormal) + sTilt);
+        vec3 gv = normalize(cameraPosition - vSWorld);
+        float fres = sGlass + (1.0 - sGlass) * pow(1.0 - clamp(dot(gn, gv), 0.0, 1.0), 5.0) * min(1.0, sGlass * 14.0);
+        totalEmissiveRadiance += skyReflection(reflect(-gv, gn)) * fres;
+        float glint = pow(max(dot(gn, normalize(gv + uSunDir)), 0.0), 8.0 / (sRough * sRough));
+        totalEmissiveRadiance += uSunColor * glint * sGlass * 1.6 * step(0.0, dot(gn, uSunDir));
+      }`
+    )
+    .replace(
+      '#include <aomap_fragment>',
+      `#include <aomap_fragment>
+      reflectedLight.indirectDiffuse *= sOcc;
+      reflectedLight.directDiffuse *= mix(1.0, sOcc, 0.35);`
+    )
+    .replace('#include <fog_fragment>', FOG_GLSL);
+}
+
+/**
+ * The one material behind all static architecture and ground: Lambert diffuse plus our own sky reflection and sun glint.
+ * Nearly everything here is rough and non-metallic, so full PBR only added frame time on integrated GPUs.
+ * `high` adds bump detail and the larger texture array.
+ */
+export function createSurfaceMaterial(high: boolean): THREE.Material {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = (shader) => injectSurface(shader as never, high, high ? 512 : 256);
+  mat.customProgramCacheKey = () => `campus-surface-${high}`;
+  mat.name = 'campus-surface';
+  return mat;
+}
+
+// ---------------------------------------------------------------- Foliage
+
+const FOLIAGE_PARS = /* glsl */ `
+  attribute vec4 leaf; // corner.xy of the camera-facing card, kind (0 wood, 1 card, 2 frond), sway
+  varying vec2 vFUv;
+  varying float vFKind;
+  varying vec3 vSWorld;
+  uniform float uTime;
+`;
+
+function foliageVertex(source: string, depth: boolean): string {
+  return source
+    .replace('#include <common>', `#include <common>\n${FOLIAGE_PARS}`)
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vFUv = uv;
+      vFKind = leaf.z;
+      #ifdef USE_INSTANCING
+        vec3 origin = instanceMatrix[3].xyz;
+        float iScale = length(instanceMatrix[0].xyz);
+      #else
+        vec3 origin = vec3(0.0);
+        float iScale = 1.0;
+      #endif
+      float gust = sin(uTime * 0.9 + origin.x * 0.13 + origin.z * 0.17) * 0.6 + sin(uTime * 2.3 + origin.x + position.y * 1.7) * 0.25;
+      transformed.xz += vec2(gust, gust * 0.6) * leaf.w * 0.11;
+      transformed.y += sin(uTime * 3.1 + position.x * 4.0 + origin.z) * leaf.w * 0.02;`
+    )
+    .replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      mvPosition.xy += leaf.xy * iScale; // cards always face the camera (or the sun, in the shadow pass)
+      gl_Position = projectionMatrix * mvPosition;
+      ${depth ? '' : 'vSWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;'}`
+    );
+}
+
+export function createFoliageMaterials(): { material: THREE.Material; depth: THREE.Material } {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5 });
+  material.alphaToCoverage = true;
+  material.name = 'campus-foliage';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms, { uAtlas: { value: getFoliageAtlas() } });
+    shader.vertexShader = foliageVertex(shader.vertexShader, false)
+      .replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+        if (leaf.z < 0.5) vColor.rgb = color.rgb; // wood ignores the per-tree leaf tint`
+      )
+      .replace(
+        '#include <defaultnormal_vertex>',
+        `#include <defaultnormal_vertex>
+        if (leaf.z > 0.5 && leaf.z < 1.5) transformedNormal = normalize(transformedNormal + vec3(leaf.xy, 0.0) * 0.55);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec2 vFUv;
+        varying float vFKind;
+        varying vec3 vSWorld;
+        uniform sampler2D uAtlas;
+        ${COMMON_GLSL}
+        ${HAZE_GLSL}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float leafy = step(0.5, vFKind);
+        if (leafy > 0.5) {
+          vec4 lf = texture(uAtlas, vFUv);
+          vec2 tw = fwidth(vFUv) * vec2(512.0, 256.0);
+          diffuseColor.a = lf.a * (1.0 + 0.28 * max(0.0, log2(max(tw.x, tw.y)))); // keeps crowns full in the distance
+          diffuseColor.rgb *= lf.rgb * 1.9;
+        }`
+      )
+      // Crown normals are authored, not geometric: never flip them for back faces
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          vec3 vd = normalize(vSWorld - cameraPosition);
+          float through = pow(max(dot(vd, uSunDir), 0.0), 3.0) * leafy;
+          totalEmissiveRadiance += diffuseColor.rgb * uSunColor * (0.05 * leafy + 0.30 * through) * vec3(1.05, 1.0, 0.55);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.34) * uNight * 0.10 * exp(-max(vSWorld.y, 0.0) * 0.18);
+        }`
+      )
+      .replace('#include <fog_fragment>', FOG_GLSL);
+  };
+  material.customProgramCacheKey = () => 'campus-foliage';
+
+  const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
+  depth.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms, { uAtlas: { value: getFoliageAtlas() } });
+    shader.vertexShader = foliageVertex(shader.vertexShader, true);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFUv;\nvarying float vFKind;\nuniform sampler2D uAtlas;')
+      .replace('#include <alphatest_fragment>', 'if (vFKind > 0.5 && texture(uAtlas, vFUv).a < 0.45) discard;');
+  };
+  depth.customProgramCacheKey = () => 'campus-foliage-depth';
+  return { material, depth };
+}
+
+// ---------------------------------------------------------------- Railings, decals
+
+export function createRailingMaterial(): THREE.Material {
+  const map = getRailingTexture();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map, alphaTest: 0.4, side: THREE.DoubleSide });
+  mat.alphaToCoverage = true;
+  mat.name = 'campus-railings';
+  return mat;
+}
+
+/** Soft dark skirts and tree blobs on the ground (vertex alpha), one draw call for the whole campus */
+export function createGroundShadeMaterial(instanced = false): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    vertexShader: /* glsl */ `
+      attribute float shade;
+      varying float vShade;
+      void main() {
+        vShade = shade;
+        gl_Position = projectionMatrix * modelViewMatrix * ${instanced ? 'instanceMatrix * ' : ''}vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vShade;
+      void main() {
+        gl_FragColor = vec4(0.05, 0.045, 0.06, vShade * vShade);
+      }`,
+  });
+}
+
+/** Additive lamp pools, visible from dusk to dawn */
+export function createLampPoolMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    uniforms: { uLampGlow: sharedUniforms.uLampGlow },
+    vertexShader: /* glsl */ `
+      varying vec2 vP;
+      void main() {
+        vP = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uLampGlow;
+      varying vec2 vP;
+      void main() {
+        float d = clamp(1.0 - length(vP), 0.0, 1.0);
+        gl_FragColor = vec4(uLampGlow * vec3(1.0, 0.72, 0.42) * d * d * 0.16, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+// ---------------------------------------------------------------- Sky
+
+/** Sky dome drawn at the far plane after the opaque world. */
+export function createSkyMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: sharedUniforms as unknown as Record<string, THREE.IUniform>,
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 50.0, 1.0);
+        gl_Position = p.xyww;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir;
+      uniform vec3 uSunDisc;
+      uniform float uCloud;
+      ${COMMON_GLSL}
+      ${HAZE_GLSL}
+      void main() {
+        vec3 d = normalize(vDir);
+        float up = max(d.y, 0.0);
+        vec3 col = mix(uSkyHorizon, uSkyTop, 1.0 - exp(-up * 4.2));
+        float sd = max(dot(d, uSunDir), 0.0);
+        // Clouds: two scrolling noise octaves on a flat layer, lit from the sun side
+        vec2 cp = d.xz / (up + 0.14) * 0.085;
+        vec2 drift = vec2(uTime * 0.0011, uTime * 0.0004);
+        float n = texture(uNoise, cp + drift).r * 0.62 + texture(uNoise, cp * 3.1 - drift * 1.7).g * 0.38;
+        float n2 = texture(uNoise, cp + drift + uSunDir.xz * 0.018).r * 0.62 + 0.19;
+        float cover = smoothstep(0.64 - uCloud * 0.22, 0.86 - uCloud * 0.16, n) * smoothstep(0.015, 0.2, up);
+        float lit = clamp(0.62 + (n - n2) * 2.4, 0.0, 1.0);
+        vec3 cloudCol = mix(mix(uSkyTop, uSkyHorizon, 0.62) * 0.92, mix(vec3(1.0), uSunDisc, 0.35), lit);
+        cloudCol = mix(cloudCol, uSkyTop * 1.9 + 0.02, uNight);
+        col = mix(col, cloudCol, cover * mix(0.88, 0.4, uNight));
+        // Sun or moon
+        float disc = smoothstep(0.99935, 0.99965, sd);
+        col += uSunDisc * (pow(sd, 350.0) * 0.5 + pow(sd, 24.0) * 0.16) * mix(1.0, 0.35, uNight) * (1.0 - cover * 0.7);
+        col = mix(col, mix(vec3(1.0, 0.97, 0.88), vec3(0.93, 0.95, 1.0), uNight), disc * (1.0 - cover * 0.85));
+        // Stars
+        if (uNight > 0.02 && d.y > 0.02) {
+          vec2 sp = d.xz / (1.0 + d.y) * 95.0;
+          vec2 sc = floor(sp);
+          float sh = cHash(sc);
+          float tw = 0.65 + 0.35 * sin(uTime * (1.0 + sh * 3.0) + sh * 40.0);
+          float star = step(0.955, sh) * smoothstep(0.30, 0.0, length(fract(sp) - 0.5 - (vec2(cHash(sc + 3.0), cHash(sc + 7.0)) - 0.5) * 0.5));
+          col += star * tw * uNight * (1.0 - cover) * smoothstep(0.02, 0.3, d.y) * 0.8;
+        }
+        // Layered palm and tree belts on the horizon
+        float az = atan(d.z, d.x);
+        float t1 = texture(uNoise, vec2(az * 2.6, 0.31)).g;
+        float t2 = texture(uNoise, vec2(az * 6.3 + 0.4, 0.77)).b;
+        float belt = 0.004 + t1 * 0.016 + t2 * 0.007;
+        float m = smoothstep(belt + 0.0022, belt - 0.0022, d.y) * smoothstep(-0.05, -0.012, d.y);
+        col = mix(col, uSkyHorizon * vec3(0.60, 0.74, 0.66), m * 0.55);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, applyHaze(gl_FragColor.rgb, d), smoothstep(0.35, 0.0, abs(d.y)));
+      }`,
+  });
+}
+
+// ---------------------------------------------------------------- Water
+
+/** Campus pond: algae-green body, wind ripples, sky reflection and sun glitter. uv.x = metres from the shore */
+export function createWaterMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...sharedUniforms } as unknown as Record<string, THREE.IUniform>,
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec3 vSWorld;
+      varying float vShore;
+      void main() {
+        vShore = uv.x;
+        vSWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <fog_pars_fragment>
+      varying vec3 vSWorld;
+      varying float vShore;
+      ${COMMON_GLSL}
+      ${HAZE_GLSL}
+      void main() {
+        vec2 w = vSWorld.xz;
+        vec2 a = texture(uNoise, w * 0.12 + vec2(uTime * 0.012, uTime * 0.007)).rg - 0.5;
+        vec2 b = texture(uNoise, w * 0.41 - vec2(uTime * 0.027, -uTime * 0.019)).gb - 0.5;
+        float dist = length(vSWorld - cameraPosition);
+        vec3 n = normalize(vec3((a + b * 0.8).x * 0.13, 1.0 + dist * 0.004, (a + b * 0.8).y * 0.13));
+        vec3 v = normalize(cameraPosition - vSWorld);
+        float fres = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        float algae = smoothstep(0.42, 0.75, texture(uNoise, w * 0.021 + 0.13).r);
+        vec3 deep = mix(vec3(0.030, 0.098, 0.050), vec3(0.070, 0.170, 0.062), algae);
+        vec3 body = mix(vec3(0.17, 0.20, 0.10), deep, smoothstep(0.0, 1.6, vShore));
+        body *= uSunColor * max(uSunDir.y, 0.0) * 0.42 + uSkyLight * 0.75;
+        vec3 refl = reflect(-v, n);
+        vec3 col = mix(body, mix(mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 0.5, refl.y)) * vec3(0.86, 0.94, 0.84), skyReflection(refl), 0.15), fres * 0.6);
+        vec3 h = normalize(v + uSunDir);
+        float spec = pow(max(dot(n, h), 0.0), 260.0);
+        col += uSunColor * spec * 0.9;
+        float lap = vShore - 0.28 - 0.16 * sin(uTime * 0.8 + w.x * 1.3 + w.y * 0.9);
+        col = mix(col, vec3(0.62, 0.64, 0.52) * (uSkyLight + uSunColor * 0.3), smoothstep(0.16, 0.0, abs(lap)) * 0.35);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        ${FOG_GLSL}
+      }`,
+  });
+}

@@ -1,0 +1,179 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import {
+  APJ_TERRACE, AUDITORIUM_SPEC, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
+  MAIN_BLOCK_OUTLINE, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, SPORTS_GROUND,
+  splinePoints, type DistrictZone,
+} from '../core/world/layout';
+import type { P2 } from '../core/world/geo';
+
+type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
+
+const pts = (p: readonly P2[]) => p.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ');
+
+/** The plan itself, drawn from the same measurements as the 3D campus */
+const CampusPlan: React.FC = React.memo(() => {
+  const roads = useMemo(() => ROAD_SPLINES.map((r) => ({ id: r.id, d: pts(splinePoints(r.points, 40)), w: r.width })), []);
+  const [ax, , az] = AUDITORIUM_SPEC.position;
+  const [aw, ad] = AUDITORIUM_SPEC.colliderSize;
+  return (
+    <g strokeLinejoin="round">
+      <rect x={-160} y={-260} width={340} height={420} fill="#7d8f5c" />
+      <polygon points={pts(PARK_SPEC.outline)} fill="#8fa566" />
+      <polygon points={pts(GAZEBO_GARDEN)} fill="#8fa566" />
+      <polygon points={pts(SPORTS_GROUND)} fill="#d8c19a" />
+      <polygon points={pts(CLAY_COURT)} fill="#c98a58" />
+      <polygon points={pts(POND_SPEC.shore)} fill="#4d8a8c" />
+      {roads.map((r) => (
+        <polyline key={r.id} points={r.d} fill="none" stroke="#59605f" strokeWidth={r.w} />
+      ))}
+      <polygon points={pts(JUNCTION_PLAZA)} fill="#59605f" />
+      <polygon points={pts(PARKING_LOT.outline)} fill="#b9b3a6" />
+      <polygon points={pts(APJ_TERRACE)} fill="#c27a60" />
+      <circle r={COURTYARD_SPEC.outerRadius} fill="#dbb796" />
+      <circle r={COURTYARD_SPEC.curbRadius} fill="#8fa566" />
+      <circle r={1.8} fill="#6c7377" />
+      {[...HOSTEL_BLOCKS, ...NORTH_HOSTEL_BLOCKS, ...OTHER_BLOCKS].map((b) => (
+        <polygon key={b.id} points={pts(b.pts)} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
+      ))}
+      <polygon points={pts(MAIN_BLOCK_OUTLINE)} fill="#f6f3ec" stroke="#8e9794" strokeWidth={0.8} />
+      <circle cx={ROTUNDA_SPEC.position[0]} cy={ROTUNDA_SPEC.position[2]} r={ROTUNDA_SPEC.radius + 0.8} fill="#a3173a" />
+      <rect x={ax - aw / 2} y={az - ad / 2} width={aw} height={ad} fill="#31566e" />
+      <circle cx={GAZEBO_SPEC.position[0]} cy={GAZEBO_SPEC.position[2]} r={3.6} fill="#f2e8cf" stroke="#b5634a" strokeWidth={0.8} />
+    </g>
+  );
+});
+
+/** Arrow that follows the player without going through React state */
+function usePlayerMarker(playerPosRef: LivePosition, headingDeg: number, svg: React.RefObject<SVGSVGElement | null> | null, span: number) {
+  const marker = useRef<SVGGElement>(null);
+  const heading = useRef(headingDeg);
+  heading.current = headingDeg;
+  useEffect(() => {
+    const update = () => {
+      const { x, z } = playerPosRef.current;
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+      marker.current?.setAttribute('transform', `translate(${x.toFixed(2)} ${z.toFixed(2)}) rotate(${(-heading.current).toFixed(1)})`);
+      svg?.current?.setAttribute('viewBox', `${(x - span).toFixed(2)} ${(z - span).toFixed(2)} ${span * 2} ${span * 2}`);
+    };
+    update();
+    const id = window.setInterval(update, 80);
+    return () => window.clearInterval(id);
+  }, [playerPosRef, svg, span]);
+  return marker;
+}
+
+const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; scale: number }> = ({ markerRef, scale }) => (
+  <g ref={markerRef}>
+    <g transform={`scale(${scale})`}>
+      <path d="M0,-5 L3.6,4 L0,2 L-3.6,4 Z" fill="#f0c51c" stroke="#1c2328" strokeWidth={1} strokeLinejoin="round" />
+    </g>
+  </g>
+);
+
+export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; onOpen: () => void }> = ({ playerPosRef, headingDeg, onOpen }) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const marker = usePlayerMarker(playerPosRef, headingDeg, svgRef, 34);
+  return (
+    <button
+      type="button"
+      data-ui-control="true"
+      onClick={onOpen}
+      aria-label="Open campus map"
+      className="panel pointer-events-auto relative h-[84px] w-[84px] overflow-hidden p-0 transition active:scale-95 sm:h-[136px] sm:w-[136px]"
+    >
+      <svg ref={svgRef} viewBox="-34 -34 68 68" className="block h-full w-full">
+        <CampusPlan />
+        <PlayerArrow markerRef={marker} scale={1.05} />
+      </svg>
+      <span className="absolute right-1.5 bottom-1.5 hidden sm:block">
+        <kbd className="key">M</kbd>
+      </span>
+    </button>
+  );
+};
+
+/** Label offsets so neighbouring names do not collide: [dx, dy, anchor] */
+const LABEL: Record<DistrictZone['id'], [number, number, 'start' | 'middle' | 'end']> = {
+  courtyard: [0, 7, 'middle'], main_block: [2, 8, 'start'], auditorium: [0, 1.6, 'middle'], open_ground: [0, 0, 'middle'], entrance: [8, 7.5, 'start'],
+  pond: [0, 1.6, 'middle'], central_park: [4, 4, 'middle'], gazebo: [-3, 12, 'end'], parking: [-6, 1.6, 'end'],
+};
+
+interface MapPanelProps {
+  playerPosRef: LivePosition;
+  headingDeg: number;
+  currentId: DistrictZone['id'];
+  onTravel: (zone: DistrictZone) => void;
+  onClose: () => void;
+}
+
+export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, currentId, onTravel, onClose }) => {
+  const marker = usePlayerMarker(playerPosRef, headingDeg, null, 0);
+  return (
+    <div
+      data-ui-control="true"
+      className="pointer-events-auto fixed inset-0 z-40 flex items-end justify-center bg-[#12171a]/55 sm:items-center sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="map-title"
+        onClick={(e) => e.stopPropagation()}
+        className="panel flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-b-none sm:max-h-[86vh] sm:w-auto sm:max-w-[860px] sm:flex-row sm:rounded-b-[14px]"
+      >
+        <svg viewBox="-78 -152 156 224" className="block h-[42dvh] min-h-0 w-full bg-[#7d8f5c] sm:h-[min(78vh,680px)] sm:w-auto" aria-hidden="true">
+          <CampusPlan />
+          {DISTRICTS.map((d) => {
+            const [dx, dy, anchor] = LABEL[d.id];
+            return (
+              <text
+                key={d.id}
+                x={d.center[0] + dx}
+                y={d.center[2] + dy}
+                textAnchor={anchor}
+                className="font-display hidden sm:block"
+                fontSize={4.6}
+                fontWeight={700}
+                fill="#fff"
+                stroke="#1c2328"
+                strokeWidth={1.1}
+                paintOrder="stroke"
+              >
+                {d.label}
+              </text>
+            );
+          })}
+          <PlayerArrow markerRef={marker} scale={1.5} />
+        </svg>
+        <div className="flex min-h-0 flex-col p-4 sm:w-[236px] sm:p-5">
+          <div className="flex items-center justify-between">
+            <h2 id="map-title" className="text-xl font-bold">
+              Campus map
+            </h2>
+            <button type="button" onClick={onClose} aria-label="Close map" className="grid h-10 w-10 place-items-center rounded-lg text-lg hover:bg-slate-line">
+              ✕
+            </button>
+          </div>
+          <p className="text-steel-dim mt-0.5 mb-3 text-[13px]">Pick a place to go straight there.</p>
+          <ul className="grid min-h-0 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-1">
+            {DISTRICTS.map((d) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  data-ui-control="true"
+                  onClick={() => onTravel(d)}
+                  aria-current={d.id === currentId ? 'location' : undefined}
+                  className={`flex min-h-[42px] w-full items-center rounded-[9px] px-3 text-left text-[14px] font-medium transition ${
+                    d.id === currentId ? 'bg-crimson text-white' : 'bg-slate-deep/60 hover:bg-slate-line'
+                  }`}
+                >
+                  {d.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+};

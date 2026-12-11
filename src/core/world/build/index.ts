@@ -1,0 +1,73 @@
+import * as THREE from 'three';
+import { GeoBuilder, type Solid } from '../geo';
+import { POND_SPEC } from '../layout';
+import { buildAuditorium } from './auditorium';
+import { CampusContext, type ChunkId } from './context';
+import { buildCourtyard } from './courtyard';
+import { buildGate, buildGazebo } from './gate';
+import { buildMainBlock } from './mainBlock';
+import { buildNeighbours } from './neighbours';
+import { buildProps } from './props';
+import { buildTerrain, offsetPolygon } from './terrain';
+
+export const WATER_Y = -0.3;
+
+export interface CampusGeometry {
+  chunks: Record<ChunkId, THREE.BufferGeometry>;
+  rails: THREE.BufferGeometry;
+  shade: THREE.BufferGeometry;
+  water: THREE.BufferGeometry;
+  collider: THREE.BufferGeometry;
+  solids: readonly Solid[];
+  context: CampusContext;
+}
+
+/** Water surface in rings: uv.x carries the distance from the shore for the shallows and the lapping line */
+function buildWater(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  const rings = [0.3, -0.9, -2.2, -4.2].map((d) => offsetPolygon(POND_SPEC.shore, d - 0.6));
+  const dist = [0, 1.2, 2.5, 4.5];
+  const n = POND_SPEC.shore.length;
+  const idx = rings.map((ring, k) => ring.map(([x, z]) => b.vert([x, WATER_Y, z], [0, 1, 0], dist[k], 0)));
+  const [cx, , cz] = POND_SPEC.center;
+  const c = b.vert([cx, WATER_Y, cz], [0, 1, 0], 9, 0);
+  const up = (a: number[], d: number[], i: number) => {
+    const j = (i + 1) % n;
+    b.tri(a[i], a[j], d[j]).tri(a[i], d[j], d[i]);
+  };
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < rings.length - 1; k++) up(idx[k], idx[k + 1], i);
+    b.tri(idx[rings.length - 1][i], idx[rings.length - 1][(i + 1) % n], c);
+  }
+  const g = b.build();
+  // Face up whichever way the shoreline was traced
+  const p = g.attributes.position;
+  const ia = g.index!.array;
+  const v = (k: number) => new THREE.Vector3().fromBufferAttribute(p, ia[k]);
+  const up0 = v(1).sub(v(0)).cross(v(2).sub(v(0))).y;
+  if (up0 < 0) for (let i = 0; i < ia.length; i += 3) [ia[i + 1], ia[i + 2]] = [ia[i + 2], ia[i + 1]];
+  g.deleteAttribute('color');
+  g.deleteAttribute('surf');
+  return g;
+}
+
+let cache: CampusGeometry | null = null;
+
+/** Builds the whole static campus once; React remounts and tab resumes reuse the same buffers */
+export function buildCampus(): CampusGeometry {
+  if (cache) return cache;
+  const ctx = new CampusContext();
+  buildTerrain(ctx);
+  buildMainBlock(ctx);
+  buildCourtyard(ctx);
+  buildGate(ctx);
+  buildGazebo(ctx);
+  buildAuditorium(ctx);
+  buildNeighbours(ctx);
+  buildProps(ctx);
+  const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
+  const rails = ctx.rails.build();
+  rails.deleteAttribute('surf');
+  cache = { chunks, rails, shade: ctx.shade.build(), water: buildWater(), collider: ctx.colliders.build(), solids: ctx.colliders.solids, context: ctx };
+  return cache;
+}

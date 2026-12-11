@@ -1,33 +1,43 @@
-# MVIT World — Canonical Spatial Blueprint (Single Source of Truth)
+# MVIT World: Campus Blueprint
 
-## 1. Canonical Map Orientation (Locked to `reference/1000129017.jpg`)
-Ignore compass North rotations from different phone screenshots. All 3D coordinates are locked strictly to the upright orientation of `reference/1000129017.jpg` (calibrated at `0.28 m/px` against `public/debug/satellite-mvit.jpg`):
-- **Origin `(0, 0, 0)`:** Center of the Buddha statue plinth in the Circular Courtyard.
-- **`-Z` (Up on map):** Behind the Main Block → Back Service Road (`z ≈ -41`) → MVIT Auditorium → Organic Open Green Ground.
-- **`+Z` (Down on map):** MVIT Main Entrance Gate (`z = +13.0`) → Compound Wall & Brick Sidewalk → Curved South Road → Tree Buffer → Distant SMVMCH Medical College backdrop.
-- **`-X` (Left on map):** Left Wing (swept forward-left with rooftop pergola) → SW Domed Gazebo + Brick Portal Arches → NW Open Green Ground.
-- **`+X` (Right on map):** Sweeping APJ Space + Stepped Brick Terrace + 2nd Circular Plaza (`+26.5, -5.2`) → Longer Right Wing (with crimson stair core & deep rear wing) → East Perimeter Road (`x ≈ +41.5`) → 3 Square Hostel Blocks backdrop.
+The plan below lives in `src/core/world/layout.ts`, which is the source of truth. If this file and the code disagree, the code wins.
 
-## 2. Hard Zone Boundaries (Satellite-Calibrated `X, Z`)
-| Zone | Status | Canonical Position (`X, Z`) | Notes |
-|---|---|---|---|
-| **Circular Courtyard & Buddha** | Walkable Core | `(0, 0)`, `r = 10.6` | Spawn zone; warm sandstone pavers. |
-| **MVIT Main Gate** | Walkable Core | `(0, +13.0)` facing `-Z` | Embedded directly on the `+Z` edge of the courtyard (`rotationY = 0`). |
-| **Perimeter Compound Wall** | Walkable Boundary | Generated in `layout.ts` (`traceInsideRoad`) from the cabin `(-6.1, +13)` west to `(-32, -2)` and from the sign wall `(+9.8, +14.6)` east to `(+37, -17)` | Always on the campus side of the road, `1.85m` from the asphalt edge (`>= 1.6m` required), brick sidewalk hugging its outside face; `4.2m` colliders; forces entry through Main Gate. |
-| **Compact Crimson Rotunda** | Walkable Core | `(0, -12.6)` facing `+Z` (`r = 3.4, h = 14.8, halo = 4.2`) | 5-story curved glass tower merging cleanly into the front face of Central Core Block. |
-| **Central Lobby Core Block** | Walkable Core | `x: [-7.5, +5.5], z: [-21.5, -12.2]` (`h = 12.0`) | Solid lobby core behind Rotunda with `3.8 × 3.8 × 2.4m` rooftop stairhead/penthouse; zero grass gap. |
-| **Left Academic Wing (`LeftWingComplex`)** | Walkable Core | `pos: (-3.5, 0, -12.8), rotY: +0.66 rad (+38°)` | Front Bar `lx: [-22, +2], lz: [-9.0, 0]`; Rear L-Return `lx: [-13, -1], lz: [-23.5, -8.5]`; Flush Stairwell `(-22, -4.5)`. |
-| **Right Academic Wing (`RightWingComplex`)** | Walkable Core | `pos: (+3.2, 0, -13.2), rotY: -0.28 rad (-16°)` | Front Bar `lx: [-2, +28], lz: [-9.5, 0]`; Inner Rear `lx: [0, +13], lz: [-15.5, -9.0]`; Deep Rear `lx: [+13, +27], lz: [-24.5, -9.0]`; Crimson Stair `(+15.5, +1.0)`. |
-| **APJ Space & 2nd Plaza** | Walkable Core | `x: +6.5..+30.2, z: -6.2..+10.6` | Sweeping sandstone-terracotta plaza, trapezoidal planter w/ 3 stone tree rings, 2nd plaza `(23.5, -4.0)` w/ 4 stepped amphitheater seating arcs, 2 curved striped-lawn terraces & footpaths. |
-| **Domed Gazebo + Brick Arches** | Walkable Core | `(-19.0, +13.4)` | SW corner, inside the compound fence with the 5 arches on its W/SW side; MUST NOT block Gate. |
-| **Curved Spline Road Loop** | Walkable Core | `CatmullRomCurve3` ribbons | SW Gazebo bend → Gate avenue (`X = 0`) → SE APJ bend → East road (`x ≈ +41.5`) → Back service road (`z ≈ -41`). |
-| **MVIT Auditorium** | Walkable Core | `(+14.0, -55.0)` (`w = 30`, footprint `30.4 x 20.5`) | Directly behind Main Block; truss footings and hedges (`z = -44.9`) stand clear of the back service road curb (`z = -44.5`). |
-| **Open Green Ground** | Walkable Core | `x: -33..-7, z: -86..-50` | Irregular organic `THREE.Shape` meadow clearing NW behind Left Wing and left (`-X`) of Auditorium. |
-| **3 Square Courtyard Hostels** | Backdrop Only | `x ≈ +59`, spaced at `z: -45, -21, +5.5` | Strictly across East Perimeter Road; non-colliding silhouettes. |
-| **SMVMCH / SMVEC Medical College** | Backdrop Only | `x: -10..+28, z: +56..+64` | Across South road behind dense tree belt; muted teal roofs; non-colliding. |
+## 1. Orientation and scale
+- 1 unit is about **1.2 m**. Origin `(0, 0)` is the Buddha plinth.
+- `+Z` points to the Main Gate and the gate road, `-Z` to the auditorium and pond, `-X` to the west road, `+X` to the east road.
+- Positions were measured on `public/debug/satellite-mvit.jpg` at **0.34 units per pixel** (`SATELLITE_CALIBRATION`), with roof lean
+  removed, then checked against the drone footage and the photos in `reference/`. `?debug=map` lays the photo over the model.
+- Walkable area: `x -52..60`, `z -152..64` (`WORLD_BOUNDS`). Everything outside is backdrop.
 
-## 3. Non-Negotiable Sightline & Geometry Invariants
-1. **The Hero Axis (`X = 0`):** Standing outside the Main Gate at `(0, 0.8, +21.5)` looking toward `-Z`, the camera MUST see **Main Gate → Buddha Statue → Crimson Rotunda** aligned straight down the center.
-2. **Gate Orientation & Closure:** Gate frame runs parallel to the `X` axis (`rotationY = 0`), with the guard cabin on `-X`, circular-cutout monolith on `+X`, stacked-stone nameplate wall facing `+Z`, and continuous compound walls extending from both sides so players enter through the Gate.
-3. **Zero Neighbor Intrusion:** Neither the 3 Hostel blocks nor SMVMCH Medical College may sit inside the MVIT road loop or beside the Open Green Ground.
-4. **Performance Ceiling:** Entire scene MUST stay `<= 60` draw calls, `1 HemisphereLight + 1 DirectionalLight`, zero dynamic `PointLight`s.
+## 2. Zones
+| Zone | Where `(x, z)` | What is there |
+|---|---|---|
+| Main Gate | `(0, 11.9)`, opening 6.8 | Slate portal with crimson reveal, two open iron leaves, cabin on `-X`, monolith with round eye and slate sign wall on `+X` |
+| Buddha Courtyard | `(0, 0)`, brick to `r 9.7`, rim `r 11` | Radial brick, kerbed shrub ring, seated Buddha facing the gate |
+| Rotunda | `(0, -18.2)`, `r 4.3` | Five glazed storeys with crimson bands, flat roof, open steel halo `r 6`, sweeping entrance canopy |
+| Main block, left wing | from `(-5.6, -15.2)` to the nose `(-26.6, 8.2)` | White bays near the rotunda, then yellow pilasters and a rooftop pergola |
+| Main block, right wing | from `(6.6, -17.4)` to about `(44, -8)` | Seven bays that turn 0.11 to 0.29 rad, giving the concave sweep; crimson stair in bay 3 |
+| Main block, rear | to `z -52` | One measured roof outline (`MAIN_BLOCK_OUTLINE`) with the rear-left bar, rear court, deep right bar, 3 stair towers |
+| APJ Space | `x 9..48, z -13..4` | Terracotta terrace, planter wedge with 3 round shrubs, second plaza `(34.5, -6.4)` with stepped seating, striped lawn |
+| Gazebo Garden | `(-25, 18.6)` | Domed pavilion, terracotta portals on the building side, croton beds, fenced garden |
+| West Parking | around `(-36, -32)` | Car park behind the left wing, 9 cars, two-wheeler rows |
+| MVIT Auditorium | `(26.2, -76.4)` | 10 fins, 43 long, across the north service road |
+| Campus Pond | `(-17.5, -98)` | Traced shoreline, shrubs, benches |
+| Sports Ground | around `(22, -118)` | Bare earth pitch with goals, clay court beside the auditorium, bus yard at `z -142` |
+| Central Park | `(6.6, 45)` | Statue plaza, paths, flower beds, between the gate road and SMVMCH |
+
+Roads (`ROAD_SPLINES`): gate road, east road `x ~53`, north service road `z -61.4`, west road `x -31..-47`, medical road, park lane.
+
+Backdrop: 3 square hostels east of the east road, 2 north hostels west of the west road, SMVEC blocks south-east, SMVMCH (curved front,
+teal roofs) south-west, nursing college, yellow block, school, staff quarters, blue sheds.
+
+## 3. Arrival points
+Spawn is `(0, 15.4)` on the brick apron **outside** the gate, looking along `-Z`. Map destinations are in `DISTRICTS`. Each one needs free
+ground, at least 5 units of clear air behind the player for the camera, and no student standing on it. `npm run verify` checks all three.
+
+## 4. Invariants
+1. **Hero axis (`x = 0`)**: from the spawn, gate, Buddha and rotunda line up. Nothing is planted in `|x| < 7.6, 11 < z < 30`.
+2. The gate is the only opening in the front wall between the cabin and the sign wall.
+3. The compound wall stays off the asphalt on every side.
+4. Every district can be reached on foot from the spawn, and nobody can leave `WORLD_BOUNDS`.
+5. `<= 60` draw calls, `< 55,000` triangles, 1 hemisphere and 1 directional light, no point lights.
