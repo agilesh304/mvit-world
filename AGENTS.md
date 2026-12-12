@@ -19,7 +19,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`) |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off)) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext` |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
@@ -31,18 +31,20 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/textures.ts` | Registry that restores every procedural texture after a GPU purge |
 | `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
 | `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `turnFollow.ts` (swings the view behind a turning player), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx`, `sprintStick.ts` (thumb stick: walk, run, sprint lock) |
-| `src/core/npcs/`, `src/core/characters/` | NPC roster and walks, `greeter.ts` (the friend who waves at the pen bench), one instanced avatar mesh. `iPose` carries fade, wave and sit; 15 of 16 vertex attributes are in use, so pack new per-person values into it |
+| `src/core/npcs/`, `src/core/characters/` | NPC roster and walks, `greeter.ts` (the friend who waves at the pen bench), one instanced avatar mesh. `iPose` carries fade, wave and sit; 15 of 16 vertex attributes are in use, so pack new per-person values into it. Optional parts are look bits in `iAnim.z` (1 long hair, 2 backpack, 4 kurta, 8 bun, 16 ID lanyard) |
 | `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
-| `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed, `freshness.ts` is the tiredness every game shares, `pens.ts` holds the pens and Bench Ranks |
+| `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed, `freshness.ts` is the tiredness every game shares, `pens.ts` holds the pens and Bench Ranks, `conduct.ts` is Campus Conduct (0..100, starts at 75) and the ID lanyard (worn while `conduct.idDay` is today) |
 | `src/core/audio/` | `sfx.ts`: synthesized sounds and vibration, with one mute switch. `ambience.ts`: the soundscape of a bench (breeze, leaves, water, crickets, birds, tea stall). `voiceClips.ts`: where recorded student voices go later, and `playReaction()`, which reads `public/voices/manifest.json` on first use (empty now; drop recordings in without a build). No audio files yet, and never machine speech |
 | `src/core/world/newsStands.ts` | Stand positions and the canteen site. `build/newsStands.ts` builds the racks, `NewsStandLayer.tsx` draws the flags |
 | `src/core/world/spots.ts` | Every place that answers to `E` or a tap (paper, canteen, campus board, pen bench, seats, Prof. Bora and his horn). Add new interactive places here. `WindowId` is a `SpotAction` that opens a window; `sit`, `horn` and `pattani` do not |
 | `src/core/world/pattani.ts`, `pattaniRig.ts`, `PattaniLayer.tsx`, `pattaniCues.ts` | Prof. Bora, the silent lecturer in West Parking (an original character), his lime hatchback (`build/props.ts`), Kutty and its six hiding spots. The rig is one mesh, one draw call: parts follow `uParts` matrices posed on the CPU; `reach()` solves an arm for a hand position |
+| `src/core/world/guards.ts`, `guardWatch.ts`, `guardRig.ts`, `GuardLayer.tsx` | Campus security. `guards.ts`: the three guards (gate, parking, ground patrol) as data, their cones, patrol, and the line-of-sight test against parked cars. `guardWatch.ts`: the rules without three.js (gate ID check, suspicion, catches, horn alert); App turns its events into conduct, sounds and toasts, verify plays it through. `guardRig.ts`: one draw call per guard on Prof. Bora's skeleton (`RigBuilder`, `createRigMaterial` and `reach()` are shared from `pattaniRig.ts`), plus every vision cone in one instanced draw call |
 | `src/core/world/seats.ts`, `src/core/scenic/`, `src/ui/scenic/` | Sit and chill: the seats and their camera pictures; the part of the day, the order of the subtitles and the seat camera; the overlay |
 | `src/core/canteen/` | Snacks, prices and perks. `snacks.ts` is the data, `perks.ts` is pure, `usePerks.ts` runs the clock |
 | `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`), the Tea Run, Kutty Is Missing (`lostElephant.ts`) and `penFight/` |
 | `src/core/activities/penFight/` | `physics.ts`, `match.ts`, `bots.ts`, `slingshot.ts` are plain rules without three.js; `PenFightScene.tsx` draws them, `benchShot.ts` frames them. The bench itself: `world/penBench.ts` and `build/apj.ts` |
 | `src/ui/daily/`, `src/ui/canteen/`, `src/ui/penFight/` | The MVIT Daily; the canteen menu and the perk chips; lobby, scoreboard, result and share card of the pen fight. `shareImage.ts` holds what both 1080 x 1920 share cards use |
+| `src/ui/conduct/` | The conduct stamp (`ConductBanner`), the HUD ID chip and the meter on the profile card (`IdChip.tsx`) |
 | `src/ui/` (`CampusBoard`, `ActivityCard`, `Sheet`, `ScrollArea`) | Activity board, running-activity card, shared window frame, scrolling area with a fade and a "More below" cue |
 | `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow) |
 | `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
@@ -76,6 +78,10 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - The walkable area is two rectangles (`WALKABLE_AREAS` in `layout.ts`): test with `inWalkable()`, never with `WORLD_BOUNDS` alone.
 - A type-check and build do not prove the scene renders. Say what was not visually checked. `npm run shots` renders the real GLSL on the
   laptop's GPU, which is closer, but it is still not a phone GPU. Framing params for a shot: `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?play=kutty`.
+- A new way for conduct to move: add a reason to `CONDUCT_RULES` (`data/conduct.ts`) with its change and a daily limit, a stamp line in both voices
+  (`conduct.banner`), and call `conduct(day, reason)` from App. Conduct events become the stamp, never a toast.
+- A new guard: add a `GuardSpec` to `GUARDS` (post or patrol, cone, look). Verify walks his post or patrol for walls, students and the walkable area.
+  Rig uniforms are 15 matrices (60 vectors): stay under 128 for old phones.
 - Anything that rides along with the player reads `livePlayer` (`controller/livePlayer.ts`, every frame), not `playerPosRef` (10 Hz, it stutters).
 
 ## Adding an activity or a snack
@@ -107,7 +113,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ```sh
 npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
-npm run shots    # headless Edge, 13 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
+npm run shots    # headless Edge, 18 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```
 Live: https://mvit-world.pages.dev

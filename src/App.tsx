@@ -52,6 +52,13 @@ import { Toasts, useToasts } from './ui/Toasts';
 import { CampusHUD } from './ui/CampusHUD';
 import { ProfileDrawer } from './ui/ProfileDrawer';
 import { DebugOverlay, DebugProbe, type DebugTelemetry } from './ui/DebugOverlay';
+import { GuardLayer, type GuardInput } from './core/world/GuardLayer';
+import { GuardWatch, type WatchEvent } from './core/world/guardWatch';
+import { GATE_LINE, type GuardId } from './core/world/guards';
+import { conductTier, idWornOn } from './core/data/conduct';
+import { COPY, type Copy } from './core/copy/dictionary';
+import { ConductBanner, type BannerShot } from './ui/conduct/ConductBanner';
+import type { GameEvent } from './ui/Toasts';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -108,7 +115,31 @@ export function App() {
   const { toasts, push: pushToasts, drop: dropToast } = useToasts();
   const day = usePressDay(searchParams.get('day'));
   const paper = useDailyPaper(day);
-  const { progress, markRead, vote, buy, win, tire, chosePen, playMatch } = useProgress(pushToasts);
+  // Campus Conduct moves show as a stamp, not a toast; a finished briefing also counts towards it
+  const [banner, setBanner] = useState<BannerShot | null>(null);
+  const bannerTurns = useRef<Record<string, number>>({});
+  const bannerKey = useRef(0);
+  const conductRef = useRef<(reason: 'paper') => void>(() => {});
+  const onProgressEvents = useCallback(
+    (events: GameEvent[]) => {
+      const rest: GameEvent[] = [];
+      for (const e of events) {
+        if (e.type === 'conduct') {
+          const turn = bannerTurns.current[e.reason] ?? 0;
+          bannerTurns.current[e.reason] = turn + 1;
+          setBanner({ key: ++bannerKey.current, reason: e.reason, delta: e.delta, turn });
+        } else rest.push(e);
+        if (e.type === 'briefing-done') window.setTimeout(() => conductRef.current('paper'), 0);
+      }
+      if (rest.length) pushToasts(rest);
+    },
+    [pushToasts]
+  );
+  const dropBanner = useCallback(() => setBanner(null), []);
+  const { progress, markRead, vote, buy, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus } = useProgress(onProgressEvents);
+  conductRef.current = (reason) => conduct(day, reason);
+  const idWorn = idWornOn(progress, day);
+  const tier = conductTier(progress.conduct.score);
   const freshness = useFreshness(progress, day);
 
   const playerPosRef = useRef({ x: PLAYER_SPAWN.position[0], y: PLAYER_SPAWN.position[1], z: PLAYER_SPAWN.position[2] });
@@ -130,12 +161,15 @@ export function App() {
     setSelectedNpc(null);
     setOpenWindow(which);
   }, []);
+  /** Clipping the ID on needs the guards, set up further down */
+  const wearIdRef = useRef<() => void>(() => {});
   /** Prof. Bora's horn and a word with him need the errand and the toasts, set up further down */
   const pattani = useRef({ honk: () => {}, talk: () => {} });
   const honkPattani = useCallback(() => pattani.current.honk(), []);
   const talkToPattani = useCallback(() => pattani.current.talk(), []);
   const answer = useCallback(
     (which: SpotAction) => {
+      if (which === 'wear-id') return wearIdRef.current();
       if (which === 'horn') return honkPattani();
       if (which === 'pattani') return talkToPattani();
       if (which !== 'sit') return open(which);
@@ -152,7 +186,8 @@ export function App() {
   const openCanteen = useCallback(() => open('canteen'), [open]);
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
-  const openSpot = useCallback(() => spot && answer(spot), [spot, answer]);
+  const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
+  const shownSpotRef = useRef<SpotAction | null>(null);
   const closeWindow = useCallback(() => setOpenWindow(null), []);
   const selectNpc = useCallback((npc: CampusNPC) => {
     if (npc.opens) open(npc.opens);
@@ -174,7 +209,10 @@ export function App() {
   // Errands and matches (core/activities)
   const { vibe } = useVibe();
   const { session, start, finish } = useActivity((plugin, result) => {
-    if (result.outcome === 'won' && plugin.id === lostElephant.id) playReaction('quest/win', vibe);
+    if (result.outcome === 'won' && plugin.id === lostElephant.id) {
+      playReaction('quest/win', vibe);
+      window.setTimeout(() => conduct(day, 'kutty'), 0);
+    }
     if (result.outcome === 'won') win(day, plugin.id, result.seconds, plugin.reward ?? { coins: 0, paidPerDay: 0 });
     else if (result.outcome === 'lost') pushToasts([{ type: 'activity-lost', reason: result.reason }]);
   });
@@ -212,11 +250,20 @@ export function App() {
     if (lobby) setOpenWindow(lobby);
   }, [session, finish]);
   const tireToday = useCallback((amount: number) => tire(day, amount), [tire, day]);
-  const bookMatch = useCallback((report: MatchReport) => playMatch(day, report), [playMatch, day]);
+  const bookMatch = useCallback(
+    (report: MatchReport) => {
+      const payout = playMatch(day, report);
+      if (report.mode === 'solo') conduct(day, 'fair-play'); // played to the end
+      return payout;
+    },
+    [playMatch, conduct, day]
+  );
   const quitActivity = useCallback(() => finish({ outcome: 'lost', reason: 'quit' }), [finish]);
   const say = useCallback((title: TwoVoices, body: TwoVoices) => pushToasts([{ type: 'say', title, body }]), [pushToasts]);
   // Prof. Bora: the horn flashes the lamps and makes him jump (a second honk gets a shush); a word with him starts Kutty Is Missing
   const lastTeaser = useRef(0);
+  const lastHonk = useRef(-1e9);
+  const lastSpam = useRef(-1e9);
   pattani.current = {
     honk: () => {
       if (onStage.current) return;
@@ -224,6 +271,16 @@ export function App() {
       sfx.horn();
       sfx.buzz(25);
       cuePattani('horn');
+      // Honking again within his shush window is mischief: the parking guard turns to the car, and it costs a little conduct
+      const now = Date.now();
+      if (now - lastHonk.current < 6000) {
+        guardEvents.current(watch.honkAlert());
+        if (now - lastSpam.current > 10000) {
+          lastSpam.current = now;
+          conduct(day, 'horn-spam');
+        }
+      }
+      lastHonk.current = now;
       playReaction('react/horn', vibe);
       if (Date.now() - lastTeaser.current < 8000) return; // the line once, not on every honk
       lastTeaser.current = Date.now();
@@ -249,6 +306,133 @@ export function App() {
     },
   };
   const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => setTeleportCmd({ position, yaw, snap, nonce: Date.now() }), []);
+
+  // ---- Campus security (core/world/guards.ts, guardWatch.ts): the gate check, the parking and ground guards, the ID lanyard
+  const watch = useMemo(() => new GuardWatch(), []);
+  const [hour, setHour] = useState(() => parseTimeParam(timeParam).hourFloat);
+  useEffect(() => {
+    if (timeParam) return;
+    const id = window.setInterval(() => setHour(parseTimeParam(null).hourFloat), 60_000);
+    return () => window.clearInterval(id);
+  }, [timeParam]);
+  const guardInput = useRef<GuardInput>({ idWorn, tier, hour, roaming: false });
+  /** A guard is asking for the ID: the action button offers to clip it on */
+  const [watched, setWatched] = useState(false);
+  /** Toasts in both voices from a dictionary entry, so they follow the General/Local switch */
+  const sayCopy = useCallback(
+    (pick: (c: Copy) => { title: string; body: string }) => {
+      const [g, l] = [pick(COPY.general), pick(COPY.local)];
+      say({ general: g.title, local: l.title }, { general: g.body, local: l.body });
+    },
+    [say]
+  );
+  const style = profile.style;
+  /** Toasts that could flap (noticed, lost again) speak at most once in a while per guard */
+  const lastLine = useRef<Record<string, number>>({});
+  const once = (key: string, seconds: number) => {
+    const now = Date.now();
+    if (now - (lastLine.current[key] ?? -1e9) < seconds * 1000) return false;
+    lastLine.current[key] = now;
+    return true;
+  };
+  const guardEvents = useRef<(events: WatchEvent[]) => void>(() => {});
+  guardEvents.current = (events: WatchEvent[]) => {
+    for (const e of events) {
+      switch (e.type) {
+        case 'gate-check':
+          sfx.whistle();
+          sfx.buzz(30);
+          sayCopy((c) => c.guards.check(style));
+          break;
+        case 'gate-remind':
+          sfx.whistle();
+          if (once('remind', 9)) sayCopy((c) => c.guards.remind(style));
+          break;
+        case 'gate-skip':
+          sfx.whistle(true);
+          sfx.buzz(60);
+          conduct(day, 'gate-skip');
+          sayCopy((c) => c.guards.skip);
+          break;
+        case 'dig':
+          sfx.rummage();
+          sayCopy((c) => c.guards.dig);
+          break;
+        case 'id-on':
+          sfx.snap();
+          sfx.buzz(20);
+          putOnId(day, e.gate ? 'gate-id' : undefined);
+          if (e.gate) sayCopy((c) => (e.dug ? c.guards.found : c.guards.snap));
+          break;
+        case 'greet':
+          if (e.guard === 'gate' && e.tier === 'high') {
+            sayCopy((c) => c.guards.salute);
+            modelBonus(day);
+          } else if (e.guard === 'gate' && e.tier === 'low' && once('squint', 30)) sayCopy((c) => c.guards.squint);
+          break;
+        case 'spotting':
+          sfx.notice();
+          if (once(`spot-${e.guard}`, 14)) sayCopy((c) => c.guards.spotted[e.guard as 'parking' | 'ground']);
+          break;
+        case 'escaped':
+          if (once(`escape-${e.guard}`, 14)) sayCopy((c) => c.guards.escaped);
+          break;
+        case 'caught':
+          sfx.whistle(true);
+          sfx.buzz(70);
+          conduct(day, 'caught');
+          sayCopy((c) => c.guards.caught[e.guard as 'parking' | 'ground']);
+          break;
+        case 'smoothed':
+          sayCopy((c) => c.guards.smoothed);
+          break;
+        case 'alert':
+          sfx.whistle();
+          sayCopy((c) => c.guards.alert);
+          break;
+        case 'gate-clear':
+          break;
+      }
+    }
+    setWatched(watch.watched);
+  };
+  const onGuardEvents = useCallback((events: WatchEvent[]) => guardEvents.current(events), []);
+  /** Clip the ID on: the answer to a guard, or just because */
+  const wearIdNow = useCallback(() => {
+    sfx.unlock();
+    if (idWornOn(progress, day) && !watch.checking) return;
+    guardEvents.current(watch.comply());
+  }, [progress, day, watch]);
+  /** Unhook it: free outside the gate, a little inside, more in front of a guard */
+  const removeIdNow = useCallback(() => {
+    sfx.unlock();
+    if (!idWornOn(progress, day)) return;
+    const { x, z } = playerPosRef.current;
+    const seen = watch.seenBy(x, z);
+    const where = seen ? 'seen' : z > GATE_LINE.outside ? 'outside' : 'inside';
+    takeOffId(day, where);
+    sfx.snap();
+    if (where === 'seen') sayCopy((c) => c.guards.unhookSeen);
+    else if (where === 'inside' && once('unhook', 20)) sayCopy((c) => c.guards.unhook);
+  }, [progress, day, watch, takeOffId, sayCopy]);
+  const toggleId = useCallback(() => (idWornOn(progress, day) ? removeIdNow() : wearIdNow()), [progress, day, removeIdNow, wearIdNow]);
+  wearIdRef.current = wearIdNow;
+  guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
+  /** While a guard asks, the action button is his question */
+  const shownSpot: SpotAction | null = watched && roaming && !seat ? 'wear-id' : spot;
+  shownSpotRef.current = shownSpot;
+  const tapGuard = useCallback(
+    (id: GuardId) => {
+      if (onStage.current) return;
+      if (watch.watched) return wearIdNow();
+      sfx.unlock();
+      if (once(`chat-${id}`, 4)) {
+        const [g, l] = [COPY.general.guards, COPY.local.guards];
+        say({ general: g.names[id], local: l.names[id] }, { general: g.chat[id](style), local: l.chat[id](style) });
+      }
+    },
+    [watch, wearIdNow, say, style]
+  );
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
 
@@ -296,7 +480,10 @@ export function App() {
     }
     if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
     if (searchParams.get('play') === 'kutty') later(1500, () => pattani.current.talk());
-  }, [hasArrived, searchParams, movePlayer, startPenFight, progress]);
+    // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
+    if (searchParams.get('id') === '1') later(600, () => putOnId(day));
+    if (searchParams.get('id') === '0') later(600, () => takeOffId(day, 'outside'));
+  }, [hasArrived, searchParams, movePlayer, startPenFight, progress, putOnId, takeOffId, day]);
 
   const handlePlayerMove = useCallback(
     (x: number, y: number, z: number, heading: number) => {
@@ -331,14 +518,14 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code !== 'KeyE') return;
       if (seat) standUp();
-      else if (spot) answer(spot);
+      else if (shownSpot) answer(shownSpot);
       else if (nearestNpc) {
         setSelectedNpc((prev) => (prev?.id === nearestNpc.id ? null : nearestNpc));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nearestNpc, spot, roaming, seat, standUp, answer]);
+  }, [nearestNpc, shownSpot, roaming, seat, standUp, answer]);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">
@@ -383,6 +570,7 @@ export function App() {
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
+          <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
 
           {session?.plugin.Scene && (
             <session.plugin.Scene
@@ -405,6 +593,8 @@ export function App() {
           <Player
             cameraMode={cameraMode}
             accentColor={profile.color}
+            avatarStyle={profile.style}
+            lanyard={idWorn}
             speedBoost={perks.speed}
             jumpBoost={perks.jump}
             spawned={roaming}
@@ -436,8 +626,10 @@ export function App() {
         profile={profile}
         progress={progress}
         day={day}
-        spot={seat ? null : spot}
+        spot={seat ? null : shownSpot}
         onSpot={openSpot}
+        idWorn={idWorn}
+        onToggleId={toggleId}
         perks={perks.active}
         vitals={vitals}
         session={session}
@@ -454,7 +646,7 @@ export function App() {
         visible={roaming && !hudHidden && (quality.isTouchDevice || forceTouch)}
         nearestNpc={nearestNpc}
         onInteractNpc={setSelectedNpc}
-        spot={spot}
+        spot={shownSpot}
         onSpot={openSpot}
       />
 
@@ -485,7 +677,7 @@ export function App() {
         />
       )}
 
-      <ProfileDrawer npc={selectedNpc} onClose={() => setSelectedNpc(null)} />
+      <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onClose={() => setSelectedNpc(null)} />
 
       {openWindow === 'paper' && (
         <Newspaper
@@ -505,12 +697,15 @@ export function App() {
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
 
       <Toasts toasts={toasts} onDrop={dropToast} />
+      <ConductBanner shot={banner} onDone={dropBanner} />
 
       <SpawnModal
         returning={hasArrived}
         progress={progress}
         day={day}
         vitals={vitals}
+        idWorn={idWorn}
+        onToggleId={toggleId}
         open={spawnModalOpen}
         initialProfile={profile}
         seasonBadge={activeSeason.badgeText}

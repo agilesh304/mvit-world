@@ -7,8 +7,9 @@ import { HORN_SPOT, PATTANI } from './pattani';
  * Everything on campus that answers when you walk up to it. `sit` takes a seat (seats.ts), `horn` and `pattani` belong to Prof. Bora's
  * car in West Parking (pattani.ts), the others open a window
  */
-export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani';
-export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani'>;
+export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id';
+/** `wear-id` is never a place: App offers it while a guard asks for the ID (guardWatch.ts) */
+export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id'>;
 
 export interface Spot {
   action: SpotAction;

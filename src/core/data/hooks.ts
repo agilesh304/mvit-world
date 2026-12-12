@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { newsFeed, progressRepository } from './index';
 import { isPressDay, msToNextPress, pressDay } from './pressDay';
 import { freshnessAt } from './freshness';
+import { changeConduct, claimModelBonus, removeId, wearId, type ConductReason } from './conduct';
 import type { PenId } from './pens';
 import {
   buySnack, emptyProgress, finishMatch, readStory, takePen, tirePlayer, votePoll, winActivity,
@@ -105,7 +106,12 @@ export function useProgress(onEvents: (events: ProgressEvent[]) => void) {
     (day: PressDay, activityId: string, seconds: number, reward: ActivityReward) => apply((p) => winActivity(p, day, activityId, seconds, reward)),
     [apply]
   );
-  return { progress, markRead, vote, buy, win, tire, chosePen, playMatch };
+  // Campus Conduct and the ID lanyard (conduct.ts)
+  const conduct = useCallback((day: PressDay, reason: ConductReason) => apply((p) => changeConduct(p, day, reason)), [apply]);
+  const putOnId = useCallback((day: PressDay, reason?: ConductReason) => apply((p) => wearId(p, day, reason)), [apply]);
+  const takeOffId = useCallback((day: PressDay, where: 'outside' | 'inside' | 'seen') => apply((p) => removeId(p, day, where)), [apply]);
+  const modelBonus = useCallback((day: PressDay) => apply((p) => claimModelBonus(p, day)), [apply]);
+  return { progress, markRead, vote, buy, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus };
 }
 
 const FRESHNESS_TICK_MS = 10_000;

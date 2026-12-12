@@ -9,6 +9,7 @@ import BVHEcctrl, {
   type BVHEcctrlApi,
 } from 'bvhecctrl';
 import { PLAYER_REST_HEIGHT, StudentAvatar } from '../characters/AvatarKit';
+import type { AvatarStyle } from '../characters/avatarMesh';
 import { SEATED_LIFT } from '../characters/avatarMesh';
 import { mobileControlState } from './MobileControls';
 import { thumbStick, walkPace } from './sprintStick';
@@ -33,6 +34,9 @@ export interface TeleportCommand {
 interface PlayerProps {
   cameraMode: CameraMode;
   accentColor: string;
+  avatarStyle: AvatarStyle;
+  /** the college ID is worn */
+  lanyard: boolean;
   /** Snack boosts: multipliers on speed and jump, 1 = none (limits in canteen/snacks.ts) */
   speedBoost: number;
   jumpBoost: number;
@@ -85,6 +89,8 @@ const isFiniteVec3 = (v: THREE.Vector3) =>
 export const Player: React.FC<PlayerProps> = ({
   cameraMode,
   accentColor,
+  avatarStyle,
+  lanyard,
   speedBoost,
   jumpBoost,
   spawned,
@@ -519,6 +525,8 @@ export const Player: React.FC<PlayerProps> = ({
     >
       <StudentAvatar
         accentColor={accentColor}
+        style={avatarStyle}
+        lanyard={lanyard}
         isMovingRef={isMovingRef}
         isRunningRef={isRunningRef}
         paceRef={paceRef}

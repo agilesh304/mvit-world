@@ -297,6 +297,32 @@
   }
 }
 
+/* The conduct stamp: slams in a little rotated, settles, then lifts away */
+.conduct-stamp {
+  animation: stamp-in 2.1s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes stamp-in {
+  0% {
+    transform: scale(1.9) rotate(-7deg);
+    opacity: 0;
+  }
+  12% {
+    transform: scale(0.94) rotate(-3deg);
+    opacity: 1;
+  }
+  20% {
+    transform: scale(1) rotate(-3deg);
+  }
+  82% {
+    transform: scale(1) rotate(-3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-18px) scale(0.96) rotate(-3deg);
+    opacity: 0;
+  }
+}
+
 @keyframes shout-in {
   from {
     transform: scale(0.6) rotate(-3deg);

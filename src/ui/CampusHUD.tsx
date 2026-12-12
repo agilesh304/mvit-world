@@ -17,6 +17,8 @@ import { PerkChips } from './canteen/PerkChips';
 import { CoinIcon } from './ProgressCard';
 import type { PlayerProfile } from './SpawnModal';
 import { VibeToggle } from './VibeToggle';
+import { IdChip } from './conduct/IdChip';
+import { conductTier } from '../core/data/conduct';
 
 interface CampusHUDProps {
   cameraMode: CameraMode;
@@ -43,6 +45,9 @@ interface CampusHUDProps {
   onTeleport: (district: DistrictZone) => void;
   onOpenProfileModal: () => void;
   onInspectNpc: (npc: CampusNPC) => void;
+  /** the college ID, and the switch for it */
+  idWorn: boolean;
+  onToggleId: () => void;
 }
 
 const HINT_KEY = 'mvit_world_controls_seen';
@@ -110,6 +115,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onTeleport,
   onOpenProfileModal,
   onInspectNpc,
+  idWorn,
+  onToggleId,
 }) => {
   const copy = useCopy();
   const [mapOpen, setMapOpen] = useState(false);
@@ -170,6 +177,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           <div className="flex flex-col items-start gap-2 [@media(max-height:480px)]:flex-row">
             <VibeToggle />
             {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} onQuit={onQuitActivity} />}
+            <IdChip worn={idWorn} score={progress.conduct.score} tier={conductTier(progress.conduct.score)} onToggle={onToggleId} />
             <FreshnessChip vitals={vitals} />
             <PerkChips perks={perks} />
           </div>

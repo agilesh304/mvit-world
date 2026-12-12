@@ -3,11 +3,16 @@ import { useCopy } from '../core/copy/VibeContext';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import type { Vitals } from '../core/data/freshness';
 import { ProgressCard } from './ProgressCard';
+import { AVATAR_STYLES, isAvatarStyle, type AvatarStyle } from '../core/characters/avatarMesh';
+import { conductTier } from '../core/data/conduct';
+import { ConductMeter, LanyardIcon } from './conduct/IdChip';
 
 export interface PlayerProfile {
   name: string;
   dept: string;
   color: string;
+  /** hair and cut of the avatar, and how Local mode talks to the player */
+  style: AvatarStyle;
 }
 
 export const DEPT_OPTIONS: Array<{ dept: string; color: string }> = [
@@ -24,20 +29,20 @@ const PROFILE_STORAGE_KEY = 'mvit_world_profile';
 
 export function loadSavedProfile(): PlayerProfile {
   if (typeof window === 'undefined') {
-    return { name: 'Explorer', dept: 'CSE', color: '#2d6a9f' };
+    return { name: 'Explorer', dept: 'CSE', color: '#2d6a9f', style: 'boy' };
   }
   try {
     const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
       if (parsed.name && parsed.dept && parsed.color) {
-        return { name: parsed.name, dept: parsed.dept, color: parsed.color };
+        return { name: parsed.name, dept: parsed.dept, color: parsed.color, style: isAvatarStyle(parsed.style) ? parsed.style : 'boy' };
       }
     }
   } catch {
     // ignore malformed storage
   }
-  return { name: '', dept: 'CSE', color: '#2d6a9f' };
+  return { name: '', dept: 'CSE', color: '#2d6a9f', style: 'boy' };
 }
 
 export function saveProfile(profile: PlayerProfile): void {
@@ -54,6 +59,9 @@ interface SpawnModalProps {
   progress: PlayerProgress;
   day: PressDay;
   vitals: Vitals;
+  /** the college ID, worn or not, and the switch for it (profile card only) */
+  idWorn: boolean;
+  onToggleId: () => void;
   onSpawn: (profile: PlayerProfile) => void;
 }
 
@@ -65,6 +73,8 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   progress,
   day,
   vitals,
+  idWorn,
+  onToggleId,
   onSpawn,
 }) => {
   const copy = useCopy();
@@ -72,6 +82,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   const [selectedDept, setSelectedDept] = useState(
     DEPT_OPTIONS.find((d) => d.dept === initialProfile.dept) ?? DEPT_OPTIONS[0]
   );
+  const [style, setStyle] = useState<AvatarStyle>(initialProfile.style);
 
   if (!open) return null;
 
@@ -81,6 +92,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
       name: name.trim() || copy.arrival.fallbackName,
       dept: selectedDept.dept,
       color: selectedDept.color,
+      style,
     };
     saveProfile(finalProfile);
     onSpawn(finalProfile);
@@ -95,7 +107,22 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
       >
         <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-[-0.015em] text-balance sm:text-[38px]">{returning ? copy.progress.title : copy.arrival.title}</h1>
         {returning ? (
-          <ProgressCard progress={progress} day={day} vitals={vitals} />
+          <>
+            <ProgressCard progress={progress} day={day} vitals={vitals} />
+            <section className="bg-slate-deep/60 border-slate-line mt-2 rounded-[11px] border px-3.5 py-3">
+              <ConductMeter score={progress.conduct.score} tier={conductTier(progress.conduct.score)} meterName={copy.conduct.meter(style)} />
+              <button
+                type="button"
+                onClick={onToggleId}
+                aria-pressed={idWorn}
+                title={copy.conduct.idHint}
+                className="border-slate-line hover:bg-slate-line mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[9px] border text-[13px] font-semibold"
+              >
+                <LanyardIcon on={idWorn} />
+                {idWorn ? copy.conduct.removeId : copy.conduct.wearId}
+              </button>
+            </section>
+          </>
         ) : (
           <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">
             {seasonBadge ? `${seasonBadge}. ` : ''}
@@ -138,6 +165,25 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
                 </button>
               );
             })}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-4">
+          <legend className="mb-1.5 text-[13px] font-semibold">{copy.arrival.style}</legend>
+          <div className="grid grid-cols-3 gap-1.5">
+            {AVATAR_STYLES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={s === style}
+                onClick={() => setStyle(s)}
+                className={`min-h-[40px] rounded-[9px] border text-[13px] font-semibold transition ${
+                  s === style ? 'border-canary bg-slate-line' : 'border-slate-line bg-slate-deep/60 hover:bg-slate-line'
+                }`}
+              >
+                {copy.arrival.styles[s]}
+              </button>
+            ))}
           </div>
         </fieldset>
 

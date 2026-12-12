@@ -1,3 +1,4 @@
+import { emptyConduct, parseConduct, type ConductReason } from './conduct';
 import { changeFreshness, freshEnergy } from './freshness';
 import { PENS, isPen, penById, rankOf, type PenId } from './pens';
 import { daysBetween, isPressDay } from './pressDay';
@@ -17,7 +18,10 @@ export type ProgressEvent =
   | { type: 'voted' }
   | { type: 'snack'; id: string }
   | { type: 'pen'; id: PenId }
-  | { type: 'activity-won'; id: string; coins: number; seconds: number; best: boolean };
+  | { type: 'activity-won'; id: string; coins: number; seconds: number; best: boolean }
+  /** Campus Conduct moved: shown as a banner, not a toast */
+  | { type: 'conduct'; reason: ConductReason; delta: number; score: number }
+  | { type: 'conduct-bonus'; coins: number };
 
 export interface ProgressResult {
   next: PlayerProgress;
@@ -38,6 +42,7 @@ export function emptyProgress(): PlayerProgress {
     activities: {},
     energy: freshEnergy(),
     bench: { xp: 0, matches: 0, wins: 0, streak: 0, bestStreak: 0, pens: [], pen: 'ballpoint' },
+    conduct: emptyConduct(),
   };
 }
 
@@ -279,5 +284,6 @@ export function parseProgress(raw: unknown): PlayerProgress {
     };
     if (isPen(bench.pen) && ownsPen(out, bench.pen)) out.bench.pen = bench.pen;
   }
+  out.conduct = parseConduct(r.conduct);
   return out;
 }

@@ -1,8 +1,11 @@
 # Handoff
 
-_Last updated: 2026-12-12. Update this file at the end of every session._
+_Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Campus Security pass (guards, vision cones, ID lanyard, Campus Conduct), 2026-12-13: the local commit that adds this line**, on top of `3566651`.
+  **Not pushed, not deployed** (the user asked to test on `npm run dev -- --host` first). `tsconfig.tsbuildinfo` is now in `.gitignore` and no
+  longer tracked.
 - **Prof. Bora in West Parking (Pass 2), 2026-12-12: the release commit that adds this line** ("Add West Parking Prof. Bora homage, Kutty hunt,
   rotating Tea Run, and voice hook"), on top of `14b7547`, **deployed live to Cloudflare Pages** with Pass 1 (deployment URL in the release notes of
   that session; https://mvit-world.pages.dev is the main alias). An original homage: the live site carries no outside name, likeness or plate.
@@ -15,6 +18,46 @@ _Last updated: 2026-12-12. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Campus Security pass (2026-12-13, local only)
+- **Three guards, each with a different job** (`world/guards.ts`, data; `guardWatch.ts`, the rules without three.js; `guardRig.ts` +
+  `GuardLayer.tsx`, the look). One draw call per guard on Prof. Bora's skeleton (`RigBuilder`, `createRigMaterial`, `reach()` now exported from
+  `pattaniRig.ts`), light-blue uniform, navy epaulettes, cap or beret, whistle on a red cord, a "?" or "!" over the head. All vision cones are one
+  instanced draw call: a fan on the ground with radar rings rippling out, a red fill that grows from the guard as his suspicion rises, the guard's
+  ground shadow, teal when relaxed, yellow when he is hunting, orange and pulsing on alert. The gate cone is clipped at the arch (`clipZ`).
+  - **Selvam Anna, Main Gate** (beside the cabin corner, `(-3.9, 13.65)`): you arrive inside his cone. After 1 s he whistles, points, a "?" pops
+    and the action button becomes **Wear ID card** / **ID podu & button up** (E, the button, or a tap on him). Comply: snap sound, the lanyard
+    appears, thumbs-up, **+5 once a day**, stamp CAMPUS READY / MAGIZHCHI! / SIRAPPU! / SEMMA DISCIPLINE! / FIRST BENCH VIBE (rotating).
+    1 in 5: "Searching the bag..." then "Found it under the lab record!" (2.2 s). Walk through the arch instead: head shake, finger wag, long
+    whistle, **-10**, stamp ATTITUDE-AH? / WALKED PAST SECURITY. Nobody is held: after 4.5 s he only whistles again. Walking back out, or
+    travelling by map, is never a skip. With the ID: nod; Model Student: salute plus 10 Canteen Coins once a day; Gate Rebel: arms crossed squint.
+  - **Raju Anna, West Parking** (just inside the west-road entrance, looking across the lot at Prof. Bora's car): without the ID, standing in his
+    cone fills his suspicion (about 2.5 to 3 s); full means caught (**-5**, whistle, MAATIKITTA!), then 22 s of grace. Parked cars block his view
+    (`hiddenFrom`, a slab test against every car): **duck behind the lower row**. Clipping the ID on while he looks smooths it over. A **second
+    honk within 6 s** puts him on alert for 16 s: he turns to the car, cone 1.35x longer and 1.25x wider, catches 1.8x faster; the spam also costs **-3**
+    (at most once per 10 s, 3 a day).
+  - **Velu Anna, Sports Ground**: walks a 110 s loop round the pitch (pauses and looks round at corners), wider sweep. **Bunking patrol** only in
+    class hours, 9:00 to 16:15 IST (BUNKING-AH?). Torch in hand after dark. He stops walking while he stares at someone.
+- **Campus Conduct** (`data/conduct.ts`, in `PlayerProgress.conduct`, parsed and repaired like the rest, Supabase-ready): 0..100, starts at 75.
+  Up: ID at the gate +5 (1/day), morning briefing +3 (1/day), Kutty back +5 (2/day), a solo pen fight played to the end +1 (3/day). Down: walk
+  past the gate -10, unhook inside campus -2 (1/day), unhook inside a guard's cone -5, horn spam -3, caught -5 (6/day). Tiers: 85+ Model Student /
+  Sirappu Student, 40-84 Regular / Classic Backbencher, under 40 On Watch / Gate Rebel (cones 1.2x longer, 1.15x wider; every student's card shows
+  a tease such as "Security anna unna dhaan theduraaru!"). Local names the meter Nalla Paiyan / Nalla Ponnu / Discipline Meter by style.
+  Moves show as a stamp (`ui/conduct/ConductBanner.tsx`), never a toast.
+- **ID lanyard**: worn while `conduct.idDay` is today, so it survives a reload and every morning starts at the gate again. Avatar look bit 16
+  (`avatarMesh.ts`): red cord up both sides of the collar and round the back of the neck, card with the department colour band, photo and two
+  print lines. It rides `CORD_AIR` (6 mm more than a strap) so it lies over the straps; verify checks it against the faceted shirt.
+  **HUD chip** (lanyard icon, ID on/off, tier dot, score) and **Wear ID / Remove ID** on the profile card toggle it. Unhooking outside the gate is free.
+- **Avatar style** (`Boy / Girl / Neutral`, Local `Paiyan / Ponnu / Neutral`) on the landing card and the profile card, saved in the profile.
+  Girl: long hair and a kurta over the trousers; Boy: side parting; Neutral: short crop (same body as Boy). Local copy addresses the player
+  as thambi / ma / pa.
+- **Sounds** (synthesized, `sfx.ts`): whistle (a trilling pea, short or long), lanyard snap, rummage, a soft "hm?" when noticed.
+- **Shots** (`npm run shots`, 18 now): `guard-gate`, `guard-gate-phone`, `guard-lanyard`, `guard-parking` (18:45), `guard-ground` (11:00).
+  `?id=1` / `?id=0` arrive with the ID on or off.
+- **Verify** (Campus security section): posts and patrol on free, reachable ground clear of students; the gate cone covers every way in and the
+  spawn; the gate played through (asked, remind, walk past, comply, bag gag, map travel, walking out, salute); parking caught / hidden behind a car /
+  waved through with ID / horn alert; ground patrol only in class hours; conduct limits, clamps, reload, Model Student bonus, unhook costs; guard
+  gestures (whistle 1 cm from the lips, salute at the brow, 60 uniform vectors); lanyard outside the shirt; copy written and college-safe.
+
 ### Prof. Bora, his car and Kutty Is Missing (Pass 2, released 2026-12-12)
 - **The car** (`pattaniCar()` in `build/props.ts`, placed by `pattani.ts`): an old-school boxy hatchback in lime green with a matte black bonnet, chrome
   bumpers, round lamps, windows down (seats, dashboard and a right-hand steering wheel show), a brass padlock on a hasp on the driver's door, plates
@@ -129,6 +172,8 @@ _Last updated: 2026-12-12. Update this file at the end of every session._
 - Seven of 94 near trees and a few shrubs are gone at full density: they stood in front of the seat cameras.
 
 ## Rules worth knowing
+- The gate never holds anyone: the ID check is a choice. Only crossing the arch near the guard while asked costs conduct; map travel never does.
+- Conduct gains have daily limits so nothing can be farmed; the meter is a flavour of campus, never a game over.
 - Perks take the strongest boost and never multiply. The caps exist so nobody runs through a wall or jumps the fence.
 - Perks, and so the steady hand of a juice, are not saved. Coins, freshness, pens, Bench Rank, snacks eaten and best times are.
 - Using the map to travel during an errand ends it. Starting a pen fight during an errand drops the errand without a result.
@@ -142,12 +187,20 @@ _Last updated: 2026-12-12. Update this file at the end of every session._
 ## Measured cost (worst view found, night)
 | View | Draw calls | Triangles |
 |---|---|---|
-| Full | 37 | 58.5k |
-| Fast | 37 | 51.3k |
-| Frame that redraws the shadow map | up to 51 | not counted against a limit |
+| Full | 41 | 62.6k |
+| Fast | 40 | 54.9k (88%) |
+| Frame that redraws the shadow map | up to 56 | not counted against a limit |
 | Pen fight, shadow map included | up to 47 | |
 
 ## Not checked
+**Campus Security pass**: `npm run verify` (all checks), `tsc`, `build` and 8 headless shots pass (gate-front, gate-arrival, parking-car and the five
+guard shots, all looked at on the laptop GPU): the gate guard pointing with "?" and his cone on the bricks with the button (desktop and phone), the
+lanyard up close (front view), the parking guard's cone filling red at dusk, the patrol and his sweeping cone at 11:00. Not seen: anything in motion
+(whistle, nod, salute, head shake, bag search, the stamp animation, walking legs), the torch at night, the alert, the stamp on a 360 px phone, the
+Local copy rendered, the girl and neutral styles, any sound. Verify counts the cone mesh in every view, so the real cost is a call lower away from
+the guards. On a portrait phone the gate guard stands just left of the follow camera's view at the spawn (the toast, whistle, button and the cone
+under your feet carry the first seconds; he comes into view as you turn or walk).
+
 **Pass 2 (Prof. Bora)**: seen on the laptop GPU: the car from the front (desktop), him wringing his hands with the thought bubble and the quest card
 (phone), Kutty at the road-kerb spot from the drone. `npm run verify` (156 checks), `tsc`, `build` and all 13 shots pass.
 Not seen in motion (shots are stills): the horn hop, the shush, the lamp flash, the head shake and pointing, Kutty riding on your head and flying home,
@@ -167,6 +220,11 @@ are calculated. Button positions on small screens are worked out by arithmetic.
 **Known limit:** at 65 degrees and steeper the black frames and lights cannot be in the picture during play. The arena shot shows them instead.
 
 ## Needs a real device
+- **Security first**: arrive on a phone at `?time=09:00`, then (a) wear the ID from the button, (b) reload and walk straight in (-10, ATTITUDE-AH?),
+  (c) try a few times for the bag search. Remove the ID from the chip inside campus, then in front of a guard. West Parking without ID: get caught,
+  then duck behind the lower row of cars; honk twice and watch Raju Anna turn. Sports Ground at `?time=11:00` and `?time=17:30`. Push the meter
+  under 40 (walk past the gate a few times) and open a student's card; above 85 for the salute and the coin bonus. All of it with `?vibe=local`,
+  each style, on a 360 px phone (HUD chip, stamp, button). Is the gate cone too faint by day, too loud at night (`CONE_TINT` in `guardRig.ts`)?
 - Pass 2: honk twice (hop, then shush; lamps flash; the toast once), talk to him (panic, pointing, bubble), find Kutty at a few spots on a 360 px phone
   (is the sparkle enough?), bring it back (flight, hug, thumbs-up, coins, Car Key toast, badge on the profile), honk again (key line). Board card with
   no Start button. Tea Run a few times (routes change, limits fair by thumb). `?vibe=local` for all of it.
@@ -188,6 +246,10 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+00. Phone check of the Campus Security pass (list above), then push and deploy when the user says so.
+00b. Security, next tier (not built): a "Clean Record" streak (a week of gate check-ins gives a badge, ties in with the `gold-lanyard` milestone);
+    a guard-led errand ("Lost & Found run": return a dropped ID card to its owner); late-night curfew sweep in the Bus Yard with Velu Anna's torch;
+    recorded guard callouts in `voiceClips.ts` (`guard/whistle`, `guard/check`); Supabase: the `conduct` record is already plain JSON in progress.
 0. Phone check of Pass 2 and Pass 1 on the live site (lists above); fixes go in a follow-up. Use `npm run shots` after visual changes and read the PNGs.
    If the sparkle is too faint on a phone: `uGlint` strength in `pattaniRig.ts` and the hidden Kutty's `size` in `PattaniLayer.tsx`.
    `tmp_refs/west-parking.jpg` never arrived; the car stands where the parking geometry allows.

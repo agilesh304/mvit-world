@@ -39,6 +39,13 @@ const SHOTS = [
   // Prof. Bora and his car in West Parking: the car, the plates and the padlock; then on a phone, Kutty missing (thought bubble, quest card)
   { name: 'parking-car', device: DESKTOP, query: 'autospawn&at=-32.0,-30.9,-1.161&time=10:00', wait: 6 },
   { name: 'parking-kutty', device: PHONE, query: 'autospawn&touch=1&at=-32.0,-30.9,-1.161&play=kutty&time=16:30', wait: 8 },
+  // Campus security: the gate guard asks for the ID (whistle, question mark, his cone on the bricks, the button), wide and on a phone;
+  // the ID lanyard up close; the parking guard noticing a player without one at dusk; the Sports Ground patrol from above in class hours
+  { name: 'guard-gate', device: DESKTOP, query: 'autospawn&id=0&time=09:00', wait: 5 },
+  { name: 'guard-gate-phone', device: PHONE, query: 'autospawn&touch=1&id=0&at=1.0,17.2,0.85&time=09:00', wait: 5 },
+  { name: 'guard-lanyard', device: PHONE, query: 'autospawn&touch=1&view=front&id=1&time=10:00', wait: 6 },
+  { name: 'guard-parking', device: DESKTOP, query: 'autospawn&id=0&at=-33.5,-27.0,1.29&time=18:45', wait: 6 },
+  { name: 'guard-ground', device: DESKTOP, query: 'autospawn&id=0&at=97,-151,1.25&time=11:00', wait: 8 },
 ];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };

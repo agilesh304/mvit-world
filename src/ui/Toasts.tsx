@@ -32,6 +32,8 @@ function textOf(event: GameEvent, copy: Copy, vibe: Vibe): { title: string; body
     return snack ? { title: copy.toasts.snack(snack.name), body: voice(snack.eaten, vibe) } : { title: event.id, body: '' };
   }
   if (event.type === 'pen') return copy.toasts.pen(voice(penById(event.id).name, vibe));
+  if (event.type === 'conduct-bonus') return copy.conduct.bonus(event.coins);
+  if (event.type === 'conduct') return { title: copy.conduct.banner[event.reason][0], body: `${event.delta > 0 ? '+' : ''}${event.delta}` };
   return copy.toasts.voted;
 }
 

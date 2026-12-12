@@ -13,3 +13,6 @@ tmp_shots/
 
 # reference photos for a session, never committed
 tmp_refs/
+
+# TypeScript incremental build cache, rewritten by every build
+tsconfig.tsbuildinfo

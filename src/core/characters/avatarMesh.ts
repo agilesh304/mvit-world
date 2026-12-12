@@ -3,6 +3,10 @@ import { GeoBuilder, type P3 } from '../world/geo';
 import { sharedUniforms } from '../world/materials';
 
 export type HairStyle = 'crop' | 'part' | 'bun' | 'wavy';
+/** The player's own pick on the landing card. Sets the hair and the cut, and how Local mode talks to them */
+export type AvatarStyle = 'boy' | 'girl' | 'neutral';
+export const AVATAR_STYLES: readonly AvatarStyle[] = ['boy', 'girl', 'neutral'];
+export const isAvatarStyle = (v: unknown): v is AvatarStyle => AVATAR_STYLES.includes(v as AvatarStyle);
 
 /** Everything that differs between two people; one instanced mesh draws them all */
 export interface AvatarLook {
@@ -13,6 +17,8 @@ export interface AvatarLook {
   hairStyle: HairStyle;
   backpack: boolean;
   kurta: boolean;
+  /** the college ID on a lanyard round the neck */
+  lanyard?: boolean;
 }
 
 /** Sole of the shoe to the top of the hair, in world units (1 unit = 1.2 m) */
@@ -37,6 +43,7 @@ const LONG_HAIR = 1;
 const BACKPACK = 2;
 const KURTA = 3;
 const BUN = 4;
+const LANYARD = 5;
 
 const HIP_Y = 0.71;
 const KNEE_Y = 0.39;
@@ -85,6 +92,44 @@ function straps(b: GeoBuilder): void {
   }
 }
 
+/** The lanyard rides this much further out than a strap, so where the two cross at the shoulder the cord lies on top */
+export const CORD_AIR = STRAP_AIR + 0.006;
+const CORD_HALF = 0.0085;
+/** The ID card: centre x, top and bottom, and its front, which hangs flat in front of the chest */
+export const ID_CARD = { halfWidth: 0.032, top: 0.985, bottom: 0.895, front: 0.0 };
+ID_CARD.front = chestZ(0, ID_CARD.top) + CORD_AIR + 0.006;
+
+/** The college ID: a cord from the clip up both sides of the collar and round the back of the neck, and the card on the chest */
+function lanyard(b: GeoBuilder, cardColour: (slot: number, hex: string) => void): void {
+  cardColour(FIXED, '#b3202c');
+  for (const s of [-1, 1]) {
+    const row = (y: number, x: number, z?: number): [P3, P3] => {
+      const at = (u: number): P3 => {
+        const out = chestZ(Math.abs(u), y) + CORD_AIR;
+        return [s * u, y, z === undefined ? out : Math.sign(z) * Math.max(Math.abs(z), z > 0 ? out : 0)];
+      };
+      return s > 0 ? [at(x - CORD_HALF), at(x + CORD_HALF)] : [at(x + CORD_HALF), at(x - CORD_HALF)];
+    };
+    const rows = [row(ID_CARD.top + 0.004, 0.013), row(1.04, 0.026), row(1.1, 0.039), row(1.145, 0.047), row(1.172, 0.052), row(1.192, 0.056, 0.032), row(1.2, 0.05, -0.045), row(1.205, 0.012, -0.062)];
+    for (let i = 0; i < rows.length - 1; i++) b.quad(rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]);
+  }
+  const { halfWidth: w, top, bottom, front } = ID_CARD;
+  // clip, card, the department band in the shirt colour, the photo and two lines of print
+  cardColour(FIXED, '#3a3f45');
+  b.box(0, top - 0.004, front - 0.003, 0.016, 0.014, 0.008);
+  cardColour(FIXED, '#f5f4ef');
+  b.box(0, bottom, front - 0.002, w * 2, top - bottom - 0.006, 0.004, { bottom: true });
+  const face = front + 0.0012;
+  const flat = (x0: number, y0: number, x1: number, y1: number) => b.quad([x0, y0, face], [x1, y0, face], [x1, y1, face], [x0, y1, face]);
+  cardColour(SHIRT, '#ffffff');
+  flat(-w, top - 0.026, w, top - 0.008);
+  cardColour(FIXED, '#b08560');
+  flat(-w + 0.008, bottom + 0.022, -w + 0.03, top - 0.032);
+  cardColour(FIXED, '#3d4248');
+  flat(-0.002, bottom + 0.04, w - 0.007, bottom + 0.046);
+  flat(-0.002, bottom + 0.026, w - 0.014, bottom + 0.032);
+}
+
 /** Faces +Z, soles on y = 0 */
 export function getAvatarGeometry(): THREE.BufferGeometry {
   if (geometry) return geometry;
@@ -104,6 +149,8 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
     b.ellipsoid(0, 0.97, -0.165, 0.132, 0.19, 0.098, 6, 3);
     straps(b);
   });
+
+  part(BODY, FIXED, LANYARD, '#ffffff', () => lanyard(b, (slot, hex) => b.mat(BODY, hex, slot)));
 
   part(HEAD, SKIN, ALWAYS, '#ffffff', () => {
     b.cyl(0, 1.15, 0, 0.054, 0.05, 0.09, 5, { top: false });
@@ -233,7 +280,7 @@ export function getAvatarMaterial(): THREE.Material {
         vec3 posed = position;
         pose(posed, objectNormal);
         {
-          // look bits: 1 long hair, 2 backpack, 4 kurta, 8 bun
+          // look bits: 1 long hair, 2 backpack, 4 kurta, 8 bun, 16 lanyard
           float bits = iAnim.z;
           float shown = 1.0;
           if (part > 0.5) shown = step(1.0, mod(floor(bits / exp2(part - 1.0) + 0.01), 2.0));
@@ -310,7 +357,7 @@ export function setAvatarLook(mesh: THREE.InstancedMesh, i: number, l: AvatarLoo
     a[name].setXYZ(i, _c.r, _c.g, _c.b);
     a[name].needsUpdate = true;
   }
-  const bits = (l.hairStyle === 'wavy' ? 1 : 0) + (l.backpack ? 2 : 0) + (l.kurta ? 4 : 0) + (l.hairStyle === 'bun' ? 8 : 0);
+  const bits = (l.hairStyle === 'wavy' ? 1 : 0) + (l.backpack ? 2 : 0) + (l.kurta ? 4 : 0) + (l.hairStyle === 'bun' ? 8 : 0) + (l.lanyard ? 16 : 0);
   a.iAnim.setXYZW(i, 0, 0, bits, idlePhase);
   a.iAnim.needsUpdate = true;
 }

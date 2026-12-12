@@ -28,7 +28,8 @@ const SKIN = '#8a5a3c';
 const TWEED = '#86694a';
 const HAIR = '#1c1a18';
 
-class RigBuilder {
+/** Gathers boxes and shapes into one geometry; each vertex remembers its part (its matrix in `uParts`) and how it glows */
+export class RigBuilder {
   private pos: number[] = [];
   private nor: number[] = [];
   private col: number[] = [];
@@ -153,18 +154,27 @@ export const rigUniforms = {
   uGlint: { value: 0 },
 };
 
-export function createPattaniMaterial(): THREE.Material {
+export interface RigUniforms {
+  uParts: { value: THREE.Matrix4[] };
+  /** lights vertices with glow 1 (his car's lamps, a guard's torch) */
+  uFlash: { value: number };
+  /** lights vertices with glow 2 (the sparkle over Kutty, the marks over a guard) */
+  uGlint: { value: number };
+}
+
+/** The rig shader: every vertex follows the matrix of its part, with the students' rim and night light. Shared by Prof. Bora and the guards */
+export function createRigMaterial(name: string, uniforms: RigUniforms, partCount: number): THREE.Material {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  material.name = 'pattani-rig';
+  material.name = name;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, sharedUniforms, rigUniforms);
+    Object.assign(shader.uniforms, sharedUniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
         attribute float part;
         attribute float glow;
-        uniform mat4 uParts[${PART_COUNT}];
+        uniform mat4 uParts[${partCount}];
         varying float vGlow;`
       )
       .replace(
@@ -201,8 +211,12 @@ export function createPattaniMaterial(): THREE.Material {
         }`
       );
   };
-  material.customProgramCacheKey = () => 'pattani-rig';
+  material.customProgramCacheKey = () => `${name}-${partCount}`;
   return material;
+}
+
+export function createPattaniMaterial(): THREE.Material {
+  return createRigMaterial('pattani-rig', rigUniforms, PART_COUNT);
 }
 
 /** Everything he and Kutty ever reach stays inside this sphere, except Kutty riding on the player's head (PattaniLayer turns culling off then) */

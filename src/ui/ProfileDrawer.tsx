@@ -4,6 +4,8 @@ import type { CampusNPC } from '../core/npcs/mockRoster';
 
 interface ProfileDrawerProps {
   npc: CampusNPC | null;
+  /** the player's Campus Conduct is low: students tease instead of their usual line */
+  teasing?: boolean;
   onClose: () => void;
 }
 
@@ -19,7 +21,7 @@ function loadWavedIds(): Set<string> {
   }
 }
 
-export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, onClose }) => {
+export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = false, onClose }) => {
   const copy = useCopy();
   const [wavedIds, setWavedIds] = useState<Set<string>>(loadWavedIds);
 
@@ -33,7 +35,10 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, onClose }) =>
 
   if (!npc) return null;
 
-  const { quote, bio } = copy.npcs[npc.id];
+  const { bio } = copy.npcs[npc.id];
+  // Each student keeps to one tease, so it reads like them and not like a slot machine
+  const tease = copy.guards.tease[[...npc.id].reduce((n, c) => n + c.charCodeAt(0), 0) % copy.guards.tease.length];
+  const quote = teasing ? tease : copy.npcs[npc.id].quote;
   const firstName = npc.name.split(' ')[0];
   const hasWaved = wavedIds.has(npc.id);
 

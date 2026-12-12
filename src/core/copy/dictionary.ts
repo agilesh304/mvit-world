@@ -7,6 +7,9 @@ import type { DistrictZone } from '../world/layout';
 import type { DayPart } from '../scenic/dayPart';
 import type { Landmark } from '../world/seats';
 import type { SpotAction } from '../world/spots';
+import type { AvatarStyle } from '../characters/avatarMesh';
+import type { ConductReason, ConductTier } from '../data/conduct';
+import type { GuardId } from '../world/guards';
 
 /**
  * Every word the app says, in both of its voices. Components read it through useCopy() and never branch on the mode.
@@ -50,6 +53,8 @@ export interface Copy {
     enter: string;
     back: string;
     fallbackName: string;
+    style: string;
+    styles: Record<AvatarStyle, string>;
   };
   person: { wave: string; waved(name: string): string; close: string };
   npcs: Record<string, { quote: string; bio: string }>;
@@ -190,6 +195,44 @@ export interface Copy {
     lost: Record<LossReason, { title: string; body: string }>;
   };
   festive: { star: string };
+  /** Campus Conduct and the ID lanyard (data/conduct.ts) */
+  conduct: {
+    /** the meter's name; Local names it after the player's style */
+    meter(style: AvatarStyle): string;
+    tiers: Record<ConductTier, string>;
+    tierHint: Record<ConductTier, string>;
+    idOn: string;
+    idOff: string;
+    wearId: string;
+    removeId: string;
+    idHint: string;
+    /** the big stamp when the meter moves; one line is picked in turn */
+    banner: Record<ConductReason, string[]>;
+    bonus(coins: number): { title: string; body: string };
+  };
+  /** The campus guards (world/guards.ts). They speak through toasts; `style` picks how Local mode addresses the player */
+  guards: {
+    names: Record<GuardId, string>;
+    check(style: AvatarStyle): { title: string; body: string };
+    remind(style: AvatarStyle): { title: string; body: string };
+    skip: { title: string; body: string };
+    dig: { title: string; body: string };
+    found: { title: string; body: string };
+    snap: { title: string; body: string };
+    salute: { title: string; body: string };
+    squint: { title: string; body: string };
+    spotted: Record<'parking' | 'ground', { title: string; body: string }>;
+    caught: Record<'parking' | 'ground', { title: string; body: string }>;
+    escaped: { title: string; body: string };
+    smoothed: { title: string; body: string };
+    alert: { title: string; body: string };
+    unhook: { title: string; body: string };
+    unhookSeen: { title: string; body: string };
+    /** tapped while nothing is going on */
+    chat: Record<GuardId, (style: AvatarStyle) => string>;
+    /** what a student says when your meter is low, in place of their usual line */
+    tease: string[];
+  };
 }
 
 const GENERAL: Copy = {
@@ -222,7 +265,7 @@ const GENERAL: Copy = {
     fullHint: 'Switch to fast graphics for slower devices',
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card' },
     controls: { walk: 'walk', run: 'run', jump: 'jump', look: 'look around', view: 'change view' },
     jump: 'Jump',
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
@@ -231,12 +274,14 @@ const GENERAL: Copy = {
   map: { title: 'Campus map', intro: 'Pick a place to go straight there.', open: 'Open campus map', close: 'Close map' },
   arrival: {
     title: 'Walk around MVIT',
-    intro: 'You arrive at the main gate, with the courtyard straight ahead.',
+    intro: 'You arrive at the main gate, with the courtyard straight ahead. Security will ask for your ID.',
     name: 'Your name',
     dept: 'Department (sets your shirt colour)',
     enter: 'Enter campus',
     back: 'Back to campus',
     fallbackName: 'Explorer',
+    style: 'Avatar style',
+    styles: { boy: 'Boy', girl: 'Girl', neutral: 'Neutral' },
   },
   person: { wave: 'Wave', waved: (name) => `You waved to ${name}`, close: 'Close student profile' },
   npcs: {
@@ -606,7 +651,69 @@ const GENERAL: Copy = {
     },
   },
   festive: { star: 'Star in progress' },
+  conduct: {
+    meter: () => 'Campus Conduct',
+    tiers: { high: 'Model Student', mid: 'Regular', low: 'On Watch' },
+    tierHint: {
+      high: 'Guards salute you, and the gate pays 10 Canteen Coins once a day.',
+      mid: 'Wear your ID, read the paper, help people out: it all counts.',
+      low: 'Guards look harder and further. Wearing the ID is the quickest way back.',
+    },
+    idOn: 'ID on',
+    idOff: 'ID off',
+    wearId: 'Wear ID',
+    removeId: 'Remove ID',
+    idHint: 'Your college ID on a lanyard. Guards check for it.',
+    banner: {
+      'gate-id': ['CAMPUS READY'],
+      paper: ['WELL READ'],
+      kutty: ['KUTTY IS HOME'],
+      'fair-play': ['FAIR PLAY'],
+      'gate-skip': ['WALKED PAST SECURITY'],
+      unhook: ['ID OFF'],
+      'unhook-seen': ['SEEN BY SECURITY'],
+      'horn-spam': ['HORN SPAM'],
+      caught: ['CAUGHT'],
+    },
+    bonus: (coins) => ({ title: 'Model Student', body: `A salute at the gate, and +${coins} Canteen Coins for today.` }),
+  },
+  guards: {
+    names: { gate: 'Gate security', parking: 'Parking security', ground: 'Ground patrol' },
+    check: () => ({ title: 'Security: ID card, please', body: 'Clip on your college ID before you walk in.' }),
+    remind: () => ({ title: 'He is still waiting', body: 'He taps the ID on his own chest. Yours, please.' }),
+    skip: { title: 'Walked past security', body: 'He shakes his head behind you.' },
+    dig: { title: 'Searching the bag...', body: 'Notebooks, a charger, a calculator, half a samosa...' },
+    found: { title: 'Found it under the lab record!', body: 'He waits with a patient smile, then nods.' },
+    snap: { title: 'ID on', body: 'Lanyard on, collar straight. He gives a thumbs-up.' },
+    salute: { title: 'A salute at the gate', body: 'Model Student. He waves you straight through.' },
+    squint: { title: 'He looks you up and down', body: 'Your ID checks out. He still writes something in his register.' },
+    spotted: {
+      parking: { title: 'The parking guard is looking your way', body: 'No ID on. Duck behind a car, or clip it on.' },
+      ground: { title: 'Bunking patrol!', body: 'Class hours and no ID. Keep out of his sight, or clip it on.' },
+    },
+    caught: {
+      parking: { title: 'Caught in the car park', body: 'A sharp whistle and a warning.' },
+      ground: { title: 'Caught bunking', body: 'He points at the classroom block: back to class.' },
+    },
+    escaped: { title: 'Out of sight', body: 'He shrugs and goes back to his round.' },
+    smoothed: { title: 'ID shown', body: 'He nods. All good.' },
+    alert: { title: 'The horn woke up security', body: 'The parking guard is watching the car now. Better have your ID on.' },
+    unhook: { title: 'ID off', body: 'Plenty of students do it after the gate. Guards notice, though.' },
+    unhookSeen: { title: 'Right in front of security', body: 'He saw that.' },
+    chat: {
+      gate: () => 'Good morning! Keep your ID on inside, please.',
+      parking: () => 'No honking near the cars, please.',
+      ground: () => 'The ground is for practice, not for bunking.',
+    },
+    tease: [
+      'Security has been asking about you.',
+      'Your name is on the first page of the gate register.',
+      'Conduct in the red? Maybe wear the ID for a day.',
+    ],
+  },
 };
+
+const addr = (style: AvatarStyle): string => (style === 'girl' ? 'ma' : style === 'neutral' ? 'pa' : 'thambi');
 
 const say = (id: string, quote: string) => ({ ...GENERAL.npcs[id], quote });
 
@@ -640,7 +747,7 @@ const LOCAL: Copy = {
     fullHint: 'Phone heat aagudha? Speed mode ku maathu',
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up' },
     controls: { walk: 'nada', run: 'odu, bell adichaachu', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     jump: 'Jump',
     nextView: (now, next) => `Camera ippo ${now}. ${next} ku maathu`,
@@ -649,12 +756,14 @@ const LOCAL: Copy = {
   map: { title: 'Enga poganum?', intro: 'Edam tap pannu, nadakka vendaam.', open: 'Map open pannu', close: 'Map close pannu' },
   arrival: {
     title: 'Vaanga, MVIT ku',
-    intro: 'Gate la irundhu start. ID card potta maadhiri nadandhu po, yaarum ketka maattaanga.',
+    intro: 'Gate la irundhu start. Selvam Anna ID kekkuvaaru: podu, apram ulla po.',
     name: 'Un peru',
     dept: 'Department (shirt colour idhu thaan decide pannum)',
     enter: 'Campus ulla polaam',
     back: 'Campus ku thirumbu',
     fallbackName: 'Explorer',
+    style: 'Un style',
+    styles: { boy: 'Paiyan', girl: 'Ponnu', neutral: 'Neutral' },
   },
   person: { wave: 'Kai kaattu', waved: (name) => `${name} ku hi sollitta`, close: 'Profile close pannu' },
   npcs: {
@@ -973,6 +1082,66 @@ const LOCAL: Copy = {
     },
   },
   festive: { star: 'Star ready aagudhu, thodaadha' },
+  conduct: {
+    meter: (style) => (style === 'girl' ? 'Nalla Ponnu Meter' : style === 'neutral' ? 'Discipline Meter' : 'Nalla Paiyan Meter'),
+    tiers: { high: 'Sirappu Student', mid: 'Classic Backbencher', low: 'Gate Rebel' },
+    tierHint: {
+      high: 'Security salute adikkum, gate la daily 10 Canteen Coins bonus.',
+      mid: 'ID podu, paper padi, help pannu: ellame count aagum.',
+      low: 'Security innum kooda gavanikkum. ID potta seekiram meter yerum.',
+    },
+    idOn: 'ID on',
+    idOff: 'ID off',
+    wearId: 'ID podu',
+    removeId: 'ID kazhatu',
+    idHint: 'College ID lanyard. Security check pannuvaanga.',
+    banner: {
+      'gate-id': ['MAGIZHCHI!', 'SIRAPPU!', 'SEMMA DISCIPLINE!', 'FIRST BENCH VIBE'],
+      paper: ['PAPER PADICHACHU!', 'NEWS GYAANI'],
+      kutty: ['KUTTY SAFE!', 'BORA SIR HAPPY'],
+      'fair-play': ['NERMAI!', 'CLEAN GAME'],
+      'gate-skip': ['ATTITUDE-AH?'],
+      unhook: ['ID KAZHATITTA'],
+      'unhook-seen': ['PAATHUTTAARU!'],
+      'horn-spam': ['HORN PODHUM!'],
+      caught: ['MAATIKITTA!', 'SIKKITTA!'],
+    },
+    bonus: (coins) => ({ title: 'Sirappu Student', body: `Gate la salute, plus ${coins} Canteen Coins inniki.` }),
+  },
+  guards: {
+    names: { gate: 'Selvam Anna', parking: 'Raju Anna', ground: 'Velu Anna' },
+    check: (style) => ({ title: `Selvam Anna: ${addr(style)}, ID enga?`, body: 'ID podu, button up pannu, apram ulla po.' }),
+    remind: (style) => ({ title: 'Anna innum wait panraaru', body: `Avaroda ID ah thatti kaatraaru. Podu ${addr(style)}!` }),
+    skip: { title: 'ATTITUDE-AH?', body: 'Anna pinnaadi irundhu thalaiya aatturaaru.' },
+    dig: { title: 'Bag la thedurom...', body: 'Notebook, charger, calculator, paadhi samosa...' },
+    found: { title: 'Lab record keezha irundhuchu!', body: 'Anna porumaiya wait panni, nod pannaaru.' },
+    snap: { title: 'ID on', body: 'Lanyard pottaachu, collar straight. Anna thumbs up kaattuvaaru.' },
+    salute: { title: 'Gate la salute!', body: 'Sirappu Student. Anna straight ah ulla vidraaru.' },
+    squint: { title: 'Anna mel irundhu keezha paakuraaru', body: 'ID irukku, aanaalum register la edho ezhudharaaru.' },
+    spotted: {
+      parking: { title: 'Raju Anna paakuraaru!', body: 'ID illa. Car pinnaadi olinjuko, illa ID podu.' },
+      ground: { title: 'Bunking patrol varaaru!', body: 'Class time la ground ah? Avar kann la padaama po, illa ID podu.' },
+    },
+    caught: {
+      parking: { title: 'MAATIKITTA!', body: 'Whistle adichu oru warning.' },
+      ground: { title: 'BUNKING-AH?', body: 'Block ah kaatti, class ku po nu solraaru.' },
+    },
+    escaped: { title: 'Thappichitta!', body: 'Anna shoulder ah thookittu round ku thirumbi poraaru.' },
+    smoothed: { title: 'ID kaattiyaachu', body: 'Anna nod pannaaru, okay.' },
+    alert: { title: 'Horn sound ku security alert!', body: 'Raju Anna ippo car ah dhaan paakuraaru. ID potrukkiyaa?' },
+    unhook: { title: 'ID kazhatitta', body: 'Gate thaandina udane ellarum panraanga. Aana security gavanikkum.' },
+    unhookSeen: { title: 'Anna paathuttaaru!', body: 'Avar munnaadiye ID ah kazhatitta.' },
+    chat: {
+      gate: (style) => `Vanakkam ${addr(style)}! Ulla ID kandippa podanum.`,
+      parking: (style) => `Car kitta horn adikkaadha ${addr(style)}, sariyaa?`,
+      ground: (style) => `Ground practice ku, bunk ku illa ${addr(style)}!`,
+    },
+    tease: [
+      'Security anna unna dhaan theduraaru!',
+      'Gate register la un peru first page la irukku.',
+      'Discipline meter red la irukku. Oru naal ID potu paaru.',
+    ],
+  },
 };
 
 export const COPY: Record<Vibe, Copy> = { general: GENERAL, local: LOCAL };

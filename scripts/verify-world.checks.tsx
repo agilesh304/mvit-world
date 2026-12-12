@@ -87,6 +87,12 @@ import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
 import { SHARE_SIZE } from '../src/ui/shareImage';
 import { STICK, SprintStick, walkPace } from '../src/core/controller/sprintStick';
+import { ALERT_REACH, CLASS_HOURS, GATE_LINE, GUARDS, PARKING_BLOCKERS, guardById, guardPose, hiddenFrom, inCone, patrolSeconds, segmentHits } from '../src/core/world/guards';
+import { CAUGHT_COOLDOWN, DIG_SECONDS, GATE_GRACE, GuardWatch, type WatchEvent, type WatchInput } from '../src/core/world/guardWatch';
+import { GUARD_PART_COUNT, createConeMesh, createGuardMesh, guardGestures } from '../src/core/world/guardRig';
+import { GUARD_BOUNDS } from '../src/core/world/GuardLayer';
+import { CONDUCT_HIGH, CONDUCT_LOW, CONDUCT_RULES, CONDUCT_START, MODEL_BONUS_COINS, changeConduct, claimModelBonus, conductTier, idWornOn, removeId, wearId } from '../src/core/data/conduct';
+import { CORD_AIR, ID_CARD, chestZ } from '../src/core/characters/avatarMesh';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -214,7 +220,10 @@ const beacon = createBeacon();
 beacon.frustumCulled = false; // it can stand anywhere, so it counts in every view
 const restingPens = createRestingPenMesh();
 const pattaniMesh = createPattaniMesh(); // Prof. Bora, Kutty and the car's lamp flash: one draw call wherever West Parking is in view
-extras.add(flags, star, steam, beacon, restingPens, pattaniMesh);
+// The campus guards (one draw call each where in view) and all their vision cones (one call, counted in every view)
+const guardMeshes = GUARDS.map((g, i) => createGuardMesh(g.look, GUARD_BOUNDS[i]).mesh);
+const guardCones = createConeMesh(GUARDS.length);
+extras.add(flags, star, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -1585,6 +1594,168 @@ function plateOf(id: string) {
   return eatSnack([], SNACKS.find((s) => s.id === id)!);
 }
 
+// ================================================================ Campus security
+console.log('\n== Campus security ==');
+{
+  const today = '2026-12-11';
+  const tomorrow = '2026-12-12';
+  // ---- Posts and patrol: free ground, inside the walkable area, inside the sphere each mesh is culled by
+  const postFaults: string[] = [];
+  for (const [i, g] of GUARDS.entries()) {
+    const steps: Array<[number, number]> = [];
+    const loop = patrolSeconds(g) || 1;
+    for (let t = 0; t < loop; t += 0.25) {
+      const p = guardPose(g, t);
+      steps.push([p.x, p.z]);
+      if (![p.x, p.z, p.yaw, p.look].every(Number.isFinite)) postFaults.push(`${g.id}: pose not finite at ${t.toFixed(1)} s`);
+    }
+    for (const [x, z] of steps) {
+      const hit = hitAt(x, z, 0.3);
+      if (hit) postFaults.push(`${g.id} walks into ${hit} at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+      if (!inWalkable(x, z, 1)) postFaults.push(`${g.id} leaves the walkable area at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+      if (!GUARD_BOUNDS[i].containsPoint(new THREE.Vector3(x, 1, z))) postFaults.push(`${g.id} leaves his culling sphere`);
+      if (!walkable.some(([wx, wz]) => Math.hypot(wx - x, wz - z) < 1.2)) postFaults.push(`${g.id} stands where nobody can walk up to him`);
+    }
+    if (MOCK_NPC_ROSTER.some((n) => steps.some(([x, z]) => Math.hypot(n.homeAnchor[0] - x, n.homeAnchor[2] - z) < n.roamRadius + 0.9))) postFaults.push(`${g.id} walks through a student`);
+  }
+  check('every guard stands, and the patrol walks, on free ground anyone can reach', postFaults.length === 0, [...new Set(postFaults)].slice(0, 4).join('; ') || `${GUARDS.length} guards, patrol round ${patrolSeconds(guardById('ground')).toFixed(0)} s`);
+
+  // ---- The gate cone covers the whole way in, and the spawn; it never reaches past the arch into campus where the check runs
+  const gate = guardById('gate');
+  const missedLane: string[] = [];
+  for (let x = -GATE_LINE.halfWidth + 0.4; x <= GATE_LINE.halfWidth - 0.4; x += 0.4) {
+    for (const z of [GATE_LINE.outside + 1.0, GATE_LINE.outside + 2.2]) if (!inCone(gate.x, gate.z, gate.yaw - gate.sweep, gate.range, gate.half, x, z) || !inCone(gate.x, gate.z, gate.yaw + gate.sweep, gate.range, gate.half, x, z)) missedLane.push(`(${x.toFixed(1)}, ${z.toFixed(1)})`);
+  }
+  const spawnSeen = inCone(gate.x, gate.z, gate.yaw, gate.range, gate.half, PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2]);
+  check('the gate guard sees the whole way in from the road (the cabin and the sign wall close the sides), and the spawn', missedLane.length === 0 && spawnSeen && hitAt(gate.x, gate.z, 0.3) === null, missedLane.slice(0, 4).join(' ') || `${gate.range} units, ${(THREE.MathUtils.radToDeg(gate.half) * 2).toFixed(0)} degrees`);
+
+  // ---- The gate, played through: asked on arrival, walked past, complied, the bag gag, and travel by map
+  const run = (w: GuardWatch, from: [number, number], to: [number, number], seconds: number, idWorn = false, extra: Partial<WatchInput> = {}) => {
+    const events: WatchEvent[] = [];
+    const n = Math.max(1, Math.round(seconds * 30));
+    for (let i = 1; i <= n; i++) {
+      const k = i / n;
+      events.push(...w.tick({ dt: 1 / 30, x: from[0] + (to[0] - from[0]) * k, z: from[1] + (to[1] - from[1]) * k, idWorn, tier: 'mid', hour: 10, roaming: true, ...extra }));
+    }
+    return events;
+  };
+  const types = (e: WatchEvent[]) => e.map((x) => x.type);
+  const spawn: [number, number] = [PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2]];
+  const inside: [number, number] = [0, GATE_LINE.inside - 3];
+  let w = new GuardWatch();
+  const arrive = run(w, spawn, spawn, 1.6);
+  const skipped = run(w, spawn, inside, 1.2);
+  const asked = types(arrive).includes('gate-check') && w.checking === false && types(skipped).includes('gate-skip');
+  w = new GuardWatch();
+  run(w, spawn, spawn, 1.6);
+  const remind = run(w, spawn, spawn, GATE_GRACE + 0.5);
+  const answer = w.comply(0.9);
+  const through = run(w, spawn, inside, 1.2, true);
+  const complied = types(remind).includes('gate-remind') && answer.some((e) => e.type === 'id-on' && e.gate && !e.dug) && !types(through).includes('gate-skip');
+  w = new GuardWatch();
+  run(w, spawn, spawn, 1.6);
+  const dig = w.comply(0.05);
+  const searched = run(w, spawn, spawn, DIG_SECONDS + 0.2);
+  const gag = dig[0]?.type === 'dig' && searched.some((e) => e.type === 'id-on' && e.dug && e.gate);
+  w = new GuardWatch();
+  run(w, spawn, spawn, 1.6);
+  const travelled = run(w, [12, -60], [12, -60], 0.5);
+  const map = types(travelled).includes('gate-clear') && !types(travelled).includes('gate-skip');
+  w = new GuardWatch();
+  const early = run(w, spawn, spawn, 0.5);
+  const leaving = new GuardWatch();
+  run(leaving, inside, inside, 1);
+  const out = run(leaving, inside, [0, 17], 1.5);
+  const fair = !types(early).includes('gate-check') && !types(out).includes('gate-check');
+  w = new GuardWatch();
+  const greeted = run(w, spawn, spawn, 1.6, true, { tier: 'high' });
+  const salute = greeted.some((e) => e.type === 'greet' && e.guard === 'gate' && e.tier === 'high') && !types(greeted).includes('gate-check');
+  check('the gate asks once on the way in, waits without holding anyone, and minds only those who walk past', asked && complied && map && fair && salute, `walk past ${asked}, comply ${complied}, travel ${map}, settle and walk out ${fair}, salute ${salute}`);
+  check('now and then the ID is found under the lab record after a search of the bag', gag);
+
+  // ---- The parking guard: catches a player in plain sight, not one behind a car, not one with the ID; the horn widens his cone
+  const park = guardById('parking');
+  const ahead: [number, number] = [park.x + Math.sin(park.yaw) * 7, park.z + Math.cos(park.yaw) * 7];
+  w = new GuardWatch();
+  const plain = run(w, ahead, ahead, park.catchSeconds * 2);
+  const caught = types(plain).filter((t) => t === 'caught').length === 1 && types(plain).includes('spotting');
+  // a spot hidden behind a parked car from his post
+  const why: string[] = [];
+  const tucked = (() => {
+    for (const b of PARKING_BLOCKERS) for (const behind of [0.9, 1.1, 1.3, 1.6, 2.0]) for (const side of [0, -0.4, 0.4, -0.8, 0.8]) {
+      const dx = b.x - park.x;
+      const dz = b.z - park.z;
+      const d = Math.hypot(dx, dz);
+      const p: [number, number] = [park.x + (dx / d) * (d + behind) - (dz / d) * side, park.z + (dz / d) * (d + behind) + (dx / d) * side];
+      if (d + behind > park.range - 0.5 || !inCone(park.x, park.z, park.yaw, park.range, park.half * 0.8, ...p)) continue;
+      if (!hiddenFrom(park, park.x, park.z, ...p)) continue;
+      const hit = hitAt(...p, 0.3);
+      if (hit) {
+        why.push(`${hit} at (${p[0].toFixed(1)}, ${p[1].toFixed(1)})`);
+        continue;
+      }
+      return p;
+    }
+    return null;
+  })();
+  w = new GuardWatch();
+  const ducked = tucked ? run(w, tucked, tucked, 8) : [];
+  w = new GuardWatch();
+  const shown = run(w, ahead, ahead, 8, true);
+  w = new GuardWatch();
+  // beyond his usual reach, on a bearing no car blocks
+  const far: [number, number] = [park.x + Math.sin(park.yaw - 0.3) * park.range * 1.2, park.z + Math.cos(park.yaw - 0.3) * park.range * 1.2];
+  const quiet = run(w, far, far, 4);
+  w.honkAlert();
+  const alarmed = run(w, far, far, 6);
+  const stealth = caught && !!tucked && !types(ducked).includes('caught') && !types(shown).includes('caught') && types(shown).includes('greet') && !types(quiet).includes('spotting') && types(alarmed).includes('caught');
+  const blocks = segmentHits(-5, 0, 5, 0, { x: 0, z: 0, rot: 0.4, hw: 0.75, hl: 1.68 }) && !segmentHits(-5, 3, 5, 3, { x: 0, z: 0, rot: 0, hw: 0.75, hl: 1.68 });
+  check('West Parking: caught in plain sight, hidden behind a car, waved through with the ID, and the horn makes him look further', stealth && blocks && ALERT_REACH > 1 && CAUGHT_COOLDOWN >= 15, `caught ${caught}, ducked ${tucked ? !types(ducked).includes('caught') : `no spot: ${why.slice(0, 3).join(', ')}`}, ID ${!types(shown).includes('caught')}, horn ${types(alarmed).includes('caught')}`);
+
+  // ---- The ground patrol only hunts during class hours, and comes round to a player who waits in his path
+  const ground = guardById('ground');
+  const onPath: [number, number] = [ground.patrol![0][0] + 0.2, (ground.patrol![0][1] + ground.patrol![1][1]) / 2];
+  w = new GuardWatch();
+  const lesson = run(w, onPath, onPath, patrolSeconds(ground), false, { hour: 11 });
+  w = new GuardWatch();
+  const evening = run(w, onPath, onPath, patrolSeconds(ground), false, { hour: 18 });
+  check('the Sports Ground patrol catches bunkers in class hours and lets the evening crowd be', types(lesson).includes('caught') && !types(evening).includes('caught') && CLASS_HOURS[0] < CLASS_HOURS[1], `${types(lesson).filter((t) => t === 'caught').length} catches in one round at 11:00`);
+
+  // ---- Campus Conduct: starts at 75, limits per day, clamps, a new day takes the ID off, the Model Student bonus, old saves
+  let p = emptyProgress();
+  const startsRight = p.conduct.score === CONDUCT_START && conductTier(CONDUCT_START) === 'mid' && conductTier(CONDUCT_HIGH) === 'high' && conductTier(CONDUCT_LOW - 1) === 'low';
+  const r1 = wearId(p, today, 'gate-id');
+  const r2 = wearId(removeId(r1.next, today, 'outside').next, today, 'gate-id');
+  const once = r1.next.conduct.score === CONDUCT_START + 5 && r2.next.conduct.score === CONDUCT_START + 5 && r2.events.length === 0 && idWornOn(r2.next, today) && !idWornOn(r2.next, tomorrow);
+  p = r1.next;
+  for (let i = 0; i < 12; i++) p = changeConduct(p, today, 'gate-skip').next;
+  const floor = p.conduct.score === 0;
+  for (let i = 0; i < 30; i++) p = changeConduct(p, tomorrow, 'caught').next;
+  const capped = p.conduct.counts.caught === CONDUCT_RULES.caught.perDay;
+  const back = changeConduct(p, today, 'paper'); // a clock set back
+  const kept = parseProgress(JSON.parse(JSON.stringify(r1.next)));
+  const old = parseProgress({ coins: 50 });
+  const bent = parseProgress({ conduct: { score: 900, counts: { caught: 3, nonsense: 4 }, day: 'yesterday', idDay: today } });
+  const saved = JSON.stringify(kept.conduct) === JSON.stringify(r1.next.conduct) && old.conduct.score === CONDUCT_START && bent.conduct.score === 100 && Object.keys(bent.conduct.counts).length === 0 && bent.conduct.idDay === today;
+  let rich = emptyProgress();
+  rich = { ...rich, conduct: { ...rich.conduct, score: 90 } };
+  const bonus1 = claimModelBonus(rich, today);
+  const bonus2 = claimModelBonus(bonus1.next, today);
+  const bonus = bonus1.next.coins === MODEL_BONUS_COINS && bonus2.next === bonus1.next && claimModelBonus(emptyProgress(), today).events.length === 0;
+  const unhook = removeId(r1.next, today, 'seen').next.conduct.score === CONDUCT_START + 5 + CONDUCT_RULES['unhook-seen'].delta && removeId(r1.next, today, 'outside').next.conduct.score === CONDUCT_START + 5;
+  check('Campus Conduct: starts at 75, pays once a day, clamps to 0..100 and survives a reload', startsRight && once && floor && capped && back.next === p && saved && bonus && unhook, `once ${once}, clamp ${floor}, caps ${capped}, saves ${saved}, bonus ${bonus}, unhook ${unhook}`);
+
+  // ---- Their arms, and the copy
+  const G = guardGestures();
+  const armFaults = Object.entries(G).flatMap(([g, [l, r]]) => [l, r].filter((a) => a && Object.values(a).some((v) => !Number.isFinite(v))).map(() => g));
+  const lips = new THREE.Vector3(0, JOINT.neck[1] + 0.035, 0.19);
+  const blow = handPoint(1, G.whistle[0]!, new THREE.Vector3());
+  const brow = handPoint(-1, G.salute[1]!, new THREE.Vector3());
+  check('guard arms: every gesture solves, the whistle reaches his lips and the salute his brow', armFaults.length === 0 && blow.distanceTo(lips) < 0.08 && brow.y > 1.5 && GUARD_PART_COUNT * 4 < 128, armFaults.join(', ') || `whistle ${(blow.distanceTo(lips) * 100).toFixed(0)} cm from the lips, ${GUARD_PART_COUNT * 4} uniform vectors`);
+  const lines = [COPY.general, COPY.local].flatMap((c) => [...Object.values(c.conduct.banner).flat(), c.conduct.meter('boy'), c.conduct.meter('girl'), c.conduct.meter('neutral'), c.guards.check('girl').title, c.hud.spots['wear-id']]);
+  check('every guard line and conduct stamp is written, and stamps fit a phone', lines.every((l) => l.trim().length > 0) && Object.values(COPY.local.conduct.banner).flat().every((l) => l.length <= 22) && COPY.local.conduct.meter('girl') !== COPY.local.conduct.meter('boy'), `${lines.length} lines`);
+}
+
 // ================================================================ Sit and chill
 console.log('\n== Sit and chill ==');
 {
@@ -1689,6 +1860,21 @@ console.log('\n== Sit and chill ==');
     down.direction.set(0, 0, -1);
     if (down.intersectTriangle(t.a, t.b, t.c, false, hitPoint)) air = Math.min(air, p.z - hitPoint.z);
   }
+  // ---- The ID lanyard: its cord and card lie outside the shirt as well, and the cord rides over a strap where the two meet
+  const cord: THREE.Vector3[] = [];
+  for (let i = 0; i < idx.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, idx.getX(i + k)));
+    if (part.getX(idx.getX(i)) !== 5 || ![a, b, c].every((v) => v.z > 0.005 && v.y > 0.83 && v.y < 1.19)) continue;
+    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [0.5, 0.5], [0.33, 0.33]]) cord.push(a.clone().multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v));
+  }
+  let cordAir = Infinity;
+  for (const p of cord) for (const t of shirt) {
+    down.origin.set(p.x, p.y, 2);
+    down.direction.set(0, 0, -1);
+    if (down.intersectTriangle(t.a, t.b, t.c, false, hitPoint)) cordAir = Math.min(cordAir, p.z - hitPoint.z);
+  }
+  const cardClear = [ID_CARD.top, (ID_CARD.top + ID_CARD.bottom) / 2, ID_CARD.bottom].every((y) => ID_CARD.front - 0.004 > chestZ(0, y) + 0.004);
+  check('the ID lanyard lies outside the shirt, and its cord rides over the backpack straps', cord.length > 30 && cordAir > 0.004 && cardClear && CORD_AIR > STRAP_AIR, `${(cordAir * 1200).toFixed(0)} mm of air at the closest, ${cord.length} points`);
   check('backpack straps lie outside the shirt, so nothing dark pokes through a white chest', strap.length > 20 && shirt.length > 4 && air > 0.004 && STRAP_AIR > 0.004 && TORSO_DEPTH > 0, `${(air * 1200).toFixed(0)} mm of air at the closest, ${strap.length} points over ${shirt.length} facets`);
 
   // ---- The awning hangs clear of the menu board for everyone who stands in front of the counter

@@ -106,6 +106,19 @@ export interface MatchReport {
   edgeSaves: number;
 }
 
+/** Campus Conduct (see conduct.ts): the meter, today's counts per reason, the day the ID was clipped on, the day the Model Student bonus was paid */
+export interface ConductRecord {
+  /** 0 to 100, starts at 75 */
+  score: number;
+  /** the day `counts` belongs to */
+  day: PressDay | null;
+  /** reason -> times it counted on `day` */
+  counts: Record<string, number>;
+  /** the ID is worn while this is today */
+  idDay: PressDay | null;
+  bonusDay: PressDay | null;
+}
+
 export interface PlayerProgress {
   version: 1;
   /** Canteen Coins */
@@ -125,4 +138,5 @@ export interface PlayerProgress {
   activities: Record<string, ActivityRecord>;
   energy: Energy;
   bench: BenchRecord;
+  conduct: ConductRecord;
 }

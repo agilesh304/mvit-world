@@ -165,6 +165,53 @@ class Sfx {
     });
   }
 
+  /** A guard's whistle: a pea trilling in a steel whistle. `long` for the second, sterner blast */
+  whistle(long = false): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const blasts: Array<[number, number]> = long ? [[0, 0.11], [0.17, 0.42]] : [[0, 0.16]];
+    for (const [delay, seconds] of blasts) {
+      const t = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2850, t);
+      const trill = ctx.createOscillator();
+      trill.frequency.value = 34;
+      const depth = ctx.createGain();
+      depth.gain.value = 170;
+      trill.connect(depth).connect(osc.frequency);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(1e-4, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.015);
+      g.gain.setValueAtTime(0.09, t + seconds - 0.04);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + seconds);
+      osc.connect(g).connect(this.out!);
+      osc.start(t);
+      trill.start(t);
+      osc.stop(t + seconds + 0.02);
+      trill.stop(t + seconds + 0.02);
+      this.burst(3200, 1.2, seconds * 0.8, 0.05, delay); // breath
+    }
+  }
+
+  /** The lanyard's clip snapping shut, then the card settling */
+  snap(): void {
+    this.burst(4200, 4, 0.025, 0.5);
+    this.ping(2300, 0.03, 0.14, 0, 'triangle');
+    this.burst(2600, 3, 0.03, 0.22, 0.07);
+  }
+
+  /** Rummaging through a bag */
+  rummage(): void {
+    for (let i = 0; i < 5; i++) this.burst(900 + Math.random() * 900, 1.4, 0.12, 0.12, i * 0.22 + Math.random() * 0.08);
+  }
+
+  /** A guard's "hm?": two soft notes, the second higher */
+  notice(): void {
+    this.ping(520, 0.09, 0.08, 0, 'triangle');
+    this.ping(700, 0.12, 0.08, 0.1, 'triangle');
+  }
+
   tick(): void {
     this.ping(1200, 0.03, 0.08, 0, 'triangle');
   }
