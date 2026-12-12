@@ -12,13 +12,13 @@ import { SEATED_LIFT } from '../characters/avatarMesh';
 import { mobileControlState } from './MobileControls';
 import { thumbStick, walkPace } from './sprintStick';
 import { PLAYER_MOTION } from './motion';
-import { PLAYER_SPAWN, WORLD_BOUNDS } from '../world/layout';
+import { PLAYER_SPAWN, clampWalkable, inWalkable } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
 import { standSpot, type Seat } from '../world/seats';
 import { ShotBlend, cameraShot } from './cameraShot';
 import { clampToCanopies, duckBelowCanopies } from './canopyCamera';
 import { TurnFollow } from './turnFollow';
-import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, eyeDirection, moveInCameraFrame, viewPosition, type CameraMode } from './viewModes';
+import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, bodyFadeAt, eyeDirection, moveInCameraFrame, viewPosition, type CameraMode } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 
 export interface TeleportCommand {
@@ -225,15 +225,8 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Soft safety clamp within campus perimeter
     if (group) {
-      if (
-        pos.x < WORLD_BOUNDS.minX + 1.2 ||
-        pos.x > WORLD_BOUNDS.maxX - 1.2 ||
-        pos.z < WORLD_BOUNDS.minZ + 1.2 ||
-        pos.z > WORLD_BOUNDS.maxZ - 1.2 ||
-        pos.y < -3
-      ) {
-        pos.x = THREE.MathUtils.clamp(pos.x, WORLD_BOUNDS.minX + 1.5, WORLD_BOUNDS.maxX - 1.5);
-        pos.z = THREE.MathUtils.clamp(pos.z, WORLD_BOUNDS.minZ + 1.5, WORLD_BOUNDS.maxZ - 1.5);
+      if (!inWalkable(pos.x, pos.z, 1.2) || pos.y < -3) {
+        [pos.x, pos.z] = clampWalkable(pos.x, pos.z, 1.5);
         if (pos.y < -3) {
           pos.set(...PLAYER_SPAWN.position);
           ecctrlRef.current?.resetLinVel();
@@ -389,8 +382,9 @@ export const Player: React.FC<PlayerProps> = ({
         ducked = wallDistance(_overOrigin, _overRay.divideScalar(len), len) < len;
       }
 
-      // 2. Tree canopies & trunks (containment is checked at every zoom level)
-      clampedDist = Math.min(clampedDist, clampToCanopies(_rayOrigin, _rayDir, clampedDist, liveCanopies, nearStreet));
+      // 2. Tree canopies & trunks (containment is checked at every zoom level). While one view blends into another the camera only passes
+      // by: a tree between it and the player would pull it to the head for a moment, so only the leaves around the camera count then
+      clampedDist = Math.min(clampedDist, clampToCanopies(_rayOrigin, _rayDir, clampedDist, liveCanopies, nearStreet && rig.settled));
 
       if (Number.isFinite(clampedDist) && clampedDist < targetLen) {
         pulledIn = true;
@@ -413,6 +407,12 @@ export const Player: React.FC<PlayerProps> = ({
             camera.position.copy(_desiredCamPos);
             break;
           }
+        }
+        // Only the goal was tested against walls. On its way round the player the smoothed camera cuts corners: never through a wall
+        if (streetLevel && view.dist > 0.3) {
+          _rayDir.subVectors(camera.position, _rayOrigin);
+          const len = _rayDir.length();
+          if (len > 0.1 && wallDistance(_rayOrigin, _rayDir.divideScalar(len), len) < len) camera.position.copy(_desiredCamPos);
         }
       } else {
         camera.position.copy(_desiredCamPos);
@@ -445,12 +445,12 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Fade yourself out as the camera reaches your head, however it got there
     const headGap = Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z);
-    bodyFade.current = THREE.MathUtils.smoothstep(headGap, 0.7, 1.5);
+    bodyFade.current = bodyFadeAt(headGap, view.eyes);
 
     // A shot (the pen fight, a bench with a view) lies on top of the player's own view. Out of sight until the camera comes back, unless they are part of it
     ownCamera.current.copy(camera.position);
     shot.apply(camera as THREE.PerspectiveCamera, dt);
-    if (shot.showsPlayer) bodyFade.current = THREE.MathUtils.smoothstep(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0.7, 1.5);
+    if (shot.showsPlayer) bodyFade.current = bodyFadeAt(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0);
     else if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);
 
     // Steering goes by heading; the controller wants them in the visible camera's frame

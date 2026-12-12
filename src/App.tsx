@@ -21,9 +21,9 @@ import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
-import { briefingDoneOn } from './core/data/progressRules';
+import { briefingDoneOn, penInHand } from './core/data/progressRules';
 import { spotNear, type SpotAction, type WindowId } from './core/world/spots';
-import { seatNear, type Seat } from './core/world/seats';
+import { SEATS, seatNear, standSpot, type Seat } from './core/world/seats';
 import { dayPartOf } from './core/scenic/dayPart';
 import { SeatScene } from './core/scenic/SeatScene';
 import { sfx } from './core/audio/sfx';
@@ -229,6 +229,26 @@ export function App() {
     movePlayer(target.teleportPos, target.teleportYaw);
     setDistrict(target);
   }, [finish, movePlayer, standUp]);
+
+  // Framing for `npm run shots` and for checking by hand: `?at=x,z,yaw` stands there, `?seat=<id>` sits on that bench, `?play=pens` starts a
+  // match against the first bot. Only on arrival, and only with `autospawn`
+  const staged = useRef(false);
+  useEffect(() => {
+    if (staged.current || !hasArrived) return;
+    staged.current = true;
+    const at = searchParams.get('at')?.split(',').map(Number);
+    const bench = SEATS.find((b) => b.id === searchParams.get('seat'));
+    // No cleanup: this runs once, and a later render (progress, StrictMode) must not cancel the sitting down or the match.
+    // The player's controller mounts only once the colliders are built: a move sent before that is lost, so everything waits a moment
+    const later = (ms: number, f: () => void) => window.setTimeout(f, ms);
+    if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => movePlayer([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, true));
+    if (bench) {
+      const [x, y, z] = standSpot(bench);
+      later(1000, () => movePlayer([x, y + 1.0, z], bench.yaw, true));
+      later(2000, () => setSeat(bench));
+    }
+    if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
+  }, [hasArrived, searchParams, movePlayer, startPenFight, progress]);
 
   const handlePlayerMove = useCallback(
     (x: number, y: number, z: number, heading: number) => {

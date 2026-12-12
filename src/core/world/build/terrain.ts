@@ -1,7 +1,8 @@
 import { SURF, polygonArea, type P2 } from '../geo';
 import {
-  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_SPEC, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT, PARKING_LOT,
-  PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT, SPORTS_GROUND, WORLD_BOUNDS, splinePoints,
+  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_SPEC, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT,
+  PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT,
+  splinePoints, walkableEdges,
 } from '../layout';
 import type { CampusContext } from './context';
 
@@ -109,25 +110,25 @@ export function buildTerrain(ctx: CampusContext): void {
   b.mat(SURF.CONCRETE, '#a8a196').poly(PARKING_LOT.apron, 0.04);
   ctx.pave(PARKING_LOT.outline, PARKING_LOT.apron);
 
-  // Auditorium forecourt of packed earth, sports ground, clay court
+  // Auditorium forecourt of packed earth, the bus yard behind it, clay court
   const [ax, , az] = AUDITORIUM_SPEC.position;
   const verge: P2[] = [[ax - 23.5, az - 9], [ax + 23.6, az - 9], [ax + 23.6, az + 12.4], [ax - 23.5, az + 12.4]];
   b.mat(SURF.EARTH, '#c09a70').poly(verge, 0.02);
   ctx.pave(verge);
-  b.mat(SURF.EARTH, '#c2a67c').poly(SPORTS_GROUND, 0.022);
+  b.mat(SURF.EARTH, '#c2a67c').poly(BUS_YARD_LOT, 0.022);
   b.mat(SURF.EARTH, '#c07b48').poly(CLAY_COURT, 0.034);
-  ctx.pave(SPORTS_GROUND, CLAY_COURT);
-  // White running lane and goal areas on the ground
+  ctx.pave(BUS_YARD_LOT, CLAY_COURT);
   b.mat(SURF.PAINT, '#e6dfcf');
-  const line = (pts: P2[], w = 0.16) => b.ribbon(pts, w, 0.04);
-  line([[6, -106], [42, -106]]);
-  line([[42, -106], [42, -138]]);
-  line([[42, -138], [6, -138]]);
-  line([[6, -138], [6, -106]]);
-  line([[6, -122], [42, -122]]);
-  const ringLine = circle(24, -122, 4.4, 25);
-  line([...ringLine, ringLine[0]]);
+  const line = (pts: P2[], w = 0.16, y = 0.04) => b.ribbon(pts, w, y);
   line([[12, -91.6], [33, -91.2], [32.4, -98.2], [13, -98.4], [12, -91.6]], 0.14);
+  // Painted bays between the parked buses
+  for (let i = 0; i <= BUS_YARD.count; i++) {
+    const x = BUS_YARD.x0 + (i - 0.5) * BUS_YARD.pitch;
+    line([[x, -147.2], [x, -137.6]], 0.14);
+  }
+  line([[BUS_YARD.x0 - 0.5 * BUS_YARD.pitch, -137.6], [BUS_YARD.x0 + (BUS_YARD.count - 0.5) * BUS_YARD.pitch, -137.6]], 0.14);
+
+  ctx.later(() => buildSportsGround(ctx));
 
   // Tiled scooter strip on the lawn across the avenue
   const [kx, kz, kw, kd] = AVENUE_SPEC.strip;
@@ -148,11 +149,73 @@ export function buildTerrain(ctx: CampusContext): void {
   b.mat(SURF.EARTH, '#cdb48c').ring(sx, sz, 0, PARK_SPEC.plazaRadius, 0.044, 32);
   ctx.pave(circle(sx, sz, PARK_SPEC.plazaRadius + 0.4, 20));
 
-  // Walkable ground and the invisible edge of the explorable area
-  const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS;
+  // Walkable ground and the invisible edge of the explorable area: the campus and the annex round the sports ground
+  const { minX, maxX, minZ, maxZ } = WALKABLE_EXTENT;
   ctx.colliders.box('ground', (minX + maxX) / 2, (minZ + maxZ) / 2, maxX - minX + 20, maxZ - minZ + 20, -1, 0.04);
-  for (const [cx, cz, w, d] of [
-    [minX - 0.5, (minZ + maxZ) / 2, 1, maxZ - minZ], [maxX + 0.5, (minZ + maxZ) / 2, 1, maxZ - minZ],
-    [(minX + maxX) / 2, minZ - 0.5, maxX - minX, 1], [(minX + maxX) / 2, maxZ + 0.5, maxX - minX, 1],
-  ]) ctx.colliders.box('bounds', cx, cz, w, d, -1, 12);
+  for (const [x0, z0, x1, z1, ox, oz] of walkableEdges()) {
+    // one unit thick, outside the edge, and one unit longer at each end so that corners close
+    const [cx, cz] = [(x0 + x1) / 2 + ox * 0.5, (z0 + z1) / 2 + oz * 0.5];
+    ctx.colliders.box('bounds', cx, cz, ox ? 1 : x1 - x0 + 1, oz ? 1 : z1 - z0 + 1, -1, 12);
+  }
+}
+
+/**
+ * The Sports Ground: red-brown earth worn into the lawn, a ragged border of dry grass, tufts that survive along the edges, faint lines
+ * swept by hand, the cricket strip a shade paler, and the footpath in from the east road
+ */
+function buildSportsGround(ctx: CampusContext): void {
+  const b = ctx.chunks.ground;
+  const S = SPORTS_GROUND_SPEC;
+  // A fixed little sequence (foliage.ts has the shared generator, but importing it here would close a loop through gate.ts)
+  let seed = 5150;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  // Dry, trodden grass round the earth, wider and rougher than the field
+  const verge = offsetPolygon(SPORTS_GROUND, 2.2).map(([x, z]): P2 => [x + (rand() - 0.5) * 1.4, z + (rand() - 0.5) * 1.4]);
+  b.mat(SURF.GRASS, '#8b8a50').poly(verge, 0.014);
+  b.mat(SURF.EARTH, '#a06a4a').poly(SPORTS_GROUND, 0.022);
+  /** A ragged blob: a circle whose every corner sits at its own distance */
+  const patch = (cx: number, cz: number, r: number, seg: number): P2[] =>
+    circle(cx, cz, r, seg, rand() * 6).map(([x, z]): P2 => {
+      const k = 0.7 + rand() * 0.5;
+      return [cx + (x - cx) * k, cz + (z - cz) * k];
+    });
+  // Worn earth where the play is, a shade darker: goal mouths and the middle
+  const { x: px, z: pz, hw, hl, circle: cr, goal } = S.pitch;
+  b.mat(SURF.EARTH, '#98644a');
+  for (const k of [-1, 1]) b.poly(patch(px, pz + k * (hl - 2.4), 3.8, 14), 0.026);
+  b.poly(patch(px, pz, cr + 1.8, 18), 0.025);
+  // Grass that survives along the edges of the earth
+  b.mat(SURF.GRASS, '#878a50');
+  for (let i = 0; i < SPORTS_GROUND.length; i++) {
+    const [ax, az] = SPORTS_GROUND[i];
+    const [bx, bz] = SPORTS_GROUND[(i + 1) % SPORTS_GROUND.length];
+    const t = 0.25 + rand() * 0.5;
+    const [cx, cz] = [ax + (bx - ax) * t, az + (bz - az) * t];
+    const [mx, mz] = [px - cx, pz - cz];
+    const l = Math.hypot(mx, mz);
+    const r = 1.0 + rand() * 1.6;
+    b.poly(patch(cx + (mx / l) * r * 0.3, cz + (mz / l) * r * 0.3, r, 11), 0.028);
+  }
+  // Faint lines: touch lines, halfway line, centre circle, goal boxes
+  b.mat(SURF.PAINT, '#dccdb5');
+  const line = (pts: P2[], w = 0.14) => b.ribbon(pts, w, 0.032);
+  const [x0, x1, z0, z1] = [px - hw, px + hw, pz - hl, pz + hl];
+  line([[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]]);
+  line([[x0, pz], [x1, pz]]);
+  const ring = circle(px, pz, cr, 24);
+  line([...ring, ring[0]]);
+  for (const [z, k] of [[z0, 1], [z1, -1]] as const) line([[px - goal, z], [px - goal, z + k * 4.4], [px + goal, z + k * 4.4], [px + goal, z]]);
+  // Cricket strip: rolled paler earth with white creases at both ends
+  const c = S.cricket;
+  b.mat(SURF.EARTH, '#c2946a').poly([[c.x - c.hw, c.z - c.hl], [c.x + c.hw, c.z - c.hl], [c.x + c.hw, c.z + c.hl], [c.x - c.hw, c.z + c.hl]], 0.03);
+  b.mat(SURF.PAINT, '#ece4d4');
+  for (const k of [-1, 1]) {
+    const z = c.z + k * (c.hl - 1.1);
+    b.ribbon([[c.x - c.hw - 0.6, z], [c.x + c.hw + 0.6, z]], 0.08, 0.036);
+  }
+  ctx.pave(verge);
+  // Footpath in from the east road
+  const path = splinePoints(S.path, 12);
+  b.mat(SURF.CONCRETE, '#c9c0ae').ribbon(path, S.pathWidth, 0.034);
+  ctx.pave(ribbonOutline(path, S.pathWidth + 0.4));
 }

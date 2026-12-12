@@ -200,7 +200,8 @@ const GENERAL: Copy = {
     entrance: { tagline: 'The way in from the gate road' },
     gazebo: { tagline: 'A domed pavilion among croton beds' },
     auditorium: { tagline: 'Blue arches and a shaded veranda' },
-    open_ground: { tagline: 'Football, athletics and the bus yard' },
+    open_ground: { tagline: 'Red earth, football and cricket beside the blue sheds' },
+    bus_yard: { tagline: 'Where the yellow college buses wait' },
     pond: { tagline: 'Egrets and kingfishers by quiet water' },
     central_park: { tagline: 'Shaded paths around a statue plaza' },
     parking: { tagline: 'Parking behind the left wing' },
@@ -269,7 +270,7 @@ const GENERAL: Copy = {
     },
     'npc-priya': {
       quote: 'Watch this ground transform when festival season arrives!',
-      bio: 'Choreographs annual day flash mobs and paints festival kolams near the courtyard.',
+      bio: 'Choreographs annual day flash mobs and draws the giant festival kolam on the Sports Ground.',
     },
     'npc-vignesh': {
       quote: 'Keep your architecture modular: future plugins should drop right in.',
@@ -481,6 +482,28 @@ const GENERAL: Copy = {
           'Nothing to submit here.',
         ],
       },
+      ground: {
+        morning: [
+          'Dew on the grass at the edges, and the earth still cool.',
+          'Someone is already running laps. It is not going to be you. Yet.',
+        ],
+        day: [
+          'Red earth, white lines, and a sky with nothing in it.',
+          'A long ball, a shout, and dust drifting over the touch line.',
+        ],
+        golden: [
+          'The sun goes down behind the red roofs, and the dust turns gold.',
+          'Last over before the bus leaves. Make it count.',
+        ],
+        night: [
+          'Empty ground, two goals, and every star out.',
+          'The shade trees go dark first, then the earth, then the sky.',
+        ],
+        any: [
+          'Every match on this ground started with someone saying, one game?',
+          'Wide open. Nothing in the way but the next idea.',
+        ],
+      },
     },
   },
   penFight: {
@@ -593,6 +616,7 @@ const LOCAL: Copy = {
     gazebo: { label: 'Gazebo', tagline: 'Free hour na kaal thaanaa inga varum' },
     auditorium: { label: 'Audi', tagline: 'Inauguration speech na last row safe' },
     open_ground: { label: 'Ground', tagline: 'Bus varra varaikkum oru over podalaam' },
+    bus_yard: { label: 'Bus Yard', tagline: 'Un bus number ah marakkaadhe, machi' },
     pond: { label: 'Pond', tagline: 'Internal marks vandha apram amaidhi inga' },
     central_park: { label: 'Park', tagline: 'Phone la 2 percent, kaila tea, podhum' },
     parking: { label: 'Parking', tagline: 'Vandi enga vechen nu photo edu' },
@@ -820,6 +844,28 @@ const LOCAL: Copy = {
         any: [
           'Oru page padi. Illana sutthi paaru, adhuvum padippu thaan.',
           'Inga submit panna onnum illa. Relax.',
+        ],
+      },
+      ground: {
+        morning: [
+          'Pul la innum pani. Mannu kooda innum cool ah irukku.',
+          'Yaaro already laps odraanga. Naama? Naalaiku start pannalaam.',
+        ],
+        day: [
+          'Sivappu mannu, vellai line, mela oru megam kooda illa.',
+          'Oru long ball, oru satham, touch line mela thoosi.',
+        ],
+        golden: [
+          'Sivappu roof pinnaadi sooriyan irangudhu. Thoosi kooda gold aagudhu.',
+          'Bus kelamburathukku munnaadi last over. Six adi.',
+        ],
+        night: [
+          'Kaaliyaana ground, rendu goal, mela full ah natchathiram.',
+          'Modhalla maram irundudhu, apram mannu, apram vaanam.',
+        ],
+        any: [
+          'Indha ground la ella match um "oru game mattum" nu thaan start aachu.',
+          'Full ah open. Mind la irukkura idea mattum thaan odanum.',
         ],
       },
     },

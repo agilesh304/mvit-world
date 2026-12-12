@@ -89,6 +89,11 @@ export class CampusContext {
   readonly shade = new ShadeBuilder();
   /** Areas where nothing may grow: roads, plazas, courts. Foliage placement tests against these */
   readonly paved: Array<readonly P2[]> = [];
+  /**
+   * Paving and solids added after the trees of the campus were first rolled (the sports ground). The original groves are planted as if these were
+   * not there, then the finished plan is filtered against them: adding a place no longer moves every tree on campus (foliage.ts)
+   */
+  readonly late = { paved: new Set<readonly P2[]>(), solids: new Set<Solid>() };
 
   get solids(): Solid[] {
     return [...this.colliders.solids, ...this.thin.solids];
@@ -99,12 +104,22 @@ export class CampusContext {
     return this;
   }
 
-  isPaved(x: number, z: number, margin = 0): boolean {
+  /** Build something as `late`: whatever it paves or makes solid is remembered there */
+  later(build: () => void): this {
+    const [p, c, t] = [this.paved.length, this.colliders.solids.length, this.thin.solids.length];
+    build();
+    for (const a of this.paved.slice(p)) this.late.paved.add(a);
+    for (const s of [...this.colliders.solids.slice(c), ...this.thin.solids.slice(t)]) this.late.solids.add(s);
+    return this;
+  }
+
+  /** Is (x, z) paved? With `early`, only what was paved before the late additions counts */
+  isPaved(x: number, z: number, margin = 0, early = false): boolean {
     const t = margin * 0.7071;
     const probes: P2[] = margin
       ? [[x, z], [x + margin, z], [x - margin, z], [x, z + margin], [x, z - margin], [x + t, z + t], [x - t, z + t], [x + t, z - t], [x - t, z - t]]
       : [[x, z]];
-    return this.paved.some((area) => probes.some(([px, pz]) => pointInPolygon(px, pz, area)));
+    return this.paved.some((area) => !(early && this.late.paved.has(area)) && probes.some(([px, pz]) => pointInPolygon(px, pz, area)));
   }
 
   railing(path: readonly P2[], y0: number, h: number, pitch = 0.95): this {

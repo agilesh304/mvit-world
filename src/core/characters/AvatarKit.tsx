@@ -56,7 +56,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, isMov
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
     setAvatarSit(body, 0, sitRef.current);
     blob.visible = fadeRef.current >= 0 && sitRef.current < 0.5; // a bench has a shadow of its own
-    body.visible = fadeRef.current > 0.02;
+    body.visible = fadeRef.current > 0.1; // the screen-door pattern only in passing, never as a lasting look
   });
 
   return (

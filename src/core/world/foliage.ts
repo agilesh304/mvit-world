@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
 import { toBench } from './penBench';
 import { SEATS, seatShot, standSpot } from './seats';
-import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, splinePoints, APJ_FACADE_BEDS, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
+import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
 
@@ -290,11 +290,14 @@ const onSeatCamera = (p: PlantPlacement): boolean =>
     return flat < 0.6 || Math.hypot(flat, BROADLEAF_CANOPY.y * p.s - y) < (BROADLEAF_CANOPY.r + CANOPY_AIR) * p.s + 0.2;
   })));
 
-/** May a plant of this crown radius grow at (x, z)? Crowns clear buildings, trunks clear paving, fences and props */
-export function createSiteTest(ctx: CampusContext): (x: number, z: number, crownR: number, trunkGap?: number) => boolean {
-  const solids = ctx.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds');
+/**
+ * May a plant of this crown radius grow at (x, z)? Crowns clear buildings, trunks clear paving, fences and props.
+ * `early` leaves out what was added late (CampusContext.late), as the original groves were rolled without it
+ */
+export function createSiteTest(ctx: CampusContext, early = false): (x: number, z: number, crownR: number, trunkGap?: number) => boolean {
+  const solids = ctx.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds' && !(early && ctx.late.solids.has(s)));
   return (x, z, crownR, trunkGap = 0.75) => {
-    if (inGateSightline(x, z) || ctx.isPaved(x, z, trunkGap)) return false;
+    if (inGateSightline(x, z) || ctx.isPaved(x, z, trunkGap, early)) return false;
     if (Math.hypot(x, z) < COURTYARD_SPEC.outerRadius + 0.8) return false;
     return solids.every((s) => {
       const need = s.tag === 'building' || s.tag === 'auditorium' || s.tag === 'gate' ? crownR + 0.25 : s.tag === 'prop' || s.tag === 'car' ? 1.4 : 0.9;
@@ -337,18 +340,33 @@ const PALM_GROUPS: Array<[number, number, number, number]> = [
   [-70, -100, 2, 12], [84, -84, 2, 8], [-72, 100, 2, 12], [92, -140, 2, 12], [0, -176, 2, 14],
 ];
 
+/**
+ * Round the sports ground, planted after everything else with a generator of their own (so that they move no other tree): a dense row of shade
+ * trees between the blue-roofed sheds and the earth, more along the shady east edge and the far end, coconut palms on the far edges and the
+ * dense green beyond them (drone photo). The lone trees that stood on the plot gave way to the earth (CampusContext.late)
+ */
+const GROUND_GROVES: Array<[number, number, number, number]> = [
+  [88.6, -129.8, 2, 1.8], [95.0, -129.6, 2, 1.8], [101.6, -129.8, 2, 1.8], [108.2, -129.6, 2, 1.8], [114.8, -129.8, 2, 1.8], [121.6, -130.2, 2, 1.8],
+  [124.8, -146.0, 2, 2.2], [124.8, -172.0, 2, 2.2], [98.0, -187.0, 3, 2.4], [114.0, -186.8, 2, 2.2],
+];
+const GROUND_FAR_GROVES: Array<[number, number, number, number]> = [[136, -142, 4, 8], [136, -166, 4, 8], [132, -190, 3, 8], [104, -198, 4, 10], [80, -196, 2, 6]];
+const GROUND_PALMS: Array<[number, number, number, number]> = [
+  [125.4, -138.0, 2, 1.6], [125.6, -158.0, 2, 1.6], [125.2, -180.0, 2, 1.6], [88.0, -187.4, 2, 1.8], [106.0, -188.0, 1, 1.4],
+];
+
 export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
-  const rand = mulberry32(42069);
-  const canPlant = createSiteTest(ctx);
+  let rand = mulberry32(42069);
+  // The original groves are rolled as before the late additions, so that those move no tree; whatever stands in their way is dropped below
+  const canPlant = createSiteTest(ctx, true);
+  const canPlantNow = createSiteTest(ctx);
   const near: PlantPlacement[] = [];
   const far: PlantPlacement[] = [];
   const palms: PlantPlacement[] = [];
   const shrubs: FoliagePlan['shrubs'] = [];
   const spaced = (x: number, z: number, gap: number) =>
     [...near, ...far, ...palms].every((p) => Math.hypot(p.x - x, p.z - z) > gap * (p.s + 0.4));
-  const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS;
 
-  const scatter = (groves: typeof GROVES, out: PlantPlacement[], r: number, smin: number, smax: number, gap: number, tints: string[]) => {
+  const scatter = (groves: typeof GROVES, out: PlantPlacement[], r: number, smin: number, smax: number, gap: number, tints: string[], site = canPlant) => {
     for (const [cx, cz, full, spread] of groves) {
       const count = full === 0 ? 0 : Math.max(1, Math.round(full * density));
       for (let i = 0; i < count; i++) {
@@ -361,7 +379,7 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
           const d = Math.sqrt(rand()) * spread;
           const x = cx + Math.cos(a) * d;
           const z = cz + Math.sin(a) * d;
-          if (!canPlant(x, z, r * s) || !spaced(x, z, gap)) continue;
+          if (!site(x, z, r * s) || !spaced(x, z, gap)) continue;
           out.push({ x, z, s, rot, color });
           break;
         }
@@ -452,10 +470,26 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
     shrub(cx + (x - cx) * k, cz + (z - cz) * k, 0, 1.2 + rand() * 0.7, '#5f7f30', 1.3);
   });
 
-  // Trees the player can never get close to use the light model
+  // What the late additions displaced (the lone trees on the plot of the sports ground) gives way, then the sports ground gets its own trees
+  const stays = (crown: (p: PlantPlacement) => number, gap: number) => (p: PlantPlacement) => !canPlant(p.x, p.z, crown(p), gap) || canPlantNow(p.x, p.z, crown(p), gap);
+  const tree = (p: PlantPlacement) => BROADLEAF_CANOPY.r * 0.86 * p.s;
+  for (const [list, keep] of [[near, stays(tree, 0.75)], [far, stays(tree, 0.75)], [palms, stays(() => 1.1, 0.3)]] as const) {
+    const kept = list.filter(keep);
+    list.splice(0, list.length, ...kept);
+  }
+  rand = mulberry32(5151);
+  scatter(GROUND_GROVES, near, BROADLEAF_CANOPY.r * 0.86, 0.78, 1.12, 2.0, LEAF_TINTS, canPlantNow);
+  scatter(GROUND_FAR_GROVES, far, BROADLEAF_CANOPY.r * 0.86, 0.9, 1.5, 1.9, LEAF_TINTS, canPlantNow);
+  scatter(GROUND_PALMS, palms, 1.2, 0.72, 1.1, 1.3, PALM_TINTS, canPlantNow);
+
+  // Trees the player can never get close to use the light model; those the walk to the sports ground now passes get the full one
   for (let i = near.length - 1; i >= 0; i--) {
     const p = near[i];
-    if (p.x < minX || p.x > maxX || p.z < minZ || p.z > maxZ) far.push(...near.splice(i, 1));
+    if (!inWalkable(p.x, p.z)) far.push(...near.splice(i, 1));
+  }
+  for (let i = far.length - 1; i >= 0; i--) {
+    const p = far[i];
+    if (inWalkable(p.x, p.z) && !inArea(WORLD_BOUNDS, p.x, p.z)) near.push(...far.splice(i, 1));
   }
   // Last, so that no other tree moves: whatever hangs in front of the cameras at the pen fight bench and the seats makes way
   return {
@@ -475,8 +509,7 @@ export function createTrunkCollider(plan: FoliagePlan): THREE.BufferGeometry {
 
 /** Canopy spheres for every plant in or just outside the explorable area */
 export function canopiesOf(plan: FoliagePlan): CanopySphere[] {
-  const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS;
-  const inside = (p: PlantPlacement) => p.x > minX - 8 && p.x < maxX + 8 && p.z > minZ - 8 && p.z < maxZ + 8;
+  const inside = (p: PlantPlacement) => inWalkable(p.x, p.z, -8);
   return [
     ...[...plan.near, ...plan.far].filter(inside).map((p) => ({ x: p.x, y: BROADLEAF_CANOPY.y * p.s, z: p.z, r: BROADLEAF_CANOPY.r * p.s, trunkR: 0.3 * p.s })),
     ...plan.palms.filter(inside).map((p) => ({

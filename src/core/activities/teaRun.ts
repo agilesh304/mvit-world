@@ -1,7 +1,10 @@
 import { createMission } from './MissionScene';
 import type { MissionSpec } from './mission';
 
-/** Three teas from the canteen, past the pond and the ground, to the main gate. `npm run verify` walks the route and checks the limit */
+/**
+ * Three teas from the canteen, to the bus yard, past the pond, to the main gate. `npm run verify` walks the route and checks the limit.
+ * Sanjay waits by the team bus in the bus yard: the real sports ground across the east road would double the walk and break the 45 s errand
+ */
 export const TEA_RUN_SPEC: MissionSpec = {
   seconds: 45,
   steps: [
@@ -9,10 +12,10 @@ export const TEA_RUN_SPEC: MissionSpec = {
       id: 'ground',
       target: { npcId: 'npc-sanjay' },
       reach: 3.4,
-      objective: { general: 'Tea for Sanjay, Sports Ground', local: 'Sanjay ku tea, Ground la' },
+      objective: { general: 'Tea for Sanjay, Bus Yard', local: 'Sanjay ku tea, Bus Yard la' },
       arrived: {
         title: { general: 'Sanjay has his tea', local: 'Sanjay happy' },
-        body: { general: '“Perfect timing. We were about to start the second half.”', local: '“Semma timing! Second half ippo namakku thaan.”' },
+        body: { general: '“Perfect timing. The team bus leaves for the match in five minutes.”', local: '“Semma timing! Match ku team bus anju nimishathula kelambum.”' },
       },
     },
     {
@@ -36,8 +39,8 @@ export const teaRun = createMission({
   id: 'tea-run',
   title: { general: 'Tea Run', local: 'Tea Delivery' },
   pitch: {
-    general: 'Anna has three teas to send out. Take them to the ground, the pond and the main gate while they are still hot.',
-    local: 'Anna kitta moonu tea irukku. Ground, Pond, Main Gate. Aaradhukku munnaadi kudukkanum, sindhaama po!',
+    general: 'Anna has three teas to send out. Take them to the bus yard, the pond and the main gate while they are still hot.',
+    local: 'Anna kitta moonu tea irukku. Bus Yard, Pond, Main Gate. Aaradhukku munnaadi kudukkanum, sindhaama po!',
   },
   reward: { coins: 25, paidPerDay: 3 },
   spec: TEA_RUN_SPEC,

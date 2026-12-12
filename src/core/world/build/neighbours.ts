@@ -151,7 +151,15 @@ function block(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
     for (let x = x0 + 1; x <= x1 - 1; x += 2.3) b.box(x, h + 2.6, z0 + 2.6, 0.2, 0.24, 5, { bottom: true });
   }
   if (s.landmark === 'twinTower') twinTowerFront(b, s);
-  if (s.landmark === 'archedGlass') archedGlassFront(b, s);
+  if (s.landmark === 'archedGlass') {
+    archedGlassFront(b, s);
+    // The yellow end pavilions and the arched centre stand proud of the footprint, and the walk to the sports ground passes them
+    const half = (z1 - z0) / 2;
+    ctx.later(() => {
+      for (const k of [-1, 1]) ctx.colliders.box('building', x0 - 0.7, cz + k * (half - 4.2), 1.4, 8.4, 0, h + 0.9);
+      ctx.colliders.box('building', x0 - 1.1, cz, 2.2, 13.2, 0, h + 1.6);
+    });
+  }
   ctx.colliders.prism('building', s.pts, 0, h);
   ctx.shade.skirt(s.pts, 2.2, 0.55, 0.058);
   ctx.pave(s.pts);

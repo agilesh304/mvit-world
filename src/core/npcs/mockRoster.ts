@@ -171,7 +171,7 @@ export const MOCK_NPC_ROSTER: CampusNPC[] = [
     dept: 'AI&DS',
     year: 'III Year',
     club: 'Cultural Wing',
-    homeAnchor: [13.0, 0, -109.0],
+    homeAnchor: [98.4, 0, -171.0],
     roamRadius: 2.0,
     roamSpeed: 0.42,
     phase: 5.1,

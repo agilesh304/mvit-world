@@ -7,7 +7,9 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 - `+Z` points to the Main Gate and the gate road, `-Z` to the auditorium and pond, `-X` to the west road, `+X` to the east road.
 - Positions were measured on `public/debug/satellite-mvit.jpg` at **0.34 units per pixel** (`SATELLITE_CALIBRATION`), with roof lean
   removed, then checked against the drone footage and the photos in `reference/`. `?debug=map` lays the photo over the model.
-- Walkable area: `x -52..60`, `z -152..64` (`WORLD_BOUNDS`). Everything outside is backdrop.
+- Walkable area: the campus `x -52..60`, `z -152..64` (`WORLD_BOUNDS`) plus the east annex round the sports ground `x 56..128`, `z -190..-126`
+  (`EAST_ANNEX`). They join across the east road at `z -152..-126`. Use `inWalkable()` / `clampWalkable()` / `walkableEdges()`, never one rectangle.
+  Everything outside is backdrop.
 
 ## 2. Zones
 | Zone | Where `(x, z)` | What is there |
@@ -24,7 +26,8 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 | MVIT Auditorium | `(26.2, -76.4)` | 10 fins, 43 long, across the avenue; walkable veranda (0.5 up) on the avenue side with the dining hall at its east end |
 | Avenue | `z -61.4`, palms at `z -57.4` | Concrete service road between main block and auditorium, coconut palm row, two-wheeler strip; closed at the east end by the twin-tower hostel |
 | Campus Pond | `(-17.5, -98)` | Traced shoreline, shrubs, benches |
-| Sports Ground | around `(22, -118)` | Bare earth pitch with goals, clay court beside the auditorium, bus yard at `z -142` |
+| Bus Yard | around `(22, -124)` | Packed beige lot behind the auditorium: 9 buses in painted bays at `z -142.5`, one more on the sand, clay court beside the auditorium |
+| Sports Ground | `(102.8, -158.2)`, about 35 x 50 | The real ground (drone photo): red-brown earth east of the yellow arched block, beside the two blue-roofed sheds. Faint pitch lines, goals, cricket strip with stumps; shade trees by the sheds, palms on the far edges, a bus on the rim under the red-roofed block, 2 benches. Footpath from the east road at `z -142`, between the yellow arched block and the north-east block (`SPORTS_GROUND_SPEC`) |
 | Central Park | `(6.6, 45)` | Statue plaza, paths, flower beds, between the gate road and SMVMCH |
 
 Roads (`ROAD_SPLINES`): gate road, east road `x ~53`, north service road `z -61.4`, west road `x -31..-47`, medical road, park lane.
@@ -46,9 +49,9 @@ Stands are in `src/core/world/newsStands.ts`, all interactive places in `spots.t
 | Stand, APJ Space | `(27.5, -9.1)`, between planter and plaza |
 | Stand, veranda | `(10.1, -73.2)`, 0.5 up, at the west end beside the campus board |
 | Pen Fight bench | `(29.9, 8.65)`, on the outer walk of APJ Space at 104 degrees, slab 1.45 x 1.0 (`PEN_BENCH` in `penBench.ts`, `CAMPUS_ANCHORS.PEN_BENCH`). The match camera looks down at 65 to 75 degrees: along the bench on upright phones, from the outer long side on wide screens. A low arena shot with the black frames opens and closes the match. Bala stands at the far end (`RIVAL_SPOT`). Keep plants out of `inPenBenchView` and `inArenaView` |
-| Seats | 16, in `SEATS` (`seats.ts`): APJ Space 3, Buddha courtyard 4, pond 2, central park 4, Small Canteen 3. The pond bench at `(-12.6, -83.6)` faces the water |
+| Seats | 18, in `SEATS` (`seats.ts`): APJ Space 3, Buddha courtyard 4, pond 2, central park 4, Small Canteen 3, Sports Ground 2. The pond bench at `(-12.6, -83.6)` faces the water |
 | Small Canteen | `(2.4, -72.35)`, 3.4 x 1.35, against the blue-roofed shed and facing `+X` along the veranda (`CAMPUS_ANCHORS.SMALL_CANTEEN`). Canopy over the corridor, three benches. Also a map destination |
-| Canteen corridor | `x 3.1..5.2, z -84..-64`, between shed and auditorium. Keep it open: it leads from the avenue to the sports ground, and steps at `x 5.2..6.1` join it to the veranda |
+| Canteen corridor | `x 3.1..5.2, z -84..-64`, between shed and auditorium. Keep it open: it leads from the avenue to the bus yard, and steps at `x 5.2..6.1` join it to the veranda |
 | Campus board | `(8.3, -74)`, on the veranda wall in its westernmost bay (`CAMPUS_ANCHORS.CAMPUS_BOARD`) |
 | Dining hall end of the veranda | Kept bare, as in the photos |
 | **Reserved: Clash Squad** | Clay court `(22, -95)`, 18 x 8 (`CAMPUS_ANCHORS.CLASH_ARENA`). Keep it open |
@@ -58,6 +61,6 @@ Stands are in `src/core/world/newsStands.ts`, all interactive places in `spots.t
 1. **Hero axis (`x = 0`)**: from the spawn, gate, Buddha and rotunda line up. Nothing is planted in `|x| < 7.6, 11 < z < 30`.
 2. The gate is the only opening in the front wall between the cabin and the sign wall.
 3. The compound wall stays off the asphalt on every side.
-4. Every district can be reached on foot from the spawn, and nobody can leave `WORLD_BOUNDS`.
+4. Every district can be reached on foot from the spawn, and nobody can leave the walkable area (`WALKABLE_AREAS`).
 5. The APJ deck, the striped lawn and the whole veranda can be walked end to end, with no rise above 0.3.
 6. `<= 60` draw calls, Fast clearly lighter than Full, 1 hemisphere and 1 directional light, no point lights.

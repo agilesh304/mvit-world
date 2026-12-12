@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
-  APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
+  APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, BLUE_SHEDS, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
   MAIN_BLOCK_OUTLINE, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, SPORTS_GROUND,
-  splinePoints, type DistrictZone,
+  SPORTS_GROUND_SPEC, splinePoints, type DistrictZone,
 } from '../core/world/layout';
 import { placeLabel, useCopy } from '../core/copy/VibeContext';
 import type { ActivitySession } from '../core/activities/types';
@@ -24,7 +24,12 @@ const CampusPlan: React.FC = React.memo(() => {
       <rect x={-160} y={-260} width={340} height={420} fill="#7d8f5c" />
       <polygon points={pts(PARK_SPEC.outline)} fill="#8fa566" />
       <polygon points={pts(GAZEBO_GARDEN)} fill="#8fa566" />
-      <polygon points={pts(SPORTS_GROUND)} fill="#d8c19a" />
+      <polygon points={pts(BUS_YARD_LOT)} fill="#d8c19a" />
+      <polygon points={pts(SPORTS_GROUND)} fill="#b8754c" stroke="#9aa35e" strokeWidth={2.4} />
+      <polyline points={pts(SPORTS_GROUND_SPEC.path)} fill="none" stroke="#cfc6b4" strokeWidth={SPORTS_GROUND_SPEC.pathWidth} />
+      {BLUE_SHEDS.map(([x, z, w, d]) => (
+        <rect key={`${x},${z}`} x={x - w / 2} y={z - d / 2} width={w} height={d} fill="#3c79ad" stroke="#d8d9d6" strokeWidth={0.6} />
+      ))}
       <polygon points={pts(CLAY_COURT)} fill="#c98a58" />
       <polygon points={pts(POND_SPEC.shore)} fill="#4d8a8c" />
       {roads.map((r) => (
@@ -137,7 +142,7 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
 
 /** Label offsets so neighbouring names do not collide: [dx, dy, anchor] */
 const LABEL: Record<DistrictZone['id'], [number, number, 'start' | 'middle' | 'end']> = {
-  courtyard: [0, 7, 'middle'], main_block: [2, 8, 'start'], auditorium: [0, 1.6, 'middle'], open_ground: [0, 0, 'middle'], entrance: [8, 7.5, 'start'],
+  courtyard: [0, 7, 'middle'], main_block: [2, 8, 'start'], auditorium: [0, 1.6, 'middle'], open_ground: [0, 0, 'middle'], bus_yard: [0, 1.6, 'middle'], entrance: [8, 7.5, 'start'],
   pond: [0, 1.6, 'middle'], central_park: [4, 4, 'middle'], gazebo: [-3, 12, 'end'], parking: [-6, 1.6, 'end'], canteen: [-5, 1.6, 'end'],
 };
 
@@ -166,7 +171,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
         onClick={(e) => e.stopPropagation()}
         className="panel flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-b-none sm:max-h-[86vh] sm:w-auto sm:max-w-[860px] sm:flex-row sm:rounded-b-[14px]"
       >
-        <svg viewBox="-78 -152 156 224" className="block h-[42dvh] min-h-0 w-full bg-[#7d8f5c] sm:h-[min(78vh,680px)] sm:w-auto" aria-hidden="true">
+        <svg viewBox="-78 -194 208 266" className="block h-[42dvh] min-h-0 w-full bg-[#7d8f5c] sm:h-[min(78vh,680px)] sm:w-auto" aria-hidden="true">
           <CampusPlan />
           {DISTRICTS.map((d) => {
             const [dx, dy, anchor] = LABEL[d.id];

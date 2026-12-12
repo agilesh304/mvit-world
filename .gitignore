@@ -8,3 +8,8 @@ reference/
 .dev.vars*
 !.dev.vars.example
 !.env.example
+
+tmp_shots/
+
+# reference photos for a session, never committed
+tmp_refs/

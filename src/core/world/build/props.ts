@@ -1,5 +1,5 @@
 import { SURF, type GeoBuilder, type P2, type P3 } from '../geo';
-import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT } from '../layout';
+import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT, SPORTS_GROUND_SPEC } from '../layout';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -108,15 +108,24 @@ function bench(b: GeoBuilder): void {
   b.mat(SURF.PAINT, '#8a5a34');
   for (const z of [-0.12, 0.16]) b.box(0, 0.4, z, 1.8, 0.06, 0.25);
   b.box(0, 0.62, -0.32, 1.8, 0.32, 0.05);
+  // The iron holding the back rest stays 1 cm behind the plank. A bar laid through it at a slant showed as a dark diagonal shard seen from close by:
+  // a brace out of the leg, then straight up behind the plank
   b.mat(SURF.PAINT, '#3b4045');
-  for (const x of [-0.72, 0.72]) b.bar([x, 0.36, -0.22], [x, 0.98, -0.36], 0.07, 3);
+  for (const x of [-0.72, 0.72]) b.bar([x, 0.3, -0.215], [x, 0.6, -BENCH_POST_Z], 0.07, 3).bar([x, 0.58, -BENCH_POST_Z], [x, 0.98, -BENCH_POST_Z], 0.07, 3);
 }
+/** Depth of the upright behind the back rest: plank back at 0.345, bar reach 0.035, 1 cm of air */
+export const BENCH_POST_Z = 0.39;
+/** The bench collider reaches past the posts at the back */
+const BENCH_BACK = BENCH_POST_Z + 0.06;
 
 export function buildProps(ctx: CampusContext): void {
   const b = ctx.chunks.props;
 
+  const G = SPORTS_GROUND_SPEC;
+  const ground = <T,>(list: readonly T[], p: T) => list.includes(p);
+
   // Street lamps: the arm leans over the nearest road or plaza
-  for (const [x, , z] of LAMP_POST_POSITIONS) {
+  const lamp = (x: number, z: number) => {
     b.mat(SURF.GLOSS, '#4a5157').cyl(x, 0, z, 0.15, 0.12, 0.5, 5, { top: false });
     b.cyl(x, 0.4, z, 0.085, 0.055, LAMP_HEIGHT - 0.4, 4, { top: false });
     b.box(x, LAMP_HEIGHT - 0.05, z, 1.5, 0.08, 0.1, { left: false, right: false });
@@ -125,16 +134,20 @@ export function buildProps(ctx: CampusContext): void {
     ctx.colliders.cyl('prop', x, z, 0.16, 0, LAMP_HEIGHT, 6);
     ctx.shade.blob(x, z, 0.55, 0.45, 0.1, 6);
     ctx.pave(circle(x, z, 0.8, 6));
-  }
+  };
+  for (const p of LAMP_POST_POSITIONS) if (!ground(G.lamps, p)) lamp(p[0], p[2]);
 
-  for (const [x, z, rot] of BENCHES) {
+  const teakBench = (x: number, z: number, rot: number) => {
     b.push(x, 0.06, z, rot);
     bench(b);
     b.pop();
-    ctx.colliders.box('prop', x, z, 1.8, 0.75, 0, 1.0, rot);
+    // From 0.375 in front to past the posts behind, so nobody brushes through an iron upright
+    const mid = (0.375 - BENCH_BACK) / 2;
+    ctx.colliders.box('prop', x + mid * Math.sin(rot), z + mid * Math.cos(rot), 1.8, 0.375 + BENCH_BACK, 0, 1.0, rot);
     ctx.shade.blob(x, z, 1.15, 0.42, 0.1, 8);
     ctx.pave(circle(x, z, 1.3, 8));
-  }
+  };
+  for (const p of BENCHES) if (!ground(G.benches, p)) teakBench(...p);
 
   // Parked cars and scooters are their own chunk, dropped from the picture when they are only a few pixels tall
   const v = ctx.chunks.vehicles;
@@ -157,9 +170,8 @@ export function buildProps(ctx: CampusContext): void {
     ctx.colliders.box('car', x + (Math.cos(rot) * w) / 2, z - (Math.sin(rot) * w) / 2, w + 0.7, 1.6, 0, 1.2, rot);
   }
 
-  // Bus line-up at the far end of the ground, plus one parked out on the sand
-  const n = ctx.chunks.neighboursNorth;
-  const place = (x: number, z: number, rot: number, detailed: boolean) => {
+  // Bus line-up at the far end of the bus yard, one parked out on the sand, and one on the rim of the sports ground
+  const place = (x: number, z: number, rot: number, detailed: boolean, n = ctx.chunks.neighboursNorth) => {
     n.push(x, 0.03, z, rot);
     bus(n, detailed);
     n.pop();
@@ -172,12 +184,25 @@ export function buildProps(ctx: CampusContext): void {
   for (let i = 0; i < BUS_YARD.count; i++) place(BUS_YARD.x0 + i * BUS_YARD.pitch, BUS_YARD.z, BUS_YARD.rotY, false);
   place(COLLEGE_BUS.position[0], COLLEGE_BUS.position[2], COLLEGE_BUS.rotationY, true);
 
-  // Football goals on the sandy ground
-  b.mat(SURF.PAINT, '#ece9df');
-  for (const x of [6, 42]) {
-    b.bar([x, 0, -124.6], [x, 2.1, -124.6], 0.12, 4).bar([x, 0, -119.4], [x, 2.1, -119.4], 0.12, 4).bar([x, 2.1, -124.6], [x, 2.1, -119.4], 0.12, 4);
-    for (const z of [-124.6, -119.4]) ctx.colliders.cyl('prop', x, z, 0.1, 0, 2.2, 5);
-  }
+  // The sports ground: built late, so that its lamps, benches, goals and bus move none of the trees elsewhere (CampusContext.late)
+  ctx.later(() => {
+    for (const [x, , z] of G.lamps) lamp(x, z);
+    for (const p of G.benches) teakBench(...p);
+    place(G.bus.position[0], G.bus.position[2], G.bus.rotationY, true, ctx.chunks.neighboursEast);
+    // Football goals at both ends: slim posts, so they stop the player without pulling the camera in
+    const { x: px, z: pz, hl } = G.pitch;
+    const half = 2.6;
+    b.mat(SURF.PAINT, '#ece9df');
+    for (const k of [-1, 1]) {
+      const z = pz + k * hl;
+      b.bar([px - half, 0, z], [px - half, 2.1, z], 0.12, 4).bar([px + half, 0, z], [px + half, 2.1, z], 0.12, 4).bar([px - half, 2.1, z], [px + half, 2.1, z], 0.12, 4);
+      for (const x of [px - half, px + half]) ctx.thin.cyl('prop', x, z, 0.1, 0, 2.2, 5);
+    }
+    // Stumps at both ends of the cricket strip: knee-high, nothing to bump into
+    const c = G.cricket;
+    b.mat(SURF.PAINT, '#e8dcc0');
+    for (const k of [-1, 1]) for (const dx of [-0.11, 0, 0.11]) b.bar([c.x + dx, 0, c.z + k * (c.hl - 1.1)], [c.x + dx, 0.6, c.z + k * (c.hl - 1.1)], 0.04, 3);
+  });
 
   // Notice board beside the courtyard path
   b.push(-10.9, 0, 4.6, 1.2);

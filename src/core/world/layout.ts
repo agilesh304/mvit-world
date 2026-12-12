@@ -9,7 +9,7 @@ import type { P2 } from './geo';
 export interface DistrictZone {
   id:
     | 'courtyard' | 'main_block' | 'auditorium' | 'open_ground' | 'entrance'
-    | 'pond' | 'central_park' | 'gazebo' | 'parking' | 'canteen';
+    | 'pond' | 'central_park' | 'gazebo' | 'parking' | 'canteen' | 'bus_yard';
   label: string;
   center: [number, number, number];
   radius: number;
@@ -17,7 +17,68 @@ export interface DistrictZone {
   teleportYaw: number;
 }
 
-export const WORLD_BOUNDS = { minX: -52, maxX: 60, minZ: -152, maxZ: 64 };
+export interface Area {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+/** The campus proper */
+export const WORLD_BOUNDS: Area = { minX: -52, maxX: 60, minZ: -152, maxZ: 64 };
+/**
+ * The real sports ground lies east of the east road, past the yellow arched block and beside the blue-roofed sheds. A second walkable rectangle,
+ * joined to the first where they overlap (x 56..60, z -152..-126); the footpath crosses the road shoulder into it between the two red-roofed blocks
+ */
+export const EAST_ANNEX: Area = { minX: 56, maxX: 128, minZ: -190, maxZ: -126 };
+export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX];
+/** Box round everything walkable */
+export const WALKABLE_EXTENT: Area = {
+  minX: Math.min(...WALKABLE_AREAS.map((a) => a.minX)),
+  maxX: Math.max(...WALKABLE_AREAS.map((a) => a.maxX)),
+  minZ: Math.min(...WALKABLE_AREAS.map((a) => a.minZ)),
+  maxZ: Math.max(...WALKABLE_AREAS.map((a) => a.maxZ)),
+};
+export const inArea = (a: Area, x: number, z: number, margin = 0): boolean => x > a.minX + margin && x < a.maxX - margin && z > a.minZ + margin && z < a.maxZ - margin;
+/** Inside the walkable area, at least `margin` from its edge (a negative margin reaches past it) */
+export const inWalkable = (x: number, z: number, margin = 0): boolean => WALKABLE_AREAS.some((a) => inArea(a, x, z, margin));
+/** Nearest point at least `margin` inside the walkable area */
+export function clampWalkable(x: number, z: number, margin: number): [number, number] {
+  let best: [number, number] = [x, z];
+  let bestD = Infinity;
+  for (const a of WALKABLE_AREAS) {
+    const p: [number, number] = [Math.min(Math.max(x, a.minX + margin), a.maxX - margin), Math.min(Math.max(z, a.minZ + margin), a.maxZ - margin)];
+    const d = Math.hypot(p[0] - x, p[1] - z);
+    if (d < bestD) [best, bestD] = [p, d];
+  }
+  return best;
+}
+/**
+ * The outline of the walkable area as wall pieces [x0, z0, x1, z1, outX, outZ]: every edge of every rectangle, minus the stretch that runs
+ * inside another one. `out` points away from the walkable side
+ */
+export function walkableEdges(): Array<[number, number, number, number, number, number]> {
+  const edges: Array<[number, number, number, number, number, number]> = [];
+  const covered = (x: number, z: number, self: Area) => WALKABLE_AREAS.some((a) => a !== self && x > a.minX && x < a.maxX && z > a.minZ && z < a.maxZ);
+  for (const a of WALKABLE_AREAS) {
+    const sides: Array<[number, number, number, number, number, number]> = [
+      [a.minX, a.minZ, a.minX, a.maxZ, -1, 0], [a.maxX, a.minZ, a.maxX, a.maxZ, 1, 0],
+      [a.minX, a.minZ, a.maxX, a.minZ, 0, -1], [a.minX, a.maxZ, a.maxX, a.maxZ, 0, 1],
+    ];
+    for (const [x0, z0, x1, z1, ox, oz] of sides) {
+      // Cut the edge where other rectangles start and end, and keep the pieces whose middle is not inside one of them
+      const along = x0 === x1 ? [z0, z1] : [x0, x1];
+      const cuts = new Set(along);
+      for (const b of WALKABLE_AREAS) for (const c of x0 === x1 ? [b.minZ, b.maxZ] : [b.minX, b.maxX]) if (c > along[0] && c < along[1]) cuts.add(c);
+      const ts = [...cuts].sort((p, q) => p - q);
+      for (let i = 0; i < ts.length - 1; i++) {
+        const m = (ts[i] + ts[i + 1]) / 2;
+        const [mx, mz] = x0 === x1 ? [x0, m] : [m, z0];
+        if (!covered(mx, mz, a)) edges.push(x0 === x1 ? [x0, ts[i], x0, ts[i + 1], ox, oz] : [ts[i], z0, ts[i + 1], z0, ox, oz]);
+      }
+    }
+  }
+  return edges;
+}
 
 export const SATELLITE_CALIBRATION = {
   url: '/debug/satellite-mvit.jpg',
@@ -371,7 +432,7 @@ export const PARKING_LOT: { outline: P2[]; apron: P2[]; cars: Array<[number, num
   bikes: [[-40.6, -21.0, 0.0, 8], [-38.0, -42.6, 1.57, 5], [AVENUE_SPEC.strip[0] - 4.6, AVENUE_SPEC.strip[1], 0.0, 9]],
 };
 
-// ---------------------------------------------------------------- North: pond, sports ground, bus yard
+// ---------------------------------------------------------------- North: pond, bus yard; east: the sports ground
 export const POND_SPEC = {
   center: [-17.5, 0, -98.0] as [number, number, number],
   /** closed shoreline, traced from the satellite image (dry-season size from the drone footage) */
@@ -382,12 +443,38 @@ export const POND_SPEC = {
   })(),
 };
 
-export const OPEN_GROUND_SPEC = { center: [22.0, 0, -118.0] as [number, number, number], width: 40, depth: 34 };
-export const SPORTS_GROUND: P2[] = [[2, -104], [10, -101], [30, -101.6], [46.6, -100], [47.4, -120], [46.8, -148], [20, -151], [-2, -149], [-4, -132], [-1, -114]];
+/** Packed beige lot behind the auditorium where the college buses park */
+export const BUS_YARD_LOT: P2[] = [[2, -104], [10, -101], [30, -101.6], [46.6, -100], [47.4, -120], [46.8, -148], [20, -151], [-2, -149], [-4, -132], [-1, -114]];
 export const CLAY_COURT: P2[] = [[9, -89.4], [34, -88.8], [36, -93], [33.4, -100], [14, -100.4], [8, -96]];
-/** Yellow college buses lined up at the far end of the ground (from the drone footage) */
+/** Yellow college buses lined up at the far end of the lot (from the drone footage) */
 export const BUS_YARD = { x0: 8.5, z: -142.5, count: 9, pitch: 3.5, rotY: Math.PI / 2 };
 export const COLLEGE_BUS = { position: [24, 0, -134.6] as [number, number, number], rotationY: 0.04, length: 7.8, width: 2.5 };
+
+/**
+ * The real Sports Ground (drone photo, and the plot the user marked): wide red-brown earth on the open lawn east of the yellow arched block,
+ * beside the two blue-roofed sheds. Its long side runs along the red-roofed blocks; dense shade trees part it from the sheds and palms line
+ * the far edge. Pitch lines are faint, as on a ground that is swept by hand
+ */
+export const SPORTS_GROUND: P2[] = [
+  [86.2, -134.4], [94, -133.2], [104, -132.8], [113.6, -133.4], [118.8, -136.4], [120.2, -146], [120.4, -160], [119.6, -173], [117, -180.6],
+  [108, -183.2], [96, -183.4], [89.6, -181.6], [86.4, -175], [85.4, -160], [85.4, -146],
+];
+export const SPORTS_GROUND_SPEC = {
+  /** football pitch: centre, half width (x), half length (z) */
+  pitch: { x: 102.8, z: -158.2, hw: 13.4, hl: 20.8, circle: 4.4, goal: 5.2 },
+  /** cricket strip beside the centre circle, along z */
+  cricket: { x: 94.6, z: -158.2, hw: 0.95, hl: 7.6 },
+  /** from the east road shoulder, between the yellow arched block and the north-east block, to the near corner of the ground */
+  path: [[54.4, -142.2], [62, -142], [70, -141.8], [78.6, -142.1], [86.6, -143.2]] as P2[],
+  pathWidth: 2.6,
+  /** a college bus parked along the rim, under the red-roofed block */
+  bus: { position: [81.7, 0, -165.4] as [number, number, number], rotationY: Math.PI / 2 + 0.03 },
+  /** street lamps along the footpath and the west rim */
+  lamps: [[70.0, 0, -139.8], [83.4, 0, -138.6], [83.2, 0, -156.0]] as [number, number, number][],
+  /** concrete-and-teak benches [x, z, rotY]: the west rim beside the footpath, and the shady east edge. Both look over the ground */
+  benches: [[83.2, -149.4, Math.PI / 2 + 0.06], [122.9, -161.0, -Math.PI / 2 - 0.08]] as Array<[number, number, number]>,
+};
+export const OPEN_GROUND_SPEC = { center: [SPORTS_GROUND_SPEC.pitch.x, 0, SPORTS_GROUND_SPEC.pitch.z] as [number, number, number], width: 26, depth: 40 };
 
 // ---------------------------------------------------------------- Central park (between the gate road and SMVMCH)
 export const PARK_SPEC = {
@@ -471,6 +558,8 @@ export const LAMP_POST_POSITIONS: [number, number, number][] = [
   [-30.0, 0, -58.4], [-8.0, 0, -58.4], [14.0, 0, -58.4], [34.0, 0, -58.4],
   // east road
   [49.8, 0, 6.0], [49.8, 0, -16.0], [49.8, 0, -38.0], [49.8, 0, -84.0], [49.0, 0, -108.0], [48.6, 0, -130.0],
+  // footpath to the sports ground, and its west rim
+  ...SPORTS_GROUND_SPEC.lamps,
   // park
   [-1.2, 0, 36.0], [13.6, 0, 38.6], [-2.4, 0, 51.6], [14.6, 0, 52.0],
 ];
@@ -481,6 +570,7 @@ export const BENCHES: Array<[number, number, number]> = [
   [44.9, -7.4, -1.35], [18.6, -10.9, 0.15],
   [-0.6, 45.0, 1.57], [13.8, 45.0, -1.57], [6.6, 52.2, 3.14], [-10.8, 37.6, 0.2],
   [-3.2, -94.0, -1.35], [-12.6, -83.6, Math.PI + 0.12], // both look over the pond
+  ...SPORTS_GROUND_SPEC.benches,
 ];
 
 /** Plain stone slab seats along the outer walk behind the striped lawn: [x, z, rotY, ground level]. The one at 104 degrees is the Pen Fight Arena (penBench.ts) */
@@ -496,7 +586,8 @@ export const DISTRICTS: DistrictZone[] = [
   { id: 'gazebo', label: 'Gazebo Garden', center: [-26, 0, 18.6], radius: 12, teleportPos: [-23.0, 0.8, 11.0], teleportYaw: 2.88 },
   { id: 'auditorium', label: 'MVIT Auditorium', center: [26, 0, -70], radius: 24, teleportPos: [9.0, 0.8, -61.4], teleportYaw: -0.95 },
   { id: 'canteen', label: 'Small Canteen', center: [4, 0, -72.4], radius: 8, teleportPos: [4.6, 0.88, -72.35], teleportYaw: Math.PI / 2 },
-  { id: 'open_ground', label: 'Sports Ground', center: [22, 0, -122], radius: 30, teleportPos: [22, 0.8, -104.5], teleportYaw: 0 },
+  { id: 'open_ground', label: 'Sports Ground', center: [103, 0, -158], radius: 30, teleportPos: [84.2, 0.8, -142.8], teleportYaw: -0.89 },
+  { id: 'bus_yard', label: 'Bus Yard', center: [22, 0, -124], radius: 26, teleportPos: [22, 0.8, -104.5], teleportYaw: 0 },
   { id: 'pond', label: 'Campus Pond', center: [-17.5, 0, -98], radius: 19, teleportPos: [-3.4, 0.8, -90.6], teleportYaw: 1.1 },
   { id: 'central_park', label: 'Central Park', center: [0, 0, 42], radius: 23, teleportPos: [4.6, 0.8, 30.0], teleportYaw: Math.PI },
   { id: 'parking', label: 'West Parking', center: [-36, 0, -32], radius: 15, teleportPos: [-41.2, 0.8, -30.0], teleportYaw: -1.3 },

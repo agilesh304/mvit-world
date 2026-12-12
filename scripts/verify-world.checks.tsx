@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
 import {
-  CAMERA_MODES, FRONT_SIDESTEPS, VIEW_BLEND_SECONDS, VIEW_MODES, ViewRig, eyeDirection, moveInCameraFrame, nextCameraMode, parseCameraMode, viewPosition,
+  CAMERA_MODES, FRONT_SIDESTEPS, VIEW_BLEND_SECONDS, VIEW_MODES, ViewRig, bodyFadeAt, eyeDirection, moveInCameraFrame, nextCameraMode, parseCameraMode, viewPosition,
   type CameraMode,
 } from '../src/core/controller/viewModes';
 import { MOCK_NPC_ROSTER, npcInView, npcPose } from '../src/core/npcs/mockRoster';
@@ -11,6 +11,7 @@ import { SHADOW_STEP, aimSun, configureSunShadow } from '../src/core/scene/sun';
 import { CAMPUS_ANCHORS } from '../src/core/world/anchors';
 import { buildCampus } from '../src/core/world/build';
 import { SIGN_WALL } from '../src/core/world/build/gate';
+import { BENCH_POST_Z } from '../src/core/world/build/props';
 import { AUD, DINING, HALL_HALF } from '../src/core/world/build/auditorium';
 import { CampusWorld } from '../src/core/world/CampusWorld';
 import { createCampusScene } from '../src/core/world/campusScene';
@@ -21,7 +22,7 @@ import {
 import { pointInPolygon } from '../src/core/world/geo';
 import {
   APJ_DECK_Y, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLUE_SHEDS, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
-  ROAD_SPLINES, WORLD_BOUNDS, detectDistrict, splinePoints,
+  ROAD_SPLINES, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
 } from '../src/core/world/layout';
 import { sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
@@ -215,7 +216,7 @@ const sun = new THREE.DirectionalLight();
 configureSunShadow(sun, 2048);
 const stops: Array<{ name: string; p: readonly [number, number, number] }> = [{ name: 'spawn', p: PLAYER_SPAWN.position }, ...DISTRICTS.map((d) => ({ name: d.label, p: d.teleportPos }))];
 // and a grid over the whole map, because the dearest view is not always at a destination
-for (let x = WORLD_BOUNDS.minX + 6; x < WORLD_BOUNDS.maxX; x += 10) for (let z = WORLD_BOUNDS.minZ + 6; z < WORLD_BOUNDS.maxZ; z += 10) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
+for (let x = WALKABLE_EXTENT.minX + 6; x < WALKABLE_EXTENT.maxX; x += 10) for (let z = WALKABLE_EXTENT.minZ + 6; z < WALKABLE_EXTENT.maxZ; z += 10) if (inWalkable(x, z)) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
 const heaviest: Record<string, number> = {};
 for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const) {
   const worst = { calls: 0, tris: 0, at: '' };
@@ -340,7 +341,7 @@ const RISE = 0.3; // stairs and kerbs; anything taller has to be walked round or
 /** Height of the floor here for someone whose feet are at `feet` */
 const floorAt = (x: number, z: number, feet: number) =>
   solidsNear(x, z).reduce((y, s) => (s.y1 > y && s.y1 <= feet + RISE && distToSolid(x, z, s) === 0 ? s.y1 : y), 0);
-const { minX, maxX, minZ, maxZ } = WORLD_BOUNDS;
+const { minX, maxX, minZ, maxZ } = WALKABLE_EXTENT;
 const key = (i: number, j: number) => `${i},${j}`;
 const reached = new Map<string, readonly [number, number, number]>();
 {
@@ -461,7 +462,7 @@ check('every destination can be walked to from the gate', unreachable.length ===
   }
   check('the veranda flag never cuts into the pilaster behind it', clearance > 0.04, `${clearance.toFixed(2)} clear at the closest`);
 }
-const escaped = walkable.filter(([x, z]) => x < minX - 1 || x > maxX + 1 || z < minZ - 1 || z > maxZ + 1);
+const escaped = walkable.filter(([x, z]) => !inWalkable(x, z, -1));
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
 const trespassing = walkable.filter(([x, z]) => pointInPolygon(x, z, MAIN_BLOCK_OUTLINE) || pointInPolygon(x, z, POND_SPEC.shore));
 check('no route leads into the main block or the pond', trespassing.length === 0, list(trespassing));
@@ -475,7 +476,7 @@ check('no route leads into the main block or the pond', trespassing.length === 0
     for (let i = 0; i < p.count; i++) all.push([p.getX(i), p.getY(i), p.getZ(i)]);
   }
   const solidWalls = solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds' && s.y1 > 0.5);
-  const atBodyHeight = all.filter(([x, y, z]) => y > 0.7 && y < 1.9 && x > minX && x < maxX && z > minZ && z < maxZ);
+  const atBodyHeight = all.filter(([x, y, z]) => y > 0.7 && y < 1.9 && inWalkable(x, z));
   const ghosts = atBodyHeight.filter(([x, , z]) => !solidWalls.some((s) => distToSolid(x, z, s) < 0.45)); // pilasters stand 0.44 proud
   check('no visible wall, prop or fence can be walked through', ghosts.length === 0, list(ghosts) || `${num(atBodyHeight.length)} vertices at body height`);
   const invisible = solidWalls.filter((s) => s.tag !== 'water' && !all.some(([x, y, z]) => y > 0.15 && distToSolid(x, z, s) < 0.45));
@@ -570,7 +571,7 @@ check('nobody stands on a teleport spot', npcCrowding.length === 0, npcCrowding.
 console.log('\n== Layout ==');
 const roads = ROAD_SPLINES.map((r) => ({ half: r.width / 2, pts: splinePoints(r.points, 400) }));
 const roadClearance = (x: number, z: number) => Math.min(...roads.map((r) => Math.min(...r.pts.map((p) => Math.hypot(p[0] - x, p[1] - z))) - r.half));
-const inMap = (x: number, z: number) => x > minX + 1 && x < maxX - 1 && z > minZ + 1 && z < maxZ - 1;
+const inMap = (x: number, z: number) => inWalkable(x, z, 1);
 const onRoad = roads.flatMap((r) => r.pts.filter(([x, z]) => inMap(x, z) && hitAt(x, z, 0.6)));
 check('roads are clear along their centre lines', onRoad.length === 0, list(onRoad));
 let fenceMin = Infinity;
@@ -863,6 +864,79 @@ console.log('\n== View modes ==');
     if (best < 2.5) tight.push(`${d.label} ${best.toFixed(1)}`);
   }
   check('front view finds room at every arrival', tight.length === 0, tight.join(', '));
+
+  // Front view in the corridor between the blue shed and the auditorium, by the same steps as Player.tsx: sidestep, pull in before walls
+  // and leaves. From where the camera ends up, the head, the chest and the hip must all be in sight
+  const caster = new THREE.Raycaster();
+  const wallAt = (from: THREE.Vector3, to: THREE.Vector3, far: number) => {
+    caster.set(from, to);
+    caster.far = far;
+    return caster.intersectObject(world)[0]?.distance ?? Infinity;
+  };
+  const freeAt = (yaw: number) => {
+    viewPosition(now, target, yaw, front);
+    dir.subVectors(now, origin);
+    const len = dir.length();
+    dir.divideScalar(len);
+    return Math.min(1, clampToCanopies(origin, dir, Math.min(len, wallAt(origin, dir, len) - 0.35), trunks, true) / len);
+  };
+  const leavesBetween = (a: THREE.Vector3, b: THREE.Vector3) => {
+    const ray = new THREE.Ray(a, b.clone().sub(a).normalize());
+    const far = a.distanceTo(b);
+    return trunks.some((c) => {
+      const hit = ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(c.x, c.y, c.z), c.r), new THREE.Vector3());
+      return hit !== null && hit.distanceTo(a) < far;
+    });
+  };
+  const [cx, , cz] = SMALL_CANTEEN_SITE.position;
+  const corridor = walkable.filter(([x, z]) => Math.hypot(x - cx, z - cz) < 9);
+  const hidden: string[] = [];
+  let views = 0;
+  let closest = Infinity;
+  let waistHigh = 0;
+  const faded: string[] = [];
+  const camAt = new THREE.Vector3();
+  const part = new THREE.Vector3();
+  for (const [x, z, floor] of corridor.filter((_, i) => i % 3 === 0)) for (let h = 0; h < 12; h++) {
+    const yaw = (h / 12) * Math.PI * 2;
+    target.set(x, floor + CAPSULE_REST, z);
+    origin.set(x, target.y + front.lift, z);
+    let side = 0;
+    if (freeAt(yaw) < 0.7) {
+      let best = -Infinity;
+      for (const s of FRONT_SIDESTEPS) {
+        const free = freeAt(yaw + s) - Math.abs(s) * 0.05;
+        if (free > best + 1e-3) [best, side] = [free, s];
+      }
+    }
+    viewPosition(now, target, yaw + side, front);
+    dir.subVectors(now, origin);
+    const len = dir.length();
+    dir.divideScalar(len);
+    const hit = wallAt(origin, dir, len + 0.35);
+    let reach = hit < len + 0.35 ? Math.min(len, Math.max(hit - 0.55, hit * 0.45)) : len;
+    reach = Math.min(reach, clampToCanopies(origin, dir, reach, trunks, true));
+    camAt.copy(origin).addScaledVector(dir, reach);
+    if (reach < len) camAt.y = duckBelowCanopies(camAt, trunks, target.y + 0.3);
+    views++;
+    closest = Math.min(closest, Math.hypot(camAt.x - x, camAt.y - target.y - 0.45, camAt.z - z));
+    if (Math.hypot(camAt.x - x, camAt.y - target.y - 0.45, camAt.z - z) < 1.0) faded.push(`(${x.toFixed(1)}, ${z.toFixed(1)}) facing ${h * 30}°`);
+    for (const [name, up] of [['head', 0.5], ['chest', 0.18], ['hip', -0.12]] as const) {
+      part.set(x, target.y + up, z);
+      const to = part.clone().sub(camAt);
+      const far = to.length();
+      if (wallAt(camAt, to.divideScalar(far), far) < far - 0.05 || leavesBetween(camAt, part)) {
+        // a counter, a table or a stool may hide the hip of someone standing right behind it, as it would in a photo
+        if (name === 'hip') waistHigh++;
+        else hidden.push(`${name} at (${x.toFixed(1)}, ${z.toFixed(1)}) facing ${h * 30}°`);
+        break;
+      }
+    }
+  }
+  check('front view by the blue shed always shows head and chest', corridor.length > 20 && hidden.length === 0, hidden.slice(0, 4).join(', ') || `${views} views, hip behind furniture in ${waistHigh}, camera ${closest.toFixed(2)} from the head at the closest`);
+  check('front view by the blue shed keeps the player solid, also up against its long wall', faded.length <= views * 0.001, `${faded.length} of ${views} views fade the player${faded.length ? ': ' + faded.slice(0, 3).join(', ') : ''}`);
+  check('the iron behind a bench back rest keeps clear of the plank', BENCH_POST_Z - 0.035 >= 0.345 + 0.008, `${((BENCH_POST_Z - 0.035 - 0.345) * 1200).toFixed(0)} mm of air`);
+  check('a camera pulled in by a wall or a tree never dissolves the player', bodyFadeAt(MIN_CAMERA_DISTANCE, 0) === 1 && bodyFadeAt(0.3, 0) === 0 && bodyFadeAt(1.0, 1) < 1, `faded from ${MIN_CAMERA_DISTANCE} in other views: ${bodyFadeAt(MIN_CAMERA_DISTANCE, 0)}`);
 }
 
 // ================================================================ The MVIT Daily
@@ -1412,7 +1486,7 @@ function plateOf(id: string) {
 // ================================================================ Sit and chill
 console.log('\n== Sit and chill ==');
 {
-  const LANDMARKS: Landmark[] = ['apj', 'pond', 'courtyard', 'canteen', 'park'];
+  const LANDMARKS: Landmark[] = ['apj', 'pond', 'courtyard', 'canteen', 'park', 'ground'];
   const PARTS: DayPart[] = ['morning', 'day', 'golden', 'night'];
   const faults: string[] = [];
   for (const seat of SEATS) {
@@ -1500,7 +1574,7 @@ console.log('\n== Sit and chill ==');
   for (let i = 0; i < idx.count; i += 3) {
     const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, idx.getX(i + k)));
     const isBag = part.getX(idx.getX(i)) === 2;
-    const onChest = [a, b, c].every((v) => v.z > -0.001 && v.y > 0.83 && v.y < 1.18 && Math.abs(v.x) < Math.max(...R) + 0.001);
+    const onChest = [a, b, c].every((v) => v.z > -0.001 && v.y > 0.83 && v.y < 1.2 && Math.abs(v.x) < Math.max(...R) + 0.001);
     if (!onChest) continue;
     if (isBag) for (const [u, v] of [[0, 0], [1, 0], [0, 1], [0.5, 0], [0, 0.5], [0.5, 0.5], [0.33, 0.33]]) strap.push(a.clone().multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v));
     else if (part.getX(idx.getX(i)) === 0) shirt.push(new THREE.Triangle(a, b, c));

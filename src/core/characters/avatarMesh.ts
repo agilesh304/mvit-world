@@ -44,6 +44,8 @@ const SHOULDER_Y = 1.12;
 const ELBOW_Y = 0.87;
 const NECK_Y = 1.18;
 const ARM_X = 0.187;
+/** Sideways shift of the sleeve per unit of height above the elbow: its top sits on the shoulder, not beside it */
+const SLEEVE_LEAN = 0.16;
 /** Seated: thighs forward and a little down, shins upright */
 const SIT_HIP = 1.36;
 const SIT_KNEE = 1.36;
@@ -64,15 +66,21 @@ export function chestZ(x: number, y: number): number {
 }
 /** Air between shirt and strap. A flat strap laid through the round chest came out of it in dark slivers seen from close by */
 export const STRAP_AIR = 0.011;
+/** Half the width of a strap. Wide enough to cover whole pixels on a phone at a low resolution, so its edges do not crawl */
+const STRAP_HALF = 0.023;
 
 /** Both straps of the backpack: up the chest, over the shoulder and down to the bag, always outside the shirt */
 function straps(b: GeoBuilder): void {
   for (const s of [-1, 1]) {
     const row = (y: number, x: number, z?: number): [P3, P3] => {
-      const at = (u: number): P3 => [s * u, y, z ?? chestZ(u, y) + STRAP_AIR];
-      return s > 0 ? [at(x - 0.019), at(x + 0.019)] : [at(x + 0.019), at(x - 0.019)];
+      // Over the shoulder `z` is a minimum: the shirt's own slope, plus the air, wins wherever it stands out further
+      const at = (u: number): P3 => {
+        const out = chestZ(u, y) + STRAP_AIR;
+        return [s * u, y, z === undefined ? out : Math.sign(z) * Math.max(Math.abs(z), out)];
+      };
+      return s > 0 ? [at(x - STRAP_HALF), at(x + STRAP_HALF)] : [at(x + STRAP_HALF), at(x - STRAP_HALF)];
     };
-    const rows = [row(0.86, 0.098), row(0.945, 0.096), row(1.03, 0.094), row(1.1, 0.09), row(1.145, 0.086), row(1.188, 0.083, 0.03), row(1.188, 0.083, -0.04), row(1.12, 0.086, -0.118)];
+    const rows = [row(0.86, 0.098), row(0.945, 0.096), row(1.03, 0.094), row(1.1, 0.09), row(1.145, 0.086), row(1.17, 0.0845), row(1.194, 0.083, 0.034), row(1.194, 0.083, -0.044), row(1.12, 0.086, -0.118)];
     for (let i = 0; i < rows.length - 1; i++) b.quad(rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]);
   }
 }
@@ -117,10 +125,14 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
   for (const [limb, s] of [[ARM_L, -1], [ARM_R, 1]] as const) {
     const x = s * ARM_X;
     part(limb, SHIRT, ALWAYS, '#ffffff', () => {
-      b.lathe(x, 0, [[0.045, ELBOW_Y - 0.005], [0.053, SHOULDER_Y - 0.03], [0.022, SHOULDER_Y + 0.034]], 6);
+      // Leans in towards the neck, so the top of the sleeve meets the shirt instead of standing off the shoulder.
+      // The hem turns in under itself to a cuff narrower than the forearm: no dark ring to see from below
+      b.pushMatrix(new THREE.Matrix4().set(1, -s * SLEEVE_LEAN, 0, s * SLEEVE_LEAN * ELBOW_Y, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+      b.lathe(x, 0, [[0.03, ELBOW_Y - 0.002], [0.047, ELBOW_Y - 0.007], [0.053, SHOULDER_Y - 0.03], [0.04, SHOULDER_Y + 0.02], [0, SHOULDER_Y + 0.045]], 6);
+      b.pop();
     });
     part(limb + 0.5, SKIN, ALWAYS, '#ffffff', () => {
-      b.cyl(x, 0.67, 0.005, 0.029, 0.039, ELBOW_Y - 0.65, 5, { top: false });
+      b.cyl(x, 0.67, 0.005, 0.029, 0.036, ELBOW_Y - 0.65, 5, { top: false });
       b.ellipsoid(x, 0.635, 0.012, 0.03, 0.054, 0.038, 4, 3);
     });
   }

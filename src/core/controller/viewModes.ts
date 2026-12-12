@@ -161,5 +161,14 @@ export function moveInCameraFrame(out: { x: number; y: number }, x: number, y: n
   out.y = wx * fx + wz * fz;
 }
 
-/** Sidesteps the front camera may try when a wall or tree is in its way */
-export const FRONT_SIDESTEPS = [0, 0.6, -0.6, 1.2, -1.2] as const;
+/**
+ * 1 = solid, 0 = gone, by the distance from the camera to the head. Going into the eyes the body fades early, so it is gone by the time
+ * the camera gets there. Every other view starts fading only closer than MIN_CAMERA_DISTANCE (1.35): a wall or a tree that pulls the camera in
+ * must never dissolve the player in a screen-door pattern
+ */
+export function bodyFadeAt(headGap: number, eyes: number): number {
+  return eyes > 0.01 ? THREE.MathUtils.smoothstep(headGap, 0.7, 1.5) : THREE.MathUtils.smoothstep(headGap, 0.45, 1.0);
+}
+
+/** Sidesteps the front camera may try when a wall or tree is in its way. The last pair, beside the player, is for someone facing a long wall up close */
+export const FRONT_SIDESTEPS = [0, 0.6, -0.6, 1.2, -1.2, 1.6, -1.6] as const;

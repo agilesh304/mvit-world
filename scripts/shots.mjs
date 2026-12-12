@@ -1,0 +1,117 @@
+/**
+ * Headless screenshots of the built app: `npm run shots` (builds first). No window opens.
+ * Uses the Microsoft Edge already installed on this machine through playwright-core, which downloads no browser.
+ * Serves dist/ itself, takes the shots below into tmp_shots/ and fails on any page error, console error or shader error.
+ *
+ *   npm run shots                 all shots
+ *   npm run shots -- gate seat    only these (by name)
+ *   SHOTS_CHANNEL=chrome npm run shots   use Chrome instead of Edge
+ */
+import { createServer } from 'node:http';
+import { readFile, mkdir, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dist = path.join(root, 'dist');
+const out = path.join(root, 'tmp_shots');
+
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
+
+/** name, device, URL query, seconds to let the scene settle (camera glides, arena shot) */
+const SHOTS = [
+  { name: 'gate-front', device: PHONE, query: 'autospawn&touch=1&view=front&time=10:00', wait: 6 },
+  // 11 December has an unread edition: the NEW EDITION flag over the main block stand, seen through the open gate between the leaves and the lintel
+  { name: 'gate-arrival', device: PHONE, query: 'autospawn&touch=1&day=2026-12-11&time=10:00', wait: 6 },
+  { name: 'courtyard-seat', device: PHONE, query: 'autospawn&touch=1&seat=courtyard-nw&time=10:00', wait: 8 },
+  { name: 'shed-front', device: PHONE, query: 'autospawn&touch=1&view=front&at=-1.2,-68,0&time=10:00', wait: 6 },
+  { name: 'pen-fight', device: PHONE, query: 'autospawn&touch=1&play=pens&time=10:00', wait: 10 },
+  { name: 'canteen-dusk', device: DESKTOP, query: 'autospawn&at=7,-72,1.571&time=18:30', wait: 6 },
+  { name: 'drone', device: DESKTOP, query: 'autospawn&view=drone&time=10:00', wait: 7 },
+  // The real Sports Ground east of the yellow arched block: from above (looking west over it to the red-roofed blocks), on arrival, and from a bench
+  { name: 'ground-drone', device: DESKTOP, query: 'autospawn&view=drone&at=106,-158,1.571&time=12:30', wait: 7 },
+  { name: 'ground-arrival', device: PHONE, query: 'autospawn&touch=1&at=84.2,-142.8,-0.89&time=10:00', wait: 6 },
+  { name: 'ground-seat', device: PHONE, query: 'autospawn&touch=1&seat=ground-east&time=17:00', wait: 8 },
+  { name: 'bus-yard', device: DESKTOP, query: 'autospawn&view=drone&at=22,-112,0&time=10:00', wait: 7 },
+];
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+
+function serve() {
+  const server = createServer(async (req, res) => {
+    const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
+    let file = path.join(dist, url);
+    if (!file.startsWith(dist) || !existsSync(file) || url.endsWith('/')) file = path.join(dist, 'index.html');
+    try {
+      const body = await readFile(file);
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+/** Messages that mean the picture is wrong, even when the page goes on running */
+const BAD = /error|shader|WebGLProgram|GL_INVALID|CONTEXT_LOST|NaN/i;
+
+const wanted = process.argv.slice(2);
+const shots = wanted.length ? SHOTS.filter((s) => wanted.some((w) => s.name.includes(w))) : SHOTS;
+if (!existsSync(path.join(dist, 'index.html'))) {
+  console.error('No dist/ build. Run `npm run shots` (it builds first) or `npx vite build`.');
+  process.exit(1);
+}
+
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+const server = await serve();
+const base = `http://127.0.0.1:${server.address().port}/`;
+const browser = await chromium.launch({
+  channel: process.env.SHOTS_CHANNEL || 'msedge',
+  headless: true,
+  // the laptop's own GPU through ANGLE, so the real GLSL compiles; software rendering only as a fallback
+  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--mute-audio'],
+});
+
+const problems = [];
+try {
+  for (const shot of shots) {
+    const context = await browser.newContext({ ...shot.device });
+    const page = await context.newPage();
+    const said = [];
+    page.on('pageerror', (e) => said.push(`page error: ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error' || (m.type() === 'warning' && BAD.test(m.text()))) said.push(`${m.type()}: ${m.text().slice(0, 300)}`);
+    });
+    const started = Date.now();
+    await page.goto(`${base}?${shot.query}`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('canvas', { timeout: 30000 });
+    await page.waitForTimeout(shot.wait * 1000);
+    const gl = await page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const ctx = c && (c.getContext('webgl2') || c.getContext('webgl'));
+      const info = ctx && ctx.getExtension('WEBGL_debug_renderer_info');
+      return { lost: ctx ? ctx.isContextLost() : true, renderer: info ? ctx.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown' };
+    });
+    if (gl.lost) said.push('WebGL context lost or missing');
+    const file = path.join(out, `${shot.name}.png`);
+    await page.screenshot({ path: file });
+    await context.close();
+    const ok = said.length === 0;
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${shot.name.padEnd(15)} ${((Date.now() - started) / 1000).toFixed(1)} s  ${path.relative(root, file)}${shot === shots[0] ? `  (${gl.renderer})` : ''}`);
+    for (const s of said) console.log(`      ${s}`);
+    if (!ok) problems.push(shot.name);
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+if (problems.length) {
+  console.log(`\n${problems.length} shot(s) with errors: ${problems.join(', ')}`);
+  process.exit(1);
+}
+console.log(`\n${shots.length} shots in tmp_shots/`);

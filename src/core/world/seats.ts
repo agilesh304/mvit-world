@@ -3,8 +3,8 @@ import type { CameraShot } from '../controller/cameraShot';
 import { BENCHES, STONE_BENCHES } from './layout';
 import { CANTEEN_SEATS } from './newsStands';
 
-/** Five places worth sitting down at. What is said and heard there hangs on this name (copy/dictionary.ts, audio/ambience.ts) */
-export type Landmark = 'apj' | 'pond' | 'courtyard' | 'canteen' | 'park';
+/** Six places worth sitting down at. What is said and heard there hangs on this name (copy/dictionary.ts, audio/ambience.ts) */
+export type Landmark = 'apj' | 'pond' | 'courtyard' | 'canteen' | 'park' | 'ground';
 
 /** A point seen from the bench: to the right, up from the floor, forward, in world units */
 type FromSeat = readonly [number, number, number];
@@ -65,6 +65,11 @@ export const SEATS: Seat[] = [
   seat('park-east', 'park', teak(7), [1.5, 1.8, -2.6], [-0.8, 1.2, 8]),
   seat('park-south', 'park', teak(8), [1.5, 1.8, -2.6], [-0.8, 1.2, 8]),
   seat('park-path', 'park', teak(9), [1.5, 1.8, -2.6], [-0.8, 1.2, 8]),
+
+  // West rim, beside the footpath: the whole length of the red earth, goals at both ends. East edge, in the shade: the earth, the parked bus and
+  // the red-roofed blocks behind it, with the sun going down over them
+  seat('ground-west', 'ground', teak(12), [1.6, 2.3, -2.6], [-1.6, 0.2, 13]),
+  seat('ground-east', 'ground', teak(13), [-1.6, 2.3, -2.6], [1.2, 0.2, 13]),
 
   seat('canteen-shed', 'canteen', plank(0, Math.PI / 2), [1.5, 1.6, 2.5], [-2.4, 1.2, 0.6]),
   seat('canteen-veranda', 'canteen', plank(1, 0, 0.1), [1.3, 1.7, -2.0], [-0.8, 1.1, 6], -0.95),

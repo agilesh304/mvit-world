@@ -8,7 +8,8 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 3. `docs/VERIFIED_PATTERNS.md`: approved visual recipes
 
 ## Hard constraints (low-end Windows laptop)
-- NEVER launch automated browser windows, Chrome QA, or browser subagents. The user checks in one Chrome tab.
+- NEVER open a visible browser window, run Chrome QA, or use browser subagents. The user checks in one Chrome tab.
+  The one exception: **headless** screenshots with `npm run shots`, on demand (see Verify and deploy). No window opens.
 - `dpr <= 1.15`, draw calls `<= 60`. The user can read live numbers with `?debug`.
 - Triangles have no fixed ceiling. Spend them where players stand close, and keep the practical habits: merge into chunks, instance repeats,
   drop or simplify what is far away (`DETAIL_REACH` in `campusScene.ts`). **Fast must stay clearly lighter than Full**: `npm run verify`
@@ -18,7 +19,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`) |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext` |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
@@ -69,7 +70,11 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - Local copy must be safe for college: no word that reads as something else in Pondicherry. `npm run verify` has a list; add to it. The jump button
   says "Jump" in both voices.
 - `ctx.pave()` after the first pass re-rolls every tree on campus. To clear a small spot, filter the finished plan (`inPenBenchView`, `inSeatView` in `foliage.ts`).
-- A type-check and build do not prove the scene renders. Say what was not visually checked.
+  To add a whole place, build it inside `ctx.later(() => ...)`: the original groves roll as if it were not there, whatever it displaces is dropped,
+  and its own trees come from a separate seeded pass (`GROUND_GROVES` in `foliage.ts`). The sports ground is built this way.
+- The walkable area is two rectangles (`WALKABLE_AREAS` in `layout.ts`): test with `inWalkable()`, never with `WORLD_BOUNDS` alone.
+- A type-check and build do not prove the scene renders. Say what was not visually checked. `npm run shots` renders the real GLSL on the
+  laptop's GPU, which is closer, but it is still not a phone GPU. Framing params for a shot: `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`.
 
 ## Adding an activity or a snack
 - **Task mission**: write a `MissionSpec` (steps with a target, an objective and an optional thank-you), wrap it in `createMission()` like
@@ -97,6 +102,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ```sh
 npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
+npm run shots    # headless Edge, 11 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```
 Live: https://mvit-world.pages.dev

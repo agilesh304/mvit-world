@@ -15,7 +15,7 @@ interface MobileControlsProps {
   /** Standing at a news stand, the canteen or the board: that comes before talking */
   spot: SpotAction | null;
   onSpot: () => void;
-  /** On a bench only the stick stays: pushing it gets you up, and the bench brings its own buttons */
+  /** On a bench only the stick stays, out of sight until touched: pushing it gets you up, and the bench brings its own buttons */
   seated: boolean;
 }
 
@@ -136,7 +136,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             </svg>
           </div>
         )}
-        <div className="flex h-[94px] w-[94px] items-center justify-center touch-ring rounded-full">
+        {/* On a bench the ring is out of the picture, but a thumb there still finds it: a push gets you up, like the Stand up button */}
+        <div
+          className={`flex h-[94px] w-[94px] items-center justify-center touch-ring rounded-full transition-opacity duration-200 ${
+            seated && phase === 'idle' ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
           <div
             style={{
               transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
