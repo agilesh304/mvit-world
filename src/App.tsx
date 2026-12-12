@@ -41,6 +41,12 @@ import { CanteenMenu } from './ui/canteen/CanteenMenu';
 import { CampusBoard } from './ui/CampusBoard';
 import { PenLobby } from './ui/penFight/PenLobby';
 import { NewsStandLayer } from './core/world/NewsStandLayer';
+import { PattaniLayer } from './core/world/PattaniLayer';
+import { PATTANI_LINES } from './core/world/pattani';
+import { cuePattani } from './core/world/pattaniCues';
+import { lostElephant } from './core/activities/lostElephant';
+import { playReaction } from './core/audio/voiceClips';
+import { useVibe } from './core/copy/VibeContext';
 import { Newspaper } from './ui/daily/Newspaper';
 import { Toasts, useToasts } from './ui/Toasts';
 import { CampusHUD } from './ui/CampusHUD';
@@ -124,8 +130,14 @@ export function App() {
     setSelectedNpc(null);
     setOpenWindow(which);
   }, []);
+  /** Prof. Bora's horn and a word with him need the errand and the toasts, set up further down */
+  const pattani = useRef({ honk: () => {}, talk: () => {} });
+  const honkPattani = useCallback(() => pattani.current.honk(), []);
+  const talkToPattani = useCallback(() => pattani.current.talk(), []);
   const answer = useCallback(
     (which: SpotAction) => {
+      if (which === 'horn') return honkPattani();
+      if (which === 'pattani') return talkToPattani();
       if (which !== 'sit') return open(which);
       const { x, z } = playerPosRef.current;
       const bench = seatNear(x, z);
@@ -134,7 +146,7 @@ export function App() {
       setSelectedNpc(null);
       setSeat(bench);
     },
-    [open]
+    [open, honkPattani, talkToPattani]
   );
   const openPaper = useCallback(() => open('paper'), [open]);
   const openCanteen = useCallback(() => open('canteen'), [open]);
@@ -160,7 +172,9 @@ export function App() {
   const vitals = useMemo(() => ({ freshness, steady: perks.steady }), [freshness, perks.steady]);
 
   // Errands and matches (core/activities)
+  const { vibe } = useVibe();
   const { session, start, finish } = useActivity((plugin, result) => {
+    if (result.outcome === 'won' && plugin.id === lostElephant.id) playReaction('quest/win', vibe);
     if (result.outcome === 'won') win(day, plugin.id, result.seconds, plugin.reward ?? { coins: 0, paidPerDay: 0 });
     else if (result.outcome === 'lost') pushToasts([{ type: 'activity-lost', reason: result.reason }]);
   });
@@ -201,6 +215,39 @@ export function App() {
   const bookMatch = useCallback((report: MatchReport) => playMatch(day, report), [playMatch, day]);
   const quitActivity = useCallback(() => finish({ outcome: 'lost', reason: 'quit' }), [finish]);
   const say = useCallback((title: TwoVoices, body: TwoVoices) => pushToasts([{ type: 'say', title, body }]), [pushToasts]);
+  // Prof. Bora: the horn flashes the lamps and makes him jump (a second honk gets a shush); a word with him starts Kutty Is Missing
+  const lastTeaser = useRef(0);
+  pattani.current = {
+    honk: () => {
+      if (onStage.current) return;
+      sfx.unlock(); // inside a tap or a key press
+      sfx.horn();
+      sfx.buzz(25);
+      cuePattani('horn');
+      playReaction('react/horn', vibe);
+      if (Date.now() - lastTeaser.current < 8000) return; // the line once, not on every honk
+      lastTeaser.current = Date.now();
+      const line = progress.milestones['car-key'] ? PATTANI_LINES.hornWithKey : PATTANI_LINES.horn;
+      say(line.title, line.body);
+    },
+    talk: () => {
+      if (onStage.current) return;
+      sfx.unlock();
+      const running = session?.plugin.id;
+      if (running === lostElephant.id) {
+        cuePattani('remind');
+        say(PATTANI_LINES.remind.title, PATTANI_LINES.remind.body);
+      } else if (running) {
+        cuePattani('busy');
+        say(PATTANI_LINES.busy.title, PATTANI_LINES.busy.body);
+      } else {
+        standUp();
+        setSelectedNpc(null);
+        start(lostElephant);
+        cuePattani('panic');
+      }
+    },
+  };
   const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => setTeleportCmd({ position, yaw, snap, nonce: Date.now() }), []);
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
@@ -231,7 +278,7 @@ export function App() {
   }, [finish, movePlayer, standUp]);
 
   // Framing for `npm run shots` and for checking by hand: `?at=x,z,yaw` stands there, `?seat=<id>` sits on that bench, `?play=pens` starts a
-  // match against the first bot. Only on arrival, and only with `autospawn`
+  // match against the first bot, `?play=kutty` has Prof. Bora lose Kutty. Only on arrival, and only with `autospawn`
   const staged = useRef(false);
   useEffect(() => {
     if (staged.current || !hasArrived) return;
@@ -248,6 +295,7 @@ export function App() {
       later(2000, () => setSeat(bench));
     }
     if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
+    if (searchParams.get('play') === 'kutty') later(1500, () => pattani.current.talk());
   }, [hasArrived, searchParams, movePlayer, startPenFight, progress]);
 
   const handlePlayerMove = useCallback(
@@ -334,6 +382,7 @@ export function App() {
           <NewsStandLayer unread={!briefingDoneOn(progress, day)} onOpen={openPaper} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
+          <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
 
           {session?.plugin.Scene && (
             <session.plugin.Scene

@@ -60,7 +60,8 @@ export interface DailyPaper {
 }
 
 /** Tracked only. The wearables they will unlock are not built yet */
-export type MilestoneId = 'press-badge' | 'reader-glasses' | 'gold-lanyard';
+/** `car-key`: Prof. Bora's spare key, for the campus road drive in V2 */
+export type MilestoneId = 'press-badge' | 'reader-glasses' | 'gold-lanyard' | 'car-key';
 
 /** Record of one activity: errands today, matches later */
 export interface ActivityRecord {

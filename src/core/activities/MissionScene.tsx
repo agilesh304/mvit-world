@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { advanceRun, newRun, type MissionRun, type MissionSpec } from './mission';
+import { advanceRun, newRun, pickRoute, type MissionRun, type MissionSpec, type MissionStep } from './mission';
 import type { ActivityPlugin, ActivitySceneProps } from './types';
 
 const BEACON_HEIGHT = 16;
@@ -41,7 +41,7 @@ export function createBeacon(): THREE.Mesh {
 }
 
 /** Runs any MissionSpec: beacon on the next target, clock, hand-overs and the result */
-const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec }> = ({ spec, session, paused, playerPosRef, liveNpcPositionsRef, say, tire, onFinish }) => {
+const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec; onStep?: (step: MissionStep) => void }> = ({ spec, onStep, session, paused, playerPosRef, liveNpcPositionsRef, say, tire, onFinish }) => {
   const beacon = useMemo(createBeacon, []);
   const run = (session.memory.run ??= newRun()) as MissionRun;
   const sincePublish = useRef(PUBLISH_SECONDS); // the first frame already tells the HUD where to go
@@ -73,10 +73,13 @@ const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec }> = ({ sp
       if (Math.floor(run.elapsed / TIRE.every) > Math.floor(before / TIRE.every)) tire(TIRE.by);
       if (arrived) {
         if (arrived.arrived) say(arrived.arrived.title, arrived.arrived.body);
+        onStep?.(arrived);
         target = locate();
         sincePublish.current = PUBLISH_SECONDS;
       }
     }
+    // Something to find shows no beacon and no arrow
+    if (spec.steps[run.step]?.hidden) target = null;
     beacon.visible = target !== null;
     if (target) {
       const wide = 1 + Math.sin(clock.elapsedTime * 3) * 0.07;
@@ -102,8 +105,27 @@ const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec }> = ({ sp
   return <primitive object={beacon} visible={false} />;
 };
 
-/** A whole errand from data: give it steps and a time limit, get a plugin for the registry */
-export function createMission(def: Omit<ActivityPlugin, 'kind' | 'status' | 'Scene' | 'timeLimit'> & { spec: MissionSpec }): ActivityPlugin {
-  const { spec, ...plugin } = def;
-  return { ...plugin, kind: 'errand', status: 'open', timeLimit: spec.seconds, Scene: (props) => <MissionScene {...props} spec={spec} /> };
+/** The route a session plays: picked once at its start, kept in its memory so that a remount (Android tab resume) keeps it too */
+export function routeOf(session: { plugin: { id: string }; memory: Record<string, unknown> }, count: number): number {
+  if (typeof session.memory.route !== 'number') session.memory.route = pickRoute(session.plugin.id, count);
+  return session.memory.route as number;
+}
+
+/**
+ * A whole errand from data: give it steps and a time limit, get a plugin for the registry. Several specs are routes: each run plays one,
+ * never the same one twice in a row. `onStep` hears every step that is done
+ */
+export function createMission(
+  def: Omit<ActivityPlugin, 'kind' | 'status' | 'Scene' | 'timeLimit'> & { spec: MissionSpec | readonly MissionSpec[]; onStep?: (step: MissionStep) => void }
+): ActivityPlugin {
+  const { spec, onStep, ...plugin } = def;
+  const routes = Array.isArray(spec) ? spec : [spec as MissionSpec];
+  const longest = Math.max(...routes.map((r) => r.seconds));
+  return {
+    ...plugin,
+    kind: 'errand',
+    status: 'open',
+    timeLimit: longest,
+    Scene: (props) => <MissionScene {...props} spec={routes[routeOf(props.session, routes.length)]} onStep={onStep} />,
+  };
 }

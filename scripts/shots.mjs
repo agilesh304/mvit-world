@@ -36,6 +36,9 @@ const SHOTS = [
   { name: 'ground-arrival', device: PHONE, query: 'autospawn&touch=1&at=84.2,-142.8,-0.89&time=10:00', wait: 6 },
   { name: 'ground-seat', device: PHONE, query: 'autospawn&touch=1&seat=ground-east&time=17:00', wait: 8 },
   { name: 'bus-yard', device: DESKTOP, query: 'autospawn&view=drone&at=22,-112,0&time=10:00', wait: 7 },
+  // Prof. Bora and his car in West Parking: the car, the plates and the padlock; then on a phone, Kutty missing (thought bubble, quest card)
+  { name: 'parking-car', device: DESKTOP, query: 'autospawn&at=-32.0,-30.9,-1.161&time=10:00', wait: 6 },
+  { name: 'parking-kutty', device: PHONE, query: 'autospawn&touch=1&at=-32.0,-30.9,-1.161&play=kutty&time=16:30', wait: 8 },
 ];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };

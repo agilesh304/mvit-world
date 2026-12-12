@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { KeyboardControls, useKeyboardControls } from '@react-three/drei';
+import { livePlayer } from './livePlayer';
 import BVHEcctrl, {
   characterStatus,
   useEcctrlStore,
@@ -305,6 +306,7 @@ export const Player: React.FC<PlayerProps> = ({
     const view = rig.update(dt, size.width / Math.max(1, size.height));
     if (isFiniteVec3(pos)) smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
     if (!isFiniteVec3(smoothTarget.current)) smoothTarget.current.set(...PLAYER_SPAWN.position);
+    if (isFiniteVec3(pos)) livePlayer.copy(pos);
     if (isFiniteVec3(pos)) {
       // Eyes sit on the body itself; only steps are smoothed
       smoothTarget.current.x = THREE.MathUtils.lerp(smoothTarget.current.x, pos.x, view.eyes);

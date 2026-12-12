@@ -135,6 +135,36 @@ class Sfx {
     notes.forEach((n, i) => this.ping(n, won ? 0.22 : 0.3, won ? 0.22 : 0.14, i * (won ? 0.1 : 0.17), 'triangle'));
   }
 
+  /** A held note through a soft low-pass: the bones of a little car's horn */
+  private hold(freq: number, seconds: number, gain: number, delay: number, type: OscillatorType): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.linearRampToValueAtTime(freq * 0.985, t + seconds);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1900;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+    g.gain.setValueAtTime(gain, t + seconds - 0.03);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + seconds + 0.04);
+    osc.connect(filter).connect(g).connect(this.out!);
+    osc.start(t);
+    osc.stop(t + seconds + 0.06);
+  }
+
+  /** A small, indignant car horn: meep-meep, the second a touch flat and longer */
+  horn(): void {
+    ([[0, 0.12, 1], [0.18, 0.27, 0.97]] as const).forEach(([delay, seconds, bend]) => {
+      this.hold(415 * bend, seconds, 0.07, delay, 'square');
+      this.hold(523 * bend, seconds, 0.05, delay, 'sawtooth');
+    });
+  }
+
   tick(): void {
     this.ping(1200, 0.03, 0.08, 0, 'triangle');
   }

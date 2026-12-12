@@ -177,6 +177,52 @@
     border-top-color: var(--color-canary);
   }
 
+  /* Prof. Bora's thought: a cloud with Kutty in it, and two small puffs down to his head */
+  .thought-bubble {
+    position: relative;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 52px;
+    border-radius: 50% 50% 46% 54% / 56% 52% 48% 44%;
+    background: #fbfaf6;
+    box-shadow: 0 3px 12px rgb(12 16 19 / 0.3);
+    animation: thought-in 260ms ease-out;
+    pointer-events: none;
+  }
+  .thought-bubble::before,
+  .thought-bubble::after {
+    content: '';
+    position: absolute;
+    border-radius: 50%;
+    background: #fbfaf6;
+    box-shadow: 0 2px 6px rgb(12 16 19 / 0.25);
+  }
+  .thought-bubble::before {
+    width: 12px;
+    height: 12px;
+    left: 18px;
+    bottom: -12px;
+  }
+  .thought-bubble::after {
+    width: 7px;
+    height: 7px;
+    left: 11px;
+    bottom: -21px;
+  }
+  @keyframes thought-in {
+    from {
+      opacity: 0;
+      scale: 0.6;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .thought-bubble {
+      animation: none;
+    }
+  }
+
   /* Subtitles as in a film: no box, only an outline that holds on any background */
   .subtitle-place {
     position: absolute;

@@ -3,16 +3,52 @@
 _Last updated: 2026-12-12. Update this file at the end of every session._
 
 ## Status
-- **Real Sports Ground (Pass 1), 2026-12-12: not committed yet**, on top of the phone-test polish pass below (also uncommitted). Not deployed.
-  Mr. Bean in West Parking (Pass 2) is **not built**: plan and an open question under Next steps.
-- **Phone-test polish pass and `npm run shots`, 2026-12-12: not committed yet.** The user checks on the phone, then commits. Not deployed.
+- **Prof. Bora in West Parking (Pass 2), 2026-12-12: the release commit that adds this line** ("Add West Parking Prof. Bora homage, Kutty hunt,
+  rotating Tea Run, and voice hook"), on top of `14b7547`, **deployed live to Cloudflare Pages** with Pass 1 (deployment URL in the release notes of
+  that session; https://mvit-world.pages.dev is the main alias). An original homage: the live site carries no outside name, likeness or plate.
+  He was first called Prof. Pattani; renamed to **Prof. Bora / Bora Sir** before release (Pattani read as a teasing nickname). Files and
+  identifiers keep the old name (`pattani.ts`, `PATTANI`, `pattaniRig.ts`, `PattaniLayer.tsx`, spot id `pattani`) to keep the diff small.
+- **Real Sports Ground (Pass 1) and the phone-test polish pass with `npm run shots`: commit `14b7547`**, deployed in the same release.
 - **Beta release: thumb stick with sprint lock, commit `c3f26e4`, deployed live on 2026-12-11 (https://f45e0fe6.mvit-world.pages.dev).**
   The immersion and polish pass before it is commit `b0a0c49`.
 - Live site: https://mvit-world.pages.dev (Cloudflare Pages project `mvit-world`, deployed by hand with wrangler).
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
-### Real Sports Ground and the Bus Yard (this session, uncommitted)
+### Prof. Bora, his car and Kutty Is Missing (Pass 2, released 2026-12-12)
+- **The car** (`pattaniCar()` in `build/props.ts`, placed by `pattani.ts`): an old-school boxy hatchback in lime green with a matte black bonnet, chrome
+  bumpers, round lamps, windows down (seats, dashboard and a right-hand steering wheel show), a brass padlock on a hasp on the driver's door, plates
+  `PY 01 BN` drawn as stroke glyphs (white in front, yellow behind) and two orange cones at the front corners (thin colliders). It stands in the empty
+  bay at the wing end of the neutral row (`car[4]` minus two bay steps, about `(-27.4, -32.0)`), nose to the west road, built inside `ctx.later` so
+  no tree moves. One car collider, shade blobs. The earlier plan's spot at the far end of the row was not used: the bay by the wing is nearer the
+  arrival path and he can stand in the empty bay beside his door.
+- **Prof. Bora** ("Prof. Bora", Local "Bora Sir"): silent, fussy, tweed jacket with elbow patches, red tie and pocket
+  square, side parting, moustache, a nose with opinions. One mesh and one draw call (`pattaniRig.ts`): every vertex has a part, every part a matrix in
+  `uParts` posed on the CPU (`PattaniLayer.tsx`); same rim and night light as the students. Arms are solved for hand positions once (`reach()`), so
+  the shush lands on his lips (8 cm, verify checks it). He blinks, turns body and head to you within 11 units, squints with arms crossed at anyone
+  near the car, and when left alone checks his watch, straightens his tie or raises a brow at nobody.
+- **Horn** (spot `horn` in front of the bonnet, `E`, or a tap on the car): a synthesized two-tone meep (`sfx.horn()`), the lamps flash, he hops with arms
+  flung out; a second honk within 6 s gets a stern shush instead. A toast teases V2: "The doors are padlocked and Prof. Bora keeps the only key. Campus
+  Road Drive arrives in V2." (Local: "Door ku padlock potturukku, key Bora Sir pocket la..."), once per 8 s. With the Car Key it says the first ride is yours.
+- **Kutty Is Missing** (`activities/lostElephant.ts`, spot `pattani`, `E` or a tap on him): his little knitted elephant Kutty has left the dashboard. He
+  clutches his head, then points at the empty dashboard; a thought bubble shows Kutty. Kutty hides in one of six places round West Parking
+  (`HIDING_SPOTS`: behind the parked cars, by the scooters, by the wing wall, at a lamp post by the west road, in the far corner, where the lot meets
+  the road), never the same place twice in a row. No beacon, no arrow, no map dot: the card gives a hint, he glances at the spot now and then, and a
+  slow sparkle floats over Kutty. Picked up, Kutty rides above your head; brought back, it flies into his arms, he hugs it with his eyes shut, puts it
+  back on the dashboard and gives a formal thumbs-up. 60 s, 30 coins twice a day, and the **Car Key Unlocked** badge once (`milestone: 'car-key'`,
+  `PlayerProgress.milestones`, shown on the profile card, special toast). Talking to him mid-errand repeats the point; during another errand he raises a
+  brow. On the board the card says "Starts in West Parking: talk to Prof. Bora" and has no Start button (`startsAt`).
+- **Tea Run rotates**: four routes (Sanjay/Imran, Rohit/Vignesh, Imran/Karthik, Meera/Kavya), the last tea always to Harish at the gate, never the same
+  route twice in a row (`pickRoute`, remembered on the device). Limits 45, 45, 41 and 42 s so each is about as hard: running 24 to 26 s, by thumb 30
+  to 32 s, strolling 43 to 47 s. Verify walks all four. The board pitch says the people change.
+- **Recorded reactions, ready and empty**: `playReaction('react/horn' | 'quest/win' | 'pens/hit', vibe)` in `voiceClips.ts` fetches
+  `public/voices/manifest.json` (`{}`) on first use and plays a listed file, General/Local first; wired to the horn, the Kutty win and big pen-fight
+  hits. Drop a self-recorded Tamil clip in `public/voices/` and list it; no build, nothing bundled.
+- **Also**: `nextRoute` could never pick the last route on a first run (verify caught it); `livePlayer` for things that ride with the player;
+  `?play=kutty` for shots; two shots `parking-car` and `parking-kutty` (13 in all).
+- **Cost**: worst view 37 draw calls (was 36); Full 58.5k triangles, Fast 51.3k (88%).
+
+### Real Sports Ground and the Bus Yard (`14b7547`)
 - **Where**: the plot the user marked (`tmp_refs/ground-marked.jpg`, drone photo `ground-aerial.jpg`): the lawn east of the yellow arched block and the
   north-east block, beside the two blue-roofed sheds at x 112. It was outside the walkable area, so there is now a second walkable rectangle,
   `EAST_ANNEX` (x 56..128, z -190..-126), joined to the campus across the east road. `inWalkable()`, `clampWalkable()`, `walkableEdges()` in
@@ -38,7 +74,7 @@ _Last updated: 2026-12-12. Update this file at the end of every session._
 - **Shots**: `ground-drone`, `ground-arrival`, `ground-seat`, `bus-yard` added (11 in all).
 - **Cost**: worst view still 36 draw calls; Full 57.0k triangles, Fast 49.8k (was 54.0k / 47.8k). Verify's view grid now covers the annex too.
 
-### Phone-test polish pass and headless shots (this session, uncommitted)
+### Phone-test polish pass and headless shots (`14b7547`)
 - **Body dither** (`viewModes.ts` `bodyFadeAt`, `Player.tsx`, `AvatarKit.tsx`): outside first person the body fades only closer than 1.0 to the head
   (was 1.5), below `MIN_CAMERA_DISTANCE` 1.35, so a tree or wall that pulls the camera in no longer dissolves the player. While a view blends
   (`!rig.settled`), trees between player and camera are ignored; the camera still never stands inside leaves. Under 0.1 the body is hidden.
@@ -61,7 +97,7 @@ _Last updated: 2026-12-12. Update this file at the end of every session._
 - **Verify**: front view by the blue shed shows head and chest from every sampled spot and heading (the hip may hide behind a counter or stool,
   80 of 3840), keeps the player solid there, bench iron clear of the plank, fade thresholds.
 
-### Thumb stick with sprint lock (this session)
+### Thumb stick with sprint lock (`c3f26e4`)
 - `sprintStick.ts` holds the rules without React; `MobileControls.tsx` draws them; `Player.tsx` reads `thumbStick`. Distances are CSS pixels from the middle
   of the ring (radius 47).
 - **Walk** anywhere in the ring, 2.2 to 5.6 units/s, full pace at 40 px. The stride follows the pace. Sideways and back is always a walk.
@@ -106,12 +142,18 @@ _Last updated: 2026-12-12. Update this file at the end of every session._
 ## Measured cost (worst view found, night)
 | View | Draw calls | Triangles |
 |---|---|---|
-| Full | 36 | 57.0k |
-| Fast | 36 | 49.8k |
+| Full | 37 | 58.5k |
+| Fast | 37 | 51.3k |
 | Frame that redraws the shadow map | up to 51 | not counted against a limit |
 | Pen fight, shadow map included | up to 47 | |
 
 ## Not checked
+**Pass 2 (Prof. Bora)**: seen on the laptop GPU: the car from the front (desktop), him wringing his hands with the thought bubble and the quest card
+(phone), Kutty at the road-kerb spot from the drone. `npm run verify` (156 checks), `tsc`, `build` and all 13 shots pass.
+Not seen in motion (shots are stills): the horn hop, the shush, the lamp flash, the head shake and pointing, Kutty riding on your head and flying home,
+the hug and thumbs-up, the sparkle at street level. No sound heard (horn synthesized only). Local copy not rendered. The other five hiding spots
+were checked by verify only.
+
 **Sports Ground pass**: the ground from the drone, on arrival, both benches (phone and wide) and the Bus Yard were rendered and looked at on the laptop GPU.
 Not seen: the full map panel (its wider view and the new labels), the walk along the footpath at night, and anything on a phone.
 
@@ -125,6 +167,9 @@ are calculated. Button positions on small screens are worked out by arithmetic.
 **Known limit:** at 65 degrees and steeper the black frames and lights cannot be in the picture during play. The arena shot shows them instead.
 
 ## Needs a real device
+- Pass 2: honk twice (hop, then shush; lamps flash; the toast once), talk to him (panic, pointing, bubble), find Kutty at a few spots on a 360 px phone
+  (is the sparkle enough?), bring it back (flight, hug, thumbs-up, coins, Car Key toast, badge on the profile), honk again (key line). Board card with
+  no Start button. Tea Run a few times (routes change, limits fair by thumb). `?vibe=local` for all of it.
 - Sports Ground: travel there from the map, walk the footpath from the east road, sit on both benches (Local too), the full map panel on a 360 px phone.
 - This session first: Front -> Drone near trees (no dither flash), Front by the blue shed and other walls, sleeves and straps up close, the courtyard
   bench back from the seat, the stick gone while seated and a push on its spot still standing you up.
@@ -143,21 +188,10 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
-**Pass 2, Mr. Bean in West Parking: not built, waiting on one decision.** The live site is public, and a recognisable Mr. Bean (name, likeness,
-the `STE 952R` plate, Teddy) is a copyrighted and trademarked character. Recommended: an original homage, a silent, fussy lecturer in a tweed
-jacket with a lime-green hatchback and a padlock on its door, with the same silent gags but no name, plate or Teddy. Ask the user first.
-`tmp_refs/west-parking.jpg` was not in the folder (the other four refs were).
-- **Place**: the three neutral cars in `PARKING_LOT.cars` (indices 4 to 6, rotY -0.85) continue to about `(-35.4, -41.0, -0.85)`, inside the outline and
-  facing the west road for V2. Verify ("parked cars stand in the car park") checks it.
-- **Car**: a variant of `car()` in `props.ts` (rounder roof, matte black bonnet, padlock box on the driver's door, two cones), in the `vehicles` chunk.
-  Headlight flash: two quads in a small `InstancedMesh` or emissive uniform, not a light (1 hemisphere + 1 directional only).
-- **NPC**: a roster entry with a new hair style and jacket colour; silent reactions (startle hop, squint, shush) through the existing `iPose` packing
-  (15 of 16 attributes used, so pack, do not add). New `SpotAction` `car` in `spots.ts`: horn from `sfx.ts` (synthesized), flash, reaction, then the V2 teaser line.
-- **Mini-game**: stone-paper-scissors, best of 3, as an `ActivityPlugin` with `lobby` (3 tap buttons, his reaction between rounds, a peek on a tie).
-  Pays through `progressRules.ts`; `carKey` badge in progress data (`src/core/data/`, with a parse/repair case in verify) and on the profile card.
-- **Copy**: both voices in `dictionary.ts`, risky-word check, and a shot `parking-car` in `shots.mjs`.
-
-0. Phone check of this pass, then commit (and deploy when the user says so). Use `npm run shots` after visual changes and read the PNGs.
+0. Phone check of Pass 2 and Pass 1 on the live site (lists above); fixes go in a follow-up. Use `npm run shots` after visual changes and read the PNGs.
+   If the sparkle is too faint on a phone: `uGlint` strength in `pattaniRig.ts` and the hidden Kutty's `size` in `PattaniLayer.tsx`.
+   `tmp_refs/west-parking.jpg` never arrived; the car stands where the parking geometry allows.
+0b. V2 Campus Road Drive: the car faces the west road, and holding `car-key` is the hook for a first ride.
 1. Playtest the live beta (list above). Tune `STICK` in `sprintStick.ts` if the thumb says so.
 2. Record student voices for a few subtitles and list them in `voiceClips.ts`.
 3. **Christmas Starlight Courtyard** in `src/seasons/christmas/`, registered in `src/seasons/registry.ts`. It activates 18 to 27 December IST;

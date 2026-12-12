@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { sfx } from '../../audio/sfx';
+import { playReaction } from '../../audio/voiceClips';
+import { useVibe } from '../../copy/VibeContext';
 import { createAvatarMesh, createBlobMesh, setAvatarStride, type AvatarLook } from '../../characters/avatarMesh';
 import { cameraShot } from '../../controller/cameraShot';
 import { aimSway, steadiness } from '../../data/freshness';
@@ -74,6 +76,7 @@ function placePen(mesh: THREE.Mesh, b: PenBody): void {
 
 /** The match on the real bench: pens, aim, rival, sounds and the camera. The rules are in match.ts */
 export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, vitals, tire, teleport, playerPosRef, onMatch }) => {
+  const { vibe } = useVibe();
   const game = gameOf(session);
   const { mode, tier } = game.match.setup;
   const { gl, camera, size } = useThree();
@@ -221,6 +224,7 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
         const specs = match.pens.map((p) => p.spec);
         sfx.clack(force, (specs[0].radius + specs[1].radius) / 0.03, specs.some((s) => s.id === 'metal'));
         dust(e.hit.x, e.hit.z, force);
+        if (force > 0.75) playReaction('pens/hit', vibe); // a recorded shout, once there is one (voiceClips.ts)
         if (force > 0.25) {
           sfx.buzz(Math.round(8 + 22 * force));
           if (!calm) cameraShot.shake = Math.max(cameraShot.shake, 0.012 * force);

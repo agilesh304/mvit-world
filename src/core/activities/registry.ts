@@ -1,4 +1,5 @@
 import { CAMPUS_ANCHORS } from '../world/anchors';
+import { lostElephant } from './lostElephant';
 import { penFight } from './penFight';
 import { teaRun } from './teaRun';
 import type { ActivityPlugin } from './types';
@@ -10,6 +11,7 @@ import type { ActivityPlugin } from './types';
 const ACTIVITIES: ActivityPlugin[] = [
   penFight,
   teaRun,
+  lostElephant,
   {
     id: 'clash-squad',
     kind: 'arena',

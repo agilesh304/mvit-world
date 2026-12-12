@@ -49,7 +49,11 @@ import { createBeacon } from '../src/core/activities/MissionScene';
 import { MAX_FRAME, advanceRun, newRun } from '../src/core/activities/mission';
 import { getActivity, listActivities, registerActivity } from '../src/core/activities/registry';
 import { createStore } from '../src/core/activities/store';
-import { TEA_RUN_SPEC } from '../src/core/activities/teaRun';
+import { TEA_RUN_ROUTES, TEA_RUN_SPEC } from '../src/core/activities/teaRun';
+import { LOST_ELEPHANT_ID, LOST_ELEPHANT_ROUTES, RETURN_REACH, lostElephant } from '../src/core/activities/lostElephant';
+import { nextRoute, type MissionSpec } from '../src/core/activities/mission';
+import { FIND_REACH, HIDING_SPOTS, HORN_SPOT, PATTANI, PATTANI_CAR, PATTANI_CONES, PATTANI_LINES, fromCar } from '../src/core/world/pattani';
+import { HAND_DROP, JOINT, PARKING_SPHERE, createPattaniMesh, gestures, handPoint } from '../src/core/world/pattaniRig';
 import { eatSnack, perkEffect, tickPerks } from '../src/core/canteen/perks';
 import { MAX_JUMP_BOOST, MAX_SPEED_BOOST, SNACKS } from '../src/core/canteen/snacks';
 import { arrowTurn } from '../src/ui/ActivityCard';
@@ -209,7 +213,8 @@ const steam = createSteam();
 const beacon = createBeacon();
 beacon.frustumCulled = false; // it can stand anywhere, so it counts in every view
 const restingPens = createRestingPenMesh();
-extras.add(flags, star, steam, beacon, restingPens);
+const pattaniMesh = createPattaniMesh(); // Prof. Bora, Kutty and the car's lamp flash: one draw call wherever West Parking is in view
+extras.add(flags, star, steam, beacon, restingPens, pattaniMesh);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -1098,20 +1103,56 @@ console.log('\n== Canteen and activities ==');
       return near;
     };
   };
-  const stops = TEA_RUN_SPEC.steps.map((s) => ('npcId' in s.target ? MOCK_NPC_ROSTER.find((n) => n.id === (s.target as { npcId: string }).npcId)!.homeAnchor : [s.target.at[0], 0, s.target.at[1]]));
-  let from = [CAMPUS_BOARD.position[0], CAMPUS_BOARD.position[2] + 1];
-  const legs = stops.map(([x, , z]) => {
-    const d = distanceFrom(from[0], from[1])(x, z);
-    from = [x, z];
-    return d;
-  });
-  const total = legs.reduce((a, b) => a + b, 0);
-  const atRun = total / PLAYER_MOTION.run;
-  check('the Tea Run can be won on foot without snacks, and not by strolling', Number.isFinite(total) && atRun * 1.35 < TEA_RUN_SPEC.seconds && total / PLAYER_MOTION.walk > TEA_RUN_SPEC.seconds, `${legs.map((l) => l.toFixed(0)).join(' + ')} units: ${atRun.toFixed(0)} s running, ${(total / PLAYER_MOTION.walk).toFixed(0)} s walking, limit ${TEA_RUN_SPEC.seconds} s`);
-
+  const fields = new Map<string, (x: number, z: number) => number>();
+  const walkFrom = (x: number, z: number) => {
+    const k = `${x.toFixed(1)},${z.toFixed(1)}`;
+    if (!fields.has(k)) fields.set(k, distanceFrom(x, z));
+    return fields.get(k)!;
+  };
+  /** Shortest walks from `start` through every stop of a route */
+  const legsOf = (spec: MissionSpec, start: readonly [number, number]) => {
+    let from = start;
+    return spec.steps.map((s) => {
+      const [x, , z] = 'npcId' in s.target ? MOCK_NPC_ROSTER.find((n) => n.id === (s.target as { npcId: string }).npcId)!.homeAnchor : [s.target.at[0], 0, s.target.at[1]];
+      const d = walkFrom(from[0], from[1])(x, z);
+      from = [x, z];
+      return d;
+    });
+  };
   // On a phone: 1.5 s at each stop and at the start to get the thumb up again, and a tenth of the way at a walk round corners
-  const byThumb = (total * 0.9) / PLAYER_MOTION.run + (total * 0.1) / PLAYER_MOTION.walk + 1.5 * legs.length;
-  check('the Tea Run stays comfortable with the sprint on a thumb stick', byThumb < TEA_RUN_SPEC.seconds - 8, `${byThumb.toFixed(0)} s of ${TEA_RUN_SPEC.seconds} s`);
+  const thumbTime = (total: number, stops: number) => (total * 0.9) / PLAYER_MOTION.run + (total * 0.1) / PLAYER_MOTION.walk + 1.5 * stops;
+  const board: [number, number] = [CAMPUS_BOARD.position[0], CAMPUS_BOARD.position[2] + 1];
+  const teaFaults: string[] = [];
+  const teaNotes: string[] = [];
+  TEA_RUN_ROUTES.forEach((route, i) => {
+    const l = legsOf(route, board);
+    const sum = l.reduce((a, b) => a + b, 0);
+    const run = sum / PLAYER_MOTION.run;
+    const walk = sum / PLAYER_MOTION.walk;
+    const thumb = thumbTime(sum, l.length);
+    teaNotes.push(`${i + 1}: ${sum.toFixed(0)} u, ${run.toFixed(0)}/${thumb.toFixed(0)}/${walk.toFixed(0)} s of ${route.seconds}`);
+    if (!Number.isFinite(sum) || run * 1.35 >= route.seconds || walk <= route.seconds || thumb >= route.seconds - 8) teaFaults.push(`route ${i + 1}`);
+    if (route.steps[route.steps.length - 1].id !== 'gate') teaFaults.push(`route ${i + 1} does not end at the gate`);
+  });
+  const legs = legsOf(TEA_RUN_SPEC, board);
+  const runs = TEA_RUN_ROUTES.map((r) => legsOf(r, board).reduce((a, b) => a + b, 0) / PLAYER_MOTION.run);
+  check('every Tea Run route can be won on foot without snacks and by thumb, and not by strolling', teaFaults.length === 0 && TEA_RUN_ROUTES.length >= 3, `${teaFaults.length ? `${teaFaults.join(', ')}: ` : ''}run/thumb/walk ${teaNotes.join('; ')}`);
+  check('the Tea Run routes are about as hard as each other: run time over the limit within 25% of one another', Math.max(...TEA_RUN_ROUTES.map((r, i) => runs[i] / r.seconds)) - Math.min(...TEA_RUN_ROUTES.map((r, i) => runs[i] / r.seconds)) < 0.25, TEA_RUN_ROUTES.map((r, i) => (runs[i] / r.seconds).toFixed(2)).join(', '));
+  const firstStops = new Set(TEA_RUN_ROUTES.map((r) => r.steps[0].id));
+  check('the Tea Run sends you to different people each time', firstStops.size === TEA_RUN_ROUTES.length && new Set(TEA_RUN_ROUTES.flatMap((r) => r.steps.map((s) => s.id))).size >= 6, [...firstStops].join(', '));
+
+  // A run never repeats the route before it, and every other route can come up
+  const routeFaults: string[] = [];
+  for (const count of [1, 2, 4, 6]) for (let last = -1; last < count; last++) {
+    const seen = new Set<number>();
+    for (let r = 0; r <= 1; r += 0.001) {
+      const n = nextRoute(count, last, r);
+      if (n < 0 || n >= count || !Number.isInteger(n) || (count > 1 && n === last)) routeFaults.push(`${count} routes after ${last}: ${n}`);
+      seen.add(n);
+    }
+    if (seen.size !== (count > 1 && last >= 0 ? count - 1 : count)) routeFaults.push(`${count} routes after ${last}: only ${seen.size} come up`);
+  }
+  check('errands with routes never play the same route twice in a row, and every other route comes up', routeFaults.length === 0, routeFaults.slice(0, 3).join('; ') || '1, 2, 4 and 6 routes');
 
   // The same errand through the rules, frame by frame
   const play = (speed: number) => {
@@ -1136,6 +1177,65 @@ console.log('\n== Canteen and activities ==');
   advanceRun(TEA_RUN_SPEC, frozen, NaN, { x: 0, z: 0 }, null);
   check('errand rules: stops in order, one win, time out, and a sleeping tab costs one frame', won.run.phase === 'won' && won.handed.join() === TEA_RUN_SPEC.steps.map((s) => s.id).join() && idle.run.phase === 'lost' && idle.run.reason === 'time' && idle.handed.length === 0 && frozen.phase === 'running' && Math.abs(frozen.elapsed - MAX_FRAME) < 1e-9, `${won.run.elapsed.toFixed(1)} s at a run`);
 
+  // ---- Prof. Bora, his car and Kutty Is Missing (pattani.ts, lostElephant.ts)
+  {
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => fromCar(u * (PATTANI_CAR.halfWidth + 0.05), v * (PATTANI_CAR.halfLength + 0.08)));
+    const others = PARKING_LOT.cars.map(([x, z]) => Math.hypot(x - PATTANI_CAR.x, z - PATTANI_CAR.z));
+    const carFaults = [
+      ...corners.filter(([x, z]) => !pointInPolygon(x, z, PARKING_LOT.outline)).map(() => 'a corner outside the car park'),
+      ...corners.filter(([x, z]) => roadClearance(x, z) < 1.5).map(() => 'too close to the road'),
+      ...(Math.min(...others) < 2.3 ? ['on top of a parked car'] : []),
+      ...(solids.some((s) => s.tag === 'building' && corners.some(([x, z]) => distToSolid(x, z, s) < 0.5)) ? ['against a wall'] : []),
+      ...PATTANI_CONES.filter(([x, z]) => !pointInPolygon(x, z, PARKING_LOT.outline)).map(() => 'a cone outside the car park'),
+    ];
+    check('Prof. Bora\'s car stands in its own bay of the car park, clear of the road, the walls and the other cars', carFaults.length === 0, carFaults.join(', ') || `${Math.min(...others).toFixed(1)} units to the next car, ${Math.min(...corners.map(([x, z]) => roadClearance(x, z))).toFixed(1)} to the road`);
+    const standFree = hitAt(PATTANI.x, PATTANI.z, 0.25) === null;
+    const talkAt = walkable.filter(([x, z]) => spotNear(x, z) === 'pattani').length;
+    const hornAt = walkable.filter(([x, z]) => spotNear(x, z) === 'horn').length;
+    check('he stands on free ground, and both his horn and he himself can be walked up to', standFree && talkAt > 8 && hornAt > 4 && spotNear(PATTANI.x, PATTANI.z) === 'pattani' && spotNear(HORN_SPOT.x, HORN_SPOT.z) === 'horn' && Math.hypot(HORN_SPOT.x - PATTANI.x, HORN_SPOT.z - PATTANI.z) > 1.5, `${talkAt} places to talk, ${hornAt} to honk`);
+    const back = walkFrom(PATTANI.x, PATTANI.z);
+    const hideFaults: string[] = [];
+    const hideNotes: string[] = [];
+    HIDING_SPOTS.forEach((spot, i) => {
+      const there = back(spot.x, spot.z);
+      const reachable = walkable.some(([x, z]) => Math.hypot(x - spot.x, z - spot.z) < FIND_REACH - 0.15);
+      const buried = solids.some((s) => s.tag !== 'ground' && s.y0 < 0.25 && s.y1 > 0.05 && distToSolid(spot.x, spot.z, s) < 0.12) || trunks.some((t) => Math.hypot(t.x - spot.x, t.z - spot.z) < t.trunkR + 0.15);
+      // Not knowing where: the hint names the place, but allow a quarter of a minute to look about
+      const run = (2 * there) / PLAYER_MOTION.run;
+      const thumb = thumbTime(2 * there, 2) + 15;
+      const limit = LOST_ELEPHANT_ROUTES[i].seconds;
+      hideNotes.push(`${spot.id} ${there.toFixed(0)} u`);
+      if (!reachable || !Number.isFinite(there)) hideFaults.push(`${spot.id} cannot be reached`);
+      if (buried) hideFaults.push(`${spot.id} is inside something`);
+      if (!PARKING_SPHERE.containsPoint(new THREE.Vector3(spot.x, 0.8, spot.z))) hideFaults.push(`${spot.id} is outside the sphere the mesh is culled by`);
+      if (run * 1.35 + 15 >= limit || thumb >= limit - 5) hideFaults.push(`${spot.id} is too far for ${limit} s`);
+      if (there < 5) hideFaults.push(`${spot.id} is right beside him`);
+    });
+    check('Kutty hides in six places round West Parking, each found on foot and brought back in time', hideFaults.length === 0 && HIDING_SPOTS.length >= 5 && LOST_ELEPHANT_ROUTES.length === HIDING_SPOTS.length, hideFaults.join(', ') || hideNotes.join(', '));
+    const apart = HIDING_SPOTS.every((a, i) => HIDING_SPOTS.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - b.z) > 4));
+    const hints = new Set(HIDING_SPOTS.flatMap((s) => [s.hint.general, s.hint.local]));
+    check('the hiding places are far apart and every hint is its own', apart && hints.size === HIDING_SPOTS.length * 2);
+    const e = lostElephant;
+    const rules = LOST_ELEPHANT_ROUTES.every((r, i) => r.steps.length === 2 && r.steps[0].hidden === true && !r.steps[1].hidden && 'at' in r.steps[0].target && r.steps[0].target.at[0] === HIDING_SPOTS[i].x && 'at' in r.steps[1].target && r.steps[1].target.at[0] === PATTANI.x && r.steps[1].reach === RETURN_REACH);
+    check('Kutty Is Missing: found with no beacon, handed back to him, started in person, and it pays the Car Key', rules && e.id === LOST_ELEPHANT_ID && !!e.startsAt && e.reward?.milestone === 'car-key' && getActivity(LOST_ELEPHANT_ID) === e);
+    // The badge comes once, and stays in a save
+    let pk = emptyProgress();
+    const keyEvents: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = winActivity(pk, today, LOST_ELEPHANT_ID, 40, e.reward!);
+      pk = r.next;
+      keyEvents.push(r.events.filter((x) => x.type === 'milestone' && x.id === 'car-key').length);
+    }
+    const kept = parseProgress(JSON.parse(JSON.stringify(pk)));
+    check('the Car Key is given once, shows on the profile card and survives a reload', keyEvents.join() === '1,0,0' && kept.milestones['car-key'] === today && pk.coins === e.reward!.coins * e.reward!.paidPerDay && COPY.general.progress.milestones['car-key'] === 'Car Key Unlocked' && !!COPY.local.progress.milestones['car-key']);
+    // His gestures: the solver puts every hand where it was asked to go, and the shush lands on his lips
+    const G = gestures();
+    const mouth = new THREE.Vector3(JOINT.neck[0], JOINT.neck[1] + 0.035, 0.13);
+    const shush = handPoint(-1, G.shush[1]!, new THREE.Vector3());
+    const reachFaults = Object.entries(G).flatMap(([g, [l, r]]) => [l, r].filter((a) => a && Object.values(a).some((v) => !Number.isFinite(v))).map(() => g));
+    check('his arms: every gesture solves, and a shush finds his lips', reachFaults.length === 0 && shush.distanceTo(mouth) < 0.1 && HAND_DROP > 0.2, reachFaults.join(', ') || `shush ${(shush.distanceTo(mouth) * 100).toFixed(0)} cm from the lips`);
+  }
+
   // Plugin contract
   const faults: string[] = [];
   const both = (t: { general: string; local: string } | undefined, where: string, same = false) => { if (!t?.general?.trim() || !t?.local?.trim() || (!same && t.general === t.local)) faults.push(`${where} needs two voices`); };
@@ -1146,7 +1246,9 @@ console.log('\n== Canteen and activities ==');
     if (a.status === 'open' && (!a.Scene || !a.reward)) faults.push(`${a.id} is open without a scene or a reward`);
     if (a.kind === 'arena' && !a.arena) faults.push(`${a.id} has no arena`);
   }
-  for (const s of TEA_RUN_SPEC.steps) { both(s.objective, s.id); if (s.arrived) { both(s.arrived.title, s.id); both(s.arrived.body, s.id); } }
+  for (const s of [...TEA_RUN_ROUTES, ...LOST_ELEPHANT_ROUTES].flatMap((r) => r.steps)) { both(s.objective, s.id); if (s.arrived) { both(s.arrived.title, s.id); both(s.arrived.body, s.id); } }
+  for (const a of listActivities()) if (a.startsAt) both(a.startsAt, a.id);
+  for (const [k, line] of Object.entries(PATTANI_LINES)) { both(line.title, k); both(line.body, k); }
   if (new Set(listActivities().map((a) => a.id)).size !== listActivities().length) faults.push('ids are not unique');
   check('every snack and activity is complete and speaks both voices', faults.length === 0, faults.join('; ') || `${SNACKS.length} snacks, ${listActivities().length} activities, ${listActivities().filter((a) => a.status === 'open').length} open`);
   const before = listActivities().length;
@@ -1475,7 +1577,7 @@ console.log('\n== Pen Fight ==');
     else if (Array.isArray(v)) v.forEach(listen);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
   };
-  [COPY.local, SNACKS, TEA_RUN_SPEC.steps, listActivities().map((a) => [a.title, a.pitch]), PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
+  [COPY.local, SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
   for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
   check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
 }

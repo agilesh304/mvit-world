@@ -34,12 +34,13 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and walks, `greeter.ts` (the friend who waves at the pen bench), one instanced avatar mesh. `iPose` carries fade, wave and sit; 15 of 16 vertex attributes are in use, so pack new per-person values into it |
 | `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
 | `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed, `freshness.ts` is the tiredness every game shares, `pens.ts` holds the pens and Bench Ranks |
-| `src/core/audio/` | `sfx.ts`: synthesized sounds and vibration, with one mute switch. `ambience.ts`: the soundscape of a bench (breeze, leaves, water, crickets, birds, tea stall). `voiceClips.ts`: where recorded student voices go later. No audio files yet, and never machine speech |
+| `src/core/audio/` | `sfx.ts`: synthesized sounds and vibration, with one mute switch. `ambience.ts`: the soundscape of a bench (breeze, leaves, water, crickets, birds, tea stall). `voiceClips.ts`: where recorded student voices go later, and `playReaction()`, which reads `public/voices/manifest.json` on first use (empty now; drop recordings in without a build). No audio files yet, and never machine speech |
 | `src/core/world/newsStands.ts` | Stand positions and the canteen site. `build/newsStands.ts` builds the racks, `NewsStandLayer.tsx` draws the flags |
-| `src/core/world/spots.ts` | Every place that answers to `E` or a tap (paper, canteen, campus board, pen bench, seats). Add new interactive places here. `WindowId` is a `SpotAction` that opens a window; `sit` does not |
+| `src/core/world/spots.ts` | Every place that answers to `E` or a tap (paper, canteen, campus board, pen bench, seats, Prof. Bora and his horn). Add new interactive places here. `WindowId` is a `SpotAction` that opens a window; `sit`, `horn` and `pattani` do not |
+| `src/core/world/pattani.ts`, `pattaniRig.ts`, `PattaniLayer.tsx`, `pattaniCues.ts` | Prof. Bora, the silent lecturer in West Parking (an original character), his lime hatchback (`build/props.ts`), Kutty and its six hiding spots. The rig is one mesh, one draw call: parts follow `uParts` matrices posed on the CPU; `reach()` solves an arm for a hand position |
 | `src/core/world/seats.ts`, `src/core/scenic/`, `src/ui/scenic/` | Sit and chill: the seats and their camera pictures; the part of the day, the order of the subtitles and the seat camera; the overlay |
 | `src/core/canteen/` | Snacks, prices and perks. `snacks.ts` is the data, `perks.ts` is pure, `usePerks.ts` runs the clock |
-| `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`), the Tea Run and `penFight/` |
+| `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`), the Tea Run, Kutty Is Missing (`lostElephant.ts`) and `penFight/` |
 | `src/core/activities/penFight/` | `physics.ts`, `match.ts`, `bots.ts`, `slingshot.ts` are plain rules without three.js; `PenFightScene.tsx` draws them, `benchShot.ts` frames them. The bench itself: `world/penBench.ts` and `build/apj.ts` |
 | `src/ui/daily/`, `src/ui/canteen/`, `src/ui/penFight/` | The MVIT Daily; the canteen menu and the perk chips; lobby, scoreboard, result and share card of the pen fight. `shareImage.ts` holds what both 1080 x 1920 share cards use |
 | `src/ui/` (`CampusBoard`, `ActivityCard`, `Sheet`, `ScrollArea`) | Activity board, running-activity card, shared window frame, scrolling area with a fade and a "More below" cue |
@@ -74,11 +75,15 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   and its own trees come from a separate seeded pass (`GROUND_GROVES` in `foliage.ts`). The sports ground is built this way.
 - The walkable area is two rectangles (`WALKABLE_AREAS` in `layout.ts`): test with `inWalkable()`, never with `WORLD_BOUNDS` alone.
 - A type-check and build do not prove the scene renders. Say what was not visually checked. `npm run shots` renders the real GLSL on the
-  laptop's GPU, which is closer, but it is still not a phone GPU. Framing params for a shot: `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`.
+  laptop's GPU, which is closer, but it is still not a phone GPU. Framing params for a shot: `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?play=kutty`.
+- Anything that rides along with the player reads `livePlayer` (`controller/livePlayer.ts`, every frame), not `playerPosRef` (10 Hz, it stutters).
 
 ## Adding an activity or a snack
 - **Task mission**: write a `MissionSpec` (steps with a target, an objective and an optional thank-you), wrap it in `createMission()` like
   `teaRun.ts`, and list it in `registry.ts`. The board card, timer, beacon, minimap marker, payout and saved record follow.
+  Several specs are **routes**: each run plays one, never the one before (`pickRoute`), each with its own `seconds`; verify walks every route.
+  A step with `hidden: true` shows no beacon, arrow or map dot (something to find). `startsAt` makes an errand start in person: the board says where
+  and has no Start button. `reward.milestone` gives a badge once, shown on the profile card.
 - **Anything else** (Clash Squad): write an `ActivityPlugin` with its own `Scene`, mounted inside the Canvas. It sets `session.status`, stops its
   clock while `paused`, keeps its run in `session.memory` (survives an Android tab resume) and calls `onFinish` once. `Overlay` adds HUD.
 - **Choices before the start** (rival, pen): set `lobby` to a `WindowId`; the board opens that window, and the window calls `start(plugin, options)`.
@@ -102,7 +107,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ```sh
 npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
-npm run shots    # headless Edge, 11 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
+npm run shots    # headless Edge, 13 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```
 Live: https://mvit-world.pages.dev

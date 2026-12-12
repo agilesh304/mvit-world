@@ -28,3 +28,34 @@ export function playVoiceClip(id: string): () => void {
     done();
   };
 }
+
+/**
+ * Recorded reactions, such as a Tamil "aiyo!" when the horn goes. None are recorded yet. The list lives in public/voices/manifest.json,
+ * fetched on the first reaction and never bundled, so a recording can be dropped in without a build:
+ *   { "react/horn/local": "/voices/horn-local.mp3", "quest/win": "/voices/quest-win.mp3" }
+ * A key with the voice ("/general" or "/local") wins over the bare one. Nothing plays while sound is off
+ */
+export type ReactionId = 'react/horn' | 'quest/win' | 'pens/hit';
+let reactions: Promise<Record<string, string>> | null = null;
+
+function loadReactions(): Promise<Record<string, string>> {
+  reactions ??= fetch('/voices/manifest.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? (r.json() as Promise<unknown>) : {}))
+    .then((m) => (m && typeof m === 'object' && !Array.isArray(m) ? (m as Record<string, string>) : {}))
+    .catch(() => ({}));
+  return reactions;
+}
+
+export function playReaction(id: ReactionId, vibe: Vibe): void {
+  if (muted.get() || typeof Audio === 'undefined' || typeof fetch === 'undefined') return;
+  void loadReactions().then((m) => {
+    const url = m[`${id}/${vibe}`] ?? m[id];
+    if (typeof url !== 'string' || !url || muted.get()) return;
+    const clip = new Audio(url);
+    const done = () => ambience.duck(false);
+    ambience.duck(true);
+    clip.addEventListener('ended', done);
+    clip.addEventListener('error', done);
+    clip.play().catch(done);
+  });
+}

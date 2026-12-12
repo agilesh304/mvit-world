@@ -222,7 +222,7 @@ const GENERAL: Copy = {
     fullHint: 'Switch to fast graphics for slower devices',
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora' },
     controls: { walk: 'walk', run: 'run', jump: 'jump', look: 'look around', view: 'change view' },
     jump: 'Jump',
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
@@ -584,11 +584,14 @@ const GENERAL: Copy = {
     today: "Today's headlines",
     todayValue: (n, goal) => `${n} of ${goal}`,
     summary: (coins, days) => `${coins} Canteen Coins, ${days} day streak`,
-    milestones: { 'press-badge': 'Press badge', 'reader-glasses': 'Reader glasses', 'gold-lanyard': 'Gold lanyard' },
+    milestones: { 'press-badge': 'Press badge', 'reader-glasses': 'Reader glasses', 'gold-lanyard': 'Gold lanyard', 'car-key': 'Car Key Unlocked' },
   },
   toasts: {
     briefing: { title: 'Morning Briefing Done', body: (coins, days) => `+${coins} Canteen Coins. Daily streak: ${days} ${days === 1 ? 'day' : 'days'}.` },
-    milestone: (id) => ({ title: `Milestone: ${GENERAL.progress.milestones[id]}`, body: 'Saved to your profile. You can wear it in a later update.' }),
+    milestone: (id) =>
+      id === 'car-key'
+        ? { title: 'Car Key Unlocked', body: 'Prof. Bora trusts you with the spare key. It starts the car the day the Campus Road Drive opens in V2.' }
+        : { title: `Milestone: ${GENERAL.progress.milestones[id]}`, body: 'Saved to your profile. You can wear it in a later update.' },
     voted: { title: 'Vote saved', body: 'Thank you for taking part.' },
     snack: (name) => `${name}, served`,
     pen: (name) => ({ title: `${name} is yours`, body: 'Already in your hand. Take it to the bench at APJ Space.' }),
@@ -637,7 +640,7 @@ const LOCAL: Copy = {
     fullHint: 'Phone heat aagudha? Speed mode ku maathu',
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu' },
     controls: { walk: 'nada', run: 'odu, bell adichaachu', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     jump: 'Jump',
     nextView: (now, next) => `Camera ippo ${now}. ${next} ku maathu`,
@@ -948,11 +951,14 @@ const LOCAL: Copy = {
     today: 'Innaiku padichadhu',
     todayValue: (n, goal) => `${n}/${goal} headline`,
     summary: (coins, _days, attendance) => `${coins} Canteen Coins, attendance ${attendance}%`,
-    milestones: { 'press-badge': 'Press badge', 'reader-glasses': 'Padippu glasses', 'gold-lanyard': 'Gold lanyard' },
+    milestones: { 'press-badge': 'Press badge', 'reader-glasses': 'Padippu glasses', 'gold-lanyard': 'Gold lanyard', 'car-key': 'Car Key kaila' },
   },
   toasts: {
     briefing: { title: 'Morning briefing mudinjudhu', body: (coins, _days, attendance) => `+${coins} Canteen Coins. Attendance ippo ${attendance}%, condonation form vendaam.` },
-    milestone: (id) => ({ title: `${LOCAL.progress.milestones[id]} un peru la`, body: 'Profile la save aachu. Potukka adutha update varaikkum wait pannu.' }),
+    milestone: (id) =>
+      id === 'car-key'
+        ? { title: 'Car Key kaila!', body: 'Bora Sir spare key kuduthutaaru. V2 la Campus Road Drive open aana, first ride unakku thaan.' }
+        : { title: `${LOCAL.progress.milestones[id]} un peru la`, body: 'Profile la save aachu. Potukka adutha update varaikkum wait pannu.' },
     voted: { title: 'Vote potaachu', body: 'Kaila mai mattum thaan illa.' },
     snack: (name) => `${name} vandhaachu`,
     pen: (name) => ({ title: `${name} ippo unnodadhu`, body: 'Kaila ready. APJ Space bench ku vaa.' }),

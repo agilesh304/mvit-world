@@ -21,6 +21,8 @@ export interface ActivityPlugin {
   title: TwoVoices;
   pitch: TwoVoices;
   reward?: ActivityReward;
+  /** Started in person, somewhere on campus: the board says where, and has no Start button for it */
+  startsAt?: TwoVoices;
   /** Shown on the board card, in seconds */
   timeLimit?: number;
   /** Mounted inside the Canvas while the activity runs. Required for `open` plugins */

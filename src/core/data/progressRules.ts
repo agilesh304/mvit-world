@@ -115,6 +115,8 @@ export interface ActivityReward {
   coins: number;
   /** Finishes that pay per day. After that it is for the best time only */
   paidPerDay: number;
+  /** Earned with the first win, once, paid or not */
+  milestone?: MilestoneId;
 }
 
 const recordOf = (p: PlayerProgress, id: string): ActivityRecord => p.activities[id] ?? { wins: 0, bestSeconds: null, day: null, paid: 0 };
@@ -136,9 +138,12 @@ export function winActivity(p: PlayerProgress, day: PressDay, id: string, second
     paid: pays ? (r.day === day ? r.paid : 0) + 1 : r.paid,
   };
   const coins = pays ? reward.coins : 0;
+  const events: ProgressEvent[] = [{ type: 'activity-won', id, coins, seconds, best: best && r.wins > 0 }];
+  const earns = reward.milestone && !p.milestones[reward.milestone] ? reward.milestone : null;
+  if (earns) events.push({ type: 'milestone', id: earns });
   return {
-    next: { ...p, coins: p.coins + coins, activities: { ...p.activities, [id]: record } },
-    events: [{ type: 'activity-won', id, coins, seconds, best: best && r.wins > 0 }],
+    next: { ...p, coins: p.coins + coins, activities: { ...p.activities, [id]: record }, milestones: earns ? { ...p.milestones, [earns]: day } : p.milestones },
+    events,
   };
 }
 
@@ -221,7 +226,7 @@ export function takePen(p: PlayerProgress, id: PenId): ProgressResult {
   return { next: { ...p, coins: p.coins - pen.price, bench: { ...p.bench, pens: [...p.bench.pens, id], pen: id } }, events: [{ type: 'pen', id }] };
 }
 
-const MILESTONES: MilestoneId[] = ['press-badge', 'reader-glasses', 'gold-lanyard'];
+const MILESTONES: MilestoneId[] = ['press-badge', 'reader-glasses', 'gold-lanyard', 'car-key'];
 const count = (v: unknown, max = 1e9) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
 
 /** Turns whatever was stored, including damaged or hand-edited data, into a valid record */

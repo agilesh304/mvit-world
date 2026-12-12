@@ -1,5 +1,6 @@
 import { SURF, type GeoBuilder, type P2, type P3 } from '../geo';
 import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT, SPORTS_GROUND_SPEC } from '../layout';
+import { PATTANI, PATTANI_CAR, PATTANI_CONES } from '../pattani';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -60,6 +61,124 @@ function car(b: GeoBuilder, colour: string): void {
   b.mat(SURF.PAINT, '#8c1a1a');
   for (const s of [-1, 1]) b.quad([s * 0.54 + 0.13, 0.6, -1.675], [s * 0.54 - 0.13, 0.6, -1.675], [s * 0.54 - 0.13, 0.78, -1.6], [s * 0.54 + 0.13, 0.78, -1.6]);
   for (const s of [-1, 1]) for (const z of [-1.0, 1.02]) wheel(b, s * (W - 0.08), z, 0.27, 0.18, s, 8);
+}
+
+/** Flat round disc facing +Z (dir 1) or -Z (dir -1) */
+function discZ(b: GeoBuilder, cx: number, cy: number, cz: number, r: number, dir: number, seg = 10): void {
+  const base = b.vert([cx, cy, cz], [0, 0, dir], 0, 0);
+  for (let i = 0; i <= seg; i++) {
+    const a = (i / seg) * Math.PI * 2 * dir;
+    b.vert([cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz], [0, 0, dir], 0, 0);
+    if (i > 0) b.tri(base, base + i, base + i + 1);
+  }
+}
+
+/** Stroke glyphs for number plates, in a 1 x 1 box (x right, y up) */
+const GLYPHS: Record<string, ReadonlyArray<ReadonlyArray<readonly [number, number]>>> = {
+  P: [[[0, 0], [0, 1], [1, 1], [1, 0.5], [0, 0.5]]],
+  Y: [[[0, 1], [0.5, 0.5], [1, 1]], [[0.5, 0.5], [0.5, 0]]],
+  '0': [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]],
+  '1': [[[0.25, 0.8], [0.55, 1], [0.55, 0]]],
+  B: [[[0, 0], [0, 1], [0.75, 1], [1, 0.82], [1, 0.62], [0.75, 0.5], [0, 0.5]], [[0.75, 0.5], [1, 0.36], [1, 0.14], [0.75, 0], [0, 0]]],
+  N: [[[0, 0], [0, 1], [1, 0], [1, 1]]],
+};
+
+/** A number plate standing across the car: dir 1 faces the nose (+Z), -1 the tail */
+function numberPlate(b: GeoBuilder, text: string, cx: number, cy: number, cz: number, dir: number, paint: string): void {
+  const [w, h] = [0.48, 0.1];
+  const at = (u: number, v: number, out: number): P3 => [cx + dir * u, cy + v, cz + dir * out];
+  b.mat(SURF.PAINT, paint).quad(at(-w / 2, -h / 2, 0), at(w / 2, -h / 2, 0), at(w / 2, h / 2, 0), at(-w / 2, h / 2, 0));
+  b.mat(SURF.PAINT, '#141516');
+  const [cw, ch, gap, sw] = [0.042, 0.068, 0.014, 0.011];
+  const u0 = -(text.length * cw + (text.length - 1) * gap) / 2;
+  [...text].forEach((letter, i) => {
+    for (const stroke of GLYPHS[letter] ?? []) {
+      for (let k = 0; k < stroke.length - 1; k++) {
+        const [x0, y0] = [u0 + i * (cw + gap) + stroke[k][0] * cw, -ch / 2 + stroke[k][1] * ch];
+        const [x1, y1] = [u0 + i * (cw + gap) + stroke[k + 1][0] * cw, -ch / 2 + stroke[k + 1][1] * ch];
+        const l = Math.hypot(x1 - x0, y1 - y0) || 1;
+        const [du, dv] = [((x1 - x0) / l) * (sw / 2), ((y1 - y0) / l) * (sw / 2)];
+        const [nu, nv] = [-dv, du];
+        b.quad(at(x0 - du - nu, y0 - dv - nv, 0.004), at(x1 + du - nu, y1 + dv - nv, 0.004), at(x1 + du + nu, y1 + dv + nv, 0.004), at(x0 - du + nu, y0 - dv + nv, 0.004));
+      }
+    }
+  });
+}
+
+/**
+ * Prof. Bora's hatchback (pattani.ts): an old-school boxy little two-box in lime green with a matte black bonnet, chrome bumpers and round
+ * lamps. Windows down, so his dashboard (and whoever sits on it) can be seen; right-hand drive, with a brass padlock on the driver's door.
+ * Nose towards +Z, the driver's side is -X
+ */
+function pattaniCar(b: GeoBuilder, plate: string): void {
+  const W = 0.72;
+  const LIME = '#9ccf3c';
+  const body: Array<[number, number]> = [[-1.5, 0.3], [-1.56, 0.6], [-1.46, 0.82], [0.6, 0.82], [1.38, 0.7], [1.52, 0.52], [1.5, 0.3]];
+  for (let i = 0; i < body.length - 1; i++) {
+    const [[z0, y0], [z1, y1]] = [body[i], body[i + 1]];
+    // the deck under the open windows is the cabin floor, the next panel the bonnet
+    if (i === 2) b.mat(SURF.PAINT, '#3a3632');
+    else if (i === 3) b.mat(SURF.PAINT, '#1c1d1c');
+    else b.mat(SURF.GLOSS, LIME);
+    b.quad([-W, y0, z0], [-W, y1, z1], [W, y1, z1], [W, y0, z0]);
+  }
+  b.mat(SURF.GLOSS, LIME);
+  for (const s of [1, -1]) {
+    for (let i = 1; i < body.length - 1; i++) {
+      const k = b.vert([s * W, body[0][1], body[0][0]], [s, 0, 0], 0, 0);
+      b.vert([s * W, body[i][1], body[i][0]], [s, 0, 0], 0, 0);
+      b.vert([s * W, body[i + 1][1], body[i + 1][0]], [s, 0, 0], 0, 0);
+      if (s > 0) b.tri(k, k + 1, k + 2);
+      else b.tri(k, k + 2, k + 1);
+    }
+  }
+  // Cabin: pillars and a roof, no glass, so the seats and the dashboard show
+  const top = W - 0.1;
+  const [rearBase, rearRoof, frontRoof, frontBase]: Array<[number, number]> = [[-1.4, 0.82], [-1.22, 1.34], [0.22, 1.36], [0.6, 0.82]];
+  b.mat(SURF.GLOSS, LIME).quad([-top, frontRoof[1], frontRoof[0]], [top, frontRoof[1], frontRoof[0]], [top, rearRoof[1], rearRoof[0]], [-top, rearRoof[1], rearRoof[0]]);
+  b.mat(SURF.PAINT, '#d9d3c4').quad([-top, rearRoof[1] - 0.02, rearRoof[0]], [top, rearRoof[1] - 0.02, rearRoof[0]], [top, frontRoof[1] - 0.02, frontRoof[0]], [-top, frontRoof[1] - 0.02, frontRoof[0]]);
+  b.mat(SURF.GLOSS, LIME);
+  for (const s of [-1, 1]) {
+    b.bar([s * (W - 0.04), frontBase[1], frontBase[0]], [s * top, frontRoof[1], frontRoof[0]], 0.06, 4);
+    b.bar([s * (W - 0.04), 0.82, -0.36], [s * top, 1.35, -0.36], 0.07, 4);
+    b.bar([s * (W - 0.04), rearBase[1], rearBase[0]], [s * top, rearRoof[1], rearRoof[0]], 0.12, 4);
+  }
+  // The tailgate glass, dark as on the other cars
+  b.mat(SURF.GLOSS, '#1d242a').quad([W - 0.04, rearBase[1], rearBase[0]], [-W + 0.04, rearBase[1], rearBase[0]], [-top, rearRoof[1], rearRoof[0]], [top, rearRoof[1], rearRoof[0]]);
+  // Seats, dashboard and the steering wheel on the right
+  b.mat(SURF.PAINT, '#70503a');
+  for (const x of [-0.33, 0.33]) b.box(x, 0.82, -0.12, 0.5, 0.1, 0.48).box(x, 0.82, -0.42, 0.5, 0.46, 0.1);
+  b.box(0, 0.82, -1.0, 1.3, 0.1, 0.46).box(0, 0.82, -1.27, 1.3, 0.42, 0.1);
+  b.mat(SURF.PAINT, '#2e2b28').box(0, 0.82, 0.42, 1.36, 0.13, 0.2);
+  b.mat(SURF.PAINT, '#1b1b1c').bar([-0.33, 0.93, 0.38], [-0.33, 1.02, 0.26], 0.035, 3);
+  for (let i = 0; i < 7; i++) {
+    const ring = (a: number): P3 => [-0.33 + Math.cos(a) * 0.15, 1.04 + Math.sin(a) * 0.14, 0.24 + Math.sin(a) * 0.06];
+    b.bar(ring((i / 7) * Math.PI * 2), ring(((i + 1) / 7) * Math.PI * 2), 0.03, 3);
+  }
+  // Chrome bumpers, a grille, round lamps and the plates: white in front, yellow behind
+  b.mat(SURF.GLOSS, '#c8ccd0').box(0, 0.12, 1.5, 1.52, 0.16, 0.14).box(0, 0.12, -1.5, 1.52, 0.16, 0.14);
+  b.mat(SURF.PAINT, '#2a2d2f').box(0, 0.33, 1.5, 0.5, 0.12, 0.06);
+  for (const s of [-1, 1]) {
+    b.mat(SURF.GLOSS, '#c8ccd0');
+    discZ(b, s * 0.48, 0.47, 1.527, 0.095, 1);
+    b.mat(SURF.PAINT, '#f6f1dc');
+    discZ(b, s * 0.48, 0.47, 1.532, 0.075, 1);
+    b.mat(SURF.PAINT, '#9c1c1c').quad([s * 0.52 + 0.08, 0.56, -1.546], [s * 0.52 - 0.08, 0.56, -1.546], [s * 0.52 - 0.08, 0.7, -1.505], [s * 0.52 + 0.08, 0.7, -1.505]);
+  }
+  numberPlate(b, plate, 0, 0.2, 1.573, 1, '#f4f2ea');
+  numberPlate(b, plate, 0, 0.2, -1.573, -1, '#f0c22e');
+  // The padlock: a chrome hasp on the driver's door and a fat brass lock hanging from it
+  const dx = -W - 0.012;
+  b.mat(SURF.GLOSS, '#b9bec2').box(dx, 0.56, 0.1, 0.024, 0.05, 0.2);
+  b.bar([dx - 0.03, 0.5, 0.06], [dx - 0.03, 0.59, 0.06], 0.018, 3).bar([dx - 0.03, 0.59, 0.06], [dx - 0.03, 0.59, 0.14], 0.018, 3).bar([dx - 0.03, 0.59, 0.14], [dx - 0.03, 0.5, 0.14], 0.018, 3);
+  b.mat(SURF.GLOSS, '#c99a2e').box(dx - 0.03, 0.39, 0.1, 0.05, 0.12, 0.11, { bottom: true });
+  for (const s of [-1, 1]) for (const z of [-0.96, 0.98]) wheel(b, s * (W - 0.08), z, 0.26, 0.17, s, 8);
+}
+
+/** Orange traffic cone with a white band */
+function cone(b: GeoBuilder, x: number, z: number): void {
+  b.mat(SURF.PAINT, '#e8611c').box(x, 0, z, 0.34, 0.04, 0.34).cyl(x, 0.04, z, 0.14, 0.02, 0.44, 7);
+  b.mat(SURF.PAINT, '#f2f0ea').cyl(x, 0.22, z, 0.087, 0.064, 0.09, 7, { top: false });
 }
 
 /** College bus: yellow body, dark window band, nose towards +X */
@@ -202,6 +321,20 @@ export function buildProps(ctx: CampusContext): void {
     const c = G.cricket;
     b.mat(SURF.PAINT, '#e8dcc0');
     for (const k of [-1, 1]) for (const dx of [-0.11, 0, 0.11]) b.bar([c.x + dx, 0, c.z + k * (c.hl - 1.1)], [c.x + dx, 0.6, c.z + k * (c.hl - 1.1)], 0.04, 3);
+
+    // Prof. Bora's hatchback in West Parking, with its cones. He himself is animated (PattaniLayer)
+    const P = PATTANI_CAR;
+    v.push(P.x, 0.04, P.z, P.rotY);
+    pattaniCar(v, P.plate.front);
+    v.pop();
+    ctx.colliders.box('car', P.x, P.z, P.halfWidth * 2 + 0.06, P.halfLength * 2 + 0.16, 0, P.height, P.rotY);
+    ctx.shade.blob(P.x, P.z, 2.0, 0.6, 0.06, 10);
+    for (const [x, z] of PATTANI_CONES) {
+      cone(v, x, z);
+      ctx.thin.cyl('prop', x, z, 0.15, 0, 0.48, 6);
+      ctx.shade.blob(x, z, 0.32, 0.4, 0.07, 6);
+    }
+    ctx.shade.blob(PATTANI.x, PATTANI.z, 0.5, 0.45, 0.075, 8);
   });
 
   // Notice board beside the courtyard path

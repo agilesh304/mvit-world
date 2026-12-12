@@ -48,9 +48,13 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
                     )}
                     {best != null && <p>{text.best(best)}</p>}
                   </div>
-                  <button type="button" onClick={() => onStart(a)} className="action-button shrink-0 px-5 text-[15px]">
-                    {running === a.id ? text.restart : text.start}
-                  </button>
+                  {a.startsAt ? (
+                    <p className="max-w-[45%] shrink-0 text-right text-[13px] leading-snug font-semibold">{voice(a.startsAt, vibe)}</p>
+                  ) : (
+                    <button type="button" onClick={() => onStart(a)} className="action-button shrink-0 px-5 text-[15px]">
+                      {running === a.id ? text.restart : text.start}
+                    </button>
+                  )}
                 </div>
               )}
             </li>

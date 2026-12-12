@@ -22,7 +22,7 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 | Main block, rear | to `z -52` | One measured roof outline (`MAIN_BLOCK_OUTLINE`) with the rear-left bar, rear court, deep right bar, 3 stair towers |
 | APJ Space | `x 9..48, z -13..10` | Brick terrace; concentric arcs around the plaza `(33.8, -6.9)`, `r 4.95`: 4 dark granite steps, deck (0.64 up, to `r 8.8`) under 11 black portal frames, brick path, striped lawn (0.48 up), outer walk to `r 16.6`; planter wedge with sculpture at `(13.9, -6.2)` |
 | Gazebo Garden | `(-25, 18.6)` | Domed pavilion, terracotta portals on the building side, croton beds, fenced garden |
-| West Parking | around `(-36, -32)` | Car park behind the left wing, 9 cars, two-wheeler rows |
+| West Parking | around `(-36, -32)` | Car park behind the left wing, 9 cars, two-wheeler rows; Prof. Bora's lime hatchback in the bay by the wing (`pattani.ts`) |
 | MVIT Auditorium | `(26.2, -76.4)` | 10 fins, 43 long, across the avenue; walkable veranda (0.5 up) on the avenue side with the dining hall at its east end |
 | Avenue | `z -61.4`, palms at `z -57.4` | Concrete service road between main block and auditorium, coconut palm row, two-wheeler strip; closed at the east end by the twin-tower hostel |
 | Campus Pond | `(-17.5, -98)` | Traced shoreline, shrubs, benches |
