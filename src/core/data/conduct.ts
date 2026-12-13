@@ -41,7 +41,8 @@ export type ConductReason =
   /** ran PT Sir's redemption lap of the Sports Ground in time */
   | 'lap';
 
-export const CONDUCT_RULES: Record<ConductReason, { delta: number; perDay?: number }> = {
+/** `floor`: the meter ends at least this high (the lap clears a bad record: from 10 it lifts to 55, not 35) */
+export const CONDUCT_RULES: Record<ConductReason, { delta: number; perDay?: number; floor?: number }> = {
   'gate-id': { delta: 5, perDay: 1 },
   paper: { delta: 3, perDay: 1 },
   kutty: { delta: 5, perDay: 2 },
@@ -52,7 +53,7 @@ export const CONDUCT_RULES: Record<ConductReason, { delta: number; perDay?: numb
   'horn-spam': { delta: -3, perDay: 3 },
   caught: { delta: -5, perDay: 6 },
   'dog-fed': { delta: 2, perDay: 1 },
-  lap: { delta: 25, perDay: 1 },
+  lap: { delta: 25, perDay: 1, floor: 55 },
 };
 
 export function emptyConduct(): ConductRecord {
@@ -77,7 +78,7 @@ export function changeConduct(p: PlayerProgress, day: PressDay, reason: ConductR
   if (c.day && day < c.day) return { next: p, events: [] };
   const n = countToday(c, day, reason);
   if (rule.perDay !== undefined && n >= rule.perDay) return { next: p, events: [] };
-  const score = Math.min(CONDUCT_MAX, Math.max(0, c.score + rule.delta));
+  const score = Math.min(CONDUCT_MAX, Math.max(0, c.score + rule.delta, rule.floor ?? 0));
   const counts = c.day === day ? { ...c.counts, [reason]: n + 1 } : { [reason]: 1 };
   const next: PlayerProgress = { ...p, conduct: { ...c, score, day, counts } };
   const events: ProgressEvent[] = [{ type: 'conduct', reason, delta: score - c.score, score }];

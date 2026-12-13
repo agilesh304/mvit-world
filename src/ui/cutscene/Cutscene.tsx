@@ -17,7 +17,8 @@ export const Cutscene: React.FC<{ view: Store<CutView | null>; onSkip: () => voi
       if (keys.includes(e.code)) e.preventDefault();
     };
     const up = (e: KeyboardEvent) => {
-      if (keys.includes(e.code)) onSkip();
+      // only a real key: App lets go of every key with made-up key-ups when the window loses focus
+      if (keys.includes(e.code) && e.isTrusted) onSkip();
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);

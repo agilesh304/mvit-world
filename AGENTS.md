@@ -107,6 +107,9 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   and stays away for `PT_COOLDOWN` after a chase or a lap (kept on the device) and for the rest of the day after a finished lap. A new
   cut-scene: put its beats in a pure timeline like `advanceCut()` (Skip jumps to the end state), make App's `busy` cover it, and drive the
   camera through `cameraShot` (`cut: true` jumps, best under the fade). Skip on key up, so a held Space never becomes a jump.
+- Keyboard running is Shift while held or the R switch (`runToggle.ts`). App lets go of every key when the window loses focus (drei's
+  `KeyboardControls` would keep it pressed); a key-up handler that must not fire then checks `isTrusted`. Hints that name a control take
+  the device (`touch`) and say Shift or the stick's edge.
 - In Eyes view the held snack is drawn in the picture's lower right corner by `onBeforeRender` on the same mesh (`liveView.eyes`): keep it there,
   not in a `useFrame`, or it lags the camera.
 

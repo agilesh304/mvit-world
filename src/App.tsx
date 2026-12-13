@@ -541,6 +541,8 @@ export function App() {
 
   // ---- PT Sir (world/ptSir.ts, PtSirLayer.tsx): a low meter in the day brings him; a sprint loses him, a stroll means a lap of the ground
   const pt = useMemo(() => new PtChase(), []);
+  /** Hints name the thumb stick on a touch screen, Shift and R on a keyboard */
+  const touchHints = quality.isTouchDevice || forceTouch;
   const cutView = useMemo(() => createStore<CutView | null>(null), []);
   const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
   const ptUntil = useRef(cooldownUntil());
@@ -584,7 +586,7 @@ export function App() {
           sfx.whistle(true);
           sfx.buzz(40);
           dogHears('whistle');
-          sayCopy((c) => c.pt.spotted);
+          sayCopy((c) => c.pt.spotted(touchHints));
           break;
         case 'whistle': {
           if (appeared) break;
@@ -646,7 +648,7 @@ export function App() {
       ptCooldown('fail');
       sfx.result(false);
       ptMood('shake');
-      sayCopy((c) => c.pt.slow);
+      sayCopy((c) => c.pt.slow(touchHints));
       leaveIn(5000);
     } else {
       // given up, or off by the map: a Gate Rebel for today
@@ -824,6 +826,20 @@ export function App() {
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+  // A key held while the window loses focus (Alt+Tab, a browser shortcut, the Sticky Keys prompt after five taps of Shift) never sends its
+  // key-up, and drei's KeyboardControls would keep it pressed: a run or a walk that never stops. Let go of every key instead
+  useEffect(() => {
+    const letGo = () => {
+      for (const { keys } of KEYBOARD_MAP) for (const code of keys) window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code }));
+    };
+    const hidden = () => document.visibilityState === 'hidden' && letGo();
+    window.addEventListener('blur', letGo);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('blur', letGo);
+      document.removeEventListener('visibilitychange', hidden);
     };
   }, []);
   // A remounted app starts with empty hands, whatever the shared hand object still says

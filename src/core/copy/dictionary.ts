@@ -39,7 +39,9 @@ export interface Copy {
     talkTo(name: string): string;
     /** what the button says where something can be opened */
     spots: Record<SpotAction, string>;
-    controls: { walk: string; run: string; jump: string; look: string; view: string };
+    controls: { walk: string; run: string; toggle: string; jump: string; look: string; view: string };
+    /** the desktop Walk / Run switch (R): its label in each state, and its tooltip */
+    pace: { walk: string; run: string; hint: string };
     jump: string;
     nextView(now: string, next: string): string;
     viewKey(hint: string): string;
@@ -117,7 +119,12 @@ export interface Copy {
     best(seconds: number): string;
     teams(sizes: number[]): string;
   };
-  activity: { metres(n: number): string; quit: string };
+  activity: {
+    metres(n: number): string;
+    quit: string;
+    /** how to sprint, on a run against the clock: `touch` for the thumb stick */
+    sprint(touch: boolean): string;
+  };
   /** The player's condition, shared by all games */
   freshness: { label: string; value(n: number): string; steady: string; tired: string };
   sound: { on: string; off: string };
@@ -269,7 +276,8 @@ export interface Copy {
     name: string;
     /** the name card in the cut-scene */
     role: string;
-    spotted: { title: string; body: string };
+    /** `touch`: the hint is the thumb stick's, not Shift */
+    spotted(touch: boolean): { title: string; body: string };
     escaped: Record<'gap' | 'time', { title: string; body: string }>;
     /** the subtitles of the three beats */
     cut: [string, string, string];
@@ -282,7 +290,7 @@ export interface Copy {
     shouts: [{ title: string; body: string }, { title: string; body: string }, { title: string; body: string }];
     done(seconds: number): { title: string; body: string };
     withDog: { title: string; body: string };
-    slow: { title: string; body: string };
+    slow(touch: boolean): { title: string; body: string };
     bail: { title: string; body: string };
   };
 }
@@ -318,7 +326,8 @@ const GENERAL: Copy = {
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
     spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit' },
-    controls: { walk: 'walk', run: 'run', jump: 'jump', look: 'look around', view: 'change view' },
+    controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
+    pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
     viewKey: (hint) => `${hint}. Press V for the next view`,
@@ -464,7 +473,11 @@ const GENERAL: Copy = {
     best: (s) => `Your best: ${s.toFixed(1)} s`,
     teams: (sizes) => sizes.map((n) => `${n}v${n}`).join(' and '),
   },
-  activity: { metres: (n) => `${n} m`, quit: 'Give up' },
+  activity: {
+    metres: (n) => `${n} m`,
+    quit: 'Give up',
+    sprint: (touch) => (touch ? 'Push the stick to the edge to sprint' : 'Hold Shift (or tap R) to sprint'),
+  },
   freshness: { label: 'Freshness', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired hand. A juice from the canteen helps' },
   sound: { on: 'Turn sound on', off: 'Turn sound off' },
   scenic: {
@@ -830,7 +843,10 @@ const GENERAL: Copy = {
   pt: {
     name: 'PT Sir',
     role: 'Physical Education',
-    spotted: { title: 'PT Sir is behind you!', body: 'Low conduct in broad daylight? Sprint to lose him, or he walks you to the ground.' },
+    spotted: (touch) =>
+      touch
+        ? { title: 'PT Sir is behind you!', body: 'Push the stick to the edge to sprint and lose him, or he walks you to the ground.' }
+        : { title: 'PT Sir is behind you! Hold Shift to sprint', body: 'Lose him, or he walks you to the ground. R keeps you running.' },
     escaped: {
       gap: { title: 'You lost PT Sir', body: 'Hands on his knees, he shouts after you: "Next time, a lap!"' },
       time: { title: 'PT Sir gives up', body: 'He checks his stopwatch and walks back to the ground.' },
@@ -847,7 +863,10 @@ const GENERAL: Copy = {
     ],
     done: (seconds) => ({ title: 'Lap done!', body: `PT Sir clicks the stopwatch: ${seconds} seconds. "Now that is discipline."` }),
     withDog: { title: 'Biscuit ran it too', body: 'A hop, a yip and a very proud tail.' },
-    slow: { title: 'Out of time', body: 'PT Sir shakes his head. "Tomorrow, faster."' },
+    slow: (touch) => ({
+      title: 'Out of time',
+      body: `PT Sir shakes his head. "Faster next time." ${touch ? 'Push the stick to the edge to sprint.' : 'Hold Shift to sprint through the gates.'}`,
+    }),
     bail: { title: 'You walked off the track', body: 'A long whistle follows you. Gate Rebel it is, for today.' },
   },
 };
@@ -887,7 +906,8 @@ const LOCAL: Copy = {
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
     spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu' },
-    controls: { walk: 'nada', run: 'odu, bell adichaachu', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
+    controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
+    pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
     nextView: (now, next) => `Camera ippo ${now}. ${next} ku maathu`,
     viewKey: (hint) => `${hint}. Adutha view ku V`,
@@ -982,7 +1002,11 @@ const LOCAL: Copy = {
     best: (s) => `Un best: ${s.toFixed(1)} s`,
     teams: (sizes) => sizes.map((n) => `${n}v${n}`).join(', '),
   },
-  activity: { metres: (n) => `${n} m`, quit: 'Podhum, stop' },
+  activity: {
+    metres: (n) => `${n} m`,
+    quit: 'Podhum, stop',
+    sprint: (touch) => (touch ? 'Stick ah kadaisi varaikkum thallu, sprint!' : 'Shift amukki odu (illa R tap pannu)'),
+  },
   freshness: { label: 'Energy', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired ah irukka. Canteen juice oru glass podhum' },
   sound: { on: 'Sound on pannu', off: 'Sound off pannu' },
   scenic: {
@@ -1348,7 +1372,10 @@ const LOCAL: Copy = {
   pt: {
     name: 'PT Sir',
     role: 'PE Department, Ground Boss',
-    spotted: { title: 'PT Sir pinnaadi!', body: 'Meter low, pagal velichathula suthuriya? Sprint pannu, illa ground ku kootittu povaaru.' },
+    spotted: (touch) =>
+      touch
+        ? { title: 'PT Sir pinnaadi varraaru!', body: 'Stick ah kadaisi varaikkum thallu, sprint pannu! Illa ground ku kootittu povaaru.' }
+        : { title: 'PT Sir pinnaadi varraaru! Shift amukki odu!', body: 'Thappichiko, illa ground ku kootittu povaaru. R amukkuna odite iruppa.' },
     escaped: {
       gap: { title: 'PT Sir ah thappichitta!', body: 'Kaal mela kai vechu mootchu vaangi, "Adutha vaati lap confirm!" nu kathuraaru.' },
       time: { title: 'PT Sir give up!', body: 'Stopwatch ah paathutu ground ku thirumbi poraaru.' },
@@ -1365,7 +1392,10 @@ const LOCAL: Copy = {
     ],
     done: (seconds) => ({ title: 'Lap mudinjiduchu!', body: `Stopwatch click: ${seconds} seconds. "Idhu dhaan discipline!" PT Sir happy.` }),
     withDog: { title: 'Biscuit um oru lap!', body: 'Oru hop, oru yip, vaal full proud.' },
-    slow: { title: 'Time mudinjiduchu!', body: '"Naalaikku innum fast ah," nu PT Sir thalaiya aatturaaru.' },
+    slow: (touch) => ({
+      title: 'Time mudinjiduchu!',
+      body: `"Adutha vaati innum fast ah," nu PT Sir thalaiya aatturaaru. ${touch ? 'Stick ah kadaisi varaikkum thallu, sprint!' : 'Shift amukki gate ellam odi thaandu!'}`,
+    }),
     bail: { title: 'Lap ah paadhila vittutta!', body: 'Pinnaadi oru long whistle. Inniki nee Gate Rebel dhaan!' },
   },
 };

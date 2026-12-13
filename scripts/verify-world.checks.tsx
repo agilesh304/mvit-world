@@ -112,6 +112,7 @@ import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
 import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_CONDUCT, PT_COOLDOWN, PT_HOURS, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
 import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } from '../src/core/world/ptRig';
 import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
+import { runLock, runsByKey, toggleRun } from '../src/core/controller/runToggle';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -2704,10 +2705,23 @@ console.log('\n== PT Sir ==');
   low.conduct.score = 30;
   const lapOnce = changeConduct(low, today, 'lap');
   const lapTwice = changeConduct(lapOnce.next, today, 'lap');
-  check('a finished lap lifts the meter by 25 once a day (30 to 55)', lapOnce.next.conduct.score === 55 && lapTwice.next === lapOnce.next && lapOnce.next.conduct.score >= PT_CONDUCT);
+  const lapFrom = (score: number) => {
+    const p = emptyProgress();
+    p.conduct.score = score;
+    return changeConduct(p, today, 'lap').next.conduct.score;
+  };
+  const lifted = [10, 24, 40, 90].map(lapFrom);
+  check('a finished lap lifts the meter by 25 once a day, and always to at least 55, clear of PT Sir', lapOnce.next.conduct.score === 55 && lapTwice.next === lapOnce.next && lifted.join() === '55,55,65,100' && (CONDUCT_RULES.lap.floor ?? 0) > PT_CONDUCT, `10, 24, 40, 90 become ${lifted.join(', ')}`);
+  // ---- Sprinting on a keyboard: Shift while held, or the R switch; the hints name the right control on each device
+  const runOff = !runsByKey(false) && runsByKey(true);
+  toggleRun();
+  const runOn = runsByKey(false) && runLock.get();
+  toggleRun();
+  const hintsOk = (['general', 'local'] as const).every((k) => COPY[k].pt.spotted(false).title.includes('Shift') && !COPY[k].pt.spotted(true).title.includes('Shift') && COPY[k].pt.slow(false).body.includes('Shift') && COPY[k].pt.slow(true).body.toLowerCase().includes('stick') && COPY[k].activity.sprint(false).includes('Shift') && COPY[k].activity.sprint(true).toLowerCase().includes('stick') && COPY[k].hud.pace.run !== COPY[k].hud.pace.walk && !!COPY[k].hud.controls.toggle.trim());
+  check('on a keyboard Shift runs while held and R switches running on and off; the chase, the lap card and a lap out of time say how to sprint', runOff && runOn && !runLock.get() && hintsOk && ptLap.sprintHint === true);
   const ptCopyOk = (['general', 'local'] as const).every((k) => {
     const c = COPY[k].pt;
-    return c.name === 'PT Sir' && !!c.skip.trim() && !!c.role.trim() && [c.spotted, c.escaped.gap, c.escaped.time, c.withDog, c.slow, c.bail, c.done(12.3), ...c.shouts].every((x) => x.title.trim() && x.body.trim() && x.title.length <= 40 && x.body.length <= 120) &&
+    return c.name === 'PT Sir' && !!c.skip.trim() && !!c.role.trim() && [c.spotted(true), c.spotted(false), c.escaped.gap, c.escaped.time, c.withDog, c.slow(true), c.slow(false), c.bail, c.done(12.3), ...c.shouts].every((x) => x.title.trim() && x.body.trim() && x.title.length <= 48 && x.body.length <= 120) &&
       c.cut.every((l) => l.trim() && l.length <= 84) && c.gate(1, 8) !== c.gate(8, 8) && COPY[k].conduct.banner.lap.every((l) => l.length <= 22) && PT_LAP_SPEC.steps.every((s) => s.objective[k].trim() && (!s.arrived || (s.arrived.title[k].trim() && s.arrived.body[k].trim())));
   });
   check('PT Sir speaks both voices, subtitles fit a phone, and the lap stamp fits too', ptCopyOk, `${PT_LAP_SPEC.steps.filter((s) => s.arrived).length} sideline shouts`);

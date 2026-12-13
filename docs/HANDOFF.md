@@ -3,6 +3,7 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Sprint on a laptop + the lap's conduct floor, 2026-12-13: commit `UXCOMMIT`**, on top of `8e572b1`. **Not pushed, not deployed** (local-only).
 - **Living-world Part B: PT Sir's chase, the skippable cut-scene and the Sports Ground redemption lap, 2026-12-13: commit `10cac5e`**, on top of
   `0d15bbd`. **Not pushed, not deployed** (local-only, as asked).
 - **Follow camera overhaul (open-world framing, steering follow, spring arm, Biscuit at heel), 2026-12-13: commit `4495eaf`**,
@@ -35,6 +36,22 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Sprint on a laptop, and a lap that clears a bad record (2026-12-13, local only)
+From laptop testing of `8e572b1` with the meter under 25: it was not obvious how to sprint, a stroll lost to PT Sir and to the 18 s lap, and +25
+from 15 to 24 still left the player under 50.
+- **Shift checked**: `run` is Shift Left and Right by key and by code, so it runs with WASD and with the arrows. Found and fixed: drei's
+  `KeyboardControls` never hears a key-up that happens while the window has no focus (Alt+Tab, a browser shortcut, the Windows Sticky Keys
+  prompt after five taps of Shift), so Shift or W stayed pressed on return. App now lets go of every mapped key on `blur` and when the tab hides
+  (made-up key-ups; the cut-scene's Skip ignores those, `isTrusted`).
+- **Run switch for keyboards** (`controller/runToggle.ts`): **R** or a **Walk / Run pill** under the view button (desktop only) keeps you
+  running without holding Shift; Shift still runs while held. Lasts for the visit. The controls reminder lists it (`R keep running`).
+- **Hints where they matter**: the chase toast names the control for the device (keyboard: "PT Sir is behind you! Hold Shift to sprint" /
+  "PT Sir pinnaadi varraaru! Shift amukki odu!"; touch: push the stick to the edge); the lap card shows a sprint line (`sprintHint` on an
+  `ActivityPlugin`, so any timed run can have it); a lap out of time says how to sprint through the gates. Bail (✕) is unchanged.
+- **Conduct floor**: `CONDUCT_RULES.lap` has `floor: 55`, so a finished lap sets the meter to `max(score + 25, 55)`, capped at 100 (10 or 24
+  become 55, 40 becomes 65). Still once a day. `floor` works for any reason.
+- Verify: the lap check now covers 10, 24, 40 and 90; a new check covers Shift, the R switch and the device hints. No geometry changed; no shots.
+
 ### Living-world Part B (2026-12-13, local only): PT Sir, the cut-scene and the redemption lap
 Built from the plan that was the first of Next steps, with one change: PT Sir runs on the **player's own footsteps** (as Biscuit does), not on a
 grid built from the solids. Every spot he stands on is one the player stood on, so he cannot cut through a wall, and verify can prove it.
@@ -430,6 +447,9 @@ The front-campus pass added the `road-signs` mesh (one call); the extra triangle
 steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Sprint on a laptop**: verify, `tsc` and `build` pass; no shots (no geometry changed). Not seen: the Walk / Run pill on screen, R in play, the
+let-go on Alt+Tab, the hint line on the lap card, the longer keyboard toast title on a narrow window.
+
 **Part B, PT Sir**: verify, `tsc`, `build` and the shots `pt-chase`, `pt-cut-close`, `pt-cut-wide` (360 px phone), `pt-lap` (with Biscuit),
 `pt-lap-gate` (phone, four gates in) pass and were looked at. Not seen: **anything in motion**: his run and arm pump, the lunge, the catch, the
 glide between beats, the fade, Skip by key and by tap, the lap played by hand, the finish (thumbs-up, Biscuit's hop), the bail and the out-of-time

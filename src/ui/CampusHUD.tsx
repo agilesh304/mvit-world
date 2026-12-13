@@ -8,6 +8,8 @@ import { placeLabel, useCopy } from '../core/copy/VibeContext';
 import { currentAttendance, currentStreak } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import { thumbStick } from '../core/controller/sprintStick';
+import { runLock, toggleRun } from '../core/controller/runToggle';
+import { useStore } from '../core/activities/store';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
 import { ActivityCard } from './ActivityCard';
@@ -60,6 +62,7 @@ const HINT_KEY = 'mvit_world_controls_seen';
 const CONTROLS = [
   ['W A S D', 'walk'],
   ['Shift', 'run'],
+  ['R', 'toggle'],
   ['Space', 'jump'],
   ['Drag', 'look'],
   ['V', 'view'],
@@ -128,6 +131,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   const copy = useCopy();
   const [mapOpen, setMapOpen] = useState(false);
   const [showHint, setShowHint] = useState(() => typeof window !== 'undefined' && !window.localStorage.getItem(HINT_KEY));
+  /** the desktop Walk / Run switch */
+  const running = useStore(runLock);
 
   // Nobody runs on behind the map
   useEffect(() => {
@@ -141,6 +146,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing) return;
       if (e.code === 'KeyV') onCycleCamera();
       if (e.code === 'KeyM') setMapOpen((v) => !v);
+      if (e.code === 'KeyR') toggleRun();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
@@ -183,7 +189,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           {/* On a phone held sideways these share a row, clear of the thumb stick */}
           <div className="flex flex-col items-start gap-2 [@media(max-height:480px)]:flex-row">
             <VibeToggle />
-            {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} onQuit={onQuitActivity} />}
+            {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} isTouchDevice={isTouchDevice} onQuit={onQuitActivity} />}
             <IdChip worn={idWorn} score={progress.conduct.score} tier={conductTier(progress.conduct.score)} onToggle={onToggleId} />
             <FreshnessChip vitals={vitals} />
             <PerkChips perks={perks} />
@@ -242,6 +248,23 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <span>{copy.views[cameraMode].label}</span>
               <kbd className="key hidden sm:inline-grid">V</kbd>
             </button>
+            {!isTouchDevice && (
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={(e) => {
+                  e.currentTarget.blur(); // or Space would press it again instead of jumping
+                  toggleRun();
+                }}
+                aria-pressed={running}
+                title={copy.hud.pace.hint}
+                className="panel panel-button pointer-events-auto w-[136px] justify-center px-0"
+              >
+                <span className={`h-2.5 w-2.5 rounded-full ${running ? 'bg-canary' : 'bg-steel-dim'}`} />
+                <span>{running ? copy.hud.pace.run : copy.hud.pace.walk}</span>
+                <kbd className="key">R</kbd>
+              </button>
+            )}
             </div>
           </div>
         </div>

@@ -31,6 +31,8 @@ export interface ActivityPlugin {
   Overlay?: React.FC<ActivityOverlayProps>;
   /** Window that asks for choices (rival, pen) before the start. The board opens it instead of starting right away */
   lobby?: WindowId;
+  /** The card reminds how to sprint (Shift or R on a keyboard, the stick's edge on a phone): for runs against the clock */
+  sprintHint?: boolean;
   /** The activity has the whole screen: the player waits, the campus HUD and the touch controls step aside */
   immersive?: boolean;
   /** For kind 'arena' */

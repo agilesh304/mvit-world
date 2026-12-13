@@ -14,11 +14,12 @@ interface ActivityCardProps {
   session: ActivitySession;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   headingDeg: number;
+  isTouchDevice: boolean;
   onQuit: () => void;
 }
 
 /** The running activity in the corner of the screen: clock, next stop, and an arrow that points there */
-export const ActivityCard: React.FC<ActivityCardProps> = ({ session, playerPosRef, headingDeg, onQuit }) => {
+export const ActivityCard: React.FC<ActivityCardProps> = ({ session, playerPosRef, headingDeg, isTouchDevice, onQuit }) => {
   const { vibe, copy } = useVibe();
   const status = useStore(session.status);
   if (!status) return null;
@@ -45,6 +46,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({ session, playerPosRe
           </span>
         </p>
         <p className="text-[12px]">{voice(status.objective, vibe)}</p>
+        {session.plugin.sprintHint && <p className="text-canary text-[11px] font-semibold">{copy.activity.sprint(isTouchDevice)}</p>}
       </div>
       <button type="button" onClick={onQuit} aria-label={copy.activity.quit} title={copy.activity.quit} className="text-steel-dim hover:bg-slate-line grid h-11 w-9 shrink-0 place-items-center rounded-lg">
         ✕

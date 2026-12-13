@@ -13,6 +13,7 @@ import type { AvatarStyle } from '../characters/avatarMesh';
 import { SEATED_LIFT } from '../characters/avatarMesh';
 import { mobileControlState } from './MobileControls';
 import { thumbStick, walkPace } from './sprintStick';
+import { runsByKey } from './runToggle';
 import { PLAYER_MOTION } from './motion';
 import { WalkFeel } from './walkFeel';
 import { sfx } from '../audio/sfx';
@@ -554,7 +555,7 @@ export const Player: React.FC<PlayerProps> = ({
     moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, cameraMode === 'front');
     ecctrlRef.current?.setMovement({
       joystick: _move,
-      run: thumbStick.run || Boolean(keys.run),
+      run: thumbStick.run || runsByKey(Boolean(keys.run)),
       jump: mobileControlState.jump || Boolean(keys.jump),
     });
 

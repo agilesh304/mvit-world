@@ -40,6 +40,7 @@ export const ptLap = createMission({
   title: { general: G.lapTitle, local: L.lapTitle },
   pitch: { general: G.lapPitch, local: L.lapPitch },
   spec: PT_LAP_SPEC,
+  sprintHint: true,
   // a tick at every gate, the start line gets the result's own sound
   onStep: (step) => {
     if (step.id !== `gate-${LAP.gates}`) sfx.tick();
