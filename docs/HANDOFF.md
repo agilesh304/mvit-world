@@ -3,6 +3,9 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Living-world gameplay, Part A (walking feel, snack in hand, Biscuit the canteen dog), 2026-12-13: the local commit that adds this line**,
+  on top of `c0d9ecd`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir chase, cut-scene, redemption lap) is planned in
+  Next steps, not built. Verify now takes about 6 minutes while a dev server and browser tabs are open (about 1 minute without).
 - **Precision correction: steps in the park corner + south bed wall to wall, 2026-12-13: commit `8170b55`**, on top of
   `662a8b5`. **Not pushed, not deployed** (local-only). It supersedes the placement in the polish pass below (the steps' centre and the bed's
   `x = 24.2` cutoff). Targets: `tmp_refs/current-steps.jpg` vs `expected-black-steps.jpg`, `current-apj-corner.jpg` vs `expected-apj-extension.jpg`.
@@ -28,6 +31,40 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Living-world gameplay, Part A (2026-12-13, local only): walking feel, snack in hand, Biscuit the canteen dog
+Part B (PT Sir chase, cut-scene and redemption lap) is **not built**: the plan is the first item of Next steps.
+- **Walking** (`controller/motion.ts`): walk 5.6 -> **3.6** units/s (about 4.3 m/s, a brisk stroll); run stays 10.2, so every Tea Run and Kutty
+  route is timed as before (verify walks them). The avatar's stroll stride is a little slower to match (`AvatarKit.tsx`).
+- **Eyes view feel** (`controller/walkFeel.ts`, applied in `Player.tsx` only in proportion to `view.eyes`): a figure-8 head bob driven by the
+  distance walked (pi of phase per step, cadence 1.4 + 0.16 x speed steps/s, so 2/s strolling and 3/s sprinting), weight shift and micro-roll,
+  soft starts and stops, a lean into turns, a spring dip on landing, breathing when standing, +5 degrees of lens at a sprint. What it adds is taken
+  off the camera first thing next frame, so it never accumulates. `prefers-reduced-motion` sets its scale to 0 (no bob, no lens change).
+  **Footsteps** (`sfx.step`) fire at each low point of the bob, in every view; the first tap or key anywhere now unlocks sound (App).
+- **Snack in hand** (`canteen/carry.ts`, `canteen/heldSnack.ts`): paying at the counter (`buy` no longer adds freshness) plays a hand-off card
+  (coins clink, the snack drops in with a bounce, one of Anna's lines, 1.15 s, a tap skips it), the window closes and the player reaches over the
+  counter and holds the snack: tea glass, juice glasses with straws, samosa / vada / puff / bajji / plum cake on newspaper. The **HUD chip**
+  (`ui/canteen/HeldChip.tsx`, key **Q**) eats or drinks it: hand to the lips, the boost starts then, a juice's freshness is added then
+  (`drinkJuice` in `progressRules.ts`), and the snack's own `eaten` line is the toast. Ordering again with one in hand finishes the first one.
+  The arm pose rides in the wave channel below zero (`iPose.y`), so no new vertex attribute: `CARRY` in `avatarMesh.ts` holds the three poses,
+  the shader and `carryHand()` read the same numbers, and the held mesh is a child of the avatar group placed by `carryHand()` (no lag at a run).
+  One draw call while something is held. The purchase toast ("Tea, served") is gone; the hand-off shows the purchase.
+- **Biscuit, the canteen dog** (`world/dog.ts` rules, `dogRig.ts` one-call rig with shadow and heart, `DogLayer.tsx`): a fawn campus dog with a curled
+  tail, lying at `DOG_HOME` (4.8, -65.2) south of the stall. Hold a snack within 6: it gets up and begs politely inside its 2-unit yard (head tilt,
+  wag). **Feed Biscuit** (the action button, or a tap on it) hands it down: it munches, hops with a heart, follows. +2 conduct once a day
+  (`dog-fed`, banner "KIND TO CAMPUS DOGS" / "BISCUIT KU BEST FRIEND"). Following, it walks the player's own footsteps (a trail of them, so never through a wall),
+  trots or gallops (tongue out, ears back), sits when you stop. **Sprint fatigue**: sprinting (over 7 units/s) drains its stamina, 15 s from fresh,
+  5 s to recover at a walk; it keeps full pace until the last fifth, then drops back. Out of breath, or more than 18 units behind (a boosted
+  sprint does that), it sits and pants with a toast; walk back within 8 s and it follows again, otherwise it heads home along the trail and is home
+  once out of sight. Map travel sends it home at once. **Pat Biscuit** when your hands are empty (wiggle, yip, heart). Prof. Bora's horn gets two
+  barks back; a guard's whistle (gate check, a catch, the horn alert) makes it flatten its ears and tuck in behind your legs. All its sounds are
+  synthesised (`bark`, `yip`, `pant`, `munch`) and only play within 22 units of the camera.
+- **Staging params**: `?hold=<snack id>` arrives with it in hand; `?dog=follow` arrives with Biscuit already following (use with `at=`).
+- **Verify** (new section "Walking feel, snack in hand, Biscuit", 22 checks): step counts follow distance, bob sizes, settling, landing, reduced
+  motion; carry phases, hand continuity and poses, the shader numbers; juice freshness on drinking; the yard is open ground; Biscuit begs, eats,
+  follows on the footsteps of an L-shaped walk, sits, winds after a long sprint, comes back, is outrun by the strongest snack, goes home, is
+  sent home by the map, barks at the horn, hides at a whistle; copy and conduct. The draw-call budget counts the dog and the held snack in every view.
+- **Shots**: `dog-home`, `canteen-hold`, `dog-follow`, `dog-eyes` (46 in all).
+
 ### Front-campus authenticity pass (2026-12-13, local only)
 New file `build/frontCampus.ts` (everything inside `ctx.later`, so the original tree groves keep their rolls) plus edits in `gate.ts`,
 `courtyard.ts`, `neighbours.ts`, `terrain.ts`. Positions are specs in `layout.ts`.
@@ -314,18 +351,29 @@ Profiled first: verify now prints the meshes behind the busiest view and the bus
 - Poll votes stay on the device. The interface says so and shows no invented totals.
 
 ## Measured cost (worst view found, night, Christmas on)
-| View | Draw calls now (after the polish pass; before it; before the front-campus pass) | Triangles |
+| View | Draw calls now, after Part A (after the polish pass; before it; before the front-campus pass) | Triangles |
 |---|---|---|
-| Full | 40 (40; 39) | 72.9k (72.9k; 69.5k) |
-| Fast | 36 (36; 36) | 64.6k, 88.6% of Full (64.6k; 60.8k, 87%) |
-| Frame that redraws the shadow map | up to 44 (44; 43) | 120.9k (121.0k; 114k), once per 6 units walked |
+| Full | 42 after Part A (40; 40; 39) | 74.1k (72.9k; 72.9k; 69.5k) |
+| Fast | 38 (36; 36; 36) | 65.8k, 88.8% of Full (64.6k, 88.6%; 64.6k; 60.8k, 87%) |
+| Frame that redraws the shadow map | up to 46 (44; 44; 43), Fast 42 | 122.1k (120.9k; 121.0k; 114k), Fast 110.4k, once per 6 units walked |
 | Shadow pass alone | 4 (4; 4) | |
 | Pen fight, shadow map included | up to 35 (35; 35) | |
+
+Part A added two calls, Biscuit (1.1k triangles, one rig) and the snack in hand. Verify counts both in every view, near the canteen or not and
+with something in hand or not, so the real cost away from the canteen with empty hands is the old 40 / 36.
 
 The front-campus pass added the `road-signs` mesh (one call); the extra triangles are mostly the balustrade piers, the globe bars and the black
 steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Living-world Part A**: `npm run verify` (all checks, 22 new), `tsc`, `build` and six headless shots pass; viewed on the laptop GPU: Biscuit
+lying by the stall (`dog-home`), the tea held in front with the Drink chip (`canteen-hold`, phone), Biscuit sitting by the canteen with the samosa in
+hand and its toast (`dog-follow`, phone), the Eyes view with the chip and Q hint (`dog-eyes`), and `gate-arrival` and `canteen-dusk` for
+regressions. Not seen: **anything in motion** (head bob, landing dip, lens widening, the reach over the counter, eating and drinking, the dog's
+begging, munching, hop, trot and gallop, winded panting, hiding), **any sound** (footsteps, coins, bark, yip, pant, munch), the hand-off card
+animating, the Local copy rendered, reduced motion in a browser, a phone GPU, and how the stroll speed and Biscuit's stamina feel in real play.
+In Eyes view Biscuit begs about 1 unit from you, below the bottom of the picture: look down to see it.
+
 **Precision correction**: `npm run verify`, `tsc`, `build` and all headless shots pass; viewed on the laptop GPU: the steps from the junction, from the drone and
 from a seat, the bed from the brick walk, the drone over APJ Space and from the south-east corner, `pen-fight` and `xmas-pens`. Not seen: the new
 bed's east half from the ground, walking onto it and across it in motion, the seats' pictures at dusk and night, the Local copy, a phone GPU, and whether
@@ -403,6 +451,35 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+00000000. **Part B, PT Sir (not built, plan):** low Campus Conduct meets the Sports Ground.
+    - **Rules, pure** (`world/ptSir.ts`, like `guardWatch.ts`): triggers when the meter is under `CONDUCT_PT = 50` (its own constant; On Watch stays
+      under 40), the player is roaming (no window, no `session` of any kind, so never during Pen Fight, Tea Run or Kutty Is Missing, not seated, no
+      cut-scene), it is between 08:00 and 18:00, and the cooldown is over (10 min after a lap, 4 min after an escape or a bail, saved per day with the
+      conduct record). He appears out of view about 25 units behind the player on walkable ground, whistles (`sfx.whistle(true)`, `dog.cue('whistle')`
+      is already wired) and chases at 8.5 units/s: a sprint (10.2) outruns him, a stroll (3.6) does not. He paths on a 1-unit grid built once from
+      `solids` (the same test as verify's flood fill), re-planned twice a second; catch within 1.1, gives up after 25 s or 30 units (escape toast).
+    - **Rig**: a `GuardSpec`-style look on the guards' skeleton (`guardRig.ts`): navy tracksuit with white side stripes, cap, whistle on its cord,
+      stopwatch in hand. One draw call, a `DetailZone` that follows him, a `ZoneSpec` for verify.
+    - **Cut-scene** (`ui/cutscene/Cutscene.tsx` + a timeline in `world/ptSir.ts`): App state `cutscene` counts as `busy` (player paused, HUD and stick
+      hidden, `thumbStick.release()`), letterbox bars, subtitles in both voices, three `cameraShot` beats: close on his whistle ("Caught you!"),
+      a two-shot as the screen fades and the player is moved to the track start (`movePlayer(..., snap)`), wide over the ground with him pointing at the
+      lane. **Skip** is always on screen; Space, Esc or a tap jumps to the end state (player at the start line, lap armed). Never take Space for the
+      jump while a cut-scene is up (the controller is paused then anyway).
+    - **Redemption lap** (`activities/ptLap.ts`, an `ActivityPlugin` that is not on the board): 8 glowing gates round the track from the Sports Ground
+      spec in `layout.ts` (reuse `createBeacon`), in order, a generous limit (about 2.5x the lap at a run), sideline shouts as toasts every gate
+      (Local: "Speed ah? Idhu walking race illa!"), PT Sir at the start line with the stopwatch. Finish: celebration (Biscuit hops if it is with you),
+      `conduct(day, 'lap')` with `CONDUCT_RULES.lap = { delta: 25, perDay: 1 }`, banner lines both voices, cooldown. **Bail**: the quit button (Gate
+      Rebel line), no conduct change, 4 min cooldown.
+    - **Verify**: trigger rules (never during any session or seat, the cooldown holds), the chase grid never crosses a wall and every spawn is
+      walkable, he outruns a walker and loses a sprinter, the timeline is finite and Skip lands on the start line, the gates are walkable and in order,
+      +25 once a day lifts 30 to 55, copy both voices through the risky-word check. **Shots**: `pt-spot` (`?pt=chase`), `pt-cut` (`?pt=cut`), `pt-lap`
+      (`?pt=lap`). Budget: one more rig call near him, the gates share the beacon's call.
+0000000. **Try Part A** on `npm run dev -- --host`: walk and sprint in Eyes view (does the bob feel right? `FEEL` in `walkFeel.ts`), jump off the
+    canteen veranda (landing dip), footsteps with sound on; buy a tea (hand-off card, reach over the counter, held in front), drink it with the chip
+    or Q; buy a samosa and walk to Biscuit south of the stall (it begs), Feed, then walk, run, stop (it sits), sprint the avenue until it is winded,
+    walk back, sprint again with a bajji until it loses you; honk Prof. Bora's horn with Biscuit along; arrive at the gate at `?time=09:00` with it
+    following (whistle: it hides). All in `?vibe=local` and with reduced motion on. Tune `PLAYER_MOTION.walk`, `FEEL`, `DOG_STAMINA_SECONDS`,
+    `DOG_LOST_GAP`, `CARRY` poses.
 000000. Look at the corrected places: from the junction plaza the black steps should wrap the park corner with the apron flush against both sidewalks (sit on
     both seats and check the view across the junction); at APJ Space walk the brick walk to the lamp post, then east along the south fence to the
     corner, and play a Pen Fight. Tune `BLACK_STEPS` (corner, `a0`/`a1`, radii, `seatDeg`) or `APJ_SOUTH_BED` (fence points, `front`) in `layout.ts` only.

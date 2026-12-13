@@ -35,7 +35,9 @@ export type ConductReason =
   /** honked Prof. Bora's horn again and again */
   | 'horn-spam'
   /** a guard caught you inside his cone without your ID */
-  | 'caught';
+  | 'caught'
+  /** shared a canteen snack with Biscuit, the canteen dog */
+  | 'dog-fed';
 
 export const CONDUCT_RULES: Record<ConductReason, { delta: number; perDay?: number }> = {
   'gate-id': { delta: 5, perDay: 1 },
@@ -47,6 +49,7 @@ export const CONDUCT_RULES: Record<ConductReason, { delta: number; perDay?: numb
   'unhook-seen': { delta: -5, perDay: 3 },
   'horn-spam': { delta: -3, perDay: 3 },
   caught: { delta: -5, perDay: 6 },
+  'dog-fed': { delta: 2, perDay: 1 },
 };
 
 export function emptyConduct(): ConductRecord {

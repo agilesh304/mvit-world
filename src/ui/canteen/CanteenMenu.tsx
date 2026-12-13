@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ActivePerk } from '../../core/canteen/perks';
 import { SNACKS, isJuice, type Snack } from '../../core/canteen/snacks';
 import { voice } from '../../core/copy/dictionary';
@@ -16,29 +16,56 @@ interface CanteenMenuProps {
   day: PressDay;
   active: ActivePerk[];
   vitals: Vitals;
-  onOrder: (snack: Snack) => void;
+  /** Pays for it; false when the coins do not cover it */
+  onOrder: (snack: Snack) => boolean;
+  /** The hand-off is over: the window closes and the snack is in the player's hand */
+  onTake: (snack: Snack) => void;
   onReadPaper: () => void;
   onSeeBoard: () => void;
   onClose: () => void;
 }
 
 const percent = (factor: number) => Math.round((factor - 1) * 100);
+/** How long Anna takes to hand it over, then the window closes */
+export const HANDOFF_MS = 1150;
+/** Anna's lines take turns across visits */
+let lineTurn = 0;
 const FOOTER_BUTTON = 'min-h-[44px] flex-1 rounded-[10px] border border-white/25 px-3 text-[13px] leading-tight font-semibold hover:bg-white/10';
 
-export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active, vitals, onOrder, onReadPaper, onSeeBoard, onClose }) => {
+export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active, vitals, onOrder, onTake, onReadPaper, onSeeBoard, onClose }) => {
   const { vibe, copy } = useVibe();
   const text = copy.canteen;
+  /** Paid for and on its way across the counter */
+  const [handoff, setHandoff] = useState<{ snack: Snack; line: number } | null>(null);
+  const taken = useRef(false);
+  const order = (snack: Snack) => {
+    if (handoff || !onOrder(snack)) return;
+    setHandoff({ snack, line: lineTurn++ });
+  };
+  const take = useRef(() => {});
+  take.current = () => {
+    if (!handoff || taken.current) return;
+    taken.current = true;
+    onTake(handoff.snack);
+  };
+  useEffect(() => {
+    if (!handoff) return;
+    const id = window.setTimeout(() => take.current(), HANDOFF_MS);
+    return () => window.clearTimeout(id);
+  }, [handoff]);
 
   // 1 to 8 order from the keyboard
+  const orderRef = useRef(order);
+  orderRef.current = order;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const snack = SNACKS[Number(e.key) - 1];
-      if (snack) onOrder(snack);
+      if (snack) orderRef.current(snack);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onOrder]);
+  }, []);
 
   const line = (s: Snack) => {
     const missing = s.price - progress.coins;
@@ -57,8 +84,8 @@ export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active,
         </div>
         <button
           type="button"
-          disabled={missing > 0}
-          onClick={() => onOrder(s)}
+          disabled={missing > 0 || handoff !== null}
+          onClick={() => order(s)}
           aria-label={`${s.name}, ${text.price(s.price)}`}
           className="bg-crimson enabled:hover:bg-crimson-bright disabled:bg-slate-line disabled:text-steel-dim min-h-[44px] w-[92px] shrink-0 rounded-[10px] px-1.5 text-[13px] leading-tight font-semibold text-white transition enabled:active:scale-95"
         >
@@ -68,7 +95,9 @@ export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active,
     );
   };
 
+  const lines = text.handoff.lines;
   return (
+    <>
     <Sheet
       title={text.title}
       intro={copy.npcs['npc-anna'].quote}
@@ -109,5 +138,18 @@ export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active,
         </section>
       ))}
     </Sheet>
+    {handoff && (
+      // Anna slides it across: the snack drops in with a bounce, her line, and the window closes by itself (a tap takes it at once)
+      <div data-ui-control="true" onClick={() => take.current()} className="pointer-events-auto fixed inset-0 z-[60] grid place-items-center bg-[#12171a]/35 px-6">
+        <div role="status" className="panel handoff-card flex w-full max-w-[300px] flex-col items-center gap-2 px-5 py-4 text-center">
+          <div className="handoff-item">
+            <SnackIcon id={handoff.snack.id} size={64} />
+          </div>
+          <p className="font-display text-[17px] leading-tight font-bold">“{lines[handoff.line % lines.length]}”</p>
+          <p className="text-canary text-[13px] font-semibold">{text.handoff.caption(handoff.snack.name)}</p>
+        </div>
+      </div>
+    )}
+    </>
   );
 };

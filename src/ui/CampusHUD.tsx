@@ -14,6 +14,8 @@ import { ActivityCard } from './ActivityCard';
 import type { Vitals } from '../core/data/freshness';
 import { FreshnessChip } from './FreshnessChip';
 import { PerkChips } from './canteen/PerkChips';
+import { HeldChip } from './canteen/HeldChip';
+import type { SnackId } from '../core/canteen/snacks';
 import { CoinIcon } from './ProgressCard';
 import type { PlayerProfile } from './SpawnModal';
 import { VibeToggle } from './VibeToggle';
@@ -36,6 +38,9 @@ interface CampusHUDProps {
   spot: SpotAction | null;
   onSpot: () => void;
   perks: ActivePerk[];
+  /** the snack in the hand, and having it */
+  held: SnackId | null;
+  onEat: () => void;
   vitals: Vitals;
   session: ActivitySession | null;
   onQuitActivity: () => void;
@@ -106,6 +111,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   spot,
   onSpot,
   perks,
+  held,
+  onEat,
   vitals,
   session,
   onQuitActivity,
@@ -180,6 +187,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             <IdChip worn={idWorn} score={progress.conduct.score} tier={conductTier(progress.conduct.score)} onToggle={onToggleId} />
             <FreshnessChip vitals={vitals} />
             <PerkChips perks={perks} />
+            <HeldChip held={held} isTouchDevice={isTouchDevice} onEat={onEat} />
           </div>
           </div>
 

@@ -14,6 +14,8 @@ import { SEATED_LIFT } from '../characters/avatarMesh';
 import { mobileControlState } from './MobileControls';
 import { thumbStick, walkPace } from './sprintStick';
 import { PLAYER_MOTION } from './motion';
+import { WalkFeel } from './walkFeel';
+import { sfx } from '../audio/sfx';
 import { PLAYER_SPAWN, clampWalkable, inWalkable } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
 import { standSpot, type Seat } from '../world/seats';
@@ -82,6 +84,10 @@ const _turn = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 const _seatPos = new THREE.Vector3();
 const _sightBlockers: THREE.Mesh[] = [];
+const _right = new THREE.Vector3();
+
+/** Reduced motion asked for: the eye camera neither bobs nor widens; footsteps still sound */
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 const isFiniteVec3 = (v: THREE.Vector3) =>
   Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -141,6 +147,12 @@ export const Player: React.FC<PlayerProps> = ({
   /** The controller rests while we place the body ourselves: benches are solid, and it would push the player off */
   const [held, setHeld] = useState(seat !== null);
   const uiTickAccum = useRef(0);
+  /** The walk as felt from the eyes (walkFeel.ts), and what it added to the camera last frame, taken off again first thing */
+  const [feel] = useState(() => new WalkFeel(reducedMotion() ? 0 : 1));
+  const bobApplied = useRef(new THREE.Vector3());
+  const feelFov = useRef(0);
+  const lastYaw = useRef<number>(PLAYER_SPAWN.yaw);
+  const moved = useRef(0);
 
   // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
   useEffect(() => {
@@ -223,12 +235,16 @@ export const Player: React.FC<PlayerProps> = ({
     lastPos.current.set(...teleportCmd.position);
     rig.resetFollow(0.16, TELEPORT_CAMERA_DISTANCE);
     snap.current = teleportCmd.snap === true;
-  }, [teleportCmd, rig]);
+    feel.reset();
+  }, [teleportCmd, rig, feel]);
 
   useFrame(({ size }, delta) => {
     const dt = Math.min(delta, 0.05);
     const group = ecctrlRef.current?.group;
     const pos = group ? group.position : smoothTarget.current;
+    // Last frame's step bob came on top of the camera: take it off before anything reads the camera
+    if (isFiniteVec3(camera.position) && isFiniteVec3(bobApplied.current)) camera.position.sub(bobApplied.current);
+    bobApplied.current.set(0, 0, 0);
 
     // Soft safety clamp within campus perimeter
     if (group) {
@@ -297,7 +313,8 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Turn with the player: steering to a side while moving swings the view round behind the new heading
     if (isFiniteVec3(pos)) {
-      const covered = Math.hypot(pos.x - lastPos.current.x, pos.z - lastPos.current.z) / Math.max(dt, 1e-3);
+      moved.current = Math.hypot(pos.x - lastPos.current.x, pos.z - lastPos.current.z);
+      const covered = moved.current / Math.max(dt, 1e-3);
       speed.current += (Math.min(14, covered) - speed.current) * (1 - Math.exp(-12 * dt));
       lastPos.current.copy(pos);
     }
@@ -441,11 +458,27 @@ export const Player: React.FC<PlayerProps> = ({
     if (_lookDir.lengthSq() < 1e-4 || !isFiniteVec3(_lookDir)) _lookDir.copy(_eyeDir);
     camera.lookAt(_lookTarget.copy(camera.position).add(_lookDir));
 
+    // The walk as felt from the eyes: distance-driven steps, a landing dip, breathing, a wider lens at a sprint (walkFeel.ts)
+    const yawNow = camYaw.current;
+    const walked = spawned && !s.seat && sitAmount.current < 0.1 && moved.current < 2 ? moved.current : 0;
+    const felt = feel.update({
+      dt,
+      moved: walked,
+      vy: characterStatus.linvel.y,
+      onGround: characterStatus.isOnGround !== false,
+      yawRate: Math.atan2(Math.sin(yawNow - lastYaw.current), Math.cos(yawNow - lastYaw.current)) / Math.max(dt, 1e-3),
+      time: performance.now() / 1000,
+    });
+    lastYaw.current = yawNow;
+    if (felt.step > 0 && walked > 0) sfx.step(felt.step);
+    feelFov.current = felt.fov * view.eyes;
+
     if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       const lens = camera as THREE.PerspectiveCamera;
       const near = view.eyes > 0.4 || view.dist < 2 || pulledIn ? 0.12 : 0.25; // the eyes get within 0.32 of a wall
-      if (Math.abs(lens.fov - view.fov) > 0.01 || lens.near !== near) {
-        lens.fov = view.fov;
+      const fov = view.fov + (Number.isFinite(feelFov.current) ? feelFov.current : 0);
+      if (Math.abs(lens.fov - fov) > 0.01 || lens.near !== near) {
+        lens.fov = fov;
         lens.near = near;
         lens.updateProjectionMatrix();
       }
@@ -457,6 +490,18 @@ export const Player: React.FC<PlayerProps> = ({
 
     // A shot (the pen fight, a bench with a view) lies on top of the player's own view. Out of sight until the camera comes back, unless they are part of it
     ownCamera.current.copy(camera.position);
+    // Only from the eyes, and only the player's own view: the step bob, the weight shift, the roll and the nod
+    const w = view.eyes;
+    if (w > 0.01 && Number.isFinite(felt.y + felt.side + felt.roll + felt.pitch)) {
+      _right.set(-_lookDir.z, 0, _lookDir.x);
+      if (_right.lengthSq() > 1e-6) _right.normalize();
+      else _right.set(1, 0, 0);
+      bobApplied.current.copy(_right).multiplyScalar(felt.side * w);
+      bobApplied.current.y = felt.y * w;
+      camera.position.add(bobApplied.current);
+      camera.rotateX(-felt.pitch * w);
+      camera.rotateZ(-felt.roll * w);
+    }
     shot.apply(camera as THREE.PerspectiveCamera, dt);
     if (shot.showsPlayer) bodyFade.current = bodyFadeAt(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0);
     else if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);

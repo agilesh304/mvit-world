@@ -99,6 +99,8 @@ export interface Copy {
     earnTitle: string;
     earnPaper(coins: number): string;
     earnBoard: string;
+    /** the hand-off after an order: Anna's line (one in turn) and the caption */
+    handoff: { lines: string[]; caption(name: string): string };
   };
   board: {
     title: string;
@@ -239,6 +241,29 @@ export interface Copy {
     /** what a student says when your meter is low, in place of their usual line */
     tease: string[];
   };
+  /** A snack in the hand (canteen/carry.ts): the chip, its button, and what is said when it is finished */
+  carry: {
+    eat: string;
+    drink: string;
+    /** the chip's tooltip and screen-reader label */
+    hint(name: string): string;
+    ate(name: string): string;
+    /** ordering again with a snack still in hand: that one is finished first */
+    swap(name: string): string;
+  };
+  /** Biscuit, the canteen dog (world/dog.ts). Lists are said one after another */
+  dog: {
+    name: string;
+    noticed: { title: string; body: string };
+    fed: Array<{ title: string; body: string }>;
+    pat: Array<{ title: string; body: string }>;
+    winded: { title: string; body: string };
+    lost: { title: string; body: string };
+    back: { title: string; body: string };
+    home: { title: string; body: string };
+    horn: { title: string; body: string };
+    whistle: { title: string; body: string };
+  };
 }
 
 const GENERAL: Copy = {
@@ -271,7 +296,7 @@ const GENERAL: Copy = {
     fullHint: 'Switch to fast graphics for slower devices',
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit' },
     controls: { walk: 'walk', run: 'run', jump: 'jump', look: 'look around', view: 'change view' },
     jump: 'Jump',
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
@@ -399,6 +424,10 @@ const GENERAL: Copy = {
     earnTitle: 'Earn Canteen Coins',
     earnPaper: (coins) => `Read the paper, +${coins}`,
     earnBoard: 'See the campus board',
+    handoff: {
+      lines: ['Here you go. Careful, it is hot!', 'Fresh off the stove. Enjoy!', 'One for you. Next, please!'],
+      caption: (name) => `${name}, in your hand`,
+    },
   },
   board: {
     title: 'Campus board',
@@ -712,6 +741,7 @@ const GENERAL: Copy = {
       'unhook-seen': ['SEEN BY SECURITY'],
       'horn-spam': ['HORN SPAM'],
       caught: ['CAUGHT'],
+      'dog-fed': ['KIND TO CAMPUS DOGS'],
     },
     bonus: (coins) => ({ title: 'Model Student', body: `A salute at the gate, and +${coins} Canteen Coins for today.` }),
   },
@@ -749,6 +779,32 @@ const GENERAL: Copy = {
       'Conduct in the red? Maybe wear the ID for a day.',
     ],
   },
+  carry: {
+    eat: 'Eat',
+    drink: 'Drink',
+    hint: (name) => `${name} in your hand. Have it yourself, or find Biscuit by the canteen`,
+    ate: (name) => `${name}, finished`,
+    swap: (name) => `You finish the ${name} first`,
+  },
+  dog: {
+    name: 'Biscuit',
+    noticed: { title: 'Biscuit has noticed your snack', body: 'Big eyes, sitting very politely. Share it, or keep walking.' },
+    fed: [
+      { title: 'Biscuit approves', body: 'One sniff, one gulp, and the tail has not stopped since. Biscuit is following you now.' },
+      { title: 'Best friends now', body: 'Gone in a second. Biscuit trots after you, ears up.' },
+      { title: 'Snack accepted', body: 'Biscuit eats like it is the last bell. You have company again.' },
+    ],
+    pat: [
+      { title: 'Biscuit leans into your hand', body: 'A happy wiggle and a soft yip.' },
+      { title: 'Good dog', body: 'Eyes half closed, tail thumping the ground.' },
+    ],
+    winded: { title: 'Biscuit is out of breath', body: 'Too much sprinting! Tongue out, Biscuit sits down. Walk back before it gives up.' },
+    lost: { title: 'Biscuit lost you', body: 'You were too quick. Biscuit waits for a moment. Walk back before it gives up.' },
+    back: { title: 'Biscuit is with you again', body: 'Tail going like a ceiling fan.' },
+    home: { title: 'Biscuit went back to the canteen', body: 'Another snack might win it back.' },
+    horn: { title: 'Biscuit answers the horn', body: 'Two proud barks back at Prof. Bora\'s car.' },
+    whistle: { title: 'Biscuit hides behind you', body: 'A whistle! Ears flat, Biscuit tucks in behind your legs.' },
+  },
 };
 
 const addr = (style: AvatarStyle): string => (style === 'girl' ? 'ma' : style === 'neutral' ? 'pa' : 'thambi');
@@ -785,7 +841,7 @@ const LOCAL: Copy = {
     fullHint: 'Phone heat aagudha? Speed mode ku maathu',
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu' },
     controls: { walk: 'nada', run: 'odu, bell adichaachu', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     jump: 'Jump',
     nextView: (now, next) => `Camera ippo ${now}. ${next} ku maathu`,
@@ -862,6 +918,10 @@ const LOCAL: Copy = {
     earnTitle: 'Coins illaya? Kavalai vendaam',
     earnPaper: (coins) => `Paper padi, +${coins}`,
     earnBoard: 'Board la velai paaru',
+    handoff: {
+      lines: ['Indha, sooda irukku, paathu!', 'Fresh ah irukku, enjoy pannu!', 'Next! Adutha order yaaru?'],
+      caption: (name) => `${name} kaila vandhaachu`,
+    },
   },
   board: {
     title: 'Campus board',
@@ -1175,6 +1235,7 @@ const LOCAL: Copy = {
       'unhook-seen': ['PAATHUTTAARU!'],
       'horn-spam': ['HORN PODHUM!'],
       caught: ['MAATIKITTA!', 'SIKKITTA!'],
+      'dog-fed': ['BISCUIT KU BEST FRIEND'],
     },
     bonus: (coins) => ({ title: 'Sirappu Student', body: `Gate la salute, plus ${coins} Canteen Coins inniki.` }),
   },
@@ -1211,6 +1272,32 @@ const LOCAL: Copy = {
       'Gate register la un peru first page la irukku.',
       'Discipline meter red la irukku. Oru naal ID potu paaru.',
     ],
+  },
+  carry: {
+    eat: 'Saapdu',
+    drink: 'Sip pannu',
+    hint: (name) => `${name} kaila irukku. Nee saapdu, illa canteen kitta Biscuit ku kudu`,
+    ate: (name) => `${name} kaali!`,
+    swap: (name) => `Modhalla ${name} ah mudichitta`,
+  },
+  dog: {
+    name: 'Biscuit',
+    noticed: { title: 'Biscuit un snack ah paakudhu!', body: 'Periya kannu, romba polite ah ukkaandhirukku. Share pannu, illa nadandhu po.' },
+    fed: [
+      { title: 'Biscuit full happy!', body: 'Oru smell, oru gulp, vaal nikkave illa. Ippo Biscuit un pinnaadi dhaan varum.' },
+      { title: 'Friendship confirm!', body: 'Crumbs kooda micham illa. Biscuit un kooda trip ku ready.' },
+      { title: 'Treat accepted machi', body: 'Last bell maadhiri saapduchu. Ippo nee single illa, Biscuit irukku.' },
+    ],
+    pat: [
+      { title: 'Biscuit ku semma jolly', body: 'Full wiggle mode, oru chinna yip.' },
+      { title: 'Good boy Biscuit', body: 'Kann paadhi moodi, vaal tharaila thattudhu.' },
+    ],
+    winded: { title: 'Biscuit ku moochu vaanguthu!', body: 'Ivlo sprint ah? Naakku veliya potu ukkaandhuduchu. Give up panradhukku munnaadi thirumbi vaa.' },
+    lost: { title: 'Biscuit ah vittutta!', body: 'Romba fast ah poita. Biscuit konja neram wait pannum, seekiram thirumbi vaa.' },
+    back: { title: 'Biscuit thirumba un kooda!', body: 'Vaal ceiling fan maadhiri suthudhu.' },
+    home: { title: 'Biscuit canteen ku poiduchu', body: 'Innoru snack vaangi kudutha thirumbi varum.' },
+    horn: { title: 'Biscuit um horn ku reply!', body: 'Bora Sir car ku rendu bark. Full competition.' },
+    whistle: { title: 'Whistle sound ku Biscuit bayandhuduchu', body: 'Kaadhu keezha, un kaal pinnaadi olinjukkuchu.' },
   },
 };
 

@@ -101,7 +101,14 @@ import { GUARD_BOUNDS, guardZone } from '../src/core/world/GuardLayer';
 import { PARKING_ZONE } from '../src/core/world/PattaniLayer';
 import { detailView, tagZone, zoneDrawn, type ZoneSpec } from '../src/core/perf/detailZones';
 import { CONDUCT_HIGH, CONDUCT_LOW, CONDUCT_RULES, CONDUCT_START, MODEL_BONUS_COINS, changeConduct, claimModelBonus, conductTier, idWornOn, removeId, wearId } from '../src/core/data/conduct';
-import { CORD_AIR, ID_CARD, chestZ } from '../src/core/characters/avatarMesh';
+import { CORD_AIR, ID_CARD, chestZ, carryHand, carryArm } from '../src/core/characters/avatarMesh';
+import { WalkFeel, cadenceAt, FEEL } from '../src/core/controller/walkFeel';
+import { EAT_SECONDS as EAT_ARM_SECONDS, GIVE_GONE, GIVE_SECONDS, TAKE_SECONDS, carryPose, eatHeld, giveHeld, holding, stepCarry, takeSnack, type CarryState } from '../src/core/canteen/carry';
+import { createHeldSnackMesh, heldSnackGeometry } from '../src/core/canteen/heldSnack';
+import { DOG_HOME, DOG_LOST_GAP, DOG_REACH, DOG_SPRINT, DOG_STAMINA_SECONDS, DOG_YARD, DogBrain, EAT_SECONDS as DOG_EAT_SECONDS, WINDED_SECONDS, type DogEvent } from '../src/core/world/dog';
+import { DOG_PART_COUNT, createDogMesh, getDogGeometry, poseDog, restingAnim } from '../src/core/world/dogRig';
+import { drinkJuice, buySnack as buySnackRule } from '../src/core/data/progressRules';
+import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -248,7 +255,12 @@ const guardMeshes = GUARDS.map((g, i) => tagZone(createGuardMesh(g.look, GUARD_B
 const guardCones = createConeMesh(GUARDS.length);
 // In December the Christmas decor and lights take the courtyard star's place (two calls in view, the tree in the shadow pass)
 const christmas = createChristmasMeshes(CAMPUS_ANCHORS);
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights);
+// Biscuit the canteen dog may be anywhere with the player, and the snack in the hand rides along: both counted in every view
+const dogBudget = createDogMesh().mesh;
+const heldBudget = createHeldSnackMesh();
+heldBudget.geometry = heldSnackGeometry('fresh-lime');
+heldBudget.visible = true;
+extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -2179,6 +2191,230 @@ console.log('\n== Front campus ==');
   // Handheld screens: the HUD keeps clear of a notch or camera cut-out on a phone held sideways
   const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8') + readFileSync('src/core/controller/MobileControls.tsx', 'utf8');
   check('the HUD and the touch controls respect the left and right safe areas', hud.includes('env(safe-area-inset-left)') && hud.includes('env(safe-area-inset-right)'));
+}
+
+// ================================================================ Living world: walking feel, the snack in hand, Biscuit
+console.log('\n== Walking feel, snack in hand, Biscuit ==');
+{
+  // ---- Walking feel (controller/walkFeel.ts)
+  const walkFor = (feel: WalkFeel, speed: number, seconds: number) => {
+    let steps = 0;
+    let maxY = 0;
+    let maxSide = 0;
+    let maxFov = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      const o = feel.update({ dt: 1 / 60, moved: speed / 60, vy: 0, onGround: true, yawRate: 0, time: i / 60 });
+      if (o.step > 0) steps++;
+      if (i > 60) {
+        maxY = Math.max(maxY, Math.abs(o.y));
+        maxSide = Math.max(maxSide, Math.abs(o.side));
+        maxFov = Math.max(maxFov, o.fov);
+      }
+    }
+    return { steps, maxY, maxSide, maxFov };
+  };
+  const stroll = walkFor(new WalkFeel(), PLAYER_MOTION.walk, 6);
+  const dash = walkFor(new WalkFeel(), PLAYER_MOTION.run, 6);
+  const expected = (speed: number) => cadenceAt(speed) * 6;
+  check('walking is a stroll now and the sprint is unchanged, so every errand still times the same', PLAYER_MOTION.walk <= 4 && PLAYER_MOTION.walk >= 3 && PLAYER_MOTION.run >= 10, `walk ${PLAYER_MOTION.walk}, run ${PLAYER_MOTION.run} units/s`);
+  check('steps follow the distance walked: about 2 a second strolling, 3 sprinting', Math.abs(stroll.steps - expected(PLAYER_MOTION.walk)) <= 1.5 && Math.abs(dash.steps - expected(PLAYER_MOTION.run)) <= 1.5, `${stroll.steps} and ${dash.steps} steps in 6 s`);
+  check('the head bob is small at a walk, bigger at a sprint, and the sprint widens the lens', stroll.maxY > 0.01 && stroll.maxY <= FEEL.bob[0] + 0.005 && dash.maxY > stroll.maxY * 1.5 && dash.maxY <= FEEL.bob[1] + FEEL.breath + 0.005 && dash.maxFov > 3 && stroll.maxFov < 1 && stroll.maxSide > 0.005, `bob ${stroll.maxY.toFixed(3)} / ${dash.maxY.toFixed(3)}, lens +${dash.maxFov.toFixed(1)} degrees`);
+  const settling = new WalkFeel();
+  walkFor(settling, PLAYER_MOTION.run, 3);
+  let rest = { y: 1, side: 1, roll: 1, fov: 1 };
+  for (let i = 0; i < 90; i++) rest = settling.update({ dt: 1 / 60, moved: 0, vy: 0, onGround: true, yawRate: 0, time: 10 + i / 60 });
+  check('stopping settles the view: no bob, sway, roll or wide lens a moment later', Math.abs(rest.y) <= FEEL.breath + 0.002 && Math.abs(rest.side) < 0.002 && Math.abs(rest.roll) < 0.002 && rest.fov < 0.3, `y ${rest.y.toFixed(4)}, roll ${rest.roll.toFixed(4)} after 1.5 s`);
+  const lander = new WalkFeel();
+  walkFor(lander, 0, 1);
+  for (let i = 0; i < 30; i++) lander.update({ dt: 1 / 60, moved: 0, vy: -6, onGround: false, yawRate: 0, time: 0 });
+  let dip = 0;
+  let landStep = 0;
+  let after = { y: 1 };
+  for (let i = 0; i < 60; i++) {
+    const o = lander.update({ dt: 1 / 60, moved: 0, vy: 0, onGround: true, yawRate: 0, time: 0 });
+    dip = Math.min(dip, o.y);
+    landStep = Math.max(landStep, o.step);
+    after = o;
+  }
+  check('a landing dips the view and springs back', dip < -0.02 && dip >= -FEEL.dipMax - 1e-6 && Math.abs(after.y) < 0.006 && landStep > 0, `dip ${dip.toFixed(3)}, ${after.y.toFixed(4)} a second later`);
+  const calm = new WalkFeel(0);
+  const calmWalk = walkFor(calm, PLAYER_MOTION.run, 3);
+  const odd = new WalkFeel().update({ dt: NaN, moved: NaN, vy: NaN, onGround: true, yawRate: NaN, time: NaN });
+  const odd2 = new WalkFeel().update({ dt: 1 / 60, moved: NaN, vy: NaN, onGround: true, yawRate: Infinity, time: NaN });
+  check('reduced motion keeps the view still (footsteps still count), and bad input stays finite', calmWalk.maxY === 0 && calmWalk.maxFov === 0 && calmWalk.steps > 5 && [odd, odd2].every((o) => Object.values(o).every(Number.isFinite)));
+
+  // ---- The snack in the hand (canteen/carry.ts, avatarMesh.ts carryHand)
+  const c: CarryState = { id: null, phase: 'empty', t: 0, nonce: 0 };
+  const run = (seconds: number) => {
+    const done: string[] = [];
+    const hands: THREE.Vector3[] = [];
+    for (let i = 0; i < seconds * 60; i++) {
+      const r = stepCarry(c, 1 / 60);
+      if (r) done.push(`${r.done}:${r.id}`);
+      hands.push(carryHand(new THREE.Vector3(), carryPose(c).arm, i * 0.15, 0.5, 0));
+    }
+    return { done, hands };
+  };
+  const emptyEat = eatHeld(c);
+  takeSnack('tea', c);
+  const taking = run(TAKE_SECONDS + 0.1);
+  const held = c.phase === 'holding' && holding(c);
+  const ate = eatHeld(c);
+  const eating = run(EAT_ARM_SECONDS + 0.1);
+  takeSnack('samosa', c);
+  run(TAKE_SECONDS + 0.1);
+  giveHeld(c);
+  const giving = run(GIVE_SECONDS + 0.1);
+  const jumps = [taking, eating, giving].flatMap(({ hands }) => hands.slice(1).map((h, i) => h.distanceTo(hands[i])));
+  check('a snack is taken, held, then eaten or given away once each', !emptyEat && held && ate && eating.done.join() === 'eaten:tea' && giving.done.join() === 'given:samosa' && c.phase === 'empty' && c.id === null && !holding(c));
+  check('the hand moves smoothly through taking, eating and giving (no jumps)', jumps.every((d) => d < 0.06) && jumps.length > 100, `largest step ${Math.max(...jumps).toFixed(3)} per frame`);
+  const handAt = (arm: number) => carryHand(new THREE.Vector3(), arm, 0, 0, 0);
+  const [holdHand, mouthHand, offerHand, restHand] = [handAt(1), handAt(2), handAt(3.5), handAt(0)];
+  check('held in front of the belt, lifted to the lips, held out low to give', holdHand.y > 0.82 && holdHand.y < 1.0 && holdHand.z > 0.18 && mouthHand.y > 1.08 && mouthHand.y < 1.3 && Math.abs(mouthHand.x) < 0.12 && mouthHand.z > 0.1 && offerHand.z > 0.38 && offerHand.y > 0.8 && restHand.y < 0.7 && carryArm(2.5).elbow === carryArm(1).elbow, `hold (${holdHand.toArray().map((n) => n.toFixed(2))}), lips (${mouthHand.toArray().map((n) => n.toFixed(2))})`);
+  const heldFaults = ALL_SNACKS.filter((x) => {
+    const g = heldSnackGeometry(x.id);
+    const tris = g.attributes.position.count / 3;
+    return !(g.attributes.position.array as Float32Array).every(Number.isFinite) || !g.boundingSphere || g.boundingSphere.radius > 0.12 || tris > 300 || tris < 4;
+  }).map((x) => x.id);
+  check('every snack has a small shape for the hand', heldFaults.length === 0, heldFaults.join(', ') || `${ALL_SNACKS.length} snacks, ${Math.max(...ALL_SNACKS.map((x) => heldSnackGeometry(x.id).attributes.position.count / 3))} triangles at most`);
+  const shaderText: string[] = [];
+  const fake = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+  getAvatarMaterial().onBeforeCompile(fake as any, null as any);
+  shaderText.push(fake.vertexShader);
+  check('the avatar shader carries with the same numbers as the hand solver (floats, not ints)', /float cy = .*max\(-iPose\.y/.test(shaderText[0]) && /mix\(mix\(1\.6000, 2\.3500, k2\), 0\.3500, k3\)/.test(shaderText[0]) && shaderText[0].includes('twist(p, n,'));
+  const tday = '2026-12-11';
+  const tnow = Date.UTC(2026, 11, 11, 6, 30);
+  const tiredP = { ...emptyProgress(), coins: 50, energy: changeFreshness(emptyProgress().energy, tday, tnow, -60) };
+  const bought = buySnackRule(tiredP, 'rose-milk', 20);
+  const drunk = drinkJuice(bought.next, tday, tnow, 60);
+  check('a juice refreshes when it is drunk, not when it is paid for', freshnessAt(bought.next.energy, tday, tnow) === freshnessAt(tiredP.energy, tday, tnow) && freshnessAt(drunk.next.energy, tday, tnow) > freshnessAt(bought.next.energy, tday, tnow) && bought.next.coins === 30 && drunk.events.length === 0);
+
+  // ---- Biscuit (world/dog.ts, dogRig.ts)
+  const yardFaults: string[] = [];
+  for (let gx = -DOG_YARD - 0.4; gx <= DOG_YARD + 0.4; gx += 0.2) for (let gz = -DOG_YARD - 0.4; gz <= DOG_YARD + 0.4; gz += 0.2) {
+    if (Math.hypot(gx, gz) > DOG_YARD + 0.4) continue;
+    const [x, z] = [DOG_HOME.x + gx, DOG_HOME.z + gz];
+    const hit = hitAt(x, z, 0.25, DOG_HOME.y - 0.05, 0.25);
+    if (hit || !inWalkable(x, z) || Math.abs(floorAt(x, z, DOG_HOME.y) - DOG_HOME.y) > 0.1) yardFaults.push(`(${x.toFixed(1)}, ${z.toFixed(1)}) ${hit ?? 'floor'}`);
+  }
+  const crowd = MOCK_NPC_ROSTER.filter((n) => Math.hypot(n.homeAnchor[0] - DOG_HOME.x, n.homeAnchor[2] - DOG_HOME.z) < DOG_YARD + 1.2).map((n) => n.id);
+  const benches = SEATS.filter((b) => Math.hypot(b.x - DOG_HOME.x, b.z - DOG_HOME.z) < DOG_YARD + 1).map((b) => b.id);
+  check("Biscuit's yard by the canteen is open ground: no wall, trunk, seat or student", yardFaults.length === 0 && crowd.length === 0 && benches.length === 0 && walkable.some(([x, z]) => Math.hypot(x - DOG_HOME.x, z - DOG_HOME.z) < 0.5), [...yardFaults.slice(0, 4), ...crowd, ...benches].join(', ') || `home (${DOG_HOME.x}, ${DOG_HOME.z}), yard ${DOG_YARD}`);
+  const dg = getDogGeometry();
+  const parts = dg.attributes.part.array as Float32Array;
+  check('Biscuit is one mesh with its shadow and heart, within the rig limits of old phones', DOG_PART_COUNT * 4 < 128 && Array.from(parts).every((v) => v >= 0 && v < DOG_PART_COUNT) && (dg.attributes.position.array as Float32Array).every(Number.isFinite) && dg.attributes.position.count / 3 < 1500, `${DOG_PART_COUNT} parts, ${dg.attributes.position.count / 3} triangles`);
+
+  // A walk: the player's feet along a polyline at `speed`, the dog told every 1/60 s
+  interface Walk { brain: DogBrain; x: number; z: number; events: string[]; poses: Array<[number, number]>; trail: Array<[number, number]>; bad: number }
+  const M = Array.from({ length: DOG_PART_COUNT }, () => new THREE.Matrix4());
+  const anim = restingAnim();
+  const tickDog = (w: Walk, seconds: number, opts: { to?: [number, number]; speed?: number; holding?: boolean; unseen?: boolean } = {}) => {
+    const speed = opts.speed ?? 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      let moved = 0;
+      if (opts.to && speed > 0) {
+        const dx = opts.to[0] - w.x;
+        const dz = opts.to[1] - w.z;
+        const d = Math.hypot(dx, dz);
+        const step = Math.min(d, speed / 60);
+        if (d > 1e-6) {
+          w.x += (dx / d) * step;
+          w.z += (dz / d) * step;
+          moved = step;
+        }
+      }
+      w.trail.push([w.x, w.z]);
+      const ev = w.brain.tick({ dt: 1 / 60, px: w.x, py: DOG_HOME.y, pz: w.z, speed: moved * 60, grounded: true, holding: opts.holding ?? false, unseen: opts.unseen ?? false });
+      w.events.push(...ev.map((e: DogEvent) => e.type));
+      const p = w.brain.pose;
+      w.poses.push([p.x, p.z]);
+      anim.stride = Math.min(1, p.speed);
+      anim.gait += p.speed / 60;
+      poseDog(M, p, anim);
+      if (!M.every((m) => m.elements.every(Number.isFinite)) || !Number.isFinite(p.x + p.y + p.z + p.yaw)) w.bad++;
+    }
+  };
+  const fresh = (x = DOG_HOME.x + 12, z = DOG_HOME.z + 6): Walk => ({ brain: new DogBrain(), x, z, events: [], poses: [], trail: [], bad: 0 });
+
+  const w = fresh();
+  tickDog(w, 3);
+  const lounging = w.brain.mode === 'lounge' && w.brain.pose.lie > 0.9;
+  tickDog(w, 4, { to: [DOG_HOME.x + 1.6, DOG_HOME.z + 1.2], speed: PLAYER_MOTION.walk, holding: true });
+  const begged = w.brain.mode === 'beg' && w.events.includes('noticed') && w.poses.every(([x, z]) => Math.hypot(x - DOG_HOME.x, z - DOG_HOME.z) <= DOG_YARD + 1e-3);
+  const reach = w.brain.distanceTo(w.x, w.z);
+  w.brain.feed(GIVE_SECONDS * GIVE_GONE);
+  tickDog(w, GIVE_SECONDS * GIVE_GONE + 0.2);
+  const dogEating = w.brain.mode === 'eat' && !w.brain.approachable;
+  tickDog(w, DOG_EAT_SECONDS);
+  const following = w.brain.mode === 'follow' && w.events.includes('followed') && w.events.includes('munch') && w.events.includes('yip');
+  check('Biscuit lounges, begs within its yard for a snack in hand, eats it and then follows', lounging && begged && reach < DOG_REACH && dogEating && following, `begged ${reach.toFixed(2)} from you`);
+
+  // Follow along an L-shaped walk: it must stay on the path the player walked (so it cannot cut a corner through a wall)
+  const start = w.poses.length;
+  w.trail.length = 0;
+  const legs: Array<[number, number]> = [[w.x, w.z - 9], [w.x + 10, w.z - 9], [w.x + 10, w.z - 2]];
+  for (const leg of legs) tickDog(w, 4, { to: leg, speed: PLAYER_MOTION.walk });
+  // (its first second crosses the short gap from where it begged to your first footstep)
+  const offPath = w.poses.slice(start + 60).map(([x, z]) => Math.min(...w.trail.map(([a, b]) => Math.hypot(a - x, b - z))));
+  const gaps = w.poses.slice(start + 60).map(([x, z], i) => Math.hypot(w.trail[i + 60]?.[0] - x, w.trail[i + 60]?.[1] - z));
+  tickDog(w, 2.5);
+  const sat = w.brain.pose.sit > 0.8 && w.brain.distanceTo(w.x, w.z) < 1.9;
+  check('following, it keeps to your own footsteps, close behind, and sits when you stop', Math.max(...offPath) < 0.35 && Math.max(...gaps) < 3.2 && sat, `off the path ${Math.max(...offPath).toFixed(2)} at most, ${Math.max(...gaps).toFixed(1)} behind at most, sits ${w.brain.distanceTo(w.x, w.z).toFixed(2)} away`);
+
+  // Sprint in one long line: it keeps up for a while, then sits down winded
+  const sprintStart = w.events.length;
+  let windedAt = -1;
+  for (let k = 0; k < 30 * 4 && windedAt < 0; k++) {
+    tickDog(w, 0.25, { to: [w.x + 100, w.z], speed: PLAYER_MOTION.run });
+    if (w.events.slice(sprintStart).some((e) => e === 'winded' || e === 'lost')) windedAt = k * 0.25;
+  }
+  const how = w.events.slice(sprintStart).find((e) => e === 'winded' || e === 'lost');
+  check('a long sprint winds it: it keeps up for a good while, then sits and pants', how === 'winded' && windedAt > DOG_STAMINA_SECONDS - 3 && windedAt < DOG_STAMINA_SECONDS + 3 && w.brain.mode === 'winded', `${how ?? 'never'} after ${windedAt.toFixed(1)} s of sprinting at ${PLAYER_MOTION.run} (sprint counts from ${DOG_SPRINT})`);
+  tickDog(w, 1);
+  const panted = w.events.slice(sprintStart).includes('pant');
+  const dogAt: [number, number] = [w.brain.pose.x, w.brain.pose.z];
+  tickDog(w, 6, { to: [dogAt[0] + 1.5, dogAt[1]], speed: PLAYER_MOTION.run });
+  check('walk back to it and it follows again', panted && w.events.includes('back') && w.brain.mode === 'follow');
+
+  // Outrun it with the strongest snack: it loses you, waits, then goes home once out of sight
+  const lostStart = w.events.length;
+  for (let k = 0; k < 80 && !w.events.slice(lostStart).some((e) => e === 'lost' || e === 'winded'); k++) tickDog(w, 0.25, { to: [w.x + 100, w.z], speed: PLAYER_MOTION.run * MAX_SPEED_BOOST });
+  const gaveUp = w.events.slice(lostStart).find((e) => e === 'lost' || e === 'winded');
+  tickDog(w, WINDED_SECONDS + 0.5, { to: [w.x + 60, w.z], speed: PLAYER_MOTION.walk });
+  const headedHome = w.events.slice(lostStart).includes('home') && w.brain.mode === 'home';
+  tickDog(w, 1, { unseen: true });
+  check('outrun or left behind, it waits, then heads home and is back at the canteen once out of sight', !!gaveUp && headedHome && w.brain.mode === 'lounge' && Math.hypot(w.brain.pose.x - DOG_HOME.x, w.brain.pose.z - DOG_HOME.z) < 0.01, `${gaveUp} (gap limit ${DOG_LOST_GAP})`);
+
+  // A map jump while it follows sends it home at once; horn and whistle; nonsense input
+  const v = fresh(DOG_HOME.x + 2, DOG_HOME.z + 2);
+  v.brain.adopt(v.x, DOG_HOME.y, v.z, 0);
+  tickDog(v, 0.5);
+  v.x += 80;
+  tickDog(v, 0.2);
+  const jumpedHome = v.brain.mode === 'lounge';
+  v.brain.adopt(v.x, DOG_HOME.y, v.z, 0);
+  const barked = v.brain.cue('horn', false);
+  const evBefore = v.events.length;
+  tickDog(v, 1);
+  const barks = v.events.slice(evBefore).filter((e) => e === 'bark').length;
+  const hid = v.brain.cue('whistle', true) && v.brain.act === 'cower';
+  tickDog(v, 0.2, { to: [v.x - 6, v.z], speed: PLAYER_MOTION.walk });
+  tickDog(v, 1.2);
+  const tucked = v.brain.distanceTo(v.x, v.z);
+  const z0 = new DogBrain();
+  z0.tick({ dt: NaN, px: NaN, py: 0, pz: 0, speed: NaN, grounded: true, holding: true, unseen: false });
+  z0.tick({ dt: 1 / 60, px: 1, py: 0, pz: Infinity, speed: 3, grounded: true, holding: false, unseen: false });
+  check('the map sends it home, the horn gets two barks, a whistle tucks it in behind your legs', jumpedHome && barked && barks === 2 && hid && tucked < 1.1 && Number.isFinite(z0.pose.x + z0.pose.z), `${tucked.toFixed(2)} behind you`);
+  check('every pose of every walk above is finite', w.bad + v.bad === 0, `${w.poses.length + v.poses.length} poses`);
+
+  // Copy and conduct
+  const dogCopyOk = (['general', 'local'] as const).every((k) => {
+    const d = DOG_COPY[k].dog;
+    return d.name === 'Biscuit' && d.fed.length >= 2 && d.pat.length >= 2 && [d.noticed, d.winded, d.lost, d.back, d.home, d.horn, d.whistle, ...d.fed, ...d.pat].every((x) => x.title.trim() && x.body.trim() && x.body.length <= 120) && DOG_COPY[k].hud.spots.feed.includes('Biscuit') && DOG_COPY[k].canteen.handoff.lines.length >= 2;
+  });
+  const fedOnce = changeConduct(emptyProgress(), tday, 'dog-fed');
+  const fedTwice = changeConduct(fedOnce.next, tday, 'dog-fed');
+  check('Biscuit and the hand-off speak both voices, and sharing a snack is +2 conduct once a day', dogCopyOk && fedOnce.next.conduct.score === CONDUCT_START + CONDUCT_RULES['dog-fed'].delta && CONDUCT_RULES['dog-fed'].delta > 0 && fedTwice.next === fedOnce.next);
 }
 
 console.log('\n== Texture recovery ==');

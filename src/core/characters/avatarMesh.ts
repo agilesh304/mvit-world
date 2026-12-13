@@ -200,6 +200,22 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * The carrying arm (the +X arm, the one that waves), radians: elbow bend forward, shoulder swing (negative = forward), twist in across the body.
+ * `hold` keeps a snack upright in front of the belt, `mouth` lifts it to the lips, `offer` holds it out low in front (to the counter, to the dog)
+ */
+export const CARRY = {
+  hold: { elbow: 1.6, shoulder: -0.1, twist: 0.3 },
+  mouth: { elbow: 2.35, shoulder: -0.62, twist: 0.7 },
+  offer: { elbow: 0.35, shoulder: -1.0, twist: 0.05 },
+  /** what is left of the arm swing while carrying */
+  swing: 0.08,
+} as const;
+/** A number as a GLSL float literal */
+const glf = (n: number): string => n.toFixed(4);
+/** Middle of the palm of the carrying hand, standing, arm hanging */
+const PALM: P3 = [ARM_X, 0.625, 0.012];
+
 const RIG_PARS = /* glsl */ `
   attribute vec2 rig;
   attribute float part;
@@ -221,6 +237,15 @@ const RIG_PARS = /* glsl */ `
     p.y += pivotY;
     n.yz = mat2(c, s, -s, c) * n.yz;
   }
+  /** Turn about the upright through x = pivotX: the hand comes in across the body */
+  void twist(inout vec3 p, inout vec3 n, float pivotX, float a) {
+    float c = cos(a);
+    float s = sin(a);
+    vec2 q = vec2(p.x - pivotX, p.z);
+    p.x = c * q.x - s * q.y + pivotX;
+    p.z = s * q.x + c * q.y;
+    n.xz = vec2(c * n.x - s * n.z, s * n.x + c * n.z);
+  }
   /** The same to the side, about a joint at (pivotX, pivotY) */
   void swingOut(inout vec3 p, inout vec3 n, vec2 pivot, float a) {
     float c = cos(a);
@@ -241,12 +266,21 @@ const RIG_PARS = /* glsl */ `
       swing(p, n, ${KNEE_Y}, ${SIT_KNEE} * sit * lower);
       swing(p, n, ${HIP_Y}, -0.62 * st * amt - ${SIT_HIP} * sit);
     } else if (limb >= ${ARM_L}.0) {
-      float wave = limb == ${ARM_R}.0 ? iPose.y : 0.0;
+      // iPose.y: above 0 the hand waves; below 0 it carries a snack (canteen/carry.ts, carryArm below: keep the two in step)
+      float wave = limb == ${ARM_R}.0 ? max(iPose.y, 0.0) : 0.0;
+      float cy = limb == ${ARM_R}.0 ? max(-iPose.y, 0.0) : 0.0;
+      float hold = min(cy, 1.0);
+      float k2 = cy > 2.25 ? 0.0 : clamp(cy - 1.0, 0.0, 1.0);
+      float k3 = cy > 2.25 ? clamp(cy - 2.5, 0.0, 1.0) : 0.0;
+      float cElbow = mix(mix(${glf(CARRY.hold.elbow)}, ${glf(CARRY.mouth.elbow)}, k2), ${glf(CARRY.offer.elbow)}, k3);
+      float cShoulder = mix(mix(${glf(CARRY.hold.shoulder)}, ${glf(CARRY.mouth.shoulder)}, k2), ${glf(CARRY.offer.shoulder)}, k3);
+      float cTwist = mix(mix(${glf(CARRY.hold.twist)}, ${glf(CARRY.mouth.twist)}, k2), ${glf(CARRY.offer.twist)}, k3);
       if (lower > 0.5) {
-        swing(p, n, ${ELBOW_Y}, -(0.16 + (0.35 + 0.3 * max(0.0, -st)) * amt + 0.75 * sit) * (1.0 - wave));
+        swing(p, n, ${ELBOW_Y}, mix(-(0.16 + (0.35 + 0.3 * max(0.0, -st)) * amt + 0.75 * sit), -cElbow, hold) * (1.0 - wave));
         swingOut(p, n, vec2(${ARM_X}, ${ELBOW_Y}), wave * (0.25 + 0.55 * sin(uTime * 9.0)));
       }
-      swing(p, n, ${SHOULDER_Y}, (0.55 * st * amt + 0.03 * breath * (1.0 - amt) - 0.5 * sit) * (1.0 - wave) - 0.22 * wave);
+      swing(p, n, ${SHOULDER_Y}, mix(0.55 * st * amt + 0.03 * breath * (1.0 - amt) - 0.5 * sit, cShoulder + ${glf(CARRY.swing)} * st * amt - 0.5 * sit, hold) * (1.0 - wave) - 0.22 * wave);
+      twist(p, n, ${ARM_X}, cTwist * hold);
       swingOut(p, n, vec2(${ARM_X}, ${SHOULDER_Y}), wave * (2.55 + 0.1 * sin(uTime * 9.0)));
       p.x -= side * 0.004 * breath;
     } else {
@@ -265,6 +299,48 @@ const RIG_PARS = /* glsl */ `
 `;
 
 let material: THREE.MeshLambertMaterial | null = null;
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** The carry pose for one value of the arm channel (see carryPose in canteen/carry.ts) */
+export function carryArm(c: number): { hold: number; elbow: number; shoulder: number; twist: number; mouth: number } {
+  const v = Number.isFinite(c) ? Math.max(0, c) : 0;
+  const k2 = v > 2.25 ? 0 : Math.min(1, Math.max(0, v - 1));
+  const k3 = v > 2.25 ? Math.min(1, Math.max(0, v - 2.5)) : 0;
+  const { hold: h, mouth: m, offer: o } = CARRY;
+  return {
+    hold: Math.min(v, 1),
+    elbow: mix(mix(h.elbow, m.elbow, k2), o.elbow, k3),
+    shoulder: mix(mix(h.shoulder, m.shoulder, k2), o.shoulder, k3),
+    twist: mix(mix(h.twist, m.twist, k2), o.twist, k3),
+    mouth: k2,
+  };
+}
+
+/**
+ * Where the palm of the carrying hand is, in the avatar's own frame (soles at 0, facing +Z), worked out exactly as the shader poses it.
+ * The held snack is placed here every frame, so it never lags behind the hand. Breathing (under 1 mm here) is left out
+ */
+export function carryHand(out: THREE.Vector3, arm: number, stridePhase: number, strideAmount: number, sit: number): THREE.Vector3 {
+  const a = carryArm(arm);
+  const amt = Number.isFinite(strideAmount) ? strideAmount : 0;
+  const st = Math.sin(stridePhase) * -1; // the +X arm swings against the stride, as `side` = -1 in the shader
+  const elbow = mix(-(0.16 + (0.35 + 0.3 * Math.max(0, -st)) * amt + 0.75 * sit), -a.elbow, a.hold);
+  const shoulder = mix(0.55 * st * amt - 0.5 * sit, a.shoulder + CARRY.swing * st * amt - 0.5 * sit, a.hold);
+  let [x, y, z] = PALM;
+  const turn = (pivot: number, ang: number) => {
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    const yy = y - pivot;
+    [y, z] = [c * yy - s * z + pivot, s * yy + c * z];
+  };
+  turn(ELBOW_Y, elbow);
+  turn(SHOULDER_Y, shoulder);
+  const t = a.twist * a.hold;
+  const qx = x - ARM_X;
+  [x, z] = [Math.cos(t) * qx - Math.sin(t) * z + ARM_X, Math.sin(t) * qx + Math.cos(t) * z];
+  y += Math.abs(Math.cos(stridePhase)) * 0.035 * amt;
+  return out.set(x, y, z);
+}
 
 export function getAvatarMaterial(): THREE.Material {
   if (material) return material;
@@ -379,6 +455,8 @@ function setPose(mesh: THREE.InstancedMesh, i: number, part: 0 | 1 | 2, value: n
 export const setAvatarFade = (mesh: THREE.InstancedMesh, i: number, fade: number): void => setPose(mesh, i, 0, fade);
 /** 1 = one arm up, hand waving from side to side */
 export const setAvatarWave = (mesh: THREE.InstancedMesh, i: number, amount: number): void => setPose(mesh, i, 1, amount);
+/** The carrying arm, the value of carryPose(): 0 none, 1 holding, up to 3.5. Shares the wave channel, below zero */
+export const setAvatarCarry = (mesh: THREE.InstancedMesh, i: number, arm: number): void => setPose(mesh, i, 1, -Math.max(0, arm));
 /** 1 = sitting. Place the soles at the height of the seat plus SEATED_LIFT */
 export const setAvatarSit = (mesh: THREE.InstancedMesh, i: number, amount: number): void => setPose(mesh, i, 2, amount);
 

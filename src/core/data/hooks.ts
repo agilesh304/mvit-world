@@ -5,7 +5,7 @@ import { freshnessAt } from './freshness';
 import { changeConduct, claimModelBonus, removeId, wearId, type ConductReason } from './conduct';
 import type { PenId } from './pens';
 import {
-  buySnack, emptyProgress, finishMatch, readStory, takePen, tirePlayer, votePoll, winActivity,
+  buySnack, drinkJuice, emptyProgress, finishMatch, readStory, takePen, tirePlayer, votePoll, winActivity,
   type ActivityReward, type MatchPayout, type ProgressEvent, type ProgressResult,
 } from './progressRules';
 import type { DailyPaper, MatchReport, PlayerProgress, PressDay } from './types';
@@ -88,6 +88,7 @@ export function useProgress(onEvents: (events: ProgressEvent[]) => void) {
     (day: PressDay, snackId: string, price: number, freshness = 0) => apply((p) => buySnack(p, snackId, price, freshness > 0 ? { day, now: Date.now(), freshness } : undefined)),
     [apply]
   );
+  const drink = useCallback((day: PressDay, freshness: number) => void apply((p) => drinkJuice(p, day, Date.now(), freshness)), [apply]);
   const tire = useCallback((day: PressDay, amount: number) => void apply((p) => tirePlayer(p, day, Date.now(), amount)), [apply]);
   const chosePen = useCallback((id: PenId) => apply((p) => takePen(p, id)), [apply]);
   const playMatch = useCallback(
@@ -111,7 +112,7 @@ export function useProgress(onEvents: (events: ProgressEvent[]) => void) {
   const putOnId = useCallback((day: PressDay, reason?: ConductReason) => apply((p) => wearId(p, day, reason)), [apply]);
   const takeOffId = useCallback((day: PressDay, where: 'outside' | 'inside' | 'seen') => apply((p) => removeId(p, day, where)), [apply]);
   const modelBonus = useCallback((day: PressDay) => apply((p) => claimModelBonus(p, day)), [apply]);
-  return { progress, markRead, vote, buy, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus };
+  return { progress, markRead, vote, buy, drink, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus };
 }
 
 const FRESHNESS_TICK_MS = 10_000;

@@ -30,7 +30,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |
 | `src/core/world/textures.ts` | Registry that restores every procedural texture after a GPU purge |
 | `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
-| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `viewModes.ts` (the four views), `turnFollow.ts` (swings the view behind a turning player), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx`, `sprintStick.ts` (thumb stick: walk, run, sprint lock) |
+| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `motion.ts` (walk 3.6, run 10.2), `walkFeel.ts` (the eye camera's distance-driven step bob, landing dip, sprint lens, footsteps; off with reduced motion), `viewModes.ts` (the four views), `turnFollow.ts` (swings the view behind a turning player), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx`, `sprintStick.ts` (thumb stick: walk, run, sprint lock) |
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and walks, `greeter.ts` (the friend who waves at the pen bench), one instanced avatar mesh. `iPose` carries fade, wave and sit; 15 of 16 vertex attributes are in use, so pack new per-person values into it. Optional parts are look bits in `iAnim.z` (1 long hair, 2 backpack, 4 kurta, 8 bun, 16 ID lanyard) |
 | `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
 | `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed, `freshness.ts` is the tiredness every game shares, `pens.ts` holds the pens and Bench Ranks, `conduct.ts` is Campus Conduct (0..100, starts at 75) and the ID lanyard (worn while `conduct.idDay` is today) |
@@ -40,7 +40,8 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/pattani.ts`, `pattaniRig.ts`, `PattaniLayer.tsx`, `pattaniCues.ts` | Prof. Bora, the silent lecturer in West Parking (an original character), his lime hatchback (`build/props.ts`), Kutty and its six hiding spots. The rig is one mesh, one draw call: parts follow `uParts` matrices posed on the CPU; `reach()` solves an arm for a hand position |
 | `src/core/world/guards.ts`, `guardWatch.ts`, `guardRig.ts`, `GuardLayer.tsx` | Campus security. `guards.ts`: the three guards (gate, parking, ground patrol) as data, their cones, patrol, and the line-of-sight test against parked cars. `guardWatch.ts`: the rules without three.js (gate ID check, suspicion, catches, horn alert); App turns its events into conduct, sounds and toasts, verify plays it through. `guardRig.ts`: one draw call per guard on Prof. Bora's skeleton (`RigBuilder`, `createRigMaterial` and `reach()` are shared from `pattaniRig.ts`), plus every vision cone in one instanced draw call |
 | `src/core/world/seats.ts`, `src/core/scenic/`, `src/ui/scenic/` | Sit and chill: the seats and their camera pictures; the part of the day, the order of the subtitles and the seat camera; the overlay |
-| `src/core/canteen/` | Snacks, prices and perks. `snacks.ts` is the data, `perks.ts` is pure, `usePerks.ts` runs the clock |
+| `src/core/canteen/` | Snacks, prices and perks. `snacks.ts` is the data, `perks.ts` is pure, `usePerks.ts` runs the clock. `carry.ts`: the snack in the hand (taken, held, eaten or given), one shared object like `livePlayer`; `heldSnack.ts`: its little shapes. The arm pose rides in `iPose.y` below zero (`carryArm`/`carryHand` in `avatarMesh.ts`) |
+| `src/core/world/dog.ts`, `dogRig.ts`, `DogLayer.tsx` | Biscuit, the canteen dog: the rules without three.js (lounge, beg, eat, follow on the player's own footsteps, winded, home), one rig draw call with its own shadow and heart, and the layer that feeds it the player and plays its sounds. App offers `feed` / `pat` next to it |
 | `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`), the Tea Run, Kutty Is Missing (`lostElephant.ts`) and `penFight/` |
 | `src/core/activities/penFight/` | `physics.ts`, `match.ts`, `bots.ts`, `slingshot.ts` are plain rules without three.js; `PenFightScene.tsx` draws them, `benchShot.ts` frames them. The bench itself: `world/penBench.ts` and `build/apj.ts` |
 | `src/ui/daily/`, `src/ui/canteen/`, `src/ui/penFight/` | The MVIT Daily; the canteen menu and the perk chips; lobby, scoreboard, result and share card of the pen fight. `shareImage.ts` holds what both 1080 x 1920 share cards use |
@@ -93,6 +94,9 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - Decorative lights are instanced quads with their glow in a shader (`seasons/christmas/lights.ts`), never light objects. `SURF.LAMP` glows in
   its own colour after dark.
 - Anything that rides along with the player reads `livePlayer` (`controller/livePlayer.ts`, every frame), not `playerPosRef` (10 Hz, it stutters).
+- Something held by the player is a child of the avatar group, placed from the same numbers that pose the arm (`carryHand`): a separate world-space
+  mesh posed in another `useFrame` lags a frame behind the hand at a run. Change the carry pose in `CARRY` only, the shader reads it from there.
+- A companion that follows the player walks the player's own footsteps (`DogBrain` trail), never straight at them: a straight line cuts through walls.
 
 ## Adding an activity or a snack
 - **Task mission**: write a `MissionSpec` (steps with a target, an objective and an optional thank-you), wrap it in `createMission()` like
@@ -124,7 +128,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ```sh
 npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
-npm run shots    # headless Edge, about 42 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
+npm run shots    # headless Edge, about 46 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```
 Live: https://mvit-world.pages.dev

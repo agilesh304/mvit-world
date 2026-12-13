@@ -231,6 +231,57 @@ class Sfx {
     this.ping(1200, 0.03, 0.08, 0, 'triangle');
   }
 
+  private foot = 0;
+  /** A soft footstep on paving, `strength` 0..1 (a sprint lands harder). Left and right differ a little */
+  step(strength: number): void {
+    const s = Math.min(1, Math.max(0, Number.isFinite(strength) ? strength : 0));
+    if (s <= 0) return;
+    this.foot ^= 1;
+    this.burst(320 + this.foot * 70 + Math.random() * 60, 1.1, 0.055 + 0.03 * s, 0.05 + 0.07 * s, 0, 'lowpass');
+    this.burst(2100 + Math.random() * 500, 2.2, 0.02, 0.012 + 0.02 * s, 0.006); // grit under the sole
+  }
+
+  /** Coins on a steel counter, then a glass set down: the canteen hand-off */
+  coins(): void {
+    [0, 0.07, 0.12].forEach((delay, i) => this.ping(3300 + i * 420 + Math.random() * 120, 0.09, 0.05, delay, 'triangle'));
+    this.ping(1400, 0.06, 0.06, 0.32, 'triangle');
+    this.burst(900, 1, 0.05, 0.12, 0.32);
+  }
+
+  /** A sip from a glass, or a crunch of something fried */
+  eat(drink: boolean): void {
+    if (drink) {
+      this.burst(1700, 3, 0.12, 0.06);
+      this.burst(1200, 3, 0.1, 0.05, 0.16);
+      this.ping(520, 0.12, 0.04, 0.3, 'sine', 380); // the swallow
+    } else for (let i = 0; i < 3; i++) this.burst(2400 + Math.random() * 1400, 1.6, 0.05, 0.16 / (i + 1), i * 0.13);
+  }
+
+  /** A campus dog's woof: a short throaty drop with a breath of noise. `happy` is higher and shorter */
+  bark(happy = true): void {
+    const f = happy ? 520 : 380;
+    this.ping(f, 0.12, 0.13, 0, 'sawtooth', f * 0.55);
+    this.ping(f * 1.5, 0.08, 0.05, 0, 'square', f * 0.8);
+    this.burst(f * 1.6, 1.4, 0.1, 0.11, 0.005);
+  }
+
+  /** The little yip of a dog that is very pleased with you */
+  yip(): void {
+    this.ping(900, 0.07, 0.07, 0, 'triangle', 1300);
+    this.ping(1100, 0.08, 0.06, 0.11, 'triangle', 1500);
+  }
+
+  /** One breath of panting: in and out */
+  pant(): void {
+    this.burst(1500, 0.9, 0.09, 0.05);
+    this.burst(1100, 0.9, 0.1, 0.04, 0.13);
+  }
+
+  /** Munching: a dog wolfing down a snack */
+  munch(): void {
+    for (let i = 0; i < 4; i++) this.burst(1800 + Math.random() * 1200, 1.8, 0.04, 0.09, i * 0.17 + Math.random() * 0.04);
+  }
+
   /** Short buzz in the hand, on phones that can */
   buzz(ms: number): void {
     if (muted.get() || typeof navigator === 'undefined') return;

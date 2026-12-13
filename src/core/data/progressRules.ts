@@ -116,6 +116,12 @@ export function buySnack(p: PlayerProgress, snackId: string, price: number, juic
   };
 }
 
+/** A juice drunk from the hand (canteen/carry.ts): the freshness it brings back. Bought earlier, so no coins and no event */
+export function drinkJuice(p: PlayerProgress, day: PressDay, now: number, freshness: number): ProgressResult {
+  if (!(freshness > 0)) return { next: p, events: [] };
+  return { next: { ...p, energy: changeFreshness(p.energy, day, now, freshness) }, events: [] };
+}
+
 export interface ActivityReward {
   coins: number;
   /** Finishes that pay per day. After that it is for the best time only */

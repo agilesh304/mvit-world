@@ -58,6 +58,12 @@ const SHOTS = [
   { name: 'xmas-gate-dusk', device: DESKTOP, query: 'autospawn&season=christmas&id=1&time=18:40', wait: 6 },
   { name: 'xmas-canteen', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=7,-72,1.571&time=19:00', wait: 6 },
   { name: 'xmas-apj-day', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=25.9,-8.3,-1.746&time=11:00', wait: 6 },
+  // Living world: Biscuit the canteen dog lying at home south of the stall; a tea in the hand, seen from the front at the counter; Biscuit
+  // following (already a friend) with a samosa still in hand, from the front on a phone; and from the eyes, the held chip on the HUD
+  { name: 'dog-home', device: DESKTOP, query: 'autospawn&id=1&at=9.5,-62,1.25&time=10:00', wait: 6 },
+  { name: 'canteen-hold', device: PHONE, query: 'autospawn&touch=1&id=1&view=front&hold=tea&at=4.4,-71.6,-1.571&time=10:00', wait: 7 },
+  { name: 'dog-follow', device: PHONE, query: 'autospawn&touch=1&id=1&view=front&hold=samosa&dog=follow&at=5.5,-60,3.14&time=16:30', wait: 8 },
+  { name: 'dog-eyes', device: DESKTOP, query: 'autospawn&id=1&view=first&hold=rose-milk&at=7.5,-63.5,1.009&time=10:00', wait: 6 },
   // Front campus (real-photo pass): the gazebo garden from the road, the black steps across from it, the Main Gate, the Central Park globe,
   // the entry road signs, and the HUD on a landscape phone
   { name: 'front-gazebo', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&time=16:30', wait: 6 },

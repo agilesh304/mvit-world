@@ -336,3 +336,27 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The canteen hand-off: the card rises, the snack drops in from the counter with a bounce and a little spin */
+.handoff-card {
+  animation: sheet-in 180ms ease-out;
+}
+.handoff-item {
+  animation: handoff-drop 620ms cubic-bezier(0.25, 1.4, 0.45, 1) both;
+}
+@keyframes handoff-drop {
+  0% {
+    transform: translate(-46px, -54px) scale(0.35) rotate(-28deg);
+    opacity: 0;
+  }
+  45% {
+    transform: translate(0, 6px) scale(1.12) rotate(6deg);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(0, -4px) scale(0.97) rotate(-2deg);
+  }
+  100% {
+    transform: none;
+  }
+}

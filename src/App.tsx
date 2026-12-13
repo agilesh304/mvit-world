@@ -35,7 +35,12 @@ import { PenBenchLayer } from './core/activities/penFight/PenBenchLayer';
 import type { MatchSetup } from './core/activities/penFight/match';
 import type { ActivityPlugin } from './core/activities/types';
 import { usePerks } from './core/canteen/usePerks';
-import type { Snack } from './core/canteen/snacks';
+import { snackById, type Snack, type SnackId } from './core/canteen/snacks';
+import { GIVE_GONE, GIVE_SECONDS, dropHeld, eatHeld, giveHeld, takeSnack } from './core/canteen/carry';
+import { isDrink } from './core/canteen/heldSnack';
+import { DogLayer, type DogNews } from './core/world/DogLayer';
+import { DogBrain } from './core/world/dog';
+import { HORN_SPOT } from './core/world/pattani';
 import type { MatchReport, TwoVoices } from './core/data/types';
 import { CanteenMenu } from './ui/canteen/CanteenMenu';
 import { CampusBoard } from './ui/CampusBoard';
@@ -124,6 +129,7 @@ export function App() {
     (events: GameEvent[]) => {
       const rest: GameEvent[] = [];
       for (const e of events) {
+        if (e.type === 'snack') continue; // the canteen's hand-off shows the purchase; the snack speaks when it is eaten
         if (e.type === 'conduct') {
           const turn = bannerTurns.current[e.reason] ?? 0;
           bannerTurns.current[e.reason] = turn + 1;
@@ -136,7 +142,7 @@ export function App() {
     [pushToasts]
   );
   const dropBanner = useCallback(() => setBanner(null), []);
-  const { progress, markRead, vote, buy, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus } = useProgress(onProgressEvents);
+  const { progress, markRead, vote, buy, drink, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus } = useProgress(onProgressEvents);
   conductRef.current = (reason) => conduct(day, reason);
   const idWorn = idWornOn(progress, day);
   const tier = conductTier(progress.conduct.score);
@@ -163,6 +169,8 @@ export function App() {
   }, []);
   /** Clipping the ID on needs the guards, set up further down */
   const wearIdRef = useRef<() => void>(() => {});
+  /** Feeding and patting Biscuit need the snack in hand and the toasts, set up further down */
+  const dogActs = useRef({ feed: () => {}, pat: () => {} });
   /** Prof. Bora's horn and a word with him need the errand and the toasts, set up further down */
   const pattani = useRef({ honk: () => {}, talk: () => {} });
   const honkPattani = useCallback(() => pattani.current.honk(), []);
@@ -172,6 +180,8 @@ export function App() {
       if (which === 'wear-id') return wearIdRef.current();
       if (which === 'horn') return honkPattani();
       if (which === 'pattani') return talkToPattani();
+      if (which === 'feed') return dogActs.current.feed();
+      if (which === 'pat') return dogActs.current.pat();
       if (which !== 'sit') return open(which);
       const { x, z } = playerPosRef.current;
       const bench = seatNear(x, z);
@@ -200,10 +210,22 @@ export function App() {
     if (selectedNpc) thumbStick.release();
   }, [selectedNpc]);
 
-  // Canteen snacks
+  // Canteen snacks: paid for at the counter, handed over, then carried (canteen/carry.ts) until eaten or shared with Biscuit
   const perks = usePerks(busy);
   const { eat } = perks;
-  const orderSnack = useCallback((snack: Snack) => buy(day, snack.id, snack.price, snack.freshness) && eat(snack), [buy, day, eat]);
+  const [held, setHeld] = useState<SnackId | null>(null);
+  /** Right next to Biscuit: the action button feeds or pats it (DogLayer) */
+  const [dogNear, setDogNear] = useState(false);
+  const orderSnack = useCallback((snack: Snack) => {
+    const paid = buy(day, snack.id, snack.price);
+    if (paid) {
+      sfx.unlock(); // inside a tap or a key press
+      sfx.coins();
+    }
+    return paid;
+  }, [buy, day]);
+  /** Its boost, its freshness (juices) and its line. `swapped`: finished in a hurry because a new one is coming over the counter */
+  const finishSnack = useRef<(id: SnackId, swapped?: boolean) => void>(() => {});
   const vitals = useMemo(() => ({ freshness, steady: perks.steady }), [freshness, perks.steady]);
 
   // Errands and matches (core/activities)
@@ -260,6 +282,27 @@ export function App() {
   );
   const quitActivity = useCallback(() => finish({ outcome: 'lost', reason: 'quit' }), [finish]);
   const say = useCallback((title: TwoVoices, body: TwoVoices) => pushToasts([{ type: 'say', title, body }]), [pushToasts]);
+  finishSnack.current = (id, swapped = false) => {
+    const snack = snackById(id);
+    if (!snack) return;
+    eat(snack);
+    if (snack.freshness) drink(day, snack.freshness);
+    sfx.eat(isDrink(id));
+    const [g, l] = [COPY.general.carry, COPY.local.carry];
+    say({ general: swapped ? g.swap(snack.name) : g.ate(snack.name), local: swapped ? l.swap(snack.name) : l.ate(snack.name) }, snack.eaten);
+  };
+  const takeFromCounter = useCallback((snack: Snack) => {
+    setOpenWindow(null);
+    if (held) finishSnack.current(held, true);
+    takeSnack(snack.id);
+    setHeld(snack.id);
+  }, [held]);
+  const eatNow = useCallback(() => {
+    if (!held || onStage.current || !eatHeld()) return;
+    sfx.unlock();
+    finishSnack.current(held);
+    setHeld(null);
+  }, [held]);
   // Prof. Bora: the horn flashes the lamps and makes him jump (a second honk gets a shush); a word with him starts Kutty Is Missing
   const lastTeaser = useRef(0);
   const lastHonk = useRef(-1e9);
@@ -271,6 +314,7 @@ export function App() {
       sfx.horn();
       sfx.buzz(25);
       cuePattani('horn');
+      dogHears('horn');
       // Honking again within his shush window is mischief: the parking guard turns to the car, and it costs a little conduct
       const now = Date.now();
       if (now - lastHonk.current < 6000) {
@@ -341,6 +385,7 @@ export function App() {
       switch (e.type) {
         case 'gate-check':
           sfx.whistle();
+          dogHears('whistle');
           sfx.buzz(30);
           sayCopy((c) => c.guards.check(style));
           break;
@@ -379,6 +424,7 @@ export function App() {
           break;
         case 'caught':
           sfx.whistle(true);
+          dogHears('whistle');
           sfx.buzz(70);
           conduct(day, 'caught');
           sayCopy((c) => c.guards.caught[e.guard as 'parking' | 'ground']);
@@ -388,6 +434,7 @@ export function App() {
           break;
         case 'alert':
           sfx.whistle();
+          dogHears('whistle');
           sayCopy((c) => c.guards.alert);
           break;
         case 'gate-clear':
@@ -419,7 +466,7 @@ export function App() {
   wearIdRef.current = wearIdNow;
   guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
   /** While a guard asks, the action button is his question */
-  const shownSpot: SpotAction | null = watched && roaming && !seat ? 'wear-id' : spot;
+  const shownSpot: SpotAction | null = watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (dogNear ? 'pat' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -433,6 +480,52 @@ export function App() {
     },
     [watch, wearIdNow, say, style]
   );
+
+  // ---- Biscuit, the canteen dog (world/dog.ts, DogLayer.tsx): fed from the hand, it follows until a long sprint or a lost trail wears it out
+  const dog = useMemo(() => new DogBrain(), []);
+  const dogRoaming = useRef(false);
+  dogRoaming.current = roaming;
+  const feedTurn = useRef(0);
+  const patTurn = useRef(0);
+  dogActs.current = {
+    feed: () => {
+      if (!held || onStage.current || !dog.approachable || !giveHeld()) return;
+      sfx.unlock();
+      dog.feed(GIVE_SECONDS * GIVE_GONE);
+      setHeld(null);
+      sayCopy((c) => c.dog.fed[feedTurn.current % c.dog.fed.length]);
+      feedTurn.current++;
+      window.setTimeout(() => conduct(day, 'dog-fed'), 900);
+    },
+    pat: () => {
+      if (onStage.current || !dog.approachable) return;
+      sfx.unlock();
+      dog.pat();
+      if (once('dog-pat', 8)) {
+        sayCopy((c) => c.dog.pat[patTurn.current % c.dog.pat.length]);
+        patTurn.current++;
+      }
+    },
+  };
+  const onDogNews = useCallback(
+    (news: DogNews) => {
+      if (news === 'followed') return; // the feeding toast said it
+      if (news === 'noticed' && !once('dog-noticed', 45)) return;
+      sayCopy((c) => c.dog[news]);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sayCopy]
+  );
+  const tapDog = useCallback(() => {
+    const { x, z } = playerPosRef.current;
+    if (dog.distanceTo(x, z) < 4) (held ? dogActs.current.feed : dogActs.current.pat)();
+  }, [dog, held]);
+  /** The horn and the guards' whistles reach the dog: a bark back, or a dash behind your legs */
+  const dogHears = (kind: 'horn' | 'whistle') => {
+    const { x, z } = playerPosRef.current;
+    const near = kind === 'horn' ? Math.hypot(dog.pose.x - HORN_SPOT.x, dog.pose.z - HORN_SPOT.z) < 45 : dog.distanceTo(x, z) < 12;
+    if (dog.cue(kind, near) && once(`dog-${kind}`, 30)) sayCopy((c) => c.dog[kind]);
+  };
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
 
@@ -483,7 +576,20 @@ export function App() {
     // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
     if (searchParams.get('id') === '1') later(600, () => putOnId(day));
     if (searchParams.get('id') === '0') later(600, () => takeOffId(day, 'outside'));
-  }, [hasArrived, searchParams, movePlayer, startPenFight, progress, putOnId, takeOffId, day]);
+    // `?hold=<snack>` arrives with it in hand; `?dog=follow` with Biscuit already a friend, just behind
+    const hold = snackById(searchParams.get('hold') ?? '');
+    if (hold) later(1300, () => {
+      takeSnack(hold.id);
+      setHeld(hold.id);
+    });
+    if (searchParams.get('dog') === 'follow') {
+      const yaw = at && at.length >= 3 && Number.isFinite(at[2]) ? at[2] : PLAYER_SPAWN.yaw;
+      later(1400, () => {
+        const { x, y, z } = playerPosRef.current;
+        dog.adopt(x, y - 0.825, z, yaw);
+      });
+    }
+  }, [hasArrived, searchParams, movePlayer, startPenFight, progress, putOnId, takeOffId, day, dog]);
 
   const handlePlayerMove = useCallback(
     (x: number, y: number, z: number, heading: number) => {
@@ -516,7 +622,9 @@ export function App() {
   // 'E': get up, open what you stand at, otherwise talk to the nearest student
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code !== 'KeyE') return;
+      if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'KeyQ') return eatNow();
+      if (e.code !== 'KeyE') return;
       if (seat) standUp();
       else if (shownSpot) answer(shownSpot);
       else if (nearestNpc) {
@@ -525,7 +633,20 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nearestNpc, shownSpot, roaming, seat, standUp, answer]);
+  }, [nearestNpc, shownSpot, roaming, seat, standUp, answer, eatNow]);
+
+  // Footsteps need sound: the first tap or key anywhere allows it (until then every sound is silent anyway)
+  useEffect(() => {
+    const unlock = () => sfx.unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+  // A remounted app starts with empty hands, whatever the shared hand object still says
+  useEffect(() => dropHeld(), []);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">
@@ -572,6 +693,7 @@ export function App() {
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
+          <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
 
           {session?.plugin.Scene && (
             <session.plugin.Scene
@@ -632,6 +754,8 @@ export function App() {
         idWorn={idWorn}
         onToggleId={toggleId}
         perks={perks.active}
+        held={held}
+        onEat={eatNow}
         vitals={vitals}
         session={session}
         onQuitActivity={quitActivity}
@@ -692,7 +816,7 @@ export function App() {
         />
       )}
       {openWindow === 'canteen' && (
-        <CanteenMenu progress={progress} day={day} active={perks.active} vitals={vitals} onOrder={orderSnack} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
+        <CanteenMenu progress={progress} day={day} active={perks.active} vitals={vitals} onOrder={orderSnack} onTake={takeFromCounter} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
       )}
       {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
