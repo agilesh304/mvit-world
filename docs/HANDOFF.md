@@ -3,7 +3,7 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
-- **Geometry polish: diagonal park black steps + APJ south-west bed, 2026-12-13: the local commit that adds this line**, on top of `d75e10b`.
+- **Geometry polish: diagonal park black steps + APJ south-west bed, 2026-12-13: commit `faf5b8f`**, on top of `d75e10b`.
   **Not pushed, not deployed** (local-only, as asked). Targets were `tmp_refs/expected-black-steps.jpg` and `expected-apj-extension.jpg`.
 - **Front-campus authenticity pass + landscape HUD fix, 2026-12-13: commit `18274dc`**, on top of `76ecf0f`. **Not pushed, not
   deployed** (local-only, as asked). Reference photos live in `tmp_refs/` (gitignored, never committed).
