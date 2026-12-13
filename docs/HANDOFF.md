@@ -3,7 +3,7 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
-- **Precision correction: steps in the park corner + south bed wall to wall, 2026-12-13: the local commit that adds this line**, on top of
+- **Precision correction: steps in the park corner + south bed wall to wall, 2026-12-13: commit `8170b55`**, on top of
   `662a8b5`. **Not pushed, not deployed** (local-only). It supersedes the placement in the polish pass below (the steps' centre and the bed's
   `x = 24.2` cutoff). Targets: `tmp_refs/current-steps.jpg` vs `expected-black-steps.jpg`, `current-apj-corner.jpg` vs `expected-apj-extension.jpg`.
 - **Geometry polish: diagonal park black steps + APJ south-west bed, 2026-12-13: commit `faf5b8f`**, on top of `d75e10b`.
