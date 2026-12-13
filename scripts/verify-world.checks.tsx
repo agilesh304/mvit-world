@@ -22,7 +22,7 @@ import {
 } from '../src/core/world/foliage';
 import { pointInPolygon } from '../src/core/world/geo';
 import {
-  APJ_DECK_Y, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsPoint, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
+  APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
   ROAD_SPLINES, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
 } from '../src/core/world/layout';
 import { sharedUniforms } from '../src/core/world/materials';
@@ -2111,22 +2111,53 @@ console.log('\n== Front campus ==');
   const mid = (S.a0 + S.a1) / 2;
   const climb: string[] = [];
   let before = 0;
-  for (let r = S.paving + 1; r <= S.tiers[2][1] - 0.05; r += 0.1) {
+  for (let r = S.paving + 1; r <= S.tiers[S.tiers.length - 1][1] - 0.05; r += 0.1) {
     const [x, z] = stepsPoint(r, mid);
     const feet = floorAt(x, z);
     if (Math.abs(feet - before) > 0.18) climb.push(`jump ${(feet - before).toFixed(2)} at r ${r.toFixed(1)}`);
     before = feet;
   }
-  check('the black steps climb in even treads from the paving, 0.17 at a time, to a back wall that stops a jump', climb.length === 0 && floorAt(...stepsPoint(S.back[0] + 0.25, mid)) >= S.back[2] - 0.01 && Math.abs(floorAt(...stepsPoint(S.seatRadius, mid)) - S.tiers[2][2]) < 0.01, climb.join(', ') || `top tier ${S.tiers[2][2]}`);
+  check('the black steps climb in five even treads from the paving, 0.17 at a time, to a back wall that stops a jump', S.tiers.length === 5 && climb.length === 0 && floorAt(...stepsPoint(S.back[0] + 0.25, mid)) >= S.back[2] - 0.01 && Math.abs(floorAt(...stepsPoint(S.seatRadius, mid)) - S.tiers[4][2]) < 0.01, climb.join(', ') || `top tier ${S.tiers[4][2]}`);
   const stepSeats = SEATS.filter((q) => q.landmark === 'steps');
   const floating = stepSeats.filter((q) => Math.abs(floorAt(q.x, q.z) - q.top) > 0.02);
-  check('both seats on the steps sit on the top tier and face the gazebo entrance', stepSeats.length === 2 && floating.length === 0 && stepSeats.every((q) => Math.hypot(q.x + Math.sin(q.yaw) * 11.7 - E.centre[0], q.z + Math.cos(q.yaw) * 11.7 - E.centre[1]) < 0.4), stepSeats.map((q) => q.id).join(', '));
+  check('both seats on the steps sit on the top tier and face the gazebo entrance', stepSeats.length === 2 && floating.length === 0 && stepSeats.every((q) => Math.hypot(q.x + Math.sin(q.yaw) * S.seatRadius - E.centre[0], q.z + Math.cos(q.yaw) * S.seatRadius - E.centre[1]) < 0.4), stepSeats.map((q) => q.id).join(', '));
+  // ...in the park corner, on the diagonal, with a clean apron and no trunk against the rim
+  const apron = stepsApron();
+  const apronOnRoad = apron.inner.filter(([x, z]) => roadClearance(x, z) < -0.05);
+  check('the black steps sit on the park corner diagonal, five tiers deep, facing the entrance', S.tiers.length === 5 && Math.abs((mid * 180) / Math.PI - 52) < 6 && (S.a1 - S.a0) * S.seatRadius > 9 && Math.hypot(stepsPoint(S.tiers[0][0], mid)[0] - E.centre[0], stepsPoint(S.tiers[0][0], mid)[1] - E.centre[1]) > 9.9, `centre ${((mid * 180) / Math.PI).toFixed(0)} degrees, arc ${((S.a1 - S.a0) * S.seatRadius).toFixed(1)} long`);
+  check('the apron in front is one curved paver crescent that stops at the kerb and tapers out at both tips', apronOnRoad.length === 0 && apron.outline.length > 30 && pointInPolygon(...stepsPoint(S.paving + 1.2, mid), apron.outline) && !pointInPolygon(...stepsPoint(S.tiers[0][0] + 0.3, mid), apron.outline), apronOnRoad.length ? `${apronOnRoad.length} points on the road: ${apron.inner.map(([x, z]) => roadClearance(x, z).toFixed(2)).join(' ')}` : `${apron.outline.length} points`);
+  const rimTrees = trunks.filter((t) => pointInPolygon(t.x, t.z, stepsSector(S.tiers[0][0] - 0.4, S.clearTo, S.a0 - 0.12, S.a1 + 0.12, 14)));
+  check('no trunk stands on the steps, the apron, the rim or the seat cameras', rimTrees.length === 0, rimTrees.map((t) => `${t.x.toFixed(1)}, ${t.z.toFixed(1)}`).join('; '));
 
   // Park: the globe stands where the statue stood, ringed by its kerb; the sweeping walks keep trees off
   const [gx, , gz] = PARK_SPEC.statue;
   check('the globe is solid in the middle of its flowerbed and no tree grows through it', hitAt(gx, gz, 0.3, 0, 0.5) === 'prop' && !trunks.some((t) => Math.hypot(t.x - gx, t.z - gz) < 3.4));
   const treesOnWalks = PARK_WALKS.flatMap((w) => splinePoints(w.points, 40).filter(([x, z]) => trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.trunkR + w.width / 2)));
   check('the sweeping walks cross Central Park with no trunk on them', treesOnWalks.length === 0, list(treesOnWalks));
+
+  // APJ Space: the south-west bed is one raised striped lawn between the outer walk and the fence, walled at the front and the back
+  const bed = APJ_SOUTH_BED;
+  const bedFloor = solids.filter((q) => q.tag === 'ground' && q.y1 > 0.3 && q.y1 < 0.6 && q.pts.length === bed.outline.length);
+  const bedMid: [number, number] = [bed.outline.reduce((s, p) => s + p[0], 0) / bed.outline.length, bed.outline.reduce((s, p) => s + p[1], 0) / bed.outline.length];
+  check('the south-west bed is one raised floor at lawn level, inside its walls', bedFloor.length === 1 && pointInPolygon(...bedMid, bed.outline) && Math.abs(bedFloor[0].y1 - APJ_SPACE_SPEC.lawnLevel) < 0.01, `${bed.outline.length} corners, floor ${bedFloor[0]?.y1}`);
+  const bedWallGap = (x: number, z: number) => Math.min(...[bed.front, bed.back].map((w) => w.slice(1).reduce((m, q, i) => {
+    const [p0, p1] = [w[i], q];
+    const l2 = (p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2;
+    const t = Math.max(0, Math.min(1, ((x - p0[0]) * (p1[0] - p0[0]) + (z - p0[1]) * (p1[1] - p0[1])) / l2));
+    return Math.min(m, Math.hypot(x - (p0[0] + t * (p1[0] - p0[0])), z - (p0[1] + t * (p1[1] - p0[1]))));
+  }, Infinity)));
+  const treesInBed = trunks.filter((t) => pointInPolygon(t.x, t.z, bed.outline));
+  const touching = trunks.filter((t) => bedWallGap(t.x, t.z) < t.trunkR + 0.3);
+  check('the trees that grew in the gap are still there, framed by the lawn and clear of the walls', treesInBed.length >= 3 && touching.length === 0, `${treesInBed.length} in the bed; ${touching.map((t) => `${t.x.toFixed(1)}, ${t.z.toFixed(1)}`).join('; ') || 'none against a wall'}`);
+  const [fx, fz] = bed.front[0];
+  const walkEnd = apjPoint(APJ_SPACE_SPEC.walk[1], APJ_SPACE_SPEC.lawnA1);
+  const wallEnd = bed.front[bed.front.length - 1];
+  check('the wall starts at the end of the outer walk by the lamp post, follows the terrace edge and ends at the fence', Math.hypot(fx - walkEnd[0], fz - walkEnd[1]) < 0.05 && wallEnd[1] > 13 && Math.hypot(fx - LAMP_POST_POSITIONS[3][0], fz - LAMP_POST_POSITIONS[3][2]) < 1.6, `front wall ${bed.front.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' to ')}`);
+  const stairsLeft = solids.filter((q) => q.tag === 'low' && q.y1 < 0.4 && q.pts.some(([x, z]) => Math.hypot(x - apjPoint(15.8, APJ_SPACE_SPEC.lawnA1)[0], z - apjPoint(15.8, APJ_SPACE_SPEC.lawnA1)[1]) < 1.6));
+  const pathStairs = solids.filter((q) => q.tag === 'low' && q.y1 < 0.4 && q.pts.some(([x, z]) => Math.hypot(x - apjPoint(9.65, APJ_SPACE_SPEC.lawnA1)[0], z - apjPoint(9.65, APJ_SPACE_SPEC.lawnA1)[1]) < 1.6));
+  check('the outer walk no longer steps down at its west end, and the brick path keeps its steps there', stairsLeft.length === 0 && pathStairs.length >= 2, `${stairsLeft.length} treads at the walk, ${pathStairs.length} at the path`);
+  const arena = [[-2.6, 0], [2.2, 0], [-2.6, 4.4], [2.2, 4.4], [0, 2], [-1.3, 0]].map(([u, v]) => atBench(u, v));
+  check('the Pen Fight arena, its bench and the spot where people watch stay outside the bed', arena.every(([x, z]) => !pointInPolygon(x, z, bed.outline)) && !pointInPolygon(PEN_BENCH.x, PEN_BENCH.z, bed.outline), 'bench frame clear');
 
   // Entry road: boards on posts at the verge, a speed breaker across the carriageway
   const badSigns = ROAD_SIGNS.filter((q) => roadClearance(q.x, q.z) < 0.5 || solids.some((b) => (b.tag === 'building' || b.tag === 'fence' || b.tag === 'gate') && distToSolid(q.x, q.z, b) < 0.3));

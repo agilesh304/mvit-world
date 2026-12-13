@@ -3,6 +3,8 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Geometry polish: diagonal park black steps + APJ south-west bed, 2026-12-13: the local commit that adds this line**, on top of `d75e10b`.
+  **Not pushed, not deployed** (local-only, as asked). Targets were `tmp_refs/expected-black-steps.jpg` and `expected-apj-extension.jpg`.
 - **Front-campus authenticity pass + landscape HUD fix, 2026-12-13: commit `18274dc`**, on top of `76ecf0f`. **Not pushed, not
   deployed** (local-only, as asked). Reference photos live in `tmp_refs/` (gitignored, never committed).
 - **Load balancing + Pondicherry Christmas pass, 2026-12-13: the local commit that adds this line**, on top of `c8e9dcf`. **Not pushed, not
@@ -32,9 +34,9 @@ New file `build/frontCampus.ts` (everything inside `ctx.later`, so the original 
   junction: terrace, two steps, a 1.65-wide ramp with a cheek wall, one step down inside and a straight walk to the gazebo. The balustrade collider is
   2.4 high on purpose: the strongest snack's jump apex (2.14) must stay under the lowest `fence` collider. Freestanding square arches are warm
   sandstone (`SANDSTONE`).
-- **Curved black granite steps** (`BLACK_STEPS`, `buildBlackSteps`): 3 even tiers (rise 0.17) and a curved back wall along the Central Park edge
-  opposite the entrance, clean paving sector in front, two seats (`steps-west`, `steps-east`, the 7th landmark `steps`, own soundscape mix and 10
-  subtitles per voice) looking at the gazebo entrance and the entry road.
+- **Curved black granite steps** (`BLACK_STEPS`, `buildBlackSteps`): since the polish pass below, 5 even tiers (rise 0.17) and a taller curved back
+  wall, two seats (`steps-west`, `steps-east`, the 7th landmark `steps`, own soundscape mix and 10 subtitles per voice) looking at the gazebo
+  entrance and the entry road.
 - **Central Park**: the statue is gone; an open **wire globe** (3 meridians, 5 latitude rings of bars, tilted axis, teal continent mosaic) on a low
   circular flowerbed (`buildGlobe`). Two sweeping walks (`PARK_WALKS`) replace the two straight paths (`old: true` in `PARK_SPEC.paths`: not drawn,
   still paved as a no-tree zone, so routes and colliders did not change). The adjacent block `smvec-canteen` is cream + dusty rose with a tall
@@ -53,6 +55,27 @@ New file `build/frontCampus.ts` (everything inside `ctx.later`, so the original 
   new `front-*` shots. `scripts/verify-world.checks.tsx` has an 11-check "Front campus" section (entrance lanes walkable, balustrade stops a jump and
   is open at the gap, entrance faces the junction, steps climb evenly, seats on the top tier, globe solid and clear of trunks, walks free, signs clear
   of road and walls, `road-signs` zoned, speed breaker spans the road, HUD source has the insets).
+
+### Geometry polish: park steps and APJ south-west bed (2026-12-13, local only)
+No new draw calls: everything goes into existing chunks (`courtyard`, `ground`, `apj`) and the existing shade meshes.
+- **Black steps, now on the diagonal** (`layout.ts` `BLACK_STEPS`, `stepsApron()`; `frontCampus.ts`): still every ring centred on the gazebo
+  entrance (so a seat looks straight at it), but the arc is turned to 26-78 degrees (centre 52, the park corner between the gate road and the junction
+  plaza), widened to about 11.5 units and 5 tiers deep (radii 10.0 to 13.0, tops 0.17 to 0.85) with a back wall 1.25 high. The wedge of paving is
+  replaced by one **curved paver apron** (`stepsApron().outline`): its inner edge runs straight along the road kerb (`paving: 7.25` from the
+  entrance, checked to stay off the carriageway) and its outer edge follows the first tier, then eases back onto the kerb line at both tips
+  (`apronTip`), so it melts into the junction sidewalk. Trees are cleared (`ctx.pave`, built `later`) from the first tier out to `clearTo`
+  (15.4), which also covers the seat cameras behind the rim. The seats moved to 66 and 38 degrees (`seatDeg`) on the top tier, radius 12.7.
+  `PARK_WALKS[1]` was re-routed to arrive at the east end of the apron instead of running into the steps.
+- **APJ south-west bed** (`layout.ts` `APJ_SOUTH_BED`, `southBed()` in `build/apj.ts`): the plain grass gap between the brick terrace, the courtyard rim
+  and the compound fence is one raised bed at lawn level (0.48) with the same striped grass and white pebble fan. A stone retaining wall with a
+  red-brick cap (`front`) starts behind the lamp post at the end of the outer walk, follows the terrace edge and runs down to the fence; a second
+  wall (`back`, x = 24.2) closes the east side, short of the Pen Fight Arena. The four trees that grew in the gap are still there (the bed is built
+  `later` and its floor is a `ground`-tagged prism, which the tree filter ignores). The dark croton shrubs on its edge stand on the lawn
+  (`foliage.ts`). The **outer walk's west end no longer has steps** (the brick path's own steps and the pergola steps are kept); the walk now ends against the new wall.
+- **Verify**: 5 new "south-west bed" checks (one raised floor, trees kept and clear of the walls, wall from the lamp to the fence, no treads at the walk
+  end and the path steps kept, Pen Fight arena outside the bed) and 3 new black-steps checks (diagonal, five tiers, apron off the road, no trunk on
+  the rim); the older steps checks were updated for five tiers.
+- **Shots**: new `front-steps-drone`, `apj-right`, `apj-right-drone`, `apj-bed`, `apj-bed-drone` (41 in all).
 
 ### Draw-call load balancing (2026-12-13, local only)
 Profiled first: verify now prints the meshes behind the busiest view and the busiest shadow pass (`INFO ... profile:` lines).
@@ -268,17 +291,24 @@ Profiled first: verify now prints the meshes behind the busiest view and the bus
 - Poll votes stay on the device. The interface says so and shows no invented totals.
 
 ## Measured cost (worst view found, night, Christmas on)
-| View | Draw calls (before the front-campus pass) | Triangles |
+| View | Draw calls now (after the polish pass; before it; before the front-campus pass) | Triangles |
 |---|---|---|
-| Full | 40 (39) | 72.8k (69.5k) |
-| Fast | 36 (36) | 64.3k, 88% of Full (60.8k, 87%) |
-| Frame that redraws the shadow map | up to 44 (43) | 120.9k (114k), once per 6 units walked |
-| Shadow pass alone | 4 (4) | |
-| Pen fight, shadow map included | up to 35 (35) | |
+| Full | 40 (40; 39) | 72.9k (72.8k; 69.5k) |
+| Fast | 36 (36; 36) | 64.6k, 88.6% of Full (64.3k, 88%; 60.8k, 87%) |
+| Frame that redraws the shadow map | up to 44 (44; 43) | 121.0k (120.9k; 114k), once per 6 units walked |
+| Shadow pass alone | 4 (4; 4) | |
+| Pen fight, shadow map included | up to 35 (35; 35) | |
 
-The one extra call is the `road-signs` mesh; the extra triangles are mostly the balustrade piers, the globe bars and the black steps.
+The front-campus pass added the `road-signs` mesh (one call); the extra triangles are mostly the balustrade piers, the globe bars and the black
+steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Geometry polish pass**: `npm run verify`, `tsc`, `build` and all headless shots pass; viewed on the laptop GPU: the park from the drone and from the
+road, a seat on the steps, APJ Space's right side from the brick walk, a close shot of the new bed, the drone over it, and `pen-fight` (clean, the
+bed is outside its framing). Not seen: walking onto the bed (it is steppable at 0.48 like the striped lawn) or up the five tiers in motion,
+the bed at night, in Local copy or on a phone, `xmas-pens` after the change (it passes; not re-viewed), and whether the user's references want the
+bed east of x = 24.2 as well (it stops there to keep the Pen Fight Arena and its cameras clear).
+
 **Front-campus pass**: `npm run verify` (all checks, 11 new), `tsc`, `build` and the headless shots pass; viewed on the laptop GPU: gazebo from the
 road, black steps, a seat on them, the gate by day, the globe, both signs and the speed breaker (day and night), the drone, the rose-glass block and
 the landscape HUD with a forced 48 px inset. Not seen: any motion (walking up the ramp and steps, sitting down on the steps, the camera glide), the
@@ -345,6 +375,9 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+00000. Look at the two polish areas on `npm run dev -- --host`: from the gate road the black steps should read as a wide diagonal amphitheatre in the
+    park corner (sit on both seats); at APJ Space walk the brick walk to the lamp post and check the new wall and lawn, then play a Pen Fight to confirm
+    the arena is unchanged. Tune `BLACK_STEPS` (angles, radii, `seatDeg`) or `APJ_SOUTH_BED` (`xBack`, wall points) in `layout.ts` only.
 0000. Phone check of the front-campus pass: walk in from the gate road (speed sign, hump, plastic sign), enter the gazebo by the steps and by the
     ramp, sit on both black-step seats, walk the sweeping park paths round the globe, landscape with a notch (toggle fully visible, stick and Jump
     clear of the cut-out). Then push and deploy when the user says so. Tune `GAZEBO_ENTRANCE` width, `BLACK_STEPS` radii or `ROAD_SIGNS` positions

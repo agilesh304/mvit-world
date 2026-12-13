@@ -307,6 +307,25 @@ export const APJ_TERRACE: P2[] = [
 export const APJ_WEDGE: P2[] = [[11.9, -7.7], [24.8, -9.3], [25.2, -6.6], [13.6, -3.9]];
 export const APJ_WEDGE_SHRUBS: P2[] = [[16.6, -6.6], [19.7, -7.2], [22.7, -7.7]];
 export const APJ_SCULPTURE: P2 = [13.9, -6.2];
+/**
+ * The south-west bed (expected-apj-extension.jpg): the plain grass gap between the brick terrace, the courtyard rim and the compound fence is a
+ * raised bed at lawn level now, in the same striped grass. Its north side is the outside of the outer walk, its south side the compound fence; a
+ * stone retaining wall with a red-brick cap runs from the lamp post along the terrace edge and down to the fence (`front`), and another closes the
+ * east side (`back`) short of the Pen Fight Arena. The trees that grew here stand in the lawn. `stripes` are the angles of the white pebble strips
+ */
+export const APJ_SOUTH_BED = ((): { outline: P2[]; front: P2[]; back: P2[]; stripes: number[] } => {
+  const R = APJ_SPACE_SPEC.walk[1];
+  const aA = APJ_SPACE_SPEC.lawnA1;
+  const xBack = 24.2;
+  const aB = Math.acos((xBack - APJ_SPACE_SPEC.center[0]) / R);
+  const arc = Array.from({ length: 9 }, (_, i) => apjPoint(R, aA + ((aB - aA) * i) / 8));
+  const [A, B] = [arc[0], arc[arc.length - 1]];
+  // the compound fence runs from (11.9, 13.6) to (24, 12.9); the bed ends under it. The front wall keeps a strip of grass off the terrace edge
+  const C: P2 = [xBack, 12.95];
+  const south: P2[] = [[16.0, 13.05], [12.2, 13.45]];
+  const front: P2[] = [A, [15.5, 2.77], [12.2, 4.4], south[1]];
+  return { outline: [...arc, C, ...south, front[2], front[1]], front, back: [B, C], stripes: [120, 126.5, 133, 139.5, 146, 152.5, 159, 165.5, 172].map((d) => d * DEG) };
+})();
 export const ROTUNDA_LAWN_RIGHT: P2[] = [[7.4, -15.6], [14.4, -14.6], [13.4, -12.2], [9.6, -11.2]];
 export const ROTUNDA_LAWN_LEFT: P2[] = [[-7.4, -12.2], [-8.6, -9.0], [-16.6, 0.2], [-18.0, -1.2]];
 
@@ -436,23 +455,46 @@ export const GAZEBO_ENTRANCE = ((): { p1: P2; p2: P2; centre: P2; width: number;
 
 // ---------------------------------------------------------------- Front campus (real-photo pass)
 /**
- * Curved black granite steps on the Central Park edge, across the road from the gazebo entrance (real-black-steps.jpg). Every ring is centred on
- * the entrance, so a seat on the steps looks straight at it. Tiers run from the paving up: [inner radius, outer radius, top]
+ * Curved black granite steps in the angled corner of Central Park, across the junction from the gazebo entrance (real-black-steps.jpg,
+ * expected-black-steps.jpg). Every ring is centred on the entrance, so a seat on the steps looks straight at it, and the arc is turned to the
+ * diagonal the park corner lies on (about 52 degrees: south-east of the entrance). Five tiers climb from the paving: [inner radius, outer radius, top]
  */
 export const BLACK_STEPS = {
   centre: GAZEBO_ENTRANCE.centre,
-  tiers: [[10.2, 10.8, 0.17], [10.8, 11.4, 0.34], [11.4, 12.0, 0.52]] as Array<[number, number, number]>,
-  back: [12.0, 12.5, 1.0] as [number, number, number],
-  a0: 44 * DEG,
-  a1: 88 * DEG,
-  /** where the paving in front starts, and the radius the seats sit at (on the top tier) */
-  paving: 7.9,
-  seatRadius: 11.7,
+  tiers: [[10.0, 10.6, 0.17], [10.6, 11.2, 0.34], [11.2, 11.8, 0.51], [11.8, 12.4, 0.68], [12.4, 13.0, 0.85]] as Array<[number, number, number]>,
+  back: [13.0, 13.5, 1.25] as [number, number, number],
+  a0: 26 * DEG,
+  a1: 78 * DEG,
+  /** the apron in front is cut straight along the road kerb, this far from the entrance, and tapers away at both ends into the sidewalk */
+  paving: 7.25,
+  apronTip: 0.24,
+  /** the two seats sit on the top tier at these angles, and the camera behind them needs the trees cleared out to `clearTo` */
+  seatRadius: 12.7,
+  seatDeg: [66, 38] as [number, number],
+  clearTo: 15.4,
 };
 export const stepsPoint = (r: number, a: number): P2 => [BLACK_STEPS.centre[0] + Math.cos(a) * r, BLACK_STEPS.centre[1] + Math.sin(a) * r];
 export function stepsSector(r0: number, r1: number, a0 = BLACK_STEPS.a0, a1 = BLACK_STEPS.a1, seg = 10): P2[] {
   const at = (r: number) => Array.from({ length: seg + 1 }, (_, i) => stepsPoint(r, a0 + ((a1 - a0) * i) / seg));
   return [...at(r1), ...at(r0).reverse()];
+}
+/**
+ * The paved apron in front of the steps: a crescent whose inner edge runs straight along the road kerb and whose outer edge follows the first
+ * tier, then eases back onto that edge at both ends so it melts into the sidewalk instead of ending in a wedge. `inner` is the kerb line
+ */
+export function stepsApron(seg = 22): { outline: P2[]; inner: P2[] } {
+  const S = BLACK_STEPS;
+  const mid = (S.a0 + S.a1) / 2;
+  const [t0, t1] = [S.a0 - S.apronTip, S.a1 + S.apronTip];
+  const rIn = (a: number) => Math.min(S.paving / Math.cos(a - mid), S.tiers[0][0]);
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const rOut = (a: number) => {
+    const w = a < S.a0 ? ease((a - t0) / S.apronTip) : a > S.a1 ? ease((t1 - a) / S.apronTip) : 1;
+    return rIn(a) + (S.tiers[0][0] - rIn(a)) * w;
+  };
+  const angles = Array.from({ length: seg + 1 }, (_, i) => t0 + ((t1 - t0) * i) / seg);
+  const inner = angles.map((a) => stepsPoint(rIn(a), a));
+  return { outline: [...angles.map((a) => stepsPoint(rOut(a), a)), ...inner.slice(1, -1).reverse()], inner };
 }
 
 /** The signs on the entry road: tall orange-red boards on posts (real-sign-speed.jpg, real-sign-plastic.jpg). Facing is the way the board looks */
@@ -545,7 +587,7 @@ export const PARK_SPEC = {
  */
 export const PARK_WALKS: Array<{ points: [number, number][]; width: number }> = [
   { points: [[1.6, 20.6], [5.6, 24.4], [10.6, 29.2], [11.8, 34.4], [9.4, 39.2], [7.4, 41.0]], width: 3.6 },
-  { points: [[-0.4, 43.4], [-6.6, 40.6], [-13.4, 38.2], [-19.0, 38.6], [-21.8, 39.6]], width: 2.2 },
+  { points: [[-0.4, 43.4], [-5.8, 40.8], [-10.2, 37.8], [-12.6, 34.6], [-14.8, 31.8]], width: 2.2 },
 ];
 
 // ---------------------------------------------------------------- Neighbours

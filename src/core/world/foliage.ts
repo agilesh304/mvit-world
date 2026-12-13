@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
 import { toBench } from './penBench';
 import { SEATS, seatShot, standSpot } from './seats';
-import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
+import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
 
@@ -447,7 +447,8 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
   for (let i = 0; i < 13; i++) {
     const a = ((37 + i * 9) * Math.PI) / 180;
     const [x, z] = apjPoint(APJ_SPACE_SPEC.walk[1] + 0.75, a);
-    if (!ctx.isPaved(x, z, 0.1)) shrub(x, z, 0.06, 1.25 + rand() * 0.2, ['#6b4a34', '#5f7f30', '#7a4630'][i % 3], 1.2);
+    // the outside of the walk is the south bed's lawn now (APJ_SOUTH_BED): the crotons stand on it
+    if (!ctx.isPaved(x, z, 0.1)) shrub(x, z, pointInPolygon(x, z, APJ_SOUTH_BED.outline) ? APJ_SPACE_SPEC.lawnLevel + 0.06 : 0.06, 1.25 + rand() * 0.2, ['#6b4a34', '#5f7f30', '#7a4630'][i % 3], 1.2);
   }
   const [gx, , gz] = GAZEBO_SPEC.position;
   for (let i = 0; i < 12; i++) {

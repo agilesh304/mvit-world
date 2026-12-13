@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SURF, type GeoBuilder } from '../geo';
-import { BLACK_STEPS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, splinePoints, stepsPoint, stepsSector } from '../layout';
+import { BLACK_STEPS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, splinePoints, stepsApron, stepsPoint, stepsSector } from '../layout';
 import type { CampusContext } from './context';
 import { circle, ribbonOutline } from './terrain';
 
@@ -21,8 +21,8 @@ export function buildFrontCampus(ctx: CampusContext): void {
 // ---------------------------------------------------------------- Black granite steps
 const BLACK = '#1d2125';
 const BLACK_TREAD = '#363d44';
-const PAVING = '#c3b6a4';
-const SEG = 12;
+const PAVING = '#c0b6a5';
+const SEG = 16;
 
 function buildBlackSteps(ctx: CampusContext): void {
   const b = ctx.chunks.courtyard;
@@ -30,9 +30,10 @@ function buildBlackSteps(ctx: CampusContext): void {
   const [cx, cz] = S.centre;
   const tiers = [...S.tiers, [S.back[0], S.back[1], S.back[2]] as [number, number, number]];
 
-  // Clean paving between the road and the steps
-  ctx.chunks.ground.mat(SURF.PAVER, PAVING).poly(stepsSector(S.paving, S.tiers[0][0] + 0.02, S.a0 - 0.08, S.a1 + 0.08, 14), 0.056);
-  ctx.pave(stepsSector(S.paving - 0.4, S.back[1] + 0.7, S.a0 - 0.1, S.a1 + 0.1, 12));
+  // A curved paver apron from the road kerb to the first tier, tapering into the sidewalk at both ends. The trees behind the rim and round the
+  // seat cameras are cleared right back to `clearTo`, so a trunk never touches the steps
+  ctx.chunks.ground.mat(SURF.PAVER, PAVING).poly(stepsApron().outline, 0.056);
+  ctx.pave(stepsApron().outline, stepsSector(S.tiers[0][0] - 0.4, S.clearTo, S.a0 - 0.12, S.a1 + 0.12, 14));
 
   // Glossy risers facing the entrance, dark treads, then a taller curved back wall
   tiers.forEach(([r0, r1, top], i) => {

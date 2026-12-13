@@ -1,6 +1,6 @@
-import { SURF, type GeoBuilder, type P2 } from '../geo';
+import { SURF, pointInPolygon, type GeoBuilder, type P2 } from '../geo';
 import {
-  APJ_DECK_Y, APJ_FACADE_BEDS, APJ_SCULPTURE, APJ_SPACE_SPEC, APJ_TERRACE, APJ_WEDGE, STONE_BENCHES, STRIPED_LAWN, apjPoint, apjSector,
+  APJ_DECK_Y, APJ_FACADE_BEDS, APJ_SCULPTURE, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_TERRACE, APJ_WEDGE, STONE_BENCHES, STRIPED_LAWN, apjPoint, apjSector,
 } from '../layout';
 import { PEN_BENCH, atBench } from '../penBench';
 import type { CampusContext } from './context';
@@ -67,6 +67,39 @@ function penBench(ctx: CampusContext): void {
   // Grass worn down to the earth where everyone stands to watch. foliage.ts keeps plants off it (inPenBenchView)
   const worn = apjSector(APJ_SPACE_SPEC.walk[1] - 0.12, 18.5, 96 * DEG, 112 * DEG, 6);
   ctx.chunks.ground.mat(SURF.EARTH, '#a98d66').poly(worn, 0.055);
+}
+
+const BED_STONE = '#62666a';
+const BED_CAP = '#a5604d';
+
+/**
+ * The raised bed south-west of the crescent: striped lawn up to the compound fence, a stone wall with a red-brick cap along the front and back
+ * edges. Built `later` and tagged as ground, so the trees that were growing here stay, and stand in the grass (see APJ_SOUTH_BED)
+ */
+function southBed(ctx: CampusContext): void {
+  const b = ctx.chunks.apj;
+  const A = APJ_SPACE_SPEC;
+  const [px, , pz] = A.center;
+  const L = A.lawnLevel;
+  const S = APJ_SOUTH_BED;
+  b.mat(SURF.GRASS, '#6f9636').poly(S.outline, L + 0.01);
+  for (const wall of [S.front, S.back]) {
+    b.mat(SURF.STONE, BED_STONE).wallAlong(wall, 0.34, 0, L - 0.04);
+    b.mat(SURF.BRICK, BED_CAP).wallAlong(wall, 0.46, L - 0.1, 0.14);
+  }
+  // The pebble strips go on fanning out of the plaza, up to the walls
+  b.mat(SURF.ASPHALT, PEBBLE);
+  for (const a of S.stripes) {
+    const along = (r: number): P2 => [px + Math.cos(a) * r, pz + Math.sin(a) * r];
+    // from where the ray comes into the lawn to where it leaves it, kept off the walls
+    let start = A.walk[1];
+    while (start < 40 && !pointInPolygon(...along(start), S.outline)) start += 0.1;
+    let end = start;
+    while (end < 40 && pointInPolygon(...along(end + 0.1), S.outline)) end += 0.1;
+    if (end - start > 1.5) b.ribbon([along(start + 0.45), along(end - 0.45)], 0.4, L + 0.028);
+  }
+  // A floor to stand on. Tagged ground, so that it does not push out the trees that already stand in it
+  ctx.colliders.prism('ground', S.outline, 0, L);
 }
 
 export function buildApjSpace(ctx: CampusContext): void {
@@ -182,7 +215,8 @@ export function buildApjSpace(ctx: CampusContext): void {
     if (dir > 0) b.quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], L, q[1]], [p[0], L, p[1]]);
     else b.quad([q[0], 0, q[1]], [p[0], 0, p[1]], [p[0], L, p[1]], [q[0], L, q[1]]);
     endSteps(A.path[0], A.path[1], a, dir, L, '#a39a90');
-    endSteps(A.walk[0], A.walk[1], a, dir, L, '#a39a90');
+    // The outer walk steps down at its east end only: at the west end it runs into the south bed's wall (southBed)
+    if (dir < 0) endSteps(A.walk[0], A.walk[1], a, dir, L, '#a39a90');
   }
   // White pebble strips fan out from the plaza, a little off the radius like the real ones
   b.mat(SURF.ASPHALT, PEBBLE);
@@ -229,6 +263,8 @@ export function buildApjSpace(ctx: CampusContext): void {
     b.pop();
   }
   C.cyl('prop', sx, sz, 0.8, 0, 2.6, 6);
+
+  ctx.later(() => southBed(ctx));
 
   // ---- Low curved planter hugging the right wing
   for (const path of APJ_FACADE_BEDS) {
