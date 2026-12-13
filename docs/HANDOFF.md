@@ -3,7 +3,7 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
-- **Front-campus authenticity pass + landscape HUD fix, 2026-12-13: the local commit that adds this line**, on top of `76ecf0f`. **Not pushed, not
+- **Front-campus authenticity pass + landscape HUD fix, 2026-12-13: commit `18274dc`**, on top of `76ecf0f`. **Not pushed, not
   deployed** (local-only, as asked). Reference photos live in `tmp_refs/` (gitignored, never committed).
 - **Load balancing + Pondicherry Christmas pass, 2026-12-13: the local commit that adds this line**, on top of `c8e9dcf`. **Not pushed, not
   deployed** (local-only, as asked). Christmas is on by the calendar now (December), so the next deploy ships it.
