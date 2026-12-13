@@ -3,6 +3,8 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Front-campus authenticity pass + landscape HUD fix, 2026-12-13: the local commit that adds this line**, on top of `76ecf0f`. **Not pushed, not
+  deployed** (local-only, as asked). Reference photos live in `tmp_refs/` (gitignored, never committed).
 - **Load balancing + Pondicherry Christmas pass, 2026-12-13: the local commit that adds this line**, on top of `c8e9dcf`. **Not pushed, not
   deployed** (local-only, as asked). Christmas is on by the calendar now (December), so the next deploy ships it.
 - **Campus Security pass (guards, vision cones, ID lanyard, Campus Conduct), 2026-12-13: commit `c8e9dcf`**, on top of `3566651`.
@@ -21,6 +23,37 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Front-campus authenticity pass (2026-12-13, local only)
+New file `build/frontCampus.ts` (everything inside `ctx.later`, so the original tree groves keep their rolls) plus edits in `gate.ts`,
+`courtyard.ts`, `neighbours.ts`, `terrain.ts`. Positions are specs in `layout.ts`.
+- **Gazebo garden** (`gate.ts`): hemispherical dome on 8 slender white columns phased to the entrance; the black iron fence is now a low white
+  **baluster railing** (`balustrade()`, stucco plinth, hand rail, piers every ~3 units; the railing mesh is still one alpha-tested draw call, now a
+  256 px texture with two bands, `RAIL_BANDS` in `geo.ts`: `picket` and `baluster`). A 4.4-wide **entrance** (`GAZEBO_ENTRANCE`) faces the road
+  junction: terrace, two steps, a 1.65-wide ramp with a cheek wall, one step down inside and a straight walk to the gazebo. The balustrade collider is
+  2.4 high on purpose: the strongest snack's jump apex (2.14) must stay under the lowest `fence` collider. Freestanding square arches are warm
+  sandstone (`SANDSTONE`).
+- **Curved black granite steps** (`BLACK_STEPS`, `buildBlackSteps`): 3 even tiers (rise 0.17) and a curved back wall along the Central Park edge
+  opposite the entrance, clean paving sector in front, two seats (`steps-west`, `steps-east`, the 7th landmark `steps`, own soundscape mix and 10
+  subtitles per voice) looking at the gazebo entrance and the entry road.
+- **Central Park**: the statue is gone; an open **wire globe** (3 meridians, 5 latitude rings of bars, tilted axis, teal continent mosaic) on a low
+  circular flowerbed (`buildGlobe`). Two sweeping walks (`PARK_WALKS`) replace the two straight paths (`old: true` in `PARK_SPEC.paths`: not drawn,
+  still paved as a no-tree zone, so routes and colliders did not change). The adjacent block `smvec-canteen` is cream + dusty rose with a tall
+  dark-blue glass fin and a white portico (`landmark: 'roseGlass'`, `roseGlassFront` in `neighbours.ts`).
+- **Main Gate** (`gate.ts`): matte light-grey segmented panels, maroon (`CRIMSON`) inner frame trim, the integrated grey cabin with matching red strips,
+  tall grey right tower with a tan-lined circular oculus; the dark stacked-stone name wall is unchanged. Selvam Anna's cone and gate check, and the
+  Christmas stars on the road face, are unmoved (verify passes).
+- **Entry-road signs** (`ROAD_SIGNS`, `buildRoadSigns`, `roadSigns()` in `campusScene.ts`, `getRoadSignTexture()`): SPEED LIMIT 10 KMPH (double-hump
+  icon) and BAN PLASTIC boards on steel posts with thin colliders, a 5-band **speed breaker** across the carriageway (`SPEED_BREAKER`). The `road-signs`
+  mesh is zoned with `zoneOf(roadSign, reach.sign)` in `detailZones.ts`. It is its own call because the night emissive glow differs from
+  `sign-lettering`.
+- **Landscape HUD fix**: the `General | Local` toggle was clipped by the phone notch. `CampusHUD.tsx` now pads by `env(safe-area-inset-left/right)`;
+  `MobileControls.tsx` (stick, jump) and `index.css` (`.touch-action`, landscape subtitle padding) do the same. Portrait 360 px is unchanged because
+  `max(0.75rem, inset)` falls back to the old spacing.
+- **Tooling**: `scripts/shots.mjs` has a `LANDSCAPE` device (844x390, forced 48 px side insets over CDP `Emulation.setSafeAreaInsetsOverride`) and 11
+  new `front-*` shots. `scripts/verify-world.checks.tsx` has an 11-check "Front campus" section (entrance lanes walkable, balustrade stops a jump and
+  is open at the gap, entrance faces the junction, steps climb evenly, seats on the top tier, globe solid and clear of trunks, walks free, signs clear
+  of road and walls, `road-signs` zoned, speed breaker spans the road, HUD source has the insets).
+
 ### Draw-call load balancing (2026-12-13, local only)
 Profiled first: verify now prints the meshes behind the busiest view and the busiest shadow pass (`INFO ... profile:` lines).
 - **Before**: busiest view 41 calls (a drone-height camera that sees all 11 chunks, 6 plant meshes, 4 sign meshes, both shade meshes and all 10
@@ -235,15 +268,23 @@ Profiled first: verify now prints the meshes behind the busiest view and the bus
 - Poll votes stay on the device. The interface says so and shows no invented totals.
 
 ## Measured cost (worst view found, night, Christmas on)
-| View | Draw calls (before this pass) | Triangles |
+| View | Draw calls (before the front-campus pass) | Triangles |
 |---|---|---|
-| Full | 39 (41) | 69.5k (62.6k) |
-| Fast | 36 (40) | 60.8k, 87% (54.9k) |
-| Frame that redraws the shadow map | up to 43 (56) | 114k, once per 6 units walked |
-| Shadow pass alone | 4 (15) | |
-| Pen fight, shadow map included | up to 35 (47) | |
+| Full | 40 (39) | 72.8k (69.5k) |
+| Fast | 36 (36) | 64.3k, 88% of Full (60.8k, 87%) |
+| Frame that redraws the shadow map | up to 44 (43) | 120.9k (114k), once per 6 units walked |
+| Shadow pass alone | 4 (4) | |
+| Pen fight, shadow map included | up to 35 (35) | |
+
+The one extra call is the `road-signs` mesh; the extra triangles are mostly the balustrade piers, the globe bars and the black steps.
 
 ## Not checked
+**Front-campus pass**: `npm run verify` (all checks, 11 new), `tsc`, `build` and the headless shots pass; viewed on the laptop GPU: gazebo from the
+road, black steps, a seat on them, the gate by day, the globe, both signs and the speed breaker (day and night), the drone, the rose-glass block and
+the landscape HUD with a forced 48 px inset. Not seen: any motion (walking up the ramp and steps, sitting down on the steps, the camera glide), the
+Local copy rendered, any sound (the new `steps` mix), a phone GPU, and the real notch device itself (the inset was simulated through CDP; the cause
+of the clipping is inferred from the cut-out, not reproduced on the user's phone). The older shots outside the regression set were not re-viewed.
+
 **Load balancing + Christmas pass**: `npm run verify`, `tsc`, `build` and 11 headless shots pass and were looked at on the laptop GPU (APJ Space
 at night wide and on a phone, the drone at night, the pen fight at night, the gate at dusk, the canteen with the plum cake line, APJ by day, and
 `pen-fight`, `drone`, `gate-arrival` for regressions: shadows of trees, palms, posts and buildings render through the new proxy). Not seen: the
@@ -304,6 +345,10 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+0000. Phone check of the front-campus pass: walk in from the gate road (speed sign, hump, plastic sign), enter the gazebo by the steps and by the
+    ramp, sit on both black-step seats, walk the sweeping park paths round the globe, landscape with a notch (toggle fully visible, stick and Jump
+    clear of the cut-out). Then push and deploy when the user says so. Tune `GAZEBO_ENTRANCE` width, `BLACK_STEPS` radii or `ROAD_SIGNS` positions
+    in `layout.ts` only; verify re-checks lanes, clearances and seat pictures.
 000. Phone check of this pass: `?time=18:15` at APJ Space and wait (cascade), tap the tree by day and night, the canopy and stars on a 360 px
     phone, `?season=default` to compare, the gate stars on arrival, plum cake from the menu (Local too). Watch the guards and Prof. Bora from
     across the lot for stutter (`RHYTHM` in `perf/detailZones.ts`). FPS with `?debug` at APJ Space at night against before.

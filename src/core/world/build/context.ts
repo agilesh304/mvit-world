@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ColliderSet, GeoBuilder, pointInPolygon, type P2, type Solid } from '../geo';
+import { ColliderSet, GeoBuilder, RAIL_BANDS, pointInPolygon, type P2, type Solid } from '../geo';
 
 /** Spatial chunks: each becomes one mesh (one draw call) and is frustum-culled on its own */
 export type ChunkId = 'ground' | 'mainBlock' | 'courtyard' | 'apj' | 'auditorium' | 'canteen' | 'neighboursEast' | 'neighboursSouth' | 'neighboursNorth' | 'props' | 'vehicles';
@@ -122,11 +122,13 @@ export class CampusContext {
     return this.paved.some((area) => !(early && this.late.paved.has(area)) && probes.some(([px, pz]) => pointInPolygon(px, pz, area)));
   }
 
-  railing(path: readonly P2[], y0: number, h: number, pitch = 0.95): this {
+  /** A cut-out band along a path: 8 iron pickets per tile of `pitch`, or 8 white balusters (pitch about 2.2 for one every 0.27) */
+  railing(path: readonly P2[], y0: number, h: number, pitch = 0.95, band: keyof typeof RAIL_BANDS = 'picket'): this {
+    const [v0, v1] = RAIL_BANDS[band];
     for (let i = 0; i < path.length - 1; i++) {
       const [a, b] = [path[i], path[i + 1]];
       const tiles = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / pitch));
-      this.rails.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [[0, 0], [tiles, 0], [tiles, 1], [0, 1]]);
+      this.rails.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y0 + h, b[1]], [a[0], y0 + h, a[1]], [[0, v0], [tiles, v0], [tiles, v1], [0, v1]]);
     }
     return this;
   }

@@ -21,7 +21,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 |---|---|
 | `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off)) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
-| `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext` |
+| `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext`. `frontCampus.ts` holds the black steps, the Central Park globe and walks, and the entry-road signs (all inside `ctx.later`) |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
 | `src/core/world/materials.ts`, `surfaces.ts` | All GLSL (surface, foliage, water, sky, lamp pools) and the generated texture array |
 | `src/core/world/campusScene.ts` | `createCampusScene()`: the static world as plain three.js objects, used by the app and by `npm run verify` |
@@ -116,6 +116,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - **Bench**: add a `seat()` to `SEATS` in `seats.ts`: landmark, position, and the camera and look points measured from the bench (right, up, forward).
   Button, seated pose, camera glide, subtitles and sounds follow. Plants in front of the picture are left out by themselves, and `npm run verify`
   fails when the camera is in a wall, the player is out of the picture or a student stands in front.
+- Landmarks so far: apj, pond, courtyard, canteen, park, ground and `steps` (the black granite steps by Central Park). A new landmark needs a `Landmark` entry, an `ambience.ts` mix and subtitle lines.
 - **Subtitle**: `scenic.lines` in the dictionary, by landmark and part of the day, same count in both voices, at most 84 characters.
 - **Recorded voice**: put the file in `public/voices/` and list it in `VOICE_CLIPS` under its subtitle, for example `pond/night/0/local`.
 
@@ -123,7 +124,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ```sh
 npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
-npm run shots    # headless Edge, 25 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
+npm run shots    # headless Edge, about 36 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```
 Live: https://mvit-world.pages.dev

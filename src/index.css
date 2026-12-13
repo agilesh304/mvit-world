@@ -252,22 +252,22 @@
     .subtitle-place,
     .subtitle-place.subtitle-low {
       bottom: max(1.75rem, calc(env(safe-area-inset-bottom) + 0.75rem));
-      padding-inline: 184px;
+      padding-inline: calc(184px + env(safe-area-inset-left)) calc(184px + env(safe-area-inset-right));
     }
   }
 
   /* "Talk to ...", "Sit" and the like: over the jump button. On a phone held sideways there the minimap would be in its way, so it moves beside it */
   .touch-action {
     position: fixed;
-    right: 1.25rem;
+    right: max(1.25rem, env(safe-area-inset-right));
     bottom: 7rem;
-    max-width: calc(100vw - 2.5rem);
+    max-width: calc(100vw - 2.5rem - env(safe-area-inset-left) - env(safe-area-inset-right));
   }
   @media (max-height: 480px) {
     .touch-action {
-      right: 106px;
+      right: calc(106px + env(safe-area-inset-right));
       bottom: 38px;
-      max-width: calc(100vw - 270px);
+      max-width: calc(100vw - 270px - env(safe-area-inset-left) - env(safe-area-inset-right));
     }
   }
 

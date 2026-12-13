@@ -1,4 +1,5 @@
 // Run through scripts/verify-world.mjs
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
@@ -21,7 +22,7 @@ import {
 } from '../src/core/world/foliage';
 import { pointInPolygon } from '../src/core/world/geo';
 import {
-  APJ_DECK_Y, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLUE_SHEDS, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
+  APJ_DECK_Y, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsPoint, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
   ROAD_SPLINES, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
 } from '../src/core/world/layout';
 import { sharedUniforms } from '../src/core/world/materials';
@@ -628,12 +629,15 @@ const onRoad = roads.flatMap((r) => r.pts.filter(([x, z]) => inMap(x, z) && hitA
 check('roads are clear along their centre lines', onRoad.length === 0, list(onRoad));
 let fenceMin = Infinity;
 const gaps: number[][] = [];
+// The balustrade round the gazebo garden is knee-high with a taller collider, and open at the entrance
+const inEntrance = (x: number, z: number) => Math.hypot(x - GAZEBO_ENTRANCE.centre[0], z - GAZEBO_ENTRANCE.centre[1]) < GAZEBO_ENTRANCE.width / 2 + 0.05;
 for (const path of [COMPOUND_WALL_PATHS.left, COMPOUND_WALL_PATHS.right]) {
   for (let i = 0; i < path.length - 1; i++) for (let t = 0; t <= 1; t += 0.02) {
     const x = path[i][0] + (path[i + 1][0] - path[i][0]) * t;
     const z = path[i][1] + (path[i + 1][1] - path[i][1]) * t;
     fenceMin = Math.min(fenceMin, roadClearance(x, z));
-    if (!solids.some((s) => (s.tag === 'fence' || s.tag === 'gate' || s.tag === 'building') && s.y1 >= 2 && distToSolid(x, z, s) === 0)) gaps.push([x, z]);
+    if (inEntrance(x, z)) continue;
+    if (!solids.some((s) => (s.tag === 'fence' || s.tag === 'gate' || s.tag === 'building') && s.y1 >= 1.5 && distToSolid(x, z, s) === 0)) gaps.push([x, z]);
   }
 }
 check('compound wall keeps off the roads', fenceMin > 0.3, `nearest ${fenceMin.toFixed(2)} units from the asphalt`);
@@ -2070,6 +2074,71 @@ console.log('\n== Pondicherry Christmas ==');
     }
   }
   check('pen fight, arena shot, Bala and the APJ benches see past the tree, the canopy and the stars', views.length === 0, views.slice(0, 4).join('; ') || 'bench, both ends, Bala and three seats from 3 screen shapes');
+}
+
+console.log('\n== Front campus ==');
+{
+  // Gazebo garden: the entrance is open and walkable from the road, by the steps and by the ramp
+  const E = GAZEBO_ENTRANCE;
+  const rot = Math.atan2(E.out[0], E.out[1]);
+  const [c, sn] = [Math.cos(rot), Math.sin(rot)];
+  const at = (x: number, z: number): [number, number] => [E.centre[0] + x * c + z * sn, E.centre[1] - x * sn + z * c];
+  /** Height of the highest low solid under a point: where the feet stand */
+  const floorAt = (x: number, z: number) => Math.max(0, ...solidsNear(x, z).filter((b) => b.tag === 'low' && pointInPolygon(x, z, b.pts)).map((b) => b.y1));
+  const lane = (lx: number) => {
+    const bad: string[] = [];
+    let last = 0;
+    for (let lz = 3.23; lz >= -3.4; lz -= 0.1) {
+      const [x, z] = at(lx, lz); // offset a hair so no sample sits exactly on the edge between two treads
+      const feet = floorAt(x, z);
+      if (Math.abs(feet - last) > 0.16) bad.push(`step of ${(feet - last).toFixed(2)} at ${lz.toFixed(1)}`);
+      const hit = hitAt(x, z, 0.3, feet, 0.2);
+      if (hit) bad.push(`${hit} at ${lz.toFixed(1)}`);
+      last = feet;
+    }
+    return bad;
+  };
+  const stepsLane = lane(-1.2);
+  const rampLane = lane(1.4);
+  check('the gazebo garden is entered from the road by wide steps and by a ramp', stepsLane.length === 0 && rampLane.length === 0 && E.width >= 4, `${E.width.toFixed(1)} units wide; steps ${stepsLane.join(', ') || 'clear'}; ramp ${rampLane.join(', ') || 'clear'}`);
+  const [bx, bz] = at(0, 0);
+  const wallGap = [-1.4, -0.6, 0.6, 1.4].filter((lx) => hitAt(...at(lx, 0), 0.25, 0, 0.5) === 'fence');
+  check('the balustrade leaves the entrance open and stops a jump everywhere else', wallGap.length === 0 && hitAt(...at(E.width / 2 + 0.05, 0), 0.2, 0, 0.5) === 'fence', `gap at ${bx.toFixed(1)}, ${bz.toFixed(1)}`);
+  check('the garden entrance faces the junction, not the wall', roadClearance(...at(0, 4.5)) < 2.6, `road ${roadClearance(...at(0, 4.5)).toFixed(1)} units off`);
+
+  // Black steps: climbable from the paving, seats on the top tier, trees only behind them
+  const S = BLACK_STEPS;
+  const mid = (S.a0 + S.a1) / 2;
+  const climb: string[] = [];
+  let before = 0;
+  for (let r = S.paving + 1; r <= S.tiers[2][1] - 0.05; r += 0.1) {
+    const [x, z] = stepsPoint(r, mid);
+    const feet = floorAt(x, z);
+    if (Math.abs(feet - before) > 0.18) climb.push(`jump ${(feet - before).toFixed(2)} at r ${r.toFixed(1)}`);
+    before = feet;
+  }
+  check('the black steps climb in even treads from the paving, 0.17 at a time, to a back wall that stops a jump', climb.length === 0 && floorAt(...stepsPoint(S.back[0] + 0.25, mid)) >= S.back[2] - 0.01 && Math.abs(floorAt(...stepsPoint(S.seatRadius, mid)) - S.tiers[2][2]) < 0.01, climb.join(', ') || `top tier ${S.tiers[2][2]}`);
+  const stepSeats = SEATS.filter((q) => q.landmark === 'steps');
+  const floating = stepSeats.filter((q) => Math.abs(floorAt(q.x, q.z) - q.top) > 0.02);
+  check('both seats on the steps sit on the top tier and face the gazebo entrance', stepSeats.length === 2 && floating.length === 0 && stepSeats.every((q) => Math.hypot(q.x + Math.sin(q.yaw) * 11.7 - E.centre[0], q.z + Math.cos(q.yaw) * 11.7 - E.centre[1]) < 0.4), stepSeats.map((q) => q.id).join(', '));
+
+  // Park: the globe stands where the statue stood, ringed by its kerb; the sweeping walks keep trees off
+  const [gx, , gz] = PARK_SPEC.statue;
+  check('the globe is solid in the middle of its flowerbed and no tree grows through it', hitAt(gx, gz, 0.3, 0, 0.5) === 'prop' && !trunks.some((t) => Math.hypot(t.x - gx, t.z - gz) < 3.4));
+  const treesOnWalks = PARK_WALKS.flatMap((w) => splinePoints(w.points, 40).filter(([x, z]) => trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.trunkR + w.width / 2)));
+  check('the sweeping walks cross Central Park with no trunk on them', treesOnWalks.length === 0, list(treesOnWalks));
+
+  // Entry road: boards on posts at the verge, a speed breaker across the carriageway
+  const badSigns = ROAD_SIGNS.filter((q) => roadClearance(q.x, q.z) < 0.5 || solids.some((b) => (b.tag === 'building' || b.tag === 'fence' || b.tag === 'gate') && distToSolid(q.x, q.z, b) < 0.3));
+  check('the road signs stand on the verge, clear of the asphalt and the walls', badSigns.length === 0 && ROAD_SIGNS.length === 2, badSigns.map((q) => q.id).join(', ') || ROAD_SIGNS.map((q) => `${q.id} ${roadClearance(q.x, q.z).toFixed(1)} off`).join(', '));
+  const roadMesh = (full.group.children.find((o) => o.name === 'road-signs') as THREE.Mesh | undefined);
+  check('the sign faces are in the zone system, drawn within reach only', !!roadMesh?.userData.zone);
+  const ends = [-1, 1].map((k): [number, number] => [SPEED_BREAKER.x + SPEED_BREAKER.across[0] * k * (SPEED_BREAKER.width / 2 - 0.1), SPEED_BREAKER.z + SPEED_BREAKER.across[1] * k * (SPEED_BREAKER.width / 2 - 0.1)]);
+  check('the speed breaker spans the carriageway, kerb to kerb', ends.every(([x, z]) => roadClearance(x, z) < 0.15) && roadClearance(SPEED_BREAKER.x, SPEED_BREAKER.z) < -2.2);
+
+  // Handheld screens: the HUD keeps clear of a notch or camera cut-out on a phone held sideways
+  const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8') + readFileSync('src/core/controller/MobileControls.tsx', 'utf8');
+  check('the HUD and the touch controls respect the left and right safe areas', hud.includes('env(safe-area-inset-left)') && hud.includes('env(safe-area-inset-right)'));
 }
 
 console.log('\n== Texture recovery ==');

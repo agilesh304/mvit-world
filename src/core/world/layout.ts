@@ -418,6 +418,51 @@ export const COMPOUND_WALL_PATHS: { left: [number, number][]; right: [number, nu
   right: [[11.9, 13.6], [16.0, 13.1], [24.0, 12.9], [32.0, 12.9], [40.0, 13.0], [47.4, 13.2], [49.2, 11.0], [49.3, 2.0], [49.2, -7.0], [48.6, -13.2]],
 };
 
+/**
+ * The left wall is plain stucco and iron from the gate to point 2, a low white balustrade round the gazebo garden (points 2 to 7, `GAZEBO_RAILING`)
+ * and plain again to the west road. The garden is entered through a gap in the stretch between points 4 and 5, which faces the road junction
+ */
+export const GAZEBO_RAILING: readonly [number, number] = [2, 7];
+export const GAZEBO_ENTRANCE = ((): { p1: P2; p2: P2; centre: P2; width: number; out: P2 } => {
+  const [a, b] = [COMPOUND_WALL_PATHS.left[4], COMPOUND_WALL_PATHS.left[5]];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const u: P2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  const width = 4.4;
+  const from = (len - width) / 2;
+  const at = (s: number): P2 => [a[0] + u[0] * s, a[1] + u[1] * s];
+  const [p1, p2] = [at(from), at(from + width)];
+  return { p1, p2, centre: [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], width, out: [u[1], -u[0]] };
+})();
+
+// ---------------------------------------------------------------- Front campus (real-photo pass)
+/**
+ * Curved black granite steps on the Central Park edge, across the road from the gazebo entrance (real-black-steps.jpg). Every ring is centred on
+ * the entrance, so a seat on the steps looks straight at it. Tiers run from the paving up: [inner radius, outer radius, top]
+ */
+export const BLACK_STEPS = {
+  centre: GAZEBO_ENTRANCE.centre,
+  tiers: [[10.2, 10.8, 0.17], [10.8, 11.4, 0.34], [11.4, 12.0, 0.52]] as Array<[number, number, number]>,
+  back: [12.0, 12.5, 1.0] as [number, number, number],
+  a0: 44 * DEG,
+  a1: 88 * DEG,
+  /** where the paving in front starts, and the radius the seats sit at (on the top tier) */
+  paving: 7.9,
+  seatRadius: 11.7,
+};
+export const stepsPoint = (r: number, a: number): P2 => [BLACK_STEPS.centre[0] + Math.cos(a) * r, BLACK_STEPS.centre[1] + Math.sin(a) * r];
+export function stepsSector(r0: number, r1: number, a0 = BLACK_STEPS.a0, a1 = BLACK_STEPS.a1, seg = 10): P2[] {
+  const at = (r: number) => Array.from({ length: seg + 1 }, (_, i) => stepsPoint(r, a0 + ((a1 - a0) * i) / seg));
+  return [...at(r1), ...at(r0).reverse()];
+}
+
+/** The signs on the entry road: tall orange-red boards on posts (real-sign-speed.jpg, real-sign-plastic.jpg). Facing is the way the board looks */
+export const ROAD_SIGNS = [
+  { id: 'speed', x: -11.5, z: 18.5, facing: -0.64, bottom: 1.75, width: 0.96, height: 1.44 },
+  { id: 'plastic', x: 14.0, z: 14.0, facing: 0.36, bottom: 1.75, width: 0.96, height: 1.44 },
+] as const;
+/** The speed breaker across the gate road beside the first sign: centre, the way it runs across the road (to the south side) and its width */
+export const SPEED_BREAKER = { x: -9.75, z: 21.55, across: [0.455, 0.89] as P2, width: 5.0 };
+
 // ---------------------------------------------------------------- Car park behind the left wing
 export const PARKING_LOT: { outline: P2[]; apron: P2[]; cars: Array<[number, number, number, number]>; bikes: Array<[number, number, number, number]> } = {
   outline: [[-43.4, -17.4], [-36.2, -13.6], [-20.0, -28.2], [-30.4, -39.8], [-36.0, -44.4], [-43.4, -44.4]],
@@ -481,14 +526,27 @@ export const PARK_SPEC = {
   statue: [6.6, 0, 45.0] as [number, number, number],
   plazaRadius: 7.2,
   outline: [[-21.4, 37.6], [-15.4, 31.4], [-7.6, 25.0], [1.4, 21.9], [13.0, 20.6], [23.0, 20.6], [23.4, 58.0], [-28.4, 58.6], [-28.0, 46.4]] as P2[],
+  /**
+   * `old` paths are no longer drawn (a sweeping walk in `PARK_WALKS` replaces them) but still keep trees off their line, so the groves stay as
+   * they were rolled
+   */
   paths: [
-    { points: [[1.6, 20.6], [3.4, 27], [5.4, 33], [6.6, 39]], width: 4.0 },
+    { points: [[1.6, 20.6], [3.4, 27], [5.4, 33], [6.6, 39]], width: 4.0, old: true },
     { points: [[13, 47.6], [18, 52], [23.2, 54.6]], width: 2.4 },
     { points: [[1, 49.8], [-6, 54], [-16, 57.6], [-28.4, 57.6]], width: 2.4 },
-    { points: [[-0.4, 43], [-9, 41.2], [-17.6, 40.2], [-24.4, 41.8]], width: 1.8 },
-  ] as Array<{ points: [number, number][]; width: number }>,
+    { points: [[-0.4, 43], [-9, 41.2], [-17.6, 40.2], [-24.4, 41.8]], width: 1.8, old: true },
+  ] as Array<{ points: [number, number][]; width: number; old?: boolean }>,
   flowerBeds: [[-7.6, 33.4, 2.2], [15.4, 33.0, 1.6], [-13.6, 48.6, 2.0], [15.6, 41.6, 1.3]] as Array<[number, number, number]>,
 };
+
+/**
+ * Sweeping walks across Central Park (real-park-wide.jpg): from the gate road in a long S round the lawn to the globe, and from the globe in an
+ * arc under the trees to the black steps. Built after the groves were rolled, so any tree on them is dropped and the rest stay where they were
+ */
+export const PARK_WALKS: Array<{ points: [number, number][]; width: number }> = [
+  { points: [[1.6, 20.6], [5.6, 24.4], [10.6, 29.2], [11.8, 34.4], [9.4, 39.2], [7.4, 41.0]], width: 3.6 },
+  { points: [[-0.4, 43.4], [-6.6, 40.6], [-13.4, 38.2], [-19.0, 38.6], [-21.8, 39.6]], width: 2.2 },
+];
 
 // ---------------------------------------------------------------- Neighbours
 export interface BuildingSpec {
@@ -507,7 +565,7 @@ export interface BuildingSpec {
   /** hipped corner turrets */
   turrets?: boolean;
   /** extra geometry on the west front, which closes the view down the avenue */
-  landmark?: 'twinTower' | 'archedGlass';
+  landmark?: 'twinTower' | 'archedGlass' | 'roseGlass';
 }
 const rect = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const TILE = '#b87262';
@@ -525,7 +583,8 @@ export const OTHER_BLOCKS: BuildingSpec[] = [
   // SMVEC academic block south of the gate road: L-shape with white roof pergolas
   { id: 'smvec-north', pts: [[25.2, 24], [52, 22.6], [52, 34], [36, 34], [28, 33.4], [25.6, 29.6]], floors: 4, wall: '#f3ebe6', accent: '#e3c8bd', roof: TILE, pergola: true },
   { id: 'smvec-south', pts: rect(36, 34, 53, 88), floors: 5, wall: '#f3ebe6', accent: '#3f93a8', roof: TILE, pergola: true },
-  { id: 'smvec-canteen', pts: rect(0, 66, 28, 100), floors: 4, wall: '#eadfce', accent: '#d9b46a', roof: TILE },
+  // Faces Central Park: cream and dusty rose, a tall strip of dark blue glass and a white portico (real-globe-park.jpg)
+  { id: 'smvec-canteen', pts: rect(0, 66, 28, 100), floors: 4, wall: '#efe2d2', accent: '#c98d85', roof: TILE, landmark: 'roseGlass' },
   // SMVMCH medical college beyond the west road: curved white front, muted teal roofs
   { id: 'smvmch-front', pts: [[-58, 47], [-55.4, 54], [-54.6, 63], [-55.4, 72], [-58, 80], [-76, 80], [-76, 47]], floors: 5, wall: '#e9e6de', accent: '#b9c3c9', roof: '#4f8f98', teal: true },
   { id: 'smvmch-rear', pts: rect(-100, 44, -76, 88), floors: 6, wall: '#e4dccb', accent: '#b9c3c9', roof: '#4f8f98', teal: true },

@@ -199,3 +199,72 @@ export function getDiningSignTexture(): THREE.CanvasTexture {
   };
   return proceduralTexture('dining-signs', 512, 256, draw);
 }
+
+/**
+ * Entry-road signs: SPEED LIMIT 10 KMPH with a double speed-breaker icon (left half) and BAN PLASTIC with a crossed-out carrier bag (right
+ * half), white on orange-red. One texel in the corner is the plain grey of the boards' backs
+ */
+export function getRoadSignTexture(): THREE.CanvasTexture {
+  const draw: DrawFn = (ctx) => {
+    const face = '"Segoe UI", Roboto, Arial, sans-serif';
+    const board = '#e04a28';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const x0 of [0, 512]) {
+      ctx.fillStyle = board;
+      ctx.fillRect(x0, 0, 512, 768);
+    }
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 74px ${face}`;
+    ctx.fillText('SPEED', 256, 96, 400);
+    ctx.fillText('LIMIT', 256, 178, 400);
+    ctx.font = `700 280px ${face}`;
+    ctx.fillText('10', 256, 360, 440);
+    ctx.font = `700 70px ${face}`;
+    ctx.fillText('KMPH', 256, 536, 400);
+    // two humps side by side, as on the sign
+    ctx.beginPath();
+    ctx.moveTo(110, 690);
+    ctx.bezierCurveTo(120, 600, 230, 600, 256, 690);
+    ctx.bezierCurveTo(282, 600, 392, 600, 402, 690);
+    ctx.closePath();
+    ctx.fill();
+
+    // BAN PLASTIC: a carrier bag in a crossed ring
+    const cx = 768;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 26;
+    ctx.beginPath();
+    ctx.arc(cx, 250, 170, 0, Math.PI * 2);
+    ctx.stroke();
+    // the bag: two handles, a body that widens at the foot
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.arc(cx - 26, 168, 24, Math.PI, 0);
+    ctx.arc(cx + 26, 168, 24, Math.PI, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 62, 176);
+    ctx.lineTo(cx + 62, 176);
+    ctx.lineTo(cx + 92, 340);
+    ctx.lineTo(cx - 92, 340);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = board;
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(cx - 118, 132);
+    ctx.lineTo(cx + 118, 368);
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 80px ${face}`;
+    ctx.fillText('BAN', cx, 540, 400);
+    ctx.fillText('PLASTIC', cx, 636, 440);
+    // the back of a board
+    ctx.fillStyle = '#3b4146';
+    ctx.fillRect(1000, 744, 24, 24);
+  };
+  return proceduralTexture('road-signs', 1024, 768, draw);
+}

@@ -142,7 +142,7 @@ export function buildTerrain(ctx: CampusContext): void {
   b.mat(SURF.CONCRETE, '#d6cdbb');
   for (const p of PARK_SPEC.paths) {
     const path = splinePoints(p.points, 10);
-    b.ribbon(path, p.width, 0.034);
+    if (!p.old) b.ribbon(path, p.width, 0.034); // replaced by PARK_WALKS (frontCampus.ts), kept as a no-tree zone
     ctx.pave(ribbonOutline(path, p.width));
   }
   b.mat(SURF.CONCRETE, '#cfc8ba').ring(sx, sz, PARK_SPEC.plazaRadius, PARK_SPEC.plazaRadius + 0.45, 0.05, 32);

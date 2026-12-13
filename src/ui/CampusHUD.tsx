@@ -154,7 +154,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4">
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:p-4 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))]">
         <div className="flex items-start justify-between gap-3">
           {/* Where you are, and when. Below it, the voice of the app */}
           <div className="flex min-w-0 flex-col items-start gap-2">

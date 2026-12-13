@@ -115,7 +115,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           // after a normal pointerup the stick has let go of the finger already, and a locked run goes on
           if (e.pointerId === thumbStick.pointer) thumbStick.release();
         }}
-        className="pointer-events-auto fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-5 flex h-[124px] w-[124px] items-center justify-center rounded-full"
+        className="pointer-events-auto fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-[max(1.25rem,env(safe-area-inset-left))] flex h-[124px] w-[124px] items-center justify-center rounded-full"
       >
         {/* Sprint lock. A child of the stick, so touching it during a locked run ends the run like touching the stick does */}
         {thumbStick.run && !seated && (
@@ -183,7 +183,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           mobileControlState.jump = false;
           setJumpPressed(false);
         }}
-        className={`pointer-events-auto fixed right-6 bottom-7 flex h-[66px] w-[66px] items-center justify-center touch-ring rounded-full transition ${
+        className={`pointer-events-auto fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-7 flex h-[66px] w-[66px] items-center justify-center touch-ring rounded-full transition ${
           jumpPressed ? 'scale-95' : ''
         }`}
       >

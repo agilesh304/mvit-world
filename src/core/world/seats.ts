@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import type { CameraShot } from '../controller/cameraShot';
-import { BENCHES, STONE_BENCHES } from './layout';
+import { BENCHES, BLACK_STEPS, STONE_BENCHES, stepsPoint } from './layout';
 import { CANTEEN_SEATS } from './newsStands';
 
-/** Six places worth sitting down at. What is said and heard there hangs on this name (copy/dictionary.ts, audio/ambience.ts) */
-export type Landmark = 'apj' | 'pond' | 'courtyard' | 'canteen' | 'park' | 'ground';
+/** Seven places worth sitting down at. What is said and heard there hangs on this name (copy/dictionary.ts, audio/ambience.ts) */
+export type Landmark = 'apj' | 'pond' | 'courtyard' | 'canteen' | 'park' | 'ground' | 'steps';
 
 /** A point seen from the bench: to the right, up from the floor, forward, in world units */
 type FromSeat = readonly [number, number, number];
@@ -43,6 +43,13 @@ const stone = (i: number): [number, number, number, number, number] => {
   const [x, z, yaw, floor] = STONE_BENCHES[i];
   return [x, z, yaw, floor, 0.46];
 };
+/** The curved black steps: on the top tier at this angle, facing the middle of the arc, which is the gazebo entrance across the road */
+const stepSeat = (deg: number): [number, number, number, number, number] => {
+  const a = (deg * Math.PI) / 180;
+  const [x, z] = stepsPoint(BLACK_STEPS.seatRadius, a);
+  const [floor, top] = [BLACK_STEPS.tiers[1][2], BLACK_STEPS.tiers[2][2]];
+  return [x, z, Math.atan2(-Math.cos(a), -Math.sin(a)), floor, top - floor];
+};
 const plank = (i: number, yaw: number, forward = 0): [number, number, number, number, number] => {
   const [x, floor, z] = CANTEEN_SEATS[i];
   return [x + Math.sin(yaw) * forward, z + Math.cos(yaw) * forward, yaw, floor, 0.445];
@@ -70,6 +77,10 @@ export const SEATS: Seat[] = [
   // the red-roofed blocks behind it, with the sun going down over them
   seat('ground-west', 'ground', teak(12), [1.6, 2.3, -2.6], [-1.6, 0.2, 13]),
   seat('ground-east', 'ground', teak(13), [-1.6, 2.3, -2.6], [1.2, 0.2, 13]),
+
+  // The black granite steps under the shade trees, across the road from the gazebo: the entrance, the dome and the road in one picture
+  seat('steps-west', 'steps', stepSeat(76), [1.5, 1.62, -2.4], [-0.5, 1.6, 12]),
+  seat('steps-east', 'steps', stepSeat(55), [-1.5, 1.62, -2.4], [0.5, 1.6, 12]),
 
   seat('canteen-shed', 'canteen', plank(0, Math.PI / 2), [1.5, 1.6, 2.5], [-2.4, 1.2, 0.6]),
   seat('canteen-veranda', 'canteen', plank(1, 0, 0.1), [1.3, 1.7, -2.0], [-0.8, 1.1, 6], -0.95),

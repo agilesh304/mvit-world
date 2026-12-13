@@ -64,22 +64,7 @@ export function buildCourtyard(ctx: CampusContext): void {
   ctx.shade.blob(0, 0, C.curbRadius + 1.0, 0.4, 0.1, 18);
   ctx.shade.blob(0, 0, 2.4, 0.55, C.discH + 0.02, 16);
 
-  // ---- Central park: bronze figure on a round plinth, flower beds
-  const [sx, , sz] = PARK_SPEC.statue;
-  b.mat(SURF.CONCRETE, '#c4bcab').cyl(sx, 0, sz, 2.7, 2.7, 0.45, 24, { top: false });
-  b.ring(sx, sz, 2.4, 2.7, 0.45, 24);
-  b.mat(SURF.LEAF, '#b04a3c').ring(sx, sz, 1.1, 2.4, 0.42, 20);
-  b.mat(SURF.STONE, '#8a8f93').lathe(sx, sz, [[1.1, 0.3], [1.1, 0.75], [0.85, 0.85], [0.8, 2.0], [0.95, 2.12], [0.95, 2.25], [0, 2.25]], 12);
-  const BRONZE = '#6b5233';
-  b.push(sx, 2.25, sz, Math.PI);
-  b.mat(SURF.GLOSS, BRONZE).lathe(0, 0, [[0.36, 0], [0.3, 0.7], [0.27, 1.0], [0.34, 1.35], [0.3, 1.55], [0.1, 1.62], [0.09, 1.72]], 10, 1, 0.75);
-  b.ellipsoid(0, 1.88, 0.01, 0.15, 0.19, 0.17, 8, 6);
-  b.bar([0.32, 1.48, 0], [0.42, 1.0, 0.1], 0.15, 5);
-  b.bar([-0.32, 1.48, 0], [-0.5, 1.75, 0.28], 0.15, 5);
-  b.pop();
-  ctx.colliders.cyl('low', sx, sz, 2.7, 0, 1.3, 14);
-  ctx.colliders.cyl('prop', sx, sz, 1.0, 0, 4.2, 8);
-  ctx.shade.blob(sx, sz, 3.7, 0.45, 0.08, 14);
+  // ---- Central park: flower beds (the wire globe is in frontCampus.ts)
   PARK_SPEC.flowerBeds.forEach(([x, z, r], i) => {
     b.mat(SURF.CONCRETE, '#d8d2c4').cyl(x, 0, z, r, r, 0.22, 14, { top: false });
     b.ring(x, z, r - 0.2, r, 0.22, 14);

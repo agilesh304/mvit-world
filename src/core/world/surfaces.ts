@@ -357,20 +357,43 @@ export function getFoliageAtlas(): THREE.DataTexture {
   return foliageTex;
 }
 
-/** Wrought-iron pickets: 8 bars per tile plus top and bottom rails. Alpha only */
+/**
+ * Railing cut-outs, alpha only, 8 to a tile. Lower band (v 0..0.46): wrought-iron pickets with a rail near each end and spear tips.
+ * Upper band (v 0.54..1): vase-shaped white balusters between a foot rail and a hand rail. The gap keeps the mip levels apart
+ */
 let railTex: THREE.DataTexture | null = null;
 export function getRailingTexture(): THREE.DataTexture {
   if (railTex) return railTex;
-  const w = 128;
-  const h = 64;
+  const w = 256;
+  const h = 256;
+  const cell = w / 8;
   const d = new Uint8Array(w * h * 4);
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  /** half the width of a baluster, in cells, at height s (0 foot .. 1 head) */
+  const vase = (s: number) =>
+    s < 0.08 ? 0.2
+    : s < 0.2 ? lerp(0.2, 0.085, (s - 0.08) / 0.12)
+    : s < 0.55 ? 0.085 + 0.14 * Math.sin((Math.PI * (s - 0.2)) / 0.35)
+    : s < 0.8 ? lerp(0.085, 0.07, (s - 0.55) / 0.25)
+    : s < 0.88 ? lerp(0.07, 0.15, (s - 0.8) / 0.08)
+    : 0.19;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const k = (y * w + x) * 4;
-    const bar = Math.abs((x % 16) - 7.5) < 2.2;
-    const rail = (y > 4 && y < 10) || (y > h - 13 && y < h - 7);
-    const tip = y >= h - 7 && Math.abs((x % 16) - 7.5) > (h - y) * 0.45;
+    const v = (y + 0.5) / h;
+    const cu = (((x + 0.5) / cell) % 1);
+    let on = false;
+    if (v <= 0.46) {
+      const t = v / 0.46;
+      const bar = Math.abs(cu - 0.469) < 0.1375;
+      const rail = (t > 0.0625 && t < 0.156) || (t > 0.797 && t < 0.89);
+      const tip = t >= 0.89 && Math.abs(cu - 0.469) > (1 - t) * 1.8;
+      on = (bar && !tip) || rail;
+    } else if (v >= 0.54) {
+      const t = (v - 0.54) / 0.46;
+      on = t < 0.05 || t > 0.95 || Math.abs(cu - 0.5) < vase((t - 0.05) / 0.9);
+    }
     d[k] = d[k + 1] = d[k + 2] = 255;
-    d[k + 3] = (bar && !tip) || rail ? 255 : 0;
+    d[k + 3] = on ? 255 : 0;
   }
   railTex = dataTexture(d, w, h, true);
   railTex.wrapT = THREE.ClampToEdgeWrapping;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 export type P2 = readonly [number, number];
+/** Where each kind of railing lives in the railing texture (v range): iron pickets, white balusters */
+export const RAIL_BANDS = { picket: [0, 0.46], baluster: [0.54, 1] } as const;
 export type P3 = readonly [number, number, number];
 
 /**

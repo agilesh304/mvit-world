@@ -6,6 +6,7 @@ import { buildAuditorium } from './auditorium';
 import { CampusContext, type ChunkId } from './context';
 import { buildCanteen } from './canteen';
 import { buildCourtyard } from './courtyard';
+import { buildFrontCampus } from './frontCampus';
 import { buildGate, buildGazebo } from './gate';
 import { buildMainBlock } from './mainBlock';
 import { buildNeighbours } from './neighbours';
@@ -68,6 +69,7 @@ export function buildCampus(): CampusGeometry {
   buildApjSpace(ctx);
   buildGate(ctx);
   buildGazebo(ctx);
+  buildFrontCampus(ctx);
   buildAuditorium(ctx);
   buildNeighbours(ctx);
   buildProps(ctx);

@@ -105,6 +105,27 @@ function archedGlassFront(b: GeoBuilder, s: BuildingSpec): void {
   });
 }
 
+/** North face: a tall strip of dark blue glass in a rose tower, and a white portico over the doors. +X runs west to east along the wall, +Z points at the park */
+function roseGlassFront(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
+  const { x0, x1, z0 } = bounds(s.pts);
+  const h = s.floors * FLOOR_H;
+  const mid = (x0 + x1) / 2;
+  // The tower: a rose-coloured fin that stands 0.7 proud, with the glass strip set into its face
+  const tx = x0 + (x1 - x0) * 0.72;
+  b.mat(SURF.PLASTER, '#d6a79b').box(tx, 0, z0 - 0.35, 3.6, h + 1.2, 0.7, { back: false });
+  b.mat(SURF.GLOSS, '#1b3a63').quad([tx + 1.0, 1.0, z0 - 0.72], [tx - 1.0, 1.0, z0 - 0.72], [tx - 1.0, h + 0.4, z0 - 0.72], [tx + 1.0, h + 0.4, z0 - 0.72]);
+  ctx.colliders.box('building', tx, z0 - 0.35, 3.6, 0.7, 0, h + 1.2);
+  // The portico: a white slab on four slim columns, over the doors
+  const [px, pz, pw, pd] = [mid - 2, z0 - 1.5, 7.2, 3.0];
+  b.mat(SURF.PLASTER, '#f6f3ea').box(px, 3.3, pz, pw, 0.3, pd, { bottom: true });
+  for (const dx of [-pw / 2 + 0.5, pw / 2 - 0.5]) for (const dz of [-pd / 2 + 0.35, pd / 2 - 0.35]) {
+    b.cyl(px + dx, 0, pz + dz, 0.22, 0.22, 3.3, 8, { top: false });
+    ctx.colliders.cyl('prop', px + dx, pz + dz, 0.22, 0, 3.4, 6);
+  }
+  b.mat(SURF.PLASTER, '#cfc8bb').box(px, 0, pz, pw - 0.4, 0.12, pd - 0.3);
+  b.mat(SURF.PAINT, '#1f2426').quad([px - 1.4, 0.12, z0 + 0.02], [px + 1.4, 0.12, z0 + 0.02], [px + 1.4, 2.5, z0 + 0.02], [px - 1.4, 2.5, z0 + 0.02]);
+}
+
 function block(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
   const h = s.floors * FLOOR_H;
   const seed = packColor(s.accent);
@@ -151,6 +172,7 @@ function block(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
     for (let x = x0 + 1; x <= x1 - 1; x += 2.3) b.box(x, h + 2.6, z0 + 2.6, 0.2, 0.24, 5, { bottom: true });
   }
   if (s.landmark === 'twinTower') twinTowerFront(b, s);
+  if (s.landmark === 'roseGlass') ctx.later(() => roseGlassFront(b, ctx, s));
   if (s.landmark === 'archedGlass') {
     archedGlassFront(b, s);
     // The yellow end pavilions and the arched centre stand proud of the footprint, and the walk to the sports ground passes them

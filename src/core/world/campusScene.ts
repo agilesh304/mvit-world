@@ -10,7 +10,7 @@ import {
   type FoliagePlan, type PlantPlacement,
 } from './foliage';
 import { GeoBuilder, SURF } from './geo';
-import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS } from './layout';
+import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
   createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
@@ -18,7 +18,7 @@ import {
 import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_SIZE, atCanteen } from './newsStands';
 import { CAMPUS_BOARD } from './spots';
-import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteringTexture } from './textures';
+import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture } from './textures';
 
 export interface CampusSceneOptions {
   /** Bump detail, the larger texture array, and full models further out (DETAIL_REACH) */
@@ -193,6 +193,27 @@ function standSigns(): THREE.BufferGeometry {
   return g;
 }
 
+/** The printed faces of the entry-road boards: the front of each, and a plain grey back. Faces float 3 cm off the geometry's board */
+function roadSigns(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  const uv = {
+    speed: [[0, 0], [0.5, 0], [0.5, 1], [0, 1]],
+    plastic: [[0.5, 0], [1, 0], [1, 1], [0.5, 1]],
+    back: [[0.995, 0.005], [0.995, 0.005], [0.995, 0.005], [0.995, 0.005]],
+  } as const;
+  for (const s of ROAD_SIGNS) {
+    b.push(s.x, 0, s.z, s.facing);
+    const [w, y0, y1] = [s.width / 2, s.bottom, s.bottom + s.height];
+    b.quad([-w, y0, 0.03], [w, y0, 0.03], [w, y1, 0.03], [-w, y1, 0.03], uv[s.id === 'speed' ? 'speed' : 'plastic']);
+    b.quad([w, y0, -0.03], [-w, y0, -0.03], [-w, y1, -0.03], [w, y1, -0.03], uv.back);
+    b.pop();
+  }
+  const g = b.build();
+  g.deleteAttribute('color');
+  g.deleteAttribute('surf');
+  return g;
+}
+
 /** Lettering of the canteen signboard, its menu and the campus board: one mesh, one texture */
 function canteenSigns(): THREE.BufferGeometry {
   const b = new GeoBuilder();
@@ -324,6 +345,10 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const canteen = add(new THREE.Mesh(own(canteenSigns()), canteenMaterial));
   canteen.name = 'canteen-signs';
 
+  const roadMaterial = own(new THREE.MeshLambertMaterial({ map: getRoadSignTexture(), emissive: '#ffffff', emissiveMap: getRoadSignTexture(), emissiveIntensity: 0.08, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const roadSign = add(new THREE.Mesh(own(roadSigns()), roadMaterial));
+  roadSign.name = 'road-signs';
+
   const sky = add(new THREE.Mesh(own(new THREE.SphereGeometry(1, 12, 8)), own(createSkyMaterial())), 10);
   sky.name = 'sky';
   sky.frustumCulled = false;
@@ -352,6 +377,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     [canteen, stall],
     [dining, zoneOf(dining, reach.sign)],
     [sign, zoneOf(sign, reach.sign, true)],
+    [roadSign, zoneOf(roadSign, reach.sign)],
   ];
   for (const [mesh, spec] of zoned) tagZone(mesh, spec);
   const view = { camera: new THREE.Vector3(), focus: detailView.focus, drone: false, fast: !highDetail };
@@ -423,6 +449,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       diningMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.35;
       newsMaterial.emissiveIntensity = 0.1 + palette.nightFactor * 0.5;
       canteenMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.6;
+      roadMaterial.emissiveIntensity = 0.08 + palette.nightFactor * 0.2; // reflective sheeting catching a lamp
       pools.visible = palette.lampBulbIntensity > 0.2;
     },
     dispose() {

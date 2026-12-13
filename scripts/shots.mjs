@@ -19,6 +19,8 @@ const dist = path.join(root, 'dist');
 const out = path.join(root, 'tmp_shots');
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+/** A phone held sideways with a camera cut-out or notch on the left: the safe-area insets are forced through the DevTools protocol */
+const LANDSCAPE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, insets: { top: 0, left: 48, bottom: 21, right: 48 } };
 const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
 
 /** name, device, URL query, seconds to let the scene settle (camera glides, arena shot) */
@@ -56,6 +58,19 @@ const SHOTS = [
   { name: 'xmas-gate-dusk', device: DESKTOP, query: 'autospawn&season=christmas&id=1&time=18:40', wait: 6 },
   { name: 'xmas-canteen', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=7,-72,1.571&time=19:00', wait: 6 },
   { name: 'xmas-apj-day', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=25.9,-8.3,-1.746&time=11:00', wait: 6 },
+  // Front campus (real-photo pass): the gazebo garden from the road, the black steps across from it, the Main Gate, the Central Park globe,
+  // the entry road signs, and the HUD on a landscape phone
+  { name: 'front-gazebo', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&time=16:30', wait: 6 },
+  { name: 'front-steps', device: DESKTOP, query: 'autospawn&id=1&at=-27,35.5,-2.31&time=16:30', wait: 6 },
+  { name: 'front-steps-seat', device: DESKTOP, query: 'autospawn&id=1&seat=steps-west&time=17:00', wait: 8 },
+  { name: 'front-gate', device: DESKTOP, query: 'autospawn&id=1&at=3,19,0.2&time=11:00', wait: 6 },
+  { name: 'front-globe', device: DESKTOP, query: 'autospawn&id=1&at=6.6,56,0&time=16:30', wait: 6 },
+  { name: 'front-signs', device: DESKTOP, query: 'autospawn&id=1&at=-17,26.5,-1.04&time=11:00', wait: 6 },
+  { name: 'front-plastic', device: DESKTOP, query: 'autospawn&id=1&at=17,22,0.55&time=11:00', wait: 6 },
+  { name: 'front-drone', device: DESKTOP, query: 'autospawn&id=1&view=drone&at=-8,24,0.3&time=15:30', wait: 7 },
+  { name: 'front-rose', device: DESKTOP, query: 'autospawn&id=1&at=8,55,3.14&time=16:30', wait: 6 },
+  { name: 'front-night', device: DESKTOP, query: 'autospawn&id=1&at=-17,26.5,-1.04&time=19:45', wait: 6 },
+  { name: 'front-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=drone&time=13:15', wait: 7 },
 ];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
@@ -100,8 +115,10 @@ const browser = await chromium.launch({
 const problems = [];
 try {
   for (const shot of shots) {
-    const context = await browser.newContext({ ...shot.device });
+    const { insets, ...device } = shot.device;
+    const context = await browser.newContext(device);
     const page = await context.newPage();
+    if (insets) await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
     const said = [];
     page.on('pageerror', (e) => said.push(`page error: ${e.message}`));
     page.on('console', (m) => {

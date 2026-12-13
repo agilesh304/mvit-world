@@ -252,7 +252,7 @@ const GENERAL: Copy = {
     open_ground: { tagline: 'Red earth, football and cricket beside the blue sheds' },
     bus_yard: { tagline: 'Where the yellow college buses wait' },
     pond: { tagline: 'Egrets and kingfishers by quiet water' },
-    central_park: { tagline: 'Shaded paths around a statue plaza' },
+    central_park: { tagline: 'Sweeping paths round a wire globe' },
     parking: { tagline: 'Parking behind the left wing' },
     canteen: { tagline: 'Tea, snacks and the campus board' },
   },
@@ -553,6 +553,28 @@ const GENERAL: Copy = {
         any: [
           'Every match on this ground started with someone saying, one game?',
           'Wide open. Nothing in the way but the next idea.',
+        ],
+      },
+      steps: {
+        morning: [
+          'Cold granite, warm tea, and the gazebo waking up across the road.',
+          'Early riders ease over the speed breaker. Everyone is still half asleep.',
+        ],
+        day: [
+          'Shade this deep is worth the detour. Somebody always had the same idea.',
+          'Black stone stays cool all afternoon. The road barely notices you.',
+        ],
+        golden: [
+          'The gazebo dome turns gold, and the steps keep the last warm light.',
+          'Every bag, bike and friend on campus passes this view once a day.',
+        ],
+        night: [
+          'Lamps along the road, and the dome pale above the railing.',
+          'Granite cools fast after dark. Stay for one more story anyway.',
+        ],
+        any: [
+          'Sit on the top step. Watch the road do nothing important.',
+          'Some of the best talks happen with a road in front of you.',
         ],
       },
     },
@@ -994,6 +1016,28 @@ const LOCAL: Copy = {
         any: [
           'Indha ground la ella match um "oru game mattum" nu thaan start aachu.',
           'Full ah open. Mind la irukkura idea mattum thaan odanum.',
+        ],
+      },
+      steps: {
+        morning: [
+          'Kal la innum kulir. Edhirla gazebo ippo thaan ezhundhirukku.',
+          'Speed breaker kitta ellaarum mella thaan poraanga. Innum thookkam.',
+        ],
+        day: [
+          'Indha maram nizhal la ukkaara oru stop pottu thaan aaganum. Seat full.',
+          'Karuppu kal noon la kooda cool. Road ku unna theriyaadhu.',
+        ],
+        golden: [
+          'Gazebo dome pon niram aagudhu, padi la last veyil.',
+          'Bag, bike, friends, ellaarum indha view ah kadandhu thaan poganum.',
+        ],
+        night: [
+          'Road la lamp, gazebo railing mela vellai dome. Chill ah irukku.',
+          'Iravu la kal cool aagidum. Aana innum oru kathai kekalaam.',
+        ],
+        any: [
+          'Mela padi la okkaru. Road onnum mukkiyama seyyala, paaru.',
+          'Nalla pechu ellam road munnaadi thaan nadakkum.',
         ],
       },
     },

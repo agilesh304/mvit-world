@@ -21,6 +21,8 @@ const AT: Record<Landmark, Mix> = {
   courtyard: { breeze: 0.75, leaves: 0.4, water: 0, crickets: 0.6, birds: 0.6, murmur: 0.3 },
   canteen: { breeze: 0.4, leaves: 0.15, water: 0, crickets: 0.4, birds: 0.35, murmur: 1 },
   park: { breeze: 0.6, leaves: 0.9, water: 0, crickets: 0.9, birds: 0.9, murmur: 0 },
+  // under the shade trees at the park edge, a road and a gate a little way off
+  steps: { breeze: 0.6, leaves: 0.8, water: 0, crickets: 0.85, birds: 0.85, murmur: 0.15 },
   // open sky over the earth, the shade trees rustling behind, a game somewhere far off
   ground: { breeze: 1, leaves: 0.6, water: 0, crickets: 0.8, birds: 0.7, murmur: 0.2 },
 };
