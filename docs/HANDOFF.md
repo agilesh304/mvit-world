@@ -3,7 +3,7 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
-- **Living-world Part B: PT Sir's chase, the skippable cut-scene and the Sports Ground redemption lap, 2026-12-13: commit `PTCOMMIT`**, on top of
+- **Living-world Part B: PT Sir's chase, the skippable cut-scene and the Sports Ground redemption lap, 2026-12-13: commit `10cac5e`**, on top of
   `0d15bbd`. **Not pushed, not deployed** (local-only, as asked).
 - **Follow camera overhaul (open-world framing, steering follow, spring arm, Biscuit at heel), 2026-12-13: commit `4495eaf`**,
   on top of `9e64485`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir) is still the plan in Next steps.
