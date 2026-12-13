@@ -3,8 +3,8 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
-- **Follow camera overhaul (open-world framing, steering follow, spring arm, Biscuit at heel), 2026-12-13: the local commit that adds this
-  line**, on top of `9e64485`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir) is still the plan in Next steps.
+- **Follow camera overhaul (open-world framing, steering follow, spring arm, Biscuit at heel), 2026-12-13: commit `4495eaf`**,
+  on top of `9e64485`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir) is still the plan in Next steps.
 - **Living-world gameplay, Part A (walking feel, snack in hand, Biscuit the canteen dog), 2026-12-13: commit `65aad81`**,
   on top of `c0d9ecd`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir chase, cut-scene, redemption lap) is planned in
   Next steps, not built. Verify now takes about 6 minutes while a dev server and browser tabs are open (about 1 minute without).
