@@ -3,6 +3,9 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Precision correction: steps in the park corner + south bed wall to wall, 2026-12-13: the local commit that adds this line**, on top of
+  `662a8b5`. **Not pushed, not deployed** (local-only). It supersedes the placement in the polish pass below (the steps' centre and the bed's
+  `x = 24.2` cutoff). Targets: `tmp_refs/current-steps.jpg` vs `expected-black-steps.jpg`, `current-apj-corner.jpg` vs `expected-apj-extension.jpg`.
 - **Geometry polish: diagonal park black steps + APJ south-west bed, 2026-12-13: commit `faf5b8f`**, on top of `d75e10b`.
   **Not pushed, not deployed** (local-only, as asked). Targets were `tmp_refs/expected-black-steps.jpg` and `expected-apj-extension.jpg`.
 - **Front-campus authenticity pass + landscape HUD fix, 2026-12-13: commit `18274dc`**, on top of `76ecf0f`. **Not pushed, not
@@ -56,8 +59,28 @@ New file `build/frontCampus.ts` (everything inside `ctx.later`, so the original 
   is open at the gap, entrance faces the junction, steps climb evenly, seats on the top tier, globe solid and clear of trunks, walks free, signs clear
   of road and walls, `road-signs` zoned, speed breaker spans the road, HUD source has the insets).
 
+### Precision correction (2026-12-13, local only): steps into the corner, bed wall to wall
+- **Steps** (`layout.ts` `BLACK_STEPS`, `stepsApron()`, `stepsEdgeAngles()`): the rings are no longer centred on the gazebo entrance but on the **park
+  corner** `(-28.0, 46.4)` (a vertex of `PARK_SPEC.outline`; `edge1`/`edge2` are the next vertices along the gate-road edge and the west-road edge, and
+  verify checks all three still match the outline). The arc runs round that corner (-41 to 70 degrees, 12 and 22 degrees short of the two edges, about
+  17.6 long at the seat radius), tiers from radius 6.4 to 9.4 (still 5 tiers, rise 0.17), back wall to 9.9. The apron is one polygon from the corner
+  itself, flush along both edges (drawn 0.03 rad past them, so no grass sliver), round the first tier and out along each edge (`apronReach` 8.4).
+  Seats at 48 and 4 degrees from the corner on the top tier look **at the corner, out over the junction**, not at the gazebo; the `steps` subtitles in
+  both voices no longer mention the gazebo or the speed breaker. Trees are cleared out to `clearTo` 12.5. The shots `front-steps` and
+  `front-steps-drone` moved to look at the new place.
+- **Bed** (`APJ_SOUTH_BED`): the `x = 24.2` wall and cutoff are gone. The lawn now runs from the courtyard rim along the outside of the outer walk
+  (r 16.6, 152 down to 30 degrees) to the east fence, down it and back along the south fence, flush under both, so the south-east corner is bed too.
+  Only the `front` wall (lamp post, terrace edge, down to the fence) remains. The fan of white strips carries on east of the Pen Fight Arena (its worn
+  earth patch, now drawn at lawn level, stays bare).
+- **Pen Fight**: the arena's outer side is now the bed lawn instead of lower grass, so `floorBelowBench` (the ground a fallen pen lands on) is the lawn
+  top (`ground + 0.01`, 0.45 below the slab, was 0.87). Cameras are relative to the slab and unchanged; `pen-fight` and `xmas-pens` look the same.
+- **Verify**: steps checks rewritten (corner vertex match, arc fills the corner and keeps 8 to 30 degrees short of each edge, apron flush along both
+  edges and off the road, seats look at the corner); bed checks: one raised floor, lawn reaches the south-east corner, arena outer side is lawn and
+  a fallen pen lands on it. New shot `apj-corner` (the user's `Pos: 41.0, 0.9, 13.5` view).
+
 ### Geometry polish: park steps and APJ south-west bed (2026-12-13, local only)
-No new draw calls: everything goes into existing chunks (`courtyard`, `ground`, `apj`) and the existing shade meshes.
+No new draw calls: everything goes into existing chunks (`courtyard`, `ground`, `apj`) and the existing shade meshes. (Placement superseded by the
+precision correction above.)
 - **Black steps, now on the diagonal** (`layout.ts` `BLACK_STEPS`, `stepsApron()`; `frontCampus.ts`): still every ring centred on the gazebo
   entrance (so a seat looks straight at it), but the arc is turned to 26-78 degrees (centre 52, the park corner between the gate road and the junction
   plaza), widened to about 11.5 units and 5 tiers deep (radii 10.0 to 13.0, tops 0.17 to 0.85) with a back wall 1.25 high. The wedge of paving is
@@ -75,7 +98,7 @@ No new draw calls: everything goes into existing chunks (`courtyard`, `ground`, 
 - **Verify**: 5 new "south-west bed" checks (one raised floor, trees kept and clear of the walls, wall from the lamp to the fence, no treads at the walk
   end and the path steps kept, Pen Fight arena outside the bed) and 3 new black-steps checks (diagonal, five tiers, apron off the road, no trunk on
   the rim); the older steps checks were updated for five tiers.
-- **Shots**: new `front-steps-drone`, `apj-right`, `apj-right-drone`, `apj-bed`, `apj-bed-drone` (41 in all).
+- **Shots**: new `front-steps-drone`, `apj-right`, `apj-right-drone`, `apj-bed`, `apj-bed-drone` (41 in all; `apj-corner` came with the precision correction, 42).
 
 ### Draw-call load balancing (2026-12-13, local only)
 Profiled first: verify now prints the meshes behind the busiest view and the busiest shadow pass (`INFO ... profile:` lines).
@@ -293,9 +316,9 @@ Profiled first: verify now prints the meshes behind the busiest view and the bus
 ## Measured cost (worst view found, night, Christmas on)
 | View | Draw calls now (after the polish pass; before it; before the front-campus pass) | Triangles |
 |---|---|---|
-| Full | 40 (40; 39) | 72.9k (72.8k; 69.5k) |
-| Fast | 36 (36; 36) | 64.6k, 88.6% of Full (64.3k, 88%; 60.8k, 87%) |
-| Frame that redraws the shadow map | up to 44 (44; 43) | 121.0k (120.9k; 114k), once per 6 units walked |
+| Full | 40 (40; 39) | 72.9k (72.9k; 69.5k) |
+| Fast | 36 (36; 36) | 64.6k, 88.6% of Full (64.6k; 60.8k, 87%) |
+| Frame that redraws the shadow map | up to 44 (44; 43) | 120.9k (121.0k; 114k), once per 6 units walked |
 | Shadow pass alone | 4 (4; 4) | |
 | Pen fight, shadow map included | up to 35 (35; 35) | |
 
@@ -303,6 +326,11 @@ The front-campus pass added the `road-signs` mesh (one call); the extra triangle
 steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Precision correction**: `npm run verify`, `tsc`, `build` and all headless shots pass; viewed on the laptop GPU: the steps from the junction, from the drone and
+from a seat, the bed from the brick walk, the drone over APJ Space and from the south-east corner, `pen-fight` and `xmas-pens`. Not seen: the new
+bed's east half from the ground, walking onto it and across it in motion, the seats' pictures at dusk and night, the Local copy, a phone GPU, and whether
+the pen-fight viewing spot feels right with the raised lawn (nothing in the code needed it, but nobody has played it).
+
 **Geometry polish pass**: `npm run verify`, `tsc`, `build` and all headless shots pass; viewed on the laptop GPU: the park from the drone and from the
 road, a seat on the steps, APJ Space's right side from the brick walk, a close shot of the new bed, the drone over it, and `pen-fight` (clean, the
 bed is outside its framing). Not seen: walking onto the bed (it is steppable at 0.48 like the striped lawn) or up the five tiers in motion,
@@ -375,6 +403,9 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+000000. Look at the corrected places: from the junction plaza the black steps should wrap the park corner with the apron flush against both sidewalks (sit on
+    both seats and check the view across the junction); at APJ Space walk the brick walk to the lamp post, then east along the south fence to the
+    corner, and play a Pen Fight. Tune `BLACK_STEPS` (corner, `a0`/`a1`, radii, `seatDeg`) or `APJ_SOUTH_BED` (fence points, `front`) in `layout.ts` only.
 00000. Look at the two polish areas on `npm run dev -- --host`: from the gate road the black steps should read as a wide diagonal amphitheatre in the
     park corner (sit on both seats); at APJ Space walk the brick walk to the lamp post and check the new wall and lawn, then play a Pen Fight to confirm
     the arena is unchanged. Tune `BLACK_STEPS` (angles, radii, `seatDeg`) or `APJ_SOUTH_BED` (`xBack`, wall points) in `layout.ts` only.

@@ -22,7 +22,7 @@ export function buildFrontCampus(ctx: CampusContext): void {
 const BLACK = '#1d2125';
 const BLACK_TREAD = '#363d44';
 const PAVING = '#c0b6a5';
-const SEG = 16;
+const SEG = 20;
 
 function buildBlackSteps(ctx: CampusContext): void {
   const b = ctx.chunks.courtyard;
@@ -30,10 +30,11 @@ function buildBlackSteps(ctx: CampusContext): void {
   const [cx, cz] = S.centre;
   const tiers = [...S.tiers, [S.back[0], S.back[1], S.back[2]] as [number, number, number]];
 
-  // A curved paver apron from the road kerb to the first tier, tapering into the sidewalk at both ends. The trees behind the rim and round the
+  // A curved paver apron that fills the corner flush against both sidewalks and runs out along them. The trees behind the rim and round the
   // seat cameras are cleared right back to `clearTo`, so a trunk never touches the steps
-  ctx.chunks.ground.mat(SURF.PAVER, PAVING).poly(stepsApron().outline, 0.056);
-  ctx.pave(stepsApron().outline, stepsSector(S.tiers[0][0] - 0.4, S.clearTo, S.a0 - 0.12, S.a1 + 0.12, 14));
+  const apron = stepsApron();
+  ctx.chunks.ground.mat(SURF.PAVER, PAVING).poly(apron, 0.056);
+  ctx.pave(apron, stepsSector(S.tiers[0][0] - 0.4, S.clearTo, S.a0 - 0.12, S.a1 + 0.12, 14));
 
   // Glossy risers facing the entrance, dark treads, then a taller curved back wall
   tiers.forEach(([r0, r1, top], i) => {

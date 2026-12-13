@@ -64,17 +64,17 @@ function penBench(ctx: CampusContext): void {
   ctx.colliders.box('prop', x, z, W, D, 0, ground + height + 0.24, rotationY);
   ctx.shade.skirt([atBench(-W / 2 + 0.1, -D / 2), atBench(-W / 2 + 0.1, D / 2), atBench(W / 2 - 0.1, D / 2), atBench(W / 2 - 0.1, -D / 2)], 0.35, 0.45, ground + 0.02);
 
-  // Grass worn down to the earth where everyone stands to watch. foliage.ts keeps plants off it (inPenBenchView)
-  const worn = apjSector(APJ_SPACE_SPEC.walk[1] - 0.12, 18.5, 96 * DEG, 112 * DEG, 6);
-  ctx.chunks.ground.mat(SURF.EARTH, '#a98d66').poly(worn, 0.055);
+  // Grass worn down to the earth where everyone stands to watch, on the south bed's lawn. foliage.ts keeps plants off it (inPenBenchView)
+  const worn = apjSector(APJ_SPACE_SPEC.walk[1], 18.5, 96 * DEG, 112 * DEG, 6);
+  ctx.chunks.apj.mat(SURF.EARTH, '#a98d66').poly(worn, APJ_SPACE_SPEC.lawnLevel + 0.025);
 }
 
 const BED_STONE = '#62666a';
 const BED_CAP = '#a5604d';
 
 /**
- * The raised bed south-west of the crescent: striped lawn up to the compound fence, a stone wall with a red-brick cap along the front and back
- * edges. Built `later` and tagged as ground, so the trees that were growing here stay, and stand in the grass (see APJ_SOUTH_BED)
+ * The raised bed south of the crescent: striped lawn from the courtyard rim to the south-east corner of the compound, flush under the fence, with a
+ * stone wall with a red-brick cap along its front edge. Built `later` and tagged as ground, so the trees that were growing here stay, and stand in the grass (see APJ_SOUTH_BED)
  */
 function southBed(ctx: CampusContext): void {
   const b = ctx.chunks.apj;
@@ -83,10 +83,8 @@ function southBed(ctx: CampusContext): void {
   const L = A.lawnLevel;
   const S = APJ_SOUTH_BED;
   b.mat(SURF.GRASS, '#6f9636').poly(S.outline, L + 0.01);
-  for (const wall of [S.front, S.back]) {
-    b.mat(SURF.STONE, BED_STONE).wallAlong(wall, 0.34, 0, L - 0.04);
-    b.mat(SURF.BRICK, BED_CAP).wallAlong(wall, 0.46, L - 0.1, 0.14);
-  }
+  b.mat(SURF.STONE, BED_STONE).wallAlong(S.front, 0.34, 0, L - 0.04);
+  b.mat(SURF.BRICK, BED_CAP).wallAlong(S.front, 0.46, L - 0.1, 0.14);
   // The pebble strips go on fanning out of the plaza, up to the walls
   b.mat(SURF.ASPHALT, PEBBLE);
   for (const a of S.stripes) {

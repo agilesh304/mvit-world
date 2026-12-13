@@ -61,7 +61,7 @@ const SHOTS = [
   // Front campus (real-photo pass): the gazebo garden from the road, the black steps across from it, the Main Gate, the Central Park globe,
   // the entry road signs, and the HUD on a landscape phone
   { name: 'front-gazebo', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&time=16:30', wait: 6 },
-  { name: 'front-steps', device: DESKTOP, query: 'autospawn&id=1&at=-27,35.5,-2.31&time=16:30', wait: 6 },
+  { name: 'front-steps', device: DESKTOP, query: 'autospawn&id=1&at=-31,41,-2.23&time=16:30', wait: 6 },
   { name: 'front-steps-seat', device: DESKTOP, query: 'autospawn&id=1&seat=steps-west&time=17:00', wait: 8 },
   { name: 'front-gate', device: DESKTOP, query: 'autospawn&id=1&at=3,19,0.2&time=11:00', wait: 6 },
   { name: 'front-globe', device: DESKTOP, query: 'autospawn&id=1&at=6.6,56,0&time=16:30', wait: 6 },
@@ -71,11 +71,12 @@ const SHOTS = [
   { name: 'front-rose', device: DESKTOP, query: 'autospawn&id=1&at=8,55,3.14&time=16:30', wait: 6 },
   { name: 'front-night', device: DESKTOP, query: 'autospawn&id=1&at=-17,26.5,-1.04&time=19:45', wait: 6 },
   // Park black steps seen from above, as in the reference, and APJ Space's right-hand lawn from the brick walk (the retaining wall, the striped bed)
-  { name: 'front-steps-drone', device: DESKTOP, query: 'autospawn&id=1&season=christmas&view=drone&at=-24,33,-0.8&time=13:30', wait: 7 },
+  { name: 'front-steps-drone', device: DESKTOP, query: 'autospawn&id=1&season=christmas&view=drone&at=-27,43,-1.0&time=13:30', wait: 7 },
   { name: 'apj-right', device: DESKTOP, query: 'autospawn&id=1&season=christmas&at=18.7,-1.9,-1.45&time=13:55', wait: 6 },
   { name: 'apj-right-drone', device: DESKTOP, query: 'autospawn&id=1&season=christmas&view=drone&at=20,0,-1.45&time=13:55', wait: 7 },
   { name: 'apj-bed', device: DESKTOP, query: 'autospawn&id=1&season=christmas&at=15,-1.5,-2.55&time=13:55', wait: 6 },
   { name: 'apj-bed-drone', device: DESKTOP, query: 'autospawn&id=1&season=christmas&view=drone&at=22,6,3.0&time=13:55', wait: 7 },
+  { name: 'apj-corner', device: DESKTOP, query: 'autospawn&id=1&season=christmas&view=drone&at=41,13.5,0.8&time=16:43', wait: 7 },
   { name: 'front-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=drone&time=13:15', wait: 7 },
 ];
 

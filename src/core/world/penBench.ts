@@ -33,8 +33,8 @@ export const toBench = (wx: number, wz: number): [number, number] => {
   return [dx * C - dz * S, dx * S + dz * C];
 };
 
-/** Height of the ground under a pen that has left the slab: the brick walk, or the lower grass behind it */
-export const floorBelowBench = (z: number): number => (z > PEN_BENCH.depth / 2 + 0.07 ? -PEN_BENCH.y + 0.07 : -PEN_BENCH.height);
+/** Height of the ground under a pen that has left the slab: the brick walk, or the striped lawn of the south bed on the outer side (APJ_SOUTH_BED) */
+export const floorBelowBench = (z: number): number => (z > PEN_BENCH.depth / 2 + 0.07 ? -PEN_BENCH.y + PEN_BENCH.ground + 0.01 : -PEN_BENCH.height);
 
 const standing = (x: number, y: number, z: number): [number, number, number] => {
   const [wx, wz] = atBench(x, z);

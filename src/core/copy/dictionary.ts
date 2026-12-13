@@ -557,19 +557,19 @@ const GENERAL: Copy = {
       },
       steps: {
         morning: [
-          'Cold granite, warm tea, and the gazebo waking up across the road.',
-          'Early riders ease over the speed breaker. Everyone is still half asleep.',
+          'Cold granite, warm tea, and the junction waking up across the road.',
+          'Early riders ease round the corner. Everyone is still half asleep.',
         ],
         day: [
           'Shade this deep is worth the detour. Somebody always had the same idea.',
           'Black stone stays cool all afternoon. The road barely notices you.',
         ],
         golden: [
-          'The gazebo dome turns gold, and the steps keep the last warm light.',
+          'The road turns gold, and the steps keep the last warm light.',
           'Every bag, bike and friend on campus passes this view once a day.',
         ],
         night: [
-          'Lamps along the road, and the dome pale above the railing.',
+          'Lamps along the junction, and the road gone quiet.',
           'Granite cools fast after dark. Stay for one more story anyway.',
         ],
         any: [
@@ -1020,19 +1020,19 @@ const LOCAL: Copy = {
       },
       steps: {
         morning: [
-          'Kal la innum kulir. Edhirla gazebo ippo thaan ezhundhirukku.',
-          'Speed breaker kitta ellaarum mella thaan poraanga. Innum thookkam.',
+          'Kal la innum kulir. Edhirla junction ippo thaan ezhundhirukku.',
+          'Corner la ellaarum mella thaan poraanga. Innum thookkam.',
         ],
         day: [
           'Indha maram nizhal la ukkaara oru stop pottu thaan aaganum. Seat full.',
           'Karuppu kal noon la kooda cool. Road ku unna theriyaadhu.',
         ],
         golden: [
-          'Gazebo dome pon niram aagudhu, padi la last veyil.',
+          'Road pon niram aagudhu, padi la last veyil.',
           'Bag, bike, friends, ellaarum indha view ah kadandhu thaan poganum.',
         ],
         night: [
-          'Road la lamp, gazebo railing mela vellai dome. Chill ah irukku.',
+          'Junction la lamp, road amaidhi aagiduchu. Chill ah irukku.',
           'Iravu la kal cool aagidum. Aana innum oru kathai kekalaam.',
         ],
         any: [
