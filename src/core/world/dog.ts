@@ -161,6 +161,15 @@ export class DogBrain {
     this.cues.push([0.15, 'yip']);
   }
 
+  /** Something to celebrate (a lap finished with it along): a hop, a heart and a yip. Only while it follows */
+  cheer(): boolean {
+    if (!this.following) return false;
+    this.setAct('hop');
+    this.heart = 1;
+    this.cues.push([0.1, 'yip'], [0.45, 'yip']);
+    return true;
+  }
+
   /** The horn or a whistle somewhere near. Returns true if it reacted (App may say so) */
   cue(kind: 'horn' | 'whistle', near: boolean): boolean {
     if (!near && !this.following) return false;

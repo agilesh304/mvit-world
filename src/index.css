@@ -360,3 +360,33 @@
     transform: none;
   }
 }
+
+/* PT Sir's cut-scene: letterbox bars slide in, the name card slams in from the left, each subtitle fades up */
+.cut-bar {
+  height: max(56px, 13vh);
+  background: #000;
+  animation: cut-bar-in 420ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.cut-bar-top {
+  --from: -100%;
+}
+.cut-bar-bottom {
+  --from: 100%;
+}
+@keyframes cut-bar-in {
+  from {
+    transform: translateY(var(--from));
+  }
+}
+.cut-card {
+  animation: cut-card-in 520ms cubic-bezier(0.2, 0.9, 0.3, 1.15) 250ms both;
+}
+@keyframes cut-card-in {
+  from {
+    transform: translateX(-60px) skewX(-12deg);
+    opacity: 0;
+  }
+}
+.cut-line {
+  animation: toast-in 260ms ease-out both;
+}

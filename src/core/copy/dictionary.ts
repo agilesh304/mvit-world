@@ -264,6 +264,27 @@ export interface Copy {
     horn: { title: string; body: string };
     whistle: { title: string; body: string };
   };
+  /** PT Sir (world/ptSir.ts): the chase, the cut-scene and the redemption lap (activities/ptLap.ts) */
+  pt: {
+    name: string;
+    /** the name card in the cut-scene */
+    role: string;
+    spotted: { title: string; body: string };
+    escaped: Record<'gap' | 'time', { title: string; body: string }>;
+    /** the subtitles of the three beats */
+    cut: [string, string, string];
+    skip: string;
+    lapTitle: string;
+    lapPitch: string;
+    /** the objective on the activity card; the last gate is the start line */
+    gate(n: number, total: number): string;
+    /** sideline shouts at gates 2, 4 and 6 */
+    shouts: [{ title: string; body: string }, { title: string; body: string }, { title: string; body: string }];
+    done(seconds: number): { title: string; body: string };
+    withDog: { title: string; body: string };
+    slow: { title: string; body: string };
+    bail: { title: string; body: string };
+  };
 }
 
 const GENERAL: Copy = {
@@ -742,6 +763,7 @@ const GENERAL: Copy = {
       'horn-spam': ['HORN SPAM'],
       caught: ['CAUGHT'],
       'dog-fed': ['KIND TO CAMPUS DOGS'],
+      lap: ['LAP OF HONOUR'],
     },
     bonus: (coins) => ({ title: 'Model Student', body: `A salute at the gate, and +${coins} Canteen Coins for today.` }),
   },
@@ -804,6 +826,29 @@ const GENERAL: Copy = {
     home: { title: 'Biscuit went back to the canteen', body: 'Another snack might win it back.' },
     horn: { title: 'Biscuit answers the horn', body: 'Two proud barks back at Prof. Bora\'s car.' },
     whistle: { title: 'Biscuit hides behind you', body: 'A whistle! Ears flat, Biscuit tucks in behind your legs.' },
+  },
+  pt: {
+    name: 'PT Sir',
+    role: 'Physical Education',
+    spotted: { title: 'PT Sir is behind you!', body: 'Low conduct in broad daylight? Sprint to lose him, or he walks you to the ground.' },
+    escaped: {
+      gap: { title: 'You lost PT Sir', body: 'Hands on his knees, he shouts after you: "Next time, a lap!"' },
+      time: { title: 'PT Sir gives up', body: 'He checks his stopwatch and walks back to the ground.' },
+    },
+    cut: ['Caught you! Strolling about like it is a holiday?', 'Conduct this low? On my ground, that means a lap.', 'One lap, eight gates. Ready... go!'],
+    skip: 'Skip',
+    lapTitle: "PT Sir's lap",
+    lapPitch: "One lap of the Sports Ground through eight gates, against PT Sir's stopwatch.",
+    gate: (n, total) => (n >= total ? 'Lap: back to the start line' : `Lap: gate ${n} of ${total}`),
+    shouts: [
+      { title: 'PT Sir: Faster!', body: 'Arms moving, knees up!' },
+      { title: 'PT Sir: Halfway!', body: 'The stopwatch is not waiting for you.' },
+      { title: 'PT Sir: Last stretch!', body: 'Finish it properly!' },
+    ],
+    done: (seconds) => ({ title: 'Lap done!', body: `PT Sir clicks the stopwatch: ${seconds} seconds. "Now that is discipline."` }),
+    withDog: { title: 'Biscuit ran it too', body: 'A hop, a yip and a very proud tail.' },
+    slow: { title: 'Out of time', body: 'PT Sir shakes his head. "Tomorrow, faster."' },
+    bail: { title: 'You walked off the track', body: 'A long whistle follows you. Gate Rebel it is, for today.' },
   },
 };
 
@@ -1236,6 +1281,7 @@ const LOCAL: Copy = {
       'horn-spam': ['HORN PODHUM!'],
       caught: ['MAATIKITTA!', 'SIKKITTA!'],
       'dog-fed': ['BISCUIT KU BEST FRIEND'],
+      lap: ['LAP MUDINJIDUCHU!', 'PT SIR APPROVED'],
     },
     bonus: (coins) => ({ title: 'Sirappu Student', body: `Gate la salute, plus ${coins} Canteen Coins inniki.` }),
   },
@@ -1298,6 +1344,29 @@ const LOCAL: Copy = {
     home: { title: 'Biscuit canteen ku poiduchu', body: 'Innoru snack vaangi kudutha thirumbi varum.' },
     horn: { title: 'Biscuit um horn ku reply!', body: 'Bora Sir car ku rendu bark. Full competition.' },
     whistle: { title: 'Whistle sound ku Biscuit bayandhuduchu', body: 'Kaadhu keezha, un kaal pinnaadi olinjukkuchu.' },
+  },
+  pt: {
+    name: 'PT Sir',
+    role: 'PE Department, Ground Boss',
+    spotted: { title: 'PT Sir pinnaadi!', body: 'Meter low, pagal velichathula suthuriya? Sprint pannu, illa ground ku kootittu povaaru.' },
+    escaped: {
+      gap: { title: 'PT Sir ah thappichitta!', body: 'Kaal mela kai vechu mootchu vaangi, "Adutha vaati lap confirm!" nu kathuraaru.' },
+      time: { title: 'PT Sir give up!', body: 'Stopwatch ah paathutu ground ku thirumbi poraaru.' },
+    },
+    cut: ['Maatikitta! Holiday maadhiri suthuriya?', 'Meter ivlo keezha? En ground la, adhukku oru lap.', 'Oru lap, ettu gate. Ready... odu!'],
+    skip: 'Skip',
+    lapTitle: 'PT Sir lap',
+    lapPitch: 'Sports Ground la oru lap, ettu gate, PT Sir stopwatch kooda.',
+    gate: (n, total) => (n >= total ? 'Start line ku odu!' : `Gate ${n}/${total}, odu!`),
+    shouts: [
+      { title: 'Speed ah? Idhu walking race illa!', body: 'Kai aatu, kaal thookku!' },
+      { title: 'Paadhi lap mudinjiduchu!', body: 'Stopwatch unakkaga wait pannaadhu.' },
+      { title: 'Last stretch machi!', body: 'Full power la mudi!' },
+    ],
+    done: (seconds) => ({ title: 'Lap mudinjiduchu!', body: `Stopwatch click: ${seconds} seconds. "Idhu dhaan discipline!" PT Sir happy.` }),
+    withDog: { title: 'Biscuit um oru lap!', body: 'Oru hop, oru yip, vaal full proud.' },
+    slow: { title: 'Time mudinjiduchu!', body: '"Naalaikku innum fast ah," nu PT Sir thalaiya aatturaaru.' },
+    bail: { title: 'Lap ah paadhila vittutta!', body: 'Pinnaadi oru long whistle. Inniki nee Gate Rebel dhaan!' },
   },
 };
 

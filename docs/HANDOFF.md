@@ -3,6 +3,8 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Living-world Part B: PT Sir's chase, the skippable cut-scene and the Sports Ground redemption lap, 2026-12-13: commit `PTCOMMIT`**, on top of
+  `0d15bbd`. **Not pushed, not deployed** (local-only, as asked).
 - **Follow camera overhaul (open-world framing, steering follow, spring arm, Biscuit at heel), 2026-12-13: commit `4495eaf`**,
   on top of `9e64485`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir) is still the plan in Next steps.
 - **Living-world gameplay, Part A (walking feel, snack in hand, Biscuit the canteen dog), 2026-12-13: commit `65aad81`**,
@@ -33,6 +35,36 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Living-world Part B (2026-12-13, local only): PT Sir, the cut-scene and the redemption lap
+Built from the plan that was the first of Next steps, with one change: PT Sir runs on the **player's own footsteps** (as Biscuit does), not on a
+grid built from the solids. Every spot he stands on is one the player stood on, so he cannot cut through a wall, and verify can prove it.
+- **When he comes** (`world/ptSir.ts`, pure): meter under `PT_CONDUCT` 50, 08:00 to 18:00 IST, the player free (no window, errand, match, seat or
+  cut-scene) for `armSeconds` 35, no cooldown, no lap finished today. He appears `spawnBack` 22 back along the footsteps, only off screen, with a
+  red "!", a long whistle (Biscuit tucks in behind your legs, the existing whistle hook) and a toast; 1.3 s later he runs at 8.5 units/s.
+- **Chase**: a stroll (3.6) is caught in about 7.6 s; a sprint (10.2) after a second to react loses him in about 7.8 s (the gap along the
+  footsteps passes 45); he gives up after 25 s. A short whistle every 3.2 s. The last 2.6 units are a straight lunge, only where a ray says the
+  way is clear. Lost, he stands hands on knees, then leaves once out of sight. An errand, a match, a seat or the map calls a chase off at once; a
+  window makes him wait.
+- **Cut-scene** (`PtSirLayer.tsx` camera beats, `ui/cutscene/Cutscene.tsx` overlay), 8.6 s: (1) over the shoulder, close on him blowing the whistle,
+  name card "PT Sir / Physical Education" slammed in, subtitle; (2) a side-on two-shot, him wagging a finger, fading to black while the player
+  (and Biscuit, if with you) are moved to the start line; (3) wide from behind the pair, him pointing down the lane (framed further back on a
+  portrait phone). Letterbox bars, subtitles in both voices, **Skip always on screen**; Space, Esc or Enter skip too, on key up, so a held Space
+  never becomes a jump on the start line. `CameraShot.cut` jumps a framing (used under the black).
+- **Lap** (`activities/ptLap.ts`, a mission not on the board): eight beacon gates round an oval inside the pitch (anticlockwise from above, north first),
+  the last on the start line, 18 s (a run takes about 7.7 s, a thumb about 10.6 s, a stroll runs out). Sideline shouts at gates 2, 4 and 6, a tick
+  at each gate. PT Sir times it from the infield with his stopwatch. Finish: +25 conduct once a day (`CONDUCT_RULES.lap`, stamp "LAP OF HONOUR" /
+  "LAP MUDINJIDUCHU!"), his thumbs-up, Biscuit hops with a heart if it came along. Out of time: he shakes his head. ✕ on the card bails: a long
+  whistle, the Gate Rebel line, no conduct change.
+- **Cooldowns** (`PT_COOLDOWN`, kept on the device so a reload does not bring him back): 10 min after a lap, 4 min after an escape, a bail or a
+  lap out of time; and none for the rest of the day once a lap is finished (it counts once a day).
+- **Rig** (`ptRig.ts`): one draw call on the guards' skeleton: navy tracksuit with white stripes, red cap, towel, whistle on a yellow cord,
+  stopwatch; his own ground shadow and the "!" in the same mesh; casts nothing into the shadow map. A `DetailZone` that follows him (`ptZone`).
+- **Staging** (shots and by hand): `?pt=chase` (frozen mid-run behind you), `?pt=cut&beat=0..2` (held on a beat), `?pt=lap` (`&gate=N` steps
+  through the first N gates).
+- **Verify**: 9 new checks (when he comes and never during anything else; caught or lost, on the footsteps only; called off; on free ground at the
+  Sports Ground; the timeline, the move under black and Skip from every beat; the lap's gates, order and timing; +25 once a day, 30 to 55; copy
+  both voices; the rig's gestures and uniforms). The lap copy joined the risky-word audit.
+
 ### Follow camera overhaul (2026-12-13, local only): the whole body in the picture, the view turns with you
 From live play of `9e64485`: in Follow the player sat at the bottom edge, cut off at the chest under the buttons, and A/D turned the body but not
 the view. Reference `tmp_refs/ref-gta-pov.jpg` (an open-world over-the-shoulder view; not committed).
@@ -61,7 +93,7 @@ the view. Reference `tmp_refs/ref-gta-pov.jpg` (an open-world over-the-shoulder 
 - **Shots**: `follow-desktop`, `follow-phone` (360 px), `dog-eyes` re-taken.
 
 ### Living-world gameplay, Part A (2026-12-13, local only): walking feel, snack in hand, Biscuit the canteen dog
-Part B (PT Sir chase, cut-scene and redemption lap) is **not built**: the plan is the first item of Next steps.
+Part B (PT Sir chase, cut-scene and redemption lap) was planned here and is now built: see Living-world Part B above.
 - **Walking** (`controller/motion.ts`): walk 5.6 -> **3.6** units/s (about 4.3 m/s, a brisk stroll); run stays 10.2, so every Tea Run and Kutty
   route is timed as before (verify walks them). The avatar's stroll stride is a little slower to match (`AvatarKit.tsx`).
 - **Eyes view feel** (`controller/walkFeel.ts`, applied in `Player.tsx` only in proportion to `view.eyes`): a figure-8 head bob driven by the
@@ -382,11 +414,14 @@ Profiled first: verify now prints the meshes behind the busiest view and the bus
 ## Measured cost (worst view found, night, Christmas on)
 | View | Draw calls now, after Part A (after the polish pass; before it; before the front-campus pass) | Triangles |
 |---|---|---|
-| Full | 42 after Part A (40; 40; 39) | 74.1k (72.9k; 72.9k; 69.5k) |
-| Fast | 38 (36; 36; 36) | 65.8k, 88.8% of Full (64.6k, 88.6%; 64.6k; 60.8k, 87%) |
-| Frame that redraws the shadow map | up to 46 (44; 44; 43), Fast 42 | 122.1k (120.9k; 121.0k; 114k), Fast 110.4k, once per 6 units walked |
+| Full | 43 after Part B (42 after Part A; 40; 40; 39) | 74.9k (74.1k; 72.9k; 72.9k; 69.5k) |
+| Fast | 39 (38; 36; 36; 36) | 66.6k, 88.9% of Full (65.8k, 88.8%; 64.6k, 88.6%; 64.6k; 60.8k, 87%) |
+| Frame that redraws the shadow map | up to 47 (46; 44; 44; 43), Fast 43 | 122.9k (122.1k; 120.9k; 121.0k; 114k), Fast 111.3k, once per 6 units walked |
 | Shadow pass alone | 4 (4; 4) | |
 | Pen fight, shadow map included | up to 35 (35; 35) | |
+
+Part B added one call, PT Sir (about 0.8k triangles), counted in every view; he is drawn only while he is out (a chase, the start line), so
+the real cost is the old 42 / 38 most of the time. The shadow pass is unchanged (he casts nothing; his ground shadow is part of his mesh).
 
 Part A added two calls, Biscuit (1.1k triangles, one rig) and the snack in hand. Verify counts both in every view, near the canteen or not and
 with something in hand or not, so the real cost away from the canteen with empty hands is the old 40 / 36.
@@ -395,6 +430,12 @@ The front-campus pass added the `road-signs` mesh (one call); the extra triangle
 steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Part B, PT Sir**: verify, `tsc`, `build` and the shots `pt-chase`, `pt-cut-close`, `pt-cut-wide` (360 px phone), `pt-lap` (with Biscuit),
+`pt-lap-gate` (phone, four gates in) pass and were looked at. Not seen: **anything in motion**: his run and arm pump, the lunge, the catch, the
+glide between beats, the fade, Skip by key and by tap, the lap played by hand, the finish (thumbs-up, Biscuit's hop), the bail and the out-of-time
+reactions; a real chase on campus (he appears only off screen, so verify's walks are the only proof of where), sounds, Local voice on screen,
+reduced motion, the landscape phone, a real phone.
+
 **Follow camera overhaul**: verify, `tsc`, `build` and the shots `follow-desktop`, `follow-phone`, `dog-eyes`, `canteen-dusk` (under the veranda),
 `gate-arrival` pass and were looked at. Not seen: **anything in motion** (the steering swing and its coast, the drag hold, the arrival settling,
 the sprint pull-back, the spring arm letting out, Biscuit trotting at heel and squeezing past posts), a real phone, the landscape phone (checked
@@ -489,29 +530,12 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
     in `turnFollow.ts`), drag to look and let go (`LOOK_HOLD`), sprint the avenue (`SPRINT_CAMERA` in `Player.tsx`), walk the canteen veranda and
     the auditorium colonnade (`POST_NEAR_LENS`, `ARM_RELEASE`), travel by the map and walk off (settle). Framing: `VIEW_MODES.third` in
     `viewModes.ts`. Q/E were not made orbit keys: Q eats the snack and E is the action key.
-00000000. **Part B, PT Sir (not built, plan):** low Campus Conduct meets the Sports Ground.
-    - **Rules, pure** (`world/ptSir.ts`, like `guardWatch.ts`): triggers when the meter is under `CONDUCT_PT = 50` (its own constant; On Watch stays
-      under 40), the player is roaming (no window, no `session` of any kind, so never during Pen Fight, Tea Run or Kutty Is Missing, not seated, no
-      cut-scene), it is between 08:00 and 18:00, and the cooldown is over (10 min after a lap, 4 min after an escape or a bail, saved per day with the
-      conduct record). He appears out of view about 25 units behind the player on walkable ground, whistles (`sfx.whistle(true)`, `dog.cue('whistle')`
-      is already wired) and chases at 8.5 units/s: a sprint (10.2) outruns him, a stroll (3.6) does not. He paths on a 1-unit grid built once from
-      `solids` (the same test as verify's flood fill), re-planned twice a second; catch within 1.1, gives up after 25 s or 30 units (escape toast).
-    - **Rig**: a `GuardSpec`-style look on the guards' skeleton (`guardRig.ts`): navy tracksuit with white side stripes, cap, whistle on its cord,
-      stopwatch in hand. One draw call, a `DetailZone` that follows him, a `ZoneSpec` for verify.
-    - **Cut-scene** (`ui/cutscene/Cutscene.tsx` + a timeline in `world/ptSir.ts`): App state `cutscene` counts as `busy` (player paused, HUD and stick
-      hidden, `thumbStick.release()`), letterbox bars, subtitles in both voices, three `cameraShot` beats: close on his whistle ("Caught you!"),
-      a two-shot as the screen fades and the player is moved to the track start (`movePlayer(..., snap)`), wide over the ground with him pointing at the
-      lane. **Skip** is always on screen; Space, Esc or a tap jumps to the end state (player at the start line, lap armed). Never take Space for the
-      jump while a cut-scene is up (the controller is paused then anyway).
-    - **Redemption lap** (`activities/ptLap.ts`, an `ActivityPlugin` that is not on the board): 8 glowing gates round the track from the Sports Ground
-      spec in `layout.ts` (reuse `createBeacon`), in order, a generous limit (about 2.5x the lap at a run), sideline shouts as toasts every gate
-      (Local: "Speed ah? Idhu walking race illa!"), PT Sir at the start line with the stopwatch. Finish: celebration (Biscuit hops if it is with you),
-      `conduct(day, 'lap')` with `CONDUCT_RULES.lap = { delta: 25, perDay: 1 }`, banner lines both voices, cooldown. **Bail**: the quit button (Gate
-      Rebel line), no conduct change, 4 min cooldown.
-    - **Verify**: trigger rules (never during any session or seat, the cooldown holds), the chase grid never crosses a wall and every spawn is
-      walkable, he outruns a walker and loses a sprinter, the timeline is finite and Skip lands on the start line, the gates are walkable and in order,
-      +25 once a day lifts 30 to 55, copy both voices through the risky-word check. **Shots**: `pt-spot` (`?pt=chase`), `pt-cut` (`?pt=cut`), `pt-lap`
-      (`?pt=lap`). Budget: one more rig call near him, the gates share the beacon's call.
+00000000. **Try PT Sir** on `npm run dev -- --host`: `?pt=cut` to see the cut-scene and play the lap from there, `?pt=lap` for the lap alone, and a
+    real chase: get the meter under 50 (walk past the gate guard without the ID a few times, or `localStorage` in devtools), clear
+    `mvit-pt-cooldown`, then roam for 35 s between 08:00 and 18:00 (`?time=10:00`). Stroll (caught) and sprint (lost); open a window mid-chase
+    (he waits), sit on a bench (called off). Bail with ✕. With Biscuit along, finish a lap. Tune in `ptSir.ts`: `PT` (speed, spawnBack,
+    escapeGap, armSeconds), `PT_COOLDOWN`, `LAP` (radii, seconds, reach), `CUT_BEATS`; the look in `ptRig.ts`; the framings in `PtSirLayer.tsx`.
+    Ideas next: a "best lap" on the profile card, a recorded whistle in `voiceClips.ts`, PT Sir on the ground in the morning leading a warm-up.
 0000000. **Try Part A** on `npm run dev -- --host`: walk and sprint in Eyes view (does the bob feel right? `FEEL` in `walkFeel.ts`), jump off the
     canteen veranda (landing dip), footsteps with sound on; buy a tea (hand-off card, reach over the counter, held in front), drink it with the chip
     or Q; buy a samosa and walk to Biscuit south of the stall (it begs), Feed, then walk, run, stop (it sits), sprint the avenue until it is winded,

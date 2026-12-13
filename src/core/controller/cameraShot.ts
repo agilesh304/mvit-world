@@ -7,6 +7,8 @@ export interface CameraShot {
   fov: number;
   /** The player is part of the picture, such as someone on a bench. Otherwise they are out of sight while the shot is on */
   showsPlayer?: boolean;
+  /** Jump to this framing instead of gliding to it (a cut in a cut-scene, best under a fade) */
+  cut?: boolean;
 }
 
 /**
@@ -37,7 +39,7 @@ export class ShotBlend {
     const shot = cameraShot.current;
     if (shot && shot.position.toArray().every(Number.isFinite) && Number.isFinite(shot.fov)) {
       // a shot that changes while it is on (a phone that turns) is followed, not jumped to
-      const k = this.t === 0 ? 1 : 1 - Math.exp(-5.5 * dt);
+      const k = this.t === 0 || shot.cut ? 1 : 1 - Math.exp(-5.5 * dt);
       this.last.position.lerp(shot.position, k);
       this.last.quaternion.slerp(shot.quaternion, k);
       this.last.fov += (shot.fov - this.last.fov) * k;

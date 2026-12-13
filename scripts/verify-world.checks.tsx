@@ -109,6 +109,9 @@ import { DOG_HEEL, DOG_HOME, DOG_LOST_GAP, DOG_REACH, DOG_SPRINT, DOG_STAMINA_SE
 import { DOG_PART_COUNT, createDogMesh, getDogGeometry, poseDog, restingAnim } from '../src/core/world/dogRig';
 import { drinkJuice, buySnack as buySnackRule } from '../src/core/data/progressRules';
 import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
+import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_CONDUCT, PT_COOLDOWN, PT_HOURS, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
+import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } from '../src/core/world/ptRig';
+import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -257,10 +260,12 @@ const guardCones = createConeMesh(GUARDS.length);
 const christmas = createChristmasMeshes(CAMPUS_ANCHORS);
 // Biscuit the canteen dog may be anywhere with the player, and the snack in the hand rides along: both counted in every view
 const dogBudget = createDogMesh().mesh;
+// PT Sir can be anywhere the player is (a chase, the start line): one rig call, counted in every view
+const ptBudget = createPtMesh().mesh;
 const heldBudget = createHeldSnackMesh();
 heldBudget.geometry = heldSnackGeometry('fresh-lime');
 heldBudget.visible = true;
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget);
+extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -1698,7 +1703,7 @@ console.log('\n== Pen Fight ==');
     else if (Array.isArray(v)) v.forEach(listen);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
   };
-  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
+  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
   for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
   check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
 }
@@ -2503,6 +2508,227 @@ console.log('\n== Walking feel, snack in hand, Biscuit ==');
   const fedOnce = changeConduct(emptyProgress(), tday, 'dog-fed');
   const fedTwice = changeConduct(fedOnce.next, tday, 'dog-fed');
   check('Biscuit and the hand-off speak both voices, and sharing a snack is +2 conduct once a day', dogCopyOk && fedOnce.next.conduct.score === CONDUCT_START + CONDUCT_RULES['dog-fed'].delta && CONDUCT_RULES['dog-fed'].delta > 0 && fedTwice.next === fedOnce.next);
+}
+
+// ================================================================ PT Sir: the chase, the cut-scene, the redemption lap
+console.log('\n== PT Sir ==');
+{
+  const today = '2026-12-11';
+  // ---- When he comes: the meter, the hour, the cooldown, a lap already run today
+  const base = { conduct: 32, hour: 10, now: 1000, until: 0, lappedToday: false };
+  const whenOk = ptEligible(base) && !ptEligible({ ...base, conduct: PT_CONDUCT }) && ptEligible({ ...base, conduct: PT_CONDUCT - 1 }) && !ptEligible({ ...base, hour: PT_HOURS[0] - 0.01 }) &&
+    ptEligible({ ...base, hour: PT_HOURS[0] }) && !ptEligible({ ...base, hour: PT_HOURS[1] }) && !ptEligible({ ...base, until: 1001 }) && !ptEligible({ ...base, lappedToday: true }) &&
+    PT_CONDUCT > CONDUCT_LOW && PT_CONDUCT < CONDUCT_START;
+  const cooldownsOk = PT_COOLDOWN.lap >= 600 && PT_COOLDOWN.escape >= 180 && PT_COOLDOWN.bail >= 180 && PT_COOLDOWN.fail >= 180;
+
+  /** The player walks round a wide circle: the brain is plain rules, the campus comes later */
+  type ChaseRun = { brain: PtChase; a: number; events: PtEvent[]; poses: Array<[number, number]>; path: Array<[number, number]>; bad: number; t: number };
+  const R = 40;
+  const ring = (): ChaseRun => ({ brain: new PtChase(), a: 0, events: [], poses: [], path: [], bad: 0, t: 0 });
+  const go = (c: ChaseRun, seconds: number, speed: number, freedom: PtFreedom = 'free', eligible = true, stop?: (e: PtEvent) => boolean): number => {
+    const from = c.t;
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      c.a += speed / 60 / R;
+      c.t += 1 / 60;
+      const x = Math.cos(c.a) * R;
+      const z = Math.sin(c.a) * R;
+      c.path.push([x, z]);
+      const ev = c.brain.tick({ dt: 1 / 60, x, y: 0, z, freedom, eligible });
+      c.events.push(...ev);
+      if (c.brain.shown) c.poses.push([c.brain.pose.x, c.brain.pose.z]);
+      if (![c.brain.pose.x, c.brain.pose.y, c.brain.pose.z, c.brain.pose.yaw].every(Number.isFinite)) c.bad++;
+      if (stop && ev.some(stop)) break;
+    }
+    return c.t - from;
+  };
+  const has = (c: ChaseRun, type: PtEvent['type']) => c.events.some((e) => e.type === type);
+  const busy = ring();
+  go(busy, 120, PLAYER_MOTION.walk, 'busy');
+  const unfit = ring();
+  go(unfit, 120, PLAYER_MOTION.walk, 'free', false);
+  const waits = ring();
+  go(waits, 30, PLAYER_MOTION.walk);
+  go(waits, 60, 0, 'paused');
+  const waited = !has(waits, 'appear');
+  const lateBy = go(waits, 10, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'appear');
+  const hidden = ring();
+  hidden.brain.unseen = () => false;
+  go(hidden, 60, PLAYER_MOTION.walk);
+  const inView = has(hidden, 'appear');
+  hidden.brain.unseen = () => true;
+  go(hidden, 0.1, PLAYER_MOTION.walk);
+  check('PT Sir comes only for a low meter in the day, after a while of free roaming, out of sight, never during an errand, match or seat, never in a cooldown or after a lap today',
+    whenOk && cooldownsOk && !has(busy, 'appear') && !has(unfit, 'appear') && waited && lateBy > 4 && lateBy < 6 && !inView && has(hidden, 'appear'),
+    `below ${PT_CONDUCT}, ${PT_HOURS[0]}:00 to ${PT_HOURS[1]}:00, after ${PT.armSeconds} s free; cooldowns ${Object.values(PT_COOLDOWN).join('/')} s`);
+
+  // ---- A stroll is caught; a sprint (with a second to react) loses him; both on the player's own footsteps
+  const walker = ring();
+  const appearAt = go(walker, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'appear');
+  const arc = (c: ChaseRun) => {
+    let d = Math.atan2(Math.sin(c.a - Math.atan2(c.brain.pose.z, c.brain.pose.x)), Math.cos(c.a - Math.atan2(c.brain.pose.z, c.brain.pose.x)));
+    if (d < 0) d += Math.PI * 2;
+    return d * R;
+  };
+  const spawnGap = arc(walker);
+  const caughtIn = go(walker, 40, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'caught');
+  const caught = has(walker, 'caught') && walker.brain.phase === 'caught';
+  const sprinter = ring();
+  go(sprinter, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'appear');
+  go(sprinter, 1, PLAYER_MOTION.walk);
+  const escapedIn = 1 + go(sprinter, 40, PLAYER_MOTION.run, 'free', true, (e) => e.type === 'escaped');
+  const escape = sprinter.events.find((e) => e.type === 'escaped');
+  const onTrail = (c: ChaseRun) => Math.max(...c.poses.map(([x, z]) => Math.min(...c.path.map(([a, b]) => Math.hypot(a - x, b - z)))));
+  const offTrail = Math.max(onTrail(walker), onTrail(sprinter));
+  check('a stroll is caught, a sprint loses him, and he only ever runs on the player\'s own footsteps',
+    Math.abs(appearAt - PT.armSeconds) < 0.1 && Math.abs(spawnGap - PT.spawnBack) < 0.6 && caught && caughtIn > 4 && caughtIn < 15 && escape?.type === 'escaped' && escape.why === 'gap' && escapedIn < PT.giveUp && escapedIn > 5 && offTrail < 0.1 && PT.speed > PLAYER_MOTION.walk && PT.speed < PLAYER_MOTION.run && walker.bad + sprinter.bad === 0,
+    `appears ${spawnGap.toFixed(1)} back, catches a stroller in ${caughtIn.toFixed(1)} s, a sprinter is gone in ${escapedIn.toFixed(1)} s; ${offTrail.toFixed(3)} off the footsteps at most`);
+
+  // ---- An errand, a match or a seat calls a chase off; so does a jump across the map; nonsense input changes nothing
+  const off1 = ring();
+  go(off1, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'go');
+  go(off1, 0.5, PLAYER_MOTION.walk);
+  go(off1, 0.2, PLAYER_MOTION.walk, 'busy');
+  const calledOff = off1.events.some((e) => e.type === 'escaped' && e.why === 'called-off') && off1.brain.phase === 'off';
+  const off2 = ring();
+  go(off2, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'go');
+  const jumpEv = off2.brain.tick({ dt: 1 / 60, x: 500, y: 0, z: 500, freedom: 'free', eligible: true });
+  const jumpedOff = jumpEv.some((e) => e.type === 'escaped' && e.why === 'called-off') && off2.brain.phase === 'off';
+  const paused = ring();
+  go(paused, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'go');
+  const before = { ...paused.brain.pose };
+  go(paused, 3, 0, 'paused');
+  const froze = paused.brain.pose.x === before.x && paused.brain.pose.z === before.z && paused.brain.chasing;
+  const z0 = new PtChase();
+  z0.tick({ dt: NaN, x: NaN, y: 0, z: 0, freedom: 'free', eligible: true });
+  z0.tick({ dt: 1 / 60, x: 1, y: 0, z: Infinity, freedom: 'free', eligible: true });
+  check('a session or seat calls the chase off, so does the map; a window makes him wait', calledOff && jumpedOff && froze && Number.isFinite(z0.pose.x + z0.pose.z));
+
+  // ---- On the real campus: chased round the Sports Ground, he stands only on free ground, and the lunge sees the solids
+  const solidsClear = (ax: number, az: number, bx: number, bz: number) => {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1);
+    for (let i = 0; i <= n; i++) if (hitAt(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, 0.05)) return false;
+    return true;
+  };
+  const real = new PtChase();
+  real.clear = solidsClear;
+  const lapPath: Array<[number, number]> = [];
+  let [lx, lz] = [LAP_START.x, LAP_START.z];
+  for (let lapN = 0; lapN < 3; lapN++) {
+    for (const [gx, gz] of LAP_GATES) {
+      while (Math.hypot(gx - lx, gz - lz) > 0.5) {
+        const d = Math.hypot(gx - lx, gz - lz);
+        lx += ((gx - lx) / d) * (PLAYER_MOTION.walk / 60);
+        lz += ((gz - lz) / d) * (PLAYER_MOTION.walk / 60);
+        lapPath.push([lx, lz]);
+      }
+    }
+  }
+  const realFaults: string[] = [];
+  let realCaught = false;
+  for (const [x, z] of lapPath) {
+    const ev = real.tick({ dt: 1 / 60, x, y: 0, z, freedom: 'free', eligible: true });
+    if (ev.some((e) => e.type === 'appear') && (hitAt(real.pose.x, real.pose.z, 0.3) || !inWalkable(real.pose.x, real.pose.z, 1))) realFaults.push('appears in a wall');
+    if (real.shown && hitAt(real.pose.x, real.pose.z, 0.25)) realFaults.push(`in ${hitAt(real.pose.x, real.pose.z, 0.25)} at (${real.pose.x.toFixed(1)}, ${real.pose.z.toFixed(1)})`);
+    if (ev.some((e) => e.type === 'caught')) {
+      realCaught = true;
+      break;
+    }
+  }
+  check('chased round the Sports Ground, he appears and runs only on free ground and catches a stroller', realFaults.length === 0 && realCaught, [...new Set(realFaults)].slice(0, 3).join('; '));
+
+  // ---- The cut-scene: three beats, finite, the move under black; Skip from anywhere lands on the start line with the lap armed
+  const cut = newCut();
+  const seen: string[] = [];
+  let blackAtMove = false;
+  let steps = 0;
+  while (!cut.ended && steps < 10000) {
+    for (const e of advanceCut(cut, 1 / 60)) {
+      seen.push(e);
+      if (e === 'move') blackAtMove = cutBlack(cut.t);
+    }
+    steps++;
+  }
+  const skips = [0, 1.2, 3.3, 6.5].map((t0) => {
+    const r = newCut();
+    const early = advanceCut(r, t0);
+    const sk = advanceCut(r, 0, true);
+    return [...early, ...sk].join() === 'move,end' && r.ended && advanceCut(r, 1).length === 0;
+  });
+  const nan = newCut();
+  advanceCut(nan, NaN);
+  const startFree = hitAt(LAP_START.x, LAP_START.z, 0.6) === null && inWalkable(LAP_START.x, LAP_START.z, 2);
+  const coachFree = hitAt(LAP_COACH.x, LAP_COACH.z, 0.4) === null && Math.hypot(LAP_COACH.x - LAP_START.x, LAP_COACH.z - LAP_START.z) > 1.5 && Math.hypot(LAP_COACH.x - LAP_START.x, LAP_COACH.z - LAP_START.z) < 4;
+  const subtitles = (['general', 'local'] as const).every((k) => COPY[k].pt.cut.length === CUT_BEATS.length);
+  check('the cut-scene has three beats, moves the player under black, ends, and Skip from any beat lands on the start line with the lap armed',
+    seen.join() === 'move,end' && cut.t === CUT_SECONDS && steps <= Math.ceil(CUT_SECONDS * 60) + 1 && blackAtMove && CUT_BEATS.length === 3 && cutBeat(0) === 0 && cutBeat(CUT_BEATS[0].until) === 1 && cutBeat(CUT_SECONDS) === 2 && skips.every(Boolean) && nan.t === 0 && startFree && coachFree && subtitles,
+    `${CUT_SECONDS} s; black ${CUT_FADE.out} to ${CUT_FADE.in} s around the move at ${CUT_FADE.move} s`);
+
+  // ---- The lap: eight gates in order round the ground, on free ground; a run makes it, a stroll does not, a thumb does
+  const ang = LAP_GATES.map(([x, z]) => Math.atan2((LAP.cz - z) / LAP.bz, (LAP.cx - x) / LAP.ax));
+  const stepAng = ang.map((a, i) => {
+    const prev = i ? ang[i - 1] : Math.atan2((LAP.cz - LAP_START.z) / LAP.bz, (LAP.cx - LAP_START.x) / LAP.ax);
+    let d = a - prev;
+    while (d <= 0) d += Math.PI * 2;
+    return d;
+  });
+  const inOrder = stepAng.every((d) => Math.abs(d - (Math.PI * 2) / LAP.gates) < 0.15);
+  const lapFaults: string[] = [];
+  for (const [i, [x, z]] of LAP_GATES.entries()) if (hitAt(x, z, 0.8) || !inWalkable(x, z, 2)) lapFaults.push(`gate ${i + 1} at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+  /** A player heading straight for each gate until it counts */
+  const lapWalk = (speed: number) => {
+    const run = newRun();
+    let [x, z] = [LAP_START.x, LAP_START.z];
+    let dist = 0;
+    for (let i = 0; i < 60 * 60 && run.phase === 'running'; i++) {
+      const t = (PT_LAP_SPEC.steps[run.step].target as { at: [number, number] }).at;
+      const d = Math.hypot(t[0] - x, t[1] - z);
+      const step = Math.min(d, speed / 60);
+      x += ((t[0] - x) / Math.max(d, 1e-6)) * step;
+      z += ((t[1] - z) / Math.max(d, 1e-6)) * step;
+      dist += step;
+      if (hitAt(x, z, 0.32)) lapFaults.push(`the lap line meets ${hitAt(x, z, 0.32)} at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+      advanceRun(PT_LAP_SPEC, run, 1 / 60, { x, z }, { x: t[0], z: t[1] });
+    }
+    return { run, dist };
+  };
+  const ran = lapWalk(PLAYER_MOTION.run);
+  const strolled = lapWalk(PLAYER_MOTION.walk);
+  const lapDist = ran.dist;
+  const thumb = (lapDist * 0.9) / PLAYER_MOTION.run + (lapDist * 0.1) / PLAYER_MOTION.walk + 1.5;
+  check('the lap: eight gates in order round the ground on free ground, the last on the start line; a run makes it, a thumb too, a stroll does not',
+    inOrder && lapFaults.length === 0 && LAP_GATES.length === 8 && Math.hypot(LAP_GATES[7][0] - LAP_START.x, LAP_GATES[7][1] - LAP_START.z) < LAP.reach && ran.run.phase === 'won' && ran.run.elapsed * 1.35 < LAP.seconds && thumb < LAP.seconds * 0.75 && strolled.run.phase === 'lost' && strolled.run.reason === 'time' && !listActivities().some((a) => a.id === PT_LAP_ID) && ptLap.status === 'open',
+    [...new Set(lapFaults)].slice(0, 3).join('; ') || `${lapDist.toFixed(0)} units of ${lapLength().toFixed(0)} round; run ${ran.run.elapsed.toFixed(1)} s, thumb ${thumb.toFixed(1)} s, stroll out of time at ${LAP.seconds} s`);
+
+  // ---- Conduct and copy
+  const low = emptyProgress();
+  low.conduct.score = 30;
+  const lapOnce = changeConduct(low, today, 'lap');
+  const lapTwice = changeConduct(lapOnce.next, today, 'lap');
+  check('a finished lap lifts the meter by 25 once a day (30 to 55)', lapOnce.next.conduct.score === 55 && lapTwice.next === lapOnce.next && lapOnce.next.conduct.score >= PT_CONDUCT);
+  const ptCopyOk = (['general', 'local'] as const).every((k) => {
+    const c = COPY[k].pt;
+    return c.name === 'PT Sir' && !!c.skip.trim() && !!c.role.trim() && [c.spotted, c.escaped.gap, c.escaped.time, c.withDog, c.slow, c.bail, c.done(12.3), ...c.shouts].every((x) => x.title.trim() && x.body.trim() && x.title.length <= 40 && x.body.length <= 120) &&
+      c.cut.every((l) => l.trim() && l.length <= 84) && c.gate(1, 8) !== c.gate(8, 8) && COPY[k].conduct.banner.lap.every((l) => l.length <= 22) && PT_LAP_SPEC.steps.every((s) => s.objective[k].trim() && (!s.arrived || (s.arrived.title[k].trim() && s.arrived.body[k].trim())));
+  });
+  check('PT Sir speaks both voices, subtitles fit a phone, and the lap stamp fits too', ptCopyOk, `${PT_LAP_SPEC.steps.filter((s) => s.arrived).length} sideline shouts`);
+
+  // ---- The rig: one mesh, every gesture solves, whistle at his lips
+  const G = ptGestures();
+  const ptArmFaults: string[] = [];
+  for (const [name, hands] of Object.entries(PT_HANDS) as Array<[keyof typeof PT_HANDS, (typeof PT_HANDS)[keyof typeof PT_HANDS]]>) {
+    hands.forEach((target, i) => {
+      const pose = G[name][i];
+      if (!target || !pose) return;
+      const d = handPoint(i ? -1 : 1, pose, new THREE.Vector3()).distanceTo(new THREE.Vector3(...target));
+      if (d > 0.06) ptArmFaults.push(`${name} ${(d * 100).toFixed(0)} cm off`);
+    });
+  }
+  const ptGeo = buildPtGeometry();
+  const parts = ptGeo.attributes.part.array as Float32Array;
+  const ptMesh = createPtMesh().mesh;
+  check('PT Sir is one mesh and one draw call that casts no shadow, every gesture solves, and his uniforms fit old phones',
+    ptArmFaults.length === 0 && Math.max(...parts) === PT_PART_COUNT - 1 && PT_PART_COUNT * 4 < 128 && !ptMesh.castShadow && ptMesh.children.length === 0 && (ptGeo.attributes.position.array as Float32Array).every(Number.isFinite),
+    ptArmFaults.join(', ') || `${ptGeo.attributes.position.count / 3} triangles, ${PT_PART_COUNT * 4} uniform vectors`);
 }
 
 console.log('\n== Texture recovery ==');

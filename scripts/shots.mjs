@@ -89,6 +89,13 @@ const SHOTS = [
   { name: 'apj-bed-drone', device: DESKTOP, query: 'autospawn&id=1&season=christmas&view=drone&at=22,6,3.0&time=13:55', wait: 7 },
   { name: 'apj-corner', device: DESKTOP, query: 'autospawn&id=1&season=christmas&view=drone&at=41,13.5,0.8&time=16:43', wait: 7 },
   { name: 'front-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=drone&time=13:15', wait: 7 },
+  // PT Sir: running at you across the Sports Ground (seen from the front); the cut-scene held on its close-up and on its wide beat (phone);
+  // the lap at the start line with Biscuit and the stopwatch; on a phone, four gates in (the beacon on the fifth, a sideline shout)
+  { name: 'pt-chase', device: DESKTOP, query: 'autospawn&id=1&view=front&at=100,-150,0&pt=chase&time=10:00', wait: 7 },
+  { name: 'pt-cut-close', device: DESKTOP, query: 'autospawn&id=1&at=100,-150,0&pt=cut&beat=0&time=10:00', wait: 8 },
+  { name: 'pt-cut-wide', device: PHONE_360, query: 'autospawn&touch=1&id=1&at=100,-150,0&pt=cut&beat=2&time=10:00', wait: 13 },
+  { name: 'pt-lap', device: DESKTOP, query: 'autospawn&id=1&pt=lap&dog=follow&at=91.85,-156.48,0&time=10:00', wait: 8 },
+  { name: 'pt-lap-gate', device: PHONE_360, query: 'autospawn&touch=1&id=1&pt=lap&gate=4&time=10:00', wait: 9 },
 ];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };

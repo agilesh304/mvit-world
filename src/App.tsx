@@ -64,6 +64,12 @@ import { conductTier, idWornOn } from './core/data/conduct';
 import { COPY, type Copy } from './core/copy/dictionary';
 import { ConductBanner, type BannerShot } from './ui/conduct/ConductBanner';
 import type { GameEvent } from './ui/Toasts';
+import { PtSirLayer, type CutView, type PtLayerInput } from './core/world/PtSirLayer';
+import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownUntil, newCut, ptEligible, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
+import { PT_LAP_ID, ptLap } from './core/activities/ptLap';
+import { createStore } from './core/activities/store';
+import type { ActivityResult } from './core/activities/types';
+import { Cutscene } from './ui/cutscene/Cutscene';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -203,8 +209,10 @@ export function App() {
     if (npc.opens) open(npc.opens);
     else if (!onStage.current) setSelectedNpc(npc);
   }, [open]);
-  /** A window covers the campus: the player waits and the HUD steps aside */
-  const busy = spawnModalOpen || openWindow !== null;
+  /** PT Sir's cut-scene has the screen (world/ptSir.ts) */
+  const [cutOn, setCutOn] = useState(false);
+  /** A window or the cut-scene covers the campus: the player waits and the HUD steps aside */
+  const busy = spawnModalOpen || openWindow !== null || cutOn;
   // Windows, matches and benches let go of the thumb stick in MobileControls, the map in CampusHUD. A student's card does it here
   useEffect(() => {
     if (selectedNpc) thumbStick.release();
@@ -230,7 +238,10 @@ export function App() {
 
   // Errands and matches (core/activities)
   const { vibe } = useVibe();
+  /** PT Sir's lap books its own result (conduct, cooldown, his reaction): set up further down */
+  const ptLapEnded = useRef<(result: ActivityResult) => void>(() => {});
   const { session, start, finish } = useActivity((plugin, result) => {
+    if (plugin.id === PT_LAP_ID) return ptLapEnded.current(result);
     if (result.outcome === 'won' && plugin.id === lostElephant.id) {
       playReaction('quest/win', vibe);
       window.setTimeout(() => conduct(day, 'kutty'), 0);
@@ -510,6 +521,7 @@ export function App() {
   const onDogNews = useCallback(
     (news: DogNews) => {
       if (news === 'followed') return; // the feeding toast said it
+      if (ptInput.current.cut) return; // the cut-scene takes Biscuit along to the start line
       if (news === 'noticed' && !once('dog-noticed', 45)) return;
       sayCopy((c) => c.dog[news]);
     },
@@ -525,6 +537,125 @@ export function App() {
     const { x, z } = playerPosRef.current;
     const near = kind === 'horn' ? Math.hypot(dog.pose.x - HORN_SPOT.x, dog.pose.z - HORN_SPOT.z) < 45 : dog.distanceTo(x, z) < 12;
     if (dog.cue(kind, near) && once(`dog-${kind}`, 30)) sayCopy((c) => c.dog[kind]);
+  };
+
+  // ---- PT Sir (world/ptSir.ts, PtSirLayer.tsx): a low meter in the day brings him; a sprint loses him, a stroll means a lap of the ground
+  const pt = useMemo(() => new PtChase(), []);
+  const cutView = useMemo(() => createStore<CutView | null>(null), []);
+  const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
+  const ptUntil = useRef(cooldownUntil());
+  const lappedToday = progress.conduct.day === day && (progress.conduct.counts.lap ?? 0) >= 1;
+  // never during an errand, a match or a seat; a window only makes everything wait
+  ptInput.current.freedom = cutOn || session || seat ? 'busy' : busy ? 'paused' : 'free';
+  ptInput.current.eligible = ptEligible({ conduct: progress.conduct.score, hour, now: Date.now(), until: ptUntil.current, lappedToday });
+  ptInput.current.lapOn = session?.plugin.id === PT_LAP_ID;
+  const ptMood = (act: PtLayerInput['mood']['act']) => {
+    ptInput.current.mood = { act, at: performance.now() / 1000 };
+  };
+  const ptCooldown = (kind: PtCooldown) => {
+    ptUntil.current = startCooldown(kind);
+  };
+  /** Calls `f` once the player stands near (x, z): a staged or scripted move can take a moment to land */
+  const whenAt = useCallback((x: number, z: number, f: () => void, patience = 20000) => {
+    const started = Date.now();
+    const poll = () => {
+      const p = playerPosRef.current;
+      if (Math.hypot(p.x - x, p.z - z) < 1.5) f();
+      else if (Date.now() - started < patience) window.setTimeout(poll, 150);
+    };
+    poll();
+  }, []);
+  /** Caught: the cut-scene takes the screen. `hold` keeps it on one beat (shots only) */
+  const beginCut = (hold: number | null = null) => {
+    thumbStick.release();
+    setSelectedNpc(null);
+    setOpenWindow(null);
+    Object.assign(ptInput.current, { cut: newCut(), skip: false, hold });
+    sfx.whistle(true);
+    sfx.buzz(80);
+    setCutOn(true);
+  };
+  const ptEvents = useRef<(events: PtEvent[]) => void>(() => {});
+  ptEvents.current = (events) => {
+    const appeared = events.some((e) => e.type === 'appear');
+    for (const e of events) {
+      switch (e.type) {
+        case 'appear':
+          sfx.whistle(true);
+          sfx.buzz(40);
+          dogHears('whistle');
+          sayCopy((c) => c.pt.spotted);
+          break;
+        case 'whistle': {
+          if (appeared) break;
+          const { x, z } = playerPosRef.current;
+          if (Math.hypot(pt.pose.x - x, pt.pose.z - z) < 30) sfx.whistle();
+          ptMood('blow');
+          break;
+        }
+        case 'caught':
+          beginCut();
+          break;
+        case 'escaped': {
+          ptCooldown('escape');
+          const why = e.why;
+          if (why !== 'called-off') sayCopy((c) => c.pt.escaped[why]);
+          break;
+        }
+        case 'go':
+          break;
+      }
+    }
+  };
+  const onPtEvents = useCallback((events: PtEvent[]) => ptEvents.current(events), []);
+  /** Biscuit was following when the cut-scene moved the player: it comes along to the start line */
+  const dogAlong = useRef(false);
+  const ptCut = useRef<(what: 'move' | 'end') => void>(() => {});
+  ptCut.current = (what) => {
+    if (what === 'move') {
+      dogAlong.current = dog.following;
+      movePlayer([LAP_START.x, 1.2, LAP_START.z], LAP_START.yaw, true);
+      pt.coach(LAP_COACH.x, 0, LAP_COACH.z, Math.atan2(LAP_START.x - LAP_COACH.x, LAP_START.z - LAP_COACH.z));
+      if (dogAlong.current) whenAt(LAP_START.x, LAP_START.z, () => dog.adopt(LAP_START.x, 0, LAP_START.z, LAP_START.yaw));
+      return;
+    }
+    Object.assign(ptInput.current, { cut: null, hold: null, skip: false });
+    setCutOn(false);
+    standUp();
+    start(ptLap);
+    sfx.whistle();
+    ptMood('blow');
+  };
+  const onPtCut = useCallback((what: 'move' | 'end') => ptCut.current(what), []);
+  const skipCut = useCallback(() => {
+    ptInput.current.skip = true;
+    ptInput.current.hold = null;
+  }, []);
+  ptLapEnded.current = (result) => {
+    const leaveIn = (ms: number) => window.setTimeout(() => pt.dismiss(), ms);
+    if (result.outcome === 'won') {
+      conduct(day, 'lap');
+      ptCooldown('lap');
+      sfx.result(true);
+      ptMood('cheer');
+      const seconds = result.seconds;
+      sayCopy((c) => c.pt.done(seconds));
+      if (dog.cheer()) window.setTimeout(() => sayCopy((c) => c.pt.withDog), 1400);
+      leaveIn(7000);
+    } else if (result.outcome === 'lost' && result.reason === 'time') {
+      ptCooldown('fail');
+      sfx.result(false);
+      ptMood('shake');
+      sayCopy((c) => c.pt.slow);
+      leaveIn(5000);
+    } else {
+      // given up, or off by the map: a Gate Rebel for today
+      ptCooldown('bail');
+      sfx.whistle(true);
+      ptMood('shake');
+      sayCopy((c) => c.pt.bail);
+      leaveIn(result.outcome === 'lost' && result.reason === 'travel' ? 0 : 3500);
+    }
   };
 
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
@@ -594,6 +725,51 @@ export function App() {
       };
       later(1400, adoptWhenThere);
     }
+    // `?pt=chase`: PT Sir running at you from behind (frozen there); `?pt=cut&beat=0..2`: the cut-scene held on a beat; `?pt=lap`: at the
+    // start line with the lap running, `&gate=N` steps through the first N gates
+    const ptStage = searchParams.get('pt');
+    const yawNow = at && at.length >= 3 && Number.isFinite(at[2]) ? at[2] : PLAYER_SPAWN.yaw;
+    const whereNow = (f: (x: number, y: number, z: number) => void) => {
+      const go = () => {
+        const { x, y, z } = playerPosRef.current;
+        f(x, y - 0.825, z);
+      };
+      if (at) whenAt(at[0], at[1], go, 60000);
+      else go();
+    };
+    if (ptStage === 'chase')
+      later(1500, () =>
+        whereNow((x, y, z) => {
+          ptInput.current.freeze = true;
+          ptEvents.current(pt.stageBehind(x, y, z, yawNow, 6.5, true));
+        })
+      );
+    if (ptStage === 'cut') {
+      const beat = Number(searchParams.get('beat'));
+      later(1500, () =>
+        whereNow((x, y, z) => {
+          pt.stageCaught(x, y, z, yawNow);
+          beginCut(beat >= 0 && beat <= 2 && searchParams.has('beat') ? beat : null);
+        })
+      );
+    }
+    if (ptStage === 'lap') {
+      later(1000, () => movePlayer([LAP_START.x, 1.2, LAP_START.z], LAP_START.yaw, true));
+      const gates = Math.max(0, Math.min(LAP_GATES.length - 1, Math.floor(Number(searchParams.get('gate')) || 0)));
+      const stepTo = (k: number) => {
+        if (k >= gates) return;
+        const [gx, gz] = LAP_GATES[k];
+        const [nx, nz] = LAP_GATES[k + 1];
+        movePlayer([gx, 1.2, gz], Math.atan2(-(nx - gx), -(nz - gz)), true);
+        whenAt(gx, gz, () => later(350, () => stepTo(k + 1)));
+      };
+      whenAt(LAP_START.x, LAP_START.z, () => {
+        pt.coach(LAP_COACH.x, 0, LAP_COACH.z, Math.atan2(LAP_START.x - LAP_COACH.x, LAP_START.z - LAP_COACH.z));
+        start(ptLap);
+        later(400, () => stepTo(0));
+      }, 60000);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasArrived, searchParams, movePlayer, startPenFight, progress, putOnId, takeOffId, day, dog]);
 
   const handlePlayerMove = useCallback(
@@ -699,6 +875,7 @@ export function App() {
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
+          <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onCut={onPtCut} cutView={cutView} />
 
           {session?.plugin.Scene && (
             <session.plugin.Scene
@@ -828,6 +1005,7 @@ export function App() {
 
       <Toasts toasts={toasts} onDrop={dropToast} />
       <ConductBanner shot={banner} onDone={dropBanner} />
+      {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
       <SpawnModal
         returning={hasArrived}

@@ -19,7 +19,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off)) |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off), `?hold=<snack>`, `?dog=follow`, `?pt=chase\|cut\|lap` with `&beat=0..2` or `&gate=N`) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext`. `frontCampus.ts` holds the black steps, the Central Park globe and walks, and the entry-road signs (all inside `ctx.later`) |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
@@ -42,6 +42,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/seats.ts`, `src/core/scenic/`, `src/ui/scenic/` | Sit and chill: the seats and their camera pictures; the part of the day, the order of the subtitles and the seat camera; the overlay |
 | `src/core/canteen/` | Snacks, prices and perks. `snacks.ts` is the data, `perks.ts` is pure, `usePerks.ts` runs the clock. `carry.ts`: the snack in the hand (taken, held, eaten or given), one shared object like `livePlayer`; `heldSnack.ts`: its little shapes. The arm pose rides in `iPose.y` below zero (`carryArm`/`carryHand` in `avatarMesh.ts`) |
 | `src/core/world/dog.ts`, `dogRig.ts`, `DogLayer.tsx` | Biscuit, the canteen dog: the rules without three.js (lounge, beg, eat, follow on the player's own footsteps, winded, home), one rig draw call with its own shadow and heart, and the layer that feeds it the player and plays its sounds. App offers `feed` / `pat` next to it |
+| `src/core/world/ptSir.ts`, `ptRig.ts`, `PtSirLayer.tsx`, `src/core/activities/ptLap.ts`, `src/ui/cutscene/` | PT Sir. `ptSir.ts`: the rules without three.js (when he comes, the chase on the player's own footsteps, the cooldown, the cut-scene timeline, the lap's gates round the Sports Ground). `ptRig.ts`: one draw call on the guards' skeleton, with his own ground shadow. `PtSirLayer.tsx`: ticks the chase, poses him, and drives the cut-scene's camera beats through `cameraShot`. `ptLap.ts`: the lap, a mission that is not on the board. `Cutscene.tsx`: letterbox, subtitles, the fade and Skip |
 | `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`), the Tea Run, Kutty Is Missing (`lostElephant.ts`) and `penFight/` |
 | `src/core/activities/penFight/` | `physics.ts`, `match.ts`, `bots.ts`, `slingshot.ts` are plain rules without three.js; `PenFightScene.tsx` draws them, `benchShot.ts` frames them. The bench itself: `world/penBench.ts` and `build/apj.ts` |
 | `src/ui/daily/`, `src/ui/canteen/`, `src/ui/penFight/` | The MVIT Daily; the canteen menu and the perk chips; lobby, scoreboard, result and share card of the pen fight. `shareImage.ts` holds what both 1080 x 1920 share cards use |
@@ -102,6 +103,10 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   `VIEW_MODES.third` or `aimHeight()` in `viewModes.ts` only; verify projects the body and the dog and fails if either leaves the picture.
 - The follow camera's spring arm pulls in at once for walls, and for a post only when it is close to the lens (`POST_NEAR_LENS` in `Player.tsx`),
   then lets out gently (`ARM_RELEASE`). Posts near the player are ignored on purpose.
+- PT Sir never starts and never keeps chasing during an activity or a seat (`PtFreedom` 'busy'), waits while a window is open ('paused'),
+  and stays away for `PT_COOLDOWN` after a chase or a lap (kept on the device) and for the rest of the day after a finished lap. A new
+  cut-scene: put its beats in a pure timeline like `advanceCut()` (Skip jumps to the end state), make App's `busy` cover it, and drive the
+  camera through `cameraShot` (`cut: true` jumps, best under the fade). Skip on key up, so a held Space never becomes a jump.
 - In Eyes view the held snack is drawn in the picture's lower right corner by `onBeforeRender` on the same mesh (`liveView.eyes`): keep it there,
   not in a `useFrame`, or it lags the camera.
 
