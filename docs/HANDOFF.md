@@ -3,7 +3,7 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
-- **Living-world gameplay, Part A (walking feel, snack in hand, Biscuit the canteen dog), 2026-12-13: the local commit that adds this line**,
+- **Living-world gameplay, Part A (walking feel, snack in hand, Biscuit the canteen dog), 2026-12-13: commit `65aad81`**,
   on top of `c0d9ecd`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir chase, cut-scene, redemption lap) is planned in
   Next steps, not built. Verify now takes about 6 minutes while a dev server and browser tabs are open (about 1 minute without).
 - **Precision correction: steps in the park corner + south bed wall to wall, 2026-12-13: commit `8170b55`**, on top of
