@@ -3,14 +3,15 @@ import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import type { ConductTier } from '../data/conduct';
 import { livePlayer } from '../controller/livePlayer';
+import { DetailZone, type ZoneSpec } from '../perf/detailZones';
 import { sharedUniforms } from './materials';
 import { GUARDS, type GuardId, type GuardSpec } from './guards';
 import { CONE_TINT, GPART, GUARD_SCALE, HIP, createConeMesh, createGuardMesh, guardGestures, type GuardGesture, type GuardRig } from './guardRig';
 import { GuardWatch, type GuardAct, type GuardState, type WatchEvent } from './guardWatch';
 import { HAND_DROP, JOINT, armMatrices, type ArmPose } from './pattaniRig';
 
-/** Beyond this a guard is too small to read and is not drawn; the cones go when every guard is this far */
-const DRAW_DISTANCE = 70;
+/** Beyond this a guard is too small to read and is not drawn (Full, Fast); the cones go when every guard is this far */
+const GUARD_REACH = [70, 55] as const;
 const TAP_DISTANCE = 16;
 
 export interface GuardInput {
@@ -142,6 +143,11 @@ function boundsOf(g: GuardSpec): THREE.Sphere {
 
 /** Spheres the guard meshes are culled by, for `npm run verify` */
 export const GUARD_BOUNDS = GUARDS.map(boundsOf);
+/** The zone verify counts a guard by: his whole post or patrol (perf/detailZones.ts) */
+export const guardZone = (i: number): ZoneSpec => {
+  const { center: c, radius } = GUARD_BOUNDS[i];
+  return { x: c.x, y: c.y, z: c.z, radius, reach: GUARD_REACH };
+};
 
 /**
  * The three campus guards and their vision cones: four draw calls at most, usually two (only one post is ever near you). Ticks the
@@ -149,6 +155,8 @@ export const GUARD_BOUNDS = GUARDS.map(boundsOf);
  */
 export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, onTap }) => {
   const rigs = useMemo<GuardRig[]>(() => GUARDS.map((g, i) => createGuardMesh(g.look, GUARD_BOUNDS[i])), []);
+  // One zone per guard, following him: drawn within reach, posed every frame near and on screen, less often otherwise
+  const zones = useMemo(() => GUARDS.map(() => new DetailZone({ x: 0, y: 1.2, z: 0, radius: 1.2, reach: GUARD_REACH })), []);
   const cones = useMemo(() => {
     const mesh = createConeMesh(GUARDS.length);
     const clip = mesh.geometry.attributes.iClip as THREE.InstancedBufferAttribute;
@@ -186,10 +194,10 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
   );
 
   useFrame(({ camera, clock }, delta) => {
-    const dt = Math.min(delta, 0.05);
+    const frameDt = Math.min(delta, 0.05);
     const P = livePlayer;
     const inp = input.current;
-    const events = watch.tick({ dt, x: P.x, z: P.z, idWorn: inp.idWorn, tier: inp.tier, hour: inp.hour, roaming: inp.roaming });
+    const events = watch.tick({ dt: frameDt, x: P.x, z: P.z, idWorn: inp.idWorn, tier: inp.tier, hour: inp.hour, roaming: inp.roaming });
     if (events.length) emit.current(events);
     const night = sharedUniforms.uNight.value > 0.35;
     const time = clock.elapsedTime;
@@ -203,7 +211,10 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       const rig = rigs[i];
       const s = live.current[i];
       const { pose } = g;
-      const near = _cam.distanceTo(_v.set(pose.x, 1.2, pose.z)) < DRAW_DISTANCE;
+      const zone = zones[i];
+      zone.spec.x = pose.x;
+      zone.spec.z = pose.z;
+      const near = zone.update().drawn;
       rig.mesh.visible = near;
       anyNear ||= near;
       const tap = tapRefs.current[i];
@@ -215,6 +226,9 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       iTint.setXYZW(i, tint.colour.r, tint.colour.g, tint.colour.b, near ? tint.strength : 0);
       cones.setMatrixAt(i, _m.compose(_v.set(pose.x, 0.06, pose.z), _q.setFromAxisAngle(_up, pose.look), _s.set(1, 1, 1)));
       if (!near) return;
+      // posing is the dear part: skipped frames hand their time to the next pose
+      const dt = zone.tick(frameDt);
+      if (!dt) return;
 
       // ---- What he does
       const a = actPose(g, g.actT, night);

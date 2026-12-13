@@ -5,12 +5,16 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { lostElephantState } from '../activities/lostElephant';
 import type { ActivitySession } from '../activities/types';
 import { livePlayer } from '../controller/livePlayer';
+import { DetailZone, type ZoneSpec } from '../perf/detailZones';
 import { PATTANI, PATTANI_CAR, fromCar } from './pattani';
 import { onPattaniCue, type PattaniCue } from './pattaniCues';
 import { JOINT, PART, PARKING_SPHERE, armMatrices, carMatrix, createPattaniMesh, dashPoint, gestures, pointAt, rigUniforms, type ArmPose, type Gesture } from './pattaniRig';
 
-/** Beyond this the act is too small to read: the mesh is not drawn at all */
-const DRAW_DISTANCE = 70;
+/**
+ * West Parking: his act, the car's lamps and Kutty's hiding spots. Drawn within reach of the lot's edge (Full, Fast): about 70 and 56 from
+ * him, as before; posed every frame only when near and on screen (perf/detailZones.ts)
+ */
+export const PARKING_ZONE: ZoneSpec = { x: PARKING_SPHERE.center.x, y: PARKING_SPHERE.center.y, z: PARKING_SPHERE.center.z, radius: PARKING_SPHERE.radius, reach: [48, 34] };
 const TAP_DISTANCE = 16;
 /** Seconds each act plays for, before he goes back to standing guard */
 const ACTS = { startle: 1.3, shush: 2.4, panic: 3.4, remind: 2.0, found: 1.8, thanks: 4.4, busy: 1.6 } as const;
@@ -115,19 +119,24 @@ export const PattaniLayer: React.FC<PattaniLayerProps> = ({ session, onTalk, onH
     [mesh]
   );
 
-  useFrame(({ camera }, delta) => {
-    const dt = Math.min(delta, 0.05);
+  const zone = useMemo(() => new DetailZone(PARKING_ZONE), []);
+  useFrame((_, delta) => {
+    let dt = Math.min(delta, 0.05);
     const s = live.current;
     s.clock += dt;
     s.t += dt;
     s.flash = Math.max(0, s.flash - dt);
     rigUniforms.uFlash.value = s.flash > 0 ? (Math.sin(s.flash * 26) > -0.2 ? 1 : 0.15) : 0;
     const quest = lostElephantState(session$.current);
-    const far = camera.position.distanceTo(_v.set(PATTANI.x, 1.2, PATTANI.z)) > DRAW_DISTANCE;
-    mesh.visible = !far || quest?.step === 1;
+    mesh.visible = zone.update().drawn || quest?.step === 1;
     if (s.act !== 'idle' && s.t > ACTS[s.act]) {
       s.act = 'idle';
       s.t = 0;
+    }
+    // Posing is the dear part. While Kutty is out it rides on your head, so the errand is posed every frame
+    if (!quest) {
+      dt = zone.tick(dt);
+      if (!dt) return;
     }
 
     // ---- Where he looks, how he stands, which gesture, which face

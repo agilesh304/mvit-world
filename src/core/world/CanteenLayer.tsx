@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { DetailZone, tagZone } from '../perf/detailZones';
 import { SMALL_CANTEEN_SITE, atCanteen } from './newsStands';
 import { CAMPUS_BOARD, CANTEEN_COUNTER } from './spots';
 
@@ -45,11 +46,13 @@ export function createSteam(): THREE.InstancedMesh {
   mesh.name = 'canteen-steam';
   mesh.renderOrder = 8;
   mesh.computeBoundingSphere();
-  return mesh;
+  // the puffs are gone a short walk away: measured on the ground, as before
+  return tagZone(mesh, { x: SX, y: 2, z: SZ, radius: 1, reach: STEAM_DISTANCE });
 }
 
 const Steam: React.FC = () => {
   const steam = useMemo(createSteam, []);
+  const zone = useMemo(() => new DetailZone(steam.userData.zone), [steam]);
   useEffect(
     () => () => {
       steam.geometry.dispose();
@@ -58,8 +61,8 @@ const Steam: React.FC = () => {
     },
     [steam]
   );
-  useFrame(({ clock, camera }) => {
-    steam.visible = Math.hypot(camera.position.x - SX, camera.position.z - SZ) < STEAM_DISTANCE;
+  useFrame(({ clock }) => {
+    steam.visible = zone.update().drawn;
     if (steam.visible) (steam.material as THREE.ShaderMaterial).uniforms.uTime.value = clock.elapsedTime;
   });
   return <primitive object={steam} />;

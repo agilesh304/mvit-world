@@ -46,8 +46,9 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/ui/daily/`, `src/ui/canteen/`, `src/ui/penFight/` | The MVIT Daily; the canteen menu and the perk chips; lobby, scoreboard, result and share card of the pen fight. `shareImage.ts` holds what both 1080 x 1920 share cards use |
 | `src/ui/conduct/` | The conduct stamp (`ConductBanner`), the HUD ID chip and the meter on the profile card (`IdChip.tsx`) |
 | `src/ui/` (`CampusBoard`, `ActivityCard`, `Sheet`, `ScrollArea`) | Activity board, running-activity card, shared window frame, scrolling area with a fade and a "More below" cue |
-| `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow) |
-| `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core |
+| `src/core/perf/` | `quality.ts` (tiers), `AdaptiveResolution.tsx` (lowers the resolution when frames are slow), `detailZones.ts` (viewport load balancing: what is drawn and how often it animates, by distance, screen and Drone view) |
+| `src/core/scene/shadowCasters.ts` | The shadow pass's own layer and casters: one merged proxy of all static architecture and two tree meshes refilled when the map is redrawn (3 calls, plus the season's) |
+| `src/seasons/` | `SeasonPlugin` contract (`types.ts`) and registry; seasons plug in without editing core. `calendar.ts` says when each is on (IST; `?season=` overrides). `christmas/`: the Starlight Tree and light canopy at APJ Space, paper stars, roof festoon, plum cake |
 
 ## Rules learned from bugs
 - Build static geometry with `GeoBuilder` into a chunk of `CampusContext`, not with three's `mergeGeometries`: it returns `null` for mixed
@@ -82,6 +83,15 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   (`conduct.banner`), and call `conduct(day, reason)` from App. Conduct events become the stamp, never a toast.
 - A new guard: add a `GuardSpec` to `GUARDS` (post or patrol, cone, look). Verify walks his post or patrol for walls, students and the walkable area.
   Rig uniforms are 15 matrices (60 vectors): stay under 128 for old phones.
+- **Something drawn or animated only near the camera** (a prop, a rig, seasonal decor, a V2 vehicle): describe it with a `ZoneSpec` and use a
+  `DetailZone` (`perf/detailZones.ts`): `zone.update().drawn` for `visible`, `zone.tick(delta)` for the time to animate by (0 = skip this frame).
+  `tagZone(mesh, spec)` so verify counts it as the app draws it. `skyline: true` keeps landmarks and festive glow in Drone view. Never write
+  your own `camera.distanceTo` check; verify's draw-call budget cannot see it.
+- **Shadows**: visible meshes never cast. The sun's shadow camera draws only `SHADOW_LAYER`: static architecture is in `shadow-proxy` (built
+  from the chunks, so a new building casts by itself), trees in `shadow-trees` / `shadow-palms`. A separate caster: `layers.enable(SHADOW_LAYER)`
+  plus `castShadow`, and `requestShadowRedraw()` when it appears (the map is cached).
+- Decorative lights are instanced quads with their glow in a shader (`seasons/christmas/lights.ts`), never light objects. `SURF.LAMP` glows in
+  its own colour after dark.
 - Anything that rides along with the player reads `livePlayer` (`controller/livePlayer.ts`, every frame), not `playerPosRef` (10 Hz, it stutters).
 
 ## Adding an activity or a snack
@@ -113,7 +123,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ```sh
 npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
-npm run shots    # headless Edge, 18 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
+npm run shots    # headless Edge, 25 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```
 Live: https://mvit-world.pages.dev

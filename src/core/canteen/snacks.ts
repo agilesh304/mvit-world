@@ -1,6 +1,8 @@
+import { requestedSeason } from '../../seasons/calendar';
+import type { SeasonId } from '../../seasons/types';
 import type { TwoVoices } from '../data/types';
 
-export type SnackId = 'tea' | 'samosa' | 'egg-puff' | 'medu-vada' | 'bajji' | 'fresh-lime' | 'rose-milk' | 'sugarcane';
+export type SnackId = 'tea' | 'samosa' | 'egg-puff' | 'medu-vada' | 'bajji' | 'fresh-lime' | 'rose-milk' | 'sugarcane' | 'plum-cake';
 
 export interface Snack {
   id: SnackId;
@@ -15,6 +17,8 @@ export interface Snack {
   seconds: number;
   perk: TwoVoices;
   eaten: TwoVoices;
+  /** On the menu only while this season is on (seasons/calendar.ts) */
+  season?: SeasonId;
 }
 
 /**
@@ -25,8 +29,8 @@ export interface Snack {
 export const MAX_SPEED_BOOST = 1.35;
 export const MAX_JUMP_BOOST = 1.2;
 
-/** The menu on the wall, the order window and the rules all read this list */
-export const SNACKS: Snack[] = [
+/** Every snack there is, seasonal ones too: old records still find theirs */
+export const ALL_SNACKS: Snack[] = [
   {
     id: 'tea', name: 'Tea', price: 10, speed: 1.15, jump: 1, seconds: 60,
     perk: { general: 'A little quicker on your feet', local: 'Thookam poidum, kaal vegama pogum' },
@@ -67,9 +71,17 @@ export const SNACKS: Snack[] = [
     perk: { general: 'Completely fresh again', local: 'Karumbu juice, full charge' },
     eaten: { general: 'Pressed with ginger and lime. Good as new.', local: 'Inji, elumichai, karumbu. Battery 100 percent machi!' },
   },
+  {
+    id: 'plum-cake', name: 'Plum Cake', price: 20, speed: 1.15, jump: 1.15, seconds: 75, season: 'christmas',
+    perk: { general: 'Christmas special: quicker and bouncier', local: 'Christmas special! Speed um jump um' },
+    eaten: { general: 'Dark, rich and full of raisins, from the town bakery. Merry Christmas!', local: 'Town bakery plum cake! Oru slice ku rendu raisin bonus. Merry Christmas machi!' },
+  },
 ];
+
+/** The menu on the wall, the order window and the rules all read this list: everything not seasonal, and what is in season */
+export const SNACKS: Snack[] = ALL_SNACKS.filter((s) => !s.season || s.season === requestedSeason());
 
 /** Keeps a hand steady while it lasts */
 export const isJuice = (s: Snack): boolean => (s.freshness ?? 0) > 0;
 
-export const snackById = (id: string): Snack | undefined => SNACKS.find((s) => s.id === id);
+export const snackById = (id: string): Snack | undefined => ALL_SNACKS.find((s) => s.id === id);

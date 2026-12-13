@@ -2,6 +2,18 @@ import React from 'react';
 import type { SnackId } from '../../core/canteen/snacks';
 
 const ART: Record<SnackId, React.ReactNode> = {
+  'plum-cake': (
+    <>
+      <path d="M4 12.5l10-5 10 5v8.5l-10 5-10-5z" fill="#5a2a1c" />
+      <path d="M4 12.5l10 5 10-5-10-5z" fill="#7a3d26" />
+      <path d="M14 17.5v8.5" stroke="#3f1c12" strokeWidth="1" />
+      <circle cx="8" cy="17" r="1" fill="#2a120c" />
+      <circle cx="10.5" cy="20.5" r="0.9" fill="#c22349" />
+      <circle cx="19" cy="18" r="1" fill="#2a120c" />
+      <circle cx="17" cy="21.5" r="0.9" fill="#3f8f3b" />
+      <path d="M11 11.2l3-1.4 3 1.4-3 1.4z" fill="#f0c51c" />
+    </>
+  ),
   tea: (
     <>
       <path d="M8 9h12l-1.6 14a1.6 1.6 0 0 1-1.6 1.4h-5.6A1.6 1.6 0 0 1 9.6 23z" fill="#b5672a" />

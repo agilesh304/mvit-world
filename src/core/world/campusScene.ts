@@ -1,13 +1,15 @@
 import * as THREE from 'three';
+import { detailView, tagZone, zoneDrawn, type ZoneSpec } from '../perf/detailZones';
+import { SHADOW_LAYER } from '../scene/shadowCasters';
 import { buildCampus } from './build';
 import { AUD, DINING } from './build/auditorium';
 import { AVENUE_SIGN, CANTEEN_MENU, CANTEEN_SIGN } from './build/canteen';
 import { SIGN_WALL } from './build/gate';
 import {
-  canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies,
+  BROADLEAF_CANOPY, PALM_CANOPY, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies,
   type FoliagePlan, type PlantPlacement,
 } from './foliage';
-import { GeoBuilder } from './geo';
+import { GeoBuilder, SURF } from './geo';
 import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS } from './layout';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
@@ -29,8 +31,10 @@ export interface CampusScene {
   group: THREE.Group;
   plan: FoliagePlan;
   applyPalette(palette: WorldPalette): void;
-  /** Cheap per-frame level of detail: light trees and no parked vehicles far from the camera */
+  /** Cheap per-frame level of detail: light trees and no parked vehicles far from the camera (zones read `detailView` for Drone view) */
   updateDetail(camera: THREE.Vector3): void;
+  /** Refill the shadow-only tree meshes for the square the sun's shadow camera covers (Lookdev calls it before each redraw) */
+  refreshShadows(camera: THREE.OrthographicCamera): void;
   dispose(): void;
 }
 
@@ -49,9 +53,11 @@ const UP = new THREE.Vector3(0, 1, 0);
  * - stall: the same for the canteen and the campus board, a few pixels under the veranda roof from there
  */
 const DETAIL_REACH = {
-  full: { tree: 36, shrub: 62, vehicle: 48, stall: 70 },
-  fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45 },
+  full: { tree: 36, shrub: 62, vehicle: 48, stall: 70, sign: 60 },
+  fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45, sign: 40 },
 };
+/** Below this height a triangle casts nothing you would notice (paint, kerb tops, flat paving): left out of the shadow proxy */
+const FLAT = 0.12;
 const LOD_BAND = 5;
 
 type Plant = PlantPlacement & { y?: number; sy?: number };
@@ -74,6 +80,73 @@ function instance(
   mesh.name = name;
   mesh.computeBoundingSphere();
   return mesh;
+}
+
+/** The zone of a mesh, from its bounding sphere: drawn within `reach` of the camera */
+function zoneOf(mesh: THREE.Mesh, reach: ZoneSpec['reach'], skyline = false): ZoneSpec {
+  const g = mesh.geometry;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  const c = g.boundingSphere!.center.clone().applyMatrix4(mesh.matrix);
+  return { x: c.x, y: c.y, z: c.z, radius: g.boundingSphere!.radius, reach, skyline };
+}
+
+/**
+ * All static architecture as one depth-only caster for the shadow pass (shadowCasters.ts): one call where the ten chunks took up to ten.
+ * Positions only. Lamp glass and anything lying flat on the ground are left out; they cast nothing worth a triangle.
+ */
+function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const [id, g] of Object.entries(chunks)) {
+    if (id === 'ground') continue;
+    const P = g.attributes.position;
+    const S = g.attributes.surf;
+    const I = g.index!;
+    const at = new Int32Array(P.count).fill(-1);
+    for (let i = 0; i < I.count; i += 3) {
+      const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)];
+      if (t.every((v) => S.getX(v) === SURF.LAMP)) continue;
+      if (Math.max(...t.map((v) => P.getY(v))) < FLAT) continue;
+      for (const v of t) {
+        if (at[v] < 0) {
+          at[v] = pos.length / 3;
+          pos.push(P.getX(v), P.getY(v), P.getZ(v));
+        }
+        idx.push(at[v]);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Building skirts and every tree's ground blob in one mesh (the blobs were a second, instanced draw call) */
+function contactShade(skirts: THREE.BufferGeometry, blobs: Plant[]): THREE.BufferGeometry {
+  const SEG = 6;
+  const P = skirts.attributes.position;
+  const pos = Array.from(P.array as Float32Array);
+  const shade = Array.from(skirts.attributes.shade.array as Float32Array);
+  const idx = Array.from(skirts.index!.array as Uint32Array);
+  for (const b of blobs) {
+    const c = pos.length / 3;
+    pos.push(b.x, b.y!, b.z);
+    shade.push(0.62);
+    for (let i = 0; i < SEG; i++) {
+      const a = b.rot + (i / SEG) * Math.PI * 2;
+      pos.push(b.x + Math.cos(a) * b.s, b.y!, b.z - Math.sin(a) * b.s);
+      shade.push(0);
+    }
+    for (let i = 0; i < SEG; i++) idx.push(c, c + 1 + i, c + 1 + ((i + 1) % SEG));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('shade', new THREE.Float32BufferAttribute(shade, 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
 }
 
 /** Door sign and banner on the dining hall wall, facing down the corridor (-X) */
@@ -165,9 +238,13 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     // The ground fills most of the screen, so it draws after the buildings that hide it
     const mesh = add(new THREE.Mesh(geometry, surface), id === 'ground' ? 2 : 0);
     mesh.name = `chunk-${id}`;
-    mesh.castShadow = shadows && id !== 'ground';
-    mesh.receiveShadow = shadows;
+    mesh.receiveShadow = shadows; // the shadow proxy below casts for every chunk
   }
+  const proxy = add(new THREE.Mesh(own(shadowProxy(campus.chunks as unknown as Record<string, THREE.BufferGeometry>)), own(new THREE.MeshBasicMaterial())));
+  proxy.name = 'shadow-proxy';
+  proxy.layers.set(SHADOW_LAYER);
+  proxy.castShadow = shadows;
+  proxy.visible = shadows;
 
   const rails = add(new THREE.Mesh(campus.rails, own(createRailingMaterial())), 1);
   rails.name = 'railings';
@@ -183,37 +260,47 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const south = (p: PlantPlacement) => !north(p);
   const shrubs: Plant[] = plan.shrubs;
   const farTree = createFarTreeGeometry();
+  const nearTree = createNearTreeGeometry();
+  const palm = createPalmGeometry();
   const trees = [...plan.near, ...plan.far];
-  const plants: Array<[string, THREE.BufferGeometry, PlantPlacement[], boolean]> = [
-    ['trees-near', createNearTreeGeometry(), plan.near, true],
-    ['trees-far-south', farTree, trees.filter(south), true],
-    ['trees-far-north', farTree, trees.filter(north), true],
-    ['palms-near', createPalmGeometry(), plan.palms, true],
-    ['palms-far', createFarPalmGeometry(), plan.palms, true],
-    ['shrubs', createShrubGeometry(), shrubs, false],
+  const plants: Array<[string, THREE.BufferGeometry, PlantPlacement[]]> = [
+    ['trees-near', nearTree, plan.near],
+    ['trees-far-south', farTree, trees.filter(south)],
+    ['trees-far-north', farTree, trees.filter(north)],
+    ['palms-near', palm, plan.palms],
+    ['palms-far', createFarPalmGeometry(), plan.palms],
+    ['shrubs', createShrubGeometry(), shrubs],
   ];
   const planted: Record<string, THREE.InstancedMesh> = {};
-  for (const [name, geometry, list, casts] of plants) {
+  for (const [name, geometry, list] of plants) {
     const mesh = own(instance(name, own(geometry), leaf.material, list));
     planted[name] = mesh;
-    mesh.castShadow = shadows && casts;
     mesh.receiveShadow = shadows;
-    mesh.customDepthMaterial = leaf.depth;
     add(mesh, 1);
   }
+  // Shadow casters for the plants: the full model for every tree the sun's square covers, whatever the camera's level of detail, refilled
+  // only when the map is redrawn. Two calls in place of five, and a far tree's shadow no longer changes shape when it turns near
+  const shadowPlants: Array<[THREE.InstancedMesh, PlantPlacement[], { y: number; r: number }]> = (
+    [['shadow-trees', nearTree, trees, BROADLEAF_CANOPY], ['shadow-palms', palm, plan.palms, PALM_CANOPY]] as const
+  ).map(([name, geometry, list, canopy]) => {
+    const mesh = own(instance(name, geometry, leaf.material, list));
+    mesh.layers.set(SHADOW_LAYER);
+    mesh.castShadow = shadows;
+    mesh.visible = shadows;
+    mesh.customDepthMaterial = leaf.depth;
+    mesh.count = 0;
+    add(mesh, 1);
+    return [mesh, list, canopy];
+  });
   liveCanopies.length = 0;
   liveCanopies.push(...canopiesOf(plan));
 
   // ---- Contact shade, water, sign, sky
   const shadeMaterial = own(createGroundShadeMaterial());
-  const shade = add(new THREE.Mesh(campus.shade, shadeMaterial), 4);
+  const shade = add(new THREE.Mesh(campus.shade, shadeMaterial), 4); // geometry replaced below, with the tree blobs
   shade.name = 'contact-shade';
-  const blobGeo = own(new THREE.CircleGeometry(1, 6).rotateX(-Math.PI / 2));
-  blobGeo.setAttribute('shade', new THREE.Float32BufferAttribute(Array.from({ length: blobGeo.attributes.position.count }, (_, i) => (i === 0 ? 0.62 : 0)), 1));
   const blobs = [...plan.near, ...plan.far].map((p) => ({ ...p, y: 0.028, s: 2.5 * p.s })).concat(plan.palms.map((p) => ({ ...p, y: 0.028, s: 1.4 * p.s })));
-  const treeShade = own(instance('tree-shade', blobGeo, own(createGroundShadeMaterial(true)), blobs));
-  treeShade.instanceColor = null;
-  add(treeShade, 4);
+  shade.geometry = own(contactShade(campus.shade, blobs));
 
   const water = add(new THREE.Mesh(campus.water, own(createWaterMaterial())), 3);
   water.name = 'pond';
@@ -257,18 +344,26 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   // ---- Level of detail
   const reach = highDetail ? DETAIL_REACH.full : DETAIL_REACH.fast;
   const part = (name: string) => group.children.find((o) => o.name === name) as THREE.Mesh;
-  const droppedWhenFar: Array<[THREE.Mesh, THREE.Sphere, number]> = [
-    [part('chunk-vehicles'), part('chunk-vehicles').geometry.boundingSphere!, reach.vehicle],
-    [part('chunk-canteen'), part('chunk-canteen').geometry.boundingSphere!, reach.stall],
-    [canteen, part('chunk-canteen').geometry.boundingSphere!, reach.stall],
+  const stall = zoneOf(part('chunk-canteen'), reach.stall);
+  // Zones (perf/detailZones.ts): the same rule as every layer's props. The gate's lettering is a landmark from the drone
+  const zoned: Array<[THREE.Mesh, ZoneSpec]> = [
+    [part('chunk-vehicles'), zoneOf(part('chunk-vehicles'), reach.vehicle)],
+    [part('chunk-canteen'), stall],
+    [canteen, stall],
+    [dining, zoneOf(dining, reach.sign)],
+    [sign, zoneOf(sign, reach.sign, true)],
   ];
+  for (const [mesh, spec] of zoned) tagZone(mesh, spec);
+  const view = { camera: new THREE.Vector3(), focus: detailView.focus, drone: false, fast: !highDetail };
   const isNear = new Array<boolean>(plan.near.length).fill(true);
   const palmNear = new Array<boolean>(plan.palms.length).fill(true);
   const shrubNear = new Array<boolean>(shrubs.length).fill(true);
   let firstDetail = true;
   const lodAt = new THREE.Vector3(Infinity, 0, 0);
   const updateDetail = (camera: THREE.Vector3) => {
-    for (const [mesh, sphere, limit] of droppedWhenFar) mesh.visible = camera.distanceTo(sphere.center) - sphere.radius < limit;
+    view.camera.copy(camera);
+    view.drone = detailView.drone;
+    for (const [mesh, spec] of zoned) mesh.visible = zoneDrawn(spec, view);
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
@@ -297,10 +392,31 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     }
   };
 
+  const _frustum = new THREE.Frustum();
+  const _sphere = new THREE.Sphere();
+  const _proj = new THREE.Matrix4();
+  const refreshShadows = (camera: THREE.OrthographicCamera) => {
+    if (!shadows) return;
+    _frustum.setFromProjectionMatrix(_proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const [mesh, list, canopy] of shadowPlants) {
+      let n = 0;
+      for (const p of list) {
+        // trunk foot to crown top
+        _sphere.center.set(p.x, (canopy.y + canopy.r) * 0.5 * p.s, p.z);
+        _sphere.radius = (canopy.y + canopy.r) * 0.55 * p.s + canopy.r * p.s;
+        if (_frustum.intersectsSphere(_sphere)) placePlant(mesh, n++, p);
+      }
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  };
+
   return {
     group,
     plan,
     updateDetail,
+    refreshShadows,
     applyPalette(palette) {
       applyPaletteToUniforms(palette);
       signMaterial.emissiveIntensity = palette.nightFactor * 0.85; // backlit steel letters after dark

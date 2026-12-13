@@ -55,7 +55,13 @@ import { nextRoute, type MissionSpec } from '../src/core/activities/mission';
 import { FIND_REACH, HIDING_SPOTS, HORN_SPOT, PATTANI, PATTANI_CAR, PATTANI_CONES, PATTANI_LINES, fromCar } from '../src/core/world/pattani';
 import { HAND_DROP, JOINT, PARKING_SPHERE, createPattaniMesh, gestures, handPoint } from '../src/core/world/pattaniRig';
 import { eatSnack, perkEffect, tickPerks } from '../src/core/canteen/perks';
-import { MAX_JUMP_BOOST, MAX_SPEED_BOOST, SNACKS } from '../src/core/canteen/snacks';
+import { ALL_SNACKS, MAX_JUMP_BOOST, MAX_SPEED_BOOST, SNACKS, snackById } from '../src/core/canteen/snacks';
+import { requestedSeason, seasonOn } from '../src/seasons/calendar';
+import { resolveActiveSeason } from '../src/seasons/registry';
+import { CHRISTMAS_ZONE, createChristmasMeshes } from '../src/seasons/christmas';
+import { fairyBulbs } from '../src/seasons/christmas/lights';
+import { LANTERNS, TREE, sagAt, strandEnds } from '../src/seasons/christmas/site';
+import { SHADOW_LAYER } from '../src/core/scene/shadowCasters';
 import { arrowTurn } from '../src/ui/ActivityCard';
 import { LOOK_HOLD, TurnFollow, type Steering } from '../src/core/controller/turnFollow';
 import { SHOT_SECONDS, ShotBlend, cameraShot } from '../src/core/controller/cameraShot';
@@ -90,7 +96,9 @@ import { STICK, SprintStick, walkPace } from '../src/core/controller/sprintStick
 import { ALERT_REACH, CLASS_HOURS, GATE_LINE, GUARDS, PARKING_BLOCKERS, guardById, guardPose, hiddenFrom, inCone, patrolSeconds, segmentHits } from '../src/core/world/guards';
 import { CAUGHT_COOLDOWN, DIG_SECONDS, GATE_GRACE, GuardWatch, type WatchEvent, type WatchInput } from '../src/core/world/guardWatch';
 import { GUARD_PART_COUNT, createConeMesh, createGuardMesh, guardGestures } from '../src/core/world/guardRig';
-import { GUARD_BOUNDS } from '../src/core/world/GuardLayer';
+import { GUARD_BOUNDS, guardZone } from '../src/core/world/GuardLayer';
+import { PARKING_ZONE } from '../src/core/world/PattaniLayer';
+import { detailView, tagZone, zoneDrawn, type ZoneSpec } from '../src/core/perf/detailZones';
 import { CONDUCT_HIGH, CONDUCT_LOW, CONDUCT_RULES, CONDUCT_START, MODEL_BONUS_COINS, changeConduct, claimModelBonus, conductTier, idWornOn, removeId, wearId } from '../src/core/data/conduct';
 import { CORD_AIR, ID_CARD, chestZ } from '../src/core/characters/avatarMesh';
 
@@ -203,13 +211,27 @@ function cost(group: THREE.Group, cam: THREE.Camera, shadowPass = false) {
   const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   let calls = 0;
   let tris = 0;
+  const names: string[] = [];
+  // as three's shadow map does: a shadow camera with layers of its own draws those, the view draws layer 0
+  const layers = shadowPass && (cam.layers.mask & ~1) ? cam.layers : VIEW_LAYERS;
   for (const m of meshesOf(group)) {
-    if (!m.visible || (shadowPass && !m.castShadow) || (m.frustumCulled && !frustum.intersectsObject(m))) continue;
+    if (!m.visible || !m.layers.test(layers) || (shadowPass && !m.castShadow) || (m.frustumCulled && !frustum.intersectsObject(m))) continue;
+    // a prop with a detail zone is drawn the way the app draws it (perf/detailZones.ts)
+    const zone = m.userData.zone as ZoneSpec | undefined;
+    if (zone && !shadowPass && !zoneDrawn(zone, { ...detailView, camera: cam.position })) continue;
     calls++;
     tris += trisOf(m);
+    names.push(m.name || '?');
   }
-  return { calls, tris };
+  return { calls, tris, names };
 }
+const VIEW_LAYERS = new THREE.Layers();
+/** "name x3" lists for the profile lines */
+const tally = (names: string[]) => {
+  const n = new Map<string, number>();
+  for (const k of names) n.set(k, (n.get(k) ?? 0) + 1);
+  return [...n].map(([k, c]) => (c > 1 ? `${k} x${c}` : k)).join(', ');
+};
 // Mounted beside the static campus: the NEW EDITION flags, the canteen steam, the beacon of an errand, and the star in December
 const flags = createNewsFlags();
 const extras = new THREE.Group();
@@ -219,11 +241,13 @@ const steam = createSteam();
 const beacon = createBeacon();
 beacon.frustumCulled = false; // it can stand anywhere, so it counts in every view
 const restingPens = createRestingPenMesh();
-const pattaniMesh = createPattaniMesh(); // Prof. Bora, Kutty and the car's lamp flash: one draw call wherever West Parking is in view
+const pattaniMesh = tagZone(createPattaniMesh(), PARKING_ZONE); // Prof. Bora, Kutty and the car's lamp flash: one draw call near West Parking
 // The campus guards (one draw call each where in view) and all their vision cones (one call, counted in every view)
-const guardMeshes = GUARDS.map((g, i) => createGuardMesh(g.look, GUARD_BOUNDS[i]).mesh);
+const guardMeshes = GUARDS.map((g, i) => tagZone(createGuardMesh(g.look, GUARD_BOUNDS[i]).mesh, guardZone(i)));
 const guardCones = createConeMesh(GUARDS.length);
-extras.add(flags, star, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones);
+// In December the Christmas decor and lights take the courtyard star's place (two calls in view, the tree in the shadow pass)
+const christmas = createChristmasMeshes(CAMPUS_ANCHORS);
+extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -235,6 +259,7 @@ const heaviest: Record<string, number> = {};
 for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const) {
   const worst = { calls: 0, tris: 0, at: '' };
   const refresh = { calls: 0, tris: 0 };
+  const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
   for (const { name, p: [x, , z] } of stops) {
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
@@ -247,6 +272,10 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       if (dist) cam.lookAt(x, 2, z);
       else cam.lookAt(x - Math.sin(a), 1.35, z - Math.cos(a));
       cam.updateMatrixWorld();
+      // the cameras 40 and more back are the drone's
+      detailView.drone = dist >= 30;
+      detailView.fast = scene === low;
+      detailView.focus.set(x, 0.9, z);
       scene.updateDetail(cam.position);
       const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const near = MOCK_NPC_ROSTER.filter((n) => {
@@ -259,12 +288,21 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       const tris = c.tris + x2.tris + (near + 1) * avatarTris;
       if (tris > worst.tris) Object.assign(worst, { tris, at: name });
       worst.calls = Math.max(worst.calls, calls);
-      if (!yaw) shadow = cost(scene.group, sun.shadow.camera, true); // follows the tree detail at this distance
+      if (calls > profile.calls) Object.assign(profile, { calls, at: `${name}, ${dist} back`, view: [...c.names, ...x2.names, `avatars x${AVATAR_CALLS}`] });
+      if (!yaw) {
+        scene.refreshShadows(sun.shadow.camera); // as Lookdev does before each redraw
+        shadow = cost(scene.group, sun.shadow.camera, true);
+        const seasonal = cost(extras, sun.shadow.camera, true);
+        shadow = { calls: shadow.calls + seasonal.calls, tris: shadow.tris + seasonal.tris, names: [...shadow.names, ...seasonal.names] };
+      }
+      if (!yaw && shadow.calls > profile.shadowCalls) Object.assign(profile, { shadowCalls: shadow.calls, shadowAt: name, shadow: shadow.names });
       refresh.calls = Math.max(refresh.calls, calls + shadow.calls);
       refresh.tris = Math.max(refresh.tris, tris + shadow.tris);
     }
   }
   heaviest[tier] = worst.tris;
+  console.log(`INFO  ${tier} profile: busiest view ${profile.calls} calls at ${profile.at}: ${tally(profile.view)}`);
+  console.log(`INFO  ${tier} profile: busiest shadow pass ${profile.shadowCalls} calls at ${profile.shadowAt}: ${tally(profile.shadow)}`);
   check(`${tier}: worst view stays within ${MAX_CALLS} draw calls`, worst.calls <= MAX_CALLS, `${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
   check(`${tier}: calls also fit on a frame that redraws the shadow map`, refresh.calls <= MAX_CALLS, `${refresh.calls} calls, ${num(refresh.tris)} triangles, one frame per ${SHADOW_STEP} units walked`);
 }
@@ -1377,6 +1415,8 @@ console.log('\n== Pen Fight ==');
     scene.updateDetail(cam.position);
     aimSun(sun, day, bx, bz);
     sun.shadow.updateMatrices(sun);
+    detailView.drone = false;
+    scene.refreshShadows(sun.shadow.camera);
     const calls = cost(scene.group, cam).calls + cost(scene.group, sun.shadow.camera, true).calls + meshesOf(kit).length + 3 + AVATAR_CALLS;
     most = Math.max(most, calls);
     if (calls > MAX_CALLS) dear.push(`${calls} at ${aspect}`);
@@ -1586,7 +1626,7 @@ console.log('\n== Pen Fight ==');
     else if (Array.isArray(v)) v.forEach(listen);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
   };
-  [COPY.local, SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
+  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
   for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
   check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
 }
@@ -1945,6 +1985,93 @@ full.applyPalette(buildWorldPalette('12:00'));
 check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !pools.visible && sign.emissiveIntensity === 0);
 
 // ================================================================ Texture recovery
+console.log('\n== Pondicherry Christmas ==');
+{
+  const ist = (iso: string) => new Date(`${iso}+05:30`);
+  check(
+    "Christmas is on for all of December and New Year's Day (IST), off either side, and ?season= overrides the calendar",
+    seasonOn(ist('2026-12-01T00:10:00')) === 'christmas' && seasonOn(ist('2026-12-31T23:50:00')) === 'christmas' && seasonOn(ist('2027-01-01T20:00:00')) === 'christmas' &&
+      seasonOn(ist('2026-11-30T23:50:00')) === 'default' && seasonOn(ist('2027-01-02T06:00:00')) === 'default' &&
+      requestedSeason('?season=default', ist('2026-12-13T10:00:00')) === 'default' && requestedSeason('?season=christmas', ist('2026-06-01T10:00:00')) === 'christmas' &&
+      resolveActiveSeason('?season=christmas').plugin.id === 'christmas' && resolveActiveSeason('?season=default').plugin.id === 'default'
+  );
+  const cake = snackById('plum-cake');
+  check(
+    'plum cake is sold only in season, stays within the boost caps, and old records still find it',
+    !!cake && cake.season === 'christmas' && SNACKS.includes(cake) === (requestedSeason() === 'christmas') && cake.speed <= MAX_SPEED_BOOST && cake.jump <= MAX_JUMP_BOOST && !!cake.perk.local && !!cake.eaten.local
+  );
+
+  // One draw call each, no lights, lights never cast; the tree casts through the shadow layer
+  const { decor, lights } = christmas;
+  let lamps = 0;
+  for (const o of [decor, lights]) o.traverse((c: any) => { if (c.isLight) lamps++; });
+  const bulbs = fairyBulbs(CAMPUS_ANCHORS);
+  check(
+    'the Christmas campus is two draw calls and no lights: every bulb is one instanced quad with its glow in the shader',
+    lamps === 0 && meshesOf(decor).length === 1 && meshesOf(lights).length === 1 && lights.count === bulbs.length && !lights.castShadow &&
+      (lights.material as THREE.ShaderMaterial).isShaderMaterial && decor.layers.isEnabled(SHADOW_LAYER) && decor.castShadow && bulbs.every((b) => b.p.every(Number.isFinite)),
+    `${bulbs.length} bulbs, ${num(trisOf(decor))} triangles of decor`
+  );
+  check('the decor and the lights stay up in Drone view however far (skyline zone)', zoneDrawn(CHRISTMAS_ZONE, { camera: new THREE.Vector3(400, 120, 400), focus: new THREE.Vector3(0, 1, 0), drone: true, fast: true }) && decor.userData.zone === CHRISTMAS_ZONE);
+
+  // The tree stands on the pedestal and nobody stands in its ring
+  const ped = APJ_SPACE_SPEC.pedestal;
+  const crowd: string[] = [];
+  const pz = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
+  for (const n of MOCK_NPC_ROSTER) for (let t = 0; t < 60; t += 0.5) {
+    npcPose(n, t, pz);
+    if (Math.hypot(pz.x - TREE.x, pz.z - TREE.z) < ped.r + 0.45) crowd.push(n.name);
+  }
+  check('the Starlight Tree fits the pedestal ring, and no student stands in it', Math.max(...TREE.tiers.map((t) => t.r)) < ped.r + 0.1 && TREE.collider.r < ped.r && TREE.tiers[0].y > TREE.base + 0.3 && crowd.length === 0, [...new Set(crowd)].join(', ') || `boughs ${TREE.tiers[0].r} wide on a ${ped.r} ring`);
+
+  // Bulbs and stars sit in the air, never inside a wall, roof or post
+  const buried: string[] = [];
+  // the canteen's star stands on its signboard, so it is inside the stall's box by design (seen in the xmas-canteen shot)
+  const mounted = LANTERNS.filter((l) => l.hook === undefined && l.id !== 'courtyard').map((l) => l.at.join());
+  for (const b of bulbs) {
+    const [x, y, z] = b.p;
+    if (mounted.includes(b.p.join())) continue;
+    const s = solidsNear(x, z).find((q) => q.tag !== 'ground' && y > q.y0 && y < q.y1 && distToSolid(x, z, q) < 0.015);
+    if (s) buried.push(`${s.tag} at (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`);
+  }
+  check('every fairy light and paper star hangs in the open', buried.length === 0, buried.slice(0, 4).join('; ') + (buried.length > 4 ? ` +${buried.length - 4}` : ''));
+
+  // Pen Fight, its arena shot, Bala and every APJ Space bench keep a clear view past the tree, the wires and the stars
+  const blockers: Array<{ what: string; hit: (p: THREE.Vector3) => boolean }> = [
+    { what: 'the tree', hit: (p) => p.y > TREE.base && p.y < TREE.starY + 0.5 && Math.hypot(p.x - TREE.x, p.z - TREE.z) < TREE.tiers[0].r + 0.1 },
+    ...strandEnds().map((ends, i) => {
+      const pts = Array.from({ length: 25 }, (_, k) => new THREE.Vector3(...sagAt(ends, k / 24)));
+      return { what: `canopy wire ${i}`, hit: (p: THREE.Vector3) => pts.some((q) => q.distanceTo(p) < 0.2) };
+    }),
+    ...LANTERNS.map((l) => ({ what: `the ${l.id} star`, hit: (p: THREE.Vector3) => p.distanceTo(new THREE.Vector3(...l.at)) < l.r + 0.1 })),
+  ];
+  const blocked = (from: THREE.Vector3, to: THREE.Vector3): string | null => {
+    const p = new THREE.Vector3();
+    for (let k = 1; k < 80; k++) {
+      p.lerpVectors(from, to, k / 80);
+      const b = blockers.find((x) => x.hit(p));
+      if (b) return b.what;
+    }
+    return null;
+  };
+  const views: string[] = [];
+  const bench = (x: number) => { const [bx, bz] = atBench(x, 0); return new THREE.Vector3(bx, PEN_BENCH.y + 0.02, bz); };
+  const bala = new THREE.Vector3(RIVAL_SPOT[0], RIVAL_SPOT[1] + 1.5, RIVAL_SPOT[2]);
+  for (const aspect of [0.46, 1.78, 2.17]) {
+    for (const [name, shot] of [['solo', benchShot(aspect, 'solo')], ['duo', benchShot(aspect, 'duo')], ['arena', arenaShot(aspect)]] as const) {
+      for (const target of [bench(-0.6), bench(0), bench(0.6), bala]) {
+        const b = blocked(shot.position, target);
+        if (b) views.push(`${name} ${aspect}: ${b}`);
+      }
+    }
+    for (const seat of SEATS.filter((x) => x.landmark === 'apj')) {
+      const b = blocked(seatShot(seat, aspect).position, new THREE.Vector3(seat.x, seat.top + 0.55, seat.z));
+      if (b) views.push(`${seat.id} ${aspect}: ${b}`);
+    }
+  }
+  check('pen fight, arena shot, Bala and the APJ benches see past the tree, the canopy and the stars', views.length === 0, views.slice(0, 4).join('; ') || 'bench, both ends, Bala and three seats from 3 screen shapes');
+}
+
 console.log('\n== Texture recovery ==');
 const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture()];
 const versions = textures.map((t) => t.version);

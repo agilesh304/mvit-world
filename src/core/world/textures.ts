@@ -143,10 +143,14 @@ export function getCanteenTexture(): THREE.CanvasTexture {
     text("TODAY'S MENU", 256, 160, '800 38px', '#f0c51c', 460);
     ctx.fillStyle = '#f0c51c';
     ctx.fillRect(36, 186, 440, 4);
+    // eight lines fit at 37 px; a seasonal ninth closes them up
+    const top = SNACKS.length > 8 ? 212 : 218;
+    const step = Math.min(37, (480 - top) / Math.max(1, SNACKS.length - 1));
     SNACKS.forEach((s, i) => {
-      const y = 218 + i * 37;
-      text(s.name, 40, y, '700 32px', '#fbf7ea', 330, 'left');
-      text(String(s.price), 472, y, '800 33px', '#f0c51c', 90, 'right');
+      const y = top + i * step;
+      const size = Math.round(Math.min(32, step * 0.87));
+      text(s.name, 40, y, `700 ${size}px`, s.season ? '#ffd25a' : '#fbf7ea', 330, 'left');
+      text(String(s.price), 472, y, `800 ${size + 1}px`, '#f0c51c', 90, 'right');
     });
 
     ctx.fillStyle = '#234a3a';

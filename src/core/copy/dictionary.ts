@@ -194,7 +194,13 @@ export interface Copy {
     won(title: string, seconds: number, coins: number, best: boolean): { title: string; body: string };
     lost: Record<LossReason, { title: string; body: string }>;
   };
-  festive: { star: string };
+  festive: {
+    star: string;
+    /** the Christmas tree at APJ Space (seasons/christmas), its hint, and what it says when tapped (same count in both voices) */
+    tree: string;
+    treeHint: string;
+    wishes: string[];
+  };
   /** Campus Conduct and the ID lanyard (data/conduct.ts) */
   conduct: {
     /** the meter's name; Local names it after the player's style */
@@ -650,7 +656,17 @@ const GENERAL: Copy = {
       quit: { title: 'Errand given up', body: 'You can start it again at the campus board.' },
     },
   },
-  festive: { star: 'Star in progress' },
+  festive: {
+    star: 'Star in progress',
+    tree: 'Starlight Tree',
+    treeHint: 'Tap the tree',
+    wishes: [
+      'Merry Christmas from APJ Space!',
+      'The whole crescent lights up. Make a wish.',
+      'Plum cake at the Small Canteen, this month only.',
+      'Starlight on, exams off. For tonight, anyway.',
+    ],
+  },
   conduct: {
     meter: () => 'Campus Conduct',
     tiers: { high: 'Model Student', mid: 'Regular', low: 'On Watch' },
@@ -1081,7 +1097,17 @@ const LOCAL: Copy = {
       quit: { title: 'Paadhila stop ah?', body: 'Paravaala, board anga thaan irukkum.' },
     },
   },
-  festive: { star: 'Star ready aagudhu, thodaadha' },
+  festive: {
+    star: 'Star ready aagudhu, thodaadha',
+    tree: 'APJ Christmas Maram',
+    treeHint: 'Maram mela tap pannu',
+    wishes: [
+      'Merry Christmas machi! APJ full ah jolikkudhu!',
+      'Light on aachu. Oru wish pannu, semester pass aaganum!',
+      'Plum cake Small Canteen la irukku, December mattum thaan!',
+      'Natchathiram ready, vibe ready. Exam mattum apram paakalam.',
+    ],
+  },
   conduct: {
     meter: (style) => (style === 'girl' ? 'Nalla Ponnu Meter' : style === 'neutral' ? 'Discipline Meter' : 'Nalla Paiyan Meter'),
     tiers: { high: 'Sirappu Student', mid: 'Classic Backbencher', low: 'Gate Rebel' },

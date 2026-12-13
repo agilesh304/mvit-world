@@ -554,6 +554,7 @@ export function App() {
             playerPosRef={playerPosRef}
             envVersion={envVersion}
             showSatelliteOverlay={showSatelliteOverlay}
+            drone={cameraMode === 'drone'}
           />
 
           <CampusNPCs

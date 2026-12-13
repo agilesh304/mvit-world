@@ -2,7 +2,10 @@ import React, { Suspense, useEffect, useMemo } from 'react';
 import { useTexture } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { StaticCollider } from 'bvhecctrl';
+import { livePlayer } from '../controller/livePlayer';
+import { updateDetailView } from '../perf/detailZones';
 import type { QualitySettings } from '../perf/quality';
+import { onShadowRefresh } from '../scene/shadowCasters';
 import type { SeasonPlugin } from '../../seasons/types';
 import { THIN_COLLIDER } from '../controller/viewModes';
 import { Lookdev } from '../scene/Lookdev';
@@ -22,6 +25,8 @@ interface CampusWorldProps {
   /** Bumped by ContextRecovery to redraw the shadow map after the GPU lost its memory */
   envVersion?: number;
   showSatelliteOverlay?: boolean;
+  /** Drone view: skyline zones stay drawn however far (perf/detailZones.ts) */
+  drone?: boolean;
 }
 
 /** ?debug=map: the satellite photo laid over the plan it was measured from */
@@ -42,6 +47,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   playerPosRef,
   envVersion = 0,
   showSatelliteOverlay = false,
+  drone = false,
 }) => {
   const { PropsLayer, VfxLayer, Interactables } = season;
   const { highDetail, shadows, treeDensity } = quality;
@@ -51,7 +57,10 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
 
   useMemo(() => scene.applyPalette(palette), [scene, palette]);
   useEffect(() => () => scene.dispose(), [scene]);
+  useEffect(() => onShadowRefresh(scene.refreshShadows), [scene]);
 
+  // Before every other frame callback (priority -1): the view every detail zone reads this frame
+  useFrame(({ camera }) => updateDetailView(camera, livePlayer, !highDetail, drone), -1);
   useFrame(({ clock, camera }) => {
     sharedUniforms.uTime.value = clock.elapsedTime;
     scene.updateDetail(camera.position);

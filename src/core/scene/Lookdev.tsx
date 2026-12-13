@@ -5,6 +5,7 @@ import { EffectComposer, N8AO, Bloom, Vignette, ToneMapping } from '@react-three
 import { ToneMappingMode } from 'postprocessing';
 import type { WorldPalette } from '../world/palette';
 import type { QualitySettings } from '../perf/quality';
+import { refreshShadowCasters, takeShadowRequest } from './shadowCasters';
 import { SHADOW_STEP, aimSun, configureSunShadow } from './sun';
 
 interface LookdevProps {
@@ -36,9 +37,11 @@ export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef
     const { x, z } = playerPosRef.current;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     const next = `${Math.round(x / SHADOW_STEP)},${Math.round(z / SHADOW_STEP)}`;
-    if (next === cell.current) return;
+    if (!takeShadowRequest() && next === cell.current) return;
     cell.current = next;
     aimSun(sun, palette, x, z);
+    sun.shadow.updateMatrices(sun);
+    refreshShadowCasters(sun.shadow.camera); // trees inside the sun's square, before the map is drawn
     sun.shadow.needsUpdate = true;
   });
 

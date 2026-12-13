@@ -3,8 +3,11 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
-- **Campus Security pass (guards, vision cones, ID lanyard, Campus Conduct), 2026-12-13: the local commit that adds this line**, on top of `3566651`.
-  **Not pushed, not deployed** (the user asked to test on `npm run dev -- --host` first). `tsconfig.tsbuildinfo` is now in `.gitignore` and no
+- **Load balancing + Pondicherry Christmas pass, 2026-12-13: the local commit that adds this line**, on top of `c8e9dcf`. **Not pushed, not
+  deployed** (local-only, as asked). Christmas is on by the calendar now (December), so the next deploy ships it.
+- **Campus Security pass (guards, vision cones, ID lanyard, Campus Conduct), 2026-12-13: commit `c8e9dcf`**, on top of `3566651`.
+  Deployed live 2026-12-13 (https://c5e2d0f5.mvit-world.pages.dev); the GitHub push stalled on sign-in and was left for the user to run from
+  PowerShell (`git push origin main`). `tsconfig.tsbuildinfo` is now in `.gitignore` and no
   longer tracked.
 - **Prof. Bora in West Parking (Pass 2), 2026-12-12: the release commit that adds this line** ("Add West Parking Prof. Bora homage, Kutty hunt,
   rotating Tea Run, and voice hook"), on top of `14b7547`, **deployed live to Cloudflare Pages** with Pass 1 (deployment URL in the release notes of
@@ -18,6 +21,53 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Draw-call load balancing (2026-12-13, local only)
+Profiled first: verify now prints the meshes behind the busiest view and the busiest shadow pass (`INFO ... profile:` lines).
+- **Before**: busiest view 41 calls (a drone-height camera that sees all 11 chunks, 6 plant meshes, 4 sign meshes, both shade meshes and all 10
+  runtime props), busiest shadow pass 15 (all 10 non-ground chunks + all 5 plant meshes), so 56 on a frame that redraws the shadow map.
+- **Shadow pass, 15 -> 3 calls** (`scene/shadowCasters.ts`, `campusScene.ts`): the sun's shadow camera draws only `SHADOW_LAYER`. Static
+  architecture casts through one position-only `shadow-proxy` merged from the chunks, leaving out lamp glass and anything under 12 cm (paint,
+  kerb tops). Trees and palms cast through `shadow-trees` / `shadow-palms`, refilled with the full model for every plant inside the sun's square
+  only when the map is redrawn (Lookdev calls `refreshShadowCasters` first), so a far tree's shadow no longer changes shape when it turns near.
+  Visible meshes cast nothing. Shadow-pass triangles about the same (busiest refresh frame 103k -> 100k).
+- **Tree ground blobs baked into `contact-shade`**: one call fewer in every view.
+- **`perf/detailZones.ts`, the one rule for "near the camera"**: a `ZoneSpec` (where, how big, reach for Full and Fast, `skyline`) and a
+  `DetailZone` per thing: drawn within reach (in Drone view the distance to the player counts too, and skyline zones always draw), animated every
+  frame near and on screen, every 2nd frame far, every 8th off screen, with the skipped time handed on. `DetailDirector` (priority -1
+  `useFrame` in CampusWorld) writes the view once a frame; `?view=drone` reaches it through CampusWorld's `drone` prop. Moved onto it: parked
+  vehicles, canteen and its signs, dining signs, the gate lettering (skyline), canteen steam, resting pens, Prof. Bora (posing throttled except
+  while Kutty is out, since Kutty rides on your head) and the three guards (posing throttled; `GuardWatch` still ticks every frame).
+  Verify reads `userData.zone`, so its budget is what the app draws.
+- **After** (worst views found, night): Full 41 -> **38** (39 with Christmas), Fast 40 -> **35** (36), shadow-refresh frame 56 -> **41** (43 with
+  the Christmas tree), pen fight with shadow map 47 -> **35**.
+
+### Pondicherry Christmas (2026-12-13, local only)
+- **On**: `seasons/calendar.ts`, all of December and New Year's Day IST (`SEASON_CALENDAR`; set `on: false` to switch it off early).
+  `?season=default` shows the campus without it, `?season=christmas` previews it any day. The plugin replaces the default season, so the
+  half-made teaser star gives way to a finished one.
+- **The Starlight Tree** (`seasons/christmas/`, `site.ts` holds every position): six tiers of boughs with soft undersides on the round pedestal
+  in the middle of APJ Space, 36 baubles, gifts under the lowest boughs, a crossed gold star. Collider: a cylinder above the pedestal's own. No
+  student stood inside the ring (Kavya at 3.4 and Vigneshwaran at 3.7 from the centre, outside the 1.45 ring); verify checks it.
+- **The canopy**: a sagging wire from the star to the inner post of each of the 11 black frames, a row along every beam, a spiral cord with bulbs
+  round all 22 posts, a ring round the pedestal, a seven-turn multicolour garland on the tree. **Roof festoon** along `MAIN_ROOF_EDGE`
+  (parapet and rotunda halo), the campus skyline from the drone. **Paper stars (natchathiram)**: both sides of the Main Gate on the road face,
+  on the Small Canteen's signboard, the finished courtyard star on its trestle; `SURF.LAMP` now glows in its own colour, so they glow red, gold
+  and green.
+- **Cost**: two draw calls in view (`christmas-decor`, surface material, 6.1k triangles; `fairy-lights`, 990 instanced quads) and one in the
+  shadow pass (the decor, for the tree's shadow). No light objects: the bulb, halo and twinkle are in the shader (`lights.ts`). Both meshes are a
+  skyline zone, so the drone never loses them.
+- **Moments**: lights come on in a **cascade from the star outward as dusk falls** (each bulb wakes at its own night factor). **Tap the tree**
+  (or any star) within 18 units: every bulb lights for 9 s, even by day, a ripple of light runs out from where you tapped, a five-note bell run
+  plays (`sfx.chime`), and a wish shows over the tree (4 per voice, `copy.festive.wishes`). Walking up after dark plays one soft bell.
+  Name tag "Starlight Tree · Tap the tree" / "APJ Christmas Maram · Maram mela tap pannu" within 14 units, not in Drone view.
+- **Plum Cake** at the Small Canteen (20 coins, quicker and bouncier for 75 s, within the caps), only in season (`Snack.season`, `SNACKS` is
+  filtered by the calendar, `ALL_SNACKS` keeps old records working). In gold as a ninth line on the wall menu, with its own icon.
+- **Shots**: `xmas-apj-night`, `xmas-apj-phone` (19:00, halfway through the cascade), `xmas-drone`, `xmas-pens`, `xmas-gate-dusk`,
+  `xmas-canteen`, `xmas-apj-day` (25 in all).
+- **Verify** (Pondicherry Christmas section): calendar edges and overrides, plum cake in season only, two calls and no lights, skyline in
+  Drone view, tree inside the ring and nobody in it, every bulb in the open, and clear sight lines from the pen-fight cameras (solo, duo, arena,
+  3 screen shapes) to the bench, its ends and Bala, and from the three APJ benches to the sitter.
+
 ### Campus Security pass (2026-12-13, local only)
 - **Three guards, each with a different job** (`world/guards.ts`, data; `guardWatch.ts`, the rules without three.js; `guardRig.ts` +
   `GuardLayer.tsx`, the look). One draw call per guard on Prof. Bora's skeleton (`RigBuilder`, `createRigMaterial`, `reach()` now exported from
@@ -184,15 +234,23 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `editions.json` holds **one real edition, 11 December 2026**. Later days show it as "Latest edition". Add an object to `editions` for a new day.
 - Poll votes stay on the device. The interface says so and shows no invented totals.
 
-## Measured cost (worst view found, night)
-| View | Draw calls | Triangles |
+## Measured cost (worst view found, night, Christmas on)
+| View | Draw calls (before this pass) | Triangles |
 |---|---|---|
-| Full | 41 | 62.6k |
-| Fast | 40 | 54.9k (88%) |
-| Frame that redraws the shadow map | up to 56 | not counted against a limit |
-| Pen fight, shadow map included | up to 47 | |
+| Full | 39 (41) | 69.5k (62.6k) |
+| Fast | 36 (40) | 60.8k, 87% (54.9k) |
+| Frame that redraws the shadow map | up to 43 (56) | 114k, once per 6 units walked |
+| Shadow pass alone | 4 (15) | |
+| Pen fight, shadow map included | up to 35 (47) | |
 
 ## Not checked
+**Load balancing + Christmas pass**: `npm run verify`, `tsc`, `build` and 11 headless shots pass and were looked at on the laptop GPU (APJ Space
+at night wide and on a phone, the drone at night, the pen fight at night, the gate at dusk, the canteen with the plum cake line, APJ by day, and
+`pen-fight`, `drone`, `gate-arrival` for regressions: shadows of trees, palms, posts and buildings render through the new proxy). Not seen: the
+dusk cascade and the twinkle in motion, the tap ripple and the boost by day, the wish label, any sound (bell chimes), the Local copy rendered,
+a phone GPU (are 990 sprites cheap enough on the oldest phones?), the throttled guard and Prof. Bora posing (every 2nd / 8th frame) at a
+distance, and the shadow map being redrawn as you walk. The other 14 older shots were not re-run.
+
 **Campus Security pass**: `npm run verify` (all checks), `tsc`, `build` and 8 headless shots pass (gate-front, gate-arrival, parking-car and the five
 guard shots, all looked at on the laptop GPU): the gate guard pointing with "?" and his cone on the bricks with the button (desktop and phone), the
 lanyard up close (front view), the parking guard's cone filling red at dusk, the patrol and his sweeping cone at 11:00. Not seen: anything in motion
@@ -246,6 +304,11 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+000. Phone check of this pass: `?time=18:15` at APJ Space and wait (cascade), tap the tree by day and night, the canopy and stars on a 360 px
+    phone, `?season=default` to compare, the gate stars on arrival, plum cake from the menu (Local too). Watch the guards and Prof. Bora from
+    across the lot for stutter (`RHYTHM` in `perf/detailZones.ts`). FPS with `?debug` at APJ Space at night against before.
+000b. Christmas, next ideas (not built): a festoon over the courtyard and the canteen avenue (just more bulbs, same call), carol subtitles for
+    the APJ benches at night, a "star hunt" errand with `createMission()` (find five paper stars), and the New Year season reusing `lights.ts`.
 00. Phone check of the Campus Security pass (list above), then push and deploy when the user says so.
 00b. Security, next tier (not built): a "Clean Record" streak (a week of gate check-ins gives a badge, ties in with the `gold-lanyard` milestone);
     a guard-led errand ("Lost & Found run": return a dropped ID card to its owner); late-night curfew sweep in the Bus Yard with Velu Anna's torch;
@@ -256,7 +319,6 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 0b. V2 Campus Road Drive: the car faces the west road, and holding `car-key` is the hook for a first ride.
 1. Playtest the live beta (list above). Tune `STICK` in `sprintStick.ts` if the thumb says so.
 2. Record student voices for a few subtitles and list them in `voiceClips.ts`.
-3. **Christmas Starlight Courtyard** in `src/seasons/christmas/`, registered in `src/seasons/registry.ts`. It activates 18 to 27 December IST;
-   preview with `?season=christmas`. Finish the star that is standing there now.
+3. Done: the Pondicherry Christmas plugin (see above). Pongal is in the calendar (12 to 18 January) but has no plugin yet.
 4. More errands with `createMission()`, then the Clash Squad prototype on `CAMPUS_ANCHORS.CLASH_ARENA`, first against bots. Use `tire` and `steadiness` there.
 5. Supabase: implement the two repositories, add the 7:00 AM feed job, then show real poll totals. Coins and ranks are client-side until then.

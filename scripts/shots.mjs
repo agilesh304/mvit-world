@@ -46,6 +46,16 @@ const SHOTS = [
   { name: 'guard-lanyard', device: PHONE, query: 'autospawn&touch=1&view=front&id=1&time=10:00', wait: 6 },
   { name: 'guard-parking', device: DESKTOP, query: 'autospawn&id=0&at=-33.5,-27.0,1.29&time=18:45', wait: 6 },
   { name: 'guard-ground', device: DESKTOP, query: 'autospawn&id=0&at=97,-151,1.25&time=11:00', wait: 8 },
+  // Pondicherry Christmas (on all December; forced here so the shots hold in any month): the Starlight Tree and the light canopy at
+  // night, wide and on a phone; from the drone; the pen fight at night under the canopy; the gate stars and the roof festoon at dusk;
+  // the canteen with its star and plum cake on the menu; APJ Space by day (bulbs unlit, the tree's shadow)
+  { name: 'xmas-apj-night', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=25.9,-8.3,-1.746&time=20:30', wait: 6 },
+  { name: 'xmas-apj-phone', device: PHONE, query: 'autospawn&touch=1&season=christmas&id=1&at=25.9,-8.3,-1.746&time=19:00', wait: 6 },
+  { name: 'xmas-drone', device: DESKTOP, query: 'autospawn&season=christmas&id=1&view=drone&at=30,-2,-2.4&time=21:00', wait: 7 },
+  { name: 'xmas-pens', device: PHONE, query: 'autospawn&touch=1&season=christmas&id=1&play=pens&time=19:30', wait: 10 },
+  { name: 'xmas-gate-dusk', device: DESKTOP, query: 'autospawn&season=christmas&id=1&time=18:40', wait: 6 },
+  { name: 'xmas-canteen', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=7,-72,1.571&time=19:00', wait: 6 },
+  { name: 'xmas-apj-day', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=25.9,-8.3,-1.746&time=11:00', wait: 6 },
 ];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };

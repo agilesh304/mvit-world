@@ -344,7 +344,8 @@ const SURFACE_COLOR = /* glsl */ `
       col *= 0.86 + 0.28 * macro.r;
       sRough = 0.86;
     } else if (sid == ${SURF.LAMP}) {
-      sEmissive = uLampGlow;
+      // glows in its own colour: near-white lamp glass stays as it was, red and gold paper stars glow red and gold
+      sEmissive = uLampGlow * (col / max(max(col.r, col.g), max(col.b, 0.05)));
       sRough = 0.4;
     } else {
       col *= 0.9 + 0.2 * dt.r;

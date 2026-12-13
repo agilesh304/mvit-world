@@ -157,6 +157,21 @@ class Sfx {
     osc.stop(t + seconds + 0.06);
   }
 
+  /**
+   * Church-bell chime for the Christmas tree: a soft pentatonic run, each note a sine with an out-of-tune bell partial and a long ring.
+   * `notes` 1 for the passing chime, 5 for a tap that lights the canopy
+   */
+  chime(notes = 5): void {
+    const scale = [784, 880, 1047, 1175, 1319, 1568];
+    for (let i = 0; i < notes; i++) {
+      const f = scale[(i * 2 + (notes === 1 ? 3 : 0)) % scale.length];
+      const at = i * 0.13;
+      this.ping(f, 1.6, 0.06, at, 'sine');
+      this.ping(f * 2.76, 0.5, 0.012, at, 'sine');
+      this.ping(f * 0.5, 1.1, 0.02, at, 'triangle');
+    }
+  }
+
   /** A small, indignant car horn: meep-meep, the second a touch flat and longer */
   horn(): void {
     ([[0, 0.12, 1], [0.18, 0.27, 0.97]] as const).forEach(([delay, seconds, bend]) => {
