@@ -18,6 +18,12 @@ export interface ViewMode {
   lift: number;
   /** 1 = look out of the player's eyes, 0 = look at the player */
   eyes: number;
+  /** sideways shift of camera and aim to the player's right, landscape and portrait (over the shoulder) */
+  shoulder: readonly [number, number];
+  /** the aim sits this far ahead of the player, so the road in front gets the picture */
+  ahead: number;
+  /** added to the distance on a portrait screen, where the picture is narrow */
+  portraitDist: number;
 }
 
 export const CAMERA_MODES: readonly CameraMode[] = ['third', 'first', 'front', 'drone'];
@@ -25,11 +31,17 @@ export const CAMERA_MODES: readonly CameraMode[] = ['third', 'first', 'front', '
 /** Eye height above the capsule centre: 1.35 above the ground for the 1.48 tall avatar */
 const EYE_LIFT = 0.525;
 
+/**
+ * Follow is a close third-person view in the manner of open-world games: camera about 2 units (2.4 m) up and 4 back, aiming at the
+ * player's waist a little ahead, so the whole body, the ground round the feet (a dog at heel, a guard's cone) and the buildings all fit.
+ * On a landscape screen it looks over the right shoulder (player a little left of centre); a narrow phone stays nearly centred and
+ * stands further back with a wider lens. The numbers were tuned against shots on desktop and on a 360 px phone.
+ */
 export const VIEW_MODES: Record<CameraMode, ViewMode> = {
-  third: { yawOffset: 0, pitch: 0.14, pitchRange: [0.1, 1.34], dist: 8.5, distRange: [5.2, 115], fov: [46, 46], lift: 1.5, eyes: 0 },
-  first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.2, 1.25], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1 },
-  front: { yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0 },
-  drone: { yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0 },
+  third: { yawOffset: 0, pitch: 0.15, pitchRange: [0.02, 1.34], dist: 4.0, distRange: [2.6, 115], fov: [46, 50], lift: 0.6, eyes: 0, shoulder: [0.32, 0.1], ahead: 0.3, portraitDist: 0.45 },
+  first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.2, 1.25], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
+  front: { yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
+  drone: { yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
 };
 
 export function nextCameraMode(mode: CameraMode): CameraMode {
@@ -48,9 +60,13 @@ export interface ViewParams {
   lift: number;
   eyes: number;
   fov: number;
+  shoulder: number;
+  ahead: number;
 }
 
-const KEYS = ['yawOffset', 'pitch', 'dist', 'lift', 'eyes', 'fov'] as const;
+const KEYS = ['yawOffset', 'pitch', 'dist', 'lift', 'eyes', 'fov', 'shoulder', 'ahead'] as const;
+/** After a jump across the map the follow camera starts wide; once the player walks it settles in behind them over about this long */
+const ARRIVAL_SETTLE = 1.6;
 export const VIEW_BLEND_SECONDS = 0.75;
 
 /**
@@ -64,18 +80,31 @@ export class ViewRig {
   private blend = 1;
   private pitch: Record<CameraMode, number>;
   private dist: Record<CameraMode, number>;
+  /** the wide arrival framing is still on and has not been zoomed by hand */
+  private arriving = false;
 
   constructor(mode: CameraMode = 'third', thirdDist = VIEW_MODES.third.dist) {
     this.mode = mode;
     this.pitch = { third: VIEW_MODES.third.pitch, first: VIEW_MODES.first.pitch, front: VIEW_MODES.front.pitch, drone: VIEW_MODES.drone.pitch };
     this.dist = { third: thirdDist, first: 0, front: VIEW_MODES.front.dist, drone: VIEW_MODES.drone.dist };
+    this.arriving = thirdDist > VIEW_MODES.third.dist;
     this.params = this.goal(1.6);
     this.from = { ...this.params };
   }
 
   private goal(aspect: number): ViewParams {
     const m = VIEW_MODES[this.mode];
-    return { yawOffset: m.yawOffset, pitch: this.pitch[this.mode], dist: this.dist[this.mode], lift: m.lift, eyes: m.eyes, fov: aspect < 1 ? m.fov[1] : m.fov[0] };
+    const portrait = aspect < 1 ? 1 : 0;
+    return {
+      yawOffset: m.yawOffset,
+      pitch: this.pitch[this.mode],
+      dist: this.dist[this.mode] + m.portraitDist * portrait,
+      lift: m.lift,
+      eyes: m.eyes,
+      fov: m.fov[portrait],
+      shoulder: m.shoulder[portrait],
+      ahead: m.ahead,
+    };
   }
 
   get settled(): boolean {
@@ -104,13 +133,30 @@ export class ViewRig {
     const [lo, hi] = VIEW_MODES[this.mode].distRange;
     // Close framings need finer steps than the far ones
     const next = THREE.MathUtils.clamp(this.dist[this.mode] + delta * (this.mode === 'front' ? 0.25 : 1), lo, hi);
-    if (Number.isFinite(next)) this.dist[this.mode] = next;
+    if (Number.isFinite(next)) {
+      this.dist[this.mode] = next;
+      if (this.mode === 'third' && delta !== 0) this.arriving = false; // the player chose this zoom
+    }
   }
 
-  /** Arrival framing after a jump across the map */
+  /** Arrival framing after a jump across the map: wide, so the place reads, until the player sets off (settle()) */
   resetFollow(pitch: number, dist: number): void {
     this.pitch.third = pitch;
     this.dist.third = dist;
+    this.arriving = dist > VIEW_MODES.third.dist;
+  }
+
+  /** The player is walking: a wide arrival view eases in to the follow framing (pitch and distance), then stays put */
+  settle(dt: number): void {
+    if (!this.arriving || !(dt > 0)) return;
+    const k = 1 - Math.exp((-3 * dt) / ARRIVAL_SETTLE);
+    this.dist.third += (VIEW_MODES.third.dist - this.dist.third) * k;
+    this.pitch.third += (VIEW_MODES.third.pitch - this.pitch.third) * k;
+    if (Math.abs(this.dist.third - VIEW_MODES.third.dist) < 0.02) {
+      this.dist.third = VIEW_MODES.third.dist;
+      this.pitch.third = VIEW_MODES.third.pitch;
+      this.arriving = false;
+    }
   }
 
   update(dt: number, aspect: number): ViewParams {
@@ -125,11 +171,40 @@ export class ViewRig {
   }
 }
 
-/** Camera position with nothing in the way, around a capsule centre at `target` */
+/** Camera position with nothing in the way, around a capsule centre at `target`. The shoulder offset moves it to the player's right */
 export function viewPosition(out: THREE.Vector3, target: THREE.Vector3, yaw: number, p: ViewParams): THREE.Vector3 {
   const a = yaw + p.yawOffset;
   const h = Math.cos(p.pitch) * p.dist;
-  return out.set(target.x + Math.sin(a) * h, target.y + Math.sin(p.pitch) * p.dist + p.lift, target.z + Math.cos(a) * h);
+  const side = Number.isFinite(p.shoulder) ? p.shoulder : 0;
+  // camera forward is (-sin a, -cos a), its right (cos a, -sin a)
+  return out.set(target.x + Math.sin(a) * h + Math.cos(a) * side, target.y + Math.sin(p.pitch) * p.dist + p.lift, target.z + Math.cos(a) * h - Math.sin(a) * side);
+}
+
+const smoothstep = (x: number, a: number, b: number) => THREE.MathUtils.smoothstep(x, a, b);
+
+/**
+ * How high above the capsule centre the camera aims, by how far back it stands (`reach`, flat). Close behind (the follow view) at the waist,
+ * so the whole body and the ground round it are in the picture; a wide view above the head for the buildings; pushed in close by a wall
+ * more level. `wide` (0..1) also tells how much of the look-ahead to keep
+ */
+export function aimHeight(mode: CameraMode, dist: number, reach: number, ducked: boolean): { y: number; wide: number } {
+  const wide = smoothstep(reach, 5.5, 10.5);
+  if (mode === 'front') return { y: 0.3, wide };
+  if (dist > 24) return { y: 1.05, wide };
+  const close = THREE.MathUtils.lerp(0.75, 0, smoothstep(reach, 1.4, 3.2));
+  const y = THREE.MathUtils.lerp(close, 2.75, wide);
+  return { y: ducked ? Math.min(y, 1.05) : y, wide };
+}
+
+/**
+ * The point the follow camera aims at: `lookY` above the capsule centre, `ahead` along the view and the same shoulder shift as the camera,
+ * so the shift slides the picture sideways without turning it
+ */
+export function viewAim(out: THREE.Vector3, target: THREE.Vector3, yaw: number, p: ViewParams, lookY: number, ahead: number): THREE.Vector3 {
+  const a = yaw + p.yawOffset;
+  const side = Number.isFinite(p.shoulder) ? p.shoulder : 0;
+  const fwd = Number.isFinite(ahead) ? ahead : 0;
+  return out.set(target.x - Math.sin(a) * fwd + Math.cos(a) * side, target.y + lookY, target.z - Math.cos(a) * fwd - Math.sin(a) * side);
 }
 
 /** Unit vector straight out of the eyes */

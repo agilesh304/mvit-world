@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
 import {
-  CAMERA_MODES, FRONT_SIDESTEPS, VIEW_BLEND_SECONDS, VIEW_MODES, ViewRig, bodyFadeAt, eyeDirection, moveInCameraFrame, nextCameraMode, parseCameraMode, viewPosition,
+  CAMERA_MODES, FRONT_SIDESTEPS, VIEW_BLEND_SECONDS, VIEW_MODES, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, nextCameraMode, parseCameraMode, viewAim, viewPosition,
   type CameraMode,
 } from '../src/core/controller/viewModes';
 import { MOCK_NPC_ROSTER, npcInView, npcPose } from '../src/core/npcs/mockRoster';
@@ -105,7 +105,7 @@ import { CORD_AIR, ID_CARD, chestZ, carryHand, carryArm } from '../src/core/char
 import { WalkFeel, cadenceAt, FEEL } from '../src/core/controller/walkFeel';
 import { EAT_SECONDS as EAT_ARM_SECONDS, GIVE_GONE, GIVE_SECONDS, TAKE_SECONDS, carryPose, eatHeld, giveHeld, holding, stepCarry, takeSnack, type CarryState } from '../src/core/canteen/carry';
 import { createHeldSnackMesh, heldSnackGeometry } from '../src/core/canteen/heldSnack';
-import { DOG_HOME, DOG_LOST_GAP, DOG_REACH, DOG_SPRINT, DOG_STAMINA_SECONDS, DOG_YARD, DogBrain, EAT_SECONDS as DOG_EAT_SECONDS, WINDED_SECONDS, type DogEvent } from '../src/core/world/dog';
+import { DOG_HEEL, DOG_HOME, DOG_LOST_GAP, DOG_REACH, DOG_SPRINT, DOG_STAMINA_SECONDS, DOG_YARD, DogBrain, EAT_SECONDS as DOG_EAT_SECONDS, WINDED_SECONDS, type DogEvent } from '../src/core/world/dog';
 import { DOG_PART_COUNT, createDogMesh, getDogGeometry, poseDog, restingAnim } from '../src/core/world/dogRig';
 import { drinkJuice, buySnack as buySnackRule } from '../src/core/data/progressRules';
 import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
@@ -763,12 +763,16 @@ check('camera keeps its minimum distance to the player', tooClose === 0);
   const deg = THREE.MathUtils.radToDeg;
   const right = drive(new TurnFollow(), 1, { x: 1, y: 0 });
   const left = drive(new TurnFollow(), 1, { x: -1, y: 0 });
-  check('steering to a side swings the view round behind the player', right < -0.8 && right > -2.2 && Math.abs(left + right) < 1e-9, `${deg(-right).toFixed(0)} degrees in a second at a run`);
+  check('steering to a side (A or D) swings the view round behind the player', right < -1.2 && right > -2.6 && Math.abs(left + right) < 1e-9, `${deg(-right).toFixed(0)} degrees in a second at a run`);
+  const half = drive(new TurnFollow(), 1, { x: Math.SQRT1_2, y: Math.SQRT1_2 });
+  const tapper = new TurnFollow();
+  const tap = Math.abs(drive(tapper, 0.12, { x: 1, y: 0 }) + drive(tapper, 1, { x: 0, y: 0 }));
+  const strolling = Math.abs(drive(new TurnFollow(), 1, { x: 1, y: 0, speed: PLAYER_MOTION.walk }));
+  check('W with D turns about half as fast as D alone, a tap turns the view a little, a stroll turns too', half / right > 0.4 && half / right < 0.8 && deg(tap) > 4 && deg(tap) < 35 && deg(strolling) > 45, `${deg(-half).toFixed(0)} degrees in a second with W and D, ${deg(tap).toFixed(0)} for a tap, ${deg(strolling).toFixed(0)} strolling`);
   const back = Math.max(...[-0.2, -0.1, 0, 0.1, 0.2].map((x) => Math.abs(drive(new TurnFollow(), 3, { x, y: -0.98 }))));
-  const tap = Math.abs(drive(new TurnFollow(), 0.12, { x: 1, y: 0 }));
   const ahead = Math.abs(drive(new TurnFollow(), 5, { x: 0.08, y: 1 }));
   const wall = Math.abs(drive(new TurnFollow(), 3, { x: 1, y: 0.5, speed: 0 }));
-  check('backing up, a tapped key, a crooked thumb and a wall never whip the view round', deg(back) < 3 && deg(tap) < 6 && ahead === 0 && wall === 0, `${deg(back).toFixed(1)} degrees in 3 s of backing up, ${deg(tap).toFixed(1)} for a tap`);
+  check('backing up, a crooked thumb and a wall never whip the view round', deg(back) < 3 && ahead === 0 && wall === 0, `${deg(back).toFixed(1)} degrees in 3 s of backing up`);
   const f = new TurnFollow();
   drive(f, 1, { x: 1, y: 0 });
   f.look();
@@ -776,7 +780,7 @@ check('camera keeps its minimum distance to the player', tooClose === 0);
   const waiting = drive(f, LOOK_HOLD - 0.05, { x: 1, y: 0 });
   const eased = Math.abs(drive(f, 0.25, { x: 1, y: 0 }));
   const resumed = Math.abs(drive(f, 1.5, { x: 1, y: 0 }));
-  check('a hand on the camera wins, and the follow returns gently once it is gone', held === 0 && waiting === 0 && LOOK_HOLD >= 1.5 && LOOK_HOLD <= 2 && deg(eased) < 5 && deg(resumed) > 60, `${LOOK_HOLD} s pause, then ${deg(eased).toFixed(1)} degrees in the first quarter second`);
+  check('a hand on the camera wins, and the follow returns gently once it is gone', held === 0 && waiting === 0 && LOOK_HOLD >= 0.7 && LOOK_HOLD <= 1.0 && deg(eased) < 5 && deg(resumed) > 60, `${LOOK_HOLD} s pause, then ${deg(eased).toFixed(1)} degrees in the first quarter second`);
   const bad = [drive(new TurnFollow(), 1, { x: NaN }), drive(new TurnFollow(), 1, { speed: Infinity }), new TurnFollow().update(NaN, { x: 1, y: 0, speed: 5, looking: false, strength: 1 }), drive(new TurnFollow(), 1, { x: 1, strength: 0 })];
   check('bad input and the other views leave the heading alone', bad.every((n) => n === 0));
 
@@ -891,6 +895,58 @@ console.log('\n== View modes ==');
   rig.addPitch(99);
   for (let i = 0; i < 90; i++) rig.update(1 / 60, 0.5);
   check('bad input never reaches the camera', Object.values(rig.params).every(Number.isFinite) && rig.params.pitch === VIEW_MODES.first.pitchRange[1] && rig.params.fov === VIEW_MODES.first.fov[1]);
+
+  // Follow framing, as the screen sees it: the whole player above the buttons, Biscuit at heel, the road ahead
+  {
+    const feet = new THREE.Vector3(3, 0, -4);
+    const centre = feet.clone().setY(0.825);
+    const yaw = 0.4;
+    // the player faces (-sin, -cos); right (cos, -sin)
+    const at = (back: number, side: number, up: number) => new THREE.Vector3(feet.x + Math.sin(yaw) * back + Math.cos(yaw) * side, up, feet.z + Math.cos(yaw) * back - Math.sin(yaw) * side);
+    const frameFor = (width: number, height: number, sprint: number) => {
+      const r = new ViewRig('third');
+      const p = { ...r.update(1 / 60, width / height) };
+      p.dist += 0.7 * sprint;
+      p.fov += 3.5 * sprint;
+      const cam = new THREE.PerspectiveCamera(p.fov, width / height, 0.25, 900);
+      viewPosition(cam.position, centre, yaw, p);
+      const reach = Math.hypot(cam.position.x - centre.x, cam.position.z - centre.z);
+      const aim = aimHeight('third', p.dist, reach, false);
+      cam.lookAt(viewAim(new THREE.Vector3(), centre, yaw, p, aim.y, p.ahead * (1 - aim.wide)));
+      cam.updateMatrixWorld();
+      const screen = (v: THREE.Vector3) => {
+        const n = v.clone().project(cam);
+        return { x: (n.x + 1) / 2, y: (1 - n.y) / 2 };
+      };
+      const head = screen(at(0, 0, 1.48));
+      const sole = screen(at(0, 0, 0));
+      const dog = [screen(at(0.35, DOG_HEEL + 0.15, 0)), screen(at(0.35, DOG_HEEL - 0.15, 0.55)), screen(at(0.85, DOG_HEEL, 0.3)), screen(at(-0.1, DOG_HEEL, 0.5))];
+      const road = screen(at(-12, 0, 0));
+      return { head, sole, dog, road, height: cam.position.y };
+    };
+    const faults: string[] = [];
+    const notes: string[] = [];
+    for (const [name, w, h, sprint, xLo, xHi] of [['desktop', 1280, 800, 0, 0.42, 0.47], ['desktop sprinting', 1280, 800, 1, 0.42, 0.48], ['phone 360', 360, 780, 0, 0.4, 0.5], ['phone 390', 390, 844, 0, 0.4, 0.5], ['phone sideways', 844, 390, 0, 0.42, 0.48]] as const) {
+      const f = frameFor(w, h, sprint);
+      const tall = f.sole.y - f.head.y;
+      if (!(f.head.y > 0.15 && f.sole.y < 0.8)) faults.push(`${name}: body ${f.head.y.toFixed(2)}..${f.sole.y.toFixed(2)}`);
+      if (!(tall > 0.28 && tall < 0.52)) faults.push(`${name}: ${Math.round(tall * 100)}% tall`);
+      if (!(f.sole.x > xLo && f.sole.x < xHi)) faults.push(`${name}: player at ${f.sole.x.toFixed(2)} across`);
+      if (!f.dog.every((d) => d.x > 0.03 && d.x < 0.97 && d.y > 0.1 && d.y < 0.9)) faults.push(`${name}: Biscuit ${f.dog.map((d) => `${d.x.toFixed(2)},${d.y.toFixed(2)}`).join(' ')}`);
+      if (!(f.road.y > 0.05 && f.road.y < f.head.y)) faults.push(`${name}: road ahead at ${f.road.y.toFixed(2)}`);
+      if (!(f.height > 1.7 && f.height < 2.4)) faults.push(`${name}: camera ${f.height.toFixed(2)} up`);
+      if (name === 'desktop' || name === 'phone 360') notes.push(`${name} ${Math.round(tall * 100)}% tall at ${f.sole.x.toFixed(2)}, feet at ${f.sole.y.toFixed(2)}`);
+    }
+    check('Follow shows the whole player above the buttons, Biscuit at heel and the road ahead, on desktop and phones', faults.length === 0, faults.join('; ') || notes.join(', '));
+    const arriving = new ViewRig('third', 10.5);
+    const before = arriving.update(1 / 60, 1.6).dist;
+    for (let i = 0; i < 60 * 4; i++) arriving.settle(1 / 60);
+    const settled = arriving.update(1 / 60, 1.6).dist;
+    const zoomed = new ViewRig('third', 10.5);
+    zoomed.addZoom(2);
+    for (let i = 0; i < 60 * 4; i++) zoomed.settle(1 / 60);
+    check('a wide arrival settles in behind the player once they walk, unless they zoomed by hand', before === 10.5 && settled === VIEW_MODES.third.dist && zoomed.update(1 / 60, 1.6).dist === 12.5);
+  }
 
   // Eyes: inside the body capsule, so walls keep their distance
   viewPosition(now, target, 1.1, rig.params);
@@ -2352,6 +2408,12 @@ console.log('\n== Walking feel, snack in hand, Biscuit ==');
   // Follow along an L-shaped walk: it must stay on the path the player walked (so it cannot cut a corner through a wall)
   const start = w.poses.length;
   w.trail.length = 0;
+  // at heel it walks a step to the right of your footsteps: the solids say how far it may
+  const solidRoom = (x: number, z: number, dx: number, dz: number, far: number) => {
+    for (let t = 0; t <= far; t += 0.05) if (hitAt(x + dx * t, z + dz * t, 0.05, DOG_HOME.y - 0.05, 0.25) || !inWalkable(x + dx * t, z + dz * t)) return t;
+    return far;
+  };
+  w.brain.room = solidRoom;
   const legs: Array<[number, number]> = [[w.x, w.z - 9], [w.x + 10, w.z - 9], [w.x + 10, w.z - 2]];
   for (const leg of legs) tickDog(w, 4, { to: leg, speed: PLAYER_MOTION.walk });
   // (its first second crosses the short gap from where it begged to your first footstep)
@@ -2359,7 +2421,33 @@ console.log('\n== Walking feel, snack in hand, Biscuit ==');
   const gaps = w.poses.slice(start + 60).map(([x, z], i) => Math.hypot(w.trail[i + 60]?.[0] - x, w.trail[i + 60]?.[1] - z));
   tickDog(w, 2.5);
   const sat = w.brain.pose.sit > 0.8 && w.brain.distanceTo(w.x, w.z) < 1.9;
-  check('following, it keeps to your own footsteps, close behind, and sits when you stop', Math.max(...offPath) < 0.35 && Math.max(...gaps) < 3.2 && sat, `off the path ${Math.max(...offPath).toFixed(2)} at most, ${Math.max(...gaps).toFixed(1)} behind at most, sits ${w.brain.distanceTo(w.x, w.z).toFixed(2)} away`);
+  // (this walk is a straight line, not a real route, so it passes through the stall: only a wall the heel step itself walks into counts)
+  const solidAt = (x: number, z: number) => hitAt(x, z, 0.12, DOG_HOME.y - 0.05, 0.25);
+  const inSolid = w.poses.slice(start + 60).filter(([x, z]) => {
+    if (!solidAt(x, z)) return false;
+    let best = Infinity;
+    let near: [number, number] = [x, z];
+    for (const [a, c] of w.trail) {
+      const d = Math.hypot(a - x, c - z);
+      if (d < best) [best, near] = [d, [a, c]];
+    }
+    return !solidAt(near[0], near[1]);
+  }).length;
+  check('following, it keeps to your own footsteps at heel, close by, never in a wall, and sits beside you when you stop', Math.max(...offPath) < DOG_HEEL + 0.05 && Math.max(...gaps) < 2.2 && sat && inSolid === 0 && w.brain.distanceTo(w.x, w.z) < 1, `off the path ${Math.max(...offPath).toFixed(2)} at most, ${Math.max(...gaps).toFixed(1)} away at most, sits ${w.brain.distanceTo(w.x, w.z).toFixed(2)} away${sat ? '' : ', not sitting'}${inSolid ? `, ${inSolid} frames stepped into a wall` : ''}`);
+  // Along a wall on the right, then past a pillar block: it comes in to keep its distance, smoothly, and goes back out to heel
+  {
+    const h = fresh(0, 0);
+    const wallX = (z: number) => (z < -12 && z > -16 ? 0.45 : 0.9);
+    h.brain.room = (x, z, dx, dz, far) => (dx > 1e-6 ? Math.min(far, Math.max(0, (wallX(z) - x) / dx)) : far);
+    h.brain.adopt(0, DOG_HOME.y, 0, 0);
+    const from = h.poses.length;
+    tickDog(h, 7, { to: [0, -25], speed: PLAYER_MOTION.walk });
+    const poses = h.poses.slice(from);
+    const worst = Math.max(...poses.map(([x, z]) => x - (wallX(z) - 0.28)));
+    const sideJump = Math.max(...poses.slice(1).map(([x], i) => Math.abs(x - poses[i][0])));
+    const outAgain = poses[poses.length - 1][0];
+    check('at heel it keeps clear of a wall on your right and squeezes past a pillar smoothly', worst <= 0.005 && sideJump < 0.1 && outAgain > 0.45 && h.bad === 0, `closest ${(0.28 - worst).toFixed(2)} from the wall, largest sideways step ${sideJump.toFixed(3)}, ${outAgain.toFixed(2)} out after the pillar`);
+  }
 
   // Sprint in one long line: it keeps up for a while, then sits down winded
   const sprintStart = w.events.length;

@@ -22,6 +22,8 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 /** A phone held sideways with a camera cut-out or notch on the left: the safe-area insets are forced through the DevTools protocol */
 const LANDSCAPE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, insets: { top: 0, left: 48, bottom: 21, right: 48 } };
 const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
+/** The narrowest phone the HUD is laid out for */
+const PHONE_360 = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
 /** name, device, URL query, seconds to let the scene settle (camera glides, arena shot) */
 const SHOTS = [
@@ -63,6 +65,9 @@ const SHOTS = [
   { name: 'dog-home', device: DESKTOP, query: 'autospawn&id=1&at=9.5,-62,1.25&time=10:00', wait: 6 },
   { name: 'canteen-hold', device: PHONE, query: 'autospawn&touch=1&id=1&view=front&hold=tea&at=4.4,-71.6,-1.571&time=10:00', wait: 7 },
   { name: 'dog-follow', device: PHONE, query: 'autospawn&touch=1&id=1&view=front&hold=samosa&dog=follow&at=5.5,-60,3.14&time=16:30', wait: 8 },
+  // Follow camera (open-world framing): whole body above the buttons, Biscuit at heel, the canteen ahead; and under the veranda posts
+  { name: 'follow-desktop', device: DESKTOP, query: 'autospawn&id=1&hold=samosa&dog=follow&at=9.5,-62,1.25&time=10:00', wait: 7 },
+  { name: 'follow-phone', device: PHONE_360, query: 'autospawn&touch=1&id=1&hold=samosa&dog=follow&at=9.5,-62,1.25&time=10:00', wait: 7 },
   { name: 'dog-eyes', device: DESKTOP, query: 'autospawn&id=1&view=first&hold=rose-milk&at=7.5,-63.5,1.009&time=10:00', wait: 6 },
   // Front campus (real-photo pass): the gazebo garden from the road, the black steps across from it, the Main Gate, the Central Park globe,
   // the entry road signs, and the HUD on a landscape phone

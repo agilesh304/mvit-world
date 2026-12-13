@@ -584,10 +584,15 @@ export function App() {
     });
     if (searchParams.get('dog') === 'follow') {
       const yaw = at && at.length >= 3 && Number.isFinite(at[2]) ? at[2] : PLAYER_SPAWN.yaw;
-      later(1400, () => {
+      // only once the staged move has landed: the controller may take many seconds to mount on a busy machine, and a dog adopted at the
+      // gate would be sent home by the move (it cannot follow a jump across the map)
+      const started = Date.now();
+      const adoptWhenThere = () => {
         const { x, y, z } = playerPosRef.current;
-        dog.adopt(x, y - 0.825, z, yaw);
-      });
+        if (!at || Math.hypot(x - at[0], z - at[1]) < 1.5) dog.adopt(x, y - 0.825, z, yaw);
+        else if (Date.now() - started < 60000) later(150, adoptWhenThere);
+      };
+      later(1400, adoptWhenThere);
     }
   }, [hasArrived, searchParams, movePlayer, startPenFight, progress, putOnId, takeOffId, day, dog]);
 

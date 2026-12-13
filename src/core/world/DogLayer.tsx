@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { characterStatus } from 'bvhecctrl';
+import { characterStatus, useEcctrlStore } from 'bvhecctrl';
 import { livePlayer } from '../controller/livePlayer';
 import { PLAYER_REST_HEIGHT } from '../characters/AvatarKit';
 import { holding } from '../canteen/carry';
@@ -29,6 +29,9 @@ interface DogLayerProps {
 }
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
+const _roomRay = new THREE.Raycaster();
+const _roomFrom = new THREE.Vector3();
+const _roomDir = new THREE.Vector3();
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
@@ -54,6 +57,20 @@ export const DogLayer: React.FC<DogLayerProps> = ({ brain, roaming, onNear, onNe
     },
     [rig]
   );
+
+  // At heel it walks a step to your right: a ray at its shoulder height against every collider (walls, posts, trunks) says how far it may
+  useEffect(() => {
+    brain.room = (x, z, dx, dz, far) => {
+      const colliders = useEcctrlStore.getState().colliderMeshesArray;
+      if (!colliders.length) return 0;
+      _roomRay.set(_roomFrom.set(x, brain.pose.y + 0.35, z), _roomDir.set(dx, 0, dz));
+      _roomRay.far = far;
+      return _roomRay.intersectObjects(colliders, false)[0]?.distance ?? far;
+    };
+    return () => {
+      brain.room = null;
+    };
+  }, [brain]);
 
   useFrame(({ camera, clock }, delta) => {
     const dt = Math.min(delta, 0.05);

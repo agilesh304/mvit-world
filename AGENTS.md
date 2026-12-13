@@ -30,7 +30,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |
 | `src/core/world/textures.ts` | Registry that restores every procedural texture after a GPU purge |
 | `src/core/scene/` | `Lookdev.tsx` (2 lights, cached shadow map), `sun.ts`, `ContextRecovery.tsx` (Android tab-resume) |
-| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `motion.ts` (walk 3.6, run 10.2), `walkFeel.ts` (the eye camera's distance-driven step bob, landing dip, sprint lens, footsteps; off with reduced motion), `viewModes.ts` (the four views), `turnFollow.ts` (swings the view behind a turning player), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx`, `sprintStick.ts` (thumb stick: walk, run, sprint lock) |
+| `src/core/controller/` | `Player.tsx` (BVHEcctrl + camera), `motion.ts` (walk 3.6, run 10.2), `walkFeel.ts` (the eye camera's distance-driven step bob, landing dip, sprint lens, footsteps; off with reduced motion), `viewModes.ts` (the four views; Follow is the close over-the-shoulder framing with `shoulder`, `ahead`, `portraitDist` and `aimHeight()`), `turnFollow.ts` (A/D or the stick to a side turns the view with you, in proportion to the steering; a hand on the camera holds it for `LOOK_HOLD`), `cameraShot.ts` (lets a scene borrow the camera), `canopyCamera.ts`, `MobileControls.tsx`, `sprintStick.ts` (thumb stick: walk, run, sprint lock) |
 | `src/core/npcs/`, `src/core/characters/` | NPC roster and walks, `greeter.ts` (the friend who waves at the pen bench), one instanced avatar mesh. `iPose` carries fade, wave and sit; 15 of 16 vertex attributes are in use, so pack new per-person values into it. Optional parts are look bits in `iAnim.z` (1 long hair, 2 backpack, 4 kurta, 8 bun, 16 ID lanyard) |
 | `src/core/copy/` | `dictionary.ts`: every text of the app in two voices (`general`, `local`). Components use `useCopy()` and never branch on the mode |
 | `src/core/data/` | News feed and player progress behind repository interfaces; `index.ts` picks the implementation (localStorage and JSON now, Supabase later). `progressRules.ts` is pure, `editions.json` is the feed, `freshness.ts` is the tiredness every game shares, `pens.ts` holds the pens and Bench Ranks, `conduct.ts` is Campus Conduct (0..100, starts at 75) and the ID lanyard (worn while `conduct.idDay` is today) |
@@ -97,6 +97,13 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - Something held by the player is a child of the avatar group, placed from the same numbers that pose the arm (`carryHand`): a separate world-space
   mesh posed in another `useFrame` lags a frame behind the hand at a run. Change the carry pose in `CARRY` only, the shader reads it from there.
 - A companion that follows the player walks the player's own footsteps (`DogBrain` trail), never straight at them: a straight line cuts through walls.
+  At heel it steps to the side only as far as `room()` (a ray against the colliders) allows.
+- Follow framing is tuned so the whole body sits above the bottom buttons with a dog at heel in view, on desktop and on a 360 px phone. Change
+  `VIEW_MODES.third` or `aimHeight()` in `viewModes.ts` only; verify projects the body and the dog and fails if either leaves the picture.
+- The follow camera's spring arm pulls in at once for walls, and for a post only when it is close to the lens (`POST_NEAR_LENS` in `Player.tsx`),
+  then lets out gently (`ARM_RELEASE`). Posts near the player are ignored on purpose.
+- In Eyes view the held snack is drawn in the picture's lower right corner by `onBeforeRender` on the same mesh (`liveView.eyes`): keep it there,
+  not in a `useFrame`, or it lags the camera.
 
 ## Adding an activity or a snack
 - **Task mission**: write a `MissionSpec` (steps with a target, an objective and an optional thank-you), wrap it in `createMission()` like

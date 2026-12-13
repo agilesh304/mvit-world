@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { carryHand, carryArm, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLook, setAvatarSit, setAvatarStride, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
 import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
+import { liveView } from '../controller/livePlayer';
 import type { SnackId } from '../canteen/snacks';
 
 /** The capsule's centre floats this far above the ground when standing */
@@ -60,6 +61,38 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   const held = useMemo(createHeldSnackMesh, []);
   const heldId = useRef<SnackId | null>(null);
   useEffect(() => () => (held.material as THREE.Material).dispose(), [held]);
+  // From the eyes the body is gone, but the snack peeks into the lower right corner: placed against the camera at draw time, when the
+  // camera has its final place for the frame (no lag, no extra draw call: it is the same mesh)
+  const peek = useMemo(() => ({ on: false, arm: 0 }), []);
+  useEffect(() => {
+    const local = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const rot = new THREE.Quaternion();
+    const tilt = new THREE.Euler();
+    const one = new THREE.Vector3(1, 1, 1);
+    held.onBeforeRender = (_r, _s, camera) => {
+      const lens = camera as THREE.PerspectiveCamera;
+      if (!peek.on || !lens.isPerspectiveCamera) return;
+      const a = carryArm(peek.arm);
+      const depth = 0.55;
+      const halfH = depth * Math.tan(THREE.MathUtils.degToRad(lens.fov / 2));
+      const halfW = halfH * lens.aspect;
+      const out = 1 - a.hold; // taking it: it rises from below
+      const give = Math.min(1, Math.max(0, peek.arm - 2.5)); // giving: down and away
+      // to the lips: to the middle and down out of the picture, tipped
+      pos.set(
+        Math.min(0.3, halfW * 0.7) * (1 - a.mouth) * (1 - give * 0.5),
+        -halfH * (0.96 + 0.6 * out + 0.6 * a.mouth + 0.7 * give),
+        -depth - 0.15 * give
+      );
+      rot.setFromEuler(tilt.set(0.12 - 0.9 * a.mouth, -0.35, 0));
+      local.compose(pos, rot, one);
+      held.matrixWorld.multiplyMatrices(lens.matrixWorld, local);
+    };
+    return () => {
+      held.onBeforeRender = () => {};
+    };
+  }, [held, peek]);
 
   useEffect(
     () => () => {
@@ -85,8 +118,11 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       heldId.current = carry.id;
       held.geometry = heldSnackGeometry(carry.id);
     }
-    held.visible = hand.shown && carry.id !== null && fadeRef.current > 0.1;
-    if (held.visible) {
+    // out of the eyes (body gone, not a scene's shot): in the corner of the picture instead of the hand
+    peek.on = hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
+    peek.arm = hand.arm;
+    held.visible = hand.shown && carry.id !== null && (fadeRef.current > 0.1 || peek.on);
+    if (held.visible && !peek.on) {
       carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
       held.position.z += 0.012; // in the fingers, not inside the palm
       held.rotation.set(-0.9 * carryArm(hand.arm).mouth, 0, 0); // tipped to the lips

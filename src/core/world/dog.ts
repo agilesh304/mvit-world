@@ -5,7 +5,8 @@
  * - lounge: lies at home, lifts its head when you come by. Holding a snack nearby gets it up (beg).
  * - beg: sits up very politely and looks at the snack, never leaving its yard (a circle verify keeps clear of walls).
  * - eat: fed by the player (App gives through canteen/carry.ts): munches, hops, and then follows.
- * - follow: trots along the path the player actually walked (a trail of their footsteps), so it never cuts through a wall. Sits when you stop.
+ * - follow: trots along the path the player actually walked (a trail of their footsteps), so it never cuts through a wall, at heel: a step
+ *   to the player's right, where the follow camera sees it, closer in when a wall or post leaves less room (room()). Sits when you stop.
  *   Long sprints tire it (stamina); falling too far behind loses you. Either way it sits down, winded.
  * - winded: pants for a while. Walk back to it and it follows again; otherwise it gives up and heads home.
  * - home: walks back along the trail and, once out of sight, is home again.
@@ -31,6 +32,11 @@ export const DOG_LOST_GAP = 18;
 export const DOG_TOP_SPEED = 11.5;
 export const WINDED_SECONDS = 8;
 export const EAT_SECONDS = 2.2;
+/** At heel: this far to the right of the footsteps it walks, room allowing, and how much air it keeps from a wall on that side */
+export const DOG_HEEL = 0.55;
+const HEEL_CLEAR = 0.3;
+/** Path distance it keeps behind the player: standing, and walking (plus this much per unit of speed) */
+const HEEL_BACK = { still: 0.35, moving: 0.45, perSpeed: 0.05 };
 /** Footsteps closer than this are not added to the trail */
 const TRAIL_STEP = 0.3;
 const TRAIL_MAX = 400;
@@ -102,6 +108,14 @@ export class DogBrain {
   private pendingFeed = -1;
   /** the player, last tick */
   private p = { x: 0, y: 0, z: 0, speed: 0 };
+  /** how far it walks to the right of the trail now (eases to DOG_HEEL) and the way the trail ran last */
+  private heel = 0;
+  private dir = { x: 0, z: -1 };
+  /**
+   * Free distance from (x, z) along the unit (dx, dz), up to `far`, at the dog's height: DogLayer casts a ray against the colliders, verify
+   * tests the solids. Without it the dog keeps to the trail itself
+   */
+  room: ((x: number, z: number, dx: number, dz: number, far: number) => number) | null = null;
 
   get following(): boolean {
     return this.mode === 'follow';
@@ -122,13 +136,23 @@ export class DogBrain {
     this.pendingFeed = Math.max(0, delay);
   }
 
-  /** Already a friend, sitting just behind the player facing their way (`?dog=follow`, for shots and testing by hand) */
+  /** Already a friend, sitting at heel facing the player's way (`?dog=follow`, for shots and testing by hand) */
   adopt(px: number, py: number, pz: number, yaw: number): void {
-    Object.assign(this.pose, { x: px + Math.sin(yaw) * 1.3, y: py, z: pz + Math.cos(yaw) * 1.3, yaw: yaw + Math.PI, speed: 0, sit: 1, lie: 0 });
+    // the player faces (-sin yaw, -cos yaw); their right is (cos yaw, -sin yaw)
+    let side = DOG_HEEL;
+    if (this.room) side = Math.min(side, Math.max(0, this.room(px, pz, Math.cos(yaw), -Math.sin(yaw), DOG_HEEL + 0.4) - HEEL_CLEAR));
+    const x = px + Math.sin(yaw) * HEEL_BACK.still + Math.cos(yaw) * side;
+    const z = pz + Math.cos(yaw) * HEEL_BACK.still - Math.sin(yaw) * side;
+    Object.assign(this.pose, { x, y: py, z, yaw: yaw + Math.PI, speed: 0, sit: 1, lie: 0 });
     this.p = { x: px, y: py, z: pz, speed: 0 };
     this.stamina = 1;
     this.setMode('follow');
-    this.restartTrail();
+    // already settled: the trail runs up the player's back to their feet, and it sits at heel beside it
+    this.trail = [{ x: px + Math.sin(yaw) * HEEL_BACK.still, y: py, z: pz + Math.cos(yaw) * HEEL_BACK.still, s: 0 }];
+    this.sd = 0;
+    this.addStep(px, py, pz, true);
+    this.dir = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+    this.heel = side;
   }
 
   pat(): void {
@@ -158,12 +182,36 @@ export class DogBrain {
     this.t = 0;
   }
 
-  /** Start the trail again from the dog to the player */
+  /** Start the trail again from the dog to the player. It starts on the trail itself and eases out to heel from there */
   private restartTrail(): void {
     const { pose: d, p } = this;
     this.trail = [{ x: d.x, y: d.y, z: d.z, s: 0 }];
     this.sd = 0;
+    this.heel = 0;
     this.addStep(p.x, p.y, p.z, true);
+  }
+
+  /**
+   * The way the trail runs at `s`, a unit vector (the last one is kept where it is too short to tell). Only recorded footsteps count: the
+   * live straight to the player's feet would let every twitch of the body swing the dog sideways
+   */
+  private dirAt(s: number): { x: number; z: number } {
+    const lastStep = this.trail.length ? this.trail[this.trail.length - 1].s : 0;
+    const a = this.pointAt(Math.min(s - 0.4, lastStep - 0.1));
+    const b = this.pointAt(Math.min(s + 0.4, lastStep));
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const l = Math.hypot(dx, dz);
+    if (l > 0.05) this.dir = { x: dx / l, z: dz / l };
+    return this.dir;
+  }
+
+  /** Room to the right of the trail at `s`, less the air kept from a wall; unlimited without a room test */
+  private roomAt(s: number, rx: number, rz: number): number {
+    if (!this.room) return Infinity;
+    const q = this.pointAt(s);
+    const free = this.room(q.x, q.z, rx, rz, DOG_HEEL + HEEL_CLEAR + 0.1);
+    return Number.isFinite(free) ? Math.max(0, free - HEEL_CLEAR) : DOG_HEEL;
   }
 
   private addStep(x: number, y: number, z: number, force = false): void {
@@ -206,15 +254,24 @@ export class DogBrain {
     return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
   }
 
-  /** Walks the dog to `s` on the trail, facing the way it went */
-  private moveTo(s: number, dt: number): void {
+  /** Walks the dog to `s` on the trail, `heelGoal` to its right as far as the room there and a step ahead allows, facing the way it went */
+  private moveTo(s: number, dt: number, heelGoal: number): void {
     const before = { x: this.pose.x, z: this.pose.z };
     const q = this.pointAt(s);
     this.sd = s;
-    Object.assign(this.pose, { x: q.x, y: q.y, z: q.z });
-    const moved = Math.hypot(q.x - before.x, q.z - before.z);
+    const dir = this.dirAt(s);
+    const rx = -dir.z;
+    const rz = dir.x;
+    const roomNow = heelGoal > 0 || this.heel > 0.001 ? this.roomAt(s, rx, rz) : Infinity;
+    // a post a step ahead: start moving in now, so it is in line by the time it gets there
+    const goal = heelGoal > 0 ? Math.min(heelGoal, roomNow, this.roomAt(s + 1, rx, rz)) : 0;
+    this.heel = Math.max(0, Math.min(ease(this.heel, goal, 6, dt), roomNow));
+    Object.assign(this.pose, { x: q.x + rx * this.heel, y: q.y, z: q.z + rz * this.heel });
+    const mx = this.pose.x - before.x;
+    const mz = this.pose.z - before.z;
+    const moved = Math.hypot(mx, mz);
     this.pose.speed = dt > 0 ? moved / dt : 0;
-    if (moved > 1e-3) this.pose.yaw = turnTo(this.pose.yaw, Math.atan2(q.x - before.x, q.z - before.z), 10, dt);
+    if (moved > 1e-3) this.pose.yaw = turnTo(this.pose.yaw, Math.atan2(mx, mz), 10, dt);
   }
 
   /** Straight towards (x, z) at `speed`, inside the yard if `yard`; returns the distance left */
@@ -349,7 +406,7 @@ export class DogBrain {
         this.stamina = clamp(this.stamina + (sprinting ? -dt / DOG_STAMINA_SECONDS : dt / DOG_RECOVER_SECONDS), 0, 1);
         let end = this.pathEnd();
         const tuckIn = this.act === 'cower';
-        const gapGoal = tuckIn ? 0.75 : this.p.speed < 0.3 ? 1.35 : 1.5 + 0.08 * this.p.speed;
+        const gapGoal = tuckIn ? 0.75 : this.p.speed < 0.3 ? HEEL_BACK.still : HEEL_BACK.moving + HEEL_BACK.perSpeed * this.p.speed;
         // The player came back past it: no need to run the old loop round to them, start the trail again from here
         if (dist < gapGoal + 0.3 && end - this.sd > dist + 1.5) {
           this.restartTrail();
@@ -360,7 +417,7 @@ export class DogBrain {
         const top = 4 + (DOG_TOP_SPEED - 4) * clamp(this.stamina * 5, 0, 1);
         const goal = clamp(want * 4, 0, top);
         const v = goal > d.speed ? Math.min(goal, d.speed + 16 * dt) : Math.max(goal, d.speed - 22 * dt);
-        this.moveTo(Math.max(this.sd, Math.min(this.sd + v * dt, end - 0.6)), dt);
+        this.moveTo(Math.max(this.sd, Math.min(this.sd + v * dt, end - 0.3)), dt, tuckIn ? 0 : DOG_HEEL);
         this.stillFor = d.speed < 0.25 ? this.stillFor + dt : 0;
         sitGoal = this.stillFor > 0.7 && !tuckIn ? 1 : 0;
         lookAtPlayer = d.speed < 0.5;
@@ -401,7 +458,7 @@ export class DogBrain {
         }
         if (this.sd > 0.05) {
           const v = Math.min(3.2, d.speed + 6 * dt);
-          this.moveTo(Math.max(0, this.sd - v * dt), dt);
+          this.moveTo(Math.max(0, this.sd - v * dt), dt, 0);
         } else {
           d.speed = 0;
           sitGoal = 1;

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { KeyboardControls, useKeyboardControls } from '@react-three/drei';
-import { livePlayer } from './livePlayer';
+import { livePlayer, liveView } from './livePlayer';
 import BVHEcctrl, {
   characterStatus,
   useEcctrlStore,
@@ -20,9 +20,9 @@ import { PLAYER_SPAWN, clampWalkable, inWalkable } from '../world/layout';
 import { liveCanopies } from '../world/foliage';
 import { standSpot, type Seat } from '../world/seats';
 import { ShotBlend, cameraShot } from './cameraShot';
-import { clampToCanopies, duckBelowCanopies } from './canopyCamera';
+import { MIN_CAMERA_DISTANCE, clampToCanopies, duckBelowCanopies } from './canopyCamera';
 import { TurnFollow } from './turnFollow';
-import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, bodyFadeAt, eyeDirection, moveInCameraFrame, viewPosition, type CameraMode } from './viewModes';
+import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, viewAim, viewPosition, VIEW_MODES, type CameraMode, type ViewParams } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 
 export interface TeleportCommand {
@@ -64,6 +64,12 @@ const LOOK_SPEED = { touch: 0.0086, mouse: 0.0065 };
 const LOOK_SLOP = 4;
 /** How strongly the camera follows a turn. From the eyes only the thumb stick turns you: A and D stay a sidestep there */
 const FOLLOW = { third: 1, firstTouch: 0.62 };
+/** Sprinting in the follow view: the camera eases this much further back and the lens widens by this many degrees */
+const SPRINT_CAMERA = { back: 0.7, fov: 3.5 };
+/** A post or pillar closer than this to the lens would fill the picture, so the camera comes in front of it; one further off hides a sliver */
+const POST_NEAR_LENS = 1.8;
+/** The spring arm lets out again at this rate (per second) once the wall or post is out of the way; it pulls in at once */
+const ARM_RELEASE = 3.5;
 /** Seconds to sit down and to get up */
 const SIT_SECONDS = { down: 0.7, up: 0.35 };
 
@@ -84,6 +90,8 @@ const _turn = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 const _seatPos = new THREE.Vector3();
 const _sightBlockers: THREE.Mesh[] = [];
+const _posts: THREE.Mesh[] = [];
+const _view: ViewParams = { yawOffset: 0, pitch: 0, dist: 0, lift: 0, eyes: 0, fov: 46, shoulder: 0, ahead: 0 };
 const _right = new THREE.Vector3();
 
 /** Reduced motion asked for: the eye camera neither bobs nor widens; footsteps still sound */
@@ -148,7 +156,12 @@ export const Player: React.FC<PlayerProps> = ({
   const [held, setHeld] = useState(seat !== null);
   const uiTickAccum = useRef(0);
   /** The walk as felt from the eyes (walkFeel.ts), and what it added to the camera last frame, taken off again first thing */
-  const [feel] = useState(() => new WalkFeel(reducedMotion() ? 0 : 1));
+  const [calm] = useState(reducedMotion);
+  const [feel] = useState(() => new WalkFeel(calm ? 0 : 1));
+  /** 0..1, how much of a sprint the follow camera shows (further back, wider) */
+  const sprintView = useRef(0);
+  /** Spring arm: the boom length the walls and posts allow, let out gently once they are out of the way */
+  const arm = useRef(Infinity);
   const bobApplied = useRef(new THREE.Vector3());
   const feelFov = useRef(0);
   const lastYaw = useRef<number>(PLAYER_SPAWN.yaw);
@@ -233,8 +246,11 @@ export const Player: React.FC<PlayerProps> = ({
     camYaw.current = teleportCmd.yaw;
     ecctrlRef.current.model?.rotation.set(0, teleportCmd.yaw + Math.PI, 0); // back to the camera
     lastPos.current.set(...teleportCmd.position);
-    rig.resetFollow(0.16, TELEPORT_CAMERA_DISTANCE);
+    // Map travel arrives wide and settles in once you walk; a snap move (staging, a scene) puts you straight into the follow framing
+    if (teleportCmd.snap) rig.resetFollow(VIEW_MODES.third.pitch, VIEW_MODES.third.dist);
+    else rig.resetFollow(0.16, TELEPORT_CAMERA_DISTANCE);
     snap.current = teleportCmd.snap === true;
+    arm.current = Infinity;
     feel.reset();
   }, [teleportCmd, rig, feel]);
 
@@ -326,7 +342,17 @@ export const Player: React.FC<PlayerProps> = ({
       looking: isDragging.current,
       strength: !spawned || s.seat ? 0 : cameraMode === 'third' ? FOLLOW.third : cameraMode === 'first' && onStick ? FOLLOW.firstTouch : 0,
     });
-    const view = rig.update(dt, size.width / Math.max(1, size.height));
+    // A wide arrival view settles in behind the player once they walk
+    if (spawned && !s.seat && cameraMode === 'third' && speed.current > 0.8) rig.settle(dt);
+    const view = Object.assign(_view, rig.update(dt, size.width / Math.max(1, size.height)));
+    // Sprinting in the follow view: a little further back and a little wider (not with reduced motion, not when zoomed out)
+    const sprintGoal = !calm && spawned && !s.seat && cameraMode === 'third' ? THREE.MathUtils.smoothstep(speed.current, 6.5, 9.5) : 0;
+    sprintView.current += (sprintGoal - sprintView.current) * (1 - Math.exp(-(sprintGoal > sprintView.current ? 1.8 : 2.5) * dt));
+    if (!Number.isFinite(sprintView.current)) sprintView.current = 0;
+    const sprintShare = sprintView.current * (1 - THREE.MathUtils.smoothstep(view.dist, 7, 14)) * (1 - view.eyes);
+    view.dist += SPRINT_CAMERA.back * sprintShare;
+    view.fov += SPRINT_CAMERA.fov * sprintShare;
+    liveView.eyes = view.eyes;
     if (isFiniteVec3(pos)) smoothTarget.current.lerp(pos, 1 - Math.exp(-12 * dt));
     if (!isFiniteVec3(smoothTarget.current)) smoothTarget.current.set(...PLAYER_SPAWN.position);
     if (isFiniteVec3(pos)) livePlayer.copy(pos);
@@ -339,13 +365,20 @@ export const Player: React.FC<PlayerProps> = ({
     const target = smoothTarget.current;
     const colliders = useEcctrlStore.getState().colliderMeshesArray;
     _sightBlockers.length = 0;
-    for (const c of colliders) if (c.name !== THIN_COLLIDER) _sightBlockers.push(c);
+    _posts.length = 0;
+    for (const c of colliders) (c.name !== THIN_COLLIDER ? _sightBlockers : _posts).push(c);
     const streetLevel = view.dist < 28;
     /** Clear distance from the head along a unit ray, short of walls */
     const wallDistance = (from: THREE.Vector3, dir: THREE.Vector3, far: number) => {
       _camRaycaster.set(from, dir);
       _camRaycaster.far = far;
       return _camRaycaster.intersectObjects(_sightBlockers, false)[0]?.distance ?? Infinity;
+    };
+    const postDistance = (from: THREE.Vector3, dir: THREE.Vector3, far: number) => {
+      if (!_posts.length) return Infinity;
+      _camRaycaster.set(from, dir);
+      _camRaycaster.far = far;
+      return _camRaycaster.intersectObjects(_posts, false)[0]?.distance ?? Infinity;
     };
 
     _rayOrigin.set(target.x, target.y + THREE.MathUtils.lerp(1.15, view.lift, view.yawOffset / Math.PI), target.z);
@@ -395,6 +428,12 @@ export const Player: React.FC<PlayerProps> = ({
       if (nearStreet) {
         hitDist = wallDistance(_rayOrigin, _rayDir, targetLen + 0.35);
         if (hitDist < targetLen + 0.35) clampedDist = Math.min(targetLen, Math.max(hitDist - 0.55, hitDist * 0.45));
+        // 1a. A veranda post or truss leg right in front of the lens would fill the picture: come in front of it.
+        // One near the player only hides a sliver, and pulling in for it would make the camera bob past every post
+        if (cameraMode === 'third') {
+          const post = postDistance(_rayOrigin, _rayDir, clampedDist + 0.3);
+          if (post > clampedDist - POST_NEAR_LENS && post < clampedDist + 0.3) clampedDist = Math.min(clampedDist, Math.max(MIN_CAMERA_DISTANCE, post - 0.45));
+        }
       }
 
       // 1b. Something overhead (the gate lintel) hides the view although the player is visible: look in from under it
@@ -410,6 +449,12 @@ export const Player: React.FC<PlayerProps> = ({
       // 2. Tree canopies & trunks (containment is checked at every zoom level). While one view blends into another the camera only passes
       // by: a tree between it and the player would pull it to the head for a moment, so only the leaves around the camera count then
       clampedDist = Math.min(clampedDist, clampToCanopies(_rayOrigin, _rayDir, clampedDist, liveCanopies, nearStreet && rig.settled));
+
+      // 3. Spring arm: in at once when something comes between, out again gently once it is clear (not while one view blends into another)
+      if (rig.settled && nearStreet && !snap.current && Number.isFinite(arm.current)) {
+        arm.current = clampedDist < arm.current ? clampedDist : arm.current + (clampedDist - arm.current) * (1 - Math.exp(-ARM_RELEASE * dt));
+        clampedDist = Math.min(clampedDist, arm.current);
+      } else arm.current = clampedDist;
 
       if (Number.isFinite(clampedDist) && clampedDist < targetLen) {
         pulledIn = true;
@@ -443,13 +488,12 @@ export const Player: React.FC<PlayerProps> = ({
         camera.position.copy(_desiredCamPos);
       }
     }
-    // Aim above the head for a wide view of the buildings, but level out when something has pushed the camera close in
+    // Close behind aim at the waist a little ahead, wide views above the head, level when a wall pushed the camera in (aimHeight)
     const reach = Math.hypot(_desiredCamPos.x - target.x, _desiredCamPos.z - target.z);
-    const lookGoal =
-      cameraMode === 'front' ? 0.3 : ducked || view.dist > 24 ? 1.05 : THREE.MathUtils.lerp(1.05, 2.75, THREE.MathUtils.smoothstep(reach, 2.5, 7));
+    const { y: lookGoal, wide } = aimHeight(cameraMode, view.dist, reach, ducked);
     lookY.current += (lookGoal - lookY.current) * (1 - Math.exp(-6 * dt));
     if (!Number.isFinite(lookY.current)) lookY.current = lookGoal;
-    _lookDir.set(target.x, target.y + lookY.current, target.z).sub(camera.position);
+    viewAim(_lookDir, target, boomYaw, view, lookY.current, view.ahead * (1 - wide)).sub(camera.position);
     const lookLen = _lookDir.length();
     eyeDirection(_eyeDir, boomYaw, view);
     // Look along the eye line well before the camera reaches the head, where "at the player" stops meaning anything

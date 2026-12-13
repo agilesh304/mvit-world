@@ -3,6 +3,8 @@
 _Last updated: 2026-12-13. Update this file at the end of every session._
 
 ## Status
+- **Follow camera overhaul (open-world framing, steering follow, spring arm, Biscuit at heel), 2026-12-13: the local commit that adds this
+  line**, on top of `9e64485`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir) is still the plan in Next steps.
 - **Living-world gameplay, Part A (walking feel, snack in hand, Biscuit the canteen dog), 2026-12-13: commit `65aad81`**,
   on top of `c0d9ecd`. **Not pushed, not deployed** (local-only, as asked). Part B (PT Sir chase, cut-scene, redemption lap) is planned in
   Next steps, not built. Verify now takes about 6 minutes while a dev server and browser tabs are open (about 1 minute without).
@@ -31,6 +33,33 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Follow camera overhaul (2026-12-13, local only): the whole body in the picture, the view turns with you
+From live play of `9e64485`: in Follow the player sat at the bottom edge, cut off at the chest under the buttons, and A/D turned the body but not
+the view. Reference `tmp_refs/ref-gta-pov.jpg` (an open-world over-the-shoulder view; not committed).
+- **Framing** (`viewModes.ts`): Follow is now 4.0 back (4.45 on a portrait phone) at pitch 0.15 with lift 0.6, so the camera stands about 2.0 units
+  (2.4 m) up; it aims at the waist 0.3 ahead (`aimHeight()`, `viewAim()`), with a 0.32 shoulder offset to the right on landscape screens
+  (0.1 on portrait), vertical lens 46 landscape / 50 portrait. Desktop: body 40% of the height, feet at 0.74, player 0.45 across; 360 px phone:
+  33% tall, feet at 0.70, clear of the stick and Jump. Was 8.5 back aiming 2.75 above the body. Zoom (wheel) still runs out to the drone.
+- **Arrival**: map travel and the first spawn keep their wide view (10.5 / 8.5) and **settle in behind you once you walk** (`ViewRig.settle`;
+  a hand-set zoom is kept). A snap move (`?at=`, scenes) goes straight to the follow framing.
+- **Steering follow** (`turnFollow.ts`, rewritten): the view turns in proportion to how far the steering points off straight ahead, A or D alone at
+  the top rate (2.0 rad/s walking, 2.7 running), W with D about half; it builds in fast and coasts a moment after a key is let go (a tap turns
+  about 20 degrees). Backing up, a crooked thumb or pushing a wall still turn nothing. After a drag (mouse or the right-hand touch area) it
+  waits `LOOK_HOLD` 0.85 s (was 1.75) and eases back in over 0.7 s.
+- **Sprint**: in Follow the camera eases 0.7 further back and the lens 3.5 degrees wider (none of it with reduced motion).
+- **Spring arm** (`Player.tsx`): walls pull the camera in at once and it lets out gently (`ARM_RELEASE` 3.5/s) instead of snapping back; a veranda
+  post or truss leg (thin colliders) now pulls it in only when it is within `POST_NEAR_LENS` 1.8 of the lens, where it would fill the picture.
+- **Biscuit at heel** (`dog.ts`): follows on your footsteps as before, but 0.35 to 0.96 behind and `DOG_HEEL` 0.55 to your right, so the follow
+  camera sees it; it squeezes in when a wall or post leaves less room (`room()`, a ray against the colliders in `DogLayer.tsx`), looking a step
+  ahead so it moves over smoothly. Sits beside you when you stop. `?dog=follow` now waits until the staged move has landed (on a busy machine
+  the old 1.4 s timer adopted it at the gate and the move sent it home: that is why Part A's dog shots showed it begging at the stall).
+- **Eyes view**: a held snack peeks into the lower right corner (the same mesh, placed against the camera in `onBeforeRender`: no new draw call,
+  no lag); it rises in when taken, goes to the lips and out of sight when eaten, down and away when given.
+- Front, Drone, Sit & Chill and Pen Fight are unchanged (their shoulder offset and look-ahead are 0; scenes still borrow the camera).
+- **Verify**: new checks for the framing (body, Biscuit at heel and the road ahead projected on desktop, two phones and a sideways phone, also
+  sprinting), the arrival settle, the steering rates and the tap, and Biscuit keeping off a wall and squeezing past a pillar.
+- **Shots**: `follow-desktop`, `follow-phone` (360 px), `dog-eyes` re-taken.
+
 ### Living-world gameplay, Part A (2026-12-13, local only): walking feel, snack in hand, Biscuit the canteen dog
 Part B (PT Sir chase, cut-scene and redemption lap) is **not built**: the plan is the first item of Next steps.
 - **Walking** (`controller/motion.ts`): walk 5.6 -> **3.6** units/s (about 4.3 m/s, a brisk stroll); run stays 10.2, so every Tea Run and Kutty
@@ -366,6 +395,11 @@ The front-campus pass added the `road-signs` mesh (one call); the extra triangle
 steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Follow camera overhaul**: verify, `tsc`, `build` and the shots `follow-desktop`, `follow-phone`, `dog-eyes`, `canteen-dusk` (under the veranda),
+`gate-arrival` pass and were looked at. Not seen: **anything in motion** (the steering swing and its coast, the drag hold, the arrival settling,
+the sprint pull-back, the spring arm letting out, Biscuit trotting at heel and squeezing past posts), a real phone, the landscape phone (checked
+by verify's projection only), and how the turn rates feel by hand.
+
 **Living-world Part A**: `npm run verify` (all checks, 22 new), `tsc`, `build` and six headless shots pass; viewed on the laptop GPU: Biscuit
 lying by the stall (`dog-home`), the tea held in front with the Drink chip (`canteen-hold`, phone), Biscuit sitting by the canteen with the samosa in
 hand and its toast (`dog-follow`, phone), the Eyes view with the chip and Q hint (`dog-eyes`), and `gate-arrival` and `canteen-dusk` for
@@ -451,6 +485,10 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+000000000. **Try the Follow camera** on `npm run dev -- --host`: walk with W and tap or hold A/D (does the view turn enough? `GAIN`, `SWING`, `RISE`
+    in `turnFollow.ts`), drag to look and let go (`LOOK_HOLD`), sprint the avenue (`SPRINT_CAMERA` in `Player.tsx`), walk the canteen veranda and
+    the auditorium colonnade (`POST_NEAR_LENS`, `ARM_RELEASE`), travel by the map and walk off (settle). Framing: `VIEW_MODES.third` in
+    `viewModes.ts`. Q/E were not made orbit keys: Q eats the snack and E is the action key.
 00000000. **Part B, PT Sir (not built, plan):** low Campus Conduct meets the Sports Ground.
     - **Rules, pure** (`world/ptSir.ts`, like `guardWatch.ts`): triggers when the meter is under `CONDUCT_PT = 50` (its own constant; On Watch stays
       under 40), the player is roaming (no window, no `session` of any kind, so never during Pen Fight, Tea Run or Kutty Is Missing, not seated, no
