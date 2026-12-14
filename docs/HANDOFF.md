@@ -3,7 +3,7 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
-- **Combat feel, Custom HUD, boot + title screen, HUD V2 and the tactical panels, 2026-12-15: commit `COMMIT_HASH`**, on
+- **Combat feel, Custom HUD, boot + title screen, HUD V2 and the tactical panels, 2026-12-15: commit `9e1a7d0`**, on
   `feat/ground-league` on top of `aa303ac`. **Not pushed, not deployed, not merged.** Open `/` for the boot screen and the night title at
   the Main Gate. Try `?autospawn&arena=1&autostart=1&touch=1&hud=edit` for the editor, or `?autospawn&open=board` (also `paper`, `canteen`).
 - **UX declutter, camera pitch, fullscreen, ambient audio and the Squad Lobby with online rooms, 2026-12-14: commit
