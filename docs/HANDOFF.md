@@ -3,8 +3,8 @@
 _Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
-- **Ground League controls, camera and combat-feel overhaul (true third-person shooter, laptop + mobile), 2026-12-14: the local commit that
-  adds this line**, on `feat/ground-league` on top of `2250033`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (click
+- **Ground League controls, camera and combat-feel overhaul (true third-person shooter, laptop + mobile), 2026-12-14: commit
+  `2011aeb`**, on `feat/ground-league` on top of `2250033`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (click
   the picture to take the mouse) or `&touch=1` on a phone held sideways.
 - **MVIT Ground League / Ground-u Gethu Cup, Phase 2A (hide-and-hit cover, splash gear, a playable 4v4 against 7 bots), 2026-12-14: commit
   `b4cb599`**, on `feat/ground-league` on top of `9dac650`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1`
