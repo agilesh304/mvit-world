@@ -651,10 +651,11 @@ function drive(m: MatchState, me: Athlete, input: PlayerInput, step: number): vo
   me.x = input.x;
   me.y = input.y;
   me.z = input.z;
+  // a gear pick holds in every state: picked while kneeling or in the countdown, it is in the hand on the way back
+  if (input.gear && input.gear !== me.gear) me.gear = input.gear;
   if (me.state === 'play') {
     me.heading = me.aim > 0 ? me.heading : input.heading;
     me.crouch = input.crouch;
-    if (input.gear && input.gear !== me.gear) me.gear = input.gear;
     if (m.phase === 'play') {
       if (input.fire) {
         const help = input.assist > 0 ? assistAim(m, me, input.aim, input.assist) : null;

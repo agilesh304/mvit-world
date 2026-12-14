@@ -58,6 +58,20 @@ export interface Copy {
     style: string;
     styles: Record<AvatarStyle, string>;
   };
+  /** The boot screen's lines (index.html paints the screen; these fill it once the scripts are in) and the live title screen at the gate */
+  boot: { stages: { scripts: string; world: string; picture: string }; tips: string[] };
+  title: {
+    menu: { enter: string; league: string; customize: string; settings: string; credits: string };
+    leagueTag: string;
+    name: string;
+    dept: string;
+    avatar: string;
+    version: string;
+    back: string;
+    settings: { voice: string; graphics: string; sound: string; screen: string; fast: string; full: string };
+    credits: { title: string; lines: string[] };
+    customize: { title: string; intro: string };
+  };
   person: { wave: string; waved(name: string): string; close: string };
   npcs: Record<string, { quote: string; bio: string }>;
   daily: {
@@ -97,6 +111,8 @@ export interface Copy {
     effect: { speed(percent: number): string; jump(percent: number): string; fresh(points: number): string; time(seconds: number): string };
     snacks: string;
     juices: string;
+    juicesTab: string;
+    earnTab: string;
     active: string;
     earnTitle: string;
     earnPaper(coins: number): string;
@@ -152,6 +168,20 @@ export interface Copy {
     };
     curtain: { sub: string; back: string };
     hud: { mode: string; team: string; leave: string; leaveHint: string; map: string; grid(n: number, name: string): string; grids: string[] };
+    /** The in-match menu (⚙) and the Custom HUD editor for the phone kit */
+    menu: { open: string; title: string; resume: string; customHud: string; customHint: string };
+    hudEdit: {
+      title: string;
+      hint: string;
+      controls: Record<'stick' | 'splash' | 'jump' | 'duck' | 'desk' | 'zoom' | 'gear' | 'map', string>;
+      size: string;
+      opacity: string;
+      presets: { thumbs: string; claw: string };
+      reset: string;
+      done: string;
+      orientation: { landscape: string; portrait: string };
+      pick: string;
+    };
     /** Phase 2A: the 4v4 splash-off against bots. Cleanliness, never health; soaked, never anything worse */
     match: {
       firstTo(n: number): string;
@@ -434,6 +464,38 @@ const GENERAL: Copy = {
     style: 'Avatar style',
     styles: { boy: 'Boy', girl: 'Girl', neutral: 'Neutral' },
   },
+  boot: {
+    stages: { scripts: 'Opening the gate', world: 'Building the campus', picture: 'Lighting up the blocks' },
+    tips: [
+      'Tea at the canteen makes you faster for a minute. Bajji is faster still, but not for long.',
+      'Wear your ID at the Main Gate: security keeps a register, and a memory.',
+      'Read The MVIT Daily: a finished briefing pays canteen coins.',
+      'Biscuit the canteen dog follows anyone who shares a samosa.',
+      'Ground League: duck behind cover, and High-Five a kneeling teammate back up.',
+      'Sit on any bench and let the campus go by. Every spot has its own sounds.',
+      'PT Sir walks the Sports Ground. One full lap clears a bad record.',
+    ],
+  },
+  title: {
+    menu: { enter: 'Enter campus', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits' },
+    leagueTag: '4v4',
+    name: 'Name',
+    dept: 'Dept',
+    avatar: 'Avatar',
+    version: 'v1.3 · MVIT WebGL',
+    back: 'Back',
+    settings: { voice: 'Language style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen', fast: 'Fast', full: 'Full detail' },
+    credits: {
+      title: 'Credits',
+      lines: [
+        'A fan-made walk around MVIT, Puducherry, made by students for students. Not an official app of the college.',
+        'Every character is original: no real person is portrayed.',
+        'Built with three.js, React and Web Audio. No sound files, no tracking.',
+        'The MVIT Daily carries real tech news, checked at the source.',
+      ],
+    },
+    customize: { title: 'Customize', intro: 'Your name, your department colour and your look. The avatar at the gate changes as you pick.' },
+  },
   person: { wave: 'Wave', waved: (name) => `You waved to ${name}`, close: 'Close student profile' },
   npcs: {
     'npc-aarav': {
@@ -540,6 +602,8 @@ const GENERAL: Copy = {
     effect: { speed: (p) => `Speed +${p}%`, jump: (p) => `Jump +${p}%`, fresh: (n) => `Freshness +${n}, steady hand`, time: (s) => `${s} seconds` },
     snacks: 'Snacks',
     juices: 'Juices, for a steady hand in every game',
+    juicesTab: 'Juices',
+    earnTab: 'Earn coins',
     active: 'Active',
     earnTitle: 'Earn Canteen Coins',
     earnPaper: (coins) => `Read the paper, +${coins}`,
@@ -602,6 +666,19 @@ const GENERAL: Copy = {
         started: 'That match has started: you are in for the next one.',
       },
       lobby: 'Lobby',
+    },
+    menu: { open: 'Match menu', title: 'Match menu', resume: 'Back to the match', customHud: '⚙ Custom HUD', customHint: 'Move and resize the phone controls' },
+    hudEdit: {
+      title: 'Custom HUD',
+      hint: 'Drag any control. Tap one to change its size and opacity.',
+      controls: { stick: 'Joystick', splash: 'Splash', jump: 'Jump', duck: 'Duck', desk: 'Desk', zoom: 'Zoom', gear: 'Gear bar', map: 'Mini-map' },
+      size: 'Size',
+      opacity: 'Opacity',
+      presets: { thumbs: '2-Thumb Default', claw: '3-Finger Claw' },
+      reset: 'Reset',
+      done: 'Save & close',
+      orientation: { landscape: 'Landscape layout', portrait: 'Portrait layout' },
+      pick: 'Tap a control to tune it',
     },
     curtain: { sub: 'Sports Day · Floodlit fixture', back: 'Back to campus' },
     hud: {
@@ -1115,6 +1192,38 @@ const LOCAL: Copy = {
     style: 'Un style',
     styles: { boy: 'Paiyan', girl: 'Ponnu', neutral: 'Neutral' },
   },
+  boot: {
+    stages: { scripts: 'Gate open aagudhu', world: 'Campus ready aagudhu', picture: 'Lights on pannrom' },
+    tips: [
+      'Canteen la oru tea, udane speed. Bajji innum speed, aana konja neram thaan.',
+      'Gate la ID podu. Selvam Anna register la ezhudhuvaaru, marakka maattaaru.',
+      'Daily padi mudi: briefing ku canteen coins.',
+      'Samosa share pannaa Biscuit un pinnaadiye varum.',
+      'Ground League la cover pinnaadi kuni, team mate ku Proxy kudu.',
+      'Endha bench la venaalum ukkaaru, campus ah rasi. Ovvoru edathukkum oru sound.',
+      'PT Sir ground la suthuvaaru. Oru full lap odinaa bad record clear.',
+    ],
+  },
+  title: {
+    menu: { enter: 'Campus ulla po', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits' },
+    leagueTag: '4v4',
+    name: 'Peru',
+    dept: 'Dept',
+    avatar: 'Avatar',
+    version: 'v1.3 · MVIT WebGL',
+    back: 'Back',
+    settings: { voice: 'Pechu style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen', fast: 'Speed', full: 'Full gethu' },
+    credits: {
+      title: 'Credits',
+      lines: [
+        'MVIT, Puducherry ah suthi paakka students senja fan game. College oda official app illa.',
+        'Ella character um original: yaarayum copy pannala.',
+        'three.js, React, Web Audio vechu senjadhu. Sound file illa, tracking illa.',
+        'MVIT Daily la real tech news, source la check panni podrom.',
+      ],
+    },
+    customize: { title: 'Customize', intro: 'Peru, department colour, un look. Pick panna gate la nikkura avatar udane maarum.' },
+  },
   person: { wave: 'Kai kaattu', waved: (name) => `${name} ku hi sollitta`, close: 'Profile close pannu' },
   npcs: {
     'npc-aarav': say('npc-aarav', 'Oru bug fix panna vandhen, ippo maintainer aagitten. 4 manikku courtyard steps ku vaa, pudhu build kaatren.'),
@@ -1170,6 +1279,8 @@ const LOCAL: Copy = {
     effect: { speed: (p) => `Vegam +${p}%`, jump: (p) => `Jump +${p}%`, fresh: (n) => `Fresh +${n}, steady hand`, time: (s) => `${s} seconds` },
     snacks: 'Snacks',
     juices: 'Juice, ella game kum steady hand',
+    juicesTab: 'Juice',
+    earnTab: 'Coins venuma',
     active: 'Odudhu',
     earnTitle: 'Coins illaya? Kavalai vendaam',
     earnPaper: (coins) => `Paper padi, +${coins}`,
@@ -1232,6 +1343,19 @@ const LOCAL: Copy = {
         started: 'Match odikittu irukku: adutha match la nee irukka.',
       },
       lobby: 'Lobby',
+    },
+    menu: { open: 'Match menu', title: 'Match menu', resume: 'Match ku thirumbu', customHud: '⚙ Custom HUD', customHint: 'Phone buttons ah nagarthu, size maathu' },
+    hudEdit: {
+      title: 'Custom HUD',
+      hint: 'Edhu venaalum drag pannu. Tap panna size, opacity maathalaam.',
+      controls: { stick: 'Joystick', splash: 'Splash', jump: 'Jump', duck: 'Kuni', desk: 'Desk', zoom: 'Zoom', gear: 'Gear bar', map: 'Mini-map' },
+      size: 'Size',
+      opacity: 'Opacity',
+      presets: { thumbs: '2-Thumb Default', claw: '3-Finger Claw' },
+      reset: 'Reset',
+      done: 'Save pannu',
+      orientation: { landscape: 'Landscape layout', portrait: 'Portrait layout' },
+      pick: 'Oru button ah tap pannu',
     },
     curtain: { sub: 'Sports Day · Floodlight match', back: 'Campus ku thirumbi' },
     hud: {

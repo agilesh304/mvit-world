@@ -122,7 +122,9 @@ import { findPath, nearestNode } from '../src/core/league/navGrid';
 import { createMatchVisuals } from '../src/core/league/matchVisuals';
 import { GEAR_KIND, VIEWMODEL, createGearMaterial, getGearGeometry, viewmodelMatrix } from '../src/core/league/gearMesh';
 import { GEAR, MATCH, type GearId } from '../src/core/league/leagueRules';
-import { TPS, newTpsFrame, tpsCamera, type RayFn, type TpsFrame } from '../src/core/league/tpsCamera';
+import { TPS, newTpsFrame, springArm, tpsCamera, type RayFn, type TpsFrame } from '../src/core/league/tpsCamera';
+import { HUD_CONTROLS, HUD_LIMITS, HUD_PRESETS } from '../src/core/league/hudLayout';
+import { setAvatarLean } from '../src/core/characters/avatarMesh';
 import { AIM_SPEED, leagueAim, lookBy } from '../src/core/league/leagueLive';
 import { CoverIndex, hitBody } from '../src/core/league/splash';
 import { LEAGUE_CAMERA_MODES, nextLeagueCameraMode, skyTilt as skyTiltOf, viewPosition as viewPositionOf, BOOM_LOW } from '../src/core/controller/viewModes';
@@ -3478,6 +3480,60 @@ console.log('\n== MVIT Ground League ==');
   const at = viewPositionOf(new THREE.Vector3(), new THREE.Vector3(0, 0.825, 0), 0, sky);
   const lookUp = (-(BOOM_LOW) + skyTiltOf(sky)) * (180 / Math.PI);
   check('Follow looks up as far as the sky (about 65 degrees) while the lens stays above the ground; Eyes reach 80 degrees up and down', lo <= -1.1 && at.y > 0.3 && lookUp > 60 && VIEW_MODES.first.pitchRange[0] <= -1.39 && VIEW_MODES.first.pitchRange[1] >= 1.39, `lens ${at.y.toFixed(2)} above the feet, looks up ${lookUp.toFixed(0)} degrees`);
+}
+
+// ---- Ground League feel: the spring arm, the Custom HUD layouts, the packed lean, the gear that holds through a kneel
+{
+  // the arm comes in quickly, never overshoots inwards, and lets out slowly without passing the boom by more than its slack
+  const arm = { len: 2.15, vel: 0 };
+  let inAt = -1;
+  let undershoot = 0;
+  for (let i = 0; i < 60; i++) {
+    springArm(arm, 0.7, 1 / 60);
+    undershoot = Math.min(undershoot, arm.len - 0.7);
+    if (inAt < 0 && arm.len < 0.7 + TPS.spring.slack) inAt = i;
+  }
+  let outFrames = 0;
+  for (; outFrames < 600 && arm.len < 2.1; outFrames++) springArm(arm, 2.15, 1 / 60);
+  const nanSafe = (() => { const a = { len: NaN, vel: 0 }; return Number.isFinite(springArm(a, 1.2, 1 / 60)); })();
+  check('the spring arm pulls in within a few frames, never past the wall, and eases back out over about half a second or more', inAt >= 0 && inAt <= 6 && undershoot > -0.02 && outFrames > 20 && outFrames < 200 && nanSafe, `in after ${inAt} frames, out after ${outFrames}, ${undershoot.toFixed(3)} past`);
+
+  // a grazed edge keeps the boom off the head: a ray set where only the rim rays meet something close
+  const rimOnly: RayFn = (ox, oy, oz, dx, dy, dz, far) => (Math.abs(oy - 1.385) > 0.1 && dz > 0.5 ? 0.3 : Infinity);
+  const graze = tpsCamera(newTpsFrame(), { x: 0, y: 0.825, z: 0, yaw: 0, pitch: 0, eyes: 0, crouch: 0, zoom: 0, aspect: 1.6 }, rimOnly);
+  check('grazing an edge (a bus corner, a banner) keeps the boom at its floor instead of slamming into the head', graze.back >= Math.min(TPS.floor, graze.wanted) - 1e-6, `boom ${graze.back.toFixed(2)} of ${graze.wanted.toFixed(2)}`);
+
+  // every preset has every control, sizes and opacities in range, both ways up
+  const presetFaults: string[] = [];
+  for (const [name, both] of Object.entries(HUD_PRESETS))
+    for (const [o, layout] of Object.entries(both))
+      for (const id of HUD_CONTROLS) {
+        const t = (layout as Record<string, { x: number; y: number; size: number; alpha: number }>)[id];
+        if (!t || t.size < HUD_LIMITS.size[0] || t.size > HUD_LIMITS.size[1] || t.alpha < HUD_LIMITS.alpha[0] || t.alpha > HUD_LIMITS.alpha[1] || Math.abs(t.x) > 0.6 || Math.abs(t.y) > 0.6) presetFaults.push(`${name}/${o}/${id}`);
+      }
+  check('the Custom HUD presets (2-Thumb, 3-Finger Claw) place all eight controls, both ways up, sizes 70-140% and opacity 40-100%', presetFaults.length === 0 && HUD_CONTROLS.length === 8, presetFaults.join(', ') || `${Object.keys(HUD_PRESETS).length} presets`);
+
+  // the lean and hip turn survive the packing into the idle channel (the shader decodes the same way)
+  const lean = createAvatarMesh([{ shirt: '#fff', trouser: '#000', hair: '#000', skin: '#c98f68', hairStyle: 'crop', backpack: false, kurta: false }]);
+  const packFaults: string[] = [];
+  for (const [l, h] of [[0.3, -0.5], [-0.2, 0.72], [0, 0], [0.9, 0.9]]) {
+    setAvatarLean(lean, 0, l, h);
+    const w = (lean.geometry.attributes.iAnim as THREE.InstancedBufferAttribute).getW(0);
+    const pv = w - 1000 + 0.5;
+    const back = [Math.floor(pv / 256) / 127 - 1, Math.floor(pv % 256) / 127 - 1];
+    if (w < 999 || Math.abs(back[0] - l) > 0.01 || Math.abs(back[1] - h) > 0.01) packFaults.push(`${l},${h} came back ${back.map((v) => v.toFixed(3)).join(',')}`);
+  }
+  setAvatarLean(lean, 0, null, 0, 1.7);
+  if (Math.abs((lean.geometry.attributes.iAnim as THREE.InstancedBufferAttribute).getW(0) - 1.7) > 1e-5) packFaults.push('the idle phase did not come back');
+  lean.dispose();
+  check("the player's lean and hip turn pack into the idle channel and come back within a degree; leaving a match gives the idle phase back", packFaults.length === 0, packFaults.join('; '));
+
+  // a gear picked while kneeling is in the hand on the way back up
+  const gm = createMatch(matchWorld(false), { seed: 3, teamSize: 1, target: 7, countdown: 0 });
+  const me0 = gm.athletes[0];
+  Object.assign(me0, { state: 'down', timer: 5, clean: 0 });
+  stepMatch(gm, 1 / 30, { x: me0.x, y: me0.y, z: me0.z, heading: 0, aim: [0, 0, 1], fire: false, gear: 'balloon', desk: false, crouch: false, highFive: false, assist: 0 });
+  check('a gear slot tapped while kneeling (or in the countdown) is the gear in hand, never dropped', me0.gear === 'balloon', me0.gear);
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);

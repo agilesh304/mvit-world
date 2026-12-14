@@ -5,9 +5,9 @@ import { SPLASH } from './leagueRules';
 /**
  * The splash kit in the hand, all three in one geometry (one draw call): the shader keeps the piece asked for and folds the others into a
  * point. In the hand's own frame: the palm at the origin, +Z where the avatar faces, +Y up.
- * - 0 the rubber band: index and middle finger in a V, the band from both tips back to the folded paper V; `pull` draws it back
+ * - 0 the Paper Shot: a wooden Y-fork in the fist, the band from both prong tips back to the folded paper V; `pull` draws it back
  * - 1 the festival pichkari: a striped barrel with a nozzle and a T handle, the water in it in the team's splash colour
- * - 2 a water balloon in the team's splash colour
+ * - 2 two water balloons in the team's splash colour, with a highlight
  * The player's own copy takes uniforms (`setGear`); the bots share an instanced copy with `iGear` = (kind, pull, team).
  */
 export const GEAR_KIND = { paper: 0, pichkari: 1, balloon: 2 } as const;
@@ -35,10 +35,16 @@ export function getGearGeometry(): THREE.BufferGeometry {
   const tipL: P3 = [-0.045, 0.125, 0.05];
   const tipR: P3 = [0.04, 0.125, 0.05];
   const base: P3 = [0, 0.03, 0.028];
-  part(0, 0, 0, '#c98f68', () => {
-    b.bar(base, tipL, 0.024, 4).bar(base, tipR, 0.024, 4);
-    b.ellipsoid(0, 0.02, 0.02, 0.04, 0.035, 0.045, 6, 3);
+  // a little wooden Y-fork (the kavan every campus backbencher knows), gripped in the fist: handle down, prongs up to the band
+  part(0, 0, 0, '#a8652e', () => {
+    b.bar([0, -0.075, 0.024], base, 0.026, 5);
+    b.bar(base, tipL, 0.02, 4).bar(base, tipR, 0.02, 4);
   });
+  part(0, 0, 0, '#e2b04a', () => {
+    b.ellipsoid(tipL[0], tipL[1], tipL[2], 0.014, 0.014, 0.014, 4, 2);
+    b.ellipsoid(tipR[0], tipR[1], tipR[2], 0.014, 0.014, 0.014, 4, 2);
+  });
+  part(0, 0, 0, '#c98f68', () => b.ellipsoid(0, -0.02, 0.022, 0.04, 0.042, 0.042, 6, 3));
   const P: P3 = [0, 0.115, -0.02];
   const t = 0.006;
   // the band: from each fingertip to the pull point, both faces; only its back end moves with the pull
@@ -83,11 +89,14 @@ export function getGearGeometry(): THREE.BufferGeometry {
     b.cyl(0, -0.21, 0, 0.009, 0.009, 0.08, 5);
   }));
   part(1, 0, 0, '#2b2e33', () => b.box(0, 0.027, -0.205, 0.11, 0.018, 0.02));
-  // ---- 2: a water balloon with its knot
+  // ---- 2: the double water-balloon, two in the hand with their knots: one big in front, its twin tucked behind
   part(2, 0, 1, '#ffffff', () => {
-    b.ellipsoid(0, 0.075, 0.045, 0.072, 0.082, 0.072, 9, 6);
-    b.cyl(0, -0.012, 0.045, 0.006, 0.016, 0.018, 5);
+    b.ellipsoid(0, 0.08, 0.05, 0.078, 0.09, 0.078, 9, 6);
+    b.cyl(0, -0.014, 0.05, 0.006, 0.017, 0.02, 5);
+    b.ellipsoid(0.058, 0.06, -0.03, 0.058, 0.066, 0.058, 8, 5);
+    b.cyl(0.058, -0.012, -0.03, 0.005, 0.014, 0.016, 5);
   });
+  part(2, 0, 0, '#ffffff', () => b.ellipsoid(-0.026, 0.118, 0.098, 0.016, 0.022, 0.012, 4, 2));
 
   const g = b.build();
   g.setAttribute('gearKind', new THREE.Float32BufferAttribute(kind, 1));

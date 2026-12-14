@@ -27,7 +27,8 @@ import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDire
 import type { CampusNPC } from '../npcs/mockRoster';
 import { useStore } from '../activities/store';
 import { leagueAim, leagueBody, leagueMove, lookBy } from '../league/leagueLive';
-import { TPS, clampPitch, newTpsFrame, settleLens, tpsCamera, type RayFn } from '../league/tpsCamera';
+import { TITLE_POSE, titleStage } from '../scenic/titleShot';
+import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
 
 export interface TeleportCommand {
   position: [number, number, number];
@@ -190,6 +191,7 @@ export const Player: React.FC<PlayerProps> = ({
   const lookY = useRef(2.75);
   const isDragging = useRef(false);
   const cameraPointerIdRef = useRef<number | null>(null);
+  const cameraPointerKind = useRef<string>('mouse');
   const lastPointer = useRef({ x: 0, y: 0 });
   const lookTravel = useRef(0);
   const [follow] = useState(() => new TurnFollow());
@@ -222,7 +224,11 @@ export const Player: React.FC<PlayerProps> = ({
   const combatEyes = useRef(cameraMode === 'first' ? 1 : 0);
   const combatZoom = useRef(0);
   const combatArm = useRef(Infinity);
+  /** the spring arm's speed, and the aim still to turn (a hand's movement is spread over a few frames) */
+  const combatArmVel = useRef(0);
+  const aimLeft = useRef({ yaw: 0, pitch: 0 });
   const wasCombat = useRef(false);
+  const wasTitle = useRef(false);
 
   // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
   useEffect(() => {
@@ -233,6 +239,7 @@ export const Player: React.FC<PlayerProps> = ({
       if (target?.closest('[data-ui-control="true"], button, input')) return;
       if (cameraPointerIdRef.current !== null || cameraShot.current) return;
       cameraPointerIdRef.current = e.pointerId;
+      cameraPointerKind.current = e.pointerType;
       isDragging.current = true;
       lookTravel.current = 0;
       lastPointer.current = { x: e.clientX, y: e.clientY };
@@ -315,6 +322,7 @@ export const Player: React.FC<PlayerProps> = ({
     snap.current = teleportCmd.snap === true;
     arm.current = Infinity;
     combatArm.current = Infinity;
+    aimLeft.current = { yaw: 0, pitch: 0 };
     aimPitch.current = clampPitch(leagueAim.startPitch);
     leagueAim.yaw = leagueAim.pitch = 0;
     feel.reset();
@@ -410,13 +418,24 @@ export const Player: React.FC<PlayerProps> = ({
       if (!wasCombat.current) {
         wasCombat.current = true;
         combatArm.current = Infinity;
+        aimLeft.current = { yaw: 0, pitch: 0 };
         combatEyes.current = cameraMode === 'first' ? 1 : 0;
         aimPitch.current = clampPitch(leagueAim.startPitch);
         leagueAim.yaw = leagueAim.pitch = 0;
       }
-      if (Number.isFinite(leagueAim.yaw)) camYaw.current += leagueAim.yaw;
-      if (Number.isFinite(leagueAim.pitch)) aimPitch.current = clampPitch(aimPitch.current + leagueAim.pitch);
+      // the hand's turn goes in over a few frames: a fast flick reads as a smooth sweep, never a jump (a single spike is capped)
+      const left = aimLeft.current;
+      if (Number.isFinite(leagueAim.yaw)) left.yaw = Math.max(-TPS.turn.maxStep * 4, Math.min(TPS.turn.maxStep * 4, left.yaw + leagueAim.yaw));
+      if (Number.isFinite(leagueAim.pitch)) left.pitch = Math.max(-TPS.turn.maxStep * 2, Math.min(TPS.turn.maxStep * 2, left.pitch + leagueAim.pitch));
       leagueAim.yaw = leagueAim.pitch = 0;
+      const take = 1 - Math.exp(-(isDragging.current && cameraPointerKind.current === 'touch' ? TPS.turn.touch : TPS.turn.mouse) * dt);
+      const yawStep = Math.max(-TPS.turn.maxStep, Math.min(TPS.turn.maxStep, left.yaw * take));
+      const pitchStep = Math.max(-TPS.turn.maxStep, Math.min(TPS.turn.maxStep, left.pitch * take));
+      camYaw.current += yawStep;
+      aimPitch.current = clampPitch(aimPitch.current + pitchStep);
+      left.yaw -= yawStep;
+      left.pitch -= pitchStep;
+      if (!Number.isFinite(left.yaw + left.pitch)) left.yaw = left.pitch = 0;
       if (!Number.isFinite(camYaw.current)) camYaw.current = 0;
       combatEyes.current += ((cameraMode === 'first' ? 1 : 0) - combatEyes.current) * (1 - Math.exp(-14 * dt));
       combatZoom.current += ((leagueAim.zoom && !leagueBody.down ? 1 : 0) - combatZoom.current) * (1 - Math.exp(-16 * dt));
@@ -438,12 +457,21 @@ export const Player: React.FC<PlayerProps> = ({
       _tpsBlockers.length = 0;
       for (const m of useEcctrlStore.getState().colliderMeshesArray) _tpsBlockers.push(m);
       tpsCamera(_tps, { x: c.x, y: c.y, z: c.z, yaw: camYaw.current, pitch: aimPitch.current, eyes: combatEyes.current, crouch: leagueBody.crouchShown, zoom: combatZoom.current, aspect: size.width / Math.max(1, size.height), floor: 0 }, tpsRay);
-      // spring arm: in at once when something comes behind, out again gently
-      combatArm.current = !Number.isFinite(combatArm.current) || _tps.back <= combatArm.current ? _tps.back : combatArm.current + (_tps.back - combatArm.current) * (1 - Math.exp(-7 * dt));
-      const boom = Math.min(_tps.back, combatArm.current);
-      if (boom < _tps.back - 1e-4) {
+      // spring arm (critically damped): quick in when something comes behind, gently out once it is clear, never far past what the boom
+      // allows. `desired` is the boom the walls leave (tpsCamera); the arm's own length eases to it, and the clearance pass keeps the ball off
+      // whatever it passes on the way
+      const arm = { len: combatArm.current, vel: combatArmVel.current };
+      const boom = springArm(arm, _tps.back, dt);
+      combatArm.current = arm.len;
+      combatArmVel.current = arm.vel;
+      if (Math.abs(boom - _tps.back) > 1e-4) {
         camera.position.set(_tps.px - _tps.fx * boom, _tps.py - _tps.fy * boom, _tps.pz - _tps.fz * boom);
-        settleLens(camera.position, tpsRay, combatEyes.current > 0.5 ? TPS.clear.eyes : TPS.clear.shoulder);
+        if (!settleLens(camera.position, tpsRay, combatEyes.current > 0.5 ? TPS.clear.eyes : TPS.clear.shoulder)) {
+          // the ball cannot sit there: take the boom's own place, and the arm with it
+          camera.position.set(_tps.x, _tps.y, _tps.z);
+          combatArm.current = _tps.back;
+          combatArmVel.current = 0;
+        }
       } else camera.position.set(_tps.x, _tps.y, _tps.z);
       _lookDir.set(_tps.fx, _tps.fy, _tps.fz);
       camera.lookAt(_lookTarget.copy(camera.position).add(_lookDir));
@@ -709,7 +737,14 @@ export const Player: React.FC<PlayerProps> = ({
     // Standing still in front view, turn to the camera; from the eyes, the body follows the gaze
     const model = ecctrlRef.current?.model;
     // Ground League: the body always faces the aim, walking, strafing or backing up (not while kneeling)
-    if (model && combat) {
+    if (model && titleStage.on) {
+      // the title screen: facing the lens at the gate; afterwards back to the campus, as on arrival
+      model.quaternion.setFromAxisAngle(_up, TITLE_POSE.yaw);
+      wasTitle.current = true;
+    } else if (model && wasTitle.current) {
+      wasTitle.current = false;
+      model.quaternion.setFromAxisAngle(_up, camYaw.current + Math.PI);
+    } else if (model && combat) {
       if (!leagueBody.down) model.quaternion.setFromAxisAngle(_up, camYaw.current + Math.PI);
     } else if (model && !s.seat && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
       // by quaternion: the controller's own turns come back as flipped Euler angles past 90 degrees

@@ -9,6 +9,7 @@ import { TEAM_COLOURS, type Team } from '../../core/league/arenaLayout';
 import { squad, squadToLobby } from '../../core/league/squad';
 import { enterFullscreen } from '../../core/fullscreen';
 import { setDrum } from '../../core/audio/worldAmbience';
+import { hudEditing, hudStyle, useHudLayout } from '../../core/league/hudLayout';
 
 interface MatchHUDProps {
   touch: boolean;
@@ -63,6 +64,8 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   const room = useStore(squad);
   const guest = room.role === 'guest';
   const portrait = usePortrait();
+  const { layout } = useHudLayout();
+  const editing = useStore(hudEditing);
   const [rotateHidden, setRotateHidden] = useState(false);
   const [hit, setHit] = useState(0);
   const lastLanded = useRef(0);
@@ -129,7 +132,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   const you = view.you;
   const name = (n: string, isYou: boolean) => (isYou ? t.you : n);
   const feedText = (f: MatchFeedLine) =>
-    f.kind === 'soak' ? t.feed.soak(name(f.by, f.byYou), name(f.who, f.whoYou)) : f.kind === 'highFive' ? t.feed.highFive(name(f.by, f.byYou), name(f.who, f.whoYou)) : f.kind === 'drum' ? t.feed.drum(name(f.by, f.byYou)) : t.feed.crate(name(f.who, f.whoYou));
+    f.kind === 'soak' ? t.feed.soak(name(f.by, f.byYou), name(f.who, f.whoYou)) : f.kind === 'highFive' ? t.feed.highFive(name(f.by, f.byYou), name(f.who, f.whoYou)) : f.kind === 'drum' ? t.feed.drum(name(f.by, f.byYou)) : f.kind === 'crateReady' ? `⚡ ${t.crateReady}` : t.feed.crate(name(f.who, f.whoYou));
   const meterColour = you.clean > 60 ? '#5fd38a' : you.clean > 30 ? '#f0c51c' : '#ff6b8a';
   const playing = view.phase === 'play';
   const setFire = (on: boolean) => {
@@ -146,26 +149,40 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
     setJumping(on);
   };
   const gearCount = (g: GearId) => (g === 'pichkari' ? <span className="league-tank" style={{ ['--fill' as string]: `${Math.round(you.tank * 100)}%` }} /> : g === 'balloon' ? <span className="text-[11px] font-bold">×{you.balloons}</span> : <span className="text-[11px] font-bold">∞</span>);
-  const gearSlot = (g: GearId, i: number) => (
-    <button
-      key={g}
-      type="button"
-      data-ui-control="true"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.currentTarget.blur();
-        leagueInput.gearPick = g;
-      }}
-      title={t.gear[g]}
-      aria-label={t.gear[g]}
-      aria-pressed={you.gear === g}
-      className={`${touch ? 'league-gear' : 'league-slot'} pointer-events-auto ${you.gear === g ? (touch ? 'league-gear-on' : 'league-slot-on') : ''}`}
-    >
-      {!touch && <kbd className="key">{i + 1}</kbd>}
-      <span className={touch ? 'text-[11px] font-bold leading-none' : 'text-[13px] font-semibold'}>{t.gearShort[g]}</span>
-      {gearCount(g)}
-    </button>
-  );
+  // a slot answers the moment a finger lands (never a click: a thumb that slides a hair, or a second finger while Splash is held, lost it)
+  const pick = (g: GearId) => {
+    leagueInput.gearPick = g;
+  };
+  const gearSlot = (g: GearId, i: number) => {
+    const ready = you.ready[g];
+    const on = (you.picking ?? you.gear) === g;
+    return (
+      <button
+        key={g}
+        type="button"
+        data-ui-control="true"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (e.button === 0) pick(g);
+        }}
+        onClick={(e) => {
+          e.currentTarget.blur();
+          if (e.detail === 0) pick(g); // the keyboard's Enter or Space; a pointer has already picked on the way down
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        title={t.gear[g]}
+        aria-label={t.gear[g]}
+        aria-pressed={on}
+        className={`${touch ? 'league-gear' : 'league-slot'} pointer-events-auto relative ${on ? (touch ? 'league-gear-on' : 'league-slot-on') : ''} ${ready < 1 ? 'league-gear-wait' : ''}`}
+      >
+        {!touch && <kbd className="key">{i + 1}</kbd>}
+        <span className={touch ? 'text-[11px] font-bold leading-none' : 'text-[13px] font-semibold'}>{t.gearShort[g]}</span>
+        {gearCount(g)}
+        {/* reloading: the band drawing back, the tank filling, the next balloon */}
+        {ready < 1 && <span className="league-ready" aria-hidden="true"><span style={{ width: `${Math.round(ready * 100)}%` }} /></span>}
+      </button>
+    );
+  };
   const aiming = playing && you.state === 'play';
   // laptop: before the mouse is captured, say how; once captured the cursor is gone and so is the line
   const prompt = !touch && !view.over && lock !== 'locked' ? (lock === 'blocked' ? t.aimDrag : t.aimPrompt) : null;
@@ -199,11 +216,14 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
       {/* the micro kill-feed, top right under the map: three lines at most, each gone in 2.2 s; the crate as a chip under it */}
       <div className="league-feed" aria-live="polite">
         {view.feed.map((f) => (
-          <div key={f.id} className="league-feed-line" style={{ borderRightColor: teamText(f.byTeam), ...(f.hold ? { animation: 'none' } : {}) }}>
+          <div
+            key={f.id}
+            className={`league-feed-line ${f.kind === 'crateReady' ? 'league-feed-crate' : ''}`}
+            style={{ borderRightColor: f.kind === 'crateReady' ? '#ffd75a' : teamText(f.byTeam), ...(f.hold ? { animation: 'none' } : f.seconds ? { animationDuration: `${f.seconds}s` } : {}) }}
+          >
             {feedText(f)}
           </div>
         ))}
-        {view.crateReady && playing && <div className="league-feed-chip">⚡ {t.crateReady}</div>}
       </div>
 
       {/* the crosshair: the middle of the picture, where the lens's ray goes; a hit mark when your splash lands */}
@@ -267,8 +287,8 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
 
       {/* the kit */}
       {touch ? (
-        <>
-          <div className="league-gearbar" data-hud="gear-bar">{GEAR_ORDER.map(gearSlot)}</div>
+        !editing && <>
+          <div className="league-gearbar pointer-events-auto" data-hud="gear-bar" data-ui-control="true" onPointerDown={(e) => e.stopPropagation()} style={{ touchAction: 'none', ...hudStyle(layout.gear) }}>{GEAR_ORDER.map(gearSlot)}</div>
           <div className="league-arc">
             {/* Splash: hold to splash, and drag the thumb on it to aim while splashing */}
             <button
@@ -288,6 +308,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
                 d.y = e.clientY;
               }}
               aria-label={t.splash}
+              style={hudStyle(layout.splash)}
               className={`league-fire pointer-events-auto ${firing ? 'league-fire-on' : ''}`}
             >
               {t.splash}
@@ -301,6 +322,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
                 setZoomOn(!zoomOn);
               }}
               aria-pressed={zoomOn}
+              style={hudStyle(layout.zoom)}
               className={`league-round league-arc-zoom pointer-events-auto ${zoomOn ? 'league-round-on' : ''}`}
             >
               <span className="text-[12px] font-bold">{t.zoom}</span>
@@ -312,7 +334,8 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
               onClick={() => leagueInput.desk++}
               aria-label={t.desk}
               disabled={you.desks < 1}
-              className="league-round league-arc-desk pointer-events-auto"
+              style={{ ...hudStyle(layout.desk), ['--fill' as string]: `${Math.round(you.deskReady * 100)}%` }}
+              className={`league-round league-arc-desk pointer-events-auto ${you.desks < 1 ? 'league-round-wait' : ''}`}
             >
               <span className="text-[12px] font-bold">{t.deskShort}</span>
               <span className="text-[10px] opacity-80">×{you.desks}</span>
@@ -323,11 +346,12 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => (leagueInput.crouch = !leagueInput.crouch)}
               aria-pressed={you.crouch}
+              style={hudStyle(layout.duck)}
               className={`league-round league-arc-duck pointer-events-auto ${you.crouch ? 'league-round-on' : ''}`}
             >
               <span className="text-[12px] font-bold">{you.crouch ? t.stand : t.crouch}</span>
             </button>
-            <button type="button" {...holdProps(setJump)} className={`league-round league-arc-jump pointer-events-auto ${jumping ? 'league-round-on' : ''}`}>
+            <button type="button" {...holdProps(setJump)} style={hudStyle(layout.jump)} className={`league-round league-arc-jump pointer-events-auto ${jumping ? 'league-round-on' : ''}`}>
               <span className="text-[12px] font-bold">{t.jump}</span>
             </button>
           </div>

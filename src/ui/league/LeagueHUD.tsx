@@ -7,6 +7,9 @@ import { COLLEGE_BUS } from '../../core/world/layout';
 import { MatchHUD } from './MatchHUD';
 import { SoundButton } from '../SoundButton';
 import { ScreenButton } from '../ScreenButton';
+import { useStore } from '../../core/activities/store';
+import { hudEditing, hudStyle, useHudLayout } from '../../core/league/hudLayout';
+import { thumbStick } from '../../core/controller/sprintStick';
 
 interface LeagueHUDProps {
   visible: boolean;
@@ -22,7 +25,7 @@ const { u: WU, v: WV } = ARENA.wall;
 const deg = (r: number) => (r * 180) / Math.PI;
 
 /** The ground from above, Blue's end on the left like the blueprints: grids, landmarks and you */
-const ArenaMap: React.FC<{ u: number; v: number; headingDeg: number; label: string }> = ({ u, v, headingDeg, label }) => {
+export const ArenaMap: React.FC<{ u: number; v: number; headingDeg: number; label: string }> = ({ u, v, headingDeg, label }) => {
   const bus = (b: { u: number; v: number; a: number }) => (
     <rect x={-COLLEGE_BUS.length / 2} y={-1} width={COLLEGE_BUS.length} height={2} rx={0.4} fill="#e9b01c" transform={`translate(${b.u} ${b.v}) rotate(${deg(b.a)})`} />
   );
@@ -58,6 +61,16 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
   const copy = useCopy();
   const t = copy.league.hud;
   const [where, setWhere] = useState<[number, number]>([0, 0]);
+  const [menu, setMenu] = useState(false);
+  const editing = useStore(hudEditing);
+  const { layout } = useHudLayout();
+  // the menu lets go of the stick under it, and closes with the HUD
+  useEffect(() => {
+    if (menu) thumbStick.release();
+  }, [menu]);
+  useEffect(() => {
+    if (!visible) setMenu(false);
+  }, [visible]);
   useEffect(() => {
     if (!visible) return;
     const id = window.setInterval(() => {
@@ -75,6 +88,7 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'KeyV') onCycleCamera();
       if (e.code === 'KeyR') toggleRun();
+      if (e.key === 'Escape' && !document.pointerLockElement && !hudEditing.get()) setMenu((m) => !m);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -122,16 +136,52 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
             <span>{viewName(cameraMode)}</span>
             {!isTouchDevice && <kbd className="key">V</kbd>}
           </button>
-          <button type="button" data-ui-control="true" onClick={onLeave} title={t.leaveHint} aria-label={t.leaveHint} className="panel panel-button pointer-events-auto">
-            <span aria-hidden="true">✕</span>
-            <span>{t.leave}</span>
+          <button
+            type="button"
+            data-ui-control="true"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (document.pointerLockElement) document.exitPointerLock?.();
+              setMenu((m) => !m);
+            }}
+            aria-expanded={menu}
+            aria-label={copy.league.menu.open}
+            title={copy.league.menu.open}
+            className="panel panel-button pointer-events-auto px-3"
+          >
+            <span aria-hidden="true" className="text-[16px] leading-none">⚙</span>
           </button>
         </div>
-        <div className="panel pointer-events-none p-1.5" title={t.map}>
+        <div className="panel pointer-events-none p-1.5" title={t.map} style={isTouchDevice && !editing ? hudStyle(layout.map) : editing ? { visibility: 'hidden' } : undefined}>
           <ArenaMap u={where[0]} v={where[1]} headingDeg={headingDeg} label={t.map} />
         </div>
       </div>
     </div>
+    {/* the match menu: back to the match, the Custom HUD, the way out */}
+    {menu && !editing && (
+      <div className="league-menu-wrap pointer-events-auto" data-ui-control="true" onClick={() => setMenu(false)}>
+        <div className="league-menu tac-panel" role="dialog" aria-label={copy.league.menu.title} onClick={(e) => e.stopPropagation()}>
+          <div className="tac-head"><h2 className="tac-title">{copy.league.menu.title}</h2></div>
+          <div className="flex flex-col gap-2 p-3">
+            <button type="button" onClick={() => setMenu(false)} className="tac-ghost">{copy.league.menu.resume}</button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenu(false);
+                hudEditing.set(true);
+              }}
+              className="tac-ghost"
+            >
+              <span>{copy.league.menu.customHud}</span>
+              <span className="text-steel-dim block text-[11px] font-medium">{copy.league.menu.customHint}</span>
+            </button>
+            <button type="button" onClick={onLeave} title={t.leaveHint} className="tac-cta">
+              ✕ {t.leave}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </>
   );
 };

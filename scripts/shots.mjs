@@ -137,6 +137,23 @@ const SHOTS = [
   { name: 'tps-shoulder-speaker', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&duck=1&at=106.85,-149.85,3.38', wait: 12 },
   { name: 'tps-hud-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1', wait: 14, overlap: true },
   { name: 'tps-hud-portrait', device: PHONE, query: 'autospawn&touch=1&arena=1&autostart=1', wait: 14, overlap: true },
+  // UI V2 (2026-12-15): the live title screen at the gate both ways up; the open-world HUD V2 and the tactical panels; the Ground League
+  // Custom HUD editor; the arm, legs and gear in hand mid-match (Pichkari and Double Balloon, raised while splashing)
+  { name: 'title-portrait', device: PHONE, query: 'touch=1&time=20:40', wait: 9 },
+  { name: 'title-landscape', device: DESKTOP, query: 'time=20:40', wait: 9 },
+  { name: 'title-phone-landscape', device: LANDSCAPE, query: 'touch=1&time=20:40', wait: 9 },
+  { name: 'hud-v2', device: DESKTOP, query: 'autospawn&id=1&time=20:40', wait: 7 },
+  { name: 'hud-v2-phone', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&time=20:40', wait: 7 },
+  { name: 'panel-daily', device: DESKTOP, query: 'autospawn&id=1&open=paper&time=20:40', wait: 8 },
+  { name: 'panel-board', device: DESKTOP, query: 'autospawn&id=1&open=board&time=20:40', wait: 8 },
+  { name: 'panel-canteen', device: DESKTOP, query: 'autospawn&id=1&open=canteen&time=20:40', wait: 8 },
+  { name: 'panel-canteen-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=canteen&time=20:40', wait: 8 },
+  { name: 'panel-daily-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=paper&time=20:40', wait: 8 },
+  { name: 'hud-editor-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1&hud=edit', wait: 14 },
+  { name: 'hud-editor-lobby', device: PHONE, query: 'autospawn&touch=1&arena=1&hud=edit', wait: 12 },
+  { name: 'gear-pichkari', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=pichkari&firing=1&at=98.8,-149.2,2.5', wait: 14 },
+  { name: 'gear-balloon', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=balloon&at=98.8,-149.2,2.5', wait: 14 },
+  { name: 'gear-pichkari-phone', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1&gear=pichkari&firing=1', wait: 14, overlap: true },
 ];
 
 /**

@@ -4,6 +4,7 @@ import type { CampusNPC } from '../npcs/mockRoster';
 import type { SpotAction } from '../world/spots';
 import { useStore } from '../activities/store';
 import { STICK, thumbStick } from './sprintStick';
+import { hudEditing, hudStyle, useHudLayout } from '../league/hudLayout';
 
 /** The stick itself is `thumbStick` */
 export const mobileControlState = { jump: false };
@@ -46,6 +47,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   /** where the floating stick's ring stands: under the thumb while it is down, null at rest */
   const [floatAt, setFloatAt] = useState<{ x: number; y: number } | null>(null);
   const floatOrigin = useRef({ x: 0, y: 0 });
+  /** Ground League's Custom HUD: where the ring rests, and the editor's own copy of the kit while it is open */
+  const { layout } = useHudLayout();
+  const editing = useStore(hudEditing);
   useEffect(() => {
     // let go (or taken away by a window): the ring goes back to rest; a locked sprint rests there too
     if ((phase === 'idle' && thumbStick.pointer === null) || phase === 'locked') setFloatAt(null);
@@ -97,6 +101,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const knob = phase === 'locked' ? { x: 0, y: -KNOB_REACH.run } : phase === 'idle' ? { x: 0, y: 0 } : knobOffset;
 
   if (arena) {
+    if (editing) return null;
     const fromOrigin = (e: React.PointerEvent): [number, number] => [e.clientX - floatOrigin.current.x, e.clientY - floatOrigin.current.y];
     const ring = (
       <div className={`relative flex h-[124px] w-[124px] items-center justify-center rounded-full transition-opacity duration-150 ${floatAt ? 'opacity-100' : 'opacity-60'}`}>
@@ -162,7 +167,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           aria-hidden="true"
           data-hud="stick"
           className={`pointer-events-none fixed ${floatAt ? '' : 'league-stick-rest'}`}
-          style={floatAt ? { left: floatAt.x - 62, top: floatAt.y - 62 } : undefined}
+          style={floatAt ? { left: floatAt.x - 62, top: floatAt.y - 62 } : hudStyle(layout.stick)}
         >
           {ring}
         </div>
@@ -272,11 +277,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           mobileControlState.jump = false;
           setJumpPressed(false);
         }}
-        className={`pointer-events-auto fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-7 flex h-[66px] w-[66px] items-center justify-center touch-ring rounded-full transition ${
+        className={`hud-jump pointer-events-auto fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-7 flex h-[66px] w-[66px] items-center justify-center rounded-full transition ${
           jumpPressed ? 'scale-95' : ''
         }`}
       >
-        <span className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-steel text-[12px] font-bold text-slate-deep shadow">
+        <span className="hud-jump-core">
           {copy.hud.jump}
         </span>
       </button>}
@@ -287,7 +292,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           data-ui-control="true"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => (spot ? onSpot() : nearestNpc && onInteractNpc(nearestNpc))}
-          className="touch-action pointer-events-auto flex min-h-[46px] items-center rounded-[11px] bg-crimson px-4 text-[14px] font-semibold text-white shadow-lg active:scale-95"
+          className="touch-action hud-action pointer-events-auto active:scale-95"
         >
           {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
         </button>

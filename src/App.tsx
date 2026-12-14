@@ -78,6 +78,12 @@ import { leaguePalette } from './core/league/leaguePalette';
 import { LeagueLobby } from './ui/league/LeagueLobby';
 import { LeagueCurtain } from './ui/league/LeagueCurtain';
 import { LeagueHUD } from './ui/league/LeagueHUD';
+import { HudEditor } from './ui/league/HudEditor';
+import { TitleScreen } from './ui/title/TitleScreen';
+import { titleShot, titleStage } from './core/scenic/titleShot';
+import { cameraShot } from './core/controller/cameraShot';
+import { BootProbe } from './ui/title/BootProbe';
+import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { joinRoom, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { fullscreenOnTouch } from './core/fullscreen';
@@ -107,6 +113,9 @@ function leagueShotOptions(): Partial<LeagueOptions> {
   if (q.get('feed') === 'demo') out.feedDemo = true;
   return out;
 }
+
+/** The title screen's hour at the gate (IST): the blocks lit, the stars out */
+const TITLE_HOUR = '20:40';
 
 export function App() {
   const searchParams = useMemo(
@@ -300,8 +309,31 @@ export function App() {
   /** Ground League's Squad Lobby is up on the pitch (before a match, or back from one) */
   const room = useStore(squad);
   const lobbyOn = arenaOn && room.phase === 'lobby';
+  /** Ground League's Custom HUD editor is open (from the lobby or the match menu); it closes with the arena */
+  const hudEditOn = useStore(hudEditing);
+  useEffect(() => {
+    if (!arenaOn) hudEditing.set(false);
+  }, [arenaOn]);
   const nightPalette = useMemo(() => leaguePalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
-  const worldPalette = arenaOn ? nightPalette : palette;
+  /** The live title screen at the gate, before the first arrival: at night unless the URL names an hour */
+  const titleOn = spawnModalOpen && !hasArrived;
+  const titlePalette = useMemo(() => buildWorldPalette(timeParam ?? TITLE_HOUR, activeSeason.palettePatch), [timeParam, activeSeason.palettePatch]);
+  const worldPalette = arenaOn ? nightPalette : titleOn ? titlePalette : palette;
+  // the title borrows the camera to frame the avatar at the gate (and turns the body to it); entering gives both back
+  useEffect(() => {
+    if (!titleOn) return;
+    titleStage.on = true;
+    const frame = () => {
+      cameraShot.current = titleShot(window.innerWidth / Math.max(1, window.innerHeight));
+    };
+    frame();
+    window.addEventListener('resize', frame);
+    return () => {
+      window.removeEventListener('resize', frame);
+      titleStage.on = false;
+      cameraShot.current = null;
+    };
+  }, [titleOn]);
   // Every errand and every match starts from standing
   useEffect(() => {
     if (session?.nonce) thumbStick.release();
@@ -663,6 +695,8 @@ export function App() {
     squadReset({ name: profile.name, colour: profile.color });
     const roomCode = searchParams.get('room');
     if (searchParams.has('autostart')) startSquadMatch();
+    // `&hud=edit` (the shots) opens the Custom HUD editor once the arena is up
+    if (searchParams.get('hud') === 'edit') window.setTimeout(() => hudEditing.set(true), 2500);
     else if (roomCode && validCode(roomCode)) void joinRoom(roomCode);
     setSelectedNpc(null);
     setOpenWindow(null);
@@ -844,6 +878,9 @@ export function App() {
     // The player's controller mounts only once the colliders are built: a move sent before that is lost, so everything waits a moment
     const later = (ms: number, f: () => void) => window.setTimeout(f, ms);
     if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => movePlayer([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, true));
+    // `?open=paper|board|canteen` opens that window (the V2 panels, for the shots)
+    const win = searchParams.get('open');
+    if (win === 'paper' || win === 'board' || win === 'canteen') later(1500, () => setOpenWindow(win));
     if (bench) {
       const [x, y, z] = standSpot(bench);
       later(1000, () => movePlayer([x, y + 1.0, z], bench.yaw, true));
@@ -1088,6 +1125,7 @@ export function App() {
           <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} />
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
+          <BootProbe />
         </Canvas>
       </KeyboardControls>
 
@@ -1186,6 +1224,7 @@ export function App() {
       )}
       {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
       {lobbyOn && curtain === 'off' && <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />}
+      {arenaOn && curtain === 'off' && hudEditOn && <HudEditor />}
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
@@ -1195,6 +1234,23 @@ export function App() {
       <LeagueCurtain phase={curtain} leaving={curtainBack} />
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
+      {titleOn && (
+        <TitleScreen
+          profile={profile}
+          onProfile={setProfile}
+          lowSpec={lowSpec}
+          onToggleLowSpec={handleToggleLowSpec}
+          seasonBadge={activeSeason.badgeText}
+          onEnter={(updated, to) => {
+            sfx.unlock();
+            fullscreenOnTouch(quality.isTouchDevice || forceTouch); // a tap: the one moment a browser allows full screen
+            setProfile(updated);
+            setSpawnModalOpen(false);
+            setHasArrived(true);
+            if (to === 'league') window.setTimeout(() => league.current.enter(), 450);
+          }}
+        />
+      )}
       <SpawnModal
         returning={hasArrived}
         progress={progress}
@@ -1202,7 +1258,7 @@ export function App() {
         vitals={vitals}
         idWorn={idWorn}
         onToggleId={toggleId}
-        open={spawnModalOpen}
+        open={spawnModalOpen && hasArrived}
         initialProfile={profile}
         seasonBadge={activeSeason.badgeText}
         onSpawn={(updated) => {

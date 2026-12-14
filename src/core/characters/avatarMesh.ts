@@ -215,6 +215,8 @@ export const CARRY = {
   /** what is left of the arm swing while carrying */
   swing: 0.08,
 } as const;
+/** Below this height the body (trousers, a kurta's hem) stays with the legs when the upper body leans */
+const LEAN_FROM = 0.6;
 /** A number as a GLSL float literal */
 const glf = (n: number): string => n.toFixed(4);
 /** Middle of the palm of the carrying hand, standing, arm hanging */
@@ -258,13 +260,20 @@ const RIG_PARS = /* glsl */ `
     n.xy = mat2(c, s, -s, c) * n.xy;
   }
   void pose(inout vec3 p, inout vec3 n) {
+    // iAnim.w is the idle phase; from 1000 up (the player in a match) it packs a lean and a hip turn instead (setAvatarLean)
+    float packed = step(999.0, iAnim.w);
+    float pv = max(iAnim.w - 1000.0, 0.0) + 0.5;
+    float lean = packed * (floor(pv / 256.0) / 127.0 - 1.0);
+    float hipTurn = packed * (floor(mod(pv, 256.0)) / 127.0 - 1.0);
+    float idle = iAnim.w * (1.0 - packed);
+    float y0 = p.y;
     float limb = floor(rig.x + 0.01);
     float lower = step(0.25, rig.x - limb);
     float amt = iAnim.y;
     float sit = iPose.z;
     float side = (limb == ${ARM_L}.0 || limb == ${LEG_L}.0) ? 1.0 : -1.0;
     float st = sin(iAnim.x) * side;
-    float breath = sin(uTime * 1.9 + iAnim.w);
+    float breath = sin(uTime * 1.9 + idle);
     if (limb >= ${LEG_L}.0) {
       if (lower > 0.5) swing(p, n, ${KNEE_Y}, (0.12 + 1.05 * max(0.0, cos(iAnim.x) * side)) * amt);
       swing(p, n, ${KNEE_Y}, ${SIT_KNEE} * sit * lower);
@@ -290,7 +299,7 @@ const RIG_PARS = /* glsl */ `
       p.x -= side * 0.004 * breath;
     } else {
       if (limb == ${HEAD}.0) {
-        float look = sin(uTime * 0.55 + iAnim.w * 3.0) * 0.35 * (1.0 - amt) * (1.0 - iPose.y);
+        float look = sin(uTime * 0.55 + idle * 3.0) * 0.35 * (1.0 - amt) * (1.0 - iPose.y) * (1.0 - packed);
         float c = cos(look);
         float s = sin(look);
         p.xz = mat2(c, -s, s, c) * p.xz;
@@ -300,6 +309,18 @@ const RIG_PARS = /* glsl */ `
       p.xz *= 1.0 + 0.012 * breath * step(0.85, p.y) * step(p.y, ${NECK_Y});
     }
     p.y += abs(cos(iAnim.x)) * 0.035 * amt;
+    if (packed > 0.5) {
+      // strafing: the legs turn towards where the body goes while the chest keeps facing the aim
+      if (limb >= ${LEG_L}.0) {
+        float c = cos(hipTurn);
+        float s = sin(hipTurn);
+        p.xz = vec2(c * p.x + s * p.z, -s * p.x + c * p.z);
+        n.xz = vec2(c * n.x + s * n.z, -s * n.x + c * n.z);
+      } else if (limb != ${BODY}.0 || y0 > ${glf(LEAN_FROM)}) {
+        // the upper body bends at the hips: down with the aim, forward into a sprint
+        swing(p, n, ${HIP_Y}, lean);
+      }
+    }
   }
 `;
 
@@ -326,7 +347,7 @@ export function carryArm(c: number): { hold: number; elbow: number; shoulder: nu
  * Where the palm of the carrying hand is, in the avatar's own frame (soles at 0, facing +Z), worked out exactly as the shader poses it.
  * The held snack is placed here every frame, so it never lags behind the hand. Breathing (under 1 mm here) is left out
  */
-export function carryHand(out: THREE.Vector3, arm: number, stridePhase: number, strideAmount: number, sit: number): THREE.Vector3 {
+export function carryHand(out: THREE.Vector3, arm: number, stridePhase: number, strideAmount: number, sit: number, lean = 0): THREE.Vector3 {
   const a = carryArm(arm);
   const amt = Number.isFinite(strideAmount) ? strideAmount : 0;
   const st = Math.sin(stridePhase) * -1; // the +X arm swings against the stride, as `side` = -1 in the shader
@@ -345,6 +366,7 @@ export function carryHand(out: THREE.Vector3, arm: number, stridePhase: number, 
   const qx = x - ARM_X;
   [x, z] = [Math.cos(t) * qx - Math.sin(t) * z + ARM_X, Math.sin(t) * qx + Math.cos(t) * z];
   y += Math.abs(Math.cos(stridePhase)) * 0.035 * amt;
+  if (lean) turn(HIP_Y, lean);
   return out.set(x, y, z);
 }
 
@@ -456,6 +478,21 @@ export function setAvatarStride(mesh: THREE.InstancedMesh, i: number, phase: num
   const a = mesh.geometry.attributes.iAnim as THREE.InstancedBufferAttribute;
   a.setX(i, phase);
   a.setY(i, amount);
+  a.needsUpdate = true;
+}
+
+/** Packing range of setAvatarLean: radians either way */
+export const LEAN_RANGE = 1;
+/**
+ * The player in a match: the upper body bent at the hips by `lean` (radians, positive forward) and the legs turned by `hipTurn` (radians,
+ * positive towards +X), packed into the idle-phase channel (1000 and up; the shader reads it back). `null` gives the idle phase back
+ */
+export function setAvatarLean(mesh: THREE.InstancedMesh, i: number, lean: number | null, hipTurn = 0, idlePhase = 0): void {
+  const a = mesh.geometry.attributes.iAnim as THREE.InstancedBufferAttribute;
+  const q = (v: number) => Math.round((Math.max(-LEAN_RANGE, Math.min(LEAN_RANGE, Number.isFinite(v) ? v : 0)) / LEAN_RANGE + 1) * 127);
+  const w = lean === null ? idlePhase : 1000 + q(lean) * 256 + q(hipTurn);
+  if (a.getW(i) === w) return;
+  a.setW(i, w);
   a.needsUpdate = true;
 }
 

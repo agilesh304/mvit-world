@@ -94,7 +94,7 @@ export interface IncomingSplash {
 
 export interface MatchFeedLine {
   id: number;
-  kind: 'soak' | 'highFive' | 'drum' | 'crate';
+  kind: 'soak' | 'highFive' | 'drum' | 'crate' | 'crateReady';
   who: string;
   whoTeam: Team;
   by: string;
@@ -105,6 +105,8 @@ export interface MatchFeedLine {
   byYou: boolean;
   /** shots only: stays up without fading */
   hold?: boolean;
+  /** how long it stays, seconds (the fade runs over this) */
+  seconds?: number;
 }
 
 /** What the HUD shows, refreshed a few times a second (a new object only when something changed) */
@@ -122,6 +124,10 @@ export interface MatchView {
     gear: GearId;
     tank: number;
     balloons: number;
+    /** 0..1 per gear: ready again (the band drawn, the tank, the next balloon) */
+    ready: Record<GearId, number>;
+    /** a gear asked for that the match has not handed over yet (a countdown, a kneel) */
+    picking: GearId | null;
     desks: number;
     deskReady: number;
     boost: number;
@@ -139,7 +145,6 @@ export interface MatchView {
   /** splashes on you in the last moment, with where they came from */
   incoming: IncomingSplash[];
   soaked: number;
-  crateReady: boolean;
   feed: MatchFeedLine[];
   over: null | {
     winner: Team | 'draw';

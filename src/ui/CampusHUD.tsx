@@ -173,19 +173,22 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         <div className="flex items-start justify-between gap-3">
           {/* Where you are, and when. Below it, the voice of the app */}
           <div className="flex min-w-0 flex-col items-start gap-2">
-          <div data-ui-control="true" className="panel pointer-events-auto flex items-center gap-3 px-3 py-2 sm:pr-4 sm:pl-2.5">
+          <div data-ui-control="true" className="hud-loc pointer-events-auto">
             {/* no room on an upright phone, where the arrow on the minimap shows the same */}
-            <svg width="34" height="34" viewBox="-20 -20 40 40" className="hidden shrink-0 sm:block" role="img" aria-label={`Bearing ${(360 - Math.round(headingDeg)) % 360} degrees`}>
-              <circle r="18" fill="#1c2328" stroke="#46525a" strokeWidth="1.5" />
+            <svg width="40" height="40" viewBox="-22 -22 44 44" className="hidden shrink-0 sm:block" role="img" aria-label={`Bearing ${(360 - Math.round(headingDeg)) % 360} degrees`}>
+              <circle r="20" fill="#14191d" stroke="#c22349" strokeWidth="2" />
+              <circle r="15.5" fill="none" stroke="#46525a" strokeWidth="1" />
               <g transform={`rotate(${headingDeg.toFixed(0)})`}>
-                <path d="M0,-13 L4,0 L-4,0 Z" fill="#c22349" />
-                <path d="M0,13 L4,0 L-4,0 Z" fill="#b4c0c4" />
+                <path d="M0,-13 L4.2,0 L-4.2,0 Z" fill="#ff3d63" />
+                <path d="M0,13 L4.2,0 L-4.2,0 Z" fill="#d7dee0" />
               </g>
+              <circle r="2" fill="#14191d" />
             </svg>
-            <div className="leading-tight">
-              <div className="font-display text-[16px] font-bold sm:text-[18px]">{placeLabel(copy, district)}</div>
-              <div className="text-steel-dim max-w-[210px] text-[12px] sm:max-w-none">{copy.places[district.id].tagline}</div>
-              <div className="text-steel-dim text-[12px]">{timeLabel}</div>
+            <div className="min-w-0 leading-tight">
+              <div className="hud-loc-title">{placeLabel(copy, district)}</div>
+              <div className="hud-loc-sub">
+                {timeLabel} · {copy.places[district.id].tagline}
+              </div>
             </div>
           </div>
           {/* On a phone held sideways these share a row, clear of the thumb stick */}
@@ -200,36 +203,34 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-2">
-            <div className="flex gap-2">
-              <SoundButton className="panel panel-button pointer-events-auto px-2.5" />
-              <ScreenButton className="panel panel-button pointer-events-auto px-2.5" />
+            {/* one status strip: who you are, your coins, then sound, full screen and the graphics */}
+            <div className="hud-strip pointer-events-auto" data-ui-control="true">
               <button
                 type="button"
-                data-ui-control="true"
+                onClick={onOpenProfileModal}
+                title={`${copy.hud.profileHint}. ${copy.progress.summary(progress.coins, currentStreak(progress, day), currentAttendance(progress, day))}`}
+                className="hud-strip-item"
+              >
+                <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: profile.color }} />
+                <span className="font-display max-w-[64px] truncate font-extrabold uppercase sm:max-w-[120px]">{profile.name || copy.arrival.fallbackName}</span>
+                <span className="hud-strip-arrow" aria-hidden="true">→</span>
+                <span className="text-canary inline-flex items-center gap-1 font-extrabold">
+                  <CoinIcon size={13} />
+                  {progress.coins}
+                </span>
+              </button>
+              <span className="hud-strip-arrow hidden sm:inline" aria-hidden="true">→</span>
+              <SoundButton className="hud-strip-item px-2" />
+              <ScreenButton className="hud-strip-item px-2" />
+              <button
+                type="button"
                 onClick={onToggleLowSpec}
                 aria-pressed={lowSpec}
                 title={lowSpec ? copy.hud.fastHint : copy.hud.fullHint}
-                className="panel panel-button pointer-events-auto"
+                className="hud-strip-item hud-quality"
               >
-                <span className={`h-2.5 w-2.5 rounded-[3px] ${lowSpec ? 'bg-canary' : 'bg-steel-dim'}`} />
-                <span className="hidden sm:inline">{lowSpec ? copy.hud.fastOn : copy.hud.fastOff}</span>
-                <span className="sm:hidden">{lowSpec ? copy.hud.fastShort : copy.hud.fullShort}</span>
-              </button>
-              <button
-                type="button"
-                data-ui-control="true"
-                onClick={onOpenProfileModal}
-                title={`${copy.hud.profileHint}. ${copy.progress.summary(progress.coins, currentStreak(progress, day), currentAttendance(progress, day))}`}
-                className="panel panel-button pointer-events-auto"
-              >
-                <span className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: profile.color }} />
-                <span className={`max-w-[64px] truncate sm:inline sm:max-w-[120px] ${progress.coins > 0 ? 'hidden' : ''}`}>{profile.name || copy.arrival.fallbackName}</span>
-                {progress.coins > 0 && (
-                  <span className="text-canary inline-flex items-center gap-1">
-                    <CoinIcon size={12} />
-                    {progress.coins}
-                  </span>
-                )}
+                <span className={`h-2.5 w-2.5 rounded-full ${lowSpec ? 'bg-[#ff3d63]' : 'bg-steel-dim'}`} />
+                <span>{lowSpec ? copy.hud.fastShort : copy.hud.fullShort}</span>
               </button>
             </div>
             {/* stacked, or side by side on a phone held sideways, where the action buttons need the height */}
@@ -244,13 +245,13 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               }}
               aria-label={copy.hud.nextView(copy.views[cameraMode].label, copy.views[nextCameraMode(cameraMode)].label)}
               title={copy.hud.viewKey(copy.views[cameraMode].hint)}
-              className="panel panel-button pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[104px]"
+              className="hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[104px]"
             >
-              <svg key={cameraMode} width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg key={cameraMode} width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {VIEW_ICONS[cameraMode]}
               </svg>
-              <span>{copy.views[cameraMode].label}</span>
-              <kbd className="key hidden sm:inline-grid">V</kbd>
+              <span className="font-display font-extrabold uppercase">{copy.views[cameraMode].label}</span>
+              <span className="hud-keytag hidden sm:inline">[V]</span>
             </button>
             {!isTouchDevice && (
               <button
@@ -262,7 +263,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 }}
                 aria-pressed={running}
                 title={copy.hud.pace.hint}
-                className="panel panel-button pointer-events-auto w-[136px] justify-center px-0"
+                className="hud-chip pointer-events-auto w-[136px] justify-center px-0"
               >
                 <span className={`h-2.5 w-2.5 rounded-full ${running ? 'bg-canary' : 'bg-steel-dim'}`} />
                 <span>{running ? copy.hud.pace.run : copy.hud.pace.walk}</span>
@@ -279,7 +280,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               type="button"
               data-ui-control="true"
               onClick={() => (spot ? onSpot() : nearestNpc && onInspectNpc(nearestNpc))}
-              className="panel panel-button pointer-events-auto"
+              className="hud-action pointer-events-auto"
             >
               <kbd className="key">E</kbd>
               {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}

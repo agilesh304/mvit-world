@@ -1,8 +1,11 @@
 # Handoff
 
-_Last updated: 2026-12-14. Update this file at the end of every session._
+_Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
+- **Combat feel, Custom HUD, boot + title screen, HUD V2 and the tactical panels, 2026-12-15: commit `COMMIT_HASH`**, on
+  `feat/ground-league` on top of `aa303ac`. **Not pushed, not deployed, not merged.** Open `/` for the boot screen and the night title at
+  the Main Gate. Try `?autospawn&arena=1&autostart=1&touch=1&hud=edit` for the editor, or `?autospawn&open=board` (also `paper`, `canteen`).
 - **UX declutter, camera pitch, fullscreen, ambient audio and the Squad Lobby with online rooms, 2026-12-14: commit
   `a243278`**, on `feat/ground-league` on top of `a134012`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (the lobby),
   `&autostart=1` to skip it, or Create Room on one device and open the invite link on another.
@@ -48,6 +51,43 @@ _Last updated: 2026-12-14. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Combat feel, Custom HUD, boot + title, HUD V2, tactical panels (2026-12-15, local only, branch `feat/ground-league`)
+- **Body (AvatarKit `LOCOMOTION`)**:
+  - Raise, splash, relax: the arm comes up fast. It stays up 0.6 s after the last splash (`ARM_HOLD` in `MatchScene.tsx`), then eases to a low ready (4.0).
+    The low ready is twisted out, so the gear in the right hand shows past the body in Shoulder. The lower 2.4 hold hid it behind the torso.
+  - Strafing turns the legs (hip turn up to 0.72 rad) while the chest keeps the aim. Backing off runs the stride backwards.
+  - The torso leans with the aim pitch and leans forward in a sprint. Landings bend the knees.
+  - Lean and hip turn are packed into `iAnim.w` (from 1000 up; `setAvatarLean`). There is no 17th attribute. Leaving a match restores the idle phase.
+- **Gear**:
+  - Paper Shot is a wooden Y-fork hand slingshot. Balloon is two team-tinted balloons with knots. Gear in the hand is 1.25× size.
+  - Slots pick on pointer-down and stop propagation, so the right-half camera drag never swallows them. `L.wantGear` holds a pick until the match takes it.
+    `leagueMatch.drive` now applies picks while kneeling and in the countdown, so auto-switch no longer overrides a tap.
+  - A fill bar shows reload or cooldown on each slot, and a conic fill shows it on Desk.
+- **Camera (`tpsCamera.ts`, `Player.tsx`)**:
+  - A critically damped spring arm (`springArm`, `TPS.spring`: 26/s in, 5.5/s out, 0.16 slack) sits on top of the swept boom.
+  - The boom keeps a `TPS.floor` (0.62) when only a rim ray grazes an edge, but only if a short look from the floored lens is clear. Without that check it sat behind the speaker edges.
+  - Fast aim deltas are buffered and spent over a few frames (`TPS.turn`).
+- **Feed**: the crate notice is a 3 s gold line in the top-right feed ("The crate is glowing: grab it!"). The crate chip is gone.
+- **Custom HUD (Ground League only)**: `core/league/hudLayout.ts` and `ui/league/HudEditor.tsx`.
+  - Drag Joystick, Splash, Jump, Duck, Desk, Zoom, Weapon Bar and Minimap. Size goes 70-140% and opacity 40-100%.
+  - Presets are 2-Thumb Default and 3-Finger Claw. Reset works on one control or the whole layout.
+  - Layouts are saved per orientation in localStorage (`mvit_league_hud_v1`).
+  - Opened from ⚙ Custom HUD in the Squad Lobby, or from the new ⚙ match menu (Resume, Custom HUD, Leave). The ⚙ replaced the ✕.
+- **Boot screen**: inline HTML/CSS in `index.html` (`#boot`, `window.__boot`): "MVIT WALK AROUND" synthwave logo, gold/crimson bar and rotating campus tips.
+  `main.tsx` and `ui/title/BootProbe.tsx` drive progress and fade it out on the first frames.
+- **Title screen** (`ui/title/TitleScreen.tsx`, `core/scenic/titleShot.ts`): the live campus at 20:40 at the Main Gate, framing the avatar.
+  - The left menu has Enter Campus, Ground League (4v4), Customize, Settings and Credits.
+  - The quick bar has Name, Dept (CSE, IT, AI&DS, ECE, EEE, MECH, Visitor) and Avatar (Boy, Girl, Neutral).
+  - It works in portrait and landscape. The old SpawnModal shows only for a returning profile now.
+- **HUD V2 (`CampusHUD.tsx`)**:
+  - An angled location card with a crimson compass, and a single top-right strip: name, coins, sound, fullscreen, quality.
+  - FOLLOW [V] chip, an angled crimson action banner, a double-ringed JUMP, and a golden toast strip.
+- **Tactical panels**: `Sheet.tsx` is rewritten as the V2 frame (banner, General|Local pills, slate cards, tabs on phones with `tab` labels).
+  The Campus Board, the Canteen and the MVIT Daily use it.
+- **Checks**: verify adds the spring arm, the grazed-edge floor, the HUD presets, the lean packing and the gear pick while kneeling.
+  `npm run shots -- title hud-v2 panel hud-editor gear` captures the new screens.
+- Budget unchanged: 43 calls on Full and 39 on Fast in the open world. The HUD, editor and title are DOM.
+
 ### UX declutter, camera pitch, fullscreen, ambience and the Squad Lobby (2026-12-14, local only, branch `feat/ground-league`)
 - **Declutter**:
   - The match kill-feed is a compact top-right list: at most 3 one-line entries at 11px, each fading after 2.2 s (`FEED_SECONDS`, `FEED_LINES` in `MatchScene.tsx`).
@@ -827,6 +867,12 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+0. **Feel-test this pass on a phone**:
+   - The 3-Finger Claw preset (`HUD_PRESETS.claw`) and dragging in the editor.
+   - Whether the gear slots now always take a tap mid-drag.
+   - The low ready arm (`LOCOMOTION.relaxed`, 4.0).
+   - The spring arm rates (`TPS.spring`).
+   - The title framing on a notch phone (`titleShot`).
 0. **Test rooms on two real devices** (never done; headless cannot): `npm run dev -- --host`, Create Room on a laptop, then open the invite
    link on a phone on the same Wi-Fi. Things to watch:
    - The public PeerJS server can be slow or blocked on a campus network. Self-hosting `peerjs-server`, or adding a TURN server for mobile data, are the fixes.

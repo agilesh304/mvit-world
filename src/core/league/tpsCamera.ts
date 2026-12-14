@@ -39,6 +39,18 @@ export const TPS = {
   near: { shoulder: 0.08, eyes: 0.05 },
   /** the last word: after the boom, no surface in any of 14 directions closer than this (wider than the near plane's corners reach) */
   clear: { shoulder: 0.2, eyes: 0.13 },
+  /**
+   * The boom never drops below `floor` just because a rim ray grazed an edge (a bus's corner, a banner's hem) while the middle ray is still
+   * clear past it: the clearance pass pushes the ball off the edge instead. Only a surface square behind (the middle ray) brings it closer
+   */
+  floor: 0.62,
+  /**
+   * Player's spring arm on top of the boom (critically damped, `omega` per second): in fast, out slowly, and never more than `slack` past
+   * what the boom allows (the clearance pass keeps the lens off surfaces inside that)
+   */
+  spring: { inward: 26, outward: 5.5, slack: 0.16 },
+  /** the aim takes a hand's turn over a few frames (per second); a single jump of a finger is capped at `maxStep` radians */
+  turn: { touch: 34, mouse: 55, maxStep: 0.6 },
 } as const;
 
 /** The six axes and the eight corners: the directions a surface can come at the lens from */
@@ -195,13 +207,35 @@ export function tpsCamera(out: TpsFrame, i: TpsInput, ray: RayFn): TpsFrame {
     const far = wanted + R;
     // the middle ray meets a surface square on: the ball stops a radius short. The rim rays graze the ball's edge, so they stop it
     // half a radius short (the clearance pass below catches what slips between them)
-    let limit = ray(px, py, pz, -fx, -fy, -fz, far) - R;
+    const middle = ray(px, py, pz, -fx, -fy, -fz, far) - R;
+    let limit = middle;
     const k = R * 0.85;
     for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const ox = px + (rx * sx + ux * sy) * k;
       const oy = py + uy * sy * k;
       const oz = pz + (rz * sx + uz * sy) * k;
       limit = Math.min(limit, ray(ox, oy, oz, -fx, -fy, -fz, far) - R * 0.5);
+    }
+    // a grazed edge never slams the lens into the head: the boom keeps a floor while the middle ray has room for it
+    // (only where the picture from there is clear: a lens parked just past a speaker's edge would see nothing but the speaker)
+    const floored = Math.min(TPS.floor, middle, wanted);
+    if (floored > limit) {
+      const lx = px - fx * floored;
+      const ly = py - fy * floored;
+      const lz = pz - fz * floored;
+      const look = 0.32;
+      let open = true;
+      for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const dx = fx + (rx * sx + ux * sy) * 0.6;
+        const dy = fy + uy * sy * 0.6;
+        const dz = fz + (rz * sx + uz * sy) * 0.6;
+        const n = Math.hypot(dx, dy, dz) || 1;
+        if (ray(lx, ly, lz, dx / n, dy / n, dz / n, look) < look) {
+          open = false;
+          break;
+        }
+      }
+      if (open) limit = floored;
     }
     if (limit < wanted) back = Math.max(0, limit);
     // looking up swings the lens down behind you: never below the floor
@@ -265,4 +299,37 @@ export function tpsCamera(out: TpsFrame, i: TpsInput, ray: RayFn): TpsFrame {
     out.z = z;
   }
   return out;
+}
+
+/**
+ * The spring arm over the boom: a critically damped spring (exact for a target that holds still over the step), quick inwards and slow
+ * outwards, held within `slack` of the boom's own length. `state` keeps the arm's length and speed between frames
+ */
+export function springArm(state: { len: number; vel: number }, target: number, dt: number): number {
+  if (!Number.isFinite(state.len) || !Number.isFinite(state.vel) || !Number.isFinite(target)) {
+    state.len = Number.isFinite(target) ? target : 0;
+    state.vel = 0;
+    return state.len;
+  }
+  const step = Math.max(0, Math.min(dt, 0.1));
+  const omega = target < state.len ? TPS.spring.inward : TPS.spring.outward;
+  const x = state.len - target;
+  const e = Math.exp(-omega * step);
+  const temp = (state.vel + omega * x) * step;
+  state.vel = (state.vel - omega * temp) * e;
+  state.len = target + (x + temp) * e;
+  if (state.len > target + TPS.spring.slack) {
+    state.len = target + TPS.spring.slack;
+    state.vel = 0;
+  }
+  // coming in never swings past the wall
+  if (x > 0 && state.len < target) {
+    state.len = target;
+    state.vel = 0;
+  }
+  if (state.len < 0) {
+    state.len = 0;
+    state.vel = 0;
+  }
+  return state.len;
 }

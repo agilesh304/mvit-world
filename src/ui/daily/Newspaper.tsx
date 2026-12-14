@@ -93,7 +93,7 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
     <div
       data-ui-control="true"
       onClick={onClose}
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#12171a]/70 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="tac-backdrop pointer-events-auto fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-6"
     >
       <div
         ref={dialogRef}
@@ -102,39 +102,41 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
         aria-label="The MVIT Daily"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full max-h-[720px] w-full max-w-[460px] flex-col outline-none"
+        className="tac-panel tac-daily flex w-full flex-col overflow-hidden outline-none sm:h-[min(760px,88dvh)] sm:max-w-[500px]"
       >
-        <header className="bg-crimson rounded-t-[14px] px-4 pt-3 pb-2.5 text-white">
+        <header className="tac-head tac-head-crimson shrink-0">
           <div className="flex items-start justify-between gap-2">
-            <h2 className="text-[27px] leading-none font-extrabold tracking-[-0.02em] sm:text-[32px]">THE MVIT DAILY</h2>
-            <button type="button" onClick={onClose} aria-label={daily.close} className="-mt-2 -mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-black/20">
+            <div className="tac-banner tac-banner-crimson">
+              <h2 className="tac-title">THE MVIT DAILY</h2>
+            </div>
+            <button type="button" onClick={onClose} aria-label={daily.close} className="tac-close mt-1">
               ✕
             </button>
           </div>
-          <div className="mt-1 flex items-center justify-between gap-3">
-            <p className="text-[12px] leading-tight text-[#f6dfe4]">
+          <div className="tac-introrow">
+            <p className="tac-intro text-[#f6dfe4]">
               {paper && (paper.isToday ? daily.dateline(formatPressDay(paper.edition.date), paper.edition.number) : daily.earlier(formatPressDay(paper.edition.date, false)))}
             </p>
-            <VibeToggle className="shrink-0" />
+            <VibeToggle className="tac-vibe shrink-0" />
           </div>
         </header>
 
         {/* One segment per card: read stories turn canary */}
-        <nav className="flex gap-1 bg-[#1b1d1f] px-3" aria-label="The MVIT Daily">
+        <nav className="flex gap-1.5 px-4 pt-1" aria-label="The MVIT Daily">
           {Array.from({ length: count }, (_, i) => {
             const isRead = i < stories.length && read.includes(stories[i].id);
-            const colour = isRead ? 'bg-canary' : i === index ? 'bg-white' : 'bg-white/35';
+            const colour = isRead ? 'bg-canary' : i === index ? 'bg-[#ffd75a]/80' : 'bg-white/20';
             return (
               <button key={i} type="button" onClick={() => goTo(i)} aria-label={daily.goTo(i + 1)} aria-current={i === index ? 'step' : undefined} className="flex h-7 flex-1 items-center">
-                <span className={`w-full rounded-full transition-all ${i === index ? 'h-2' : 'h-1'} ${colour}`} />
+                <span className={`w-full rounded-[2px] transition-all ${i === index ? 'h-[7px]' : 'h-[5px]'} ${colour}`} />
               </button>
             );
           })}
         </nav>
 
         {/* Card stack */}
-        <div className="relative min-h-0 flex-1 overflow-hidden bg-[#1b1d1f] px-2 pb-2">
-          {index < count - 1 && <div className="newsprint absolute inset-x-5 top-3 bottom-2 rounded-[10px] opacity-60" aria-hidden="true" />}
+        <div className="relative min-h-0 flex-1 overflow-hidden px-3 pb-2">
+          {index < count - 1 && <div className="tac-news absolute inset-x-6 top-3 bottom-2 rounded-[10px] opacity-50" aria-hidden="true" />}
           {paper ? (
             <div
               key={index}
@@ -165,9 +167,9 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
                   transform: shift ? `translateX(${shift}px) rotate(${shift * 0.015}deg)` : undefined,
                   transition: shift ? 'none' : 'transform 160ms ease-out',
                 }}
-                className="newsprint h-full overflow-hidden rounded-[10px]"
+                className="tac-news h-full overflow-hidden rounded-[10px]"
               >
-                <ScrollArea className="p-4 sm:p-5" fade="#eceae3">
+                <ScrollArea className="p-4 sm:p-5" fade="#232c32">
                   {story ? (
                     <StoryCard key={story.id} story={story} editionDate={paper.edition.date} isTouchDevice={isTouchDevice} />
                   ) : (
@@ -177,27 +179,27 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
               </div>
             </div>
           ) : (
-            <div className="newsprint relative grid h-full place-items-center rounded-[10px] text-[15px]">{daily.loading}</div>
+            <div className="tac-news relative grid h-full place-items-center rounded-[10px] text-[15px]">{daily.loading}</div>
           )}
         </div>
 
-        <footer className="text-steel flex items-center justify-between gap-2 rounded-b-[14px] bg-[#1b1d1f] px-3 pb-2.5">
+        <footer className="tac-foot text-steel flex items-center justify-between gap-2 px-3 py-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() => goTo(index - 1)}
             disabled={index === 0}
-            className="min-h-[44px] min-w-[84px] rounded-[10px] border border-white/25 px-3 text-[14px] font-semibold enabled:hover:bg-white/10 disabled:opacity-35"
+            className="tac-ghost min-w-[92px] uppercase disabled:opacity-35"
           >
-            {daily.previous}
+            ‹ {daily.previous}
           </button>
           <p className="text-steel-dim text-center text-[12px] leading-tight">{briefingDoneOn(progress, day) ? daily.done : daily.toGo(left)}</p>
           <button
             type="button"
             onClick={() => goTo(index + 1)}
             disabled={index >= count - 1}
-            className="min-h-[44px] min-w-[84px] rounded-[10px] bg-white px-3 text-[14px] font-semibold text-[#1b1d1f] enabled:hover:bg-white/85 disabled:opacity-35"
+            className="tac-gold min-w-[92px] uppercase disabled:opacity-35"
           >
-            {daily.next}
+            {daily.next} ›
           </button>
         </footer>
       </div>

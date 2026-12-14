@@ -37,6 +37,10 @@ const FEED_LINES = 3;
 const SNAP_RATE = 12;
 const INPUT_RATE = 20;
 const INCOMING_SECONDS = 1.2;
+/** The crate's wake-up notice in the feed: a few seconds, never pinned */
+const CRATE_NOTICE_SECONDS = 3;
+/** The aiming arm stays up this long after the last splash, then relaxes (AvatarKit eases it down) */
+const ARM_HOLD = 0.6;
 
 const _dir = new THREE.Vector3();
 
@@ -211,6 +215,8 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     lastView: '', lastMove: '', squirt: 0, blockKey: '', incoming: [] as Array<IncomingSplash & { until: number }>, incomingId: 0,
     /** room traffic: events waiting for the next snapshot, the clocks of both, a desk asked for since the last input, the first snapshot */
     outEvents: [] as MatchEvent[], snapAt: 0, inputAt: 0, deskLatch: false, fresh: true, nonce: -1, staged: false,
+    /** until when the aiming arm stays up; the gear asked for, kept until the athlete holds it */
+    armUntil: 0, wantGear: null as MatchState['athletes'][number]['gear'] | null,
   });
 
   // a new match (Start, Play again, or the host's): everyone on their pads, the feed empty. A match already there when the scene mounted
@@ -385,8 +391,12 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     }
     if (leagueInput.gearNext !== L.gearNext) {
       L.gearNext = leagueInput.gearNext;
-      leagueInput.gearPick = nextGear(me.gear);
+      leagueInput.gearPick = nextGear(L.wantGear ?? me.gear);
     }
+    // a pick (a slot tap, a key, the wheel) holds until the athlete has it: never lost to a paused frame, a countdown or a kneel
+    if (leagueInput.gearPick) L.wantGear = leagueInput.gearPick;
+    leagueInput.gearPick = null;
+    if (L.wantGear === me.gear) L.wantGear = null;
     const desk = leagueInput.desk !== L.desk;
     L.desk = leagueInput.desk;
     const input: PlayerInput = {
@@ -396,13 +406,12 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       heading,
       aim,
       fire: firing,
-      gear: leagueInput.gearPick,
+      gear: L.wantGear,
       desk,
       crouch: leagueInput.crouch,
       highFive: leagueInput.highFive,
       assist: touch ? ASSIST.touch : ASSIST.mouse,
     };
-    leagueInput.gearPick = null;
     let events: MatchEvent[] = [];
     if (runsHere) {
       // solo or the host: the match runs here, with every guest's latest input; a guest left alone by the host runs its own seat
@@ -443,11 +452,11 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
 
     // ---- what happened: sounds, the feed, the player's own moments
     const near = (x: number, z: number, r: number) => Math.hypot(x - livePlayer.x, z - livePlayer.z) < r;
-    const line = (kind: MatchFeedLine['kind'], who: number, by: number, gear?: MatchFeedLine['gear']) => {
+    const line = (kind: MatchFeedLine['kind'], who: number, by: number, gear?: MatchFeedLine['gear'], seconds = FEED_SECONDS) => {
       const w = m.athletes[who];
       const b = m.athletes[by];
       if (!w || !b || options.feedDemo) return;
-      L.feed.push({ id: ++L.feedId, kind, who: w.name, whoTeam: w.team, by: b.name, byTeam: b.team, gear, whoYou: who === meId, byYou: by === meId, until: clock.elapsedTime + FEED_SECONDS });
+      L.feed.push({ id: ++L.feedId, kind, who: w.name, whoTeam: w.team, by: b.name, byTeam: b.team, gear, whoYou: who === meId, byYou: by === meId, until: clock.elapsedTime + seconds, seconds });
       if (L.feed.length > FEED_LINES) L.feed.shift();
     };
     for (const e of events) {
@@ -522,6 +531,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           break;
         case 'crateReady':
           sfx.crate(false);
+          line('crateReady', meId, meId, undefined, CRATE_NOTICE_SECONDS);
           break;
         case 'crate':
           sfx.crate(true);
@@ -542,13 +552,15 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     visuals.update(m, events, dt, clock.elapsedTime);
 
     // ---- the player's body and pace
+    if (me.state === 'play' && (me.aim > 0 || input.fire || events.some((e) => e.kind === 'fire' && e.who === meId))) L.armUntil = clock.elapsedTime + ARM_HOLD;
     const g = GEAR[me.gear];
     Object.assign(leagueBody, {
       on: true,
       crouch: me.crouch && me.state === 'play' ? 1 : 0,
       down: me.state !== 'play',
       gear: me.gear,
-      arm: me.aim > 0 || input.fire || leagueAim.zoom ? 4.5 : 1,
+      // up to aim, kept up a moment after the last splash, then let down (AvatarKit eases both ways)
+      arm: me.aim > 0 || input.fire || leagueAim.zoom || clock.elapsedTime < L.armUntil ? 4.5 : 1,
       pull: me.gear === 'paper' ? 1 - me.cool / g.cooldown : 0,
       jersey: TEAM_COLOURS[me.team].jersey,
       splash: SPLASH[me.splashedBy],
@@ -608,6 +620,13 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           gear: me.gear,
           tank: me.tank / GEAR.pichkari.tank!.size,
           balloons: me.balloons,
+          // how far along each piece of gear is to being ready again (1 ready): the band's draw, the tank, the next balloon
+          ready: {
+            paper: me.gear === 'paper' ? Math.round((1 - Math.max(0, me.cool) / GEAR.paper.cooldown) * 20) / 20 : 1,
+            pichkari: Math.round((me.tank / GEAR.pichkari.tank!.size) * 20) / 20,
+            balloon: me.balloons >= GEAR.balloon.charges!.size ? 1 : Math.round(((me.balloons + me.balloonClock / GEAR.balloon.charges!.every) / GEAR.balloon.charges!.size) * 20) / 20,
+          },
+          picking: L.wantGear,
           desks: me.desks,
           deskReady: me.desks < MATCH.desk.charges ? 1 - me.deskClock / MATCH.desk.every : 1,
           boost: Math.ceil(me.boost),
@@ -620,7 +639,6 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
         landed: L.landed,
         incoming: L.incoming.map(({ until: _u, ...i }) => i),
         soaked: L.soaked,
-        crateReady: m.crate.ready && m.phase === 'play',
         feed: L.feed.map(({ until: _u, ...f }) => f),
         over:
           m.phase === 'over' && m.winner

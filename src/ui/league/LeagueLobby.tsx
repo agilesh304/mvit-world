@@ -18,6 +18,7 @@ import {
   type SquadMember,
 } from '../../core/league/squad';
 import { thumbStick } from '../../core/controller/sprintStick';
+import { hudEditing } from '../../core/league/hudLayout';
 
 interface LeagueLobbyProps {
   /** Back to campus */
@@ -35,6 +36,7 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
   const copy = useCopy();
   const t = copy.league.squad;
   const room = useStore(squad);
+  const editing = useStore(hudEditing);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   useEffect(() => thumbStick.release(), []);
@@ -84,6 +86,7 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
       </li>
     );
   };
+  if (editing) return null;
   const status = room.error ? t.errors[room.error] : room.net === 'connecting' ? t.connecting : inRoom && room.net === 'open' ? t.online(room.members.length, roomCapacity(room.mode)) : null;
   return (
     <div className="squad-wrap pointer-events-none fixed inset-0 z-[36]" data-ui-control="true">
@@ -199,6 +202,9 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
           className="squad-start action-button w-full justify-center px-5 text-[16px]"
         >
           {guest ? t.waitHost : t.start}
+        </button>
+        <button type="button" onClick={() => hudEditing.set(true)} title={copy.league.menu.customHint} className="squad-hud-button">
+          {copy.league.menu.customHud}
         </button>
         <p className="text-steel-dim hidden text-[11px] leading-snug sm:block">{t.how}</p>
       </section>
