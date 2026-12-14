@@ -3,8 +3,8 @@
 _Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
-- **MVIT Ground League / Ground-u Gethu Cup, Phase 2A (hide-and-hit cover, splash gear, a playable 4v4 against 7 bots), 2026-12-14: the local
-  commit that adds this line**, on `feat/ground-league` on top of `9dac650`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1`
+- **MVIT Ground League / Ground-u Gethu Cup, Phase 2A (hide-and-hit cover, splash gear, a playable 4v4 against 7 bots), 2026-12-14: commit
+  `b4cb599`**, on `feat/ground-league` on top of `9dac650`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1`
   (add `&touch=1` for the phone kit, `&clock=20` for a short match), or walk to the desk on the Sports Ground's west rim.
 - **MVIT Ground League / Ground-u Gethu Cup, Phase 1 (scene swap + floodlit arena + practice walk), 2026-12-14: commit `5a71fc6`**, on
   branch `feat/ground-league` from `main` at `2d64926`. **Not pushed, not deployed, not merged** (local-only, as asked). Try it with `?arena=1`
