@@ -3,8 +3,8 @@
 _Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
-- **UX declutter, camera pitch, fullscreen, ambient audio and the Squad Lobby with online rooms, 2026-12-14: the local commit that adds
-  this line**, on `feat/ground-league` on top of `a134012`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (the lobby),
+- **UX declutter, camera pitch, fullscreen, ambient audio and the Squad Lobby with online rooms, 2026-12-14: commit
+  `a243278`**, on `feat/ground-league` on top of `a134012`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (the lobby),
   `&autostart=1` to skip it, or Create Room on one device and open the invite link on another.
 - **Ground League controls, camera and combat-feel overhaul (true third-person shooter, laptop + mobile), 2026-12-14: commit
   `2011aeb`**, on `feat/ground-league` on top of `2250033`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (click
