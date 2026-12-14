@@ -282,6 +282,80 @@ class Sfx {
     for (let i = 0; i < 4; i++) this.burst(1800 + Math.random() * 1200, 1.8, 0.04, 0.09, i * 0.17 + Math.random() * 0.04);
   }
 
+  // ---- Ground League: a splash-and-tag Sports Day, so everything here is wet, elastic or festive, never a bang
+
+  /** The rubber band let go: a twang that drops in pitch, and the flick of the paper */
+  twang(): void {
+    this.ping(210, 0.13, 0.11, 0, 'triangle', 92);
+    this.ping(430, 0.07, 0.05, 0, 'sawtooth', 160);
+    this.burst(3800, 3, 0.03, 0.12);
+  }
+
+  /** One squirt of the pichkari */
+  squirt(): void {
+    this.burst(1500 + Math.random() * 400, 1.3, 0.07, 0.05, 0, 'lowpass');
+  }
+
+  /** Two balloons lobbed: a soft whoosh and the rubber squeak */
+  lob(): void {
+    this.burst(700, 0.8, 0.18, 0.07);
+    this.ping(1250, 0.05, 0.025, 0.02, 'triangle', 1600);
+  }
+
+  /** A splash lands: a wet slap, heavier for a balloon */
+  splat(big = false): void {
+    this.burst(big ? 520 : 900, 1.1, big ? 0.22 : 0.09, big ? 0.32 : 0.14, 0, 'lowpass');
+    this.burst(2600, 2.2, big ? 0.12 : 0.05, big ? 0.08 : 0.04, 0.01);
+    if (big) this.ping(240, 0.09, 0.06, 0, 'sine', 120);
+  }
+
+  /** Your splash found someone: a small bright tick */
+  marker(): void {
+    this.ping(2300, 0.035, 0.05, 0, 'triangle');
+    this.ping(3100, 0.03, 0.03, 0.03, 'triangle');
+  }
+
+  /** Soaked through: three falling notes, more "oops" than anything */
+  soaked(): void {
+    [660, 520, 392].forEach((f, i) => this.ping(f, 0.14, 0.07, i * 0.1, 'triangle'));
+  }
+
+  /** You soaked someone: a cheerful little rise */
+  tagged(): void {
+    [523, 784].forEach((f, i) => this.ping(f, 0.12, 0.08, i * 0.08, 'triangle'));
+  }
+
+  /** A High-Five: the clap and a bright pair of notes */
+  highFive(): void {
+    this.burst(2200, 1.2, 0.05, 0.4);
+    this.burst(1400, 1.4, 0.04, 0.2, 0.012);
+    [880, 1175].forEach((f, i) => this.ping(f, 0.16, 0.06, 0.05 + i * 0.07, 'triangle'));
+  }
+
+  /** The countdown: three short beeps, `go` is the long high one */
+  beep(go = false): void {
+    this.ping(go ? 1046 : 660, go ? 0.36 : 0.12, 0.08, 0, 'square');
+  }
+
+  /** The crate wakes up, and the one who takes it */
+  crate(taken: boolean): void {
+    if (taken) [784, 988, 1319].forEach((f, i) => this.ping(f, 0.18, 0.06, i * 0.06, 'triangle'));
+    else this.chime(2);
+  }
+
+  /** A Pop-Up Exam Desk unfolding with a clack, or folding away */
+  desk(open: boolean): void {
+    this.clack(open ? 0.7 : 0.4, 1.6);
+    this.burst(open ? 700 : 500, 1.5, 0.1, 0.12, 0.03);
+  }
+
+  /** A gulal drum bursting: a soft whoomph and powder in the air */
+  drum(): void {
+    this.ping(130, 0.3, 0.22, 0, 'sine', 55);
+    this.burst(600, 0.7, 0.5, 0.22, 0.02, 'lowpass');
+    this.burst(3000, 1, 0.4, 0.05, 0.05);
+  }
+
   /** Short buzz in the hand, on phones that can */
   buzz(ms: number): void {
     if (muted.get() || typeof navigator === 'undefined') return;

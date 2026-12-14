@@ -442,3 +442,419 @@
     animation-duration: 1ms !important;
   }
 }
+
+/* ---- Ground League match HUD (src/ui/league/MatchHUD.tsx). Laptop: score top centre, Cleanliness under the team chip, feed under the
+   map, gear along the bottom. Phone: the kit round Jump (MobileControls: right 1.5rem, bottom 1.75rem, 66px); upright, the score takes the
+   team chip's place (LeagueHUD hides it) with Cleanliness under it; sideways, the feed moves under the score so it never reaches the kit */
+.league-score-pos {
+  position: absolute;
+  top: max(0.6rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+}
+.league-score {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-slate-panel) 93%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-slate-line) 80%, transparent);
+  box-shadow: 0 4px 16px rgb(12 16 19 / 0.3);
+  color: var(--color-steel);
+}
+.league-score-team {
+  display: grid;
+  place-items: center;
+  min-width: 2.6rem;
+  padding: 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.league-score-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem 0.7rem;
+  line-height: 1.15;
+}
+.league-meter {
+  position: absolute;
+  left: max(0.75rem, env(safe-area-inset-left));
+  top: calc(max(0.75rem, env(safe-area-inset-top)) + 6.6rem);
+  width: 9.5rem;
+  padding: 0.4rem 0.6rem 0.5rem;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--color-slate-panel) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-slate-line) 80%, transparent);
+  color: var(--color-steel);
+}
+.league-meter-track,
+.league-lift-track {
+  height: 7px;
+  margin-top: 0.3rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+}
+.league-meter-fill,
+.league-lift-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 140ms linear, background-color 300ms;
+}
+.league-lift-fill {
+  background: #ffd75a;
+}
+.league-feed {
+  position: absolute;
+  right: max(0.75rem, env(safe-area-inset-right));
+  top: calc(max(0.75rem, env(safe-area-inset-top)) + 9.8rem);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  max-width: 16rem;
+}
+.league-feed-line {
+  padding: 0.2rem 0.55rem;
+  border-left: 4px solid;
+  border-radius: 7px;
+  background: rgb(20 25 29 / 0.72);
+  color: var(--color-steel);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  animation: toast-in 220ms ease-out both;
+}
+@media (min-width: 640px) {
+  .league-meter {
+    left: 1rem;
+    top: 7.4rem;
+  }
+  .league-feed {
+    right: 1rem;
+    top: 13rem;
+  }
+}
+@media (max-width: 639px) {
+  .league-score-pos {
+    left: max(0.75rem, env(safe-area-inset-left));
+    top: max(0.75rem, env(safe-area-inset-top));
+    transform: none;
+  }
+  .league-score-team {
+    min-width: 2.1rem;
+    font-size: 19px;
+  }
+  .league-meter {
+    top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.6rem);
+    width: 8rem;
+  }
+}
+@media (max-height: 520px) and (min-width: 640px) {
+  .league-meter {
+    top: calc(max(0.75rem, env(safe-area-inset-top)) + 6.4rem);
+  }
+  .league-feed {
+    right: auto;
+    left: 50%;
+    top: calc(max(0.6rem, env(safe-area-inset-top)) + 3.6rem);
+    transform: translateX(-50%);
+    align-items: center;
+  }
+}
+
+/* aim mark in the middle of the view, where the camera ray goes */
+.league-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid rgb(255 255 255 / 0.75);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
+}
+.league-reticle-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #fff;
+}
+.league-hit {
+  position: absolute;
+  inset: -9px;
+  border: 3px solid #ffd75a;
+  border-radius: 50%;
+  animation: league-hit 300ms ease-out both;
+}
+@keyframes league-hit {
+  from { transform: scale(0.6); opacity: 1; }
+  to { transform: scale(1.25); opacity: 0; }
+}
+
+.league-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.league-count-n {
+  font-family: var(--font-display);
+  font-size: 96px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 4px 24px rgb(0 0 0 / 0.45);
+  animation: league-count 900ms ease-out both;
+}
+.league-count-go {
+  font-size: 64px;
+  color: #ffd75a;
+}
+@keyframes league-count {
+  from { transform: scale(1.5); opacity: 0; }
+  20% { transform: scale(1); opacity: 1; }
+}
+.league-toast {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: #ffd75a;
+  color: #1b1d1f;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  animation: toast-in 260ms ease-out both;
+}
+.league-down {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  transform: translateX(-50%);
+  min-width: 14rem;
+  padding: 0.6rem 1rem 0.7rem;
+  border-radius: 13px;
+  text-align: center;
+  background: rgb(20 25 29 / 0.82);
+  border: 1px solid #ff6b8a;
+  color: var(--color-steel);
+}
+
+/* helping a kneeling teammate: a held button on a phone, a held E on a laptop */
+.league-lift-button {
+  position: absolute;
+  left: 50%;
+  bottom: 12.5rem;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  min-width: 8.5rem;
+  padding: 0.6rem 1rem;
+  border-radius: 16px;
+  background: #ffd75a;
+  color: #1b1d1f;
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 0 4px 16px rgb(12 16 19 / 0.35);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 80ms;
+}
+.league-lift-button.scale-95 {
+  transform: translateX(-50%) scale(0.95);
+}
+.league-lift-ring {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  width: var(--fill);
+  background: #1b1d1f;
+}
+.league-lift-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 8.6rem;
+  transform: translateX(-50%);
+  min-width: 13rem;
+  padding: 0.45rem 0.9rem 0.55rem;
+  border-radius: 12px;
+  text-align: center;
+  background: rgb(20 25 29 / 0.82);
+  border: 1px solid #ffd75a;
+  color: var(--color-steel);
+  font-size: 13px;
+  font-weight: 700;
+}
+@media (max-height: 520px) and (min-width: 640px) {
+  .league-lift-button {
+    bottom: max(1.2rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* phone kit: Splash left of Jump, gear, desk and duck in a row above both */
+.league-fire {
+  position: absolute;
+  right: calc(max(1.5rem, env(safe-area-inset-right)) + 80px);
+  bottom: 1.2rem;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid rgb(255 255 255 / 0.85);
+  background: rgb(255 79 168 / 0.55);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  box-shadow: 0 2px 14px rgb(12 16 19 / 0.3);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 70ms, background-color 70ms;
+}
+.league-fire-on {
+  transform: scale(0.93);
+  background: rgb(255 79 168 / 0.85);
+}
+.league-touch-kit {
+  position: absolute;
+  right: max(1.5rem, env(safe-area-inset-right));
+  bottom: calc(1.75rem + 78px);
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 8px;
+}
+.league-round {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.7);
+  background: rgb(28 35 40 / 0.62);
+  color: #fff;
+  line-height: 1.05;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.league-round:disabled {
+  opacity: 0.45;
+}
+.league-round-on {
+  background: #f0c51c;
+  border-color: #fff;
+  color: #1b1d1f;
+}
+
+/* laptop kit: gear slots along the bottom, the keys under them */
+.league-desk-kit {
+  position: absolute;
+  left: 50%;
+  bottom: max(0.9rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+.league-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.3rem 0.7rem 0.3rem 0.4rem;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--color-slate-panel) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-slate-line) 80%, transparent);
+  color: var(--color-steel);
+}
+.league-slot:disabled {
+  opacity: 0.45;
+}
+.league-slot-on {
+  border-color: #ffd75a;
+  box-shadow: inset 0 0 0 1px #ffd75a;
+  background: color-mix(in srgb, #ffd75a 18%, var(--color-slate-panel));
+}
+.league-tank {
+  position: relative;
+  width: 28px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+}
+.league-tank::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--fill);
+  background: #35d0ff;
+}
+.league-keys {
+  padding: 0.15rem 0.6rem;
+  border-radius: 7px;
+  background: rgb(20 25 29 / 0.6);
+  color: var(--color-steel-dim);
+  font-size: 11px;
+}
+
+/* the end card */
+.league-end-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(12 16 19 / 0.45);
+  animation: toast-in 240ms ease-out both;
+}
+.league-end {
+  width: min(22rem, 100%);
+  overflow: hidden;
+  border-radius: 16px;
+}
+.league-mvp {
+  padding: 0.5rem 0.75rem 0.6rem;
+  border-radius: 12px;
+  background: rgb(255 215 90 / 0.1);
+  border: 1px solid rgb(255 215 90 / 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .league-feed-line,
+  .league-hit,
+  .league-count-n,
+  .league-toast,
+  .league-end-wrap {
+    animation-duration: 1ms !important;
+  }
+  .league-meter-fill,
+  .league-lift-fill,
+  .league-fire,
+  .league-lift-button {
+    transition: none;
+  }
+}

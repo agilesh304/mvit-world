@@ -3,6 +3,9 @@
 _Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
+- **MVIT Ground League / Ground-u Gethu Cup, Phase 2A (hide-and-hit cover, splash gear, a playable 4v4 against 7 bots), 2026-12-14: the local
+  commit that adds this line**, on `feat/ground-league` on top of `9dac650`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1`
+  (add `&touch=1` for the phone kit, `&clock=20` for a short match), or walk to the desk on the Sports Ground's west rim.
 - **MVIT Ground League / Ground-u Gethu Cup, Phase 1 (scene swap + floodlit arena + practice walk), 2026-12-14: commit `5a71fc6`**, on
   branch `feat/ground-league` from `main` at `2d64926`. **Not pushed, not deployed, not merged** (local-only, as asked). Try it with `?arena=1`
   or `?play=league` (with `&autospawn` to skip the spawn card), or walk to the desk on the Sports Ground's west rim and press E.
@@ -39,6 +42,85 @@ _Last updated: 2026-12-14. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### MVIT Ground League, Phase 2A (2026-12-14, local only, branch `feat/ground-league`)
+From the walk test of `9dac650`: the arena gets hide-and-hit cover, the player gets three splash gears and a pop-up desk, and the practice walk
+becomes a local match: you and three Blue bots against four Orange bots, first to 15 soaks or three minutes. Never a shoot-out: splashes,
+Cleanliness, kneeling to wipe off and High-Fives.
+- **Cover** (`COVER`, `DRUMS` in `arenaLayout.ts`, built in `buildArena.ts`):
+  - **Round the middle**: four odd shapes, none in line:
+    - a tilted flight case on a second case (1.02 high);
+    - a scoreboard on struts (1.22);
+    - three stacked speaker cabs;
+    - a pile of PT mats (0.72, hides only someone kneeling).
+  - **Bus roofs**: an AC unit and a luggage rack on each bus, on the side facing the middle, so the walkway stays open along the other rail.
+  - **Bus 2**: a crate stair (13 rises of 0.2) out of its Orange-facing end. Orange can now get up without crossing to the ramp; verify proves
+    the route never enters Blue's half.
+  - **DJ stage**: a waist-high console along the front.
+  - **Referee tower**: fest banners tied on the -u and -v rails. The +v rail stays a rail.
+  - **North flank**: Bisleri crates and two towers of red chairs.
+  - **Orange's water cans**: now an L of chest-high peek corners.
+  - **Colour drums**: four gulal drums at the choke points. A splash bursts one into a neon cloud that splashes everyone within 2.5 m, and it
+    comes back after 25 s.
+  - **Centre crate**: wakes at 30 s, then every 40 s. Whoever reaches it first gets 6 s at 1.3x speed and a desk refill.
+  - **Rails and nets**: a new `rails` collider set (bridge rails, bleacher back rail, tower +v rail, scoreboard struts) stops the player but not
+    splashes. `ArenaGeometry.cover` holds everything that stops splashes, cricket nets included (see-through to the camera).
+- **Gear** (`leagueRules.ts`, `gearMesh.ts`; names in both voices):
+  - **Paper-Bullet Flick** (Local: *Backbencher Paper Shot*): V fingers, a rubber band that pulls back between shots and snaps, a folded white
+    V of paper. Endless, fast, accurate, full walking speed, elastic twang.
+  - **Fest Pichkari**: a mid-range stream from a 40-unit tank that refills when you stop squirting.
+  - **Double Water-Balloon**: two balloons that refill every 2.8 s; a heavy lob that bursts in a 1.6 m ring.
+  - **Pop-Up Exam Desk**: 2 charges, one back every 20 s. It opens in front of you, takes 5 splashes, then folds (14 s at most). It also stops
+    the player and the bots (a `StaticCollider` that mounts and unmounts).
+  - One mesh draws all three gears (a kind attribute folds the unused parts away). In Eyes view it sits in the lower right of the picture, like a
+    snack. The aiming arm is a new carry pose (4.5).
+- **Crouch**: C or Duck. Your body drops 0.3 and the camera 0.34, you walk at half speed, and you cannot run or jump. Stand up to splash over
+  waist-high cover.
+- **The match** (`leagueMatch.ts`, pure, shared with verify):
+  - 3-2-1 countdown, then "Splash!".
+  - Cleanliness starts at 100 and dries back after 4 s untouched.
+  - At 0 you kneel and wipe (5 s). A teammate who holds High-Five (Local: *Give Proxy*) for 1.3 s brings you back at 45; otherwise you
+    respawn at your tent after 2.2 s.
+  - A soak scores 1 for the other team. The aim help is a cone: 0.24 rad on touch, 0.09 with a mouse.
+  - The end card names the winner, the score and the Player of the match (soaks, splashes landed, High-Fives), with **Play again** and
+    **Return to campus**.
+- **Bots** (`leagueBots.ts`, `navGrid.ts`, `matchWorld.ts`):
+  - Seven bots share one avatar draw call, in team jerseys that take the other team's colour as they get soaked.
+  - They walk a 0.3 m map flood-filled with verify's own rules (rise 0.3, body 0.34), with A* and string pulling. They climb the ramp, the
+    bridge, the crate stair and the tower.
+  - Each has a role: a perch on the bus roofs, the tower, the middle, a flank.
+  - They peek from cover when hurt, open desks, go for the crate, High-Five kneeling teammates, and pick gear by range.
+- **HUD** (`ui/league/MatchHUD.tsx`, CSS under `league-` in `index.css`):
+  - **Score and clock:** the header sits top centre. On an upright phone it takes the team chip's place, and LeagueHUD hides the chip and the
+    grid label there.
+  - **Your state:** Cleanliness under the chip; a feed of who soaked whom; the aim mark with a flash when your splash lands; the countdown.
+  - **Events:** a crate toast, the kneeling card, and the High-Five hold (a button on a phone, hold E on a laptop).
+  - **Controls:**
+    - Laptop: gear slots 1, 2, 3, then Desk (G), Duck (C) and a line of keys. Click or F splashes, Q cycles the gear.
+    - Phone: a big Splash button left of Jump, and gear, desk and duck in a row above. On a sideways phone the feed moves under the score.
+  - **End card:** it lets go of the thumb stick.
+  - **Keys:** Q no longer eats a snack in the arena.
+- **Shots** (`npm run shots -- match`, 8): `match-cover` (drone), `match-bus2-climb`, `match-paper-follow`, `match-paper-eyes`,
+  `match-desktop`, `match-phone`, `match-landscape`, `match-end`. New URL params: `&clock=N`, `&gear=`, `&firing=1`, `&duck=1`.
+- **Verify** (+9 checks, all pass):
+  - **Budget:**
+    - A busy match per tier (forty seconds of an all-bot game, then every desk open and a splash from everyone): within 60 calls with the
+      shadow redraw.
+    - Fast stays under 90% of Full in the match too.
+  - **Cover and drums:**
+    - Chest-high cover hides a crouched body from two sides or more. The mats hide someone kneeling, and the nets stop splashes.
+    - The drums stand clear of everything and can be walked round.
+  - **Bot walking map:** it reaches every role spot. Orange's climb onto bus 2 never enters Blue's half.
+  - **Shooting:**
+    - A flick from 4 m lands.
+    - A 0.15 rad miss misses, and the aim help turns that miss into a splash.
+  - **All-bot matches (three seeds):**
+    - Every match ends, and both teams score.
+    - Nobody leaves the arena and nothing goes NaN.
+    - Roofs and tower get held.
+    - Soaks, High-Fives, respawns, drums, desks and the crate all happen.
+  - **Words:** the violent-word list allows the one phrase "paper shot" (a folded paper off a rubber band). Two words were caught and changed:
+    "a dead heat" became "level at the whistle", and the Local crouch "kunji" (on the college-safe list) became "kuni".
+
 ### MVIT Ground League, Phase 1 (2026-12-14, local only, branch `feat/ground-league`)
 A 4v4 Sports Day arena on the real Sports Ground, Team Blue vs Team Orange: a splash-and-tag fest fixture, never a shoot-out. Phase 1 (option A
 of the brief, plus the HUD shell and the way in and out) builds the place and the scene swap. Bots, gear and scoring are Phase 2 (Next steps).
@@ -515,6 +597,8 @@ Profiled first: verify now prints the meshes behind the busiest view and the bus
 | Ground League, Fast | 17 | 21.3k, 74.9% of Full |
 | Ground League, shadow pass alone / frame that redraws it | 3 (shadow-trees, shadow-palms, arena proxy) / up to 20 | |
 | Open world on the same ground (for comparison) | Full 33, Fast 32 | 61.4k, 55.7k |
+| **Ground League match in full swing** (Phase 2A: 8 players, 26 splashes in the air, 7 desks, 4 drums), Full | 25, plus 3 shadow = 28 on the redraw frame | 42.7k |
+| Ground League match, Fast | 25, plus 3 shadow | 33.9k, 79.3% of Full |
 
 Ground League adds no cost to the open world: the campus keeps 43 / 39 calls, and its triangles rose by 0.2k, from the desk (75.1k Full, 66.8k
 Fast, 88.9%; the shadow-redraw frame is 47 calls, 123.3k). In the arena the campus draws only its skyline shell: 9 calls (ground, the
@@ -531,6 +615,16 @@ The front-campus pass added the `road-signs` mesh (one call); the extra triangle
 steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Ground League, Phase 2A**: verify, `tsc`, `build` and the eight `match-*` shots pass and were looked at (Chrome headless, Intel HD 520). Not
+seen:
+- **Feel**: playing a whole match by hand, aiming with a mouse and with a thumb, ducking behind cover under fire, holding High-Five on a
+  teammate, a desk opening in front of you, a drum bursting near you, the crate's boost.
+- **The look in motion**: splash pieces, clouds and markers in motion; the pichkari stream and the balloon lob; the desk folding.
+- **The rest**: sounds (twang, squirt, splat, the whistle at the end), Local copy rendered, reduced motion, a real phone GPU, Play again
+  several times in a row.
+- **Match length**: about 85 to 90 s in verify's all-bot games (first to 15), longer with a human on Blue. If it feels short, lower the gear
+  `amount` in `GEAR` or raise `MATCH.target`.
+
 **Ground League, Phase 1**: verify, `tsc`, `build` and the nine `league-*` shots pass and were looked at on the laptop GPU (Chrome headless, Intel
 HD 520, 56 FPS at the spawn). Not seen:
 - **Anything in motion**: the curtain sliding, the swap behind it, ✕ Leave and the campus waking (verify proves the wake per mesh, but the App
@@ -646,7 +740,22 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
     lights). Tune:
     - Mood: `leaguePalette.ts` (sun 0.85, hemi 0.95) and the pools in `floodlights()` (`buildArena.ts`).
     - Timing and placement: `CURTAIN`, `SPAWNS`, `PROPS` in `arenaLayout.ts`. Verify re-walks every climb.
-00000000000. **Ground League, Phase 2 and on (the plan, not built)**, in this order:
+000000000000. **Play Ground League Phase 2A** on `npm run dev -- --host`: `?autospawn&arena=1` on a laptop, `&touch=1` or a phone on the same
+    Wi-Fi, `&clock=20` to reach the end card quickly. Play two whole matches. Tune:
+    - Gear: `GEAR` (speed, cooldown, amount, spread).
+    - Match: `MATCH` (target, seconds, downed, highFive, crate, drum, desk).
+    - Bots: `skill` in `createBrain` (aim error, reaction time).
+    - Cover: `COVER` in `arenaLayout.ts`; verify re-checks every climb and every hiding spot.
+0000000000a. **Ground League, Phase 2B (next, not built)**:
+    1. **The 9-item stall** between rounds (the brief's list), paid in match points earned by soaks and High-Fives, never coins. A lobby panel
+       before the countdown and on Play again.
+    2. **PT Whistle Zone**: a chalk ring that shrinks round the crate in the last minute, with PT Sir's whistle as the warning. Outside it,
+       Cleanliness drains slowly. A glow ring is one more instance in `league-fx`.
+    3. **Rounds**: best of 3 with a short buy time between them, and results through `onMatch` (a badge, never coins directly).
+    4. **Multiplayer**, after Supabase: `stepMatch` is already deterministic per seed and takes one `PlayerInput`, so the host runs the match
+       and the others send inputs.
+    5. **Polish**: a proper splash decal on hit cover (one more instanced mesh), and bots that call out in both voices (feed lines).
+00000000000. **Ground League, Phase 2 and on (the earlier plan; Phase 2A built most of 1 to 4)**, in this order:
     1. **Bots and a match loop**: 3 bot teammates and 4 rivals as instanced avatars, one draw call with team-tinted jerseys (the avatar shader's
        accent).
        - They walk on a nav grid flood-filled from `arenaFull.solids`, the same fill verify runs, so they climb the ramp and the tower.

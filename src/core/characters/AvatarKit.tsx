@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { carryHand, carryArm, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLook, setAvatarSit, setAvatarStride, type AvatarLook, type AvatarStyle } from './avatarMesh';
+import { carryHand, carryArm, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
 import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { liveView } from '../controller/livePlayer';
 import type { SnackId } from '../canteen/snacks';
+import { leagueBody } from '../league/leagueLive';
+import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear } from '../league/gearMesh';
+import { SPLASH } from '../league/leagueRules';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -26,6 +29,10 @@ interface StudentAvatarProps {
 }
 
 const IDENTITY = new THREE.Matrix4();
+/** Ducked in Ground League: thighs level, so the body drops by the thigh's length */
+const CROUCH_DROP = 0.3;
+const _jersey = new THREE.Color();
+const _splash = new THREE.Color();
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
 /** What the player's own student wears */
@@ -104,6 +111,41 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     [body, blob]
   );
 
+  // Ground League: the splash kit in the right hand (core/league/gearMesh.ts), and in the corner of the picture from the eyes, like a snack
+  const gear = useMemo(() => {
+    const mesh = new THREE.Mesh(getGearGeometry(), createGearMaterial(false));
+    mesh.name = 'player-gear';
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    return mesh;
+  }, []);
+  useEffect(() => () => (gear.material as THREE.Material).dispose(), [gear]);
+  const gearPeek = useMemo(() => ({ on: false }), []);
+  useEffect(() => {
+    const local = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const rot = new THREE.Quaternion();
+    const tilt = new THREE.Euler();
+    const one = new THREE.Vector3(1, 1, 1);
+    gear.onBeforeRender = (_r, _s, camera) => {
+      const lens = camera as THREE.PerspectiveCamera;
+      if (!gearPeek.on || !lens.isPerspectiveCamera) return;
+      const depth = 0.5;
+      const halfH = depth * Math.tan(THREE.MathUtils.degToRad(lens.fov / 2));
+      const halfW = halfH * lens.aspect;
+      // lower right, pointing into the picture (the gear's +Z away from the lens), the band drawn back towards you
+      pos.set(Math.min(0.26, halfW * 0.62), -halfH * 0.66, -depth);
+      rot.setFromEuler(tilt.set(0.1, Math.PI - 0.18, -0.12));
+      local.compose(pos, rot, one);
+      gear.matrixWorld.multiplyMatrices(lens.matrixWorld, local);
+    };
+    return () => {
+      gear.onBeforeRender = () => {};
+    };
+  }, [gear, gearPeek]);
+  const body3 = useRef<THREE.Group>(null);
+  const league = useMemo(() => ({ crouch: 0, down: 0, tinted: false }), []);
+
   const state = useMemo(() => ({ phase: 0, amount: 0 }), []);
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -113,31 +155,60 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     setAvatarStride(body, 0, state.phase, state.amount);
     stepCarry(carry, dt);
     const hand = carryPose(carry);
-    setAvatarCarry(body, 0, hand.arm);
+    const lg = leagueBody.on;
+    // Ground League: ducked or kneeling, the gear in the hand instead of a snack, the jersey taking the other team's colour
+    league.crouch += ((lg ? (leagueBody.down ? 1 : leagueBody.crouch) : 0) - league.crouch) * (1 - Math.exp(-14 * dt));
+    league.down += ((lg && leagueBody.down ? 1 : 0) - league.down) * (1 - Math.exp(-8 * dt));
+    const ducked = Math.max(sitRef.current, league.crouch);
+    // ducked, the arm is held out from the lower `offer` pose: the crouch already lifts it
+    const leagueArm = leagueBody.down ? 2 : league.crouch > 0.5 ? Math.min(leagueBody.arm, 3.5) : leagueBody.arm;
+    setAvatarCarry(body, 0, lg ? leagueArm : hand.arm);
+    const drop = CROUCH_DROP * (lg ? league.crouch : 0);
+    leagueBody.crouchShown = drop / CROUCH_DROP;
+    if (body3.current) {
+      body3.current.position.y = -PLAYER_REST_HEIGHT - drop;
+      body3.current.rotation.x = 0.38 * league.down;
+    }
+    blob.position.y = 0.02 + drop; // the shadow stays on the ground
+    if (lg) {
+      _jersey.set(leagueBody.jersey).lerp(_splash.set(leagueBody.splash), Math.min(0.85, leagueBody.soak * 0.85));
+      setAvatarShirt(body, 0, _jersey.r, _jersey.g, _jersey.b);
+      league.tinted = true;
+    } else if (league.tinted) {
+      league.tinted = false;
+      setAvatarLook(body, 0, playerLook(accentColor, style, lanyard), 0);
+    }
+    gearPeek.on = lg && !leagueBody.down && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
+    gear.visible = lg && !leagueBody.down && (fadeRef.current > 0.1 || gearPeek.on);
+    if (gear.visible) {
+      setGear(gear.material as THREE.MeshLambertMaterial, GEAR_KIND[leagueBody.gear], leagueBody.pull, SPLASH[leagueBody.team]);
+      if (!gearPeek.on) carryHand(gear.position, leagueArm, state.phase, state.amount, ducked);
+    }
     if (carry.id && carry.id !== heldId.current) {
       heldId.current = carry.id;
       held.geometry = heldSnackGeometry(carry.id);
     }
     // out of the eyes (body gone, not a scene's shot): in the corner of the picture instead of the hand
-    peek.on = hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
+    peek.on = !lg && hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     peek.arm = hand.arm;
-    held.visible = hand.shown && carry.id !== null && (fadeRef.current > 0.1 || peek.on);
+    held.visible = !lg && hand.shown && carry.id !== null && (fadeRef.current > 0.1 || peek.on);
     if (held.visible && !peek.on) {
       carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
       held.position.z += 0.012; // in the fingers, not inside the palm
       held.rotation.set(-0.9 * carryArm(hand.arm).mouth, 0, 0); // tipped to the lips
     }
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
-    setAvatarSit(body, 0, sitRef.current);
+    setAvatarSit(body, 0, ducked);
     blob.visible = fadeRef.current >= 0 && sitRef.current < 0.5; // a bench has a shadow of its own
     body.visible = fadeRef.current > 0.1; // the screen-door pattern only in passing, never as a lasting look
   });
 
   return (
-    <group position={[0, -PLAYER_REST_HEIGHT, 0]}>
+    <group position={[0, -PLAYER_REST_HEIGHT, 0]} ref={body3}>
       <primitive object={body} />
       <primitive object={blob} position={[0, 0.02, 0]} />
       <primitive object={held} />
+      <primitive object={gear} />
     </group>
   );
 };

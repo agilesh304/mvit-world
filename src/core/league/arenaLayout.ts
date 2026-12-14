@@ -97,6 +97,63 @@ export const PROPS = {
   foodStall: { u: 18.4, v: 11.2, a: 0, width: 2.6, depth: 1.9 },
 } as const;
 
+/**
+ * Phase 2A: hide-and-hit cover. Heights are chosen against the body (1.48 standing, 1.12 crouched): `waist` props hide a crouched player
+ * only, `chest` props hide a crouched one fully and a standing one to the shoulders, so you duck to hide and stand to splash
+ */
+export const COVER = {
+  // ---- round the mid circle: four odd shapes, none of them in line, so the crate is a close fight from every side
+  flightCase: { u: -2.7, v: 1.9, a: 0.55, length: 1.3, depth: 0.75, height: 1.02 },
+  scoreboard: { u: 2.6, v: -2.3, a: 0.45, length: 2.2, depth: 0.22, height: 1.22 },
+  speakers: { u: -0.6, v: -3.4, a: 0.2 },
+  mats: { u: 1.6, v: 3.3, a: -0.3, length: 1.6, depth: 1.0, height: 0.72 },
+  // ---- on the roofs, all on the side that faces the middle, so the walkway stays clear along the other rail. x along the bus, z across
+  busRoof: {
+    bus1: { ac: { x: 0.6, z: 0.55 }, rack: { x: -2.2, z: 0.55 } },
+    bus2: { ac: { x: -0.8, z: 0.55 }, rack: { x: 1.6, z: 0.55 } },
+    ac: { length: 1.1, width: 0.8, height: 0.8 },
+    rack: { length: 1.0, width: 0.8, height: 0.62 },
+  },
+  /** bus 2's own way up from Orange's half: a stair of stacked crates out of its front, `steps` rises of 0.2 (as gentle as the stage's) */
+  bus2Steps: { steps: 13, run: 0.28, width: 1.4, z: 0.3 },
+  /** the DJ stage's front console (stage frame: x along it, +z its front) */
+  console: { x: 0, z: 1.42, length: 2.2, depth: 0.34, height: 0.78 },
+  /** fest banners tied on the referee tower's rails: the side towards Blue (-u) and the side towards the middle (-v) */
+  towerBanners: ['-u', '-v'] as const,
+  // ---- the north flank behind the buses
+  bisleri: { u: -4.2, v: -12.3, a: 0.1, length: 1.5, depth: 0.6, height: 0.95 },
+  chairs: { u: 3.4, v: -12.9, a: -0.1, length: 1.2, depth: 0.6, height: 1.05 },
+  /** Orange's water cans become an L of chest-high peek corners: a wall of cans along v, a short leg along u */
+  canWall: { u: 12.9, v0: -7.1, v1: -5.6, leg: 0.9, tiers: 3 },
+} as const;
+
+/** Colour-Splash drums (gulal buckets) at the choke points: a hit bursts them into a harmless neon cloud. Gone for a while, then back */
+export const DRUMS: ReadonlyArray<{ u: number; v: number; colour: string }> = [
+  { u: -11.4, v: 5.2, colour: '#ff3fb4' },
+  { u: -0.4, v: -6.9, colour: '#3ff07a' },
+  { u: 9.0, v: 4.6, colour: '#ffd23f' },
+  { u: 15.6, v: 4.6, colour: '#3fc8ff' },
+];
+export const DRUM = { radius: 0.34, height: 0.9 } as const;
+
+/**
+ * Where each bot likes to be when nobody is in sight: one role per seat of the squad (Blue has three bots, the player is the fourth).
+ * `h` is the floor height there. Bots walk the arena's walking map (navGrid.ts) to reach them, ramps, bridge and crate stair included
+ */
+export const ROLE_SPOTS: Record<Team, Array<{ role: string; u: number; v: number; h: number }>> = {
+  blue: [
+    { role: 'perch', u: -6.0, v: -8.3, h: 2.58 },
+    { role: 'mid', u: -3.6, v: 2.6, h: 0 },
+    { role: 'flank', u: -1.2, v: 8.0, h: 0 },
+  ],
+  orange: [
+    { role: 'perch', u: 5.4, v: -9.6, h: 2.58 },
+    { role: 'tower', u: 10.4, v: 9.4, h: 1.9 },
+    { role: 'mid', u: 3.7, v: -1.6, h: 0 },
+    { role: 'flank', u: 2.2, v: -12.0, h: 0 },
+  ],
+};
+
 /** The 8 grids of the blueprints: 2 x 2 per half, numbered 1-4 on Blue's side and 5-8 on Orange's, top row first */
 export function gridAt(u: number, v: number): number {
   const half = u < 0 ? 0 : 4;

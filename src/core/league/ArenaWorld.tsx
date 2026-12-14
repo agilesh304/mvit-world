@@ -6,13 +6,15 @@ import { THIN_COLLIDER } from '../controller/viewModes';
 import { requestShadowRedraw } from '../scene/shadowCasters';
 import { createArenaScene } from './arenaScene';
 import { arenaReady, type LeagueOptions } from './leagueState';
+import { MatchScene } from './MatchScene';
 
 /**
  * The arena, mounted inside the Canvas while a Ground League session runs (loaded on demand: React.lazy in groundLeague.tsx). The campus
  * sleeps meanwhile (CampusWorld `hibernate`). Its colliders join the player's world as two more StaticColliders: solid props, and
- * poles, nets and the barricade under THIN_COLLIDER so the follow camera looks past them.
+ * poles, nets and the barricade under THIN_COLLIDER so the follow camera looks past them. Phase 2A: the match runs on top (MatchScene).
  */
-export default function ArenaWorld({ session }: ActivitySceneProps) {
+export default function ArenaWorld(props: ActivitySceneProps) {
+  const { session } = props;
   const { highDetail = true, shadows = true } = (session.memory.options ?? {}) as Partial<LeagueOptions>;
   const scene = useMemo(() => createArenaScene({ highDetail, shadows }), [highDetail, shadows]);
 
@@ -40,6 +42,7 @@ export default function ArenaWorld({ session }: ActivitySceneProps) {
         </mesh>
       </StaticCollider>
       <primitive object={scene.group} />
+      <MatchScene {...props} />
     </group>
   );
 }

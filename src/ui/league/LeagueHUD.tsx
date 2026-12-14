@@ -4,6 +4,7 @@ import { nextCameraMode, type CameraMode } from '../../core/controller/viewModes
 import { toggleRun } from '../../core/controller/runToggle';
 import { ARENA, PROPS, gridAt, toLocal } from '../../core/league/arenaLayout';
 import { COLLEGE_BUS } from '../../core/world/layout';
+import { MatchHUD } from './MatchHUD';
 
 interface LeagueHUDProps {
   visible: boolean;
@@ -79,9 +80,12 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
   if (!visible) return null;
   const grid = gridAt(where[0], where[1]);
   return (
+    <>
+    <MatchHUD touch={isTouchDevice} onLeave={onLeave} />
     <div className="pointer-events-none fixed inset-0 z-10 flex items-start justify-between gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:p-4">
+      {/* on a phone held upright the match score (MatchHUD) takes the chip's place: it names both teams already */}
       <div className="flex min-w-0 flex-col items-start gap-2">
-        <div className="panel league-chip flex items-stretch overflow-hidden">
+        <div className="panel league-chip hidden items-stretch overflow-hidden sm:flex">
           <span className="w-1.5 shrink-0 bg-[#2f6fd0]" />
           <span className="w-1.5 shrink-0 bg-[#f07a1c]" />
           <div className="px-3 py-2 leading-tight">
@@ -91,7 +95,7 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
             </div>
           </div>
         </div>
-        <div className="panel px-3 py-1.5 text-[13px] font-semibold" aria-live="polite">
+        <div className="panel hidden px-3 py-1.5 text-[13px] font-semibold sm:block" aria-live="polite">
           {t.grid(grid, t.grids[grid - 1])}
         </div>
       </div>
@@ -120,5 +124,6 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
         </div>
       </div>
     </div>
+    </>
   );
 };

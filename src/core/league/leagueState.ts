@@ -1,4 +1,5 @@
 import { createStore } from '../activities/store';
+import type { GearId } from './leagueRules';
 
 /** Choices handed to the session (`start(groundLeague, options)`); they live in `session.memory`, so a Canvas remount keeps them */
 export interface LeagueOptions {
@@ -6,6 +7,11 @@ export interface LeagueOptions {
   shadows: boolean;
   team: 'blue' | 'orange';
   slot: number;
+  /** For the shots: seconds on the clock (`?clock=`), the gear in hand (`?gear=`), splashing from the start (`?firing=1`), ducked (`?duck=1`) */
+  clock?: number;
+  gear?: GearId;
+  firing?: boolean;
+  duck?: boolean;
 }
 
 /** True while the arena's meshes and colliders are mounted: the curtain opens only then */

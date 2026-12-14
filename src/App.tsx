@@ -87,6 +87,20 @@ const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'run', keys: ['ShiftLeft', 'ShiftRight'] },
 ];
 
+/** Ground League staging for the shots: `?clock=5` (seconds to play), `?gear=paper|pichkari|balloon`, `?firing=1`, `?duck=1` */
+function leagueShotOptions(): Partial<LeagueOptions> {
+  if (typeof window === 'undefined') return {};
+  const q = new URLSearchParams(window.location.search);
+  const out: Partial<LeagueOptions> = {};
+  const clock = Number(q.get('clock'));
+  if (q.has('clock') && Number.isFinite(clock) && clock > 0) out.clock = clock;
+  const gear = q.get('gear');
+  if (gear === 'paper' || gear === 'pichkari' || gear === 'balloon') out.gear = gear;
+  if (q.get('firing') === '1') out.firing = true;
+  if (q.get('duck') === '1') out.duck = true;
+  return out;
+}
+
 export function App() {
   const searchParams = useMemo(
     () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : ''),
@@ -628,7 +642,7 @@ export function App() {
       setDogNear(false);
       setWatched(false);
       setSpot(null);
-      const options: LeagueOptions = { highDetail: quality.highDetail, shadows: quality.shadows, team: 'blue', slot: 0 };
+      const options: LeagueOptions = { highDetail: quality.highDetail, shadows: quality.shadows, team: 'blue', slot: 0, ...leagueShotOptions() };
       start(groundLeague, options);
       const pose = where ?? spawnPose(options.team, options.slot);
       movePlayer(pose.position, pose.yaw, true);
@@ -897,7 +911,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === 'KeyQ') return eatNow();
+      if (e.code === 'KeyQ') return arenaRef.current ? undefined : eatNow(); // in the arena Q is the next splash gear
       if (e.code !== 'KeyE') return;
       if (seat) standUp();
       else if (shownSpot) answer(shownSpot);

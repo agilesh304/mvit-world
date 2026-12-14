@@ -202,12 +202,16 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
 
 /**
  * The carrying arm (the +X arm, the one that waves), radians: elbow bend forward, shoulder swing (negative = forward), twist in across the body.
- * `hold` keeps a snack upright in front of the belt, `mouth` lifts it to the lips, `offer` holds it out low in front (to the counter, to the dog)
+ * `hold` keeps a snack upright in front of the belt, `mouth` lifts it to the lips, `offer` holds it out low in front (to the counter, to the dog),
+ * `aim` holds the arm out straight at shoulder height and a little out to the side (Ground League: the rubber band, the pichkari, a balloon about to go). The channel runs
+ * 0 none, 1 hold, 2 mouth, 3.5 offer, 4.5 aim
  */
 export const CARRY = {
   hold: { elbow: 1.6, shoulder: -0.1, twist: 0.3 },
   mouth: { elbow: 2.35, shoulder: -0.62, twist: 0.7 },
   offer: { elbow: 0.35, shoulder: -1.0, twist: 0.05 },
+  // twisted out, not in: from the Follow camera behind you the band shows beside the shoulder instead of hiding behind your back
+  aim: { elbow: 0.12, shoulder: -1.42, twist: -0.42 },
   /** what is left of the arm swing while carrying */
   swing: 0.08,
 } as const;
@@ -272,9 +276,10 @@ const RIG_PARS = /* glsl */ `
       float hold = min(cy, 1.0);
       float k2 = cy > 2.25 ? 0.0 : clamp(cy - 1.0, 0.0, 1.0);
       float k3 = cy > 2.25 ? clamp(cy - 2.5, 0.0, 1.0) : 0.0;
-      float cElbow = mix(mix(${glf(CARRY.hold.elbow)}, ${glf(CARRY.mouth.elbow)}, k2), ${glf(CARRY.offer.elbow)}, k3);
-      float cShoulder = mix(mix(${glf(CARRY.hold.shoulder)}, ${glf(CARRY.mouth.shoulder)}, k2), ${glf(CARRY.offer.shoulder)}, k3);
-      float cTwist = mix(mix(${glf(CARRY.hold.twist)}, ${glf(CARRY.mouth.twist)}, k2), ${glf(CARRY.offer.twist)}, k3);
+      float k4 = clamp(cy - 3.5, 0.0, 1.0);
+      float cElbow = mix(mix(mix(${glf(CARRY.hold.elbow)}, ${glf(CARRY.mouth.elbow)}, k2), ${glf(CARRY.offer.elbow)}, k3), ${glf(CARRY.aim.elbow)}, k4);
+      float cShoulder = mix(mix(mix(${glf(CARRY.hold.shoulder)}, ${glf(CARRY.mouth.shoulder)}, k2), ${glf(CARRY.offer.shoulder)}, k3), ${glf(CARRY.aim.shoulder)}, k4);
+      float cTwist = mix(mix(mix(${glf(CARRY.hold.twist)}, ${glf(CARRY.mouth.twist)}, k2), ${glf(CARRY.offer.twist)}, k3), ${glf(CARRY.aim.twist)}, k4);
       if (lower > 0.5) {
         swing(p, n, ${ELBOW_Y}, mix(-(0.16 + (0.35 + 0.3 * max(0.0, -st)) * amt + 0.75 * sit), -cElbow, hold) * (1.0 - wave));
         swingOut(p, n, vec2(${ARM_X}, ${ELBOW_Y}), wave * (0.25 + 0.55 * sin(uTime * 9.0)));
@@ -306,12 +311,13 @@ export function carryArm(c: number): { hold: number; elbow: number; shoulder: nu
   const v = Number.isFinite(c) ? Math.max(0, c) : 0;
   const k2 = v > 2.25 ? 0 : Math.min(1, Math.max(0, v - 1));
   const k3 = v > 2.25 ? Math.min(1, Math.max(0, v - 2.5)) : 0;
-  const { hold: h, mouth: m, offer: o } = CARRY;
+  const k4 = Math.min(1, Math.max(0, v - 3.5));
+  const { hold: h, mouth: m, offer: o, aim: a } = CARRY;
   return {
     hold: Math.min(v, 1),
-    elbow: mix(mix(h.elbow, m.elbow, k2), o.elbow, k3),
-    shoulder: mix(mix(h.shoulder, m.shoulder, k2), o.shoulder, k3),
-    twist: mix(mix(h.twist, m.twist, k2), o.twist, k3),
+    elbow: mix(mix(mix(h.elbow, m.elbow, k2), o.elbow, k3), a.elbow, k4),
+    shoulder: mix(mix(mix(h.shoulder, m.shoulder, k2), o.shoulder, k3), a.shoulder, k4),
+    twist: mix(mix(mix(h.twist, m.twist, k2), o.twist, k3), a.twist, k4),
     mouth: k2,
   };
 }
@@ -438,6 +444,14 @@ export function setAvatarLook(mesh: THREE.InstancedMesh, i: number, l: AvatarLoo
   a.iAnim.needsUpdate = true;
 }
 
+/** Only the shirt of slot `i` (a jersey taking colour in Ground League), without touching the rest of the look */
+export function setAvatarShirt(mesh: THREE.InstancedMesh, i: number, r: number, g: number, b: number): void {
+  const a = mesh.geometry.attributes.iShirt as THREE.InstancedBufferAttribute;
+  if (Math.abs(a.getX(i) - r) + Math.abs(a.getY(i) - g) + Math.abs(a.getZ(i) - b) < 0.004) return;
+  a.setXYZ(i, r, g, b);
+  a.needsUpdate = true;
+}
+
 export function setAvatarStride(mesh: THREE.InstancedMesh, i: number, phase: number, amount: number): void {
   const a = mesh.geometry.attributes.iAnim as THREE.InstancedBufferAttribute;
   a.setX(i, phase);
@@ -455,7 +469,7 @@ function setPose(mesh: THREE.InstancedMesh, i: number, part: 0 | 1 | 2, value: n
 export const setAvatarFade = (mesh: THREE.InstancedMesh, i: number, fade: number): void => setPose(mesh, i, 0, fade);
 /** 1 = one arm up, hand waving from side to side */
 export const setAvatarWave = (mesh: THREE.InstancedMesh, i: number, amount: number): void => setPose(mesh, i, 1, amount);
-/** The carrying arm, the value of carryPose(): 0 none, 1 holding, up to 3.5. Shares the wave channel, below zero */
+/** The carrying arm, the value of carryPose(): 0 none, 1 holding, up to 3.5 (4.5: aiming, Ground League). Shares the wave channel, below zero */
 export const setAvatarCarry = (mesh: THREE.InstancedMesh, i: number, arm: number): void => setPose(mesh, i, 1, -Math.max(0, arm));
 /** 1 = sitting. Place the soles at the height of the seat plus SEATED_LIFT */
 export const setAvatarSit = (mesh: THREE.InstancedMesh, i: number, amount: number): void => setPose(mesh, i, 2, amount);

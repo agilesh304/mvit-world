@@ -4,7 +4,7 @@ import { ShadeBuilder } from '../world/build/context';
 import { bus, wheel } from '../world/build/props';
 import { COLLEGE_BUS, SPORTS_GROUND_SPEC } from '../world/layout';
 import { LEAGUE_ATLAS } from '../world/textures';
-import { ARENA, PROPS, SPAWNS, TEAM_COLOURS, toWorld, type Team } from './arenaLayout';
+import { ARENA, COVER, PROPS, SPAWNS, TEAM_COLOURS, toWorld, type Team } from './arenaLayout';
 
 /**
  * The Ground League arena as geometry and colliders, built once per detail tier in the arena's own frame (arenaLayout.ts), then turned
@@ -22,9 +22,11 @@ export interface ArenaGeometry {
   shade: THREE.BufferGeometry;
   collider: THREE.BufferGeometry;
   thinCollider: THREE.BufferGeometry;
-  /** in world space, for verify and the bots to come */
+  /** in world space, for verify, the walking map and the bots */
   solids: Solid[];
   thinSolids: Solid[];
+  /** What stops a splash, in world space: every solid and thin collider but the rails it flies through and the tall stop over the boards */
+  cover: Solid[];
 }
 
 type Frame = { u: number; v: number; a: number };
@@ -94,6 +96,8 @@ class ArenaKit {
   readonly shade = new ShadeBuilder();
   readonly colliders = new ColliderSet();
   readonly thin = new ColliderSet();
+  /** thin for the player, open to splashes: hand rails a balloon flies between */
+  readonly rails = new ColliderSet();
   /** a tiny repeatable sequence, so the worn patches never move */
   private seed = 9157;
 
@@ -456,7 +460,51 @@ function buses(k: ArenaKit): void {
   }
   d.pop();
   k.box(k.colliders, 'low', f, (x0 + x1) / 2, 0, x1 - x0, B.width, roof - 0.16, top);
-  for (const z of [-bw, bw]) k.box(k.thin, 'prop', f, L / 2 + B.gap / 2, z, B.gap - 0.2, 0.08, top, top + 0.95);
+  for (const z of [-bw, bw]) k.box(k.rails, 'prop', f, L / 2 + B.gap / 2, z, B.gap - 0.2, 0.08, top, top + 0.95);
+
+  // Phase 2A: roof cover on the side that faces the middle (an AC unit and a luggage rack on each bus), so a perch has somewhere to duck
+  const RC = COVER.busRoof;
+  for (const id of ['bus1', 'bus2'] as const) {
+    const bf: Frame = PROPS[id];
+    const spots = RC[id];
+    const r = k.enter(bf, 0.03);
+    const { ac, rack } = RC;
+    r.mat(SURF.GLOSS, '#d9dcdc').box(spots.ac.x, roof, spots.ac.z, ac.length, ac.height - 0.06, ac.width);
+    r.mat(SURF.PAINT, '#3c4247').box(spots.ac.x, roof + ac.height - 0.06, spots.ac.z, ac.length - 0.06, 0.06, ac.width - 0.06);
+    r.mat(SURF.PAINT, '#1e2226').cyl(spots.ac.x, roof + ac.height - 0.005, spots.ac.z, 0.27, 0.27, 0.012, k.seg(14));
+    if (k.hi) {
+      r.mat(SURF.PAINT, '#9aa1a6');
+      for (let i = -2; i <= 2; i++) r.box(spots.ac.x + i * 0.19, roof + 0.12, spots.ac.z - ac.width / 2 - 0.004, 0.06, ac.height - 0.3, 0.01);
+    }
+    // the rack: a yellow rail frame and the bags strapped in it
+    r.mat(SURF.GLOSS, '#e9b01c');
+    for (const dx of [-rack.length / 2, rack.length / 2]) for (const dz of [-rack.width / 2, rack.width / 2]) r.bar([spots.rack.x + dx, roof, spots.rack.z + dz], [spots.rack.x + dx, roof + rack.height, spots.rack.z + dz], 0.045, 4);
+    for (const dz of [-rack.width / 2, rack.width / 2]) r.bar([spots.rack.x - rack.length / 2, roof + rack.height, spots.rack.z + dz], [spots.rack.x + rack.length / 2, roof + rack.height, spots.rack.z + dz], 0.045, 4);
+    const bags: Array<[number, number, number, string]> = [[-0.26, 0.42, 0.34, '#7a2e3a'], [0.24, 0.5, 0.3, '#2f4f6e'], [-0.02, 0.2, 0.36, '#4d6b3c']];
+    bags.forEach(([dx, h, w, hex], i) => r.mat(SURF.PAINT, hex).box(spots.rack.x + dx, roof + (i === 2 ? 0.42 : 0), spots.rack.z, w, h, rack.width - 0.12));
+    r.pop();
+    k.box(k.colliders, 'prop', bf, spots.ac.x, spots.ac.z, ac.length + 0.04, ac.width + 0.04, roof, roof + ac.height);
+    k.box(k.colliders, 'prop', bf, spots.rack.x, spots.rack.z, rack.length + 0.06, rack.width + 0.06, roof, roof + rack.height);
+  }
+
+  // Bus 2's own way up from Orange's half: a stair of stacked crates out of its front, eight columns, every rise under 0.3
+  const S2 = COVER.bus2Steps;
+  const f2: Frame = PROPS.bus2;
+  const rise = roof / S2.steps;
+  const c = k.enter(f2);
+  for (let j = 1; j < S2.steps; j++) {
+    const x = L / 2 + (S2.steps - j - 0.5) * S2.run;
+    c.mat(SURF.PAINT, j % 2 ? '#a87648' : '#94633a').box(x, 0, S2.z, S2.run - 0.015, j * rise, S2.width);
+    if (k.hi) {
+      // a seam at every crate
+      c.mat(SURF.PAINT, '#5a3d25');
+      for (let n = 1; n < j; n++) c.box(x, n * rise - 0.012, S2.z, S2.run + 0.004, 0.024, S2.width + 0.004, { top: false, bottom: false });
+    }
+    k.box(k.colliders, 'low', f2, x, S2.z, S2.run + 0.01, S2.width, 0, j * rise);
+  }
+  c.pop();
+  const xs = L / 2 + (S2.steps - 1) * S2.run;
+  k.shade.skirt([at(f2, L / 2, S2.z - S2.width / 2), at(f2, xs, S2.z - S2.width / 2), at(f2, xs, S2.z + S2.width / 2), at(f2, L / 2, S2.z + S2.width / 2)], 0.45, 0.35, 0.066);
 }
 
 // ---------------------------------------------------------------- DJ stage, crate, bleacher
@@ -507,6 +555,15 @@ function stage(k: ArenaKit): void {
   k.printed([-2.05, 2.25, -hd + 0.14], [2.05, 2.25, -hd + 0.14], [2.05, 3.55, -hd + 0.14], [-2.05, 3.55, -hd + 0.14], LEAGUE_ATLAS.banners[2]);
   k.printed([2.05, 2.25, -hd + 0.02], [-2.05, 2.25, -hd + 0.02], [-2.05, 3.55, -hd + 0.02], [2.05, 3.55, -hd + 0.02], LEAGUE_ATLAS.banners[0]);
   k.print.pop();
+  // Phase 2A: a waist-high console along the front edge, cover for whoever holds the stage (the steps at both ends stay open)
+  const K = COVER.console;
+  const kb = k.enter(f);
+  kb.mat(SURF.PAINT, '#24272c').box(K.x, S.height, K.z, K.length, K.height - 0.05, K.depth);
+  kb.mat(SURF.GLOSS, '#3b4046').box(K.x, S.height + K.height - 0.05, K.z, K.length + 0.04, 0.05, K.depth + 0.04);
+  kb.mat(SURF.LAMP, '#ff4fd8').box(K.x, S.height + 0.3, K.z + K.depth / 2 + 0.004, K.length - 0.2, 0.05, 0.01, { back: false });
+  kb.mat(SURF.LAMP, '#46e0ff').box(K.x, S.height + 0.42, K.z + K.depth / 2 + 0.004, K.length - 0.5, 0.03, 0.01, { back: false });
+  kb.pop();
+  k.box(k.colliders, 'prop', f, K.x, K.z, K.length + 0.04, K.depth + 0.04, S.height, S.height + K.height);
   k.box(k.colliders, 'low', f, 0, 0, S.length, S.depth, 0, S.height);
   k.box(k.colliders, 'prop', f, 0, -0.55, 1.95, 0.76, S.height, S.height + 0.92);
   for (const x of [-hl + 0.45, hl - 0.45]) k.box(k.colliders, 'prop', f, x, -hd + 0.35, 0.64, 0.52, S.height, S.height + 1.1);
@@ -557,7 +614,7 @@ function bleacher(k: ArenaKit): void {
   for (const x of [-B.length / 2 + 0.1, 0, B.length / 2 - 0.1]) b.bar([x, yb, zb], [x, yb + 0.9, zb], 0.06, 4);
   b.bar([-B.length / 2 + 0.1, yb + 0.9, zb], [B.length / 2 - 0.1, yb + 0.9, zb], 0.06, 4);
   b.pop();
-  k.box(k.thin, 'prop', f, 0, zb, B.length, 0.1, yb, yb + 0.95);
+  k.box(k.rails, 'prop', f, 0, zb, B.length, 0.1, yb, yb + 0.95);
   k.shade.skirt([at(f, -B.length / 2, 0.2), at(f, B.length / 2, 0.2), at(f, B.length / 2, -B.tiers * B.tread), at(f, -B.length / 2, -B.tiers * B.tread)], 0.7, 0.5, 0.068);
 }
 
@@ -716,9 +773,20 @@ function tower(k: ArenaKit): void {
   b.pop();
   k.box(k.colliders, 'low', f, 0, 0, T.size, T.size, T.deck - 0.12, T.deck);
   for (const x of [-h + 0.1, h - 0.1]) for (const z of [-h + 0.1, h - 0.1]) k.thin.box('prop', T.u + x, T.v + z, 0.2, 0.2, 0, T.deck + 1.0);
-  k.thin.box('prop', T.u, T.v - h + 0.1, T.size, 0.1, T.deck, T.deck + 1.0);
-  k.thin.box('prop', T.u, T.v + h - 0.1, T.size, 0.1, T.deck, T.deck + 1.0);
-  k.thin.box('prop', T.u - h + 0.1, T.v, 0.1, T.size, T.deck, T.deck + 1.0);
+  // Phase 2A: fest banners tied on the rails towards Blue (-u) and towards the middle (-v): cover in front, open from behind
+  k.print.push(f.u, 0, f.v, 0);
+  const [y0, y1] = [T.deck + 0.06, T.deck + 0.94];
+  const [p0, p1] = [-h + 0.22, h - 0.22];
+  const xr = -h + 0.1 - 0.05;
+  k.printed([xr, y0, p0], [xr, y0, p1], [xr, y1, p1], [xr, y1, p0], LEAGUE_ATLAS.banners[1]);
+  k.printed([xr + 0.02, y0, p1], [xr + 0.02, y0, p0], [xr + 0.02, y1, p0], [xr + 0.02, y1, p1], LEAGUE_ATLAS.banners[2]);
+  const zr = -h + 0.1 - 0.05;
+  k.printed([p1, y0, zr], [p0, y0, zr], [p0, y1, zr], [p1, y1, zr], LEAGUE_ATLAS.banners[0]);
+  k.printed([p0, y0, zr + 0.02], [p1, y0, zr + 0.02], [p1, y1, zr + 0.02], [p0, y1, zr + 0.02], LEAGUE_ATLAS.banners[1]);
+  k.print.pop();
+  k.thin.box('prop', T.u, T.v - h + 0.1, T.size, 0.12, T.deck, T.deck + 1.0);
+  k.rails.box('prop', T.u, T.v + h - 0.1, T.size, 0.1, T.deck, T.deck + 1.0);
+  k.thin.box('prop', T.u - h + 0.1, T.v, 0.12, T.size, T.deck, T.deck + 1.0);
   k.shade.skirt([[T.u - h, T.v - h], [T.u + h + T.steps * T.stepRun, T.v - h], [T.u + h + T.steps * T.stepRun, T.v + h], [T.u - h, T.v + h]], 0.9, 0.5, 0.068);
 }
 
@@ -767,6 +835,131 @@ function teaCartAndStall(k: ArenaKit): void {
   k.shade.blob(S.u, S.v, 1.9, 0.4);
 }
 
+// ---------------------------------------------------------------- Phase 2A: hide-and-hit cover
+function midCover(k: ArenaKit): void {
+  const C = COVER;
+  // A road case on its side, tipped against a smaller one: black, aluminium edges and latches
+  {
+    const F = C.flightCase;
+    const b = k.enter(F);
+    b.mat(SURF.PAINT, '#202326').box(-F.length / 2 + 0.3, 0, 0.12, 0.5, 0.16, 0.5);
+    b.pushMatrix(new THREE.Matrix4().makeRotationZ(-0.1));
+    b.mat(SURF.PAINT, '#26292d').box(0, 0.02, 0, F.length, F.height - 0.1, F.depth);
+    b.mat(SURF.GLOSS, '#c9ced2');
+    for (const y of [0.02, F.height - 0.12]) for (const z of [-F.depth / 2, F.depth / 2]) b.box(0, y, z, F.length + 0.03, 0.05, 0.05);
+    for (const x of [-F.length / 2, F.length / 2]) for (const z of [-F.depth / 2, F.depth / 2]) b.box(x, 0.02, z, 0.05, F.height - 0.1, 0.05);
+    b.mat(SURF.GLOSS, '#e3c25a');
+    for (const x of [-0.35, 0.35]) b.box(x, F.height * 0.5, F.depth / 2 + 0.02, 0.12, 0.1, 0.03);
+    b.pop();
+    b.pop();
+    k.box(k.colliders, 'prop', F, 0, 0, F.length + 0.1, F.depth + 0.06, 0, F.height);
+    k.shade.blob(F.u, F.v, 1.0, 0.5);
+  }
+  // A cricket scoreboard: a green board on a base, team strips and white number plates, both faces
+  {
+    const F = C.scoreboard;
+    const b = k.enter(F);
+    const [hl, hd] = [F.length / 2, F.depth / 2];
+    b.mat(SURF.PAINT, '#1f4a32').box(0, 0, 0, F.length, F.height - 0.1, F.depth);
+    b.mat(SURF.PAINT, '#efe8d4').box(0, F.height - 0.1, 0, F.length + 0.06, 0.1, F.depth + 0.06);
+    for (const s of [-1, 1]) {
+      const z = s * (hd + 0.006);
+      b.mat(SURF.PAINT, TEAM_COLOURS.blue.jersey).box(-hl / 2, F.height - 0.34, z, hl - 0.2, 0.16, 0.012);
+      b.mat(SURF.PAINT, TEAM_COLOURS.orange.jersey).box(hl / 2, F.height - 0.34, z, hl - 0.2, 0.16, 0.012);
+      b.mat(SURF.PAINT, '#f6f3ea');
+      for (const x of [-hl / 2 - 0.2, -hl / 2 + 0.2, hl / 2 - 0.2, hl / 2 + 0.2]) b.box(x, F.height - 0.72, z, 0.3, 0.3, 0.012);
+      if (k.hi) for (const x of [-hl + 0.25, 0, hl - 0.25]) b.box(x, 0.16, z, 0.36, 0.08, 0.012);
+    }
+    b.mat(SURF.GLOSS, '#8d949a');
+    for (const x of [-hl + 0.15, hl - 0.15]) b.bar([x, 0, -hd - 0.55], [x, F.height - 0.25, -hd], 0.06, 4);
+    b.pop();
+    k.box(k.colliders, 'prop', F, 0, 0, F.length + 0.04, F.depth + 0.06, 0, F.height);
+    k.box(k.rails, 'prop', F, 0, -hd - 0.3, F.length - 0.2, 0.5, 0, 0.5);
+    k.shade.skirt([at(F, -hl, -hd - 0.4), at(F, hl, -hd - 0.4), at(F, hl, hd), at(F, -hl, hd)], 0.4, 0.4, 0.068);
+  }
+  // Speaker boxes, two stacked and one beside: an L to peek round
+  {
+    const F = C.speakers;
+    const b = k.enter(F);
+    const cab = (x: number, y: number, z: number, h: number) => {
+      b.mat(SURF.PAINT, '#18191c').box(x, y, z, 0.75, h, 0.56);
+      b.mat(SURF.PAINT, '#3a3d42');
+      const n = k.hi ? 12 : 8;
+      for (const t of h > 0.6 ? [0.32, 0.72] : [0.5]) {
+        const i = b.vert([x, y + h * t, z + 0.282], [0, 0, 1], 0, 0);
+        for (let a = 0; a <= n; a++) b.vert([x + Math.cos((a / n) * Math.PI * 2) * 0.2, y + h * t + Math.sin((a / n) * Math.PI * 2) * 0.2, z + 0.282], [0, 0, 1], 0, 0);
+        for (let a = 0; a < n; a++) b.tri(i, i + 1 + a, i + 2 + a);
+      }
+    };
+    cab(0, 0, 0, 0.62);
+    cab(0.06, 0.62, -0.02, 0.56);
+    cab(0.86, 0, 0.12, 0.62);
+    b.pop();
+    k.box(k.colliders, 'prop', F, 0.03, -0.01, 0.84, 0.62, 0, 1.18);
+    k.box(k.colliders, 'prop', F, 0.86, 0.12, 0.79, 0.6, 0, 0.62);
+    k.shade.blob(F.u + 0.4, F.v, 1.1, 0.5);
+  }
+  // Kabaddi mats, stacked any old way: waist high, a place to crouch
+  {
+    const F = C.mats;
+    const b = k.enter(F);
+    const cols = ['#c0392b', '#2b6cb0', '#e0b12a', '#c0392b', '#2b6cb0'];
+    const t = F.height / cols.length;
+    cols.forEach((hex, i) => b.mat(SURF.PAINT, hex).box(Math.sin(i * 2.1) * 0.05, i * t, Math.cos(i * 1.7) * 0.04, F.length - 0.1, t - 0.008, F.depth - 0.1));
+    b.pop();
+    k.box(k.colliders, 'prop', F, 0, 0, F.length + 0.02, F.depth + 0.02, 0, F.height);
+    k.shade.blob(F.u, F.v, 1.1, 0.45);
+  }
+}
+
+function flankCover(k: ArenaKit): void {
+  // North flank behind the buses: a stack of blue bottle crates and two towers of red plastic chairs
+  {
+    const F = COVER.bisleri;
+    const b = k.enter(F);
+    const ch = F.height / 3;
+    for (const x of [-F.length / 4, F.length / 4])
+      for (let i = 0; i < 3; i++) {
+        b.mat(SURF.GLOSS, i % 2 ? '#2a6fc0' : '#2f7fd4').box(x, i * ch, 0, F.length / 2 - 0.03, ch - 0.02, F.depth);
+        if (k.hi && i === 2) {
+          b.mat(SURF.PAINT, '#e8f1f8');
+          for (const dx of [-0.2, 0, 0.2]) for (const dz of [-0.15, 0.15]) b.cyl(x + dx, F.height - 0.02, dz, 0.035, 0.035, 0.03, 5);
+        }
+      }
+    b.pop();
+    k.box(k.colliders, 'prop', F, 0, 0, F.length + 0.04, F.depth + 0.04, 0, F.height);
+    k.shade.blob(F.u, F.v, 1.0, 0.5);
+  }
+  {
+    const F = COVER.chairs;
+    const b = k.enter(F);
+    for (const x of [-F.length / 4, F.length / 4]) {
+      b.mat(SURF.GLOSS, '#c8282e').box(x, 0.0, 0.05, F.length / 2 - 0.06, 0.82, F.depth - 0.12);
+      b.box(x, 0.45, -F.depth / 2 + 0.06, F.length / 2 - 0.06, F.height - 0.45, 0.08);
+      b.mat(SURF.PAINT, '#9c1d22');
+      for (let y = 0.12; y < 0.82; y += k.hi ? 0.08 : 0.16) b.box(x, y, 0.05, F.length / 2 - 0.03, 0.02, F.depth - 0.1, { top: false, bottom: false });
+    }
+    b.pop();
+    k.box(k.colliders, 'prop', F, 0, 0, F.length + 0.04, F.depth + 0.04, 0, F.height);
+    k.shade.blob(F.u, F.v, 0.9, 0.5);
+  }
+  // Orange's water cans: a chest-high wall of 20 litre cans along v, with a shorter leg along u (an L of peek corners)
+  {
+    const W = COVER.canWall;
+    const can = (u: number, y: number, v: number) => {
+      k.solid.mat(SURF.GLOSS, '#4a93dc').cyl(u, y, v, 0.2, 0.2, 0.3, k.seg(10), { top: false });
+      k.solid.cyl(u, y + 0.3, v, 0.2, 0.08, 0.08, k.seg(10), { top: false });
+      k.solid.mat(SURF.PAINT, '#f2f4f5').cyl(u, y + 0.38, v, 0.07, 0.07, 0.05, 6);
+    };
+    const n = Math.round((W.v1 - W.v0) / 0.42) + 1;
+    for (let t = 0; t < W.tiers; t++) for (let i = 0; i < n - (t === W.tiers - 1 ? 1 : 0); i++) can(W.u, t * 0.43, W.v0 + i * 0.42 + (t === W.tiers - 1 ? 0.21 : 0));
+    for (let t = 0; t < 2; t++) for (const du of [0.42, 0.84]) can(W.u - du, t * 0.43, W.v0);
+    k.colliders.box('prop', W.u, (W.v0 + W.v1) / 2, 0.46, W.v1 - W.v0 + 0.46, 0, W.tiers * 0.43);
+    k.colliders.box('prop', W.u - 0.63, W.v0, W.leg, 0.46, 0, 0.86);
+    k.shade.blob(W.u - 0.2, (W.v0 + W.v1) / 2 - 0.2, 1.3, 0.5);
+  }
+}
+
 // ---------------------------------------------------------------- Assembly
 const toArena = new THREE.Matrix4().compose(
   new THREE.Vector3(ARENA.centre.x, 0, ARENA.centre.z),
@@ -807,6 +1000,8 @@ export function buildArena(highDetail: boolean): ArenaGeometry {
   benchesAndTrunk(k);
   tower(k);
   teaCartAndStall(k);
+  midCover(k);
+  flankCover(k);
   const moved = (g: THREE.BufferGeometry) => {
     g.applyMatrix4(toArena);
     g.computeBoundingSphere();
@@ -818,7 +1013,8 @@ export function buildArena(highDetail: boolean): ArenaGeometry {
   print.deleteAttribute('surf');
   print.deleteAttribute('color');
   const solids = worldSolids(k.colliders);
-  const thinSolids = worldSolids(k.thin);
+  const blocking = worldSolids(k.thin);
+  const thinSolids = [...blocking, ...worldSolids(k.rails)];
   const out: ArenaGeometry = {
     solid,
     print,
@@ -828,6 +1024,8 @@ export function buildArena(highDetail: boolean): ArenaGeometry {
     thinCollider: collide(thinSolids),
     solids,
     thinSolids,
+    // the barricade's tall stop is only there for players: a splash that clears the boards just lands outside
+    cover: [...solids, ...blocking.filter((s) => s.tag !== 'fence')],
   };
   cache.set(highDetail, out);
   return out;

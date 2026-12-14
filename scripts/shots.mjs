@@ -105,6 +105,16 @@ const SHOTS = [
   { name: 'league-hud-phone', device: PHONE, query: 'autospawn&touch=1&arena=1', wait: 10 },
   { name: 'league-hud-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1', wait: 10 },
   { name: 'league-debug', device: DESKTOP, query: 'autospawn&arena=1&debug', wait: 10 },
+  // Phase 2A: the match. Cover round the middle from above, Orange's crate stair up bus 2, the rubber band in the hand (Follow and Eyes),
+  // a match under way on a laptop and a phone both ways, and the end card (a 3-second clock)
+  { name: 'match-cover', device: DESKTOP, query: 'autospawn&arena=1&view=drone&at=102.8,-160.2,1.571', wait: 12 },
+  { name: 'match-bus2-climb', device: DESKTOP, query: 'autospawn&arena=1&at=92.0,-173.2,3.28', wait: 12 },
+  { name: 'match-paper-follow', device: DESKTOP, query: 'autospawn&arena=1&gear=paper&firing=1&at=98.8,-149.2,2.5', wait: 14 },
+  { name: 'match-paper-eyes', device: DESKTOP, query: 'autospawn&arena=1&gear=paper&firing=1&view=first&at=98.8,-149.2,2.5', wait: 14 },
+  { name: 'match-desktop', device: DESKTOP, query: 'autospawn&arena=1', wait: 20 },
+  { name: 'match-phone', device: PHONE, query: 'autospawn&touch=1&arena=1', wait: 20 },
+  { name: 'match-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1', wait: 20 },
+  { name: 'match-end', device: DESKTOP, query: 'autospawn&arena=1&clock=3', wait: 18 },
   { name: 'league-desk', device: DESKTOP, query: 'autospawn&at=84.7,-140.4,-1.571&time=18:30', wait: 6 },
 ];
 

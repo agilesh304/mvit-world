@@ -115,7 +115,13 @@ import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
 import { runLock, runsByKey, toggleRun } from '../src/core/controller/runToggle';
 import { buildArena } from '../src/core/league/buildArena';
 import { createArenaScene } from '../src/core/league/arenaScene';
-import { ARENA, ARENA_SHADOW, LEAGUE_RETURN, LEAGUE_SPOT, PROPS, SPAWNS, curtainSeconds, gridAt, inArena, spawnPose, toLocal, toWorld } from '../src/core/league/arenaLayout';
+import { ARENA, ARENA_SHADOW, COVER, DRUM, DRUMS, LEAGUE_RETURN, LEAGUE_SPOT, PROPS, ROLE_SPOTS, SPAWNS, curtainSeconds, gridAt, inArena, spawnPose, toLocal, toWorld } from '../src/core/league/arenaLayout';
+import { matchWorld } from '../src/core/league/matchWorld';
+import { createMatch, handY, lob, openDesk, padOf, release, stepMatch, type MatchState, type PlayerInput } from '../src/core/league/leagueMatch';
+import { findPath, nearestNode } from '../src/core/league/navGrid';
+import { createMatchVisuals } from '../src/core/league/matchVisuals';
+import { createGearMaterial, getGearGeometry } from '../src/core/league/gearMesh';
+import { MATCH } from '../src/core/league/leagueRules';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
 import { SKYLINE_SHELL } from '../src/core/world/campusScene';
@@ -2878,8 +2884,29 @@ console.log('\n== MVIT Ground League ==');
   const arenaStops: Array<[number, number]> = [];
   for (let u = -20; u <= 20; u += 4) for (let v = -12; v <= 12; v += 4) arenaStops.push(toWorld(u, v));
   let arenaLights = 0;
+  // Phase 2A: a match in full swing on top of the arena: the seven bots and their gear, splashes in the air, desks open, drums, fx,
+  // and the player's own gear (one more call). Forty seconds of an all-bot match, then everyone still up opens a desk and lets fly
+  const busyMatch = (hd: boolean) => {
+    const m = createMatch(matchWorld(hd), { seed: 11, allBots: true, countdown: 0 });
+    const vis = createMatchVisuals(m.athletes.map((a) => ({ team: a.team, name: a.name })), hd);
+    for (let i = 0; i < 30 * 40; i++) {
+      stepMatch(m, 1 / 30, null);
+      vis.update(m, m.events, 1 / 30, i / 30);
+      m.events.length = 0;
+    }
+    for (const a of m.athletes) if (a.state === 'play') { a.desks = 1; a.cool = 0; openDesk(m, a); release(m, a, Math.sin(a.heading), 0.08, Math.cos(a.heading)); }
+    vis.update(m, m.events, 1 / 30, 40);
+    m.events.length = 0;
+    const gear = new THREE.Mesh(getGearGeometry(), createGearMaterial(false));
+    gear.name = 'player-gear';
+    gear.frustumCulled = false;
+    vis.group.add(gear);
+    return { m, vis, gear };
+  };
+  const matchTris: Record<string, number> = {};
   for (const [tier, scene, hd] of [['full detail', full, true], ['low-spec', low, false]] as const) {
     const arena = createArenaScene({ highDetail: hd, shadows: true });
+    const busy = busyMatch(hd);
     arena.group.traverse((o: any) => { if (o.isLight) arenaLights++; });
     scene.applyPalette(night);
     // before: what this tier costs on the ground with the campus awake (the arena is not there then)
@@ -2914,6 +2941,7 @@ console.log('\n== MVIT Ground League ==');
     const awakeNames = meshesOf(scene.group).filter((m) => m.visible && !SKYLINE_SHELL.has(m.name)).map((m) => m.name);
     check(`${tier}: asleep, the campus draws only its skyline shell (ground, the east blocks, trees, sky)`, awakeNames.length === 0, awakeNames.join(', ') || `${meshesOf(scene.group).filter((m) => m.visible).length} meshes left`);
     const worst = { calls: 0, tris: 0, at: '', view: [] as string[] };
+    const inPlay = { calls: 0, tris: 0, view: [] as string[] };
     views((cam, x, z) => {
       const c = cost(scene.group, cam);
       const a = cost(arena.group, cam);
@@ -2921,11 +2949,20 @@ console.log('\n== MVIT Ground League ==');
       const tris = c.tris + a.tris + avatarTris;
       if (calls > worst.calls || (calls === worst.calls && tris > worst.tris)) Object.assign(worst, { calls, tris, at: list([[x, z]]), view: [...c.names, ...a.names] });
       worst.tris = Math.max(worst.tris, tris);
+      const v = cost(busy.vis.group, cam);
+      if (calls + v.calls > inPlay.calls) Object.assign(inPlay, { calls: calls + v.calls, view: v.names });
+      inPlay.tris = Math.max(inPlay.tris, tris + v.tris);
     });
     scene.refreshShadows(arenaSun.shadow.camera);
     const sc = cost(scene.group, arenaSun.shadow.camera, true);
     const sa = cost(arena.group, arenaSun.shadow.camera, true);
+    const sv = cost(busy.vis.group, arenaSun.shadow.camera, true);
     const shadowCalls = sc.calls + sa.calls;
+    matchTris[tier] = inPlay.tris;
+    const busyNow = `${busy.m.athletes.length} players, ${busy.m.pieces.length} splashes in the air, ${busy.m.desks.length} desks, ${busy.m.drums.filter((d) => d.up).length} drums up`;
+    console.log(`INFO  ${tier} Ground League match: ${inPlay.calls} calls, ${num(inPlay.tris)} triangles (${busyNow}; the match adds ${tally(inPlay.view)}); shadow pass ${shadowCalls + sv.calls} calls`);
+    check(`${tier}: a match in full swing stays within ${MAX_CALLS} draw calls, also on the frame that redraws the shadow map`, inPlay.calls + shadowCalls + sv.calls <= MAX_CALLS && busy.m.pieces.length > 0 && busy.m.desks.length > 0, `${inPlay.calls} + ${shadowCalls + sv.calls} shadow calls; ${busyNow}`);
+    busy.vis.dispose();
     asleep[tier] = worst.tris;
     console.log(`INFO  ${tier} Ground League: busiest view ${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}: ${tally(worst.view)}; shadow pass ${shadowCalls} calls (${tally([...sc.names, ...sa.names])}); the open world on the same ground ${before.calls} calls, ${num(before.tris)} triangles`);
     check(`${tier}: Ground League stays within ${MAX_CALLS} draw calls, also on the frame that redraws the shadow map`, worst.calls + shadowCalls <= MAX_CALLS && worst.calls <= before.calls, `${worst.calls} + ${shadowCalls} shadow calls`);
@@ -2939,6 +2976,122 @@ console.log('\n== MVIT Ground League ==');
   }
   check(`Ground League: Fast draws at most ${FAST_SHARE * 100}% of Full's triangles`, asleep['low-spec'] <= asleep['full detail'] * FAST_SHARE, `${num(asleep['low-spec'])} against ${num(asleep['full detail'])}`);
   check('the arena adds no lights: floodlights are glow and lamp material only', arenaLights === 0 && night.sunIntensity > 0);
+  check(`Ground League match: Fast draws at most ${FAST_SHARE * 100}% of Full's triangles`, matchTris['low-spec'] <= matchTris['full detail'] * FAST_SHARE, `${num(matchTris['low-spec'])} against ${num(matchTris['full detail'])}`);
+
+  // ---- Phase 2A: hide-and-hit. Chest-high cover hides a crouched body from a splash, the cricket nets stop splashes, drums stand clear
+  const mw = matchWorld(true);
+  const dirs = Array.from({ length: 8 }, (_, i) => [Math.sin((i / 8) * Math.PI * 2), Math.cos((i / 8) * Math.PI * 2)] as const);
+  const coverFaults: string[] = [];
+  const chest = [
+    ['flight case', COVER.flightCase], ['scoreboard', COVER.scoreboard], ['Bisleri crates', COVER.bisleri], ['chair towers', COVER.chairs],
+  ] as const;
+  for (const [name, c] of chest) {
+    const [cx, cz] = toWorld(c.u, c.v);
+    // a crouched student (chest 0.74) just behind it, someone standing 6 m out the other side, hand at 1.2: hidden from at least two sides
+    const hidden = dirs.filter(([dx, dz]) => {
+      const back = c.depth / 2 + 0.45;
+      return !mw.cover.clear(cx - dx * 6, MATCH.hand.stand, cz - dz * 6, cx + dx * back, 0.74, cz + dz * back);
+    }).length;
+    if (hidden < 2) coverFaults.push(`${name} hides a crouch from ${hidden} sides`);
+  }
+  const [cwx, cwz] = toWorld(COVER.canWall.u, (COVER.canWall.v0 + COVER.canWall.v1) / 2);
+  if (dirs.filter(([dx, dz]) => !mw.cover.clear(cwx - dx * 6, MATCH.hand.stand, cwz - dz * 6, cwx + dx * 0.7, 0.74, cwz + dz * 0.7)).length < 2) coverFaults.push('the can wall hides nobody');
+  const [mx, mz] = toWorld(COVER.mats.u, COVER.mats.v);
+  if (dirs.filter(([dx, dz]) => !mw.cover.clear(mx - dx * 6, MATCH.hand.stand, mz - dz * 6, mx + dx * 0.95, 0.5, mz + dz * 0.95)).length < 2) coverFaults.push('the mats hide nobody kneeling');
+  const net = PROPS.nets[0];
+  const [nx, nz] = toWorld(net.u, net.v);
+  const netBlocks = dirs.filter(([dx, dz]) => !mw.cover.clear(nx, 1.0, nz, nx + dx * 4, 1.0, nz + dz * 4)).length;
+  if (netBlocks < 2) coverFaults.push(`the cricket net stops splashes ${netBlocks} ways out`);
+  check('hide-and-hit: chest-high cover hides a crouched body, the mats a kneeling one, and the cricket nets stop splashes', coverFaults.length === 0, coverFaults.join('; ') || `${mw.cover.size} cover blocks`);
+  const drumFaults = DRUMS.map((d, i) => {
+    const [x, z] = toWorld(d.u, d.v);
+    const clash = arenaFull.solids.concat(arenaFull.thinSolids).find((s) => s.tag !== 'ground' && s.y1 > 0.3 && distToSolid(x, z, s) < DRUM.radius + 0.25);
+    const ring = dirs.filter(([dx, dz]) => mw.nav.cells.size && nearestNode(mw.nav, x + dx * 1.0, 0, z + dz * 1.0, 0.35) >= 0).length;
+    return clash ? `drum ${i + 1} touches ${clash.tag}` : ring < 5 ? `drum ${i + 1} walkable round on ${ring} of 8 sides` : '';
+  }).filter(Boolean);
+  check('the four colour drums stand clear of cover and can be walked round', drumFaults.length === 0, drumFaults.join('; ') || `${DRUMS.length} drums`);
+
+  // ---- The bots' walking map: every role spot is reached, and Orange gets up on bus 2 from its own half by the crate stair
+  const navFaults: string[] = [];
+  let orangeClimb = 0;
+  for (const team of ['blue', 'orange'] as const) {
+    const pad = padOf(team, 0);
+    const from = nearestNode(mw.nav, pad.x, 0, pad.z);
+    for (const spot of ROLE_SPOTS[team]) {
+      const [x, z] = toWorld(spot.u, spot.v);
+      const to = nearestNode(mw.nav, x, spot.h, z, 1.2);
+      const path = from >= 0 && to >= 0 && Math.abs(mw.nav.y[to] - spot.h) < 0.2 ? findPath(mw.nav, from, to) : null;
+      if (!path) { navFaults.push(`${team} ${spot.role}`); continue; }
+      if (team === 'orange' && spot.role === 'perch') {
+        const crossed = path.some((n) => toLocal(mw.nav.x[n], mw.nav.z[n])[0] < -1);
+        if (crossed) navFaults.push('Orange reaches bus 2 only through Blue\'s half');
+        orangeClimb = path.length;
+      }
+    }
+  }
+  check('the bots\' walking map reaches every role spot (roofs, tower, middle, flanks), and Orange climbs bus 2 from its own half', navFaults.length === 0 && mw.nav.count > 1000,
+    navFaults.join(', ') || `${num(mw.nav.count)} spots on the map, ${num(Array.from(mw.nav.y).filter((y) => y > 0.2).length)} up high; Orange's climb ${orangeClimb} steps`);
+
+  // ---- A splash from the player lands, and the aim help pulls a near miss onto the target
+  const shoot = (assist: number, off: number) => {
+    const m = createMatch(mw, { seed: 5, countdown: 0 });
+    for (const a of m.athletes) a.brain = null;
+    const me = m.athletes[0];
+    const target = m.athletes.find((a) => a.team === 'orange')!;
+    [me.x, me.z] = toWorld(-9, 4);
+    [target.x, target.z] = toWorld(-5, 4);
+    // everyone else stands behind the player, out of the aim help's cone
+    m.athletes.forEach((a, i) => { if (a !== me && a !== target) [a.x, a.z] = toWorld(-14, -6 + i * 1.5); });
+    const [dx, dy, dz] = lob('paper', target.x - me.x, 1.0 - handY(me), target.z - me.z);
+    const c = Math.cos(off);
+    const sn = Math.sin(off);
+    const input: PlayerInput = { x: me.x, y: 0, z: me.z, heading: Math.atan2(target.x - me.x, target.z - me.z), aim: [dx * c + dz * sn, dy, -dx * sn + dz * c], fire: true, gear: 'paper', desk: false, crouch: false, highFive: false, assist };
+    let landed = false;
+    for (let i = 0; i < 45; i++) {
+      stepMatch(m, 1 / 30, input);
+      input.fire = false;
+      if (m.events.some((e) => e.kind === 'land' && e.by === 0 && e.who === target.id)) landed = true;
+      m.events.length = 0;
+    }
+    return landed && target.clean < 100;
+  };
+  check('a Paper-Bullet Flick from the player lands on a student 4 m away, and the aim help turns a 0.15 rad miss into a splash', shoot(0, 0) && !shoot(0, 0.15) && shoot(0.24, 0.15));
+
+  // ---- Seven bots a side (the player's seat too): three whole matches, both teams score, nobody leaves, perches held, High-Fives happen
+  const simFaults: string[] = [];
+  const kinds: Record<string, number> = {};
+  let simSteps = 0;
+  let simMs = 0;
+  let perchTop = 0;
+  let towerTop = 0;
+  const lengths: number[] = [];
+  for (const seed of [1, 2, 3]) {
+    const m: MatchState = createMatch(mw, { seed, allBots: true });
+    const t0 = performance.now();
+    let steps = 0;
+    while (m.phase !== 'over' && steps < 30 * 200) {
+      stepMatch(m, 1 / 30, null);
+      for (const e of m.events) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
+      m.events.length = 0;
+      for (const a of m.athletes) {
+        if (!Number.isFinite(a.x + a.y + a.z + a.clean)) simFaults.push(`${a.name} NaN (seed ${seed})`);
+        else if (!inArena(a.x, a.z, 0.2)) simFaults.push(`${a.name} outside (seed ${seed})`);
+        const [u, v] = toLocal(a.x, a.z);
+        if (a.y > 2.3) perchTop = Math.max(perchTop, a.y);
+        if (Math.hypot(u - PROPS.tower.u, v - PROPS.tower.v) < 1.5) towerTop = Math.max(towerTop, a.y);
+      }
+      steps++;
+    }
+    simMs += performance.now() - t0;
+    simSteps += steps;
+    lengths.push(m.time);
+    if (m.phase !== 'over') simFaults.push(`seed ${seed} never ended`);
+    if (!m.score.blue || !m.score.orange) simFaults.push(`seed ${seed}: ${m.score.blue}-${m.score.orange}`);
+  }
+  const needed = ['soak', 'highFive', 'respawn', 'drum', 'crate', 'desk'].filter((k) => !kinds[k]);
+  check('an all-bot 4v4 plays out: both teams score, nobody leaves the arena, roofs and tower are held, High-Fives, drums, desks and the crate all happen',
+    simFaults.length === 0 && needed.length === 0 && perchTop > 2.4 && towerTop > 1.8,
+    [...new Set(simFaults)].slice(0, 4).join('; ') || (needed.length ? `never: ${needed.join(', ')}` : '') || (perchTop <= 2.4 ? 'nobody on a roof' : towerTop <= 1.8 ? 'nobody on the tower' : `matches of ${lengths.map((t) => t.toFixed(0)).join(', ')} s; ${kinds.soak} soaks, ${kinds.highFive} High-Fives, ${kinds.desk} desks; ${(simMs / simSteps).toFixed(2)} ms a step`));
 
   // ---- The words: both voices, and nothing violent anywhere (it is a splash-and-tag Sports Day, not a shoot-out)
   const VIOLENT = /\b(kill\w*|shoot\w*|shot|guns?|weapons?|dead|die[sd]?|dying|death|eliminat\w*|blood\w*|bombs?|grenades?|snipers?|headshots?|ammo|attack\w*|wars?|fight\w*|enem(y|ies)|murder\w*|knife|knives|stab\w*|slaughter\w*|wound\w*|hostage\w*|assault\w*|battle\w*|frag\w*)\b/i;
@@ -2950,7 +3103,8 @@ console.log('\n== MVIT Ground League ==');
     else if (v && typeof v === 'object') Object.values(v).forEach(gather);
   };
   gather([COPY.general.league, COPY.local.league, COPY.general.hud.spots.league, COPY.local.hud.spots.league, groundLeague.title, groundLeague.pitch]);
-  const violent = leagueText.filter((s) => VIOLENT.test(s));
+  // the Local voice's "Backbencher Paper Shot" is the one shot allowed: a folded paper off a rubber band, the classroom's oldest prank
+  const violent = leagueText.filter((s) => VIOLENT.test(s.replace(/\bpaper shot\b/gi, 'paper flick')));
   const g = COPY.general.league;
   const l = COPY.local.league;
   const twoVoices = g.name !== l.name && g.hud.grids.length === 8 && l.hud.grids.length === 8 && g.lobby.how.length === l.lobby.how.length && leagueText.every((s) => s.trim().length > 0);

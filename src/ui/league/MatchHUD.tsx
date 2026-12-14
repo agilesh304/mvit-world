@@ -1,0 +1,294 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useCopy } from '../../core/copy/VibeContext';
+import { useStore } from '../../core/activities/store';
+import { leagueInput, leagueView, type MatchFeedLine } from '../../core/league/leagueLive';
+import { thumbStick } from '../../core/controller/sprintStick';
+import { GEAR_ORDER, type GearId } from '../../core/league/leagueRules';
+import { TEAM_COLOURS, type Team } from '../../core/league/arenaLayout';
+
+interface MatchHUDProps {
+  touch: boolean;
+  onLeave: () => void;
+}
+
+const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+const teamText = (t: Team) => (t === 'blue' ? '#8fb6f5' : '#ffb27a');
+
+/** A held button: pointer down sets, up, cancel or a lost capture clears. Never a click, so the thumb can stay on it */
+function holdProps(set: (on: boolean) => void) {
+  return {
+    'data-ui-control': 'true',
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      set(true);
+    },
+    onPointerUp: () => set(false),
+    onPointerCancel: () => set(false),
+    onLostPointerCapture: () => set(false),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  } as const;
+}
+
+/**
+ * The match on screen, over the arena HUD: the score and the clock, your Cleanliness, the gear, the aim mark, the countdown, kneeling and
+ * High-Fives, the feed of who soaked whom, and the end card. On a phone the thumb buttons sit round Jump; on a laptop the keys are shown.
+ */
+export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
+  const copy = useCopy();
+  const t = copy.league.match;
+  const view = useStore(leagueView);
+  const [hit, setHit] = useState(0);
+  const lastLanded = useRef(0);
+  const [firing, setFiring] = useState(false);
+  const [lifting, setLifting] = useState(false);
+  useEffect(() => {
+    if (!view) return;
+    if (view.landed > lastLanded.current) setHit((n) => n + 1);
+    lastLanded.current = view.landed;
+  }, [view]);
+  // "Splash!" for a moment when the countdown runs out
+  const phase = view?.phase;
+  const [go, setGo] = useState(false);
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    if (lastPhase.current === 'countdown' && phase === 'play') {
+      setGo(true);
+      const id = window.setTimeout(() => setGo(false), 1100);
+      lastPhase.current = phase;
+      return () => window.clearTimeout(id);
+    }
+    lastPhase.current = phase;
+  }, [phase]);
+  // the end card covers the screen: let go of the stick and the held buttons under it
+  const over = !!view?.over;
+  useEffect(() => {
+    if (!over) return;
+    thumbStick.release();
+    leagueInput.fire = false;
+    leagueInput.highFive = false;
+    setFiring(false);
+    setLifting(false);
+  }, [over]);
+  useEffect(
+    () => () => {
+      leagueInput.fire = false;
+      leagueInput.highFive = false;
+    },
+    []
+  );
+  if (!view) return null;
+  const you = view.you;
+  const name = (n: string, isYou: boolean) => (isYou ? t.you : n);
+  const feedText = (f: MatchFeedLine) =>
+    f.kind === 'soak' ? t.feed.soak(name(f.by, f.byYou), name(f.who, f.whoYou)) : f.kind === 'highFive' ? t.feed.highFive(name(f.by, f.byYou), name(f.who, f.whoYou)) : f.kind === 'drum' ? t.feed.drum(name(f.by, f.byYou)) : t.feed.crate(name(f.who, f.whoYou));
+  const meterColour = you.clean > 60 ? '#5fd38a' : you.clean > 30 ? '#f0c51c' : '#ff6b8a';
+  const playing = view.phase === 'play';
+  const setFire = (on: boolean) => {
+    leagueInput.fire = on;
+    setFiring(on);
+  };
+  const setLift = (on: boolean) => {
+    leagueInput.highFive = on;
+    setLifting(on);
+  };
+  const gearSlot = (g: GearId, i: number) => {
+    const on = you.gear === g;
+    const extra = g === 'pichkari' ? <span className="league-tank" style={{ ['--fill' as string]: `${Math.round(you.tank * 100)}%` }} /> : g === 'balloon' ? <span className="text-[11px] font-bold">×{you.balloons}</span> : <span className="text-[11px] font-bold">∞</span>;
+    return (
+      <button
+        key={g}
+        type="button"
+        data-ui-control="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.currentTarget.blur();
+          leagueInput.gearPick = g;
+        }}
+        title={t.gear[g]}
+        aria-label={t.gear[g]}
+        aria-pressed={on}
+        className={`league-slot pointer-events-auto ${on ? 'league-slot-on' : ''}`}
+      >
+        {!touch && <kbd className="key">{i + 1}</kbd>}
+        <span className="text-[13px] font-semibold">{t.gearShort[g]}</span>
+        {extra}
+      </button>
+    );
+  };
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[35]">
+      {/* score and clock */}
+      <div className="league-score-pos">
+        <div className="league-score">
+          <span className="league-score-team" style={{ background: TEAM_COLOURS.blue.jersey }}>{view.score.blue}</span>
+          <span className="league-score-mid">
+            <span className="font-display text-[17px] font-extrabold tabular-nums">{clockText(view.clock)}</span>
+            <span className="text-[10px] tracking-wide text-steel-dim uppercase">{t.firstTo(view.target)}</span>
+          </span>
+          <span className="league-score-team" style={{ background: TEAM_COLOURS.orange.jersey }}>{view.score.orange}</span>
+        </div>
+      </div>
+
+      {/* Cleanliness, under the team chip (under the score on a phone held upright) */}
+      <div className="league-meter">
+        <div className="flex items-center justify-between gap-3 text-[12px] font-semibold">
+          <span>{t.clean}</span>
+          <span className="tabular-nums">{you.clean}</span>
+        </div>
+        <div className="league-meter-track">
+          <div className="league-meter-fill" style={{ width: `${you.clean}%`, background: meterColour }} />
+        </div>
+        {you.boost > 0 && <div className="mt-1 text-[11px] font-bold text-[#ffd75a]">⚡ {t.boost} {you.boost}</div>}
+      </div>
+
+      {/* the feed, under the map */}
+      <div className="league-feed">
+        {view.feed.map((f) => (
+          <div key={f.id} className="league-feed-line" style={{ borderLeftColor: teamText(f.byTeam) }}>
+            {feedText(f)}
+          </div>
+        ))}
+      </div>
+
+      {/* aim mark, and a flash when a splash of yours lands */}
+      {playing && you.state === 'play' && (
+        <div className="league-reticle" aria-hidden="true">
+          <span className="league-reticle-dot" />
+          {hit > 0 && <span key={hit} className="league-hit" />}
+        </div>
+      )}
+
+      {/* countdown, the crate */}
+      {view.phase === 'countdown' && (
+        <div className="league-count" aria-live="assertive">
+          <span key={view.countdown} className="league-count-n">{view.countdown}</span>
+        </div>
+      )}
+      {playing && go && <div className="league-count"><span className="league-count-n league-count-go">{t.go}</span></div>}
+      {view.crateReady && playing && <div className="league-toast">{t.crateReady}</div>}
+
+      {/* kneeling, and helping someone up */}
+      {you.state !== 'play' && view.phase !== 'over' && (
+        <div className="league-down" aria-live="polite">
+          <div className="text-[17px] font-extrabold">{t.soaked}</div>
+          <div className="mt-0.5 text-[13px] text-steel-dim">{you.helper ? t.beingLifted(you.helper) : you.state === 'down' ? t.waitLift : t.back(you.timer)}</div>
+          {you.state === 'down' && <div className="league-lift-track"><div className="league-lift-fill" style={{ width: `${Math.round(you.lifted * 100)}%` }} /></div>}
+        </div>
+      )}
+      {you.canLift && playing && (
+        touch ? (
+          <button type="button" {...holdProps(setLift)} className={`league-lift-button pointer-events-auto ${lifting ? 'scale-95' : ''}`}>
+            <span>{t.liftButton}</span>
+            <span className="text-[12px] font-semibold opacity-90">{you.canLift}</span>
+            <span className="league-lift-ring" style={{ ['--fill' as string]: `${Math.round(you.lifting * 100)}%` }} />
+          </button>
+        ) : (
+          <div className="league-lift-hint">
+            {t.lift(you.canLift, false)}
+            <div className="league-lift-track"><div className="league-lift-fill" style={{ width: `${Math.round(you.lifting * 100)}%` }} /></div>
+          </div>
+        )
+      )}
+
+      {/* the kit */}
+      {touch ? (
+        <>
+          <button type="button" {...holdProps(setFire)} aria-label={t.splash} className={`league-fire pointer-events-auto ${firing ? 'league-fire-on' : ''}`}>
+            {t.splash}
+          </button>
+          <div className="league-touch-kit">
+            <button
+              type="button"
+              data-ui-control="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => leagueInput.gearNext++}
+              aria-label={t.gear[GEAR_ORDER[(GEAR_ORDER.indexOf(you.gear) + 1) % 3]]}
+              className="league-round pointer-events-auto"
+            >
+              <span className="text-[12px] font-bold">{t.gearShort[you.gear]}</span>
+              <span className="text-[10px] opacity-80">{you.gear === 'pichkari' ? `${Math.round(you.tank * 100)}%` : you.gear === 'balloon' ? `×${you.balloons}` : '∞'}</span>
+            </button>
+            <button
+              type="button"
+              data-ui-control="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => leagueInput.desk++}
+              aria-label={t.desk}
+              disabled={you.desks < 1}
+              className="league-round pointer-events-auto"
+            >
+              <span className="text-[12px] font-bold">{t.deskShort}</span>
+              <span className="text-[10px] opacity-80">×{you.desks}</span>
+            </button>
+            <button
+              type="button"
+              data-ui-control="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => (leagueInput.crouch = !leagueInput.crouch)}
+              aria-pressed={you.crouch}
+              className={`league-round pointer-events-auto ${you.crouch ? 'league-round-on' : ''}`}
+            >
+              <span className="text-[12px] font-bold">{you.crouch ? t.stand : t.crouch}</span>
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="league-desk-kit">
+          <div className="flex items-stretch gap-1.5">
+            {GEAR_ORDER.map(gearSlot)}
+            <button type="button" data-ui-control="true" onClick={(e) => { e.currentTarget.blur(); leagueInput.desk++; }} title={t.desk} aria-label={t.desk} className="league-slot pointer-events-auto" disabled={you.desks < 1}>
+              <kbd className="key">G</kbd>
+              <span className="text-[13px] font-semibold">{t.deskShort}</span>
+              <span className="text-[11px] font-bold">×{you.desks}</span>
+            </button>
+            <button type="button" data-ui-control="true" onClick={(e) => { e.currentTarget.blur(); leagueInput.crouch = !leagueInput.crouch; }} aria-pressed={you.crouch} className={`league-slot pointer-events-auto ${you.crouch ? 'league-slot-on' : ''}`}>
+              <kbd className="key">C</kbd>
+              <span className="text-[13px] font-semibold">{you.crouch ? t.stand : t.crouch}</span>
+            </button>
+          </div>
+          <div className="league-keys">{t.keys}</div>
+        </div>
+      )}
+
+      {/* the end */}
+      {view.over && (
+        <div className="league-end-wrap pointer-events-auto" data-ui-control="true">
+          <div className="league-end panel" role="dialog" aria-label={view.over.winner === 'draw' ? t.end.draw : t.end[view.over.winner]}>
+            <div className="flex">
+              <span className="h-1.5 flex-1" style={{ background: TEAM_COLOURS.blue.jersey }} />
+              <span className="h-1.5 flex-1" style={{ background: TEAM_COLOURS.orange.jersey }} />
+            </div>
+            <div className="px-5 pt-4 pb-5 text-center">
+              <div className="font-display text-[22px] leading-tight font-extrabold" style={{ color: view.over.winner === 'draw' ? undefined : teamText(view.over.winner) }}>
+                {view.over.winner === 'draw' ? t.end.draw : t.end[view.over.winner]}
+              </div>
+              <div className="font-display mt-1 text-[34px] font-extrabold tabular-nums">
+                <span style={{ color: teamText('blue') }}>{view.score.blue}</span>
+                <span className="text-steel-dim px-2 text-[24px]">–</span>
+                <span style={{ color: teamText('orange') }}>{view.score.orange}</span>
+              </div>
+              <div className="league-mvp mt-3">
+                <div className="text-[11px] tracking-wider text-[#ffd75a] uppercase">★ {t.end.mvp}</div>
+                <div className="text-[18px] font-bold" style={{ color: teamText(view.over.mvp.team) }}>{view.over.mvp.you ? t.you : view.over.mvp.name}</div>
+                <div className="text-[12px] text-steel-dim">{t.end.line(view.over.mvp.tags, view.over.mvp.hits, view.over.mvp.highFives)}</div>
+              </div>
+              <div className="mt-3 text-[12px] text-steel-dim">
+                {t.end.yours}: {t.end.line(view.over.you.tags, view.over.you.hits, view.over.you.highFives)}
+              </div>
+              <div className="mt-4 flex gap-2">
+                <button type="button" onClick={onLeave} className="panel panel-button flex-1 justify-center">
+                  {t.end.back}
+                </button>
+                <button type="button" onClick={() => leagueInput.again++} className="action-button flex-1 px-4 text-[15px]">
+                  {t.end.again}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

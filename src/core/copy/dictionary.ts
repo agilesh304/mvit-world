@@ -125,6 +125,42 @@ export interface Copy {
     lobby: { intro: string; open: string; how: string[]; team: string; enter: string; close: string; next: string };
     curtain: { sub: string; back: string };
     hud: { mode: string; team: string; leave: string; leaveHint: string; map: string; grid(n: number, name: string): string; grids: string[] };
+    /** Phase 2A: the 4v4 splash-off against bots. Cleanliness, never health; soaked, never anything worse */
+    match: {
+      firstTo(n: number): string;
+      go: string;
+      clean: string;
+      gear: Record<'paper' | 'pichkari' | 'balloon', string>;
+      /** one or two words, for a button */
+      gearShort: Record<'paper' | 'pichkari' | 'balloon', string>;
+      desk: string;
+      deskShort: string;
+      crouch: string;
+      stand: string;
+      splash: string;
+      /** desktop only: the keys, one line */
+      keys: string;
+      soaked: string;
+      waitLift: string;
+      back(seconds: number): string;
+      beingLifted(name: string): string;
+      lift(name: string, touch: boolean): string;
+      liftButton: string;
+      crateReady: string;
+      boost: string;
+      you: string;
+      feed: { soak(by: string, who: string): string; highFive(by: string, who: string): string; drum(by: string): string; crate(who: string): string };
+      end: {
+        blue: string;
+        orange: string;
+        draw: string;
+        mvp: string;
+        line(tags: number, hits: number, highFives: number): string;
+        yours: string;
+        again: string;
+        back: string;
+      };
+    };
   };
   activity: {
     metres(n: number): string;
@@ -483,28 +519,66 @@ const GENERAL: Copy = {
   league: {
     name: 'MVIT Ground League',
     lobby: {
-      intro: 'Sports Day 4v4 under the floodlights: Team Blue against Team Orange on the Sports Ground.',
-      open: 'Open now: the practice walk. Scout the ground before the squads arrive.',
+      intro: 'Sports Day 4v4 under the floodlights: Team Blue against Team Orange on the Sports Ground. A splash-off, first to 15.',
+      open: 'You and three Blue bots against four Orange bots. Splash them until their Cleanliness hits zero; keep your own jersey clean.',
       how: [
-        'Bus 1 has a ramp at the back, and a bridge joins the two bus roofs.',
-        'The referee tower has stairs on the Orange side; the DJ stage has steps at both ends.',
-        'The chalk dashes split the ground into 8 grids, so you can call "Grid 4!" to your squad.',
-        'Leave any time from the top of the screen. The campus waits exactly as you left it.',
+        'Your kit: the Paper-Bullet Flick (endless, fast), the Fest Pichkari (close stream) and the Double Water-Balloon (a lob round corners).',
+        'Duck behind cover to hide, stand up to splash. The Pop-Up Exam Desk opens instant cover in front of you.',
+        'Soaked? You kneel to wipe off. A teammate who holds a High-Five next to you gets you back up.',
+        'Climb the ramp, the crate stair, the tower or the stage for height. The glowing crate wakes up now and then: grab it for a burst of speed.',
       ],
-      team: 'You warm up with Team Blue',
-      enter: 'Walk onto the ground',
+      team: 'You play for Team Blue',
+      enter: 'Start the match',
       close: 'Not now',
-      next: 'Next up: bot squads, splash gear (pichkari, water balloons), the Pop-Up Exam Desk and the Cleanliness meter.',
+      next: 'Coming next: the 9-item stall between rounds, the PT Whistle Zone, and squads with friends.',
     },
     curtain: { sub: 'Sports Day · Floodlit fixture', back: 'Back to campus' },
     hud: {
-      mode: 'Practice walk',
+      mode: 'Team splash-off',
       team: 'Team Blue',
       leave: 'Leave',
       leaveHint: 'Leave the ground and go back to campus',
       map: 'Ground map',
       grid: (n, name) => `Grid ${n} · ${name}`,
       grids: ['Bleachers & ramp', 'Bus 1', 'Blue tent', 'DJ stage & nets', 'Bus 2 & water cans', 'Banners & van', 'Referee tower', 'Food stall'],
+    },
+    match: {
+      firstTo: (n) => `First to ${n}`,
+      go: 'Splash!',
+      clean: 'Cleanliness',
+      gear: { paper: 'Paper-Bullet Flick', pichkari: 'Fest Pichkari', balloon: 'Double Water-Balloon' },
+      gearShort: { paper: 'Paper', pichkari: 'Pichkari', balloon: 'Balloon' },
+      desk: 'Pop-Up Exam Desk',
+      deskShort: 'Desk',
+      crouch: 'Duck',
+      stand: 'Stand',
+      splash: 'Splash',
+      keys: 'Click or F: splash · 1 2 3: gear · C: duck · G: desk · hold E: High-Five',
+      soaked: 'Soaked! Wiping the colour off…',
+      waitLift: 'A teammate can High-Five you back up',
+      back: (s) => `Back at the tent in ${s}`,
+      beingLifted: (name) => `${name} is giving you a High-Five…`,
+      lift: (name, touch) => (touch ? `Hold High-Five: help ${name} up` : `Hold E: High-Five ${name}`),
+      liftButton: 'High-Five',
+      crateReady: 'The crate is glowing: grab it!',
+      boost: 'Crate boost',
+      you: 'You',
+      feed: {
+        soak: (by, who) => `${by} soaked ${who}`,
+        highFive: (by, who) => `${by} High-Fived ${who} back up`,
+        drum: (by) => `${by} burst a colour drum`,
+        crate: (who) => `${who} grabbed the crate`,
+      },
+      end: {
+        blue: 'Team Blue wins the splash-off!',
+        orange: 'Team Orange wins the splash-off!',
+        draw: 'Level at the whistle: both teams equally soaked',
+        mvp: 'Player of the match',
+        line: (tags, hits, highFives) => `${tags} soaked · ${hits} ${hits === 1 ? 'splash' : 'splashes'} landed · ${highFives} ${highFives === 1 ? 'High-Five' : 'High-Fives'}`,
+        yours: 'Your match',
+        again: 'Play again',
+        back: 'Return to campus',
+      },
     },
   },
   activity: {
@@ -1039,28 +1113,66 @@ const LOCAL: Copy = {
   league: {
     name: 'Ground-u Gethu Cup',
     lobby: {
-      intro: 'Floodlight la Sports Day 4v4: Team Blue vs Team Orange, namma Sports Ground la.',
-      open: 'Ippo open: practice walk. Squad varradhukku munnaadi ground ah suthi paaru.',
+      intro: 'Floodlight la Sports Day 4v4: Team Blue vs Team Orange, namma Sports Ground la. Splash-off, first to 15.',
+      open: 'Nee plus moonu Blue bot, ethirla naalu Orange bot. Avanga Cleanliness zero aagura varaikkum splash pannu; un jersey ah clean ah vachiko.',
       how: [
-        'Bus 1 pinnaadi ramp irukku, rendu bus roof ku naduvula bridge.',
-        'Referee tower ku Orange pakkam padi; DJ stage ku rendu pakkamum steps.',
-        'Chalk dash ground ah 8 grid ah pirikkudhu. "Grid 4!" nu squad ku sollu.',
-        'Mela irukkura Leave eppo venaalum. Campus apdiye wait pannum.',
+        'Un kit: Backbencher Paper Shot (fast, mudiyave mudiyaadhu), Holi Pichkari (pakkathula stream), Rendu Water Balloon (corner ku lob).',
+        'Cover pinnaadi kuninju olinji iru, ezhundhu splash pannu. Pop-Up Exam Desk munnaadi udane cover tharum.',
+        'Full ah nanainjiducha? Mandi pottu colour thudai. Team mate pakkathula vandhu Proxy kudutha thirumba ezhundhuruva.',
+        'Ramp, crate padi, tower, stage mela yeri height pidi. Naduvula crate glow aagum bodhu pudi, speed boost kidaikkum.',
       ],
-      team: 'Nee Team Blue oda warm-up',
-      enter: 'Ground ku po',
+      team: 'Nee Team Blue la',
+      enter: 'Match aarambi',
       close: 'Apparam',
-      next: 'Adutha round: bot squad, splash gear (pichkari, water balloon), Pop-Up Exam Desk, Cleanliness meter.',
+      next: 'Adutha round: round naduvula 9-item kadai, PT Whistle Zone, friends oda squad.',
     },
     curtain: { sub: 'Sports Day · Floodlight match', back: 'Campus ku thirumbi' },
     hud: {
-      mode: 'Practice walk',
+      mode: 'Team splash-off',
       team: 'Team Blue',
       leave: 'Veliya vaa',
       leaveHint: 'Ground vittu campus ku thirumbi po',
       map: 'Ground map',
       grid: (n, name) => `Grid ${n} · ${name}`,
       grids: ['Bleachers, ramp', 'Bus 1', 'Blue tent', 'DJ stage, net', 'Bus 2, water can', 'Banner, van', 'Referee tower', 'Food stall'],
+    },
+    match: {
+      firstTo: (n) => `${n} first ah eduthavanga win`,
+      go: 'Splash pannu!',
+      clean: 'Cleanliness',
+      gear: { paper: 'Backbencher Paper Shot', pichkari: 'Holi Pichkari', balloon: 'Rendu Water Balloon' },
+      gearShort: { paper: 'Paper', pichkari: 'Pichkari', balloon: 'Balloon' },
+      desk: 'Pop-Up Exam Desk',
+      deskShort: 'Desk',
+      crouch: 'Kuni',
+      stand: 'Ezhundhu',
+      splash: 'Splash',
+      keys: 'Click illa F: splash · 1 2 3: gear · C: kuni · G: desk · E pudichu: Proxy',
+      soaked: 'Full ah nanainjiduchu! Colour thudaikkura…',
+      waitLift: 'Team mate vandhu Proxy kudutha udane ezhundhuruva',
+      back: (s) => `${s} la tent ku thirumbi`,
+      beingLifted: (name) => `${name} unakku Proxy kudukkuraanga…`,
+      lift: (name, touch) => (touch ? `Proxy pudichu vai: ${name} ah ezhuppu` : `E pudichu: ${name} ku Proxy kudu`),
+      liftButton: 'Give Proxy',
+      crateReady: 'Crate glow aagudhu: odi po pudi!',
+      boost: 'Crate boost',
+      you: 'Nee',
+      feed: {
+        soak: (by, who) => `${by} ${who} ah full ah nanaichitaanga`,
+        highFive: (by, who) => `${by} ${who} ku Proxy kuduthu ezhuppitaanga`,
+        drum: (by) => `${by} colour drum ah odachitaanga`,
+        crate: (who) => `${who} crate ah pudichitaanga`,
+      },
+      end: {
+        blue: 'Team Blue jeichiduchu!',
+        orange: 'Team Orange jeichiduchu!',
+        draw: 'Draw! Rendu team um sema ah nanainjiduchu',
+        mvp: 'Match oda hero',
+        line: (tags, hits, highFives) => `${tags} pera nanaichaanga · ${hits} splash · ${highFives} Proxy`,
+        yours: 'Un match',
+        again: 'Innoru match',
+        back: 'Campus ku thirumbi po',
+      },
     },
   },
   activity: {

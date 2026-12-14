@@ -25,6 +25,8 @@ import { MIN_CAMERA_DISTANCE, clampToCanopies, duckBelowCanopies } from './canop
 import { TurnFollow } from './turnFollow';
 import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, viewAim, viewPosition, VIEW_MODES, type CameraMode, type ViewParams } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
+import { useStore } from '../activities/store';
+import { leagueBody, leagueMove } from '../league/leagueLive';
 
 export interface TeleportCommand {
   position: [number, number, number];
@@ -94,6 +96,9 @@ const _sightBlockers: THREE.Mesh[] = [];
 const _posts: THREE.Mesh[] = [];
 const _view: ViewParams = { yawOffset: 0, pitch: 0, dist: 0, lift: 0, eyes: 0, fov: 46, shoulder: 0, ahead: 0 };
 const _right = new THREE.Vector3();
+const _lowTarget = new THREE.Vector3();
+/** Ducked in Ground League, the camera comes down by this much with the body */
+const CROUCH_CAMERA = 0.34;
 
 /** Reduced motion asked for: the eye camera neither bobs nor widens; footsteps still sound */
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -118,6 +123,8 @@ export const Player: React.FC<PlayerProps> = ({
   onPlayerMove,
 }) => {
   const hasColliders = useEcctrlStore((s) => s.colliderMeshesArray.length > 0);
+  /** Ground League: frozen (countdown, kneeling, the end card), ducked, the gear's pace */
+  const league = useStore(leagueMove);
   const ecctrlRef = useRef<BVHEcctrlApi | null>(null);
   const isMovingRef = useRef(false);
   const isRunningRef = useRef(false);
@@ -306,6 +313,7 @@ export const Player: React.FC<PlayerProps> = ({
     if (steersByKey && thumbStick.locked) thumbStick.release();
     let moveX = thumbStick.x + (keys.rightward ? 1 : 0) - (keys.leftward ? 1 : 0);
     let moveY = thumbStick.y + (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+    if (league.frozen) moveX = moveY = 0;
     const push = Math.hypot(moveX, moveY);
     if (push > 1) {
       moveX /= push;
@@ -363,7 +371,8 @@ export const Player: React.FC<PlayerProps> = ({
       smoothTarget.current.z = THREE.MathUtils.lerp(smoothTarget.current.z, pos.z, view.eyes);
     }
 
-    const target = smoothTarget.current;
+    // ducked in Ground League, the camera follows the body down
+    const target = leagueBody.crouchShown > 0.001 ? _lowTarget.copy(smoothTarget.current).setY(smoothTarget.current.y - CROUCH_CAMERA * leagueBody.crouchShown) : smoothTarget.current;
     const colliders = useEcctrlStore.getState().colliderMeshesArray;
     _sightBlockers.length = 0;
     _posts.length = 0;
@@ -555,12 +564,14 @@ export const Player: React.FC<PlayerProps> = ({
     moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, cameraMode === 'front');
     ecctrlRef.current?.setMovement({
       joystick: _move,
-      run: thumbStick.run || runsByKey(Boolean(keys.run)),
-      jump: mobileControlState.jump || Boolean(keys.jump),
+      run: !league.crouch && (thumbStick.run || runsByKey(Boolean(keys.run))),
+      jump: !league.frozen && !league.crouch && (mobileControlState.jump || Boolean(keys.jump)),
     });
 
     // Standing still in front view, turn to the camera; from the eyes, the body follows the gaze
     const model = ecctrlRef.current?.model;
+    // Splashing in Ground League: the body turns to where the splash goes
+    if (model && leagueBody.on && leagueBody.face !== null && Number.isFinite(leagueBody.face)) model.quaternion.slerp(_turn.setFromAxisAngle(_up, leagueBody.face), 1 - Math.exp(-22 * dt));
     if (model && !s.seat && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
       // by quaternion: the controller's own turns come back as flipped Euler angles past 90 degrees
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, camYaw.current + Math.PI), 1 - Math.exp(-8 * dt));
@@ -608,8 +619,8 @@ export const Player: React.FC<PlayerProps> = ({
       delay={0.1}
       colliderCapsuleArgs={[PLAYER_MOTION.radius, 0.65, 4, 8]}
       floatHeight={0.18}
-      maxWalkSpeed={PLAYER_MOTION.walk * speedBoost * pace}
-      maxRunSpeed={PLAYER_MOTION.run * speedBoost}
+      maxWalkSpeed={PLAYER_MOTION.walk * speedBoost * pace * league.walk}
+      maxRunSpeed={PLAYER_MOTION.run * speedBoost * league.run}
       jumpVel={PLAYER_MOTION.jump * jumpBoost}
       turnSpeed={14}
     >
