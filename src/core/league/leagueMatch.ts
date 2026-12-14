@@ -115,15 +115,29 @@ export interface MatchOptions {
   /** seconds of play (shots use a short clock to reach the end card) */
   seconds?: number;
   countdown?: number;
+  /** soaks a side needs to win (MATCH.target by default) */
+  target?: number;
   /** verify: the player's seat goes to a bot too */
   allBots?: boolean;
+  /** athletes a side: 4 (4v4, the default), 2 (2v2) or 1 (1v1 Showdown) */
+  teamSize?: number;
+  /**
+   * The real players (a Squad Lobby room). Blue slot 0 is always athlete 0, the one `stepMatch`'s own input drives (the host); the others
+   * take the seats named here and are driven by `remote` inputs. Empty seats are bots. Default: just the player at Blue slot 0
+   */
+  humans?: ReadonlyArray<{ team: Team; slot: number; name: string }>;
 }
+
+/** Athlete ids in a match of `teamSize` a side: Blue slots first, then Orange */
+export const athleteIdOf = (team: Team, slot: number, teamSize: number): number => (team === 'blue' ? slot : teamSize + slot);
 
 export interface MatchState {
   phase: 'countdown' | 'play' | 'over';
   countdown: number;
   clock: number;
   time: number;
+  /** soaks to win */
+  target: number;
   score: Record<Team, number>;
   athletes: Athlete[];
   pieces: Piece[];
@@ -188,14 +202,22 @@ export function createMatch(world: MatchWorld, opts: MatchOptions = {}): MatchSt
     athletes.push(a);
     return a;
   };
-  add('blue', 0, opts.allBots === true, 'You');
-  BOT_NAMES.blue.forEach((n, i) => add('blue', i + 1, true, n));
-  BOT_NAMES.orange.forEach((n, i) => add('orange', i, true, n));
+  const size = Math.max(1, Math.min(4, Math.round(opts.teamSize ?? 4)));
+  const humans = opts.allBots ? [] : (opts.humans ?? [{ team: 'blue' as Team, slot: 0, name: 'You' }]);
+  const human = (team: Team, slot: number) => humans.find((h) => h.team === team && h.slot === slot);
+  for (const team of ['blue', 'orange'] as const)
+    for (let slot = 0; slot < size; slot++) {
+      const h = human(team, slot);
+      // the bots keep their names by seat; Blue's first seat only goes to a bot for verify (and keeps its old name there)
+      const botName = team === 'blue' ? (slot === 0 ? (opts.allBots ? 'You' : 'Sanjay') : BOT_NAMES.blue[slot - 1]) : BOT_NAMES.orange[slot];
+      add(team, slot, !h, h ? h.name : botName);
+    }
   const m: MatchState = {
     phase: 'countdown',
     countdown: opts.countdown ?? MATCH.countdown,
     clock: opts.seconds ?? MATCH.seconds,
     time: 0,
+    target: Math.max(1, Math.round(opts.target ?? MATCH.target)),
     score: { blue: 0, orange: 0 },
     athletes,
     pieces: [],
@@ -374,7 +396,7 @@ export function assistAim(m: MatchState, a: Athlete, aim: readonly [number, numb
   return lob(a.gear, tx - a.x, chestY(best) - hy, tz - a.z);
 }
 
-function deskPrism(x: number, y: number, z: number, heading: number): Prism {
+export function deskPrism(x: number, y: number, z: number, heading: number): Prism {
   const { width, depth, height } = MATCH.desk;
   const [fx, fz] = [Math.sin(heading), Math.cos(heading)];
   const [rx, rz] = [fz, -fx];
@@ -415,7 +437,7 @@ function land(m: MatchState, who: Athlete, amount: number, by: Athlete, gear: Ge
   m.score[by.team] += 1;
   by.stats.tags += 1;
   m.events.push({ kind: 'soak', who: who.id, by: by.id, gear });
-  if (m.score[by.team] >= MATCH.target) finish(m);
+  if (m.score[by.team] >= m.target) finish(m);
 }
 
 function burstDrum(m: MatchState, i: number, by: Athlete): void {
@@ -623,8 +645,34 @@ export function liftable(m: MatchState, a: Athlete): Athlete | null {
   return best;
 }
 
-/** One step of the match. `input` drives athlete 0 unless it is a bot. Events of the step are in `m.events` (the caller empties it) */
-export function stepMatch(m: MatchState, dt: number, input: PlayerInput | null): void {
+/** A real player's frame on their athlete: where their own controller put them, and what they pressed */
+function drive(m: MatchState, me: Athlete, input: PlayerInput, step: number): void {
+  me.speed = Math.hypot(input.x - me.x, input.z - me.z) / step;
+  me.x = input.x;
+  me.y = input.y;
+  me.z = input.z;
+  if (me.state === 'play') {
+    me.heading = me.aim > 0 ? me.heading : input.heading;
+    me.crouch = input.crouch;
+    if (input.gear && input.gear !== me.gear) me.gear = input.gear;
+    if (m.phase === 'play') {
+      if (input.fire) {
+        const help = input.assist > 0 ? assistAim(m, me, input.aim, input.assist) : null;
+        const [dx, dy, dz] = help ?? input.aim;
+        release(m, me, dx, dy, dz);
+      }
+      if (input.desk) openDesk(m, me);
+    }
+    const down = input.highFive ? liftable(m, me) : null;
+    me.helping = down ? down.id : -1;
+  } else me.helping = -1;
+}
+
+/**
+ * One step of the match. `input` drives athlete 0 unless it is a bot; `remote` drives the other real players by athlete id (a room's
+ * host runs the match for everyone). Events of the step are in `m.events` (the caller empties it)
+ */
+export function stepMatch(m: MatchState, dt: number, input: PlayerInput | null, remote?: Readonly<Record<number, PlayerInput>>): void {
   const step = Math.min(dt, 0.05);
   if (step <= 0) return;
   if (m.phase === 'countdown') {
@@ -638,27 +686,12 @@ export function stepMatch(m: MatchState, dt: number, input: PlayerInput | null):
     }
   }
   const me = m.athletes[0];
-  if (input && !me.bot) {
-    me.speed = Math.hypot(input.x - me.x, input.z - me.z) / step;
-    me.x = input.x;
-    me.y = input.y;
-    me.z = input.z;
-    if (me.state === 'play') {
-      me.heading = me.aim > 0 ? me.heading : input.heading;
-      me.crouch = input.crouch;
-      if (input.gear && input.gear !== me.gear) me.gear = input.gear;
-      if (m.phase === 'play') {
-        if (input.fire) {
-          const help = input.assist > 0 ? assistAim(m, me, input.aim, input.assist) : null;
-          const [dx, dy, dz] = help ?? input.aim;
-          release(m, me, dx, dy, dz);
-        }
-        if (input.desk) openDesk(m, me);
-      }
-      const down = input.highFive ? liftable(m, me) : null;
-      me.helping = down ? down.id : -1;
-    } else me.helping = -1;
-  }
+  if (input && !me.bot) drive(m, me, input, step);
+  if (remote)
+    for (const [id, r] of Object.entries(remote)) {
+      const a = m.athletes[Number(id)];
+      if (a && !a.bot && a.id !== 0 && r) drive(m, a, r, step);
+    }
   if (m.phase !== 'over') {
     for (const a of m.athletes) {
       tickAthlete(m, a, step);

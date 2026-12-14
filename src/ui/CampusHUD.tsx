@@ -13,6 +13,8 @@ import { useStore } from '../core/activities/store';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
 import { ActivityCard } from './ActivityCard';
+import { SoundButton } from './SoundButton';
+import { ScreenButton } from './ScreenButton';
 import type { Vitals } from '../core/data/freshness';
 import { FreshnessChip } from './FreshnessChip';
 import { PerkChips } from './canteen/PerkChips';
@@ -199,6 +201,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
 
           <div className="flex shrink-0 flex-col items-end gap-2">
             <div className="flex gap-2">
+              <SoundButton className="panel panel-button pointer-events-auto px-2.5" />
+              <ScreenButton className="panel panel-button pointer-events-auto px-2.5" />
               <button
                 type="button"
                 data-ui-control="true"

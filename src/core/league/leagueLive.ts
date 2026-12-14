@@ -103,6 +103,8 @@ export interface MatchFeedLine {
   /** the player's own part in it: the HUD says "You" in the voice */
   whoYou: boolean;
   byYou: boolean;
+  /** shots only: stays up without fading */
+  hold?: boolean;
 }
 
 /** What the HUD shows, refreshed a few times a second (a new object only when something changed) */

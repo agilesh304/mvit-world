@@ -23,7 +23,7 @@ import { standSpot, type Seat } from '../world/seats';
 import { ShotBlend, cameraShot } from './cameraShot';
 import { MIN_CAMERA_DISTANCE, clampToCanopies, duckBelowCanopies } from './canopyCamera';
 import { TurnFollow } from './turnFollow';
-import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, viewAim, viewPosition, VIEW_MODES, type CameraMode, type ViewParams } from './viewModes';
+import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, skyTilt, viewAim, viewPosition, VIEW_MODES, type CameraMode, type ViewParams } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { useStore } from '../activities/store';
 import { leagueAim, leagueBody, leagueMove, lookBy } from '../league/leagueLive';
@@ -106,6 +106,13 @@ const _tpsBlockers: THREE.Object3D[] = [];
 const _tpsOrigin = new THREE.Vector3();
 const _tpsDir = new THREE.Vector3();
 const TPS_START_PITCH = 0.06;
+/** `?look=N`: the Follow camera's pitch after a staged move, radians, negative looks up (the shots of the canopy) */
+const START_LOOK = (() => {
+  if (typeof window === 'undefined') return null;
+  const q = new URLSearchParams(window.location.search);
+  const n = Number(q.get('look'));
+  return q.has('look') && Number.isFinite(n) ? Math.max(VIEW_MODES.third.pitchRange[0], Math.min(VIEW_MODES.third.pitchRange[1], n)) : null;
+})();
 const _tpsLocal = new THREE.Ray();
 const _tpsInverse = new THREE.Matrix4();
 const _tpsHit = new THREE.Vector3();
@@ -303,7 +310,7 @@ export const Player: React.FC<PlayerProps> = ({
     ecctrlRef.current.model?.rotation.set(0, teleportCmd.yaw + Math.PI, 0); // back to the camera
     lastPos.current.set(...teleportCmd.position);
     // Map travel arrives wide and settles in once you walk; a snap move (staging, a scene) puts you straight into the follow framing
-    if (teleportCmd.snap) rig.resetFollow(VIEW_MODES.third.pitch, VIEW_MODES.third.dist);
+    if (teleportCmd.snap) rig.resetFollow(START_LOOK ?? VIEW_MODES.third.pitch, VIEW_MODES.third.dist);
     else rig.resetFollow(0.16, TELEPORT_CAMERA_DISTANCE);
     snap.current = teleportCmd.snap === true;
     arm.current = Infinity;
@@ -457,6 +464,9 @@ export const Player: React.FC<PlayerProps> = ({
       const felt = feel.update({ dt, moved: walked, vy: characterStatus.linvel.y, onGround: characterStatus.isOnGround !== false, yawRate: 0, time: performance.now() / 1000 });
       lastYaw.current = camYaw.current;
       if (felt.step > 0 && walked > 0) sfx.step(felt.step);
+      // the Squad Lobby borrows the camera to show the player on the pitch (MatchScene): the shooter lens stays underneath to return to
+      shot.apply(camera as THREE.PerspectiveCamera, dt);
+      if (shot.showsPlayer) bodyFade.current = bodyFadeAt(Math.hypot(camera.position.x - c.x, camera.position.y - c.y - 0.45, camera.position.z - c.z), 0);
     } else {
     if (wasCombat.current) {
       // back from a match: the open-world camera picks up behind the player
@@ -633,6 +643,9 @@ export const Player: React.FC<PlayerProps> = ({
     _lookDir.divideScalar(Math.max(lookLen, 1e-4)).lerp(_eyeDir, eyeLine);
     if (_lookDir.lengthSq() < 1e-4 || !isFiniteVec3(_lookDir)) _lookDir.copy(_eyeDir);
     camera.lookAt(_lookTarget.copy(camera.position).add(_lookDir));
+    // looking up past the boom's low angle: the lens tilts up from there, to the canopy and the sky (Follow and Front only)
+    const tilt = skyTilt(view);
+    if (tilt > 1e-4) camera.rotateX(tilt);
 
     // The walk as felt from the eyes: distance-driven steps, a landing dip, breathing, a wider lens at a sprint (walkFeel.ts)
     const yawNow = camYaw.current;

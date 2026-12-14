@@ -12,6 +12,9 @@ export interface LeagueOptions {
   gear?: GearId;
   firing?: boolean;
   duck?: boolean;
+  /** shots only: kneel once the match is on (`?down=1`), keep three feed lines up (`?feed=demo`) */
+  down?: boolean;
+  feedDemo?: boolean;
 }
 
 /** True while the arena's meshes and colliders are mounted: the curtain opens only then */

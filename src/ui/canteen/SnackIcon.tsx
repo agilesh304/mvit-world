@@ -77,8 +77,24 @@ const ART: Record<SnackId, React.ReactNode> = {
   ),
 };
 
-export const SnackIcon: React.FC<{ id: SnackId; size?: number }> = ({ id, size = 28 }) => (
-  <svg width={size} height={size} viewBox="0 0 28 28" className="shrink-0" aria-hidden="true">
-    {ART[id]}
-  </svg>
-);
+/** Snacks that read best as the phone's own picture: a cup of tea is ☕ and a puff is 🥐 on every keyboard */
+const EMOJI: Partial<Record<SnackId, string>> = { tea: '☕', 'egg-puff': '🥐' };
+
+export const SnackIcon: React.FC<{ id: SnackId; size?: number }> = ({ id, size = 28 }) => {
+  const emoji = EMOJI[id];
+  if (emoji)
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-grid shrink-0 place-items-center leading-none"
+        style={{ width: size, height: size, fontSize: Math.round(size * 0.82), fontFamily: '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif' }}
+      >
+        {emoji}
+      </span>
+    );
+  return (
+    <svg width={size} height={size} viewBox="0 0 28 28" className="shrink-0" aria-hidden="true">
+      {ART[id]}
+    </svg>
+  );
+};

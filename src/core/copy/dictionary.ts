@@ -122,7 +122,34 @@ export interface Copy {
   /** MVIT Ground League (core/league): the lobby, the curtain between campus and arena, and the arena's own HUD. No violent words: verify checks */
   league: {
     name: string;
-    lobby: { intro: string; open: string; how: string[]; team: string; enter: string; close: string; next: string };
+    /** The Squad Lobby on the pitch: modes, the squad, the room code and the invite */
+    squad: {
+      title: string;
+      modes: Record<'clash' | 'duo' | 'showdown' | 'practice', { name: string; sub: string }>;
+      squad: string;
+      rivals: string;
+      invite: string;
+      bot: string;
+      host: string;
+      you: string;
+      createRoom: string;
+      joinCode: string;
+      codePlaceholder: string;
+      join: string;
+      roomCode: string;
+      copyInvite: string;
+      copied: string;
+      shareText(code: string): string;
+      leaveRoom: string;
+      connecting: string;
+      online(n: number, seats: number): string;
+      waitHost: string;
+      start: string;
+      autofill: string;
+      how: string;
+      errors: Record<'offline' | 'notFound' | 'full' | 'hostLeft' | 'started', string>;
+      lobby: string;
+    };
     curtain: { sub: string; back: string };
     hud: { mode: string; team: string; leave: string; leaveHint: string; map: string; grid(n: number, name: string): string; grids: string[] };
     /** Phase 2A: the 4v4 splash-off against bots. Cleanliness, never health; soaked, never anything worse */
@@ -154,6 +181,8 @@ export interface Copy {
       /** for a screen reader: a splash came from this side */
       incoming: string;
       soaked: string;
+      /** the slim kneeling pill: one line */
+      soakedShort: string;
       waitLift: string;
       back(seconds: number): string;
       beingLifted(name: string): string;
@@ -172,6 +201,9 @@ export interface Copy {
         yours: string;
         again: string;
         back: string;
+        /** a guest in a room waits for the host to start the next match */
+        waitHost: string;
+        lobby: string;
       };
     };
   };
@@ -184,6 +216,8 @@ export interface Copy {
   /** The player's condition, shared by all games */
   freshness: { label: string; value(n: number): string; steady: string; tired: string };
   sound: { on: string; off: string };
+  /** The full-screen switch, and the phone's sideways prompt */
+  screen: { full: string; exit: string; rotate: string };
   /** Sitting on a bench (world/seats.ts). `any` fits every hour. The place of a line is also the name of its voice clip (audio/voiceClips.ts) */
   scenic: {
     standUp: string;
@@ -531,19 +565,43 @@ const GENERAL: Copy = {
   },
   league: {
     name: 'MVIT Ground League',
-    lobby: {
-      intro: 'Sports Day 4v4 under the floodlights: Team Blue against Team Orange on the Sports Ground. A splash-off, first to 15.',
-      open: 'You and three Blue bots against four Orange bots. Splash them until their Cleanliness hits zero; keep your own jersey clean.',
-      how: [
-        'Your kit: the Paper-Bullet Flick (endless, fast), the Fest Pichkari (close stream) and the Double Water-Balloon (a lob round corners).',
-        'Duck behind cover to hide, stand up to splash. The Pop-Up Exam Desk opens instant cover in front of you.',
-        'Soaked? You kneel to wipe off. A teammate who holds a High-Five next to you gets you back up.',
-        'Climb the ramp, the crate stair, the tower or the stage for height. The glowing crate wakes up now and then: grab it for a burst of speed.',
-      ],
-      team: 'You play for Team Blue',
-      enter: 'Start the match',
-      close: 'Not now',
-      next: 'Coming next: the 9-item stall between rounds, the PT Whistle Zone, and squads with friends.',
+    squad: {
+      title: 'Squad Lobby',
+      modes: {
+        clash: { name: '4v4 Clash Tag', sub: 'First to 15' },
+        duo: { name: '2v2 Duo', sub: 'First to 10' },
+        showdown: { name: '1v1 Showdown', sub: 'First to 7' },
+        practice: { name: 'Practice', sub: 'You and bots' },
+      },
+      squad: 'Your squad · Team Blue',
+      rivals: 'Team Orange',
+      invite: '+ Invite',
+      bot: 'Bot',
+      host: 'Host',
+      you: 'You',
+      createRoom: 'Create room',
+      joinCode: 'Join code',
+      codePlaceholder: '4-digit code',
+      join: 'Join',
+      roomCode: 'Room code',
+      copyInvite: 'Copy / Share invite',
+      copied: 'Invite copied',
+      shareText: (code) => `Join my MVIT Ground League squad! Room ${code}:`,
+      leaveRoom: 'Leave room',
+      connecting: 'Connecting…',
+      online: (n, seats) => `${n} of ${seats} in the room`,
+      waitHost: 'Waiting for the host to start…',
+      start: 'Start match',
+      autofill: 'Empty seats fill with bots',
+      how: 'Splash the other team until their Cleanliness hits zero. Duck behind cover, High-Five a kneeling teammate back up.',
+      errors: {
+        offline: 'Could not reach the room service. Playing on this device.',
+        notFound: 'No room with that code. Check the four digits.',
+        full: 'That room is full.',
+        hostLeft: 'The host left. Carrying on with bots.',
+        started: 'That match has started: you are in for the next one.',
+      },
+      lobby: 'Lobby',
     },
     curtain: { sub: 'Sports Day · Floodlit fixture', back: 'Back to campus' },
     hud: {
@@ -572,10 +630,11 @@ const GENERAL: Copy = {
       jump: 'Jump',
       aimPrompt: 'Click to aim · Esc for cursor',
       aimDrag: 'Drag to aim · click to splash',
-      rotate: 'Rotate phone for best arena view',
+      rotate: 'Rotate & Fullscreen',
       rotateHide: 'Hide',
       incoming: 'Splashed from this side',
       soaked: 'Soaked! Wiping the colour off…',
+      soakedShort: 'Soaked',
       waitLift: 'A teammate can High-Five you back up',
       back: (s) => `Back at the tent in ${s}`,
       beingLifted: (name) => `${name} is giving you a High-Five…`,
@@ -599,6 +658,8 @@ const GENERAL: Copy = {
         yours: 'Your match',
         again: 'Play again',
         back: 'Return to campus',
+        waitHost: 'The host starts the next one',
+        lobby: 'Lobby',
       },
     },
   },
@@ -609,6 +670,7 @@ const GENERAL: Copy = {
   },
   freshness: { label: 'Freshness', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired hand. A juice from the canteen helps' },
   sound: { on: 'Turn sound on', off: 'Turn sound off' },
+  screen: { full: 'Full screen', exit: 'Leave full screen', rotate: 'Rotate & Fullscreen' },
   scenic: {
     standUp: 'Stand up',
     hideHud: 'Hide the buttons',
@@ -1133,19 +1195,43 @@ const LOCAL: Copy = {
   },
   league: {
     name: 'Ground-u Gethu Cup',
-    lobby: {
-      intro: 'Floodlight la Sports Day 4v4: Team Blue vs Team Orange, namma Sports Ground la. Splash-off, first to 15.',
-      open: 'Nee plus moonu Blue bot, ethirla naalu Orange bot. Avanga Cleanliness zero aagura varaikkum splash pannu; un jersey ah clean ah vachiko.',
-      how: [
-        'Un kit: Backbencher Paper Shot (fast, mudiyave mudiyaadhu), Holi Pichkari (pakkathula stream), Rendu Water Balloon (corner ku lob).',
-        'Cover pinnaadi kuninju olinji iru, ezhundhu splash pannu. Pop-Up Exam Desk munnaadi udane cover tharum.',
-        'Full ah nanainjiducha? Mandi pottu colour thudai. Team mate pakkathula vandhu Proxy kudutha thirumba ezhundhuruva.',
-        'Ramp, crate padi, tower, stage mela yeri height pidi. Naduvula crate glow aagum bodhu pudi, speed boost kidaikkum.',
-      ],
-      team: 'Nee Team Blue la',
-      enter: 'Match aarambi',
-      close: 'Apparam',
-      next: 'Adutha round: round naduvula 9-item kadai, PT Whistle Zone, friends oda squad.',
+    squad: {
+      title: 'Squad Lobby',
+      modes: {
+        clash: { name: '4v4 Clash Tag', sub: '15 first ah' },
+        duo: { name: '2v2 Duo', sub: '10 first ah' },
+        showdown: { name: '1v1 Showdown', sub: '7 first ah' },
+        practice: { name: 'Practice', sub: 'Nee plus bots' },
+      },
+      squad: 'Un squad · Team Blue',
+      rivals: 'Team Orange',
+      invite: '+ Kooptu vaa',
+      bot: 'Bot',
+      host: 'Host',
+      you: 'Nee',
+      createRoom: 'Room podu',
+      joinCode: 'Code poattu join',
+      codePlaceholder: '4 number code',
+      join: 'Join',
+      roomCode: 'Room code',
+      copyInvite: 'Invite copy / share',
+      copied: 'Invite copy aachu',
+      shareText: (code) => `Ground-u Gethu Cup la en squad ku vaa! Room ${code}:`,
+      leaveRoom: 'Room vittu po',
+      connecting: 'Connect aagudhu…',
+      online: (n, seats) => `${seats} la ${n} per room la`,
+      waitHost: 'Host start pannuvaanga, wait pannu…',
+      start: 'Match aarambi',
+      autofill: 'Kaali seat ku bot varum',
+      how: 'Ethir team Cleanliness zero aagura varaikkum splash pannu. Cover pinnaadi kuni, kunijirukkura team mate ku Proxy kudu.',
+      errors: {
+        offline: 'Room service kidaikkala. Indha phone laye vilayaadu.',
+        notFound: 'Indha code la room illa. Naalu number ah check pannu.',
+        full: 'Andha room full.',
+        hostLeft: 'Host poyittaanga. Bots oda continue pannu.',
+        started: 'Match odikittu irukku: adutha match la nee irukka.',
+      },
+      lobby: 'Lobby',
     },
     curtain: { sub: 'Sports Day · Floodlight match', back: 'Campus ku thirumbi' },
     hud: {
@@ -1174,10 +1260,11 @@ const LOCAL: Copy = {
       jump: 'Jump',
       aimPrompt: 'Click panni aim pannu · Esc: cursor',
       aimDrag: 'Drag panni aim pannu · click: splash',
-      rotate: 'Phone ah side ah thiruppu, arena full ah theriyum',
+      rotate: 'Thiruppi Full screen pannu',
       rotateHide: 'Sari',
       incoming: 'Indha pakkam irundhu splash vandhuchu',
       soaked: 'Full ah nanainjiduchu! Colour thudaikkura…',
+      soakedShort: 'Nanainjiduchu',
       waitLift: 'Team mate vandhu Proxy kudutha udane ezhundhuruva',
       back: (s) => `${s} la tent ku thirumbi`,
       beingLifted: (name) => `${name} unakku Proxy kudukkuraanga…`,
@@ -1201,6 +1288,8 @@ const LOCAL: Copy = {
         yours: 'Un match',
         again: 'Innoru match',
         back: 'Campus ku thirumbi po',
+        waitHost: 'Adutha match host start pannuvaanga',
+        lobby: 'Lobby',
       },
     },
   },
@@ -1211,6 +1300,7 @@ const LOCAL: Copy = {
   },
   freshness: { label: 'Energy', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired ah irukka. Canteen juice oru glass podhum' },
   sound: { on: 'Sound on pannu', off: 'Sound off pannu' },
+  screen: { full: 'Full screen', exit: 'Full screen off', rotate: 'Thiruppi Full screen pannu' },
   scenic: {
     standUp: 'Ezhundhuko',
     hideHud: 'Button ellam maraikka',

@@ -16,7 +16,10 @@ interface Toast {
   event: GameEvent;
 }
 
-const SECONDS = 5;
+/** One toast at a time: this long alone, shorter while others wait behind it (the queue keeps the newest few) */
+const SECONDS = 4.2;
+const SECONDS_QUEUED = 2.2;
+const QUEUE = 4;
 
 function textOf(event: GameEvent, copy: Copy, vibe: Vibe): { title: string; body: string } {
   if (event.type === 'briefing-done') return { title: copy.toasts.briefing.title, body: copy.toasts.briefing.body(event.coins, event.streak, event.attendance) };
@@ -42,32 +45,40 @@ export function useToasts() {
   const key = useRef(0);
   const push = useCallback((events: GameEvent[]) => {
     const added = events.map((event) => ({ key: ++key.current, event }));
-    setToasts((all) => [...all, ...added].slice(-3));
+    // the one on screen stays; the queue behind it keeps only the newest
+    setToasts((all) => (all.length ? [all[0], ...[...all.slice(1), ...added].slice(-(QUEUE - 1))] : added.slice(-QUEUE)));
   }, []);
   const drop = useCallback((k: number) => setToasts((all) => all.filter((t) => t.key !== k)), []);
   return { toasts, push, drop };
 }
 
-const ToastItem: React.FC<{ toast: Toast; onDrop: (key: number) => void }> = ({ toast, onDrop }) => {
+const ToastItem: React.FC<{ toast: Toast; queued: boolean; onDrop: (key: number) => void }> = ({ toast, queued, onDrop }) => {
   // Text is looked up while drawing, so a toast on screen follows the General/Local switch too
   const { copy, vibe } = useVibe();
   const { title, body } = textOf(toast.event, copy, vibe);
   useEffect(() => {
-    const id = window.setTimeout(() => onDrop(toast.key), SECONDS * 1000);
+    const id = window.setTimeout(() => onDrop(toast.key), (queued ? SECONDS_QUEUED : SECONDS) * 1000);
     return () => window.clearTimeout(id);
-  }, [toast.key, onDrop]);
+  }, [toast.key, queued, onDrop]);
   return (
-    <div className="panel toast-in w-full px-4 py-2.5">
-      <p className="font-display text-canary text-[15px] font-bold">{title}</p>
-      <p className="text-[13px] leading-snug">{body}</p>
+    <div className="panel toast-in toast-compact w-full px-3 py-1.5">
+      <p className="font-display text-canary truncate text-[13px] leading-tight font-bold">{title}</p>
+      {body && <p className="toast-body text-[12px] leading-snug">{body}</p>}
     </div>
   );
 };
 
-export const Toasts: React.FC<{ toasts: Toast[]; onDrop: (key: number) => void }> = ({ toasts, onDrop }) => (
-  <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[60] mx-auto flex w-[min(92vw,360px)] flex-col gap-2">
-    {toasts.map((t) => (
-      <ToastItem key={t.key} toast={t} onDrop={onDrop} />
-    ))}
+/**
+ * One concise toast at a time, top centre; the rest wait their turn (and hurry once something is waiting). The conduct stamp
+ * (`children`) sits in the same column right under it, so the two can never overlap
+ */
+export const Toasts: React.FC<{ toasts: Toast[]; onDrop: (key: number) => void; low?: boolean; children?: React.ReactNode }> = ({ toasts, onDrop, low, children }) => (
+  <div
+    role="status"
+    aria-live="polite"
+    className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto flex w-[min(88vw,340px)] flex-col items-center gap-2 ${low ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+96px)]' : 'top-[max(0.75rem,env(safe-area-inset-top))]'}`}
+  >
+    {toasts[0] && <ToastItem key={toasts[0].key} toast={toasts[0]} queued={toasts.length > 1} onDrop={onDrop} />}
+    {children}
   </div>
 );

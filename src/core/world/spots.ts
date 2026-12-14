@@ -29,6 +29,12 @@ const [COUNTER_X, COUNTER_Z] = atCanteen(-0.2, SMALL_CANTEEN_SITE.depth / 2);
 
 /** Counter measured from the middle of the site: `front` is the edge where customers stand */
 export const CANTEEN_COUNTER = { width: SMALL_CANTEEN_SITE.width, height: 0.94, back: 0.17, front: SMALL_CANTEEN_SITE.depth / 2 };
+const [STAND_X, STAND_Z] = atCanteen(-0.2, SMALL_CANTEEN_SITE.depth / 2 + 1.05);
+/**
+ * Where the player stands to order: a step back from the counter, facing it. Opening the menu moves them here, so the hand-off (the arm
+ * reaching over the counter) never goes into the counter and the follow camera behind them stays out from under the stall's roof
+ */
+export const CANTEEN_STAND = { position: [STAND_X, SY + 0.9, STAND_Z] as [number, number, number], yaw: Math.atan2(-(COUNTER_X - STAND_X), -(COUNTER_Z - STAND_Z)) };
 /** Behind the counter, beside the menu. NPC feet are drawn 0.06 above their anchor */
 export const ANNA_SPOT: [number, number, number] = [ANNA_X, SY - 0.06, ANNA_Z];
 /** The regular, at the corner of the shed where the corridor opens to the avenue */

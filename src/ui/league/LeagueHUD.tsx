@@ -5,6 +5,8 @@ import { toggleRun } from '../../core/controller/runToggle';
 import { ARENA, PROPS, gridAt, toLocal } from '../../core/league/arenaLayout';
 import { COLLEGE_BUS } from '../../core/world/layout';
 import { MatchHUD } from './MatchHUD';
+import { SoundButton } from '../SoundButton';
+import { ScreenButton } from '../ScreenButton';
 
 interface LeagueHUDProps {
   visible: boolean;
@@ -103,7 +105,10 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
-        <div className="flex gap-2">
+        <div className="league-top-row flex gap-2">
+          <SoundButton className="panel panel-button pointer-events-auto px-2.5" />
+          {/* upright, the score takes the left of this row; the Rotate & Fullscreen prompt does this button's job there */}
+          <ScreenButton className="league-screen-button panel panel-button pointer-events-auto px-2.5" />
           <button
             type="button"
             data-ui-control="true"

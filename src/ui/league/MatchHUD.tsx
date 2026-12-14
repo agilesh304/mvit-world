@@ -4,8 +4,11 @@ import { useStore } from '../../core/activities/store';
 import { leagueAim, leagueInput, leagueView, lookBy, pointerLock, type MatchFeedLine } from '../../core/league/leagueLive';
 import { thumbStick } from '../../core/controller/sprintStick';
 import { mobileControlState } from '../../core/controller/MobileControls';
-import { GEAR_ORDER, type GearId } from '../../core/league/leagueRules';
+import { GEAR_ORDER, MATCH, type GearId } from '../../core/league/leagueRules';
 import { TEAM_COLOURS, type Team } from '../../core/league/arenaLayout';
+import { squad, squadToLobby } from '../../core/league/squad';
+import { enterFullscreen } from '../../core/fullscreen';
+import { setDrum } from '../../core/audio/worldAmbience';
 
 interface MatchHUDProps {
   touch: boolean;
@@ -57,6 +60,8 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   const t = copy.league.match;
   const view = useStore(leagueView);
   const lock = useStore(pointerLock);
+  const room = useStore(squad);
+  const guest = room.role === 'guest';
   const portrait = usePortrait();
   const [rotateHidden, setRotateHidden] = useState(false);
   const [hit, setHit] = useState(0);
@@ -84,6 +89,10 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
     }
     lastPhase.current = phase;
   }, [phase]);
+  // the festival drum: driving through the countdown and once either side is two soaks from winning or the clock is nearly out
+  const tense = !view ? 0 : view.phase === 'countdown' ? 1 : view.phase === 'play' && (Math.max(view.score.blue, view.score.orange) >= view.target - 2 || view.clock <= 20) ? 0.85 : 0;
+  useEffect(() => setDrum(tense), [tense]);
+  useEffect(() => () => setDrum(0), []);
   // the end card covers the screen: let go of the stick and the held buttons under it
   const over = !!view?.over;
   const kneeling = view ? view.you.state !== 'play' : false;
@@ -187,13 +196,14 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
         {you.boost > 0 && <div className="mt-1 text-[11px] font-bold text-[#ffd75a]">⚡ {t.boost} {you.boost}</div>}
       </div>
 
-      {/* the feed, under the map */}
-      <div className="league-feed">
+      {/* the micro kill-feed, top right under the map: three lines at most, each gone in 2.2 s; the crate as a chip under it */}
+      <div className="league-feed" aria-live="polite">
         {view.feed.map((f) => (
-          <div key={f.id} className="league-feed-line" style={{ borderLeftColor: teamText(f.byTeam) }}>
+          <div key={f.id} className="league-feed-line" style={{ borderRightColor: teamText(f.byTeam), ...(f.hold ? { animation: 'none' } : {}) }}>
             {feedText(f)}
           </div>
         ))}
+        {view.crateReady && playing && <div className="league-feed-chip">⚡ {t.crateReady}</div>}
       </div>
 
       {/* the crosshair: the middle of the picture, where the lens's ray goes; a hit mark when your splash lands */}
@@ -228,14 +238,16 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
         </div>
       )}
       {playing && go && <div className="league-count"><span className="league-count-n league-count-go">{t.go}</span></div>}
-      {view.crateReady && playing && <div className="league-toast">{t.crateReady}</div>}
 
-      {/* kneeling, and helping someone up */}
+      {/* kneeling: a slim pill above the gear bar (the High-Five filling it, or the seconds to the tent) */}
       {you.state !== 'play' && view.phase !== 'over' && (
-        <div className="league-down" aria-live="polite">
-          <div className="text-[17px] font-extrabold">{t.soaked}</div>
-          <div className="mt-0.5 text-[13px] text-steel-dim">{you.helper ? t.beingLifted(you.helper) : you.state === 'down' ? t.waitLift : t.back(you.timer)}</div>
-          {you.state === 'down' && <div className="league-lift-track"><div className="league-lift-fill" style={{ width: `${Math.round(you.lifted * 100)}%` }} /></div>}
+        <div className={`league-down ${touch ? '' : 'league-down-desk'}`} role="status" aria-label={t.soaked} title={you.helper ? t.beingLifted(you.helper) : t.waitLift}>
+          <span className="text-[#ff9db3]">💦 {t.soakedShort}</span>
+          {you.state === 'down' ? (
+            <span className="league-lift-track"><span className="league-lift-fill block" style={{ width: `${Math.round((you.helper ? you.lifted : 1 - you.timer / MATCH.downed) * 100)}%` }} /></span>
+          ) : (
+            <span className="flex-1 truncate text-right text-[11px] font-semibold opacity-85">{t.back(you.timer)}</span>
+          )}
         </div>
       )}
       {you.canLift && playing && (
@@ -321,8 +333,18 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
           </div>
           {portrait && !rotateHidden && !view.over && (
             <div className="league-rotate pointer-events-auto" data-ui-control="true" role="status">
-              <span aria-hidden="true">⟳</span>
-              <span>{t.rotate}</span>
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  enterFullscreen();
+                  setRotateHidden(true);
+                }}
+                className="flex items-center gap-2 font-bold"
+              >
+                <span aria-hidden="true">⟳ ⛶</span>
+                <span>{t.rotate}</span>
+              </button>
               <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setRotateHidden(true)} className="league-rotate-hide">
                 {t.rotateHide}
               </button>
@@ -376,8 +398,13 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
                 <button type="button" onClick={onLeave} className="panel panel-button flex-1 justify-center">
                   {t.end.back}
                 </button>
-                <button type="button" onClick={() => leagueInput.again++} className="action-button flex-1 px-4 text-[15px]">
-                  {t.end.again}
+                {!guest && (
+                  <button type="button" onClick={squadToLobby} className="panel panel-button justify-center px-3">
+                    {t.end.lobby}
+                  </button>
+                )}
+                <button type="button" disabled={guest} onClick={() => leagueInput.again++} className="action-button flex-1 px-4 text-[15px]">
+                  {guest ? t.end.waitHost : t.end.again}
                 </button>
               </div>
             </div>

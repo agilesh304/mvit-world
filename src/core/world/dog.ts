@@ -23,11 +23,14 @@ export const DOG_REACH = 1.9;
 export const DOG_NOTICE = 6;
 /** Player speed that counts as sprinting (walk is 3.6, run 10.2) */
 export const DOG_SPRINT = 7;
-/** Seconds of sprinting it keeps up with from fresh, and how quickly it gets its breath back */
-export const DOG_STAMINA_SECONDS = 15;
-export const DOG_RECOVER_SECONDS = 5;
-/** Path distance behind the player at which it gives up */
-export const DOG_LOST_GAP = 18;
+/**
+ * Seconds of running it keeps up with from fresh, and how quickly it gets its breath back. Generous: an ordinary run from the canteen to
+ * the Main Gate or APJ Space (well under a minute) never winds it; only a long sprint, or a snack-boosted one that outruns it, does
+ */
+export const DOG_STAMINA_SECONDS = 45;
+export const DOG_RECOVER_SECONDS = 4;
+/** Path distance behind the player at which it gives up (a corner or two of a run, not a short lag) */
+export const DOG_LOST_GAP = 30;
 /** Its top speed when fresh: a little above a sprint, so only a boosted sprint outruns it */
 export const DOG_TOP_SPEED = 11.5;
 export const WINDED_SECONDS = 8;
@@ -408,7 +411,7 @@ export class DogBrain {
         break;
       }
       case 'follow': {
-        if (dist > 40) {
+        if (dist > 55) {
           // the player took the map somewhere: it cannot follow that, and nobody sees it go
           this.sendHome();
           break;

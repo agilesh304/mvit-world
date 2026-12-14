@@ -3,6 +3,9 @@
 _Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
+- **UX declutter, camera pitch, fullscreen, ambient audio and the Squad Lobby with online rooms, 2026-12-14: the local commit that adds
+  this line**, on `feat/ground-league` on top of `a134012`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (the lobby),
+  `&autostart=1` to skip it, or Create Room on one device and open the invite link on another.
 - **Ground League controls, camera and combat-feel overhaul (true third-person shooter, laptop + mobile), 2026-12-14: commit
   `2011aeb`**, on `feat/ground-league` on top of `2250033`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (click
   the picture to take the mouse) or `&touch=1` on a phone held sideways.
@@ -45,6 +48,49 @@ _Last updated: 2026-12-14. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### UX declutter, camera pitch, fullscreen, ambience and the Squad Lobby (2026-12-14, local only, branch `feat/ground-league`)
+- **Declutter**:
+  - The match kill-feed is a compact top-right list: at most 3 one-line entries at 11px, each fading after 2.2 s (`FEED_SECONDS`, `FEED_LINES` in `MatchScene.tsx`).
+    On a sideways phone it sits left of the mini-map. The old centre toast is gone, and "crate ready" is a chip in the feed.
+  - Downed and respawn show as a slim centred pill above the gear bar (`.league-down`).
+  - The open world shows one toast at a time, compact, top centre. The others wait in a queue of 4, and a waiting one shortens the current one to 2.2 s (`Toasts.tsx`).
+  - Conduct stamps render inside the toast column, so they can no longer overlap a toast or the Pen Fight headers.
+  - Kutty Is Missing is a corner timer chip (`ActivityCard.tsx`).
+- **High ground**: Shoulder lifts the pivot up to 0.28 m when aiming steeply down (`TPS.downLift`).
+  The headless shots from the tower and bus at pitch 0.85-1.1, on desktop and a sideways phone, never showed the head under the top-left card.
+  The report was not reproduced, so this lift is only a safety margin.
+- **Camera pitch**:
+  - Follow pitch range is `[-1.13, 1.34]`. Below `BOOM_LOW` (-0.26) the boom stops dropping and the lens tilts up instead (`skyTilt`), giving about 65° of sky view and never going into the ground.
+  - Eyes reaches ±80°.
+  - `?look=N` sets the opening pitch for shots.
+- **Canteen**:
+  - Ordering from within 3.2 m first snaps you to `CANTEEN_STAND` (spots.ts), clear of the counter and the roof.
+  - Tea and Egg Puff show as the ☕ and 🥐 emoji (`SnackIcon.tsx`).
+- **Biscuit**: stamina 15 → 45 s, recovery 5 → 4 s, lost gap 18 → 30 m, home leash 40 → 55 m. He now follows from the canteen to the Main Gate and APJ.
+- **Fullscreen** (`core/fullscreen.ts`, `ScreenButton.tsx`):
+  - `requestFullscreen` with the webkit fallback, plus `screen.orientation.lock('landscape')`. Touch devices get both on Play, on entering Ground League, and on the "Rotate & Fullscreen" prompt.
+  - The ⛶ toggle is in both HUDs and hidden where unsupported. On an upright phone in a match it is also hidden, because the score takes that row and the Rotate & Fullscreen prompt does the same job (`tps-hud-portrait` overlap check).
+  - `public/manifest.webmanifest` (display fullscreen) and `icon.svg`.
+- **Ambience** (`core/audio/worldAmbience.ts`, `ambience.ts`):
+  - One zero-asset Web Audio mix roams with you:
+    - day: breeze and birds;
+    - night: crickets, with pentatonic chimes at APJ (main_block) at Christmas;
+    - arena: crowd murmur, a cheer on a soak, and a 132 bpm drum during the countdown and when a side is 2 points from the target or the clock is at 20 s or less.
+  - It starts on the first gesture and follows the 🔊 mute.
+- **Squad Lobby** (`ui/league/LeagueLobby.tsx`, `core/league/squad.ts`): opens on every way into Ground League unless `&autostart=1` is given.
+  - Modes: 4v4 Clash to 15, 2v2 Duo to 10, 1v1 Showdown to 7, and Practice (offline, bots).
+  - Four Blue seats, with Orange shown once humans overflow.
+  - Create Room makes a 4-digit code. Join Code joins one, and Copy or Share Invite gives `?arena=1&room=XXXX`.
+  - Start Match fills the empty seats with bots. Guests wait for the host, and an end card offers Lobby and Play again.
+  - `leagueMatch.ts` now takes `teamSize`, `humans` and `target`. `athleteIdOf` puts the Blue seats first.
+- **Online play** (`squad.ts`, `matchNet.ts`):
+  - PeerJS (lazy chunk of about 117 KB) on the public PeerJS cloud server, with peer id `mvit-ground-league-<code>`. The host is authoritative.
+  - Guests send their input 20 times a second. The host steps everyone (`stepMatch(..., remote)`) and sends a snapshot of under 1.3 KB 12 times a second: positions, aim, states, pieces, desks, crate, score and events.
+  - Guests keep their own position and ease the others.
+  - A guest who drops becomes a bot. If the host leaves, the guest is told and carries on.
+- **Verify**: new checks cover the lobby modes, a three-human 2v2 room run on host and guest (score, states and positions within a metre), the snapshot size and the Follow and Eyes pitch.
+- **Shots**: every arena shot now carries `&autostart=1`. New shots: `squad-lobby` (+ `-landscape`, `-phone`), `match-feed` (+ `-desktop`), `match-tower-down` (+ `-phone`), `match-bus1-down` (+ `-phone`) and `follow-sky`.
+
 ### Ground League as a true third-person shooter (2026-12-14, local only, branch `feat/ground-league`)
 The brief: replace the match's open-world camera, input, aim and combat HUD with a TPS system, following the `tps-combat-feel` skill
 (`.claude/skills/tps-combat-feel/SKILL.md`, now committed).
@@ -781,6 +827,13 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+0. **Test rooms on two real devices** (never done; headless cannot): `npm run dev -- --host`, Create Room on a laptop, then open the invite
+   link on a phone on the same Wi-Fi. Things to watch:
+   - The public PeerJS server can be slow or blocked on a campus network. Self-hosting `peerjs-server`, or adding a TURN server for mobile data, are the fixes.
+   - Tune `SNAP_RATE` and `INPUT_RATE` in `MatchScene.tsx` and the easing in `matchNet.ts`.
+   - Guests feel their own splashes with one round trip of delay, because hits are decided by the host.
+1. **High ground on the user's device**: if the head still slides under the top-left card from Bus 1, Bus 2 or the Tower, raise `TPS.downLift.lift` or move the card.
+2. **Canteen order animation**: check the stand at `CANTEEN_STAND` on a phone, since it was not shot.
 0000000000. **Play the TPS controls for real** (headless shots cannot take the pointer lock or a thumb):
     - Laptop, `npm run dev`, `?autospawn&arena=1`: click to lock, sweep the mouse (`AIM_SPEED` in `leagueLive.ts`), right-click zoom, strafe
       round the crate, duck behind the DJ console and look up and down.

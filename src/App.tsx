@@ -23,7 +23,7 @@ import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
 import { briefingDoneOn, penInHand } from './core/data/progressRules';
-import { spotNear, type SpotAction, type WindowId } from './core/world/spots';
+import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
 import { SEATS, seatNear, standSpot, type Seat } from './core/world/seats';
 import { dayPartOf } from './core/scenic/dayPart';
 import { SeatScene } from './core/scenic/SeatScene';
@@ -78,6 +78,10 @@ import { leaguePalette } from './core/league/leaguePalette';
 import { LeagueLobby } from './ui/league/LeagueLobby';
 import { LeagueCurtain } from './ui/league/LeagueCurtain';
 import { LeagueHUD } from './ui/league/LeagueHUD';
+import { useStore } from './core/activities/store';
+import { joinRoom, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
+import { fullscreenOnTouch } from './core/fullscreen';
+import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -99,6 +103,8 @@ function leagueShotOptions(): Partial<LeagueOptions> {
   if (gear === 'paper' || gear === 'pichkari' || gear === 'balloon') out.gear = gear;
   if (q.get('firing') === '1') out.firing = true;
   if (q.get('duck') === '1') out.duck = true;
+  if (q.get('down') === '1') out.down = true;
+  if (q.get('feed') === 'demo') out.feedDemo = true;
   return out;
 }
 
@@ -193,6 +199,8 @@ export function App() {
   const onStage = useRef(false);
   const open = useCallback((which: WindowId) => {
     if (onStage.current) return;
+    // Ground League has no window of its own: the walk onto the pitch opens its Squad Lobby there
+    if (which === 'league') return league.current.enter();
     setSelectedNpc(null);
     setOpenWindow(which);
   }, []);
@@ -211,6 +219,7 @@ export function App() {
       if (which === 'pattani') return talkToPattani();
       if (which === 'feed') return dogActs.current.feed();
       if (which === 'pat') return dogActs.current.pat();
+      if (which === 'canteen') return openCanteen();
       if (which !== 'sit') return open(which);
       const { x, z } = playerPosRef.current;
       const bench = seatNear(x, z);
@@ -222,7 +231,15 @@ export function App() {
     [open, honkPattani, talkToPattani]
   );
   const openPaper = useCallback(() => open('paper'), [open]);
-  const openCanteen = useCallback(() => open('canteen'), [open]);
+  /** At the counter (E, the action button or a tap on the stall): a step back and face it first, then the menu */
+  const openCanteen = useCallback(() => {
+    if (onStage.current) return;
+    const { x, z } = playerPosRef.current;
+    const [sx, , sz] = CANTEEN_STAND.position;
+    if (Math.hypot(x - sx, z - sz) < 3.2 && Math.hypot(x - sx, z - sz) > 0.25) standAtCounter.current();
+    open('canteen');
+  }, [open]);
+  const standAtCounter = useRef(() => {});
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
@@ -280,6 +297,9 @@ export function App() {
   const arenaOn = session?.plugin.hibernate === true;
   const arenaRef = useRef(arenaOn);
   arenaRef.current = arenaOn;
+  /** Ground League's Squad Lobby is up on the pitch (before a match, or back from one) */
+  const room = useStore(squad);
+  const lobbyOn = arenaOn && room.phase === 'lobby';
   const nightPalette = useMemo(() => leaguePalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   const worldPalette = arenaOn ? nightPalette : palette;
   // Every errand and every match starts from standing
@@ -294,6 +314,7 @@ export function App() {
   /** From the board. An activity with choices to make shows its lobby first */
   const pickActivity = useCallback(
     (plugin: ActivityPlugin) => {
+      if (plugin.id === GROUND_LEAGUE_ID) return league.current.enter();
       if (plugin.lobby) return setOpenWindow(plugin.lobby);
       standUp();
       start(plugin);
@@ -393,6 +414,7 @@ export function App() {
     },
   };
   const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => setTeleportCmd({ position, yaw, snap, nonce: Date.now() }), []);
+  standAtCounter.current = () => movePlayer(CANTEEN_STAND.position, CANTEEN_STAND.yaw, true);
 
   // ---- Campus security (core/world/guards.ts, guardWatch.ts): the gate check, the parking and ground guards, the ID lanyard
   const watch = useMemo(() => new GuardWatch(), []);
@@ -506,6 +528,12 @@ export function App() {
     else if (where === 'inside' && once('unhook', 20)) sayCopy((c) => c.guards.unhook);
   }, [progress, day, watch, takeOffId, sayCopy]);
   const toggleId = useCallback(() => (idWornOn(progress, day) ? removeIdNow() : wearIdNow()), [progress, day, removeIdNow, wearIdNow]);
+  // The world's soundscape (audio/worldAmbience.ts): breeze and birds by day, crickets after dusk with chimes at APJ Space at Christmas, the
+  // crowd and the drum in Ground League. A bench and the cut-scene have their own
+  const partNow = dayPartOf(hour);
+  const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : arenaOn ? 'arena' : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
+  useWorldAmbience(worldScene);
+  useEffect(() => setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0), [district.id, activeSeason.id, worldScene]);
   wearIdRef.current = wearIdNow;
   guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
   /** While a guard asks, the action button is his question */
@@ -630,6 +658,12 @@ export function App() {
     swapping.current = true;
     thumbStick.release();
     sfx.unlock(); // inside a tap or a key press
+    fullscreenOnTouch(touchHints); // also inside it: the browser's bars go away for the match
+    // the Squad Lobby opens on the pitch; `&autostart` (the shots) goes straight into a match, `&room=1234` (an invite link) joins a room
+    squadReset({ name: profile.name, colour: profile.color });
+    const roomCode = searchParams.get('room');
+    if (searchParams.has('autostart')) startSquadMatch();
+    else if (roomCode && validCode(roomCode)) void joinRoom(roomCode);
     setSelectedNpc(null);
     setOpenWindow(null);
     standUp();
@@ -665,14 +699,18 @@ export function App() {
     curtainAfter(CURTAIN.close, () => {
       setCurtain('held');
       finish({ outcome: 'left' });
+      squadClose();
       movePlayer(LEAGUE_RETURN.position, LEAGUE_RETURN.yaw, true);
       openCurtainWhen(() => !arenaReady.get() && near(LEAGUE_RETURN.position[0], LEAGUE_RETURN.position[2]));
     });
   };
   const league = useRef({ enter: enterLeague, leave: leaveLeague });
   league.current = { enter: enterLeague, leave: leaveLeague };
-  const onEnterLeague = useCallback(() => league.current.enter(), []);
   const onLeaveLeague = useCallback(() => league.current.leave(), []);
+  const startFromLobby = useCallback(() => {
+    sfx.unlock();
+    fullscreenOnTouch(touchHints);
+  }, [touchHints]);
 
   /** Caught: the cut-scene takes the screen. `hold` keeps it on one beat (shots only) */
   const beginCut = (hold: number | null = null) => {
@@ -1084,7 +1122,7 @@ export function App() {
       />
 
       <LeagueHUD
-        visible={roaming && arenaOn}
+        visible={roaming && arenaOn && !lobbyOn}
         playerPosRef={playerPosRef}
         headingDeg={headingDeg}
         cameraMode={cameraMode}
@@ -1096,7 +1134,7 @@ export function App() {
       <MobileControls
         arena={arenaOn}
         seated={seat !== null}
-        visible={roaming && !hudHidden && (quality.isTouchDevice || forceTouch)}
+        visible={roaming && !hudHidden && !lobbyOn && (quality.isTouchDevice || forceTouch)}
         nearestNpc={arenaOn ? null : nearestNpc}
         onInteractNpc={setSelectedNpc}
         spot={shownSpot}
@@ -1147,11 +1185,13 @@ export function App() {
         <CanteenMenu progress={progress} day={day} active={perks.active} vitals={vitals} onOrder={orderSnack} onTake={takeFromCounter} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
       )}
       {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
-      {openWindow === 'league' && <LeagueLobby onEnter={onEnterLeague} onClose={closeWindow} />}
+      {lobbyOn && curtain === 'off' && <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />}
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
 
-      <Toasts toasts={toasts} onDrop={dropToast} />
-      <ConductBanner shot={banner} onDone={dropBanner} />
+      {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
+      <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !arenaOn}>
+        <ConductBanner shot={banner} onDone={dropBanner} />
+      </Toasts>
       <LeagueCurtain phase={curtain} leaving={curtainBack} />
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
@@ -1166,6 +1206,8 @@ export function App() {
         initialProfile={profile}
         seasonBadge={activeSeason.badgeText}
         onSpawn={(updated) => {
+          sfx.unlock();
+          fullscreenOnTouch(quality.isTouchDevice || forceTouch); // Play is a tap: the one moment a browser allows full screen
           setProfile(updated);
           setSpawnModalOpen(false);
           setHasArrived(true);

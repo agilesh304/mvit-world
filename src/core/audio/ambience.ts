@@ -13,6 +13,12 @@ export interface Mix {
   birds: number;
   /** a tea stall: voices too far off to follow, now and then a glass */
   murmur: number;
+  /** wind chimes: a warm high shimmer now and then (APJ Space at Christmas) */
+  chimes?: number;
+  /** a stadium crowd: a low murmur that swells (Ground League) */
+  crowd?: number;
+  /** a festival drum pulse, 0 silent .. 1 driving (the countdown, the last points) */
+  drum?: number;
 }
 
 const AT: Record<Landmark, Mix> = {
@@ -49,7 +55,13 @@ const NOISE_SECONDS = 5;
  * A quiet place, synthesised: filtered noise for air, leaves and water, two thin tones for crickets, and small events (a bird, a drop, a
  * glass) thrown in at random. No files and no loops you could hear. Follows the mute switch, and goes silent in a hidden tab.
  */
-class Ambience {
+export class Ambience {
+  constructor(private readonly loudness = LEVEL) {}
+  private mix: Mix | null = null;
+  private drumGain: GainNode | null = null;
+  private crowdGain: GainNode | null = null;
+  private nextBeat = 0;
+  private beat = 0;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
@@ -71,11 +83,18 @@ class Ambience {
       master.gain.value = 0;
       master.connect(out);
       this.master = master;
+      this.mix = { ...mix };
       this.air(mix);
       if (mix.water > 0) this.ripples(mix.water);
       if (mix.crickets > 0) this.cricketsIn(mix.crickets);
       if (mix.murmur > 0) this.voices(mix.murmur);
-      this.timer = window.setInterval(() => this.sprinkle(mix), 700);
+      if ((mix.crowd ?? 0) > 0) this.crowdIn(mix.crowd ?? 0);
+      if (mix.drum !== undefined) this.drumIn(mix.drum);
+      let tick = 0;
+      this.timer = window.setInterval(() => {
+        this.pulse();
+        if (++tick % 7 === 0 && this.mix) this.sprinkle(this.mix);
+      }, 100);
       const onVisible = () => {
         if (!document.hidden) void ctx.resume().catch(() => undefined);
         this.level();
@@ -88,9 +107,43 @@ class Ambience {
     }
   }
 
+  /** Change the layers that come and go (birds, chimes, the drum) without starting over */
+  tune(change: Partial<Pick<Mix, 'birds' | 'chimes' | 'drum' | 'crowd'>>): void {
+    if (!this.mix) return;
+    Object.assign(this.mix, change);
+    const ctx = this.ctx;
+    if (ctx && this.drumGain && change.drum !== undefined) this.drumGain.gain.setTargetAtTime(Math.max(0, change.drum) * 0.9, ctx.currentTime, 0.6);
+    if (ctx && this.crowdGain && change.crowd !== undefined) this.crowdGain.gain.setTargetAtTime(Math.max(0, change.crowd), ctx.currentTime, 0.8);
+  }
+
+  /** The crowd lifts for a moment (a soak in Ground League) */
+  cheer(strength = 1): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noise || !this.mix?.crowd || ctx.state !== 'running' || muted.get() || document.hidden) return;
+    const t = ctx.currentTime + 0.02;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 900 + Math.random() * 300;
+    filter.Q.value = 0.7;
+    const g = ctx.createGain();
+    const peak = 0.12 * Math.min(1, strength) * this.mix.crowd;
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + 1.8);
+    src.connect(filter).connect(g).connect(this.master);
+    src.start(t, Math.random() * 3);
+    src.stop(t + 1.9);
+  }
+
   stop(): void {
     window.clearInterval(this.timer);
     this.unhook.splice(0).forEach((off) => off());
+    this.mix = null;
+    this.drumGain = null;
+    this.crowdGain = null;
     const { ctx, master, sources } = this;
     this.master = null;
     this.sources = [];
@@ -113,7 +166,7 @@ class Ambience {
     if (!this.ctx || !this.master) return;
     const quiet = muted.get() || document.hidden;
     this.master.gain.cancelScheduledValues(this.ctx.currentTime);
-    this.master.gain.setTargetAtTime(quiet ? 0 : this.ducked ? LEVEL * 0.4 : LEVEL, this.ctx.currentTime, quiet ? 0.08 : FADE_IN);
+    this.master.gain.setTargetAtTime(quiet ? 0 : this.ducked ? this.loudness * 0.4 : this.loudness, this.ctx.currentTime, quiet ? 0.08 : FADE_IN);
   }
 
   private source(node: AudioScheduledSourceNode): void {
@@ -194,6 +247,81 @@ class Ambience {
     }
   }
 
+  /** A stadium: a deep rumble of voices that breathes, with a brighter chatter over it */
+  private crowdIn(amount: number): void {
+    const ctx = this.ctx!;
+    const bus = ctx.createGain();
+    bus.gain.value = amount;
+    bus.connect(this.master!);
+    this.crowdGain = bus;
+    const master = this.master;
+    this.master = bus; // the hiss layers below go through the crowd's own level
+    const low = this.hiss('bandpass', 420, 0.9, 0.3);
+    this.sway(low.gain.gain, 0.17, 0.1);
+    this.sway(low.filter.frequency, 0.07, 90);
+    const chatter = this.hiss('bandpass', 1250, 1.6, 0.07);
+    this.sway(chatter.gain.gain, 1.3, 0.035);
+    this.sway(chatter.gain.gain, 0.31, 0.03);
+    this.master = master;
+  }
+
+  /** The festival drum: its own level (tuned live), hits scheduled a little ahead by pulse() */
+  private drumIn(level: number): void {
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    g.gain.value = Math.max(0, level) * 0.9;
+    g.connect(this.master!);
+    this.drumGain = g;
+    this.nextBeat = ctx.currentTime + 0.1;
+    this.beat = 0;
+  }
+
+  /** A low thump with a slap on top: dhol-like, synthesised */
+  private hit(t: number, accent: boolean): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(accent ? 92 : 120, t);
+    osc.frequency.exponentialRampToValueAtTime(accent ? 46 : 70, t + 0.18);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.26, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + (accent ? 0.34 : 0.2));
+    osc.connect(g).connect(this.drumGain!);
+    osc.start(t);
+    osc.stop(t + 0.4);
+    if (!this.noise) return;
+    const slap = ctx.createBufferSource();
+    slap.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = accent ? 1800 : 2600;
+    f.Q.value = 1.2;
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(accent ? 0.16 : 0.09, t);
+    sg.gain.exponentialRampToValueAtTime(1e-4, t + 0.07);
+    slap.connect(f).connect(sg).connect(this.drumGain!);
+    slap.start(t, Math.random() * 2);
+    slap.stop(t + 0.08);
+  }
+
+  /** Keeps the drum's beat: 132 a minute, accent on one and three, a quick double on the last eighth */
+  private pulse(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.drumGain || !this.mix || ctx.state !== 'running') return;
+    if ((this.mix.drum ?? 0) <= 0.01 || muted.get() || document.hidden) {
+      this.nextBeat = Math.max(this.nextBeat, ctx.currentTime + 0.05);
+      return;
+    }
+    const step = 60 / 132 / 2;
+    if (this.nextBeat < ctx.currentTime) this.nextBeat = ctx.currentTime + 0.05;
+    while (this.nextBeat < ctx.currentTime + 0.25) {
+      const k = this.beat % 8;
+      if (k % 2 === 0 || k === 7) this.hit(this.nextBeat, k === 0 || k === 4);
+      this.nextBeat += step;
+      this.beat++;
+    }
+  }
+
   private voices(amount: number): void {
     const low = this.hiss('bandpass', 340, 1.4, 0.34 * amount);
     this.sway(low.gain.gain, 1.9, 0.12 * amount);
@@ -218,9 +346,20 @@ class Ambience {
     osc.stop(t + seconds + 0.03);
   }
 
-  /** Now and then a bird, a drop or a glass */
+  /** Now and then a bird, a drop, a glass or a chime */
   private sprinkle(mix: Mix): void {
     if (!this.ctx || !this.master || this.ctx.state !== 'running' || document.hidden || muted.get()) return;
+    if (Math.random() < 0.22 * (mix.chimes ?? 0)) {
+      // a few notes of a pentatonic chime, each with a soft inharmonic partial
+      const scale = [1568, 1760, 2093, 2349, 2637, 3136];
+      const n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const f = scale[Math.floor(Math.random() * scale.length)];
+        this.note(f, f * 0.998, 1.6, 0.011, i * (0.12 + Math.random() * 0.2));
+        this.note(f * 2.76, f * 2.75, 0.7, 0.0025, i * (0.12 + Math.random() * 0.2));
+      }
+    }
+    if (Math.random() < 0.05 * (mix.crowd ?? 0)) this.cheer(0.5);
     if (Math.random() < 0.16 * mix.birds) {
       const tone = 2500 + Math.random() * 1500;
       const notes = 2 + Math.floor(Math.random() * 3);
@@ -239,3 +378,6 @@ class Ambience {
 }
 
 export const ambience = new Ambience();
+
+/** The world's own soundscape while you walk or play (audio/worldAmbience.ts), quieter than a bench's */
+export const roamAmbience = new Ambience(0.5);

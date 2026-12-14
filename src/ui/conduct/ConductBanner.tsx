@@ -26,11 +26,12 @@ export const ConductBanner: React.FC<{ shot: BannerShot | null; onDone: () => vo
   const line = lines[shot.turn % lines.length];
   const good = shot.delta > 0;
   const amount = shot.delta === 0 ? '' : ` (${good ? '+' : ''}${shot.delta})`;
+  // drawn inside the toast column (Toasts' children), right under the one toast: they stack, never overlap
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[34%] z-[55] flex justify-center px-4">
+    <div aria-live="polite" className="flex justify-center">
       <div
         key={shot.key}
-        className="conduct-stamp font-display max-w-[92vw] rounded-[10px] border-[3px] px-4 py-1.5 text-center text-[24px] leading-tight font-extrabold tracking-[0.02em] sm:text-[34px]"
+        className="conduct-stamp font-display max-w-[88vw] rounded-[10px] border-[3px] px-3 py-1 text-center text-[19px] leading-tight font-extrabold tracking-[0.02em] sm:text-[24px]"
         style={{
           color: good ? '#f6d23a' : shot.delta < 0 ? '#ff6a55' : '#e8ecee',
           borderColor: 'currentColor',

@@ -3,14 +3,20 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { StaticCollider } from 'bvhecctrl';
 import type { ActivitySceneProps } from '../activities/types';
+import { useStore } from '../activities/store';
 import { sfx } from '../audio/sfx';
+import { roamAmbience } from '../audio/ambience';
 import { livePlayer } from '../controller/livePlayer';
+import { cameraShot } from '../controller/cameraShot';
 import { ColliderSet } from '../world/geo';
 import { TEAM_COLOURS, spawnPose } from './arenaLayout';
 import { drumSolid, matchWorld } from './matchWorld';
 import { createMatchVisuals } from './matchVisuals';
 import { GEAR, GEAR_ORDER, MATCH, SPLASH } from './leagueRules';
-import { chestY, createMatch, crosshairTarget, handAt, handY, liftable, lineClear, lob, mvpOf, nextGear, stepMatch, type MatchEvent, type MatchState, type PlayerInput } from './leagueMatch';
+import { athleteIdOf, chestY, createMatch, crosshairTarget, handAt, handY, liftable, lineClear, lob, mvpOf, nextGear, stepMatch, type MatchEvent, type MatchState, type PlayerInput } from './leagueMatch';
+import { createBrain } from './leagueBots';
+import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from './matchNet';
+import { netDrops, remoteInputs, sendInput, sendSnapshot, snapInbox, squad, startSquadMatch, type LeagueSetup } from './squad';
 import { leagueAim, leagueBody, leagueInput, leagueMove, leagueView, lookBy, pointerLock, type IncomingSplash, type LeagueMove, type MatchFeedLine, type MatchView } from './leagueLive';
 import type { LeagueOptions } from './leagueState';
 
@@ -24,7 +30,12 @@ const ASSIST = { touch: 0.2, mouse: 0.035 };
 const MAGNET = { cone: 0.16, firing: 3.2, idle: 1.0 };
 /** The crosshair's ray reaches this far past the longest gear's range */
 const AIM_REACH = 1.25;
-const FEED_SECONDS = 6;
+/** The kill-feed in the top right: a few lines, gone quickly */
+const FEED_SECONDS = 2.2;
+const FEED_LINES = 3;
+/** A room: the host's snapshots and a guest's input, per second */
+const SNAP_RATE = 12;
+const INPUT_RATE = 20;
 const INCOMING_SECONDS = 1.2;
 
 const _dir = new THREE.Vector3();
@@ -37,9 +48,9 @@ const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3'] as const;
  * movement, the left button splashes and the right one zooms; Esc gives the cursor back. A browser that refuses the capture (or a headless
  * one) leaves the drag to aim (Player.tsx), and then a click splashes at once. The wheel picks the gear
  */
-function useMatchMouse(dom: HTMLCanvasElement, touch: boolean): void {
+function useMatchMouse(dom: HTMLCanvasElement, touch: boolean, active: boolean): void {
   useEffect(() => {
-    if (touch) return;
+    if (touch || !active) return;
     const locked = () => document.pointerLockElement === dom;
     const canLock = typeof dom.requestPointerLock === 'function';
     if (!canLock) pointerLock.set('blocked');
@@ -115,13 +126,38 @@ function useMatchMouse(dom: HTMLCanvasElement, touch: boolean): void {
       if (locked()) document.exitPointerLock?.();
       pointerLock.set('off');
     };
-  }, [dom, touch]);
+  }, [dom, touch, active]);
 }
 
-function makeMatch(options: Partial<LeagueOptions>, seed?: number): MatchState {
-  const m = createMatch(matchWorld(options.highDetail !== false), { seconds: options.clock, seed });
-  if (options.gear) m.athletes[0].gear = options.gear;
+/** The match a lobby's setup asks for, the same on every screen of a room */
+function makeMatch(options: Partial<LeagueOptions>, setup: LeagueSetup, meId: number): MatchState {
+  const m = createMatch(matchWorld(options.highDetail !== false), { seconds: options.clock, seed: setup.seed, teamSize: setup.teamSize, target: setup.target, humans: setup.humans });
+  if (options.gear && m.athletes[meId]) m.athletes[meId].gear = options.gear;
   return m;
+}
+
+/** This screen's athlete in a setup: the seat of its member id ('local' when solo or hosting) */
+function meIdOf(setup: LeagueSetup, self: string): number {
+  const h = setup.humans.find((x) => x.peer === self) ?? setup.humans[0];
+  return h ? athleteIdOf(h.team, h.slot, setup.teamSize) : 0;
+}
+
+const _shotPos = new THREE.Vector3();
+const _shotAim = new THREE.Vector3();
+const _shotM = new THREE.Matrix4();
+const _up = new THREE.Vector3(0, 1, 0);
+
+/** The Squad Lobby's picture: your avatar on the floodlit pitch, seen from the front, left of the lobby panel (or above it, upright) */
+function lobbyShot(aspect: number): void {
+  const upright = aspect < 1;
+  const feet = livePlayer.y - REST;
+  // Blue's pads face down the pitch (world -z); the camera stands in front, a little to the side. Upright, the sheet covers the lower 60%:
+  // the camera looks down past the player so they stand in the top of the picture
+  _shotPos.set(livePlayer.x - (upright ? 0.15 : 0.55), feet + (upright ? 1.0 : 1.45), livePlayer.z - (upright ? 5.5 : 3.5));
+  _shotAim.set(livePlayer.x - (upright ? 0 : 0.95), feet + (upright ? -0.62 : 0.95), livePlayer.z);
+  _shotM.lookAt(_shotPos, _shotAim, _up);
+  const q = new THREE.Quaternion().setFromRotationMatrix(_shotM);
+  cameraShot.current = { position: _shotPos.clone(), quaternion: q, fov: upright ? 52 : 44, showsPlayer: true };
 }
 
 /** World-space colliders for what stands and falls during a match: the drums that are up and the desks that are open */
@@ -143,12 +179,28 @@ function blockerGeometry(key: string, m: MatchState): THREE.BufferGeometry | nul
  */
 export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
   const options = (session.memory.options ?? {}) as Partial<LeagueOptions>;
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
   const touch = useMemo(() => typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /[?&]touch=1/.test(window.location.search)), []);
-  const box = useRef<{ m: MatchState }>({ m: (session.memory.match as MatchState | undefined) ?? makeMatch(options) });
-  session.memory.match = box.current.m;
-  const visuals = useMemo(() => createMatchVisuals(box.current.m.athletes.map((a) => ({ team: a.team, name: a.name })), options.highDetail !== false), [options.highDetail]);
-  useEffect(() => () => visuals.dispose(), [visuals]);
+  const room = useStore(squad);
+  const inLobby = room.phase === 'lobby' || !room.setup;
+  const setup = room.setup;
+  const meId = setup ? meIdOf(setup, room.self) : 0;
+  const guest = room.role === 'guest';
+  // one match per Start: kept in the session's memory, so a Canvas remount picks up the same one
+  const box = useRef<{ m: MatchState | null; nonce: number }>({ m: null, nonce: -1 });
+  if (setup && box.current.nonce !== setup.nonce) {
+    const kept = session.memory.matchNonce === setup.nonce ? (session.memory.match as MatchState | undefined) : undefined;
+    box.current = { m: kept ?? makeMatch(options, setup, meId), nonce: setup.nonce };
+    session.memory.match = box.current.m;
+    session.memory.matchNonce = setup.nonce;
+  }
+  const visuals = useMemo(
+    () => (box.current.m ? createMatchVisuals(box.current.m.athletes.map((a) => ({ team: a.team, name: a.name })), options.highDetail !== false, meId) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [options.highDetail, setup?.nonce, meId]
+  );
+  useEffect(() => () => visuals?.dispose(), [visuals]);
+  const targets = useMemo(() => newNetTargets(8), []);
 
   // drums that stand and desks that are open stop the player too: one small StaticCollider each, mounted while they are there
   const [blockers, setBlockers] = useState<string[]>([]);
@@ -157,10 +209,44 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
   const local = useRef({
     desk: leagueInput.desk, gearNext: leagueInput.gearNext, again: leagueInput.again, view: 0, feed: [] as Array<MatchFeedLine & { until: number }>, feedId: 0, landed: 0, soaked: 0,
     lastView: '', lastMove: '', squirt: 0, blockKey: '', incoming: [] as Array<IncomingSplash & { until: number }>, incomingId: 0,
+    /** room traffic: events waiting for the next snapshot, the clocks of both, a desk asked for since the last input, the first snapshot */
+    outEvents: [] as MatchEvent[], snapAt: 0, inputAt: 0, deskLatch: false, fresh: true, nonce: -1, staged: false,
   });
 
+  // a new match (Start, Play again, or the host's): everyone on their pads, the feed empty. A match already there when the scene mounted
+  // (`&autostart`, a Canvas remount) keeps the player where the entry put them
+  const mountedWith = useRef(setup?.nonce ?? -1);
+  useEffect(() => {
+    if (!setup) return;
+    const L = local.current;
+    if (L.nonce === setup.nonce) return;
+    const first = L.nonce === -1 && mountedWith.current === setup.nonce;
+    L.nonce = setup.nonce;
+    if (first) return;
+    Object.assign(L, { feed: [], landed: 0, soaked: 0, outEvents: [], fresh: true, incoming: [] });
+    const me = box.current.m?.athletes[meId];
+    const pose = spawnPose(me?.team ?? 'blue', me?.slot ?? 0);
+    teleport(pose.position, pose.yaw, true);
+    leagueAim.startPitch = leagueAim.startPitch || 0.06;
+  }, [setup, meId, teleport]);
+
+  // the lobby borrows the camera to show you on the pitch; the match gives it back
+  useEffect(() => {
+    if (!inLobby) {
+      cameraShot.current = null;
+      return;
+    }
+    leagueView.set(null);
+    leagueMove.set({ frozen: true, crouch: false, walk: 1, run: 1 });
+    Object.assign(leagueBody, { on: true, crouch: 0, down: false, arm: 1, face: null, soak: 0, gear: options.gear ?? 'paper' });
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    return () => {
+      cameraShot.current = null;
+    };
+  }, [inLobby, options.gear]);
+
   // the mouse: capture, aim, splash, zoom, the wheel for gear
-  useMatchMouse(gl.domElement, touch);
+  useMatchMouse(gl.domElement, touch, !inLobby);
   useEffect(() => {
     const letGo = () => {
       leagueInput.fire = false;
@@ -211,6 +297,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       leagueView.set(null);
       Object.assign(leagueInput, { fire: false, fireMouse: false, crouch: false, highFive: false, gearPick: null });
       Object.assign(leagueAim, { yaw: 0, pitch: 0, zoom: false });
+      cameraShot.current = null;
       for (const g of geometries.current.values()) g.dispose();
       geometries.current.clear();
     };
@@ -218,22 +305,47 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
 
   useFrame(({ clock }, delta) => {
     const L = local.current;
-    let m = box.current.m;
-    const dt = paused ? 0 : Math.min(delta, 0.05);
-
-    // Play Again: a new match, everyone on their pads
+    // Play Again: the host (or a solo player) starts the next match; a guest waits for the host's
     if (leagueInput.again !== L.again) {
       L.again = leagueInput.again;
-      m = makeMatch(options, Math.floor(Math.random() * 1e9));
-      box.current.m = m;
-      session.memory.match = m;
-      L.feed = [];
-      L.landed = 0;
-      L.soaked = 0;
-      const pose = spawnPose('blue', 0);
-      teleport(pose.position, pose.yaw, true);
+      if (!guest) startSquadMatch();
     }
-    const me = m.athletes[0];
+    const m = box.current.m;
+    if (inLobby || !m || !visuals) {
+      if (inLobby) lobbyShot(size.width / Math.max(1, size.height));
+      return;
+    }
+    const dt = paused ? 0 : Math.min(delta, 0.05);
+    const me = m.athletes[meId] ?? m.athletes[0];
+
+    // somebody left mid-match: a guest's seat goes to a bot (host); the host gone, every other seat does and this screen runs on (guest)
+    while (netDrops.length) {
+      const drop = netDrops.shift()!;
+      for (const a of m.athletes) {
+        const h = setup?.humans.find((x) => x.peer === drop.peer && athleteIdOf(x.team, x.slot, setup.teamSize) === a.id);
+        if (a.id === meId || a.bot || (drop.peer !== 'host' && !h)) continue;
+        a.bot = true;
+        a.brain = createBrain(m, a);
+        delete remoteInputs[a.id];
+      }
+    }
+    const runsHere = squad.get().role !== 'guest';
+    // shots only: kneel (the pill above the gear bar) and a full feed (three lines) once the match is on
+    // (a teammate's High-Five would lift the staged kneel: it is held down for the shot)
+    if (L.staged && options.down) {
+      if (me.state === 'play') Object.assign(me, { state: 'down', timer: 600, clean: 0, lifted: 0 });
+      me.lifted = Math.min(me.lifted, MATCH.highFive.hold * 0.5);
+    }
+    if (!L.staged && m.phase === 'play' && (options.down || options.feedDemo)) {
+      L.staged = true;
+      if (options.down) Object.assign(me, { state: 'down', timer: 600, clean: 0 });
+      if (options.feedDemo) {
+        const [a, b, c] = [m.athletes[1] ?? me, m.athletes[m.athletes.length - 1] ?? me, m.athletes[2] ?? me];
+        const until = clock.elapsedTime + 600;
+        const at = (kind: MatchFeedLine['kind'], who: typeof a, by: typeof a) => ({ id: ++L.feedId, kind, who: who.name, whoTeam: who.team, by: by.name, byTeam: by.team, whoYou: who.id === meId, byYou: by.id === meId, until, hold: true });
+        L.feed = [at('soak', b, a), at('highFive', c, a), at('crate', c, c)];
+      }
+    }
 
     // ---- the player's input. The crosshair is the middle of the picture: a ray from the lens through it finds what it covers (cover, an
     // open desk, the ground, a student of the other team; teammates are looked through), and the splash leaves the right hand for that point,
@@ -291,16 +403,52 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       assist: touch ? ASSIST.touch : ASSIST.mouse,
     };
     leagueInput.gearPick = null;
-    if (dt > 0) stepMatch(m, dt, input);
+    let events: MatchEvent[] = [];
+    if (runsHere) {
+      // solo or the host: the match runs here, with every guest's latest input; a guest left alone by the host runs its own seat
+      if (dt > 0) {
+        if (meId === 0) stepMatch(m, dt, input, remoteInputs);
+        else stepMatch(m, dt, null, { ...remoteInputs, [meId]: input });
+        for (const r of Object.values(remoteInputs)) r.desk = false;
+      }
+      events = m.events.splice(0);
+      if (squad.get().role === 'host') {
+        L.outEvents.push(...events);
+        if (clock.elapsedTime - L.snapAt >= 1 / SNAP_RATE) {
+          L.snapAt = clock.elapsedTime;
+          sendSnapshot(snapshotOf(m, L.outEvents));
+          L.outEvents = [];
+        }
+      }
+    } else {
+      // a guest: its own feet are its controller's; everything else is the host's, eased between snapshots
+      me.x = input.x;
+      me.y = input.y;
+      me.z = input.z;
+      if (me.state === 'play' && me.aim <= 0) me.heading = heading;
+      L.deskLatch ||= input.desk;
+      if (clock.elapsedTime - L.inputAt >= 1 / INPUT_RATE) {
+        L.inputAt = clock.elapsedTime;
+        sendInput({ ...input, desk: L.deskLatch });
+        L.deskLatch = false;
+      }
+      while (snapInbox.length) {
+        const snap = snapInbox.shift()!;
+        events.push(...applySnapshot(m, snap, meId, targets, L.fresh));
+        L.fresh = false;
+      }
+      easeGuest(m, meId, targets, dt || delta);
+      m.events.length = 0;
+    }
 
     // ---- what happened: sounds, the feed, the player's own moments
-    const events: MatchEvent[] = m.events.splice(0);
     const near = (x: number, z: number, r: number) => Math.hypot(x - livePlayer.x, z - livePlayer.z) < r;
     const line = (kind: MatchFeedLine['kind'], who: number, by: number, gear?: MatchFeedLine['gear']) => {
       const w = m.athletes[who];
       const b = m.athletes[by];
-      L.feed.push({ id: ++L.feedId, kind, who: w.name, whoTeam: w.team, by: b.name, byTeam: b.team, gear, whoYou: who === 0, byYou: by === 0, until: clock.elapsedTime + FEED_SECONDS });
-      if (L.feed.length > 4) L.feed.shift();
+      if (!w || !b || options.feedDemo) return;
+      L.feed.push({ id: ++L.feedId, kind, who: w.name, whoTeam: w.team, by: b.name, byTeam: b.team, gear, whoYou: who === meId, byYou: by === meId, until: clock.elapsedTime + FEED_SECONDS });
+      if (L.feed.length > FEED_LINES) L.feed.shift();
     };
     for (const e of events) {
       switch (e.kind) {
@@ -313,7 +461,8 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           break;
         case 'fire': {
           const a = m.athletes[e.who];
-          const mine = e.who === 0;
+          if (!a) break;
+          const mine = e.who === meId;
           if (e.gear === 'paper' && (mine || near(a.x, a.z, 9))) sfx.twang();
           else if (e.gear === 'balloon' && (mine || near(a.x, a.z, 9))) sfx.lob();
           else if (e.gear === 'pichkari' && (mine || near(a.x, a.z, 7)) && clock.elapsedTime - L.squirt > 0.12) {
@@ -323,15 +472,15 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           break;
         }
         case 'land':
-          if (e.by === 0) {
+          if (e.by === meId) {
             L.landed++;
             sfx.marker();
           }
-          if (e.who === 0) {
+          if (e.who === meId) {
             sfx.splat(e.amount > 10);
             sfx.buzz(18);
             // where it came from, as the view sees it: 0 straight ahead, positive to the right
-            const b = m.athletes[e.by];
+            const b = m.athletes[e.by] ?? me;
             const vx = b.x - livePlayer.x;
             const vz = b.z - livePlayer.z;
             const fl = Math.hypot(_dir.x, _dir.z) || 1;
@@ -348,8 +497,9 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           if (e.gear === 'balloon' && near(e.x, e.z, 10)) sfx.splat(true);
           break;
         case 'soak':
-          if (e.by === 0) sfx.tagged();
-          if (e.who === 0) {
+          roamAmbience.cheer();
+          if (e.by === meId) sfx.tagged();
+          if (e.who === meId) {
             L.soaked++;
             sfx.soaked();
             sfx.buzz(120);
@@ -357,11 +507,11 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           line('soak', e.who, e.by, e.gear);
           break;
         case 'highFive':
-          if (e.who === 0 || e.by === 0 || near(m.athletes[e.who].x, m.athletes[e.who].z, 14)) sfx.highFive();
+          if (e.who === meId || e.by === meId || (m.athletes[e.who] && near(m.athletes[e.who].x, m.athletes[e.who].z, 14))) sfx.highFive();
           line('highFive', e.who, e.by);
           break;
         case 'respawn':
-          if (e.who === 0) {
+          if (e.who === meId) {
             const pose = spawnPose(me.team, me.slot);
             teleport(pose.position, pose.yaw, true);
           }
@@ -378,7 +528,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           line('crate', e.who, e.who);
           break;
         case 'desk':
-          if (e.who === 0 || near(m.athletes[e.who].x, m.athletes[e.who].z, 12)) sfx.desk(true);
+          if (e.who === meId || (m.athletes[e.who] && near(m.athletes[e.who].x, m.athletes[e.who].z, 12))) sfx.desk(true);
           break;
         case 'deskHit':
           if (e.folded) sfx.desk(false);
@@ -448,7 +598,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
         phase: m.phase,
         countdown: Math.ceil(m.countdown),
         clock: Math.ceil(m.clock),
-        target: MATCH.target,
+        target: m.target,
         score: { ...m.score },
         you: {
           clean: Math.round(me.clean),
@@ -476,7 +626,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           m.phase === 'over' && m.winner
             ? {
                 winner: m.winner,
-                mvp: { name: mvp.name, team: mvp.team, tags: mvp.stats.tags, hits: mvp.stats.hits, highFives: mvp.stats.highFives, you: mvp.id === 0 },
+                mvp: { name: mvp.name, team: mvp.team, tags: mvp.stats.tags, hits: mvp.stats.hits, highFives: mvp.stats.highFives, you: mvp.id === meId },
                 you: { ...me.stats },
               }
             : null,
@@ -489,6 +639,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     }
   });
 
+  if (!visuals) return null;
   return (
     <group>
       <primitive object={visuals.group} />

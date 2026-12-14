@@ -28,6 +28,11 @@ export const TPS = {
   probe: 0.24,
   /** ducked: the head comes down by this much */
   crouch: 0.34,
+  /**
+   * aiming steeply down (from a bus roof or the tower): the pivot rises by up to this much, so the head sits a little below the middle of
+   * the picture, well clear of the HUD's top corners, and more of the ground ahead shows
+   */
+  downLift: { from: 0.35, to: 1.0, lift: 0.28 },
   /** pitch limits, radians, positive looks down: never past straight up or down, so the view never flips */
   pitch: [-1.05, 1.2] as const,
   /** the near plane: inside the probe ball by a wide margin */
@@ -166,7 +171,8 @@ export function tpsCamera(out: TpsFrame, i: TpsInput, ray: RayFn): TpsFrame {
   const R = TPS.probe;
 
   // 1. the head: up from the capsule centre (never through something low overhead)
-  let lift = lerp(TPS.shoulder.pivot, TPS.eyes.lift, eyes) - TPS.crouch * crouch;
+  const down = Math.min(1, Math.max(0, (pitch - TPS.downLift.from) / (TPS.downLift.to - TPS.downLift.from)));
+  let lift = lerp(TPS.shoulder.pivot, TPS.eyes.lift, eyes) - TPS.crouch * crouch + TPS.downLift.lift * down * down * (3 - 2 * down) * (1 - eyes);
   const overhead = ray(x, y, z, 0, 1, 0, lift + R);
   if (overhead < lift + R) lift = Math.max(0, overhead - R);
   const hy = y + lift;

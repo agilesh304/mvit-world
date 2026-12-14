@@ -140,6 +140,16 @@
   .toast-in {
     animation: toast-in 200ms ease-out;
   }
+  /* one concise toast: a title line and at most two lines of body */
+  .toast-compact {
+    border-radius: 11px;
+  }
+  .toast-compact .toast-body {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 
   /* Shouts over a match: large, outlined, and gone again soon */
   .shout {
@@ -511,25 +521,48 @@
   background: #ffd75a;
 }
 .league-feed {
+  /* the micro kill-feed: top right under the map, three single lines at most, each gone in 2.2 s. Never near the crosshair */
   position: absolute;
   right: max(0.75rem, env(safe-area-inset-right));
   top: calc(max(0.75rem, env(safe-area-inset-top)) + 9.8rem);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.25rem;
-  max-width: 16rem;
+  gap: 2px;
+  max-width: min(15rem, 34vw);
 }
 .league-feed-line {
-  padding: 0.2rem 0.55rem;
-  border-left: 4px solid;
-  border-radius: 7px;
-  background: rgb(20 25 29 / 0.72);
-  color: var(--color-steel);
-  font-size: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 1px 0.45rem;
+  border-right: 3px solid;
+  border-radius: 5px;
+  background: rgb(20 25 29 / 0.45);
+  color: rgb(240 244 246 / 0.92);
+  font-size: 11px;
   font-weight: 600;
-  line-height: 1.3;
-  animation: toast-in 220ms ease-out both;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  animation: league-feed 2200ms ease-out both;
+}
+@keyframes league-feed {
+  from { opacity: 0; transform: translateX(8px); }
+  8% { opacity: 1; transform: none; }
+  80% { opacity: 1; }
+  to { opacity: 0; }
+}
+/* the crate glowing: a small chip under the feed, not a pill in the middle */
+.league-feed-chip {
+  padding: 1px 0.5rem;
+  border-radius: 5px;
+  background: rgb(255 215 90 / 0.88);
+  color: #1b1d1f;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 @media (min-width: 640px) {
   .league-meter {
@@ -560,12 +593,11 @@
   .league-meter {
     top: calc(max(0.75rem, env(safe-area-inset-top)) + 6.4rem);
   }
+  /* a sideways phone is short: under the map the thumb kit begins, so the feed sits beside the map, left of it, in the top-right quarter */
   .league-feed {
-    right: auto;
-    left: 50%;
-    top: calc(max(0.6rem, env(safe-area-inset-top)) + 3.6rem);
-    transform: translateX(-50%);
-    align-items: center;
+    top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.2rem);
+    right: calc(max(0.75rem, env(safe-area-inset-right)) + 148px);
+    max-width: min(13rem, 26vw);
   }
 }
 
@@ -721,17 +753,31 @@
   animation: toast-in 260ms ease-out both;
 }
 .league-down {
+  /* kneeling: one slim pill just above the gear bar, never over a button and never near the crosshair */
   position: absolute;
   left: 50%;
-  top: 60%;
+  bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 62px);
   transform: translateX(-50%);
-  min-width: 14rem;
-  padding: 0.6rem 1rem 0.7rem;
-  border-radius: 13px;
-  text-align: center;
-  background: rgb(20 25 29 / 0.82);
-  border: 1px solid #ff6b8a;
-  color: var(--color-steel);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(17rem, 62vw);
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgb(20 25 29 / 0.62);
+  border: 1px solid rgb(255 107 138 / 0.8);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.league-down .league-lift-track {
+  flex: 1;
+  margin-top: 0;
+  height: 5px;
+}
+.league-down-desk {
+  bottom: calc(max(0.9rem, env(safe-area-inset-bottom)) + 76px);
 }
 
 /* helping a kneeling teammate: a held button on a phone, a held E on a laptop */
@@ -1027,5 +1073,232 @@
   .league-fire,
   .league-lift-button {
     transition: none;
+  }
+}
+
+/* ---- Ground League Squad Lobby (src/ui/league/LeagueLobby.tsx): a panel on the right over the pitch, your avatar framed on the left;
+   on an upright phone a sheet at the bottom with the avatar above it */
+.squad-wrap {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+}
+.squad-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(22rem, 46vw);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 0.8rem 0.9rem 0.9rem;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-slate-panel) 92%, transparent);
+  animation: toast-in 240ms ease-out both;
+}
+@media (orientation: portrait) {
+  .squad-wrap {
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .squad-panel {
+    width: 100%;
+    max-height: 60%;
+  }
+}
+.squad-room-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.squad-start {
+  position: sticky;
+  bottom: 0;
+  flex-shrink: 0;
+}
+.squad-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.squad-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-height: 44px;
+  padding: 0.35rem 0.55rem;
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.05);
+  color: var(--color-steel);
+  text-align: left;
+}
+.squad-mode:disabled {
+  opacity: 0.6;
+}
+.squad-mode-on {
+  border-color: #ffd75a;
+  background: color-mix(in srgb, #ffd75a 20%, transparent);
+  box-shadow: inset 0 0 0 1px #ffd75a;
+}
+.squad-label {
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.squad-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.squad-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.2rem 0.45rem 0.2rem 0.25rem;
+  border-radius: 9px;
+  border: 1px dashed rgb(255 255 255 / 0.22);
+  color: var(--color-steel-dim);
+}
+.squad-slot-on {
+  border-style: solid;
+  background: rgb(255 255 255 / 0.06);
+  color: var(--color-steel);
+}
+.squad-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+}
+.squad-tag {
+  flex-shrink: 0;
+  padding: 0 0.35rem;
+  border-radius: 5px;
+  background: rgb(255 215 90 / 0.18);
+  color: #ffd75a;
+  font-size: 10px;
+  font-weight: 800;
+}
+.squad-room {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 11px;
+  background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.1);
+}
+.squad-share {
+  min-height: 40px;
+  border-radius: 10px;
+  background: #2f6fd0;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+.squad-share:disabled {
+  opacity: 0.55;
+}
+.squad-code {
+  min-width: 0;
+  flex: 1;
+  min-height: 40px;
+  padding: 0 0.7rem;
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(0 0 0 / 0.25);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.squad-code::placeholder {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: rgb(255 255 255 / 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  .squad-panel {
+    animation-duration: 1ms !important;
+  }
+}
+/* a phone on its side is short: modes and seats in one row each, the room on one line, Start always in sight */
+@media (max-height: 480px) and (orientation: landscape) {
+  .squad-panel {
+    gap: 0.35rem;
+    padding: 0.5rem 0.65rem 0.6rem;
+    width: min(27rem, 56vw);
+  }
+  .squad-panel .font-display.truncate {
+    font-size: 16px;
+  }
+  .squad-modes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .squad-mode {
+    min-height: 38px;
+    padding: 0.2rem 0.35rem;
+  }
+  .squad-mode > span:first-child {
+    font-size: 11px;
+  }
+  .squad-mode > span:last-child {
+    font-size: 10px;
+  }
+  .squad-slots {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .squad-slot {
+    min-height: 30px;
+  }
+  .squad-note {
+    display: none;
+  }
+  .squad-room {
+    padding: 0.35rem 0.45rem;
+  }
+  .squad-room-row {
+    flex-direction: row;
+  }
+  .squad-room-row > .squad-share {
+    flex: 0 0 auto;
+    padding: 0 0.8rem;
+    font-size: 13px;
+  }
+  .squad-room-row > form {
+    flex: 1;
+  }
+  .squad-share,
+  .squad-code {
+    min-height: 36px;
+  }
+  .squad-start {
+    min-height: 42px;
+  }
+}
+
+/* An upright phone in a match: the score sits left of the top row, so the row drops the fullscreen toggle (the rotate prompt offers it) and
+   closes up */
+@media (max-width: 639px) and (orientation: portrait) {
+  .league-top-row {
+    gap: 0.375rem;
+  }
+  .league-screen-button {
+    display: none;
   }
 }

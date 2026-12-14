@@ -266,7 +266,11 @@ const _v = new THREE.Vector3();
 const _spin = new THREE.Quaternion();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
-export function createMatchVisuals(names: Array<{ team: Team; name: string }>, highDetail: boolean): MatchVisuals {
+/**
+ * `names`: every athlete of the match in id order. `meId`: the one this screen plays (drawn by Player, not here; 0 except for a guest in
+ * a Squad Lobby room). Everyone else, bots and other real players alike, is one instance of the same avatar draw call
+ */
+export function createMatchVisuals(names: Array<{ team: Team; name: string }>, highDetail: boolean, meId = 0): MatchVisuals {
   const group = new THREE.Group();
   group.name = 'league-match';
   const owned: Array<{ dispose(): void }> = [];
@@ -282,9 +286,11 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
     return o;
   };
 
-  // the seven bots (athletes 1..7)
+  // everyone but me: up to seven (athletes in id order, skipping `meId`)
   // the body buffers are the students' own, shared: only the per-bot ones go with the match
-  const bots = add(createAvatarMesh(names.slice(1, 1 + BOTS).map((n, i) => botLook(n.team, n.name, i))), 'league-bots');
+  const othersOf = names.map((n, id) => ({ ...n, id })).filter((n) => n.id !== meId).slice(0, BOTS);
+  const slotOf = new Map<number, number>(othersOf.map((n, i) => [n.id, i]));
+  const bots = add(createAvatarMesh(othersOf.map((n, i) => botLook(n.team, n.name, i))), 'league-bots');
   owned.push({ dispose: () => bots.dispose() });
   const blobs = add(createBlobMesh(BOTS), 'league-bot-shadows', 7);
   owned.push({ dispose: () => blobs.dispose() }, blobs.geometry, blobs.material as THREE.Material);
@@ -368,8 +374,12 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
 
       // ---- bots
       for (let i = 0; i < BOTS; i++) {
-        const a = m.athletes[i + 1];
-        if (!a) break;
+        const a = i < othersOf.length ? m.athletes[othersOf[i].id] : undefined;
+        if (!a) {
+          blobs.setMatrixAt(i, ZERO);
+          botGear.setMatrixAt(i, ZERO);
+          continue;
+        }
         const k = 1 - Math.exp(-12 * dt);
         crouch[i] += ((a.state === 'down' ? 1 : a.crouch ? 1 : 0) - crouch[i]) * k;
         down[i] += ((a.state === 'down' ? 1 : 0) - down[i]) * (1 - Math.exp(-8 * dt));
@@ -466,7 +476,7 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
       }
       if (m.crate.ready && m.phase === 'play') put(m.crate.x, 2.1 + Math.sin(time * 3) * 0.12, m.crate.z, 1.1 + Math.sin(time * 5) * 0.15, 0.85, 1, _c.set('#ffd75a'), 0);
       for (const a of m.athletes) {
-        if (a.id === 0 || a.team !== m.athletes[0].team || a.state === 'out') continue;
+        if (a.id === meId || a.team !== m.athletes[meId].team || a.state === 'out') continue;
         const kneel = a.state === 'down';
         put(a.x, a.y + (kneel ? 1.45 : 1.85), a.z, kneel ? 0.2 + Math.sin(time * 6) * 0.04 : 0.11, kneel ? 1 : 0.8, 2, _c.set(kneel ? '#ffe066' : TEAM_COLOURS[a.team].jersey), 0);
       }
@@ -477,10 +487,10 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
 
       // ---- over the other team: Cleanliness and the team tag (bots only; the player's own meter is the HUD's)
       let n2 = 0;
-      const mine = m.athletes[0].team;
+      const mine = m.athletes[meId].team;
       for (const a of m.athletes) {
-        if (a.id === 0 || a.team === mine || a.state !== 'play' || n2 >= BOTS) continue;
-        const i = a.id - 1;
+        if (a.id === meId || a.team === mine || a.state !== 'play' || n2 >= BOTS) continue;
+        const i = slotOf.get(a.id) ?? 0;
         const top = a.y + MATCH.body.stand - CROUCH_DROP * (crouch[i] ?? 0) + 0.42;
         tags.setMatrixAt(n2, _m.makeTranslation(a.x, top, a.z));
         tagData.setXYZ(n2, Math.max(0, Math.min(1, a.clean / 100)), a.team === 'blue' ? 0 : 1, 1);

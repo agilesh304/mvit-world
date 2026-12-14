@@ -117,7 +117,7 @@ import { buildArena } from '../src/core/league/buildArena';
 import { createArenaScene } from '../src/core/league/arenaScene';
 import { ARENA, ARENA_SHADOW, COVER, DRUM, DRUMS, LEAGUE_RETURN, LEAGUE_SPOT, PROPS, ROLE_SPOTS, SPAWNS, curtainSeconds, gridAt, inArena, spawnPose, toLocal, toWorld } from '../src/core/league/arenaLayout';
 import { matchWorld } from '../src/core/league/matchWorld';
-import { createMatch, crosshairTarget, handAt, handY, lob, openDesk, padOf, release, stepMatch, type MatchState, type PlayerInput } from '../src/core/league/leagueMatch';
+import { createMatch, crosshairTarget, handAt, handY, lob, openDesk, padOf, release, stepMatch, athleteIdOf, type MatchEvent, type MatchState, type PlayerInput } from '../src/core/league/leagueMatch';
 import { findPath, nearestNode } from '../src/core/league/navGrid';
 import { createMatchVisuals } from '../src/core/league/matchVisuals';
 import { GEAR_KIND, VIEWMODEL, createGearMaterial, getGearGeometry, viewmodelMatrix } from '../src/core/league/gearMesh';
@@ -125,7 +125,9 @@ import { GEAR, MATCH, type GearId } from '../src/core/league/leagueRules';
 import { TPS, newTpsFrame, tpsCamera, type RayFn, type TpsFrame } from '../src/core/league/tpsCamera';
 import { AIM_SPEED, leagueAim, lookBy } from '../src/core/league/leagueLive';
 import { CoverIndex, hitBody } from '../src/core/league/splash';
-import { LEAGUE_CAMERA_MODES, nextLeagueCameraMode } from '../src/core/controller/viewModes';
+import { LEAGUE_CAMERA_MODES, nextLeagueCameraMode, skyTilt as skyTiltOf, viewPosition as viewPositionOf, BOOM_LOW } from '../src/core/controller/viewModes';
+import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from '../src/core/league/matchNet';
+import { SQUAD_MODES, SQUAD_MODE_ORDER, seatOf } from '../src/core/league/squad';
 import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
@@ -2477,7 +2479,7 @@ console.log('\n== Walking feel, snack in hand, Biscuit ==');
   // Sprint in one long line: it keeps up for a while, then sits down winded
   const sprintStart = w.events.length;
   let windedAt = -1;
-  for (let k = 0; k < 30 * 4 && windedAt < 0; k++) {
+  for (let k = 0; k < (DOG_STAMINA_SECONDS + 10) * 4 && windedAt < 0; k++) {
     tickDog(w, 0.25, { to: [w.x + 100, w.z], speed: PLAYER_MOTION.run });
     if (w.events.slice(sprintStart).some((e) => e === 'winded' || e === 'lost')) windedAt = k * 0.25;
   }
@@ -3412,8 +3414,70 @@ console.log('\n== MVIT Ground League ==');
   const violent = leagueText.filter((s) => VIOLENT.test(s.replace(/\bpaper shot\b/gi, 'paper flick')));
   const g = COPY.general.league;
   const l = COPY.local.league;
-  const twoVoices = g.name !== l.name && g.hud.grids.length === 8 && l.hud.grids.length === 8 && g.lobby.how.length === l.lobby.how.length && leagueText.every((s) => s.trim().length > 0);
+  const twoVoices = g.name !== l.name && g.hud.grids.length === 8 && l.hud.grids.length === 8 && Object.keys(g.squad.modes).length === Object.keys(l.squad.modes).length && Object.keys(g.squad.errors).length === Object.keys(l.squad.errors).length && leagueText.every((s) => s.trim().length > 0);
   check('Ground League speaks in both voices, and none of it is violent', twoVoices && violent.length === 0, violent.map((s) => `"${s.match(VIOLENT)![0]}" in: ${s.slice(0, 50)}`).join('; ') || `${leagueText.length} texts`);
+}
+
+// ---- The Squad Lobby: every mode fields its sides; a room's match played on two screens (the host runs it, a guest draws snapshots)
+{
+  const mw = matchWorld(false);
+  const fielded = SQUAD_MODE_ORDER.map((id) => {
+    const mode = SQUAD_MODES[id];
+    const m = createMatch(mw, { seed: 1, teamSize: mode.teamSize, target: mode.target });
+    const blue0 = m.athletes[0];
+    return m.athletes.length === mode.teamSize * 2 && m.athletes.filter((a) => !a.bot).length === 1 && !blue0.bot && blue0.team === 'blue' && m.target === mode.target;
+  });
+  check("every lobby mode fields its sides (4v4, 2v2, 1v1, practice): you in Blue's first seat, bots in the rest", fielded.every(Boolean), SQUAD_MODE_ORDER.filter((_, i) => !fielded[i]).join(', '));
+
+  // a 2v2 room of three: the host (Blue 1), a friend (Blue 2) and one more who overflows to Orange
+  const humans = [0, 1, 2].map((i) => ({ ...seatOf(i, 2), name: `P${i}`, peer: i === 0 ? 'local' : `p${i}` }));
+  const host = createMatch(mw, { seed: 9, teamSize: 2, target: 10, humans, countdown: 0 });
+  const guest = createMatch(mw, { seed: 9, teamSize: 2, target: 10, humans, countdown: 0 });
+  const gid = athleteIdOf('orange', 0, 2);
+  const targets = newNetTargets(8);
+  const pad = (id: number) => padOf(host.athletes[id].team, host.athletes[id].slot);
+  const inputFor = (id: number, t: number, walk: number): PlayerInput => {
+    const p = pad(id);
+    const a = host.athletes[id];
+    const towards = a.team === 'blue' ? -1 : 1; // Blue walks to world -z, Orange to +z
+    return { x: p.x, y: 0, z: p.z + towards * walk * t, heading: p.heading, aim: [0, 0.05, towards], fire: true, gear: null, desk: false, crouch: false, highFive: false, assist: 0 };
+  };
+  let bytes = 0;
+  let worstGap = 0;
+  let first = true;
+  const pending: MatchEvent[] = [];
+  for (let i = 0; i < 30 * 8; i++) {
+    const t = i / 30;
+    stepMatch(host, 1 / 30, inputFor(0, t, 0.4), { 1: inputFor(1, t, 0.4), [gid]: inputFor(gid, t, 0.6) });
+    pending.push(...host.events.splice(0));
+    if (i % 3 === 2) {
+      const wire = JSON.stringify(snapshotOf(host, pending));
+      bytes = Math.max(bytes, wire.length);
+      pending.length = 0;
+      applySnapshot(guest, JSON.parse(wire), gid, targets, first);
+      first = false;
+    }
+    const mine = inputFor(gid, t, 0.6);
+    Object.assign(guest.athletes[gid], { x: mine.x, y: mine.y, z: mine.z });
+    easeGuest(guest, gid, targets, 1 / 30);
+    if (i > 30) for (const a of host.athletes) if (a.id !== gid) worstGap = Math.max(worstGap, Math.hypot(a.x - guest.athletes[a.id].x, a.z - guest.athletes[a.id].z));
+  }
+  const g = host.athletes[gid];
+  const sameScore = host.score.blue === guest.score.blue && host.score.orange === guest.score.orange && host.phase === guest.phase;
+  const sameStates = host.athletes.every((a, i) => a.state === guest.athletes[i].state && Math.abs(a.clean - guest.athletes[i].clean) < 0.6);
+  const guestDriven = !g.bot && Math.abs(g.z - inputFor(gid, 8 - 1 / 30, 0.6).z) < 0.01 && g.stats.hits + host.pieces.filter((p) => p.owner === gid).length > 0;
+  check('a room: the host runs the match with each guest\'s input (a guest walks and splashes as themselves, never a bot)', guestDriven && host.athletes.filter((a) => !a.bot).length === 3, `guest at z ${g.z.toFixed(2)}, ${g.stats.hits} landed`);
+  check('a guest\'s screen keeps up with the host from snapshots: score, states and every other athlete within a metre (one snapshot of easing)', sameScore && sameStates && worstGap < 1, `score ${guest.score.blue}-${guest.score.orange} vs ${host.score.blue}-${host.score.orange}, ${worstGap.toFixed(2)} m apart at most`);
+  check('a snapshot is small enough for a phone on mobile data, a dozen times a second', bytes < 8000, `${bytes} bytes at most`);
+}
+
+// ---- Free look in the open world: Follow tilts up to the sky past a low boom, Eyes 80 degrees either way
+{
+  const [lo] = VIEW_MODES.third.pitchRange;
+  const sky = { yawOffset: 0, pitch: lo, dist: VIEW_MODES.third.dist, lift: VIEW_MODES.third.lift, eyes: 0, fov: 46, shoulder: 0.32, ahead: 0.3 };
+  const at = viewPositionOf(new THREE.Vector3(), new THREE.Vector3(0, 0.825, 0), 0, sky);
+  const lookUp = (-(BOOM_LOW) + skyTiltOf(sky)) * (180 / Math.PI);
+  check('Follow looks up as far as the sky (about 65 degrees) while the lens stays above the ground; Eyes reach 80 degrees up and down', lo <= -1.1 && at.y > 0.3 && lookUp > 60 && VIEW_MODES.first.pitchRange[0] <= -1.39 && VIEW_MODES.first.pitchRange[1] >= 1.39, `lens ${at.y.toFixed(2)} above the feet, looks up ${lookUp.toFixed(0)} degrees`);
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);

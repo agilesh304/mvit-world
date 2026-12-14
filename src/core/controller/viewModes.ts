@@ -38,8 +38,10 @@ const EYE_LIFT = 0.525;
  * stands further back with a wider lens. The numbers were tuned against shots on desktop and on a 360 px phone.
  */
 export const VIEW_MODES: Record<CameraMode, ViewMode> = {
-  third: { yawOffset: 0, pitch: 0.15, pitchRange: [0.02, 1.34], dist: 4.0, distRange: [2.6, 115], fov: [46, 50], lift: 0.6, eyes: 0, shoulder: [0.32, 0.1], ahead: 0.3, portraitDist: 0.45 },
-  first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.2, 1.25], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
+  // Follow looks up as far as the sky (pitch to -65 degrees: the Christmas canopy, the tower tops); the boom itself stops at a low angle
+  // (BOOM_LOW) and the lens tilts up from there (skyTilt). Eyes: 80 degrees either way
+  third: { yawOffset: 0, pitch: 0.15, pitchRange: [-1.13, 1.34], dist: 4.0, distRange: [2.6, 115], fov: [46, 50], lift: 0.6, eyes: 0, shoulder: [0.32, 0.1], ahead: 0.3, portraitDist: 0.45 },
+  first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.4, 1.4], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
   front: { yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
   drone: { yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
 };
@@ -177,13 +179,23 @@ export class ViewRig {
   }
 }
 
+/** The boom never swings lower than this (a 15 degree low angle, the lens about 0.4 above the feet): looking further up tilts the lens */
+export const BOOM_LOW = -0.26;
+
+/** How far the lens tilts up past the boom's low angle, radians (0 unless the player looks up past BOOM_LOW; never in Eyes) */
+export function skyTilt(p: ViewParams): number {
+  const t = BOOM_LOW - p.pitch;
+  return t > 0 && Number.isFinite(t) ? t * (1 - Math.min(1, Math.max(0, p.eyes))) : 0;
+}
+
 /** Camera position with nothing in the way, around a capsule centre at `target`. The shoulder offset moves it to the player's right */
 export function viewPosition(out: THREE.Vector3, target: THREE.Vector3, yaw: number, p: ViewParams): THREE.Vector3 {
   const a = yaw + p.yawOffset;
-  const h = Math.cos(p.pitch) * p.dist;
+  const pitch = Math.max(p.pitch, BOOM_LOW);
+  const h = Math.cos(pitch) * p.dist;
   const side = Number.isFinite(p.shoulder) ? p.shoulder : 0;
   // camera forward is (-sin a, -cos a), its right (cos a, -sin a)
-  return out.set(target.x + Math.sin(a) * h + Math.cos(a) * side, target.y + Math.sin(p.pitch) * p.dist + p.lift, target.z + Math.cos(a) * h - Math.sin(a) * side);
+  return out.set(target.x + Math.sin(a) * h + Math.cos(a) * side, target.y + Math.sin(pitch) * p.dist + p.lift, target.z + Math.cos(a) * h - Math.sin(a) * side);
 }
 
 const smoothstep = (x: number, a: number, b: number) => THREE.MathUtils.smoothstep(x, a, b);
