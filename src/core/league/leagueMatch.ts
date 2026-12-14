@@ -254,6 +254,45 @@ export function canSee(m: MatchState, from: Athlete, to: Athlete, standing = fal
 }
 
 // ---------------------------------------------------------------- Splashing
+/** Where a splash leaves from, aiming along (dx, dz): the right hand, a little ahead of the body and to its right. The match and the aim share it */
+export function handAt(x: number, handHeight: number, z: number, dx: number, dz: number): [number, number, number] {
+  const flat = Math.hypot(dx, dz) || 1;
+  const fx = dx / flat;
+  const fz = dz / flat;
+  // the right of the way you face (fx, fz) is (-fz, fx)
+  return [x + fx * 0.34 - fz * 0.16, handHeight, z + fz * 0.34 + fx * 0.16];
+}
+
+/**
+ * What lies under the crosshair: the first thing the lens's ray (origin o, unit direction d) meets past `skip` (the player's own body),
+ * among cover, open desks, the ground and the bodies of the other team, at most `far` out. Teammates are looked through. `who` is the
+ * athlete hit, or -1
+ */
+export function crosshairTarget(
+  m: MatchState, team: Team, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, skip: number, far: number
+): { x: number; y: number; z: number; t: number; who: number } {
+  const ax = ox + dx * skip;
+  const ay = oy + dy * skip;
+  const az = oz + dz * skip;
+  const len = Math.max(0.1, far - skip);
+  const bx = ax + dx * len;
+  const by = ay + dy * len;
+  const bz = az + dz * len;
+  let t = Math.min(1, obstacle(m, ax, ay, az, bx, by, bz).t);
+  // the ground (the arena floor is level at 0)
+  if (by < ay - 1e-6 && ay > 0) t = Math.min(t, ay / (ay - by));
+  let who = -1;
+  for (const o of m.athletes) {
+    if (o.team === team || o.state === 'out') continue;
+    const tb = hitBody(ax, ay, az, bx, by, bz, o.x, o.z, MATCH.body.r, o.y, bodyTop(o));
+    if (tb < t) {
+      t = tb;
+      who = o.id;
+    }
+  }
+  return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, z: az + (bz - az) * t, t: skip + len * t, who };
+}
+
 /** The launch direction that drops a piece of `gear` on a point at (dx, dy, dz) from the hand: the straight line lifted for gravity */
 export function lob(gear: GearId, dx: number, dy: number, dz: number): [number, number, number] {
   const g = GEAR[gear];
@@ -273,12 +312,7 @@ export function release(m: MatchState, a: Athlete, dx: number, dy: number, dz: n
   const g = GEAR[a.gear];
   if (a.gear === 'pichkari' && a.tank < 1) return false;
   if (a.gear === 'balloon' && a.balloons < 1) return false;
-  const flat = Math.hypot(dx, dz) || 1;
-  const [fx, fz] = [dx / flat, dz / flat];
-  // from the right hand: a little ahead and to the right of the body
-  const ox = a.x + fx * 0.34 - fz * 0.16;
-  const oz = a.z + fz * 0.34 + fx * 0.16;
-  const oy = handY(a);
+  const [ox, oy, oz] = handAt(a.x, handY(a), a.z, dx, dz);
   for (let i = 0; i < g.count; i++) {
     const side = g.count > 1 ? (i === 0 ? -1 : 1) * g.spread * 0.6 : 0;
     const jx = (m.rand() - 0.5) * 2 * g.spread + side;

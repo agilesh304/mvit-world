@@ -456,7 +456,10 @@ export class ColliderSet {
     const b = new GeoBuilder();
     for (const s of this.solids) {
       b.walls(s.pts, s.y0, s.y1).poly(s.pts, s.y1);
-      if (s.y0 > 0.5) b.walls(s.pts, s.y0, s.y0 + 0.01, false); // keeps beams closed enough for the capsule sweep
+      if (s.y0 > 0.5) {
+        b.walls(s.pts, s.y0, s.y0 + 0.01, false); // keeps beams closed enough for the capsule sweep
+        b.poly(s.pts, s.y0); // and an underside, so a ray from below (Ground League's camera under the roof bridge) meets the deck
+      }
     }
     const g = b.build();
     g.deleteAttribute('uv');

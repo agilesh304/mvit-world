@@ -7,7 +7,8 @@ import { ContextRecovery } from './core/scene/ContextRecovery';
 import { buildWorldPalette, parseTimeParam } from './core/world/palette';
 import { PLAYER_SPAWN, detectDistrict, type DistrictZone } from './core/world/layout';
 import { Player, type TeleportCommand } from './core/controller/Player';
-import { nextCameraMode, parseCameraMode, type CameraMode } from './core/controller/viewModes';
+import { nextCameraMode, nextLeagueCameraMode, parseCameraMode, type CameraMode } from './core/controller/viewModes';
+import { leagueAim } from './core/league/leagueLive';
 import { MobileControls } from './core/controller/MobileControls';
 import { thumbStick } from './core/controller/sprintStick';
 import { CampusNPCs } from './core/npcs/CampusNPCs';
@@ -132,7 +133,8 @@ export function App() {
   const [nearestNpc, setNearestNpc] = useState<CampusNPC | null>(null);
   const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>(() => parseCameraMode(searchParams.get('view')));
-  const cycleCameraMode = useCallback(() => setCameraMode(nextCameraMode), []);
+  /** In a Ground League match only Shoulder and Eyes: the view key and button toggle the two */
+  const cycleCameraMode = useCallback(() => setCameraMode((m) => (arenaRef.current ? nextLeagueCameraMode(m) : nextCameraMode(m))), []);
   const [teleportCmd, setTeleportCmd] = useState<TeleportCommand | null>(null);
   const [telemetry, setTelemetry] = useState<DebugTelemetry>({
     fps: 60,
@@ -643,6 +645,10 @@ export function App() {
       setWatched(false);
       setSpot(null);
       const options: LeagueOptions = { highDetail: quality.highDetail, shadows: quality.shadows, team: 'blue', slot: 0, ...leagueShotOptions() };
+      // the match is a shooter: Shoulder or Eyes only (a drone kept only when the URL asks for the overview, for the shots)
+      setCameraMode((m) => (m === 'first' || (m === 'drone' && searchParams.get('view') === 'drone') ? m : 'third'));
+      const pitch = Number(searchParams.get('pitch'));
+      leagueAim.startPitch = searchParams.has('pitch') && Number.isFinite(pitch) ? pitch : 0.06;
       start(groundLeague, options);
       const pose = where ?? spawnPose(options.team, options.slot);
       movePlayer(pose.position, pose.yaw, true);
@@ -1088,6 +1094,7 @@ export function App() {
       />
 
       <MobileControls
+        arena={arenaOn}
         seated={seat !== null}
         visible={roaming && !hudHidden && (quality.isTouchDevice || forceTouch)}
         nearestNpc={arenaOn ? null : nearestNpc}

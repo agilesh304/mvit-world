@@ -140,6 +140,19 @@ export interface Copy {
       splash: string;
       /** desktop only: the keys, one line */
       keys: string;
+      /** the two views a match allows, by camera mode */
+      views: { third: string; first: string };
+      zoom: string;
+      /** the button says Jump in both voices */
+      jump: string;
+      /** laptop: before the mouse is captured, and when the browser will not capture it */
+      aimPrompt: string;
+      aimDrag: string;
+      /** a phone held upright */
+      rotate: string;
+      rotateHide: string;
+      /** for a screen reader: a splash came from this side */
+      incoming: string;
       soaked: string;
       waitLift: string;
       back(seconds: number): string;
@@ -553,12 +566,20 @@ const GENERAL: Copy = {
       crouch: 'Duck',
       stand: 'Stand',
       splash: 'Splash',
-      keys: 'Click or F: splash · 1 2 3: gear · C: duck · G: desk · hold E: High-Five',
+      keys: 'Click: splash · Right-click: zoom · 1 2 3 or wheel: gear · E or Q: desk · C: duck · Space: jump · hold F: High-Five · V: view',
+      views: { third: 'Shoulder', first: 'Eyes' },
+      zoom: 'Zoom',
+      jump: 'Jump',
+      aimPrompt: 'Click to aim · Esc for cursor',
+      aimDrag: 'Drag to aim · click to splash',
+      rotate: 'Rotate phone for best arena view',
+      rotateHide: 'Hide',
+      incoming: 'Splashed from this side',
       soaked: 'Soaked! Wiping the colour off…',
       waitLift: 'A teammate can High-Five you back up',
       back: (s) => `Back at the tent in ${s}`,
       beingLifted: (name) => `${name} is giving you a High-Five…`,
-      lift: (name, touch) => (touch ? `Hold High-Five: help ${name} up` : `Hold E: High-Five ${name}`),
+      lift: (name, touch) => (touch ? `Hold High-Five: help ${name} up` : `Hold F: High-Five ${name}`),
       liftButton: 'High-Five',
       crateReady: 'The crate is glowing: grab it!',
       boost: 'Crate boost',
@@ -1147,12 +1168,20 @@ const LOCAL: Copy = {
       crouch: 'Kuni',
       stand: 'Ezhundhu',
       splash: 'Splash',
-      keys: 'Click illa F: splash · 1 2 3: gear · C: kuni · G: desk · E pudichu: Proxy',
+      keys: 'Click: splash · Right-click: zoom · 1 2 3 illa wheel: gear · E illa Q: desk · C: kuni · Space: jump · F pudichu: Proxy · V: view',
+      views: { third: 'Shoulder', first: 'Kannu' },
+      zoom: 'Zoom',
+      jump: 'Jump',
+      aimPrompt: 'Click panni aim pannu · Esc: cursor',
+      aimDrag: 'Drag panni aim pannu · click: splash',
+      rotate: 'Phone ah side ah thiruppu, arena full ah theriyum',
+      rotateHide: 'Sari',
+      incoming: 'Indha pakkam irundhu splash vandhuchu',
       soaked: 'Full ah nanainjiduchu! Colour thudaikkura…',
       waitLift: 'Team mate vandhu Proxy kudutha udane ezhundhuruva',
       back: (s) => `${s} la tent ku thirumbi`,
       beingLifted: (name) => `${name} unakku Proxy kudukkuraanga…`,
-      lift: (name, touch) => (touch ? `Proxy pudichu vai: ${name} ah ezhuppu` : `E pudichu: ${name} ku Proxy kudu`),
+      lift: (name, touch) => (touch ? `Proxy pudichu vai: ${name} ah ezhuppu` : `F pudichu: ${name} ku Proxy kudu`),
       liftButton: 'Give Proxy',
       crateReady: 'Crate glow aagudhu: odi po pudi!',
       boost: 'Crate boost',

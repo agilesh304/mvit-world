@@ -116,7 +116,42 @@ const SHOTS = [
   { name: 'match-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1', wait: 20 },
   { name: 'match-end', device: DESKTOP, query: 'autospawn&arena=1&clock=3', wait: 18 },
   { name: 'league-desk', device: DESKTOP, query: 'autospawn&at=84.7,-140.4,-1.571&time=18:30', wait: 6 },
+  // The shooter camera (tpsCamera.ts): strafing right with D held from Blue's spawn (the body keeps facing the crosshair), Eyes ducked
+  // nose-to-nose with the DJ stage's ground speaker (never a black frame), and the touch HUD both ways up with no two controls overlapping
+  { name: 'tps-strafe', device: DESKTOP, query: 'autospawn&arena=1&gear=paper', wait: 12, hold: ['KeyD'], holdFor: 1.4 },
+  { name: 'tps-eyes-speaker', device: DESKTOP, query: 'autospawn&arena=1&view=first&duck=1&gear=pichkari&at=106.85,-149.85,3.38', wait: 12 },
+  { name: 'tps-shoulder-speaker', device: DESKTOP, query: 'autospawn&arena=1&duck=1&at=106.85,-149.85,3.38', wait: 12 },
+  { name: 'tps-hud-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1', wait: 14, overlap: true },
+  { name: 'tps-hud-portrait', device: PHONE, query: 'autospawn&touch=1&arena=1', wait: 14, overlap: true },
 ];
+
+/**
+ * Every visible control on the HUD (buttons and the stick ring) and every HUD panel (score, meter, map) as a box; two that are not one
+ * inside the other and share more than a couple of pixels overlap. Returns the overlapping pairs
+ */
+async function overlaps(page) {
+  return page.evaluate(() => {
+    const els = [...document.querySelectorAll('button, [role="button"], [data-hud="stick"], .panel, .league-score')].filter((e) => {
+      const s = getComputedStyle(e);
+      const r = e.getBoundingClientRect();
+      return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05 && r.width > 2 && r.height > 2 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    });
+    const name = (e) => e.getAttribute('aria-label') || e.getAttribute('data-hud') || e.className.toString().split(' ').find((c) => c.startsWith('league-')) || e.textContent.trim().slice(0, 18);
+    const bad = [];
+    for (let i = 0; i < els.length; i++)
+      for (let j = i + 1; j < els.length; j++) {
+        const a = els[i];
+        const b = els[j];
+        if (a.contains(b) || b.contains(a)) continue;
+        const p = a.getBoundingClientRect();
+        const q = b.getBoundingClientRect();
+        const w = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+        const h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+        if (w > 2 && h > 2) bad.push(`${name(a)} x ${name(b)} (${Math.round(w)} x ${Math.round(h)} px)`);
+      }
+    return { count: els.length, bad };
+  });
+}
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 
@@ -172,7 +207,11 @@ try {
     const started = Date.now();
     await page.goto(`${base}?${shot.query}`, { waitUntil: 'load', timeout: 60000 });
     await page.waitForSelector('canvas', { timeout: 30000 });
-    await page.waitForTimeout(shot.wait * 1000);
+    // keys held through the last part of the wait (A/D strafe), let go after the picture
+    const holdFor = shot.hold ? (shot.holdFor ?? 1) : 0;
+    await page.waitForTimeout((shot.wait - holdFor) * 1000);
+    for (const key of shot.hold ?? []) await page.keyboard.down(key);
+    if (holdFor) await page.waitForTimeout(holdFor * 1000);
     const gl = await page.evaluate(() => {
       const c = document.querySelector('canvas');
       const ctx = c && (c.getContext('webgl2') || c.getContext('webgl'));
@@ -182,9 +221,16 @@ try {
     if (gl.lost) said.push('WebGL context lost or missing');
     const file = path.join(out, `${shot.name}.png`);
     await page.screenshot({ path: file });
+    for (const key of shot.hold ?? []) await page.keyboard.up(key);
+    let note = '';
+    if (shot.overlap) {
+      const o = await overlaps(page);
+      note = `  ${o.count} controls, ${o.bad.length} overlapping`;
+      for (const b of o.bad) said.push(`overlap: ${b}`);
+    }
     await context.close();
     const ok = said.length === 0;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${shot.name.padEnd(15)} ${((Date.now() - started) / 1000).toFixed(1)} s  ${path.relative(root, file)}${shot === shots[0] ? `  (${gl.renderer})` : ''}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${shot.name.padEnd(15)} ${((Date.now() - started) / 1000).toFixed(1)} s  ${path.relative(root, file)}${note}${shot === shots[0] ? `  (${gl.renderer})` : ''}`);
     for (const s of said) console.log(`      ${s}`);
     if (!ok) problems.push(shot.name);
   }

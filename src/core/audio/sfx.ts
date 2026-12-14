@@ -311,6 +311,8 @@ class Sfx {
 
   /** Your splash found someone: a small bright tick */
   marker(): void {
+    // a short pop under the tick, so a landed splash is felt as well as seen at the crosshair
+    this.burst(1700, 1.1, 0.03, 0.22);
     this.ping(2300, 0.035, 0.05, 0, 'triangle');
     this.ping(3100, 0.03, 0.03, 0.03, 'triangle');
   }

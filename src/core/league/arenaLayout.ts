@@ -40,10 +40,14 @@ export const TEAM_COLOURS: Record<Team, { jersey: string; deep: string; light: s
   orange: { jersey: '#f07a1c', deep: '#b9520c', light: '#fde0c4' },
 };
 
-/** Spawn points B1-B4 and O1-O4, in front of each team's tent, facing the other end */
+/**
+ * Spawn points B1-B4 and O1-O4, on open shamiana ground in front of each team's tent, facing the other end: far enough out that the full
+ * shoulder boom clears the tent poles, and Blue's row on the open lane between the DJ stage and bus 1, so nobody starts wedged against
+ * the stage or its speakers with 10+ units of open ground ahead (verify checks it)
+ */
 export const SPAWNS: Record<Team, Array<{ id: string; u: number; v: number }>> = {
-  blue: [-2.4, -0.8, 0.8, 2.4].map((v, i) => ({ id: `B${i + 1}`, u: -14.4, v })),
-  orange: [-2.4, -0.8, 0.8, 2.4].map((v, i) => ({ id: `O${i + 1}`, u: 14.4, v })),
+  blue: [-5.6, -4.4, -3.2, -2.0].map((v, i) => ({ id: `B${i + 1}`, u: -13.2, v })),
+  orange: [-2.0, -0.7, 0.7, 2.0].map((v, i) => ({ id: `O${i + 1}`, u: 13.2, v })),
 };
 export function spawnPose(team: Team, slot = 0): { position: [number, number, number]; yaw: number } {
   const s = SPAWNS[team][slot % 4];

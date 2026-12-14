@@ -569,38 +569,118 @@
   }
 }
 
-/* aim mark in the middle of the view, where the camera ray goes */
+/* the crosshair: exactly the middle of the picture, where the lens's ray goes. Four ticks round a dot; zoomed, the ticks close in */
 .league-reticle {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
-  border: 2px solid rgb(255 255 255 / 0.75);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
+  width: 0;
+  height: 0;
+  --gap: 7px;
+  --len: 8px;
 }
+.league-reticle-zoom {
+  --gap: 4px;
+  --len: 6px;
+}
+.league-tick {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  border-radius: 1px;
+  transition: transform 90ms ease-out;
+}
+.league-tick-t,
+.league-tick-b {
+  left: -1px;
+  width: 2px;
+  height: var(--len);
+}
+.league-tick-l,
+.league-tick-r {
+  top: -1px;
+  width: var(--len);
+  height: 2px;
+}
+.league-tick-t { bottom: var(--gap); }
+.league-tick-b { top: var(--gap); }
+.league-tick-l { right: var(--gap); }
+.league-tick-r { left: var(--gap); }
 .league-reticle-dot {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+/* the hit mark: an X of four short strokes round the crosshair, flashed when your splash lands */
+.league-hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: league-hit 260ms ease-out both;
+}
+.league-hit > span {
+  position: absolute;
+  left: -1.5px;
+  top: -16px;
+  width: 3px;
+  height: 8px;
+  border-radius: 2px;
+  background: #ffd75a;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  transform-origin: 1.5px 16px;
+}
+.league-hit > span:nth-child(1) { transform: rotate(45deg); }
+.league-hit > span:nth-child(2) { transform: rotate(135deg); }
+.league-hit > span:nth-child(3) { transform: rotate(225deg); }
+.league-hit > span:nth-child(4) { transform: rotate(315deg); }
+@keyframes league-hit {
+  from { transform: scale(0.7); opacity: 1; }
+  60% { opacity: 1; }
+  to { transform: scale(1.25); opacity: 0; }
+}
+/* a splash on you: a pink arc on the ring round the crosshair, on the side it came from (rotated: 0 is ahead) */
+.league-incoming {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  border-radius: 50%;
-  background: #fff;
+  width: 0;
+  height: 0;
 }
-.league-hit {
+.league-incoming-arc {
   position: absolute;
-  inset: -9px;
-  border: 3px solid #ffd75a;
+  left: -95px;
+  top: -95px;
+  width: 190px;
+  height: 190px;
   border-radius: 50%;
-  animation: league-hit 300ms ease-out both;
+  border: 6px solid transparent;
+  border-top-color: rgb(255 79 168 / 0.9);
+  filter: drop-shadow(0 0 4px rgb(255 79 168 / 0.6));
+  animation: league-incoming 1200ms ease-out both;
 }
-@keyframes league-hit {
-  from { transform: scale(0.6); opacity: 1; }
-  to { transform: scale(1.25); opacity: 0; }
+@keyframes league-incoming {
+  from { opacity: 1; }
+  65% { opacity: 0.9; }
+  to { opacity: 0; }
+}
+/* laptop: how to take the mouse, under the crosshair */
+.league-aim-prompt {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 2.4rem);
+  transform: translateX(-50%);
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: rgb(20 25 29 / 0.72);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .league-count {
@@ -705,17 +785,115 @@
 }
 @media (max-height: 520px) and (min-width: 640px) {
   .league-lift-button {
-    bottom: max(1.2rem, env(safe-area-inset-bottom));
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 66px);
   }
 }
 
-/* phone kit: Splash left of Jump, gear, desk and duck in a row above both */
+/* phone kit, as in a mobile shooter. The gear bar bottom centre; Splash under the right thumb with Zoom, Desk, Duck and Jump on an arc round
+   it (offsets from Splash's middle: --dx to the left, --dy up). Upright, the right-thumb kit sits above the gear bar's height; the floating
+   stick's ring rests bottom left (MobileControls), clear of both */
+.league-gearbar {
+  position: absolute;
+  left: 50%;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgb(20 25 29 / 0.5);
+}
+.league-gear {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 54px;
+  height: 46px;
+  border-radius: 11px;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  background: rgb(28 35 40 / 0.7);
+  color: #fff;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.league-gear-on {
+  border-color: #ffd75a;
+  background: color-mix(in srgb, #ffd75a 26%, rgb(28 35 40));
+}
+.league-arc {
+  position: absolute;
+  inset: 0;
+  --arc-r: calc(max(1rem, env(safe-area-inset-right)) + 44px);
+  --arc-b: calc(max(1.4rem, env(safe-area-inset-bottom)) + 44px);
+}
+@media (orientation: portrait) {
+  .league-arc {
+    --arc-b: calc(max(0.75rem, env(safe-area-inset-bottom)) + 66px + 44px);
+  }
+}
+.league-arc .league-round {
+  position: absolute;
+  right: calc(var(--arc-r) + var(--dx) - 27px);
+  bottom: calc(var(--arc-b) + var(--dy) - 27px);
+  width: 54px;
+  height: 54px;
+}
+.league-arc-jump { --dx: 92px; --dy: -24px; }
+.league-arc-duck { --dx: 104px; --dy: 50px; }
+.league-arc-desk { --dx: 70px; --dy: 112px; }
+.league-arc-zoom { --dx: 0px; --dy: 116px; }
+/* a phone on its side is short: the arc pulls in and the map shrinks, so Zoom and Desk stay well clear of the map's panel */
+@media (max-height: 430px) and (orientation: landscape) {
+  .league-arc-duck { --dx: 110px; --dy: 42px; }
+  .league-arc-desk { --dx: 76px; --dy: 94px; }
+  .league-arc-zoom { --dx: 0px; --dy: 100px; }
+  .league-minimap { width: 128px; }
+}
+.league-stick-rest {
+  left: max(1.25rem, env(safe-area-inset-left));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+@media (orientation: portrait) {
+  .league-stick-rest {
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 66px);
+  }
+}
+.league-rotate {
+  position: absolute;
+  left: 50%;
+  /* under the feed, above the crosshair: clear of the score, the map and the thumb kit */
+  top: 35%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
+  border-radius: 999px;
+  background: rgb(20 25 29 / 0.82);
+  border: 1px solid rgb(255 215 90 / 0.6);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.league-rotate-hide {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  background: #ffd75a;
+  color: #1b1d1f;
+  font-weight: 800;
+}
 .league-fire {
   position: absolute;
-  right: calc(max(1.5rem, env(safe-area-inset-right)) + 80px);
-  bottom: 1.2rem;
-  width: 84px;
-  height: 84px;
+  right: calc(var(--arc-r) - 44px);
+  bottom: calc(var(--arc-b) - 44px);
+  width: 88px;
+  height: 88px;
   border-radius: 50%;
   border: 3px solid rgb(255 255 255 / 0.85);
   background: rgb(255 79 168 / 0.55);
@@ -732,14 +910,6 @@
 .league-fire-on {
   transform: scale(0.93);
   background: rgb(255 79 168 / 0.85);
-}
-.league-touch-kit {
-  position: absolute;
-  right: max(1.5rem, env(safe-area-inset-right));
-  bottom: calc(1.75rem + 78px);
-  display: flex;
-  flex-direction: row-reverse;
-  gap: 8px;
 }
 .league-round {
   display: flex;
@@ -846,6 +1016,7 @@
 @media (prefers-reduced-motion: reduce) {
   .league-feed-line,
   .league-hit,
+  .league-incoming-arc,
   .league-count-n,
   .league-toast,
   .league-end-wrap {

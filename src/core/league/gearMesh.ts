@@ -142,6 +142,26 @@ export function createGearMaterial(instanced: boolean): THREE.MeshLambertMateria
   return material;
 }
 
+/**
+ * From the eyes the gear is drawn tucked into the lower right corner of the picture (AvatarKit places it at draw time with this), small:
+ * verify projects every piece and holds it under VIEWMODEL.maxShare of the screen on a laptop and on a phone either way up
+ */
+export const VIEWMODEL = { depth: 0.5, scale: 0.58, right: 0.74, down: 0.74, maxShare: 0.12 } as const;
+const _vmPos = new THREE.Vector3();
+const _vmRot = new THREE.Quaternion();
+const _vmTilt = new THREE.Euler();
+const _vmScale = new THREE.Vector3();
+/** The gear's matrix in the lens's own frame, for a vertical lens of `fov` degrees and a picture `aspect` wide */
+export function viewmodelMatrix(out: THREE.Matrix4, fov: number, aspect: number): THREE.Matrix4 {
+  const halfH = VIEWMODEL.depth * Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const halfW = halfH * aspect;
+  // lower right, pointing into the picture (the gear's +Z away from the lens), the band drawn back towards you; a narrow screen shrinks it more
+  const s = VIEWMODEL.scale * Math.min(1, Math.max(0.55, aspect / 1.4));
+  _vmPos.set(halfW * VIEWMODEL.right, -halfH * VIEWMODEL.down, -VIEWMODEL.depth);
+  _vmRot.setFromEuler(_vmTilt.set(0.1, Math.PI - 0.18, -0.12));
+  return out.compose(_vmPos, _vmRot, _vmScale.set(s, s, s));
+}
+
 /** The player's own piece: which one, how far the band is drawn, the team colour */
 export function setGear(material: THREE.MeshLambertMaterial, kind: number, pull: number, team: string): void {
   const u = material.userData.uniforms as { uKind: { value: number }; uPull: { value: number }; uTeam: { value: THREE.Color } };

@@ -13,6 +13,8 @@ import type { MatchEvent, MatchState } from './leagueMatch';
  * - splashes in the air: one instanced mesh (paper darts, pichkari drops, balloons)
  * - splash clouds, the crate's glow and the teammate markers: one instanced additive billboard mesh
  * - Pop-Up Exam Desks and the Colour-Splash drums: one instanced mesh each
+ * - over every student of the other team: a Cleanliness bar framed in their team colour with a team tag under it (one instanced mesh,
+ *   drawn after the scene, hidden by cover like everything else)
  */
 export const MAX_PIECES = 96;
 export const MAX_FX = 64;
@@ -180,6 +182,55 @@ function fxMaterial(): THREE.ShaderMaterial {
   });
 }
 
+/**
+ * Overhead tags, turned to the camera: a Cleanliness bar (green, yellow, pink as it drops) in a frame of the team's colour, and a small team
+ * chevron pointing down at the head. A little bigger with distance so it still reads across the ground
+ */
+function tagMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute vec3 iTag; // cleanliness 0..1, team 0 blue / 1 orange, alpha
+      varying vec2 vUv;
+      varying vec3 vTag;
+      void main() {
+        vUv = uv;
+        vTag = iTag;
+        vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        float s = clamp(-mv.z * 0.05, 1.0, 2.6);
+        mv.xy += position.xy * vec2(0.66, 0.24) * s;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vTag;
+      void main() {
+        vec3 team = vTag.y < 0.5 ? ${glsl(TEAM_COLOURS.blue.jersey)} : ${glsl(TEAM_COLOURS.orange.jersey)};
+        vec4 c = vec4(0.0);
+        if (vUv.y > 0.46) {
+          // the bar: a team-coloured frame, a dark track, the fill
+          vec2 p = vec2(vUv.x, (vUv.y - 0.46) / 0.54);
+          bool frame = p.x < 0.035 || p.x > 0.965 || p.y < 0.16 || p.y > 0.84;
+          if (frame) c = vec4(team, 0.95);
+          else {
+            float x = (p.x - 0.035) / 0.93;
+            float k = vTag.x;
+            vec3 fill = k > 0.6 ? vec3(0.37, 0.83, 0.54) : k > 0.3 ? vec3(0.94, 0.77, 0.11) : vec3(1.0, 0.42, 0.54);
+            c = x < k ? vec4(fill, 0.95) : vec4(0.07, 0.09, 0.11, 0.72);
+          }
+        } else if (vUv.y < 0.4) {
+          // the team chevron, pointing down at the head
+          float w = (vUv.y / 0.4) * 0.09;
+          if (abs(vUv.x - 0.5) < w) c = vec4(team, 0.95);
+        }
+        c.a *= vTag.z;
+        if (c.a < 0.01) discard;
+        gl_FragColor = c;
+      }`,
+  });
+}
+
 // ---------------------------------------------------------------- The visuals
 interface Fx {
   x: number;
@@ -273,6 +324,14 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
   const drumMaterial = own(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0.12 }));
   const drums = add(new THREE.InstancedMesh(own(drumGeometry(highDetail ? 16 : 10)), drumMaterial, 4), 'league-drums');
   drums.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  // Cleanliness bars and team tags over the other team
+  const tagGeo = own(new THREE.PlaneGeometry(1, 1));
+  const tagData = new THREE.InstancedBufferAttribute(new Float32Array(BOTS * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  tagGeo.setAttribute('iTag', tagData);
+  const tags = add(new THREE.InstancedMesh(tagGeo, own(tagMaterial()), BOTS), 'league-tags', 9);
+  tags.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  tags.count = 0;
 
   // per-bot smoothing and the stride
   const crouch = new Float32Array(BOTS);
@@ -415,6 +474,21 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
       fx.instanceMatrix.needsUpdate = true;
       fxData.needsUpdate = true;
       fxTint.needsUpdate = true;
+
+      // ---- over the other team: Cleanliness and the team tag (bots only; the player's own meter is the HUD's)
+      let n2 = 0;
+      const mine = m.athletes[0].team;
+      for (const a of m.athletes) {
+        if (a.id === 0 || a.team === mine || a.state !== 'play' || n2 >= BOTS) continue;
+        const i = a.id - 1;
+        const top = a.y + MATCH.body.stand - CROUCH_DROP * (crouch[i] ?? 0) + 0.42;
+        tags.setMatrixAt(n2, _m.makeTranslation(a.x, top, a.z));
+        tagData.setXYZ(n2, Math.max(0, Math.min(1, a.clean / 100)), a.team === 'blue' ? 0 : 1, 1);
+        n2++;
+      }
+      tags.count = n2;
+      tags.instanceMatrix.needsUpdate = true;
+      tagData.needsUpdate = true;
     },
     dispose() {
       owned.forEach((o) => o.dispose());

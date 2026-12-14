@@ -507,13 +507,46 @@ function buses(k: ArenaKit): void {
   k.shade.skirt([at(f2, L / 2, S2.z - S2.width / 2), at(f2, xs, S2.z - S2.width / 2), at(f2, xs, S2.z + S2.width / 2), at(f2, L / 2, S2.z + S2.width / 2)], 0.45, 0.35, 0.066);
 }
 
+/**
+ * Glowing rings round the woofers on all four faces of a speaker cabinet (half-sizes hw along x, hd along z), at the given heights. The
+ * floodlights leave the faces towards the middle in shade, so a cabinet seen from a step away (ducked beside it, in Eyes) would be a
+ * featureless black slab on the screen without something lit on it
+ */
+function cabinetRings(b: GeoBuilder, colour: string, x: number, z: number, hw: number, hd: number, ys: readonly number[], seg: number): void {
+  b.mat(SURF.LAMP, colour);
+  const faces: Array<[number, number, number]> = [[0, 1, hd], [0, -1, hd], [1, 0, hw], [-1, 0, hw]];
+  for (const [nx, nz, off] of faces) {
+    // along the face, so that (along x up) points out of it: the rings face outwards
+    const tx = nz;
+    const tz = -nx;
+    const r = Math.min(0.2, (nx ? hd : hw) - 0.04);
+    for (const y of ys) {
+      const cx = x + nx * (off + 0.004);
+      const cz = z + nz * (off + 0.004);
+      let first = 0;
+      for (let a = 0; a <= seg; a++) {
+        const c = Math.cos((a / seg) * Math.PI * 2);
+        const s = Math.sin((a / seg) * Math.PI * 2);
+        const inner = b.vert([cx + tx * c * r * 0.82, y + s * r * 0.82, cz + tz * c * r * 0.82], [nx, 0, nz], 0, 0);
+        b.vert([cx + tx * c * r, y + s * r, cz + tz * c * r], [nx, 0, nz], 0, 0);
+        if (a === 0) first = inner;
+      }
+      // inner, outer, next outer, next inner: counter-clockwise seen from outside
+      for (let a = 0; a < seg; a++) {
+        const i0 = first + a * 2;
+        b.tri(i0, i0 + 1, i0 + 3).tri(i0, i0 + 3, i0 + 2);
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------- DJ stage, crate, bleacher
 function stage(k: ArenaKit): void {
   const S = PROPS.stage;
   const f: Frame = S;
   const [hl, hd] = [S.length / 2, S.depth / 2];
   const b = k.enter(f);
-  b.mat(SURF.PAINT, '#2b2e34').box(0, 0, 0, S.length, S.height - 0.06, S.depth, { top: false });
+  b.mat(SURF.PAINT, '#3d4149').box(0, 0, 0, S.length, S.height - 0.06, S.depth, { top: false });
   b.mat(SURF.PAINT, WOOD).box(0, S.height - 0.06, 0, S.length + 0.08, 0.06, S.depth + 0.08);
   if (k.hi) {
     b.mat(SURF.PAINT, WOOD_DARK);
@@ -535,9 +568,15 @@ function stage(k: ArenaKit): void {
   for (const x of [-0.52, 0.52]) b.cyl(x, S.height + 0.9, -0.55, 0.22, 0.22, 0.03, k.seg(14));
   b.mat(SURF.LAMP, '#55e0ff').box(0, S.height + 0.9, -0.55, 0.36, 0.02, 0.3);
   const speaker = (x: number, y: number, z: number, h: number) => {
-    b.mat(SURF.PAINT, '#18191c').box(x, y, z, 0.62, h, 0.5);
+    b.mat(SURF.PAINT, '#33363d').box(x, y, z, 0.62, h, 0.5);
+    // LED bands all the way round: the floodlights leave the side towards the middle in shade, and a cabinet seen from a step away would
+    // read as a black hole on the screen without them
+    b.mat(SURF.LAMP, '#ff4fd8');
+    for (const t of [0.16, 0.5]) b.box(x, y + h * t, z, 0.634, 0.034, 0.514, { top: false, bottom: false });
+    b.mat(SURF.LAMP, '#46e0ff').box(x, y + h - 0.07, z, 0.634, 0.034, 0.514, { top: false, bottom: false });
+    cabinetRings(b, '#46e0ff', x, z, 0.31, 0.25, [y + h * 0.3, y + h * 0.7], k.hi ? 12 : 8);
     if (!k.hi) return;
-    b.mat(SURF.PAINT, '#3a3d42');
+    b.mat(SURF.PAINT, '#5f646c');
     for (const t of [0.3, 0.7]) {
       const i = b.vert([x, y + h * t, z + 0.252], [0, 0, 1], 0, 0);
       for (let a = 0; a <= 10; a++) b.vert([x + Math.cos((a / 10) * Math.PI * 2) * 0.2, y + h * t + Math.sin((a / 10) * Math.PI * 2) * 0.2, z + 0.252], [0, 0, 1], 0, 0);
@@ -882,8 +921,11 @@ function midCover(k: ArenaKit): void {
     const F = C.speakers;
     const b = k.enter(F);
     const cab = (x: number, y: number, z: number, h: number) => {
-      b.mat(SURF.PAINT, '#18191c').box(x, y, z, 0.75, h, 0.56);
-      b.mat(SURF.PAINT, '#3a3d42');
+      b.mat(SURF.PAINT, '#33363d').box(x, y, z, 0.75, h, 0.56);
+      // a glowing band round each cabinet, as on the stage's speakers: never a black slab up close
+      b.mat(SURF.LAMP, h > 0.6 ? '#46e0ff' : '#ff4fd8').box(x, y + h - 0.07, z, 0.764, 0.028, 0.574, { top: false, bottom: false });
+      cabinetRings(b, '#ff4fd8', x, z, 0.375, 0.28, (h > 0.6 ? [0.32, 0.72] : [0.5]).map((t) => y + h * t), k.hi ? 12 : 8);
+      b.mat(SURF.PAINT, '#5f646c');
       const n = k.hi ? 12 : 8;
       for (const t of h > 0.6 ? [0.32, 0.72] : [0.5]) {
         const i = b.vert([x, y + h * t, z + 0.282], [0, 0, 1], 0, 0);

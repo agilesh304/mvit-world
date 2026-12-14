@@ -17,10 +17,17 @@ interface MobileControlsProps {
   onSpot: () => void;
   /** On a bench only the stick stays, out of sight until touched: pushing it gets you up, and the bench brings its own buttons */
   seated: boolean;
+  /**
+   * Ground League: a floating stick, as in a mobile shooter. A thumb anywhere on the left 45% of the screen puts the ring under it (inside
+   * the ring walks and strafes, past its upper edge sprints); the right side aims. Jump moves into the match HUD's thumb arc
+   */
+  arena?: boolean;
 }
 
 /** How far the knob follows the thumb: inside the ring at a walk, over its edge at a run */
 const KNOB_REACH = { walk: 21, run: 34 };
+/** The floating stick's zone: the left share of the screen, below this share of its height (the score and meter keep the top) */
+export const FLOAT_ZONE = { width: 0.45, top: 0.3 } as const;
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   visible,
@@ -29,12 +36,20 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   spot,
   onSpot,
   seated,
+  arena = false,
 }) => {
   const copy = useCopy();
   const phase = useStore(thumbStick.phase);
   const jumpPointerIdRef = useRef<number | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [jumpPressed, setJumpPressed] = useState(false);
+  /** where the floating stick's ring stands: under the thumb while it is down, null at rest */
+  const [floatAt, setFloatAt] = useState<{ x: number; y: number } | null>(null);
+  const floatOrigin = useRef({ x: 0, y: 0 });
+  useEffect(() => {
+    // let go (or taken away by a window): the ring goes back to rest; a locked sprint rests there too
+    if ((phase === 'idle' && thumbStick.pointer === null) || phase === 'locked') setFloatAt(null);
+  }, [phase]);
 
   // A window that opens under a moving thumb takes the stick away before pointerup: let go for it, or the player walks on
   useEffect(() => {
@@ -80,6 +95,80 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     setKnobOffset({ x: dx * scale, y: dy * scale });
   };
   const knob = phase === 'locked' ? { x: 0, y: -KNOB_REACH.run } : phase === 'idle' ? { x: 0, y: 0 } : knobOffset;
+
+  if (arena) {
+    const fromOrigin = (e: React.PointerEvent): [number, number] => [e.clientX - floatOrigin.current.x, e.clientY - floatOrigin.current.y];
+    const ring = (
+      <div className={`relative flex h-[124px] w-[124px] items-center justify-center rounded-full transition-opacity duration-150 ${floatAt ? 'opacity-100' : 'opacity-60'}`}>
+        {thumbStick.run && (
+          <div
+            aria-hidden="true"
+            style={{ top: 62 - STICK.lockSign - 18 }}
+            className={`absolute left-[44px] grid h-9 w-9 place-items-center rounded-full border-2 ${phase === 'armed' ? 'scale-115 border-canary bg-canary text-slate-deep' : 'border-white/60 bg-slate-deep/40 text-white/80'}`}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="7" width="10" height="7" rx="1.6" fill="currentColor" />
+              <path d="M5.2 7V4.6a2.8 2.8 0 0 1 5.6 0V7" />
+            </svg>
+          </div>
+        )}
+        <div className="flex h-[94px] w-[94px] items-center justify-center touch-ring rounded-full">
+          <div style={{ transform: `translate3d(${knob.x}px, ${knob.y}px, 0)` }} className="h-[44px] w-[44px] rounded-full bg-steel shadow-md" />
+        </div>
+      </div>
+    );
+    return (
+      <div className="pointer-events-none fixed inset-0 z-30">
+        {/* the left zone: a thumb anywhere here is the stick */}
+        <div
+          data-ui-control="true"
+          data-stick-zone="true"
+          style={{ touchAction: 'none', userSelect: 'none', width: `${FLOAT_ZONE.width * 100}%`, top: `${FLOAT_ZONE.top * 100}%` }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (thumbStick.pointer !== null) return;
+            floatOrigin.current = { x: e.clientX, y: e.clientY };
+            if (!thumbStick.down(e.pointerId, 0, 0)) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setFloatAt({ x: e.clientX, y: e.clientY });
+            drawKnob([0, 0]);
+          }}
+          onPointerMove={(e) => {
+            if (e.pointerId !== thumbStick.pointer) return;
+            e.stopPropagation();
+            const at = fromOrigin(e);
+            thumbStick.move(e.pointerId, ...at);
+            drawKnob(at);
+          }}
+          onPointerUp={(e) => {
+            if (e.pointerId !== thumbStick.pointer) return;
+            e.stopPropagation();
+            thumbStick.up(e.pointerId);
+            setFloatAt(null);
+          }}
+          onPointerCancel={(e) => {
+            if (e.pointerId !== thumbStick.pointer) return;
+            thumbStick.release();
+            setFloatAt(null);
+          }}
+          onLostPointerCapture={(e) => {
+            if (e.pointerId === thumbStick.pointer) thumbStick.release();
+            setFloatAt(null);
+          }}
+          className="pointer-events-auto fixed bottom-0 left-0"
+        />
+        {/* the ring: under the thumb while it is down, resting bottom left otherwise */}
+        <div
+          aria-hidden="true"
+          data-hud="stick"
+          className={`pointer-events-none fixed ${floatAt ? '' : 'league-stick-rest'}`}
+          style={floatAt ? { left: floatAt.x - 62, top: floatAt.y - 62 } : undefined}
+        >
+          {ring}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30">

@@ -53,6 +53,45 @@ export const leagueInput = {
   again: 0,
 };
 
+/**
+ * The aim during a match. Mouse (pointer lock or a drag), the right-hand touch area and a thumb dragged on Splash all add look here; Player
+ * takes it every frame into the shooter camera (tpsCamera.ts). The touch aim help adds its pull here too
+ */
+export const leagueAim = {
+  /** radians still to turn: yaw to the left (as camYaw grows) and pitch downwards */
+  yaw: 0,
+  pitch: 0,
+  /** precision zoom held: the right mouse button or the Zoom button */
+  zoom: false,
+  /** written by Player: the zoom as shown (0..1), the aim pitch, and whether the shooter camera has the picture */
+  zoomShown: 0,
+  aimPitch: 0,
+  on: false,
+  /** the pitch the aim starts at after a move (the shots set it with `&pitch=`) */
+  startPitch: 0.06,
+};
+
+/** Radians per pixel: a locked mouse is fine-grained, a drag and a thumb have less room to move in; zoomed, every hand is steadier */
+export const AIM_SPEED = { locked: 0.0023, drag: 0.0055, touch: 0.0072, zoomed: 0.55 } as const;
+
+/** Turn the aim by a hand's movement in pixels (right and down positive, as on the screen) */
+export function lookBy(dx: number, dy: number, kind: keyof Omit<typeof AIM_SPEED, 'zoomed'>): void {
+  if (!Number.isFinite(dx + dy)) return;
+  const k = AIM_SPEED[kind] * (leagueAim.zoom ? AIM_SPEED.zoomed : 1);
+  leagueAim.yaw -= dx * k;
+  leagueAim.pitch += dy * k * 0.85;
+}
+
+/** The mouse on a laptop: `off` until the first click, `locked` while the pointer is captured, `blocked` when the browser says no (drag to aim) */
+export type PointerLockState = 'off' | 'locked' | 'blocked';
+export const pointerLock = createStore<PointerLockState>('off');
+
+/** Splashes that landed on the player, for the HUD's direction arcs: the bearing of the thrower from the view, radians (0 ahead, positive right) */
+export interface IncomingSplash {
+  id: number;
+  angle: number;
+}
+
 export interface MatchFeedLine {
   id: number;
   kind: 'soak' | 'highFive' | 'drum' | 'crate';
@@ -85,6 +124,8 @@ export interface MatchView {
     deskReady: number;
     boost: number;
     crouch: boolean;
+    /** precision zoom held */
+    zoom: boolean;
     /** a kneeling teammate within reach: their name */
     canLift: string | null;
     lifting: number;
@@ -93,6 +134,8 @@ export interface MatchView {
   };
   /** splashes of yours that landed: the HUD flashes a marker on each new one */
   landed: number;
+  /** splashes on you in the last moment, with where they came from */
+  incoming: IncomingSplash[];
   soaked: number;
   crateReady: boolean;
   feed: MatchFeedLine[];

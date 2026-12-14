@@ -48,6 +48,12 @@ export function nextCameraMode(mode: CameraMode): CameraMode {
   return CAMERA_MODES[(CAMERA_MODES.indexOf(mode) + 1) % CAMERA_MODES.length];
 }
 
+/** A Ground League match is a shooter: only Shoulder (the `third` mode, a shooter's over-the-shoulder rig there) and Eyes */
+export const LEAGUE_CAMERA_MODES: readonly CameraMode[] = ['third', 'first'];
+export function nextLeagueCameraMode(mode: CameraMode): CameraMode {
+  return mode === 'third' ? 'first' : 'third';
+}
+
 export function parseCameraMode(value: string | null): CameraMode {
   return CAMERA_MODES.includes(value as CameraMode) ? (value as CameraMode) : 'third';
 }

@@ -3,6 +3,9 @@
 _Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
+- **Ground League controls, camera and combat-feel overhaul (true third-person shooter, laptop + mobile), 2026-12-14: the local commit that
+  adds this line**, on `feat/ground-league` on top of `2250033`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1` (click
+  the picture to take the mouse) or `&touch=1` on a phone held sideways.
 - **MVIT Ground League / Ground-u Gethu Cup, Phase 2A (hide-and-hit cover, splash gear, a playable 4v4 against 7 bots), 2026-12-14: commit
   `b4cb599`**, on `feat/ground-league` on top of `9dac650`. **Not pushed, not deployed, not merged.** Try `?autospawn&arena=1`
   (add `&touch=1` for the phone kit, `&clock=20` for a short match), or walk to the desk on the Sports Ground's west rim.
@@ -42,6 +45,50 @@ _Last updated: 2026-12-14. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Ground League as a true third-person shooter (2026-12-14, local only, branch `feat/ground-league`)
+The brief: replace the match's open-world camera, input, aim and combat HUD with a TPS system, following the `tps-combat-feel` skill
+(`.claude/skills/tps-combat-feel/SKILL.md`, now committed).
+- **Camera** (`src/core/league/tpsCamera.ts`, new, pure, shared with verify): only **Shoulder** and **Eyes** in a match (`LEAGUE_CAMERA_MODES`; V
+  toggles them). Shoulder sits 2.15 back and 0.62 right of the head, looking straight down the aim. An upright phone gets 2.6 back and 0.5
+  right, so the crosshair never runs through your own body. The lens is a probe ball:
+  - an overhead ray, a side ray and a five-ray boom place it;
+  - a floor guard keeps it out of the ground when you look up;
+  - `settleLens` pushes it off anything within 0.2 m (Eyes 0.13 m) in 14 directions, and falls back along the boom to the head.
+  - Player's spring arm comes in at once and goes out gently.
+- **Why it clipped before, and what changed under it**:
+  - Camera rays were one-sided against one-sided colliders: they are now double-sided BVH casts (`tpsRay` in Player, `arenaRay` in verify).
+  - Raised colliders (`y0 > 0.5`, such as the roof bridge deck) had no underside: `ColliderSet.build` now adds one. This also affects campus
+    colliders; verify's collider checks still pass.
+- **Movement**: the body always faces the camera's yaw. W walks into the crosshair, S backs off, A/D strafe. Sprint only while moving forward.
+- **Aim**: the lens's ray through the middle of the picture finds the first of cover, open desks, the ground or an opponent
+  (`crosshairTarget`). The splash leaves the **right** hand (`handAt`, shared with `release()`) for that point. The old code took the left hand.
+  Touch has gentle magnetism towards an opponent in line of sight within a small cone (stronger while firing).
+- **Feedback**: an X hitmarker with a pop (`sfx.marker`), a pink arc pointing to where a splash came from (`L.incoming`), and a Cleanliness bar
+  with a team chevron over every opponent (`league-tags`, one instanced billboard, +1 draw call: 26 + 3 shadow in a busy match).
+- **Laptop** (`useMatchMouse` in `MatchScene.tsx`):
+  - The first click takes the pointer lock ("Click to aim · Esc for cursor"). Where the lock is refused, drag-to-look takes over.
+  - Left-click splashes, right-click holds Zoom, 1/2/3 or the wheel pick gear, E or Q opens the desk, C ducks, Space jumps, hold F to High-Five.
+  - Hooks for verify and shots: `window.__leagueAim(yaw, pitch)` and `?pitch=`.
+- **Phone**:
+  - A floating stick on the left 45% (MobileControls' `arena` prop): the inner ring walks, the edge sprints.
+  - Dragging anywhere on the right aims, and so does dragging on Splash while firing.
+  - Gear bar bottom centre. Splash under the right thumb, with Zoom, Desk, Duck and Jump on an arc round it.
+  - Upright, a dismissible "Rotate phone for best arena view". The arc pulls in and the map shrinks on short landscape screens.
+- **Eyes viewmodel**: `viewmodelMatrix` in `gearMesh.ts`, bottom right, at most 5% of the screen (the limit is 12%).
+- **Spawns** moved to open ground: Blue at u -13.2 on the lane between the DJ stage and bus 1 (v -5.6 to -2.0); Orange at u 13.2 (v ±0.7, ±2.0).
+  The full boom fits behind each, with 10+ units open ahead.
+- **DJ speakers**: the floodlit night leaves the faces turned to the middle in deep shade, so a near-black cabinet filled the Eyes view as a
+  black slab. Speaker cabinets (stage and the mid stack) are now charcoal with glowing LED bands and woofer rings on every face (`cabinetRings`).
+- **Copy**: new lines in both voices (views Shoulder/Eyes and Kannu, zoom, jump, the aim prompts, the rotate banner).
+- **Checks**:
+  - Verify, new:
+    - ducked against every face of the stage, its speakers, the speaker stack, bus 1, the van, the tent and the can wall, the lens never enters
+      a prop, never cuts a surface with its near plane and never fills a quarter of the picture (76 spots, 14,592 frames);
+    - spawns; crosshair convergence for every gear at 3 to 25 units; Shoulder framing on laptop and both phone shapes; viewmodel share;
+      the look hooks.
+  - `npm run shots -- tps`: strafe framing, Eyes and Shoulder at the DJ speaker, and the touch HUD both ways up. On the touch shots it fails if
+    any control or HUD panel overlaps another: 0 overlaps.
+
 ### MVIT Ground League, Phase 2A (2026-12-14, local only, branch `feat/ground-league`)
 From the walk test of `9dac650`: the arena gets hide-and-hit cover, the player gets three splash gears and a pop-up desk, and the practice walk
 becomes a local match: you and three Blue bots against four Orange bots, first to 15 soaks or three minutes. Never a shoot-out: splashes,
@@ -734,6 +781,12 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+0000000000. **Play the TPS controls for real** (headless shots cannot take the pointer lock or a thumb):
+    - Laptop, `npm run dev`, `?autospawn&arena=1`: click to lock, sweep the mouse (`AIM_SPEED` in `leagueLive.ts`), right-click zoom, strafe
+      round the crate, duck behind the DJ console and look up and down.
+    - Phone, `npm run dev -- --host`, held sideways: floating stick, right-side aim, drag on Splash while firing, aim assist (`ASSIST` and
+      `MAGNET` in `MatchScene.tsx`), every arc button with the right thumb.
+    - Tune framing in `TPS` (`tpsCamera.ts`) and the arc in `index.css` (`.league-arc-*`). Verify and `npm run shots -- tps` re-check both.
 0000000000. **Try Ground League** on `npm run dev -- --host` (phone on the same Wi-Fi): `?autospawn&arena=1`, or `?autospawn&play=league&touch=1`
     on a laptop. Also walk in for real: travel to Sports Ground, walk to the desk by the footpath (E), Enter, then walk the ramp, the bridge, the
     tower, the stage, the bleacher, and ✕ Leave. Check that the campus is intact afterwards (students, Biscuit at the canteen, the Christmas

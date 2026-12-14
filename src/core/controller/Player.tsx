@@ -26,7 +26,8 @@ import { TurnFollow } from './turnFollow';
 import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, viewAim, viewPosition, VIEW_MODES, type CameraMode, type ViewParams } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { useStore } from '../activities/store';
-import { leagueBody, leagueMove } from '../league/leagueLive';
+import { leagueAim, leagueBody, leagueMove, lookBy } from '../league/leagueLive';
+import { TPS, clampPitch, newTpsFrame, settleLens, tpsCamera, type RayFn } from '../league/tpsCamera';
 
 export interface TeleportCommand {
   position: [number, number, number];
@@ -99,6 +100,41 @@ const _right = new THREE.Vector3();
 const _lowTarget = new THREE.Vector3();
 /** Ducked in Ground League, the camera comes down by this much with the body */
 const CROUCH_CAMERA = 0.34;
+/** Ground League's shooter camera (tpsCamera.ts): its frame, the colliders it sweeps, and the look straight down the aim on arrival */
+const _tps = newTpsFrame();
+const _tpsBlockers: THREE.Object3D[] = [];
+const _tpsOrigin = new THREE.Vector3();
+const _tpsDir = new THREE.Vector3();
+const TPS_START_PITCH = 0.06;
+const _tpsLocal = new THREE.Ray();
+const _tpsInverse = new THREE.Matrix4();
+const _tpsHit = new THREE.Vector3();
+type BvhFirst = { raycastFirst: (ray: THREE.Ray, side: THREE.Side, near: number, far: number) => { point: THREE.Vector3 } | null };
+/**
+ * Both faces count: the colliders are one-sided (bvhecctrl's default material), so a one-sided ray from under the ramp's deck or from inside a
+ * prop would see nothing there and put the lens through it
+ */
+const tpsRay: RayFn = (ox, oy, oz, dx, dy, dz, far) => {
+  if (!_tpsBlockers.length || !(far > 0)) return Infinity;
+  _tpsOrigin.set(ox, oy, oz);
+  _tpsDir.set(dx, dy, dz);
+  let best = Infinity;
+  for (const m of _tpsBlockers) {
+    const bvh = ((m as THREE.Mesh).geometry as (THREE.BufferGeometry & { boundsTree?: unknown }) | undefined)?.boundsTree as BvhFirst | undefined;
+    if (!bvh || (m as THREE.InstancedMesh).isInstancedMesh) {
+      _camRaycaster.set(_tpsOrigin, _tpsDir);
+      _camRaycaster.far = far;
+      best = Math.min(best, _camRaycaster.intersectObject(m, false)[0]?.distance ?? Infinity);
+      continue;
+    }
+    _tpsLocal.set(_tpsOrigin, _tpsDir).applyMatrix4(_tpsInverse.copy(m.matrixWorld).invert());
+    const hit = bvh.raycastFirst(_tpsLocal, THREE.DoubleSide, 0, Infinity);
+    if (!hit) continue;
+    const t = _tpsHit.copy(hit.point).applyMatrix4(m.matrixWorld).distanceTo(_tpsOrigin);
+    if (t <= far) best = Math.min(best, t);
+  }
+  return best;
+};
 
 /** Reduced motion asked for: the eye camera neither bobs nor widens; footsteps still sound */
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -174,6 +210,12 @@ export const Player: React.FC<PlayerProps> = ({
   const feelFov = useRef(0);
   const lastYaw = useRef<number>(PLAYER_SPAWN.yaw);
   const moved = useRef(0);
+  /** Ground League: the aim's pitch, how far into Eyes and into the zoom the shooter camera is, and its spring arm */
+  const aimPitch = useRef(TPS_START_PITCH);
+  const combatEyes = useRef(cameraMode === 'first' ? 1 : 0);
+  const combatZoom = useRef(0);
+  const combatArm = useRef(Infinity);
+  const wasCombat = useRef(false);
 
   // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
   useEffect(() => {
@@ -193,6 +235,11 @@ export const Player: React.FC<PlayerProps> = ({
       const dx = e.clientX - lastPointer.current.x;
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current = { x: e.clientX, y: e.clientY };
+      // Ground League aims through the shooter camera; a locked mouse aims by its own movement (MatchScene), never by a drag
+      if (leagueAim.on) {
+        if (document.pointerLockElement !== dom) lookBy(dx, dy, e.pointerType === 'touch' ? 'touch' : 'drag');
+        return;
+      }
       const turn = e.pointerType === 'touch' ? LOOK_SPEED.touch : LOOK_SPEED.mouse;
       camYaw.current -= dx * turn;
       rig.addPitch(dy * turn * 0.77);
@@ -205,7 +252,8 @@ export const Player: React.FC<PlayerProps> = ({
       isDragging.current = false;
     };
     const onWheel = (e: WheelEvent) => {
-      if (!cameraShot.current) rig.addZoom(e.deltaY * 0.02);
+      // in a match the wheel picks the gear (MatchScene)
+      if (!cameraShot.current && !leagueAim.on) rig.addZoom(e.deltaY * 0.02);
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
@@ -259,6 +307,9 @@ export const Player: React.FC<PlayerProps> = ({
     else rig.resetFollow(0.16, TELEPORT_CAMERA_DISTANCE);
     snap.current = teleportCmd.snap === true;
     arm.current = Infinity;
+    combatArm.current = Infinity;
+    aimPitch.current = clampPitch(leagueAim.startPitch);
+    leagueAim.yaw = leagueAim.pitch = 0;
     feel.reset();
   }, [teleportCmd, rig, feel]);
 
@@ -342,6 +393,77 @@ export const Player: React.FC<PlayerProps> = ({
       const covered = moved.current / Math.max(dt, 1e-3);
       speed.current += (Math.min(14, covered) - speed.current) * (1 - Math.exp(-12 * dt));
       lastPos.current.copy(pos);
+    }
+    // ---- Ground League: a shooter camera (tpsCamera.ts) instead of the open-world follow camera. The aim yaw is the body's facing,
+    // W walks into the crosshair, S backs away from it, A and D strafe; only Shoulder and Eyes, no follow turn, no bob
+    // (a drone view stays the overview it is: only the shots ask for one in a match, `?view=drone`)
+    const combat = leagueBody.on && !s.seat && cameraMode !== 'drone';
+    leagueAim.on = combat;
+    if (combat) {
+      if (!wasCombat.current) {
+        wasCombat.current = true;
+        combatArm.current = Infinity;
+        combatEyes.current = cameraMode === 'first' ? 1 : 0;
+        aimPitch.current = clampPitch(leagueAim.startPitch);
+        leagueAim.yaw = leagueAim.pitch = 0;
+      }
+      if (Number.isFinite(leagueAim.yaw)) camYaw.current += leagueAim.yaw;
+      if (Number.isFinite(leagueAim.pitch)) aimPitch.current = clampPitch(aimPitch.current + leagueAim.pitch);
+      leagueAim.yaw = leagueAim.pitch = 0;
+      if (!Number.isFinite(camYaw.current)) camYaw.current = 0;
+      combatEyes.current += ((cameraMode === 'first' ? 1 : 0) - combatEyes.current) * (1 - Math.exp(-14 * dt));
+      combatZoom.current += ((leagueAim.zoom && !leagueBody.down ? 1 : 0) - combatZoom.current) * (1 - Math.exp(-16 * dt));
+      if (!Number.isFinite(combatEyes.current)) combatEyes.current = 0;
+      if (!Number.isFinite(combatZoom.current)) combatZoom.current = 0;
+      leagueAim.zoomShown = combatZoom.current;
+      leagueAim.aimPitch = aimPitch.current;
+      liveView.eyes = combatEyes.current;
+      // locked to the body sideways (a strafe never drifts off the crosshair), only the controller's float is smoothed
+      if (isFiniteVec3(pos)) {
+        smoothTarget.current.y += (pos.y - smoothTarget.current.y) * (1 - Math.exp(-14 * dt));
+        smoothTarget.current.x = pos.x;
+        smoothTarget.current.z = pos.z;
+        livePlayer.copy(pos);
+      }
+      if (!isFiniteVec3(smoothTarget.current)) smoothTarget.current.set(...PLAYER_SPAWN.position);
+      const c = smoothTarget.current;
+      // the lens is swept against everything solid: the arena, its nets and barricade, open desks and drums
+      _tpsBlockers.length = 0;
+      for (const m of useEcctrlStore.getState().colliderMeshesArray) _tpsBlockers.push(m);
+      tpsCamera(_tps, { x: c.x, y: c.y, z: c.z, yaw: camYaw.current, pitch: aimPitch.current, eyes: combatEyes.current, crouch: leagueBody.crouchShown, zoom: combatZoom.current, aspect: size.width / Math.max(1, size.height), floor: 0 }, tpsRay);
+      // spring arm: in at once when something comes behind, out again gently
+      combatArm.current = !Number.isFinite(combatArm.current) || _tps.back <= combatArm.current ? _tps.back : combatArm.current + (_tps.back - combatArm.current) * (1 - Math.exp(-7 * dt));
+      const boom = Math.min(_tps.back, combatArm.current);
+      if (boom < _tps.back - 1e-4) {
+        camera.position.set(_tps.px - _tps.fx * boom, _tps.py - _tps.fy * boom, _tps.pz - _tps.fz * boom);
+        settleLens(camera.position, tpsRay, combatEyes.current > 0.5 ? TPS.clear.eyes : TPS.clear.shoulder);
+      } else camera.position.set(_tps.x, _tps.y, _tps.z);
+      _lookDir.set(_tps.fx, _tps.fy, _tps.fz);
+      camera.lookAt(_lookTarget.copy(camera.position).add(_lookDir));
+      if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+        const lens = camera as THREE.PerspectiveCamera;
+        if (Math.abs(lens.fov - _tps.fov) > 0.01 || lens.near !== _tps.near) {
+          lens.fov = _tps.fov;
+          lens.near = _tps.near;
+          lens.updateProjectionMatrix();
+        }
+      }
+      // the body fades only when the lens comes right up to the head, and is gone from the eyes
+      const headGap = Math.hypot(camera.position.x - c.x, camera.position.y - (c.y + 0.45 - CROUCH_CAMERA * leagueBody.crouchShown), camera.position.z - c.z);
+      bodyFade.current = bodyFadeAt(headGap, combatEyes.current);
+      ownCamera.current.copy(camera.position);
+      // footsteps still sound, the picture never bobs: a steady aim
+      const walked = spawned && moved.current < 2 ? moved.current : 0;
+      const felt = feel.update({ dt, moved: walked, vy: characterStatus.linvel.y, onGround: characterStatus.isOnGround !== false, yawRate: 0, time: performance.now() / 1000 });
+      lastYaw.current = camYaw.current;
+      if (felt.step > 0 && walked > 0) sfx.step(felt.step);
+    } else {
+    if (wasCombat.current) {
+      // back from a match: the open-world camera picks up behind the player
+      wasCombat.current = false;
+      arm.current = Infinity;
+      leagueAim.zoom = false;
+      leagueAim.zoomShown = 0;
     }
     const onStick = Math.hypot(thumbStick.x, thumbStick.y) > 0.05;
     camYaw.current += follow.update(dt, {
@@ -559,20 +681,24 @@ export const Player: React.FC<PlayerProps> = ({
     shot.apply(camera as THREE.PerspectiveCamera, dt);
     if (shot.showsPlayer) bodyFade.current = bodyFadeAt(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0);
     else if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);
+    }
 
     // Steering goes by heading; the controller wants them in the visible camera's frame
-    moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, cameraMode === 'front');
+    moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, !combat && cameraMode === 'front');
+    // in a match a sprint goes forward only: strafing and backing up stay at the walk, the aim steady
+    const sprintAllowed = !combat || moveY > 0.5;
     ecctrlRef.current?.setMovement({
       joystick: _move,
-      run: !league.crouch && (thumbStick.run || runsByKey(Boolean(keys.run))),
+      run: !league.crouch && sprintAllowed && (thumbStick.run || runsByKey(Boolean(keys.run))),
       jump: !league.frozen && !league.crouch && (mobileControlState.jump || Boolean(keys.jump)),
     });
 
     // Standing still in front view, turn to the camera; from the eyes, the body follows the gaze
     const model = ecctrlRef.current?.model;
-    // Splashing in Ground League: the body turns to where the splash goes
-    if (model && leagueBody.on && leagueBody.face !== null && Number.isFinite(leagueBody.face)) model.quaternion.slerp(_turn.setFromAxisAngle(_up, leagueBody.face), 1 - Math.exp(-22 * dt));
-    if (model && !s.seat && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
+    // Ground League: the body always faces the aim, walking, strafing or backing up (not while kneeling)
+    if (model && combat) {
+      if (!leagueBody.down) model.quaternion.setFromAxisAngle(_up, camYaw.current + Math.PI);
+    } else if (model && !s.seat && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
       // by quaternion: the controller's own turns come back as flipped Euler angles past 90 degrees
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, camYaw.current + Math.PI), 1 - Math.exp(-8 * dt));
     }

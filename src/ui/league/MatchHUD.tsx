@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useCopy } from '../../core/copy/VibeContext';
 import { useStore } from '../../core/activities/store';
-import { leagueInput, leagueView, type MatchFeedLine } from '../../core/league/leagueLive';
+import { leagueAim, leagueInput, leagueView, lookBy, pointerLock, type MatchFeedLine } from '../../core/league/leagueLive';
 import { thumbStick } from '../../core/controller/sprintStick';
+import { mobileControlState } from '../../core/controller/MobileControls';
 import { GEAR_ORDER, type GearId } from '../../core/league/leagueRules';
 import { TEAM_COLOURS, type Team } from '../../core/league/arenaLayout';
 
@@ -30,18 +31,41 @@ function holdProps(set: (on: boolean) => void) {
   } as const;
 }
 
+/** A phone held upright (the arena reads best sideways) */
+function usePortrait(): boolean {
+  const query = '(orientation: portrait)';
+  const [portrait, setPortrait] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const on = () => setPortrait(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return portrait;
+}
+
 /**
- * The match on screen, over the arena HUD: the score and the clock, your Cleanliness, the gear, the aim mark, the countdown, kneeling and
- * High-Fives, the feed of who soaked whom, and the end card. On a phone the thumb buttons sit round Jump; on a laptop the keys are shown.
+ * The match on screen, over the arena HUD, laid out like a shooter. Score and clock, Cleanliness, the feed; the crosshair in the middle of the
+ * picture with a hit mark when your splash lands and arcs that point to where a splash on you came from; overhead bars are in the scene.
+ * - Laptop: the gear bar at the bottom with the keys, and "Click to aim" until the mouse is captured.
+ * - Phone: the gear bar bottom centre; Splash (hold, and drag it to aim while splashing), Zoom, Desk, Duck and Jump in an arc under the
+ *   right thumb; the floating stick on the left is MobileControls. Upright, a banner suggests turning the phone.
  */
 export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   const copy = useCopy();
   const t = copy.league.match;
   const view = useStore(leagueView);
+  const lock = useStore(pointerLock);
+  const portrait = usePortrait();
+  const [rotateHidden, setRotateHidden] = useState(false);
   const [hit, setHit] = useState(0);
   const lastLanded = useRef(0);
   const [firing, setFiring] = useState(false);
   const [lifting, setLifting] = useState(false);
+  const [jumping, setJumping] = useState(false);
+  const [zoomOn, setZoomOn] = useState(false);
+  const fireDrag = useRef<{ id: number; x: number; y: number } | null>(null);
   useEffect(() => {
     if (!view) return;
     if (view.landed > lastLanded.current) setHit((n) => n + 1);
@@ -62,18 +86,33 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   }, [phase]);
   // the end card covers the screen: let go of the stick and the held buttons under it
   const over = !!view?.over;
+  const kneeling = view ? view.you.state !== 'play' : false;
   useEffect(() => {
     if (!over) return;
     thumbStick.release();
     leagueInput.fire = false;
     leagueInput.highFive = false;
+    mobileControlState.jump = false;
+    leagueAim.zoom = false;
+    fireDrag.current = null;
     setFiring(false);
     setLifting(false);
+    setJumping(false);
+    setZoomOn(false);
+    if (document.pointerLockElement) document.exitPointerLock?.();
   }, [over]);
+  // kneeling drops the zoom
+  useEffect(() => {
+    if (!kneeling || !touch) return;
+    leagueAim.zoom = false;
+    setZoomOn(false);
+  }, [kneeling, touch]);
   useEffect(
     () => () => {
       leagueInput.fire = false;
       leagueInput.highFive = false;
+      mobileControlState.jump = false;
+      leagueAim.zoom = false;
     },
     []
   );
@@ -87,35 +126,40 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   const setFire = (on: boolean) => {
     leagueInput.fire = on;
     setFiring(on);
+    if (!on) fireDrag.current = null;
   };
   const setLift = (on: boolean) => {
     leagueInput.highFive = on;
     setLifting(on);
   };
-  const gearSlot = (g: GearId, i: number) => {
-    const on = you.gear === g;
-    const extra = g === 'pichkari' ? <span className="league-tank" style={{ ['--fill' as string]: `${Math.round(you.tank * 100)}%` }} /> : g === 'balloon' ? <span className="text-[11px] font-bold">×{you.balloons}</span> : <span className="text-[11px] font-bold">∞</span>;
-    return (
-      <button
-        key={g}
-        type="button"
-        data-ui-control="true"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.currentTarget.blur();
-          leagueInput.gearPick = g;
-        }}
-        title={t.gear[g]}
-        aria-label={t.gear[g]}
-        aria-pressed={on}
-        className={`league-slot pointer-events-auto ${on ? 'league-slot-on' : ''}`}
-      >
-        {!touch && <kbd className="key">{i + 1}</kbd>}
-        <span className="text-[13px] font-semibold">{t.gearShort[g]}</span>
-        {extra}
-      </button>
-    );
+  const setJump = (on: boolean) => {
+    mobileControlState.jump = on;
+    setJumping(on);
   };
+  const gearCount = (g: GearId) => (g === 'pichkari' ? <span className="league-tank" style={{ ['--fill' as string]: `${Math.round(you.tank * 100)}%` }} /> : g === 'balloon' ? <span className="text-[11px] font-bold">×{you.balloons}</span> : <span className="text-[11px] font-bold">∞</span>);
+  const gearSlot = (g: GearId, i: number) => (
+    <button
+      key={g}
+      type="button"
+      data-ui-control="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        leagueInput.gearPick = g;
+      }}
+      title={t.gear[g]}
+      aria-label={t.gear[g]}
+      aria-pressed={you.gear === g}
+      className={`${touch ? 'league-gear' : 'league-slot'} pointer-events-auto ${you.gear === g ? (touch ? 'league-gear-on' : 'league-slot-on') : ''}`}
+    >
+      {!touch && <kbd className="key">{i + 1}</kbd>}
+      <span className={touch ? 'text-[11px] font-bold leading-none' : 'text-[13px] font-semibold'}>{t.gearShort[g]}</span>
+      {gearCount(g)}
+    </button>
+  );
+  const aiming = playing && you.state === 'play';
+  // laptop: before the mouse is captured, say how; once captured the cursor is gone and so is the line
+  const prompt = !touch && !view.over && lock !== 'locked' ? (lock === 'blocked' ? t.aimDrag : t.aimPrompt) : null;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[35]">
@@ -152,13 +196,30 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
         ))}
       </div>
 
-      {/* aim mark, and a flash when a splash of yours lands */}
-      {playing && you.state === 'play' && (
-        <div className="league-reticle" aria-hidden="true">
+      {/* the crosshair: the middle of the picture, where the lens's ray goes; a hit mark when your splash lands */}
+      {aiming && (
+        <div className={`league-reticle ${you.zoom ? 'league-reticle-zoom' : ''}`} aria-hidden="true">
+          <span className="league-tick league-tick-t" />
+          <span className="league-tick league-tick-b" />
+          <span className="league-tick league-tick-l" />
+          <span className="league-tick league-tick-r" />
           <span className="league-reticle-dot" />
-          {hit > 0 && <span key={hit} className="league-hit" />}
+          {hit > 0 && (
+            <span key={hit} className="league-hit">
+              <span /><span /><span /><span />
+            </span>
+          )}
         </div>
       )}
+      {/* a splash on you: an arc on the side it came from */}
+      {view.incoming.length > 0 && view.phase !== 'over' && (
+        <div className="league-incoming" role="img" aria-label={t.incoming}>
+          {view.incoming.map((i) => (
+            <span key={i.id} className="league-incoming-arc" style={{ transform: `rotate(${i.angle}rad)` }} />
+          ))}
+        </div>
+      )}
+      {prompt && <div className="league-aim-prompt">{prompt}</div>}
 
       {/* countdown, the crate */}
       {view.phase === 'countdown' && (
@@ -195,20 +256,42 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
       {/* the kit */}
       {touch ? (
         <>
-          <button type="button" {...holdProps(setFire)} aria-label={t.splash} className={`league-fire pointer-events-auto ${firing ? 'league-fire-on' : ''}`}>
-            {t.splash}
-          </button>
-          <div className="league-touch-kit">
+          <div className="league-gearbar" data-hud="gear-bar">{GEAR_ORDER.map(gearSlot)}</div>
+          <div className="league-arc">
+            {/* Splash: hold to splash, and drag the thumb on it to aim while splashing */}
+            <button
+              type="button"
+              {...holdProps(setFire)}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                fireDrag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                setFire(true);
+              }}
+              onPointerMove={(e) => {
+                const d = fireDrag.current;
+                if (!d || d.id !== e.pointerId) return;
+                lookBy(e.clientX - d.x, e.clientY - d.y, 'touch');
+                d.x = e.clientX;
+                d.y = e.clientY;
+              }}
+              aria-label={t.splash}
+              className={`league-fire pointer-events-auto ${firing ? 'league-fire-on' : ''}`}
+            >
+              {t.splash}
+            </button>
             <button
               type="button"
               data-ui-control="true"
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => leagueInput.gearNext++}
-              aria-label={t.gear[GEAR_ORDER[(GEAR_ORDER.indexOf(you.gear) + 1) % 3]]}
-              className="league-round pointer-events-auto"
+              onClick={() => {
+                leagueAim.zoom = !zoomOn;
+                setZoomOn(!zoomOn);
+              }}
+              aria-pressed={zoomOn}
+              className={`league-round league-arc-zoom pointer-events-auto ${zoomOn ? 'league-round-on' : ''}`}
             >
-              <span className="text-[12px] font-bold">{t.gearShort[you.gear]}</span>
-              <span className="text-[10px] opacity-80">{you.gear === 'pichkari' ? `${Math.round(you.tank * 100)}%` : you.gear === 'balloon' ? `×${you.balloons}` : '∞'}</span>
+              <span className="text-[12px] font-bold">{t.zoom}</span>
             </button>
             <button
               type="button"
@@ -217,7 +300,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
               onClick={() => leagueInput.desk++}
               aria-label={t.desk}
               disabled={you.desks < 1}
-              className="league-round pointer-events-auto"
+              className="league-round league-arc-desk pointer-events-auto"
             >
               <span className="text-[12px] font-bold">{t.deskShort}</span>
               <span className="text-[10px] opacity-80">×{you.desks}</span>
@@ -228,18 +311,30 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => (leagueInput.crouch = !leagueInput.crouch)}
               aria-pressed={you.crouch}
-              className={`league-round pointer-events-auto ${you.crouch ? 'league-round-on' : ''}`}
+              className={`league-round league-arc-duck pointer-events-auto ${you.crouch ? 'league-round-on' : ''}`}
             >
               <span className="text-[12px] font-bold">{you.crouch ? t.stand : t.crouch}</span>
             </button>
+            <button type="button" {...holdProps(setJump)} className={`league-round league-arc-jump pointer-events-auto ${jumping ? 'league-round-on' : ''}`}>
+              <span className="text-[12px] font-bold">{t.jump}</span>
+            </button>
           </div>
+          {portrait && !rotateHidden && !view.over && (
+            <div className="league-rotate pointer-events-auto" data-ui-control="true" role="status">
+              <span aria-hidden="true">⟳</span>
+              <span>{t.rotate}</span>
+              <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setRotateHidden(true)} className="league-rotate-hide">
+                {t.rotateHide}
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <div className="league-desk-kit">
           <div className="flex items-stretch gap-1.5">
             {GEAR_ORDER.map(gearSlot)}
             <button type="button" data-ui-control="true" onClick={(e) => { e.currentTarget.blur(); leagueInput.desk++; }} title={t.desk} aria-label={t.desk} className="league-slot pointer-events-auto" disabled={you.desks < 1}>
-              <kbd className="key">G</kbd>
+              <kbd className="key">E</kbd>
               <span className="text-[13px] font-semibold">{t.deskShort}</span>
               <span className="text-[11px] font-bold">×{you.desks}</span>
             </button>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useCopy } from '../../core/copy/VibeContext';
-import { nextCameraMode, type CameraMode } from '../../core/controller/viewModes';
+import { nextLeagueCameraMode, type CameraMode } from '../../core/controller/viewModes';
 import { toggleRun } from '../../core/controller/runToggle';
 import { ARENA, PROPS, gridAt, toLocal } from '../../core/league/arenaLayout';
 import { COLLEGE_BUS } from '../../core/world/layout';
@@ -25,7 +25,7 @@ const ArenaMap: React.FC<{ u: number; v: number; headingDeg: number; label: stri
     <rect x={-COLLEGE_BUS.length / 2} y={-1} width={COLLEGE_BUS.length} height={2} rx={0.4} fill="#e9b01c" transform={`translate(${b.u} ${b.v}) rotate(${deg(b.a)})`} />
   );
   return (
-    <svg viewBox={`${-WU - 0.6} ${-WV - 0.6} ${WU * 2 + 1.2} ${WV * 2 + 1.2}`} className="block h-auto w-[132px] sm:w-[168px]" role="img" aria-label={label}>
+    <svg viewBox={`${-WU - 0.6} ${-WV - 0.6} ${WU * 2 + 1.2} ${WV * 2 + 1.2}`} className="league-minimap block h-auto w-[132px] sm:w-[168px]" role="img" aria-label={label}>
       <rect x={-WU} y={-WV} width={WU * 2} height={WV * 2} rx={1} fill="#8c4f33" stroke="#f3efe2" strokeOpacity={0.5} strokeWidth={0.4} />
       <line x1={0} y1={-WV} x2={0} y2={WV} stroke="#f3efe2" strokeWidth={0.35} />
       {[-ARENA.halfU / 2, ARENA.halfU / 2].map((x) => (
@@ -79,6 +79,9 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
   }, [visible, onCycleCamera]);
   if (!visible) return null;
   const grid = gridAt(where[0], where[1]);
+  // a match has two views only: Shoulder and Eyes (a drone overview only comes from the URL, for the shots)
+  const views = copy.league.match.views;
+  const viewName = (m: CameraMode) => (m === 'first' ? views.first : m === 'third' ? views.third : copy.views[m].label);
   return (
     <>
     <MatchHUD touch={isTouchDevice} onLeave={onLeave} />
@@ -108,10 +111,10 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
               e.currentTarget.blur();
               onCycleCamera();
             }}
-            aria-label={copy.hud.nextView(copy.views[cameraMode].label, copy.views[nextCameraMode(cameraMode)].label)}
+            aria-label={copy.hud.nextView(viewName(cameraMode), viewName(nextLeagueCameraMode(cameraMode)))}
             className="panel panel-button pointer-events-auto"
           >
-            <span>{copy.views[cameraMode].label}</span>
+            <span>{viewName(cameraMode)}</span>
             {!isTouchDevice && <kbd className="key">V</kbd>}
           </button>
           <button type="button" data-ui-control="true" onClick={onLeave} title={t.leaveHint} aria-label={t.leaveHint} className="panel panel-button pointer-events-auto">

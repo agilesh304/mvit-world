@@ -7,7 +7,7 @@ import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { liveView } from '../controller/livePlayer';
 import type { SnackId } from '../canteen/snacks';
 import { leagueBody } from '../league/leagueLive';
-import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear } from '../league/gearMesh';
+import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatrix } from '../league/gearMesh';
 import { SPLASH } from '../league/leagueRules';
 
 /** The capsule's centre floats this far above the ground when standing */
@@ -123,21 +123,11 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   const gearPeek = useMemo(() => ({ on: false }), []);
   useEffect(() => {
     const local = new THREE.Matrix4();
-    const pos = new THREE.Vector3();
-    const rot = new THREE.Quaternion();
-    const tilt = new THREE.Euler();
-    const one = new THREE.Vector3(1, 1, 1);
     gear.onBeforeRender = (_r, _s, camera) => {
       const lens = camera as THREE.PerspectiveCamera;
       if (!gearPeek.on || !lens.isPerspectiveCamera) return;
-      const depth = 0.5;
-      const halfH = depth * Math.tan(THREE.MathUtils.degToRad(lens.fov / 2));
-      const halfW = halfH * lens.aspect;
-      // lower right, pointing into the picture (the gear's +Z away from the lens), the band drawn back towards you
-      pos.set(Math.min(0.26, halfW * 0.62), -halfH * 0.66, -depth);
-      rot.setFromEuler(tilt.set(0.1, Math.PI - 0.18, -0.12));
-      local.compose(pos, rot, one);
-      gear.matrixWorld.multiplyMatrices(lens.matrixWorld, local);
+      // small, in the lower right corner (gearMesh.ts VIEWMODEL; verify holds it under 12% of the screen)
+      gear.matrixWorld.multiplyMatrices(lens.matrixWorld, viewmodelMatrix(local, lens.fov, lens.aspect));
     };
     return () => {
       gear.onBeforeRender = () => {};

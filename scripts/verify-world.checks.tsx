@@ -117,11 +117,16 @@ import { buildArena } from '../src/core/league/buildArena';
 import { createArenaScene } from '../src/core/league/arenaScene';
 import { ARENA, ARENA_SHADOW, COVER, DRUM, DRUMS, LEAGUE_RETURN, LEAGUE_SPOT, PROPS, ROLE_SPOTS, SPAWNS, curtainSeconds, gridAt, inArena, spawnPose, toLocal, toWorld } from '../src/core/league/arenaLayout';
 import { matchWorld } from '../src/core/league/matchWorld';
-import { createMatch, handY, lob, openDesk, padOf, release, stepMatch, type MatchState, type PlayerInput } from '../src/core/league/leagueMatch';
+import { createMatch, crosshairTarget, handAt, handY, lob, openDesk, padOf, release, stepMatch, type MatchState, type PlayerInput } from '../src/core/league/leagueMatch';
 import { findPath, nearestNode } from '../src/core/league/navGrid';
 import { createMatchVisuals } from '../src/core/league/matchVisuals';
-import { createGearMaterial, getGearGeometry } from '../src/core/league/gearMesh';
-import { MATCH } from '../src/core/league/leagueRules';
+import { GEAR_KIND, VIEWMODEL, createGearMaterial, getGearGeometry, viewmodelMatrix } from '../src/core/league/gearMesh';
+import { GEAR, MATCH, type GearId } from '../src/core/league/leagueRules';
+import { TPS, newTpsFrame, tpsCamera, type RayFn, type TpsFrame } from '../src/core/league/tpsCamera';
+import { AIM_SPEED, leagueAim, lookBy } from '../src/core/league/leagueLive';
+import { CoverIndex, hitBody } from '../src/core/league/splash';
+import { LEAGUE_CAMERA_MODES, nextLeagueCameraMode } from '../src/core/controller/viewModes';
+import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
 import { SKYLINE_SHELL } from '../src/core/world/campusScene';
@@ -3056,6 +3061,306 @@ console.log('\n== MVIT Ground League ==');
     return landed && target.clean < 100;
   };
   check('a Paper-Bullet Flick from the player lands on a student 4 m away, and the aim help turns a 0.15 rad miss into a splash', shoot(0, 0) && !shoot(0, 0.15) && shoot(0.24, 0.15));
+
+  // ---- The shooter camera (tpsCamera.ts), as the player's camera sweeps the arena: its solid and thin colliders, BVH-accelerated like bvhecctrl's
+  const sweep = [arenaFull.collider, arenaFull.thinCollider].map((geo) => {
+    const g = geo.clone() as THREE.BufferGeometry & { computeBoundsTree: typeof computeBoundsTree };
+    g.computeBoundsTree = computeBoundsTree;
+    g.computeBoundsTree();
+    const mesh = new THREE.Mesh(g);
+    mesh.raycast = acceleratedRaycast;
+    mesh.updateMatrixWorld(true);
+    return mesh;
+  });
+  const caster = new THREE.Raycaster();
+  (caster as THREE.Raycaster & { firstHitOnly?: boolean }).firstHitOnly = true;
+  const rayO = new THREE.Vector3();
+  const rayD = new THREE.Vector3();
+  let rayCount = 0;
+  const arenaRay: RayFn = (ox, oy, oz, dx, dy, dz, far) => {
+    rayCount++;
+    // both faces count, as in Player.tsx: the colliders are one-sided, and the underside of the ramp's deck must stop the lens too
+    caster.set(rayO.set(ox, oy, oz), rayD.set(dx, dy, dz));
+    let hit = Infinity;
+    for (const m of sweep) {
+      const h = (m.geometry as unknown as { boundsTree: { raycastFirst: (r: THREE.Ray, s: THREE.Side, n: number, f: number) => { distance: number } | null } }).boundsTree.raycastFirst(caster.ray, THREE.DoubleSide, 0, far);
+      if (h && h.distance <= far) hit = Math.min(hit, h.distance);
+    }
+    // the arena floor is the campus ground's collider in the app: here it is the plane y = 0
+    const ground = dy < -1e-6 && oy >= 0 ? -oy / dy : Infinity;
+    return Math.min(hit, ground <= far ? ground : Infinity);
+  };
+  const openRay: RayFn = () => Infinity;
+  const propsIndex = new CoverIndex([...arenaFull.solids, ...arenaFull.thinSolids]);
+  const REST_Y = 0.825;
+  const DIRS14 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], ...[-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].map((c) => [a, b, c])))].map((d) => {
+    const l = Math.hypot(d[0], d[1], d[2]);
+    return [d[0] / l, d[1] / l, d[2] / l] as const;
+  });
+  /** A black or occluded frame: the lens in a prop or under the floor, the near plane cutting a surface, or a quarter of the picture at the lens */
+  const frameFault = (f: TpsFrame, aspect: number): string | null => {
+    if (!Number.isFinite(f.x + f.y + f.z + f.fx + f.fy + f.fz)) return 'NaN lens';
+    if (propsIndex.inside(f.x, f.y, f.z)) return 'lens inside a prop';
+    if (f.y < 0.12) return 'lens under the floor';
+    const tanH = Math.tan(THREE.MathUtils.degToRad(f.fov / 2));
+    const reach = Math.hypot(f.near, f.near * tanH, f.near * tanH * aspect) * 1.15;
+    for (const [a, b, c] of DIRS14) if (arenaRay(f.x, f.y, f.z, a, b, c, reach) < reach) return 'the near plane cuts a surface';
+    // right = forward x up, up' = right x forward
+    let rx = -f.fz;
+    let rz = f.fx;
+    const rl = Math.hypot(rx, rz) || 1;
+    rx /= rl;
+    rz /= rl;
+    const ux = -rz * f.fy;
+    const uy = rz * f.fx - rx * f.fz;
+    const uz = rx * f.fy;
+    let close = 0;
+    let total = 0;
+    for (let gx = -3; gx <= 3; gx++)
+      for (let gy = -2; gy <= 2; gy++) {
+        const sx = (gx / 3) * tanH * aspect * 0.95;
+        const sy = (gy / 2) * tanH * 0.95;
+        let dx = f.fx + rx * sx + ux * sy;
+        let dy = f.fy + uy * sy;
+        let dz = f.fz + rz * sx + uz * sy;
+        const l = Math.hypot(dx, dy, dz);
+        dx /= l;
+        dy /= l;
+        dz /= l;
+        total++;
+        if (arenaRay(f.x, f.y, f.z, dx, dy, dz, 0.25) < 0.25) close++;
+      }
+    return close / total > 0.25 ? `${Math.round((close / total) * 100)}% of the picture within 0.25 of the lens` : null;
+  };
+  // where to stand: tight against every face of the props round the DJ stage (its two ground speakers, the stage, its steps and console),
+  // the speaker stack in the middle, bus 1, the van, Blue's tent and Orange's can wall; on the ground, on free ground for the body
+  const anchors: Array<[string, number, number, number]> = [
+    ['DJ stage', ...toWorld(PROPS.stage.u, PROPS.stage.v), 4.2],
+    ['speaker stack', ...toWorld(COVER.speakers.u, COVER.speakers.v), 1.6],
+    ['bus 1', ...toWorld(PROPS.bus1.u, PROPS.bus1.v), 5.6],
+    ['van', ...toWorld(PROPS.van.u, PROPS.van.v), 2.4],
+    ['Blue tent', ...toWorld(PROPS.blueTent.u, PROPS.blueTent.v), 3.6],
+    ['can wall', ...toWorld(COVER.canWall.u, (COVER.canWall.v0 + COVER.canWall.v1) / 2), 1.6],
+  ];
+  const spots: Array<{ at: string; x: number; z: number; speaker: boolean }> = [];
+  for (const [name, ax, az, r] of anchors)
+    for (const s of arenaFull.solids) {
+      if (s.tag === 'ground' || s.y1 < 0.5 || s.y0 > 0.4) continue;
+      const cx = s.pts.reduce((a, p) => a + p[0], 0) / s.pts.length;
+      const cz = s.pts.reduce((a, p) => a + p[1], 0) / s.pts.length;
+      if (Math.hypot(cx - ax, cz - az) > r) continue;
+      // the stage's two ground speakers: 1.35 tall boxes on the ground in front of it
+      const speaker = name === 'speaker stack' || (name === 'DJ stage' && Math.abs(s.y1 - 1.35) < 0.02);
+      s.pts.forEach((p, i) => {
+        const q = s.pts[(i + 1) % s.pts.length];
+        let nx = -(q[1] - p[1]);
+        let nz = q[0] - p[0];
+        const l = Math.hypot(nx, nz) || 1;
+        nx /= l;
+        nz /= l;
+        if (nx * (cx - p[0]) + nz * (cz - p[1]) > 0) {
+          nx = -nx;
+          nz = -nz;
+        }
+        for (const t of [0.25, 0.5, 0.75]) {
+          const x = p[0] + (q[0] - p[0]) * t + nx * (BODY + 0.04);
+          const z = p[1] + (q[1] - p[1]) * t + nz * (BODY + 0.04);
+          if (!inArena(x, z, 0.4) || blocked(x, z, BODY, 0, 0.3) || floor(x, z, 0) > 0.05) continue;
+          if (spots.some((o) => Math.hypot(o.x - x, o.z - z) < 0.35)) continue;
+          spots.push({ at: name, x, z, speaker });
+        }
+      });
+    }
+  const camFaults: string[] = [];
+  const speakerFaults: string[] = [];
+  let frames = 0;
+  let speakerFrames = 0;
+  let pulledIn = 0;
+  const frame = newTpsFrame();
+  for (const sp of spots)
+    for (let k = 0; k < 8; k++) {
+      const yaw = (k / 8) * Math.PI * 2;
+      for (const pitch of [-0.55, 0.06, 0.75])
+        for (const eyes of [0, 1])
+          for (const crouch of eyes ? [1, 0] : [1, 0])
+            for (const aspect of eyes ? [1.6] : [1.6, 844 / 390, 390 / 844]) {
+              tpsCamera(frame, { x: sp.x, y: REST_Y, z: sp.z, yaw, pitch, eyes, crouch, zoom: 0, aspect, floor: 0 }, arenaRay);
+              const fault = frameFault(frame, aspect);
+              frames++;
+              if (sp.speaker) speakerFrames++;
+              if (frame.back < frame.wanted - 0.05) pulledIn++;
+              if (fault) (sp.speaker ? speakerFaults : camFaults).push(`${sp.at} ${list([[sp.x, sp.z]])} yaw ${yaw.toFixed(2)} pitch ${pitch} ${eyes ? 'Eyes' : 'Shoulder'}${crouch ? ' ducked' : ''} ${aspect.toFixed(2)}: ${fault}`);
+            }
+    }
+  const speakerSpots = spots.filter((s) => s.speaker).length;
+  check('ducked right against the DJ stage speakers (and the speaker stack), Shoulder and Eyes never give a black or occluded frame',
+    speakerSpots >= 8 && speakerFaults.length === 0, speakerFaults.slice(0, 3).join('; ') || `${speakerSpots} spots against the speakers, ${num(speakerFrames)} frames`);
+  check('against the stage, bus 1, the van, the tent and the can wall the lens never enters a prop, never cuts a surface with its near plane, and never fills the picture',
+    spots.length >= 40 && camFaults.length === 0, camFaults.slice(0, 3).join('; ') || `${spots.length} spots, ${num(frames)} frames (${num(pulledIn)} with the boom pulled in), ${num(rayCount)} rays`);
+
+  // ---- Spawns on open ground facing the middle: the full shoulder boom behind, 10 units of open ground ahead
+  const spawnCam: string[] = [];
+  for (const team of ['blue', 'orange'] as const)
+    for (let n = 0; n < 4; n++) {
+      const pose = spawnPose(team, n);
+      const [x, , z] = pose.position;
+      tpsCamera(frame, { x, y: REST_Y, z, yaw: pose.yaw, pitch: 0, eyes: 0, crouch: 0, zoom: 0, aspect: 1.6 }, arenaRay);
+      const ahead = arenaRay(frame.x, frame.y, frame.z, frame.fx, frame.fy, frame.fz, 40) - frame.back;
+      // facing (-sin yaw, -cos yaw) within 35 degrees of the way to the middle of the arena
+      const [mx, mz] = toWorld(0, 0);
+      const toMid = Math.hypot(mx - x, mz - z);
+      const facesMiddle = (-Math.sin(pose.yaw) * (mx - x) - Math.cos(pose.yaw) * (mz - z)) / toMid > Math.cos(0.6);
+      if (frame.back < frame.wanted - 0.01) spawnCam.push(`${team} ${n + 1}: the boom is pulled in to ${frame.back.toFixed(2)}`);
+      else if (ahead < 10) spawnCam.push(`${team} ${n + 1}: only ${ahead.toFixed(1)} open ahead`);
+      else if (!facesMiddle) spawnCam.push(`${team} ${n + 1}: not facing the middle`);
+      else if (frameFault(frame, 1.6)) spawnCam.push(`${team} ${n + 1}: ${frameFault(frame, 1.6)}`);
+    }
+  check('all eight spawns stand on open ground facing the middle: the full shoulder boom behind and at least 10 units open ahead', spawnCam.length === 0, spawnCam.join('; '));
+
+  // ---- The crosshair converges: from the lens through the middle of the picture to a student of the other team, and the splash leaves the
+  // right hand for that point and lands, near and far, for every gear (no aim help)
+  const openWorld = { nav: mw.nav, cover: new CoverIndex([]) };
+  const converge = (gear: GearId, dist: number, side: number): string | null => {
+    const m = createMatch(openWorld, { seed: 3, countdown: 0 });
+    for (const a of m.athletes) a.brain = null;
+    const me = m.athletes[0];
+    me.gear = gear;
+    const target = m.athletes.find((a) => a.team === 'orange')!;
+    [me.x, me.z] = toWorld(-12, 0);
+    me.y = 0;
+    // the target off to one side of straight ahead (-z), at `dist` from the player
+    target.x = me.x + Math.sin(side) * -dist;
+    target.z = me.z - Math.cos(side) * dist;
+    target.y = 0;
+    m.athletes.forEach((a) => { if (a !== me && a !== target) [a.x, a.z] = toWorld(-20, -12 + a.id); });
+    let yaw = side;
+    let pitch = 0;
+    for (let i = 0; i < 6; i++) {
+      tpsCamera(frame, { x: me.x, y: REST_Y, z: me.z, yaw, pitch, eyes: 0, crouch: 0, zoom: 0, aspect: 1.6 }, openRay);
+      const vx = target.x - frame.x;
+      const vy = 1.0 - frame.y;
+      const vz = target.z - frame.z;
+      yaw = Math.atan2(-vx, -vz);
+      pitch = -Math.atan2(vy, Math.hypot(vx, vz));
+    }
+    tpsCamera(frame, { x: me.x, y: REST_Y, z: me.z, yaw, pitch, eyes: 0, crouch: 0, zoom: 0, aspect: 1.6 }, openRay);
+    const skip = Math.max(0, (me.x - frame.x) * frame.fx + (REST_Y - frame.y) * frame.fy + (me.z - frame.z) * frame.fz - MATCH.body.r);
+    const at = crosshairTarget(m, me.team, frame.x, frame.y, frame.z, frame.fx, frame.fy, frame.fz, skip, skip + GEAR[gear].range * 1.25 + 4);
+    if (at.who !== target.id) return `${gear} at ${dist}: the crosshair is not on the student`;
+    const [hx, hy, hz] = handAt(me.x, handY(me), me.z, at.x - me.x, at.z - me.z);
+    const input: PlayerInput = { x: me.x, y: 0, z: me.z, heading: Math.atan2(frame.fx, frame.fz), aim: lob(gear, at.x - hx, at.y - hy, at.z - hz), fire: true, gear, desk: false, crouch: false, highFive: false, assist: 0 };
+    for (let i = 0; i < 75; i++) {
+      stepMatch(m, 1 / 30, input);
+      if (i > 12) input.fire = false;
+      if (m.events.some((e) => e.kind === 'land' && e.by === 0 && e.who === target.id)) return null;
+      m.events.length = 0;
+    }
+    return `${gear} at ${dist} (${side.toFixed(2)} rad off): the splash missed`;
+  };
+  const convergeFaults: string[] = [];
+  const reaches: Record<GearId, number[]> = { paper: [3, 8, 15, 25], pichkari: [3, 7, 11], balloon: [4, 8] };
+  for (const g of Object.keys(reaches) as GearId[]) for (const d of reaches[g]) for (const side of [0, 0.5, -0.5]) {
+    const f = converge(g, d, side);
+    if (f) convergeFaults.push(f);
+  }
+  check('the crosshair converges: the lens\'s ray through the middle of the picture finds the student, and the splash from the right hand lands on them at 3 to 25 units, for every gear',
+    convergeFaults.length === 0, convergeFaults.slice(0, 4).join('; ') || `${Object.values(reaches).flat().length * 3} throws`);
+
+  // ---- Shoulder framing and strafing: the right shoulder below-left of the crosshair, the crosshair clear of the body, A/D strafe along the
+  // lens's right and W walks into the crosshair, the body facing the aim
+  const frameFaultsTps: string[] = [];
+  const lensCam = new THREE.PerspectiveCamera();
+  const project = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).project(lensCam);
+  for (const aspect of [1.6, 844 / 390, 390 / 844])
+    for (const yaw of [0, 0.7, 2.4, -1.9]) {
+      const [x, z] = toWorld(-12, 0);
+      tpsCamera(frame, { x, y: REST_Y, z, yaw, pitch: 0.06, eyes: 0, crouch: 0, zoom: 0, aspect }, openRay);
+      lensCam.fov = frame.fov;
+      lensCam.aspect = aspect;
+      lensCam.near = frame.near;
+      lensCam.position.set(frame.x, frame.y, frame.z);
+      lensCam.lookAt(frame.x + frame.fx, frame.y + frame.fy, frame.z + frame.fz);
+      lensCam.updateProjectionMatrix();
+      lensCam.updateMatrixWorld(true);
+      const rx = Math.cos(yaw);
+      const rz = -Math.sin(yaw);
+      const shoulder = project(x + rx * 0.2, REST_Y + 0.45, z + rz * 0.2);
+      const head = project(x, REST_Y + 0.62, z);
+      const feet = project(x, 0.05, z);
+      const tag = `${aspect.toFixed(2)} yaw ${yaw}`;
+      if (!(shoulder.x < -0.02 && shoulder.x > -0.8 && shoulder.y < 0 && shoulder.y > -0.75)) frameFaultsTps.push(`${tag}: right shoulder at ${shoulder.x.toFixed(2)}, ${shoulder.y.toFixed(2)}`);
+      if (Math.abs(head.x) > 0.95 || Math.abs(head.y) > 0.95) frameFaultsTps.push(`${tag}: head out of the picture`);
+      if (feet.y > -0.3) frameFaultsTps.push(`${tag}: feet too high in the picture`);
+      if (hitBody(frame.x, frame.y, frame.z, frame.x + frame.fx * 40, frame.y + frame.fy * 40, frame.z + frame.fz * 40, x, z, MATCH.body.r, 0, MATCH.body.stand) !== Infinity) frameFaultsTps.push(`${tag}: the crosshair runs into your own body`);
+      const look = new THREE.Vector3(frame.fx, frame.fy, frame.fz);
+      const out = { x: 0, y: 0 };
+      moveInCameraFrame(out, 1, 0, yaw, look, false);
+      const strafe = Math.abs(out.x - 1) < 1e-6 && Math.abs(out.y) < 1e-6;
+      moveInCameraFrame(out, 0, 1, yaw, look, false);
+      const forward = Math.abs(out.y - 1) < 1e-6 && Math.abs(out.x) < 1e-6;
+      // the body's facing (Player: yaw + pi on the model, which faces its own +z) is the aim's flat direction
+      const facing = Math.hypot(Math.sin(yaw + Math.PI) - frame.fx / Math.hypot(frame.fx, frame.fz), Math.cos(yaw + Math.PI) - frame.fz / Math.hypot(frame.fx, frame.fz)) < 1e-6;
+      if (!strafe || !forward || !facing) frameFaultsTps.push(`${tag}: ${!strafe ? 'A/D do not strafe' : !forward ? 'W does not walk into the crosshair' : 'the body does not face the aim'}`);
+    }
+  check('Shoulder view: the right shoulder sits below-left of the crosshair, the crosshair is clear of the body, A/D strafe and W walks into the crosshair while the body faces the aim (laptop, phone sideways and upright)',
+    frameFaultsTps.length === 0, frameFaultsTps.slice(0, 4).join('; ') || `${TPS.shoulder.back} back, ${TPS.shoulder.side} right`);
+
+  // ---- Eyes: the gear in hand is small and tucked into the lower right corner
+  const vmFaults: string[] = [];
+  let vmWorst = 0;
+  const gearGeo = getGearGeometry();
+  const gpos = gearGeo.attributes.position;
+  const gkind = gearGeo.attributes.gearKind;
+  const vmMatrix = new THREE.Matrix4();
+  const vmLens = new THREE.PerspectiveCamera();
+  const v3 = new THREE.Vector3();
+  for (const fov of [TPS.eyes.fov, TPS.eyes.fov * TPS.eyes.zoomFov])
+    for (const aspect of [1.6, 844 / 390, 390 / 844])
+      for (const [name, kind] of Object.entries(GEAR_KIND)) {
+        viewmodelMatrix(vmMatrix, fov, aspect);
+        Object.assign(vmLens, { fov, aspect, near: TPS.near.eyes, far: 100 });
+        vmLens.updateProjectionMatrix();
+        let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < gpos.count; i++) {
+          if (Math.abs(gkind.getX(i) - kind) > 0.5) continue;
+          v3.fromBufferAttribute(gpos, i).applyMatrix4(vmMatrix).applyMatrix4(vmLens.projectionMatrix);
+          x0 = Math.min(x0, v3.x);
+          x1 = Math.max(x1, v3.x);
+          y0 = Math.min(y0, v3.y);
+          y1 = Math.max(y1, v3.y);
+        }
+        const share = (Math.max(0, Math.min(1, x1) - Math.max(-1, x0)) * Math.max(0, Math.min(1, y1) - Math.max(-1, y0))) / 4;
+        vmWorst = Math.max(vmWorst, share);
+        const corner = (x0 + x1) / 2 > 0.25 && (y0 + y1) / 2 < -0.25;
+        if (share >= VIEWMODEL.maxShare || share < 0.002 || !corner) vmFaults.push(`${name} at ${fov.toFixed(0)} deg, ${aspect.toFixed(2)}: ${(share * 100).toFixed(1)}% ${corner ? '' : 'out of the corner'}`);
+      }
+  check(`Eyes view: the gear in hand stays under ${VIEWMODEL.maxShare * 100}% of the screen, in the lower right corner, on a laptop and a phone either way up, zoomed or not`,
+    vmFaults.length === 0, vmFaults.slice(0, 3).join('; ') || `largest ${(vmWorst * 100).toFixed(1)}%`);
+
+  // ---- Controls that need no browser: the look hook (mouse, drag, thumb, the Splash button and the tests all turn the aim through it),
+  // the zoom's steadier hand, pitch limits, and the two views of a match. Pointer lock itself is the browser's: a refusal leaves the drag
+  leagueAim.yaw = leagueAim.pitch = 0;
+  leagueAim.zoom = false;
+  lookBy(100, 40, 'locked');
+  const plain = { yaw: leagueAim.yaw, pitch: leagueAim.pitch };
+  leagueAim.yaw = leagueAim.pitch = 0;
+  leagueAim.zoom = true;
+  lookBy(100, 40, 'locked');
+  const zoomed = leagueAim.yaw;
+  leagueAim.yaw = leagueAim.pitch = 0;
+  leagueAim.zoom = false;
+  lookBy(NaN, 5, 'touch');
+  const nanSafe = leagueAim.yaw === 0 && leagueAim.pitch === 0;
+  tpsCamera(frame, { x: 0, y: REST_Y, z: 0, yaw: 0, pitch: 9, eyes: 0, crouch: 0, zoom: 0, aspect: 1.6 }, openRay);
+  const pitchHeld = frame.fy > -1 && Math.abs(Math.asin(-frame.fy) - TPS.pitch[1]) < 1e-6;
+  tpsCamera(frame, { x: NaN, y: REST_Y, z: 0, yaw: NaN, pitch: NaN, eyes: NaN, crouch: 0, zoom: NaN, aspect: 0 }, openRay);
+  const finite = Number.isFinite(frame.x + frame.y + frame.z + frame.fx + frame.fy + frame.fz + frame.fov);
+  const matchSource = readFileSync('src/core/league/MatchScene.tsx', 'utf8');
+  const lockSafe = /requestPointerLock/.test(matchSource) && /pointerLock\.set\('blocked'\)/.test(matchSource) && /__leagueAim/.test(matchSource);
+  check('aiming without a browser: the look hook turns the aim (mouse to the right turns right), zoom steadies it, NaN is ignored, pitch never flips, a refused pointer lock falls back to the drag, and a match has Shoulder and Eyes only',
+    Math.abs(plain.yaw + 100 * AIM_SPEED.locked) < 1e-9 && plain.pitch > 0 && Math.abs(zoomed - plain.yaw * AIM_SPEED.zoomed) < 1e-9 && nanSafe && pitchHeld && finite && lockSafe &&
+      LEAGUE_CAMERA_MODES.join() === 'third,first' && nextLeagueCameraMode('third') === 'first' && nextLeagueCameraMode('first') === 'third' && nextLeagueCameraMode('drone') === 'third',
+    `${plain.yaw.toFixed(3)} rad for 100 px, ${zoomed.toFixed(3)} zoomed`);
 
   // ---- Seven bots a side (the player's seat too): three whole matches, both teams score, nobody leaves, perches held, High-Fives happen
   const simFaults: string[] = [];
