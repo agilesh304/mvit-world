@@ -3,7 +3,7 @@
 _Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
-- **MVIT Ground League / Ground-u Gethu Cup, Phase 1 (scene swap + floodlit arena + practice walk), 2026-12-14: commit `GL_COMMIT`**, on
+- **MVIT Ground League / Ground-u Gethu Cup, Phase 1 (scene swap + floodlit arena + practice walk), 2026-12-14: commit `5a71fc6`**, on
   branch `feat/ground-league` from `main` at `2d64926`. **Not pushed, not deployed, not merged** (local-only, as asked). Try it with `?arena=1`
   or `?play=league` (with `&autospawn` to skip the spawn card), or walk to the desk on the Sports Ground's west rim and press E.
 - **Sprint on a laptop + the lap's conduct floor, 2026-12-13: commit `d7dafbb`**, on top of `8e572b1`. **Not pushed, not deployed** (local-only).
