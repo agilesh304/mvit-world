@@ -17,11 +17,12 @@ export function aimSun(light: THREE.DirectionalLight, palette: WorldPalette, px:
   light.updateMatrixWorld();
 }
 
-export function configureSunShadow(light: THREE.DirectionalLight, mapSize: number): void {
+/** `half`: half the side of the shadow square, SHADOW_HALF round the player; Ground League pins a tighter one on its pitch */
+export function configureSunShadow(light: THREE.DirectionalLight, mapSize: number, half = SHADOW_HALF): void {
   const cam = light.shadow.camera;
   light.shadow.mapSize.set(mapSize, mapSize);
-  cam.left = cam.bottom = -SHADOW_HALF;
-  cam.right = cam.top = SHADOW_HALF;
+  cam.left = cam.bottom = -half;
+  cam.right = cam.top = half;
   cam.near = 10;
   cam.far = 210;
   light.shadow.bias = -0.0006;

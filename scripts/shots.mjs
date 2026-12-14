@@ -96,6 +96,16 @@ const SHOTS = [
   { name: 'pt-cut-wide', device: PHONE_360, query: 'autospawn&touch=1&id=1&at=100,-150,0&pt=cut&beat=2&time=10:00', wait: 13 },
   { name: 'pt-lap', device: DESKTOP, query: 'autospawn&id=1&pt=lap&dog=follow&at=91.85,-156.48,0&time=10:00', wait: 8 },
   { name: 'pt-lap-gate', device: PHONE_360, query: 'autospawn&touch=1&id=1&pt=lap&gate=4&time=10:00', wait: 9 },
+  // MVIT Ground League (core/league): the floodlit arena over the sleeping campus, its climbs, and its HUD upright and sideways
+  { name: 'league-wide', device: DESKTOP, query: 'autospawn&arena=1&view=drone', wait: 10 },
+  { name: 'league-player', device: DESKTOP, query: 'autospawn&arena=1', wait: 10 },
+  { name: 'league-ramp', device: DESKTOP, query: 'autospawn&arena=1&at=96.5,-139.0,0.14,1.2', wait: 10 },
+  { name: 'league-bridge', device: DESKTOP, query: 'autospawn&arena=1&at=94.4,-154.2,0.14,3.7', wait: 10 },
+  { name: 'league-tower', device: DESKTOP, query: 'autospawn&arena=1&at=112.4,-168.8,3.1416,3.0', wait: 10 },
+  { name: 'league-hud-phone', device: PHONE, query: 'autospawn&touch=1&arena=1', wait: 10 },
+  { name: 'league-hud-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1', wait: 10 },
+  { name: 'league-debug', device: DESKTOP, query: 'autospawn&arena=1&debug', wait: 10 },
+  { name: 'league-desk', device: DESKTOP, query: 'autospawn&at=84.7,-140.4,-1.571&time=18:30', wait: 6 },
 ];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };

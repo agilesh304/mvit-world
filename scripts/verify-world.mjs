@@ -25,7 +25,8 @@ const stubs = {
     export const Suspense = 'suspense';
     export const createContext = (value) => ({ value });
     export const useContext = (c) => c.value;
-    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense, createContext, useContext, useSyncExternalStore };`,
+    export const lazy = (load) => Object.assign(() => null, { load });
+    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense, createContext, useContext, useSyncExternalStore, lazy };`,
   'react/jsx-runtime': `
     export const Fragment = 'fragment';
     export const jsx = (type, props, key) => ({ type, props, key });

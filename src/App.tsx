@@ -70,6 +70,13 @@ import { PT_LAP_ID, ptLap } from './core/activities/ptLap';
 import { createStore } from './core/activities/store';
 import type { ActivityResult } from './core/activities/types';
 import { Cutscene } from './ui/cutscene/Cutscene';
+import { groundLeague, GROUND_LEAGUE_ID } from './core/league/groundLeague';
+import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
+import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
+import { leaguePalette } from './core/league/leaguePalette';
+import { LeagueLobby } from './ui/league/LeagueLobby';
+import { LeagueCurtain } from './ui/league/LeagueCurtain';
+import { LeagueHUD } from './ui/league/LeagueHUD';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -211,8 +218,11 @@ export function App() {
   }, [open]);
   /** PT Sir's cut-scene has the screen (world/ptSir.ts) */
   const [cutOn, setCutOn] = useState(false);
-  /** A window or the cut-scene covers the campus: the player waits and the HUD steps aside */
-  const busy = spawnModalOpen || openWindow !== null || cutOn;
+  /** The curtain between campus and Ground League's arena (core/league): closing, held while the worlds swap, opening */
+  const [curtain, setCurtain] = useState<CurtainPhase>('off');
+  const [curtainBack, setCurtainBack] = useState(false);
+  /** A window, the cut-scene or the curtain covers the campus: the player waits and the HUD steps aside */
+  const busy = spawnModalOpen || openWindow !== null || cutOn || curtain !== 'off';
   // Windows, matches and benches let go of the thumb stick in MobileControls, the map in CampusHUD. A student's card does it here
   useEffect(() => {
     if (selectedNpc) thumbStick.release();
@@ -250,6 +260,12 @@ export function App() {
     else if (result.outcome === 'lost') pushToasts([{ type: 'activity-lost', reason: result.reason }]);
   });
   const immersive = session?.plugin.immersive === true;
+  /** Ground League runs: the campus sleeps (only its skyline stays), its people and props step out, the arena has the ground */
+  const arenaOn = session?.plugin.hibernate === true;
+  const arenaRef = useRef(arenaOn);
+  arenaRef.current = arenaOn;
+  const nightPalette = useMemo(() => leaguePalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
+  const worldPalette = arenaOn ? nightPalette : palette;
   // Every errand and every match starts from standing
   useEffect(() => {
     if (session?.nonce) thumbStick.release();
@@ -477,7 +493,7 @@ export function App() {
   wearIdRef.current = wearIdNow;
   guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
   /** While a guard asks, the action button is his question */
-  const shownSpot: SpotAction | null = watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (dogNear ? 'pat' : null));
+  const shownSpot: SpotAction | null = arenaOn ? null : watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (dogNear ? 'pat' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -567,6 +583,77 @@ export function App() {
     };
     poll();
   }, []);
+  // ---- MVIT Ground League (core/league): the curtain closes, the campus sleeps and the arena mounts behind it, the curtain opens.
+  // Leaving runs the same in reverse and puts the player back at the desk. Nothing of the arena outlives the session
+  const swapping = useRef(false);
+  const curtainTimers = useRef<number[]>([]);
+  const curtainAfter = (seconds: number, f: () => void) => {
+    curtainTimers.current.push(window.setTimeout(f, seconds * 1000));
+  };
+  useEffect(() => () => curtainTimers.current.forEach((t) => window.clearTimeout(t)), []);
+  /** Opens the curtain once `ready` holds (or after a while regardless, so a slow device never stays behind it) */
+  const openCurtainWhen = (ready: () => boolean) => {
+    const started = Date.now();
+    const poll = () => {
+      if (ready() || Date.now() - started > 15000) {
+        curtainAfter(CURTAIN.hold, () => {
+          setCurtain('opening');
+          curtainAfter(CURTAIN.open, () => {
+            setCurtain('off');
+            swapping.current = false;
+          });
+        });
+      } else window.setTimeout(poll, 60);
+    };
+    poll();
+  };
+  const near = (x: number, z: number) => Math.hypot(playerPosRef.current.x - x, playerPosRef.current.z - z) < 1.5;
+  /** `where`: stand somewhere else on the ground than Blue's first spawn (`?arena=1&at=...`, for the shots) */
+  const enterLeague = (where?: { position: [number, number, number]; yaw: number }) => {
+    if (swapping.current || arenaRef.current) return;
+    swapping.current = true;
+    thumbStick.release();
+    sfx.unlock(); // inside a tap or a key press
+    setSelectedNpc(null);
+    setOpenWindow(null);
+    standUp();
+    setCurtainBack(false);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      if (session && session.plugin.id !== GROUND_LEAGUE_ID) finish({ outcome: 'lost', reason: 'travel' }); // an errand does not come along
+      if (dog.following) dog.sendHome(); // Biscuit waits at home; the arena is no place for a dog
+      liveNpcPositionsRef.current = [];
+      setNearestNpc(null);
+      setDogNear(false);
+      setWatched(false);
+      setSpot(null);
+      const options: LeagueOptions = { highDetail: quality.highDetail, shadows: quality.shadows, team: 'blue', slot: 0 };
+      start(groundLeague, options);
+      const pose = where ?? spawnPose(options.team, options.slot);
+      movePlayer(pose.position, pose.yaw, true);
+      sfx.whistle();
+      openCurtainWhen(() => arenaReady.get() && near(pose.position[0], pose.position[2]));
+    });
+  };
+  const leaveLeague = () => {
+    if (swapping.current || !arenaRef.current) return;
+    swapping.current = true;
+    thumbStick.release();
+    setCurtainBack(true);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      finish({ outcome: 'left' });
+      movePlayer(LEAGUE_RETURN.position, LEAGUE_RETURN.yaw, true);
+      openCurtainWhen(() => !arenaReady.get() && near(LEAGUE_RETURN.position[0], LEAGUE_RETURN.position[2]));
+    });
+  };
+  const league = useRef({ enter: enterLeague, leave: leaveLeague });
+  league.current = { enter: enterLeague, leave: leaveLeague };
+  const onEnterLeague = useCallback(() => league.current.enter(), []);
+  const onLeaveLeague = useCallback(() => league.current.leave(), []);
+
   /** Caught: the cut-scene takes the screen. `hold` keeps it on one beat (shots only) */
   const beginCut = (hold: number | null = null) => {
     thumbStick.release();
@@ -706,6 +793,10 @@ export function App() {
     }
     if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
     if (searchParams.get('play') === 'kutty') later(1500, () => pattani.current.talk());
+    // `?arena=1` or `?play=league`: straight onto the floodlit Sports Ground (MVIT Ground League)
+    // (with `at`, the player stands there on the ground instead of at Blue's spawn)
+    if (searchParams.get('arena') === '1' || searchParams.get('play') === 'league')
+      later(1200, () => league.current.enter(at && at.length >= 2 && at.every(Number.isFinite) ? { position: [at[0], at[3] ?? 1.2, at[1]], yaw: at[2] ?? 0 } : undefined));
     // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
     if (searchParams.get('id') === '1') later(600, () => putOnId(day));
     if (searchParams.get('id') === '0') later(600, () => takeOffId(day, 'outside'));
@@ -778,7 +869,7 @@ export function App() {
     (x: number, y: number, z: number, heading: number) => {
       playerPosRef.current = { x, y, z };
       setHeadingDeg(heading);
-      setSpot(spotNear(x, z));
+      setSpot(arenaRef.current ? null : spotNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -866,15 +957,18 @@ export function App() {
           />
 
           <CampusWorld
-            palette={palette}
+            palette={worldPalette}
             quality={quality}
             season={activeSeason}
             playerPosRef={playerPosRef}
             envVersion={envVersion}
             showSatelliteOverlay={showSatelliteOverlay}
             drone={cameraMode === 'drone'}
+            hibernate={arenaOn}
+            shadowPin={arenaOn ? ARENA_SHADOW : null}
           />
 
+          {!arenaOn && (
           <CampusNPCs
             talkNpcId={!roaming || spot || seat ? null : (nearestNpc?.id ?? null)}
             selectedNpcId={selectedNpc?.id ?? null}
@@ -884,6 +978,9 @@ export function App() {
             playerPosRef={playerPosRef}
             challenger={atBench ? (mode === 'duo' ? 'idle' : 'away') : !roaming ? 'idle' : spot === 'pens' || seat ? 'quiet' : 'invite'}
           />
+          )}
+          {!arenaOn && (
+          <>
 
           <NewsStandLayer unread={!briefingDoneOn(progress, day)} onOpen={openPaper} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
@@ -892,6 +989,8 @@ export function App() {
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
           <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onCut={onPtCut} cutView={cutView} />
+          </>
+          )}
 
           {session?.plugin.Scene && (
             <session.plugin.Scene
@@ -913,7 +1012,7 @@ export function App() {
 
           <Player
             cameraMode={cameraMode}
-            accentColor={profile.color}
+            accentColor={arenaOn ? TEAM_COLOURS.blue.jersey : profile.color}
             avatarStyle={profile.style}
             lanyard={idWorn}
             speedBoost={perks.speed}
@@ -937,7 +1036,7 @@ export function App() {
       <CampusHUD
         cameraMode={cameraMode}
         onCycleCamera={cycleCameraMode}
-        visible={roaming && !hudHidden}
+        visible={roaming && !hudHidden && !arenaOn}
         playerPosRef={playerPosRef}
         district={district}
         headingDeg={headingDeg}
@@ -964,10 +1063,20 @@ export function App() {
         onInspectNpc={setSelectedNpc}
       />
 
+      <LeagueHUD
+        visible={roaming && arenaOn}
+        playerPosRef={playerPosRef}
+        headingDeg={headingDeg}
+        cameraMode={cameraMode}
+        onCycleCamera={cycleCameraMode}
+        onLeave={onLeaveLeague}
+        isTouchDevice={quality.isTouchDevice || forceTouch}
+      />
+
       <MobileControls
         seated={seat !== null}
         visible={roaming && !hudHidden && (quality.isTouchDevice || forceTouch)}
-        nearestNpc={nearestNpc}
+        nearestNpc={arenaOn ? null : nearestNpc}
         onInteractNpc={setSelectedNpc}
         spot={shownSpot}
         onSpot={openSpot}
@@ -986,7 +1095,7 @@ export function App() {
         />
       )}
 
-      {session?.plugin.Overlay && !busy && (
+      {session?.plugin.Overlay && !busy && !arenaOn && (
         <session.plugin.Overlay
           key={session.nonce}
           session={session}
@@ -1017,10 +1126,12 @@ export function App() {
         <CanteenMenu progress={progress} day={day} active={perks.active} vitals={vitals} onOrder={orderSnack} onTake={takeFromCounter} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
       )}
       {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
+      {openWindow === 'league' && <LeagueLobby onEnter={onEnterLeague} onClose={closeWindow} />}
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
 
       <Toasts toasts={toasts} onDrop={dropToast} />
       <ConductBanner shot={banner} onDone={dropBanner} />
+      <LeagueCurtain phase={curtain} leaving={curtainBack} />
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
       <SpawnModal
@@ -1044,7 +1155,7 @@ export function App() {
         enabled={debugEnabled}
         telemetry={telemetry}
         seasonId={activeSeason.id}
-        timeLabel={palette.timeLabel}
+        timeLabel={worldPalette.timeLabel}
         lowSpec={lowSpec}
         dpr={quality.dpr}
       />

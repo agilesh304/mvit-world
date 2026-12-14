@@ -14,10 +14,12 @@ interface LookdevProps {
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   /** Changes when the GPU contents were lost, so the cached shadow map must be drawn again */
   version: number;
+  /** A fixed square for the shadow map (Ground League's pitch) instead of the player's neighbourhood: drawn once, sharper */
+  pin?: { x: number; z: number; half: number } | null;
 }
 
 /** Two lights: one hemisphere, one sun (or moon) whose shadow map is cached until the player walks on */
-export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef, version }) => {
+export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef, version, pin = null }) => {
   const sun = useMemo(() => new THREE.DirectionalLight(), []);
   const cell = useRef('');
 
@@ -27,14 +29,14 @@ export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef
     sun.castShadow = quality.shadows;
     sun.shadow.map?.dispose();
     sun.shadow.map = null; // a new size needs a new render target
-    configureSunShadow(sun, quality.shadowMapSize);
+    configureSunShadow(sun, quality.shadowMapSize, pin?.half);
     cell.current = '';
-  }, [sun, palette, quality.shadows, quality.shadowMapSize, quality.highDetail, quality.treeDensity, version]);
+  }, [sun, palette, quality.shadows, quality.shadowMapSize, quality.highDetail, quality.treeDensity, version, pin]);
 
   useEffect(() => () => sun.dispose(), [sun]);
 
   useFrame(() => {
-    const { x, z } = playerPosRef.current;
+    const { x, z } = pin ?? playerPosRef.current;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     const next = `${Math.round(x / SHADOW_STEP)},${Math.round(z / SHADOW_STEP)}`;
     if (!takeShadowRequest() && next === cell.current) return;

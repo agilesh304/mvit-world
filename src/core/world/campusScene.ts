@@ -35,8 +35,16 @@ export interface CampusScene {
   updateDetail(camera: THREE.Vector3): void;
   /** Refill the shadow-only tree meshes for the square the sun's shadow camera covers (Lookdev calls it before each redraw) */
   refreshShadows(camera: THREE.OrthographicCamera): void;
+  /**
+   * Ground League's scene swap (core/league): asleep, only the skyline round the Sports Ground stays drawn (`SKYLINE_SHELL`: the terrain, the
+   * east blocks and sheds, trees and palms, their contact shade, the sky). Waking puts back exactly what was drawn before
+   */
+  setHibernate(asleep: boolean): void;
   dispose(): void;
 }
+
+/** What the campus keeps drawn while Ground League has the screen: the shell of MVIT round the arena */
+export const SKYLINE_SHELL = new Set(['chunk-ground', 'chunk-neighboursEast', 'trees-near', 'trees-far-south', 'trees-far-north', 'palms-near', 'palms-far', 'shadow-trees', 'shadow-palms', 'contact-shade', 'sky']);
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -94,7 +102,7 @@ function zoneOf(mesh: THREE.Mesh, reach: ZoneSpec['reach'], skyline = false): Zo
  * All static architecture as one depth-only caster for the shadow pass (shadowCasters.ts): one call where the ten chunks took up to ten.
  * Positions only. Lamp glass and anything lying flat on the ground are left out; they cast nothing worth a triangle.
  */
-function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE.BufferGeometry {
+export function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   for (const [id, g] of Object.entries(chunks)) {
@@ -381,6 +389,9 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   ];
   for (const [mesh, spec] of zoned) tagZone(mesh, spec);
   const view = { camera: new THREE.Vector3(), focus: detailView.focus, drone: false, fast: !highDetail };
+  let asleep = false;
+  let lampsOn = false;
+  const awake = new Map<THREE.Object3D, boolean>();
   const isNear = new Array<boolean>(plan.near.length).fill(true);
   const palmNear = new Array<boolean>(plan.palms.length).fill(true);
   const shrubNear = new Array<boolean>(shrubs.length).fill(true);
@@ -389,7 +400,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const updateDetail = (camera: THREE.Vector3) => {
     view.camera.copy(camera);
     view.drone = detailView.drone;
-    for (const [mesh, spec] of zoned) mesh.visible = zoneDrawn(spec, view);
+    for (const [mesh, spec] of zoned) mesh.visible = !asleep && zoneDrawn(spec, view);
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
@@ -411,7 +422,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       const mesh = planted[name];
       list.forEach((p, i) => placePlant(mesh, i, p));
       mesh.count = list.length;
-      mesh.visible = list.length > 0;
+      mesh.visible = list.length > 0 && !(asleep && !SKYLINE_SHELL.has(name));
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -438,11 +449,31 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     }
   };
 
+  const setHibernate = (on: boolean) => {
+    if (on === asleep) return;
+    asleep = on;
+    if (on) {
+      awake.clear();
+      for (const o of group.children) {
+        awake.set(o, o.visible);
+        if (!SKYLINE_SHELL.has(o.name)) o.visible = false;
+      }
+      return;
+    }
+    for (const [o, v] of awake) o.visible = v;
+    awake.clear();
+    pools.visible = lampsOn;
+    // plants and zones look again from wherever the camera is now
+    firstDetail = true;
+    lodAt.set(Infinity, 0, 0);
+  };
+
   return {
     group,
     plan,
     updateDetail,
     refreshShadows,
+    setHibernate,
     applyPalette(palette) {
       applyPaletteToUniforms(palette);
       signMaterial.emissiveIntensity = palette.nightFactor * 0.85; // backlit steel letters after dark
@@ -450,7 +481,8 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       newsMaterial.emissiveIntensity = 0.1 + palette.nightFactor * 0.5;
       canteenMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.6;
       roadMaterial.emissiveIntensity = 0.08 + palette.nightFactor * 0.2; // reflective sheeting catching a lamp
-      pools.visible = palette.lampBulbIntensity > 0.2;
+      lampsOn = palette.lampBulbIntensity > 0.2;
+      pools.visible = lampsOn && !asleep;
     },
     dispose() {
       owned.forEach((o) => o.dispose());

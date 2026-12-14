@@ -390,3 +390,55 @@
 .cut-line {
   animation: toast-in 260ms ease-out both;
 }
+
+/* ---- MVIT Ground League (src/ui/league) */
+.league-card {
+  background: linear-gradient(100deg, #e9f0fb 0%, #f7f3ea 50%, #fdeedd 100%);
+  color: #1b1d1f;
+}
+.league-chip {
+  border-radius: 12px;
+}
+.league-curtain-blue,
+.league-curtain-orange {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  width: 62%;
+}
+.league-curtain-blue {
+  left: -6%;
+  background: linear-gradient(135deg, #1d4c97, #2f6fd0);
+  clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
+  border-right: 6px solid #f3efe2;
+}
+.league-curtain-orange {
+  right: -6%;
+  background: linear-gradient(135deg, #f07a1c, #b9520c);
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+}
+.league-curtain-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 3px 14px rgb(0 0 0 / 0.35);
+  padding: 0 1rem;
+}
+@keyframes curtain-left-in { from { transform: translateX(-105%); } to { transform: translateX(0); } }
+@keyframes curtain-left-out { from { transform: translateX(0); } to { transform: translateX(-105%); } }
+@keyframes curtain-right-in { from { transform: translateX(105%); } to { transform: translateX(0); } }
+@keyframes curtain-right-out { from { transform: translateX(0); } to { transform: translateX(105%); } }
+@keyframes curtain-card-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes curtain-card-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .league-curtain-blue,
+  .league-curtain-orange,
+  .league-curtain-card {
+    animation-duration: 1ms !important;
+  }
+}

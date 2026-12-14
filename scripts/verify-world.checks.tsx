@@ -23,7 +23,7 @@ import {
 import { pointInPolygon } from '../src/core/world/geo';
 import {
   APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
-  ROAD_SPLINES, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
+  ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
 } from '../src/core/world/layout';
 import { sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
@@ -113,6 +113,14 @@ import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START,
 import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } from '../src/core/world/ptRig';
 import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
 import { runLock, runsByKey, toggleRun } from '../src/core/controller/runToggle';
+import { buildArena } from '../src/core/league/buildArena';
+import { createArenaScene } from '../src/core/league/arenaScene';
+import { ARENA, ARENA_SHADOW, LEAGUE_RETURN, LEAGUE_SPOT, PROPS, SPAWNS, curtainSeconds, gridAt, inArena, spawnPose, toLocal, toWorld } from '../src/core/league/arenaLayout';
+import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
+import { leaguePalette } from '../src/core/league/leaguePalette';
+import { SKYLINE_SHELL } from '../src/core/world/campusScene';
+import type { Solid } from '../src/core/world/geo';
+import { offsetPolygon } from '../src/core/world/build/terrain';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -1368,7 +1376,7 @@ console.log('\n== Canteen and activities ==');
   for (const a of listActivities()) {
     both(a.title, a.id, true);
     both(a.pitch, a.id);
-    if (a.status === 'open' && (!a.Scene || !a.reward)) faults.push(`${a.id} is open without a scene or a reward`);
+    if (a.status === 'open' && (!a.Scene || (!a.reward && a.kind !== 'arena'))) faults.push(`${a.id} is open without a scene or a reward`); // an arena books its own matches
     if (a.kind === 'arena' && !a.arena) faults.push(`${a.id} has no arena`);
   }
   for (const s of [...TEA_RUN_ROUTES, ...LOST_ELEPHANT_ROUTES].flatMap((r) => r.steps)) { both(s.objective, s.id); if (s.arrived) { both(s.arrived.title, s.id); both(s.arrived.body, s.id); } }
@@ -1377,9 +1385,9 @@ console.log('\n== Canteen and activities ==');
   if (new Set(listActivities().map((a) => a.id)).size !== listActivities().length) faults.push('ids are not unique');
   check('every snack and activity is complete and speaks both voices', faults.length === 0, faults.join('; ') || `${SNACKS.length} snacks, ${listActivities().length} activities, ${listActivities().filter((a) => a.status === 'open').length} open`);
   const before = listActivities().length;
-  const clash = getActivity('clash-squad')!;
+  const clash = getActivity('campus-tasks')!;
   registerActivity({ ...clash, status: 'open', Scene: () => null });
-  const swapped = listActivities().length === before && getActivity('clash-squad')!.status === 'open';
+  const swapped = listActivities().length === before && getActivity('campus-tasks')!.status === 'open';
   registerActivity(clash);
   const store = createStore(0);
   let heard = 0;
@@ -1388,7 +1396,7 @@ console.log('\n== Canteen and activities ==');
   store.set(1);
   off();
   store.set(2);
-  check('a plugin can be swapped in by id, and status reaches the HUD once per change', swapped && getActivity('clash-squad') === clash && heard === 1 && store.get() === 2);
+  check('a plugin can be swapped in by id, and status reaches the HUD once per change', swapped && getActivity('campus-tasks') === clash && heard === 1 && store.get() === 2);
   // Facing -Z, something on +X lies to the right; having turned left by 90 degrees (facing -X) it lies behind
   const turn = (d: number) => ((d % 360) + 360) % 360;
   check('the arrow on the activity card points the right way', turn(arrowTurn(0, -5, 0)) === 0 && Math.abs(turn(arrowTurn(5, 0, 0)) - 90) < 1e-6 && Math.abs(turn(arrowTurn(5, 0, 90)) - 180) < 1e-6);
@@ -2758,6 +2766,197 @@ const megabytes = (t: THREE.Texture) => {
   return (i.width * i.height * (i.depth ?? 1) * 4 * 1.34) / 1e6; // RGBA8 with mip chain
 };
 check('textures stay within 1024 px and 24 MB per tier', textures.every((t) => (t.image as any).width <= 1024) && megabytes(textures[0]) < 24, `surfaces: full ${megabytes(textures[0]).toFixed(1)} MB, low-spec ${megabytes(textures[1]).toFixed(1)} MB`);
+// ================================================================ MVIT Ground League
+console.log('\n== MVIT Ground League ==');
+{
+  const arenaFull = buildArena(true);
+  const arenaLow = buildArena(false);
+  const plugin = getActivity(GROUND_LEAGUE_ID);
+  check('Ground League is on the board: open, with a lobby, a lazy arena Scene and the campus asleep while it runs',
+    !!plugin && plugin === groundLeague && plugin.status === 'open' && plugin.kind === 'arena' && plugin.lobby === 'league' && plugin.hibernate === true && !!plugin.Scene && !plugin.reward);
+
+  // ---- The arena's own geometry
+  const leagueBad: string[] = [];
+  for (const [tier, g] of [['full', arenaFull], ['fast', arenaLow]] as const)
+    for (const [name, geo] of Object.entries({ solid: g.solid, print: g.print, glow: g.glow, shade: g.shade, collider: g.collider, thin: g.thinCollider })) {
+      const count = geo.attributes.position?.count ?? 0;
+      const finite = Object.values(geo.attributes).every((a) => a.count === count && (a.array as Float32Array).every(Number.isFinite));
+      const indexOk = !!geo.index && (geo.index.array as Uint32Array).every((i) => i < count);
+      if (!count || !finite || !indexOk) leagueBad.push(`${tier} ${name}`);
+    }
+  check('the arena\'s geometry is complete, finite and indexed in range, in both tiers', leagueBad.length === 0, leagueBad.join(', ') || `${num(trisOf(new THREE.Mesh(arenaFull.solid)))} solid triangles in full, ${num(trisOf(new THREE.Mesh(arenaLow.solid)))} in fast`);
+
+  // ---- On the ground: the barricade inside the Sports Ground's earth, the masts clear of trees and buildings
+  const { u: WU, v: WV } = ARENA.wall;
+  const corners = ([[-1, -1], [-1, 1], [1, 1], [1, -1]] as const).map(([a, b]) => toWorld(a * WU, b * WV));
+  // the pitch sits a little south in its earth, so the two south corners reach just onto the grass verge (the arena floor covers them)
+  const verge = offsetPolygon(SPORTS_GROUND, 1.5);
+  const outside = corners.filter(([x, z]) => !pointInPolygon(x, z, verge) || !inWalkable(x, z));
+  check('the barricade stands on the Sports Ground (its earth and verge), inside the walkable map', outside.length === 0, outside.length ? list(outside) : `${(WU * 2 * 1.2).toFixed(0)} x ${(WV * 2 * 1.2).toFixed(0)} m`);
+  const masts = ([[-1, -1], [-1, 1], [1, 1], [1, -1]] as const).map(([a, b]) => toWorld(a * ARENA.floodlight.u, b * ARENA.floodlight.v));
+  const mastFaults = masts.filter(([x, z]) => trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.trunkR + 0.5) || solids.some((s) => (s.tag === 'building' || s.tag === 'fence') && distToSolid(x, z, s) < 0.5));
+  check('the four floodlight masts stand clear of trunks, walls and fences', mastFaults.length === 0, list(mastFaults));
+
+  // Nothing of the sleeping campus may stop a player inside the barricade: its colliders stay mounted, its pictures do not
+  const campusLeft = solids.filter((s) => s.tag !== 'ground' && s.y1 > 0.3 && s.pts.some(([x, z]) => inArena(x, z, -0.2)));
+  const goalPosts = campusLeft.filter((s) => s.pts.every(([x, z]) => Math.abs(Math.abs(z - SPORTS_GROUND_SPEC.pitch.z) - SPORTS_GROUND_SPEC.pitch.hl) < 0.3));
+  check('inside the barricade the campus leaves only its goal posts (the arena draws them again, with nets)', campusLeft.length === goalPosts.length && goalPosts.length === 4, campusLeft.filter((s) => !goalPosts.includes(s)).map((s) => `${s.tag} at ${list([s.pts[0]])}`).join(', ') || `${goalPosts.length} posts`);
+
+  // ---- Walking it: from Blue's spawn, the ramp, the roofs, the bridge, the tower, the stage and the bleacher are all reached, and the barricade holds
+  const world = [...arenaFull.solids, ...arenaFull.thinSolids, ...campusLeft];
+  const grid = new Map<string, Solid[]>();
+  for (const s of world) {
+    const xs = s.pts.map((p) => p[0]);
+    const zs = s.pts.map((p) => p[1]);
+    for (let i = Math.floor((Math.min(...xs) - 1) / CELL); i <= Math.floor((Math.max(...xs) + 1) / CELL); i++)
+      for (let j = Math.floor((Math.min(...zs) - 1) / CELL); j <= Math.floor((Math.max(...zs) + 1) / CELL); j++) {
+        const k = `${i},${j}`;
+        grid.set(k, [...(grid.get(k) ?? []), s]);
+      }
+  }
+  const near = (x: number, z: number) => grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? [];
+  const blocked = (x: number, z: number, r: number, feet: number, rise: number) =>
+    near(x, z).some((b) => b.tag !== 'ground' && b.y1 > feet + rise && b.y0 < feet + 1.6 && distToSolid(x, z, b) < r);
+  const floor = (x: number, z: number, feet: number) => near(x, z).reduce((y, s) => (s.y1 > y && s.y1 <= feet + RISE + 1e-6 && distToSolid(x, z, s) === 0 ? s.y1 : y), 0);
+  const S = 0.25;
+  const spawn = spawnPose('blue', 0).position;
+  const seen = new Map<string, readonly [number, number, number]>();
+  const queue: Array<readonly [number, number, number]> = [[Math.round(spawn[0] / S), Math.round(spawn[2] / S), 0]];
+  let escaped: [number, number] | null = null;
+  while (queue.length) {
+    const [i, j, feet] = queue.pop()!;
+    for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]] as const) {
+      const x = a * S;
+      const z = b * S;
+      if (!inArena(x, z, -3)) { escaped ??= [x, z]; continue; }
+      if (blocked(x, z, BODY, feet, 0.5) || blocked(x, z, 1e-6, feet, RISE + 1e-6)) continue;
+      const y = floor(x, z, feet);
+      const k = `${a},${b},${Math.round(y * 12)}`;
+      if (seen.has(k)) continue;
+      seen.set(k, [x, z, y]);
+      queue.push([a, b, y]);
+    }
+  }
+  const stood = [...seen.values()];
+  const outsideWall = stood.find(([x, z]) => !inArena(x, z, 0.2));
+  const upAt = (u: number, v: number, h: number, reach = 1.2) => {
+    const [x, z] = toWorld(u, v);
+    return stood.some(([px, pz, py]) => Math.hypot(px - x, pz - z) < reach && Math.abs(py - h) < 0.12);
+  };
+  const P = PROPS;
+  const tops: Array<[string, boolean]> = [
+    ['bus 1 roof', upAt(P.bus1.u, P.bus1.v, P.busRoof)],
+    ['bus 2 roof (over the bridge)', upAt(P.bus2.u, P.bus2.v, P.busRoof)],
+    ['referee tower deck', upAt(P.tower.u, P.tower.v, P.tower.deck)],
+    ['DJ stage', upAt(P.stage.u, P.stage.v, P.stage.height)],
+    ['top of the bleacher', stood.some(([, , y]) => Math.abs(y - P.bleacher.tiers * P.bleacher.rise) < 0.05)],
+    ['Orange\'s spawn', upAt(SPAWNS.orange[0].u, SPAWNS.orange[0].v, 0, 0.6)],
+  ];
+  const missed = tops.filter(([, ok]) => !ok).map(([n]) => n);
+  check('from Blue\'s spawn a player walks up the ramp to both bus roofs, the tower, the stage and the bleacher, and across to Orange',
+    missed.length === 0 && !escaped && !outsideWall, missed.join(', ') || (escaped ? `out at ${list([escaped])}` : outsideWall ? `beyond the barricade at ${list([outsideWall])}` : `${num(stood.length * S * S)} square units, ${num(stood.filter(([, , y]) => y > 0.2).length * S * S)} of them up high`));
+  const spawnFaults = (['blue', 'orange'] as const).flatMap((t) => [0, 1, 2, 3].map((n) => ({ t, n, p: spawnPose(t, n).position }))).filter(({ p }) => blocked(p[0], p[2], BODY + 0.1, 0, 0.3) || !inArena(p[0], p[2], 1));
+  check('all eight spawn spots are free ground inside the arena', spawnFaults.length === 0, spawnFaults.map(({ t, n }) => `${t} ${n + 1}`).join(', '));
+  const grids = new Set(stood.map(([x, z]) => gridAt(...toLocal(x, z))));
+  check('the HUD\'s eight grids cover the ground', grids.size === 8 && gridAt(-15, -9) === 1 && gridAt(15, 9) === 8, [...grids].sort().join(','));
+
+  // ---- The desk, the return spot and the curtain
+  const [rx, , rz] = LEAGUE_RETURN.position;
+  check('the Ground League desk answers on the Sports Ground rim, and leaving puts the player back in front of it on walkable ground',
+    spotNear(LEAGUE_SPOT.x, LEAGUE_SPOT.z) === 'league' && spotNear(rx, rz) === 'league' && hitAt(rx, rz) === null && !inArena(rx, rz, -1) && walkable.some(([x, z]) => Math.hypot(x - rx, z - rz) < 0.6),
+    hitAt(rx, rz) ?? `${spotNear(rx, rz)}`);
+  check('the curtain swap takes 0.6 to 0.8 seconds', curtainSeconds() >= 0.6 && curtainSeconds() <= 0.8, `${curtainSeconds().toFixed(2)} s`);
+
+  // ---- Light and cost: the campus asleep (skyline only) plus the arena, from the pitch, the stands and the drone, in both tiers
+  const night = leaguePalette();
+  const asleep: Record<string, number> = {};
+  const awakeCost: Record<string, { calls: number; tris: number }> = {};
+  const arenaSun = new THREE.DirectionalLight();
+  configureSunShadow(arenaSun, 2048, ARENA_SHADOW.half);
+  aimSun(arenaSun, night, ARENA_SHADOW.x, ARENA_SHADOW.z);
+  arenaSun.shadow.updateMatrices(arenaSun);
+  const arenaStops: Array<[number, number]> = [];
+  for (let u = -20; u <= 20; u += 4) for (let v = -12; v <= 12; v += 4) arenaStops.push(toWorld(u, v));
+  let arenaLights = 0;
+  for (const [tier, scene, hd] of [['full detail', full, true], ['low-spec', low, false]] as const) {
+    const arena = createArenaScene({ highDetail: hd, shadows: true });
+    arena.group.traverse((o: any) => { if (o.isLight) arenaLights++; });
+    scene.applyPalette(night);
+    // before: what this tier costs on the ground with the campus awake (the arena is not there then)
+    const before = { calls: 0, tris: 0 };
+    const views = (f: (cam: THREE.PerspectiveCamera, x: number, z: number) => void) => {
+      for (const [x, z] of arenaStops) for (const dist of [0, 8.5, 40]) for (let yaw = 0; yaw < 8; yaw++) {
+        const a = (yaw / 8) * Math.PI * 2;
+        const cam = new THREE.PerspectiveCamera(dist ? 46 : VIEW_MODES.first.fov[0], 2.2, 0.25, 900);
+        cam.position.set(x + Math.sin(a) * dist, dist > 10 ? dist * 0.7 : dist ? 3.8 : 1.35, z + Math.cos(a) * dist);
+        if (dist) cam.lookAt(x, 2, z);
+        else cam.lookAt(x - Math.sin(a), 1.35, z - Math.cos(a));
+        cam.updateMatrixWorld();
+        detailView.drone = dist >= 30;
+        detailView.fast = !hd;
+        detailView.focus.set(x, 0.9, z);
+        scene.updateDetail(cam.position);
+        f(cam, x, z);
+      }
+    };
+    views((cam) => {
+      const c = cost(scene.group, cam);
+      const x2 = cost(extras, cam);
+      before.calls = Math.max(before.calls, c.calls + x2.calls + AVATAR_CALLS);
+      before.tris = Math.max(before.tris, c.tris + x2.tris + 3 * avatarTris);
+    });
+    awakeCost[tier] = before;
+    // the swap: a snapshot of what is drawn, sleep, and later the same picture again
+    scene.updateDetail(new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z));
+    const snapshot = meshesOf(scene.group).map((m) => m.visible);
+    scene.setHibernate(true);
+    scene.updateDetail(new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z));
+    const awakeNames = meshesOf(scene.group).filter((m) => m.visible && !SKYLINE_SHELL.has(m.name)).map((m) => m.name);
+    check(`${tier}: asleep, the campus draws only its skyline shell (ground, the east blocks, trees, sky)`, awakeNames.length === 0, awakeNames.join(', ') || `${meshesOf(scene.group).filter((m) => m.visible).length} meshes left`);
+    const worst = { calls: 0, tris: 0, at: '', view: [] as string[] };
+    views((cam, x, z) => {
+      const c = cost(scene.group, cam);
+      const a = cost(arena.group, cam);
+      const calls = c.calls + a.calls + AVATAR_CALLS;
+      const tris = c.tris + a.tris + avatarTris;
+      if (calls > worst.calls || (calls === worst.calls && tris > worst.tris)) Object.assign(worst, { calls, tris, at: list([[x, z]]), view: [...c.names, ...a.names] });
+      worst.tris = Math.max(worst.tris, tris);
+    });
+    scene.refreshShadows(arenaSun.shadow.camera);
+    const sc = cost(scene.group, arenaSun.shadow.camera, true);
+    const sa = cost(arena.group, arenaSun.shadow.camera, true);
+    const shadowCalls = sc.calls + sa.calls;
+    asleep[tier] = worst.tris;
+    console.log(`INFO  ${tier} Ground League: busiest view ${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}: ${tally(worst.view)}; shadow pass ${shadowCalls} calls (${tally([...sc.names, ...sa.names])}); the open world on the same ground ${before.calls} calls, ${num(before.tris)} triangles`);
+    check(`${tier}: Ground League stays within ${MAX_CALLS} draw calls, also on the frame that redraws the shadow map`, worst.calls + shadowCalls <= MAX_CALLS && worst.calls <= before.calls, `${worst.calls} + ${shadowCalls} shadow calls`);
+    scene.setHibernate(false);
+    scene.updateDetail(new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z));
+    const restored = meshesOf(scene.group).map((m) => m.visible);
+    const changed = restored.flatMap((v, i) => (v === snapshot[i] ? [] : [meshesOf(scene.group)[i].name]));
+    check(`${tier}: waking up restores the campus exactly as it was drawn`, changed.length === 0, changed.join(', '));
+    scene.applyPalette(buildWorldPalette('00:30'));
+    arena.dispose();
+  }
+  check(`Ground League: Fast draws at most ${FAST_SHARE * 100}% of Full's triangles`, asleep['low-spec'] <= asleep['full detail'] * FAST_SHARE, `${num(asleep['low-spec'])} against ${num(asleep['full detail'])}`);
+  check('the arena adds no lights: floodlights are glow and lamp material only', arenaLights === 0 && night.sunIntensity > 0);
+
+  // ---- The words: both voices, and nothing violent anywhere (it is a splash-and-tag Sports Day, not a shoot-out)
+  const VIOLENT = /\b(kill\w*|shoot\w*|shot|guns?|weapons?|dead|die[sd]?|dying|death|eliminat\w*|blood\w*|bombs?|grenades?|snipers?|headshots?|ammo|attack\w*|wars?|fight\w*|enem(y|ies)|murder\w*|knife|knives|stab\w*|slaughter\w*|wound\w*|hostage\w*|assault\w*|battle\w*|frag\w*)\b/i;
+  const leagueText: string[] = [];
+  const gather = (v: unknown) => {
+    if (typeof v === 'string') leagueText.push(v);
+    else if (typeof v === 'function') leagueText.push(String((v as (...a: unknown[]) => unknown)(3, 'Bus 1')));
+    else if (Array.isArray(v)) v.forEach(gather);
+    else if (v && typeof v === 'object') Object.values(v).forEach(gather);
+  };
+  gather([COPY.general.league, COPY.local.league, COPY.general.hud.spots.league, COPY.local.hud.spots.league, groundLeague.title, groundLeague.pitch]);
+  const violent = leagueText.filter((s) => VIOLENT.test(s));
+  const g = COPY.general.league;
+  const l = COPY.local.league;
+  const twoVoices = g.name !== l.name && g.hud.grids.length === 8 && l.hud.grids.length === 8 && g.lobby.how.length === l.lobby.how.length && leagueText.every((s) => s.trim().length > 0);
+  check('Ground League speaks in both voices, and none of it is violent', twoVoices && violent.length === 0, violent.map((s) => `"${s.match(VIOLENT)![0]}" in: ${s.slice(0, 50)}`).join('; ') || `${leagueText.length} texts`);
+}
+
 check('nothing logged an error', errors.length === 0, errors[0]);
 
 Promise.all(pending).then(() => {

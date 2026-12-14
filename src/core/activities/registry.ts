@@ -1,28 +1,18 @@
-import { CAMPUS_ANCHORS } from '../world/anchors';
+import { groundLeague } from '../league/groundLeague';
 import { lostElephant } from './lostElephant';
 import { penFight } from './penFight';
 import { teaRun } from './teaRun';
 import type { ActivityPlugin } from './types';
 
 /**
- * In the order of the board. To add an errand, write it like teaRun.ts and list it here. To open Clash Squad, give its entry a Scene and
- * set `status: 'open'`; nothing else in the app has to change.
+ * In the order of the board. To add an errand, write it like teaRun.ts and list it here. MVIT Ground League (core/league) took the place of
+ * the old Clash Squad card: a scene of its own, entered through its lobby.
  */
 const ACTIVITIES: ActivityPlugin[] = [
   penFight,
   teaRun,
   lostElephant,
-  {
-    id: 'clash-squad',
-    kind: 'arena',
-    status: 'soon',
-    title: { general: 'Stationery Clash Squad', local: 'Stationery Clash Squad' },
-    pitch: {
-      general: 'Room matches, 1v1 or 4v4, with pen fights and rubber-band shooters. Canteen Coins will buy your kit.',
-      local: 'Last bench pen fight, ippo full ground la. 1v1, 4v4, rubber band shooter kooda. Coins ah sethu vai machi!',
-    },
-    arena: { site: CAMPUS_ANCHORS.CLASH_ARENA, teamSizes: [1, 4] },
-  },
+  groundLeague,
   {
     id: 'campus-tasks',
     kind: 'errand',

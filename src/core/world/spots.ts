@@ -2,12 +2,13 @@ import { BENCH_REACH, PEN_BENCH } from './penBench';
 import { SEATS, SIT_REACH } from './seats';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen, onVeranda } from './newsStands';
 import { HORN_SPOT, PATTANI } from './pattani';
+import { LEAGUE_SPOT } from '../league/arenaLayout';
 
 /**
  * Everything on campus that answers when you walk up to it. `sit` takes a seat (seats.ts), `horn` and `pattani` belong to Prof. Bora's
- * car in West Parking (pattani.ts), the others open a window
+ * car in West Parking (pattani.ts), the others open a window (`league`: the Ground League desk on the Sports Ground's west rim)
  */
-export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat';
+export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league';
 /**
  * `wear-id` is never a place: App offers it while a guard asks for the ID (guardWatch.ts). `feed` and `pat` follow Biscuit, the canteen
  * dog, wherever it is (world/dog.ts): App offers them next to it
@@ -44,6 +45,7 @@ export const SPOTS: Spot[] = [
   ...SEATS.map(({ x, z }): Spot => ({ action: 'sit', x, z, reach: SIT_REACH })),
   { action: 'horn', x: HORN_SPOT.x, z: HORN_SPOT.z, reach: HORN_SPOT.reach },
   { action: 'pattani', x: PATTANI.x, z: PATTANI.z, reach: PATTANI.reach },
+  { action: 'league', x: LEAGUE_SPOT.x, z: LEAGUE_SPOT.z, reach: LEAGUE_SPOT.reach },
 ];
 
 export function spotNear(x: number, z: number): SpotAction | null {

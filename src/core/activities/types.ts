@@ -37,6 +37,11 @@ export interface ActivityPlugin {
   immersive?: boolean;
   /** For kind 'arena' */
   arena?: ArenaSpec;
+  /**
+   * A scene of its own (Ground League): while it runs the campus sleeps. Its people, guards, dog and seasonal decor unmount, its chunks hide
+   * but for the skyline round the Sports Ground, and App swaps the two worlds behind a curtain
+   */
+  hibernate?: boolean;
 }
 
 export interface ArenaSpec {

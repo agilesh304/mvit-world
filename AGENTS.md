@@ -19,7 +19,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off), `?hold=<snack>`, `?dog=follow`, `?pt=chase\|cut\|lap` with `&beat=0..2` or `&gate=N`) |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw`, `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off), `?hold=<snack>`, `?dog=follow`, `?pt=chase\|cut\|lap` with `&beat=0..2` or `&gate=N`, `?arena=1` or `?play=league` (Ground League, with `&at=x,z,yaw,y` to stand elsewhere on the ground)) |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext`. `frontCampus.ts` holds the black steps, the Central Park globe and walks, and the entry-road signs (all inside `ctx.later`) |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
@@ -44,6 +44,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/dog.ts`, `dogRig.ts`, `DogLayer.tsx` | Biscuit, the canteen dog: the rules without three.js (lounge, beg, eat, follow on the player's own footsteps, winded, home), one rig draw call with its own shadow and heart, and the layer that feeds it the player and plays its sounds. App offers `feed` / `pat` next to it |
 | `src/core/world/ptSir.ts`, `ptRig.ts`, `PtSirLayer.tsx`, `src/core/activities/ptLap.ts`, `src/ui/cutscene/` | PT Sir. `ptSir.ts`: the rules without three.js (when he comes, the chase on the player's own footsteps, the cooldown, the cut-scene timeline, the lap's gates round the Sports Ground). `ptRig.ts`: one draw call on the guards' skeleton, with his own ground shadow. `PtSirLayer.tsx`: ticks the chase, poses him, and drives the cut-scene's camera beats through `cameraShot`. `ptLap.ts`: the lap, a mission that is not on the board. `Cutscene.tsx`: letterbox, subtitles, the fade and Skip |
 | `src/core/activities/` | `ActivityPlugin` contract (`types.ts`), `registry.ts`, the mission runner (`mission.ts`, `MissionScene.tsx`), the Tea Run, Kutty Is Missing (`lostElephant.ts`) and `penFight/` |
+| `src/core/league/`, `src/ui/league/` | MVIT Ground League (Local: Ground-u Gethu Cup), the 4v4 arena on the Sports Ground. `arenaLayout.ts`: the arena frame (u along the pitch, v across), spawns, every prop's place, the 8 grids, the desk, the curtain timing. `buildArena.ts`: GeoBuilder geometry and colliders for the whole arena, cached per tier. `arenaScene.ts`: four meshes plus one shadow proxy. `ArenaWorld.tsx` is the lazy chunk (`React.lazy` in `groundLeague.tsx`). `leaguePalette.ts`: the floodlit evening. UI: lobby, curtain, HUD with the ground's mini-map |
 | `src/core/activities/penFight/` | `physics.ts`, `match.ts`, `bots.ts`, `slingshot.ts` are plain rules without three.js; `PenFightScene.tsx` draws them, `benchShot.ts` frames them. The bench itself: `world/penBench.ts` and `build/apj.ts` |
 | `src/ui/daily/`, `src/ui/canteen/`, `src/ui/penFight/` | The MVIT Daily; the canteen menu and the perk chips; lobby, scoreboard, result and share card of the pen fight. `shareImage.ts` holds what both 1080 x 1920 share cards use |
 | `src/ui/conduct/` | The conduct stamp (`ConductBanner`), the HUD ID chip and the meter on the profile card (`IdChip.tsx`) |
@@ -110,6 +111,11 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - Keyboard running is Shift while held or the R switch (`runToggle.ts`). App lets go of every key when the window loses focus (drei's
   `KeyboardControls` would keep it pressed); a key-up handler that must not fire then checks `isTrusted`. Hints that name a control take
   the device (`touch`) and say Shift or the stick's edge.
+- **Scene swap (Ground League)**: an `ActivityPlugin` with `hibernate: true` puts the campus to sleep while it runs. `campusScene.setHibernate()`
+  hides everything but `SKYLINE_SHELL` (ground, the east blocks, trees, sky) and restores the exact picture on waking. App unmounts the people,
+  stands, guards, Biscuit (sent home), PT Sir and the seasonal layers, and pins the shadow square to the arena (`shadowPin`). Campus colliders stay
+  mounted, so nothing of the campus may stand inside the arena's barricade except the goal posts (verify checks it). Swap behind the curtain
+  (`CURTAIN`, 0.6 to 0.8 s): close, swap, wait for `arenaReady` and the player's landing, open. Arena copy is never violent: verify has a word list.
 - In Eyes view the held snack is drawn in the picture's lower right corner by `onBeforeRender` on the same mesh (`liveView.eyes`): keep it there,
   not in a `useFrame`, or it lags the camera.
 
@@ -119,7 +125,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   Several specs are **routes**: each run plays one, never the one before (`pickRoute`), each with its own `seconds`; verify walks every route.
   A step with `hidden: true` shows no beacon, arrow or map dot (something to find). `startsAt` makes an errand start in person: the board says where
   and has no Start button. `reward.milestone` gives a badge once, shown on the profile card.
-- **Anything else** (Clash Squad): write an `ActivityPlugin` with its own `Scene`, mounted inside the Canvas. It sets `session.status`, stops its
+- **Anything else** (Ground League, pen fight): write an `ActivityPlugin` with its own `Scene`, mounted inside the Canvas. It sets `session.status`, stops its
   clock while `paused`, keeps its run in `session.memory` (survives an Android tab resume) and calls `onFinish` once. `Overlay` adds HUD.
 - **Choices before the start** (rival, pen): set `lobby` to a `WindowId`; the board opens that window, and the window calls `start(plugin, options)`.
 - **The whole screen**: `immersive: true` makes the player wait and hides the HUD and the touch controls. Set `cameraShot.current` to take the

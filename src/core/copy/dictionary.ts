@@ -119,6 +119,13 @@ export interface Copy {
     best(seconds: number): string;
     teams(sizes: number[]): string;
   };
+  /** MVIT Ground League (core/league): the lobby, the curtain between campus and arena, and the arena's own HUD. No violent words: verify checks */
+  league: {
+    name: string;
+    lobby: { intro: string; open: string; how: string[]; team: string; enter: string; close: string; next: string };
+    curtain: { sub: string; back: string };
+    hud: { mode: string; team: string; leave: string; leaveHint: string; map: string; grid(n: number, name: string): string; grids: string[] };
+  };
   activity: {
     metres(n: number): string;
     quit: string;
@@ -325,7 +332,7 @@ const GENERAL: Copy = {
     fullHint: 'Switch to fast graphics for slower devices',
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -472,6 +479,33 @@ const GENERAL: Copy = {
     paysUpTo: (coins, left) => `Up to ${coins} coins, ${left} paid ${left === 1 ? 'win' : 'wins'} left today`,
     best: (s) => `Your best: ${s.toFixed(1)} s`,
     teams: (sizes) => sizes.map((n) => `${n}v${n}`).join(' and '),
+  },
+  league: {
+    name: 'MVIT Ground League',
+    lobby: {
+      intro: 'Sports Day 4v4 under the floodlights: Team Blue against Team Orange on the Sports Ground.',
+      open: 'Open now: the practice walk. Scout the ground before the squads arrive.',
+      how: [
+        'Bus 1 has a ramp at the back, and a bridge joins the two bus roofs.',
+        'The referee tower has stairs on the Orange side; the DJ stage has steps at both ends.',
+        'The chalk dashes split the ground into 8 grids, so you can call "Grid 4!" to your squad.',
+        'Leave any time from the top of the screen. The campus waits exactly as you left it.',
+      ],
+      team: 'You warm up with Team Blue',
+      enter: 'Walk onto the ground',
+      close: 'Not now',
+      next: 'Next up: bot squads, splash gear (pichkari, water balloons), the Pop-Up Exam Desk and the Cleanliness meter.',
+    },
+    curtain: { sub: 'Sports Day · Floodlit fixture', back: 'Back to campus' },
+    hud: {
+      mode: 'Practice walk',
+      team: 'Team Blue',
+      leave: 'Leave',
+      leaveHint: 'Leave the ground and go back to campus',
+      map: 'Ground map',
+      grid: (n, name) => `Grid ${n} · ${name}`,
+      grids: ['Bleachers & ramp', 'Bus 1', 'Blue tent', 'DJ stage & nets', 'Bus 2 & water cans', 'Banners & van', 'Referee tower', 'Food stall'],
+    },
   },
   activity: {
     metres: (n) => `${n} m`,
@@ -905,7 +939,7 @@ const LOCAL: Copy = {
     fullHint: 'Phone heat aagudha? Speed mode ku maathu',
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -1001,6 +1035,33 @@ const LOCAL: Copy = {
     paysUpTo: (coins, left) => `${coins} coins varaikkum, innaiku innum ${left} win`,
     best: (s) => `Un best: ${s.toFixed(1)} s`,
     teams: (sizes) => sizes.map((n) => `${n}v${n}`).join(', '),
+  },
+  league: {
+    name: 'Ground-u Gethu Cup',
+    lobby: {
+      intro: 'Floodlight la Sports Day 4v4: Team Blue vs Team Orange, namma Sports Ground la.',
+      open: 'Ippo open: practice walk. Squad varradhukku munnaadi ground ah suthi paaru.',
+      how: [
+        'Bus 1 pinnaadi ramp irukku, rendu bus roof ku naduvula bridge.',
+        'Referee tower ku Orange pakkam padi; DJ stage ku rendu pakkamum steps.',
+        'Chalk dash ground ah 8 grid ah pirikkudhu. "Grid 4!" nu squad ku sollu.',
+        'Mela irukkura Leave eppo venaalum. Campus apdiye wait pannum.',
+      ],
+      team: 'Nee Team Blue oda warm-up',
+      enter: 'Ground ku po',
+      close: 'Apparam',
+      next: 'Adutha round: bot squad, splash gear (pichkari, water balloon), Pop-Up Exam Desk, Cleanliness meter.',
+    },
+    curtain: { sub: 'Sports Day · Floodlight match', back: 'Campus ku thirumbi' },
+    hud: {
+      mode: 'Practice walk',
+      team: 'Team Blue',
+      leave: 'Veliya vaa',
+      leaveHint: 'Ground vittu campus ku thirumbi po',
+      map: 'Ground map',
+      grid: (n, name) => `Grid ${n} · ${name}`,
+      grids: ['Bleachers, ramp', 'Bus 1', 'Blue tent', 'DJ stage, net', 'Bus 2, water can', 'Banner, van', 'Referee tower', 'Food stall'],
+    },
   },
   activity: {
     metres: (n) => `${n} m`,

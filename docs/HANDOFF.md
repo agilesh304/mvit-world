@@ -1,8 +1,11 @@
 # Handoff
 
-_Last updated: 2026-12-13. Update this file at the end of every session._
+_Last updated: 2026-12-14. Update this file at the end of every session._
 
 ## Status
+- **MVIT Ground League / Ground-u Gethu Cup, Phase 1 (scene swap + floodlit arena + practice walk), 2026-12-14: commit `GL_COMMIT`**, on
+  branch `feat/ground-league` from `main` at `2d64926`. **Not pushed, not deployed, not merged** (local-only, as asked). Try it with `?arena=1`
+  or `?play=league` (with `&autospawn` to skip the spawn card), or walk to the desk on the Sports Ground's west rim and press E.
 - **Sprint on a laptop + the lap's conduct floor, 2026-12-13: commit `d7dafbb`**, on top of `8e572b1`. **Not pushed, not deployed** (local-only).
 - **Living-world Part B: PT Sir's chase, the skippable cut-scene and the Sports Ground redemption lap, 2026-12-13: commit `10cac5e`**, on top of
   `0d15bbd`. **Not pushed, not deployed** (local-only, as asked).
@@ -36,6 +39,78 @@ _Last updated: 2026-12-13. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### MVIT Ground League, Phase 1 (2026-12-14, local only, branch `feat/ground-league`)
+A 4v4 Sports Day arena on the real Sports Ground, Team Blue vs Team Orange: a splash-and-tag fest fixture, never a shoot-out. Phase 1 (option A
+of the brief, plus the HUD shell and the way in and out) builds the place and the scene swap. Bots, gear and scoring are Phase 2 (Next steps).
+- **Where**: the arena is laid on the football pitch (`ARENA` in `league/arenaLayout.ts`). In its frame `u` runs the pitch's length (Blue's tent
+  at -u, Orange's at +u) and `v` runs across. The blueprints' 60 x 36 m were fitted so the two campus goals stand where the arena's goals stand. The
+  barricade is 54 x 35 m; the south corners reach 0.5 to 0.9 units onto the grass verge (the pitch sits south in its earth), and the arena floor
+  covers them.
+- **The ground** (`buildArena.ts`, GeoBuilder, colliders from the same builders; 8.3k solid triangles Full, 6.4k Fast). Blue half (grids 1 to 4):
+  - Blue striped shamiana tent with a team bench.
+  - Four-tier bleacher.
+  - Bus 1 and bus 2 (the campus bus shape, exported from `props.ts`) on one line, angled. An 18-slice wooden ramp climbs from bus 1's rear to its
+    roof (2.58), and a railed plank bridge crosses the 5.6 gap to bus 2.
+  - Angled DJ stage with speakers and six steps.
+  - Two cricket net cages, tyres, drums and the cricket strip with stumps.
+
+  Orange half (grids 5 to 8):
+  - Orange tent.
+  - Three fest banners, water cans and a mini van.
+  - Four benches and a trunk.
+  - A referee tower (12 steps to a 1.9 deck).
+  - A tea cart and a food stall.
+
+  Around and in the middle:
+  - The glowing supply crate (pulsing smoke) at the centre spot.
+  - Barricade boards with printed fest slogans ("PLAY FAIR · STAY DRY", "SPORTS DAY 2026", "GROUND-U GETHU CUP"), and a 6-high thin stop above
+    them, so nobody leaves from a bus roof and the camera still looks over.
+  - Goals with nets, and four floodlight masts with glowing heads and pools.
+- **The swap** (App + `campusScene.setHibernate`). The curtain is a Blue panel and an Orange one closing in 0.26 s, holding about 0.2 s and
+  opening in 0.3 s (0.76 s in all; reduced motion cuts).
+  - **While the curtain is closed:** the campus sleeps. Only `SKYLINE_SHELL` stays drawn: the ground, the east blocks around the Sports Ground,
+    the trees and palms, and the sky. Everything else is hidden in place, with no rebuild.
+  - **What App unmounts:** students, news stands, the canteen layer, the pen bench, Prof. Bora, guards, Biscuit (sent home if following),
+    PT Sir, and the season layers (Christmas: 990 bulbs, the tree).
+  - **Lighting and shadows:** the shadow square pins to the arena (`ARENA_SHADOW`, half 30, sharper than the campus's 52). The palette becomes
+    `leaguePalette()`, a floodlit evening.
+  - **Loading:** the arena chunk is lazy (`React.lazy`, 9 kB gzip, `ArenaWorld-*.js`). The curtain opens once `arenaReady` is set and the player
+    has landed on Blue's first spawn.
+  - **Leaving** (✕ Leave) runs the same in reverse: the session ends and the arena unmounts with its colliders, materials and GPU buffers. The
+    player stands in front of the desk again, and the campus wakes exactly as it was drawn (verify compares visibility before and after).
+  - **Campus colliders** stay mounted all along. Verify proves that nothing of the campus stands inside the barricade except the four goal
+    posts.
+- **Ways in**:
+  - The Campus Board card ("GROUND LEAGUE · Sports Ground" note; Clash Squad's placeholder entry is replaced).
+  - The **Ground League desk** on the Sports Ground's west rim, where the footpath arrives: a table in team colours, a trophy, bibs and a
+    roll-up banner. It is the `league` spot, and E opens the lobby.
+  - The lobby (`LeagueLobby`): what is open today, how it works, "You play for Team Blue", Enter.
+- **Arena HUD** (`LeagueHUD`, in place of the campus HUD; the touch stick and Jump stay):
+  - **Top left:** a team chip "MVIT Ground League · Practice walk · Team Blue", and the grid label ("Grid 3 · Blue tent") from the blueprints'
+    eight grids.
+  - **Top right:** View (V) and ✕ Leave, with the arena mini-map under them (tents, buses, stage, tower, crate, the player's arrow).
+  - **Keys:** R still switches running.
+  - **Layout:** upright on a phone the title wraps to two lines; sideways it fits on one.
+- **Lighting**: still one hemisphere and one sun. The sun becomes a cool white key at 0.85 (a little over the 20:00 moon) from the south-west mast's
+  side; the hemisphere is night blue over warm earth. Additive glow pools under the masts lift the pitch, and the lamp heads use `SURF.LAMP`.
+  No light objects (verify).
+- **Copy**: `league` in `dictionary.ts`, both voices (lobby, curtain, HUD, the eight grid names, the desk spot). Verify has a new violent-word
+  list (kill, shoot, gun, weapon, dead, die, eliminate, blood, bomb, grenade, sniper, headshot, ammo, attack, war, fight, enemy and more) over all
+  league text, on top of the college-safe Local list.
+- **Staging**: `?arena=1` or `?play=league` enters after arrival; `&at=x,z,yaw,y` stands elsewhere on the ground (the shots use it).
+- **Verify** (+16 checks, all pass):
+  - Geometry is finite in both tiers. The footprint sits on the ground. The masts are clear of trees and buildings.
+  - The campus leaves only its goal posts inside the barricade.
+  - A flood fill from Blue's spawn reaches both bus roofs (ramp, bridge), the tower deck, the stage, the bleacher top and Orange's spawn, and never
+    passes the barricade.
+  - All eight spawns are free, and the grids cover the ground.
+  - Desk spot and the return point; the curtain's length.
+  - Per tier: asleep, only the skyline shell is drawn; the calls and the shadow pass fit; waking restores the picture. Fast stays under 90% of Full.
+  - No lights; both voices; nothing violent.
+  - The react stub in `verify-world.mjs` gained `lazy`.
+- **Shots** (`npm run shots -- league`, 9): `league-wide` (drone), `league-player`, `league-ramp`, `league-bridge` (on bus 1's roof), `league-tower`,
+  `league-hud-phone`, `league-hud-landscape`, `league-debug`, `league-desk` (the campus desk at 18:30).
+
 ### Sprint on a laptop, and a lap that clears a bad record (2026-12-13, local only)
 From laptop testing of `8e572b1` with the meter under 25: it was not obvious how to sprint, a stroll lost to PT Sir and to the 18 s lap, and +25
 from 15 to 24 still left the player under 50.
@@ -436,6 +511,15 @@ Profiled first: verify now prints the meshes behind the busiest view and the bus
 | Frame that redraws the shadow map | up to 47 (46; 44; 44; 43), Fast 43 | 122.9k (122.1k; 120.9k; 121.0k; 114k), Fast 111.3k, once per 6 units walked |
 | Shadow pass alone | 4 (4; 4) | |
 | Pen fight, shadow map included | up to 35 (35; 35) | |
+| **Ground League** (campus asleep + arena), Full | 17 in the busiest arena view, 13 measured in Chrome at Blue's spawn (`?debug`) | 28.4k (24.4k in Chrome) |
+| Ground League, Fast | 17 | 21.3k, 74.9% of Full |
+| Ground League, shadow pass alone / frame that redraws it | 3 (shadow-trees, shadow-palms, arena proxy) / up to 20 | |
+| Open world on the same ground (for comparison) | Full 33, Fast 32 | 61.4k, 55.7k |
+
+Ground League adds no cost to the open world: the campus keeps 43 / 39 calls, and its triangles rose by 0.2k, from the desk (75.1k Full, 66.8k
+Fast, 88.9%; the shadow-redraw frame is 47 calls, 123.3k). In the arena the campus draws only its skyline shell: 9 calls (ground, the
+east blocks, 5 tree and palm meshes, contact shade, sky). The arena adds 4 calls (solid, print, shade, glow), plus the player. The arena
+numbers count 4 avatar calls, as the campus does, though only the player is there.
 
 Part B added one call, PT Sir (about 0.8k triangles), counted in every view; he is drawn only while he is out (a chase, the start line), so
 the real cost is the old 42 / 38 most of the time. The shadow pass is unchanged (he casts nothing; his ground shadow is part of his mesh).
@@ -447,6 +531,16 @@ The front-campus pass added the `road-signs` mesh (one call); the extra triangle
 steps. The polish pass added no call and about 0.1k triangles (two extra tiers against a shorter back wall, the bed's lawn, walls and strips).
 
 ## Not checked
+**Ground League, Phase 1**: verify, `tsc`, `build` and the nine `league-*` shots pass and were looked at on the laptop GPU (Chrome headless, Intel
+HD 520, 56 FPS at the spawn). Not seen:
+- **Anything in motion**: the curtain sliding, the swap behind it, ✕ Leave and the campus waking (verify proves the wake per mesh, but the App
+  flow was not clicked through), the crate's pulse and smoke, walking up the ramp and across the bridge by hand, jumping from a roof.
+- **The way in by hand**: the lobby window, the desk's E prompt pressed, the board card.
+- **The rest**: Local copy rendered, reduced motion, sounds (a whistle on entry), and a real phone GPU.
+
+Known: in Follow view at the spawn the camera sits under Blue's tent, so its valance crosses the top of the picture (move `SPAWNS` forward if it
+bothers). The mood is an evening, not a black night: the one sun lights the skyline as well as the pitch.
+
 **Sprint on a laptop**: verify, `tsc` and `build` pass; no shots (no geometry changed). Not seen: the Walk / Run pill on screen, R in play, the
 let-go on Alt+Tab, the hint line on the lap card, the longer keyboard toast title on a narrow window.
 
@@ -546,6 +640,27 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+0000000000. **Try Ground League** on `npm run dev -- --host` (phone on the same Wi-Fi): `?autospawn&arena=1`, or `?autospawn&play=league&touch=1`
+    on a laptop. Also walk in for real: travel to Sports Ground, walk to the desk by the footpath (E), Enter, then walk the ramp, the bridge, the
+    tower, the stage, the bleacher, and ✕ Leave. Check that the campus is intact afterwards (students, Biscuit at the canteen, the Christmas
+    lights). Tune:
+    - Mood: `leaguePalette.ts` (sun 0.85, hemi 0.95) and the pools in `floodlights()` (`buildArena.ts`).
+    - Timing and placement: `CURTAIN`, `SPAWNS`, `PROPS` in `arenaLayout.ts`. Verify re-walks every climb.
+00000000000. **Ground League, Phase 2 and on (the plan, not built)**, in this order:
+    1. **Bots and a match loop**: 3 bot teammates and 4 rivals as instanced avatars, one draw call with team-tinted jerseys (the avatar shader's
+       accent).
+       - They walk on a nav grid flood-filled from `arenaFull.solids`, the same fill verify runs, so they climb the ramp and the tower.
+       - Rounds to 5, a round clock, buy time behind the tents.
+       - Results through `onMatch`; nothing pays coins directly (AGENTS.md).
+    2. **Splash gear**, no guns:
+       - Gear: the Pichkari (short spray, quick), the Double Water-Balloon (lob, splash area) and a third later.
+       - A hit lowers the **Cleanliness Meter** (100, not HP). At 0 the player is "Soaked", sits on the bench and is out of the round.
+       - Shapes are instanced and drops are a particle quad mesh; no lights.
+    3. **High-Five revive** ("Give Proxy"): a soaked teammate is brought back by standing beside them for 2 s.
+    4. **Pop-Up Exam Desk**: a placeable cover desk (a temporary collider: `StaticCollider` mounts and unmounts cleanly).
+    5. **PT Whistle Zone**: the chalk ring that shrinks round the crate, with PT Sir's whistle as the warning. Outside the ring the meter drains.
+    6. **Buy shop**, 9 items (the full list in the brief), paid in match points, never coins.
+    7. **Multiplayer**, after Supabase: the same `session.memory` contract.
 000000000. **Try the Follow camera** on `npm run dev -- --host`: walk with W and tap or hold A/D (does the view turn enough? `GAIN`, `SWING`, `RISE`
     in `turnFollow.ts`), drag to look and let go (`LOOK_HOLD`), sprint the avenue (`SPRINT_CAMERA` in `Player.tsx`), walk the canteen veranda and
     the auditorium colonnade (`POST_NEAR_LENS`, `ARM_RELEASE`), travel by the map and walk off (settle). Framing: `VIEW_MODES.third` in
@@ -588,5 +703,5 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 1. Playtest the live beta (list above). Tune `STICK` in `sprintStick.ts` if the thumb says so.
 2. Record student voices for a few subtitles and list them in `voiceClips.ts`.
 3. Done: the Pondicherry Christmas plugin (see above). Pongal is in the calendar (12 to 18 January) but has no plugin yet.
-4. More errands with `createMission()`, then the Clash Squad prototype on `CAMPUS_ANCHORS.CLASH_ARENA`, first against bots. Use `tire` and `steadiness` there.
+4. More errands with `createMission()`. The Clash Squad idea became MVIT Ground League (Phase 1 built, Phase 2 plan above). Use `tire` and `steadiness` there.
 5. Supabase: implement the two repositories, add the 7:00 AM feed job, then show real poll totals. Coins and ranks are client-side until then.

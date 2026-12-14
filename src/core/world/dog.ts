@@ -313,7 +313,8 @@ export class DogBrain {
     return dist - stopAt - moved;
   }
 
-  private sendHome(): void {
+  /** Back to its spot by the canteen, done following (also when the player leaves for the Ground League arena) */
+  sendHome(): void {
     Object.assign(this.pose, { x: DOG_HOME.x, y: DOG_HOME.y, z: DOG_HOME.z, yaw: DOG_HOME.yaw, speed: 0 });
     this.trail = [];
     this.sd = 0;

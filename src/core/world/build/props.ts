@@ -1,12 +1,13 @@
 import { SURF, type GeoBuilder, type P2, type P3 } from '../geo';
 import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT, SPORTS_GROUND_SPEC } from '../layout';
+import { LEAGUE_DESK } from '../../league/arenaLayout';
 import { PATTANI, PATTANI_CAR, PATTANI_CONES } from '../pattani';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
 export const LAMP_HEIGHT = 5.2;
 
-function wheel(b: GeoBuilder, x: number, z: number, r: number, w: number, side: number, seg = 8): void {
+export function wheel(b: GeoBuilder, x: number, z: number, r: number, w: number, side: number, seg = 8): void {
   // Axle along X: outer disc plus tread
   const p = (a: number, dx: number): P3 => [x + dx, r + Math.sin(a) * r, z + Math.cos(a) * r];
   b.mat(SURF.PAINT, '#191a1c');
@@ -182,7 +183,7 @@ function cone(b: GeoBuilder, x: number, z: number): void {
 }
 
 /** College bus: yellow body, dark window band, nose towards +X */
-function bus(b: GeoBuilder, detailed: boolean): void {
+export function bus(b: GeoBuilder, detailed: boolean): void {
   const L = COLLEGE_BUS.length;
   const W = COLLEGE_BUS.width - 0.5;
   b.mat(SURF.GLOSS, '#e9b01c').box(0, 0.42, 0, L, 2.0, W, { bottom: true, top: false });
@@ -316,6 +317,31 @@ export function buildProps(ctx: CampusContext): void {
       const z = pz + k * hl;
       b.bar([px - half, 0, z], [px - half, 2.1, z], 0.12, 4).bar([px + half, 0, z], [px + half, 2.1, z], 0.12, 4).bar([px - half, 2.1, z], [px + half, 2.1, z], 0.12, 4);
       for (const x of [px - half, px + half]) ctx.thin.cyl('prop', x, z, 0.1, 0, 2.2, 5);
+    }
+    // The Ground League desk on the west rim, where the footpath arrives: a fest registration table, a trophy and a roll-up banner in the
+    // two team colours. It answers as the `league` spot (spots.ts) and opens the lobby
+    {
+      const D = LEAGUE_DESK;
+      b.push(D.x, 0, D.z, D.rotY);
+      b.mat(SURF.PAINT, '#f4f1e6').box(0, 0.74, 0, D.width, 0.05, D.depth);
+      b.mat(SURF.PAINT, '#1f5fbf').box(-D.width / 4, 0.02, D.depth / 2 - 0.02, D.width / 2, 0.72, 0.03, { top: false, back: false });
+      b.mat(SURF.PAINT, '#ee7418').box(D.width / 4, 0.02, D.depth / 2 - 0.02, D.width / 2, 0.72, 0.03, { top: false, back: false });
+      b.mat(SURF.PAINT, '#3b4045');
+      for (const x of [-D.width / 2 + 0.08, D.width / 2 - 0.08]) b.box(x, 0, -D.depth / 2 + 0.1, 0.05, 0.74, 0.05);
+      b.mat(SURF.GLOSS, '#d9a520').cyl(0.45, 0.79, -0.05, 0.08, 0.06, 0.08, 8).lathe(0.45, -0.05, [[0.03, 0.87], [0.05, 0.95], [0.12, 1.02], [0.14, 1.14], [0.0, 1.14]], 10);
+      b.mat(SURF.PAINT, '#1f5fbf').box(-0.4, 0.79, -0.05, 0.34, 0.08, 0.26);
+      b.mat(SURF.PAINT, '#ee7418').box(-0.4, 0.87, -0.05, 0.34, 0.08, 0.26);
+      // the roll-up banner beside the table
+      b.mat(SURF.GLOSS, '#c9ced2').box(-D.width / 2 - 0.55, 0, 0, 0.7, 0.06, 0.3);
+      b.mat(SURF.PAINT, '#1f5fbf').box(-D.width / 2 - 0.55, 0.06, 0, 0.66, 1.0, 0.02);
+      b.mat(SURF.PAINT, '#f4f1e6').box(-D.width / 2 - 0.55, 1.06, 0, 0.66, 0.16, 0.02);
+      b.mat(SURF.PAINT, '#ee7418').box(-D.width / 2 - 0.55, 1.22, 0, 0.66, 0.9, 0.02);
+      b.pop();
+      const c = Math.cos(D.rotY);
+      const sn = Math.sin(D.rotY);
+      ctx.colliders.box('prop', D.x, D.z, D.width, D.depth, 0, 1.0, D.rotY);
+      ctx.thin.box('prop', D.x + (-D.width / 2 - 0.55) * c, D.z - (-D.width / 2 - 0.55) * sn, 0.7, 0.3, 0, 2.12, D.rotY);
+      ctx.shade.blob(D.x, D.z, 1.3, 0.4, 0.1, 8);
     }
     // Stumps at both ends of the cricket strip: knee-high, nothing to bump into
     const c = G.cricket;

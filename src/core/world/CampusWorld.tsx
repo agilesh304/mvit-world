@@ -27,6 +27,12 @@ interface CampusWorldProps {
   showSatelliteOverlay?: boolean;
   /** Drone view: skyline zones stay drawn however far (perf/detailZones.ts) */
   drone?: boolean;
+  /**
+   * Ground League has the screen (core/league): the campus sleeps. Only the skyline shell stays drawn (campusScene.ts `SKYLINE_SHELL`),
+   * the season's layers unmount, and the sun's shadow square is pinned to `shadowPin` instead of following the player
+   */
+  hibernate?: boolean;
+  shadowPin?: { x: number; z: number; half: number } | null;
 }
 
 /** ?debug=map: the satellite photo laid over the plan it was measured from */
@@ -48,6 +54,8 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   envVersion = 0,
   showSatelliteOverlay = false,
   drone = false,
+  hibernate = false,
+  shadowPin = null,
 }) => {
   const { PropsLayer, VfxLayer, Interactables } = season;
   const { highDetail, shadows, treeDensity } = quality;
@@ -58,6 +66,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   useMemo(() => scene.applyPalette(palette), [scene, palette]);
   useEffect(() => () => scene.dispose(), [scene]);
   useEffect(() => onShadowRefresh(scene.refreshShadows), [scene]);
+  useEffect(() => scene.setHibernate(hibernate), [scene, hibernate]);
 
   // Before every other frame callback (priority -1): the view every detail zone reads this frame
   useFrame(({ camera }) => updateDetailView(camera, livePlayer, !highDetail, drone), -1);
@@ -69,7 +78,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   return (
     <group>
       <fogExp2 attach="fog" args={[palette.skyHorizon, palette.fogDensity]} />
-      <Lookdev palette={palette} quality={quality} playerPosRef={playerPosRef} version={envVersion} />
+      <Lookdev palette={palette} quality={quality} playerPosRef={playerPosRef} version={envVersion} pin={shadowPin} />
 
       {/* Ground, buildings, fences and props in one BVH, emitted by the same builders as the visible geometry */}
       <StaticCollider bvhName="campus-static-world">
@@ -99,9 +108,9 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
         </Suspense>
       )}
 
-      {PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} />}
-      {VfxLayer && <VfxLayer anchors={CAMPUS_ANCHORS} />}
-      {Interactables && <Interactables anchors={CAMPUS_ANCHORS} />}
+      {!hibernate && PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} />}
+      {!hibernate && VfxLayer && <VfxLayer anchors={CAMPUS_ANCHORS} />}
+      {!hibernate && Interactables && <Interactables anchors={CAMPUS_ANCHORS} />}
     </group>
   );
 };
