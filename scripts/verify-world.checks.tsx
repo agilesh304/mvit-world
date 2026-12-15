@@ -65,7 +65,9 @@ import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treas
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
 import { LiveCrowd, MAX_LIVE, packPose, readCard, readPose } from '../src/core/presence/crowd';
 import { WAVE, waveAmount } from '../src/core/presence/flair';
-import { HYPE_GATE, hypeChunks, hypeCount, mergeHype, publicHype } from '../src/core/data/hype';
+import { hypeChunks, hypeCount, mergeHype, rankHype } from '../src/core/data/hype';
+import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
+import { BUMP, QUICK_LINES, readAct } from '../src/core/presence/crowd';
 import { giftCoins } from '../src/core/data/progressRules';
 import { LANTERNS, TREE, sagAt, strandEnds } from '../src/seasons/christmas/site';
 import { SHADOW_LAYER } from '../src/core/scene/shadowCasters';
@@ -136,7 +138,7 @@ import { AIM_SPEED, leagueAim, lookBy } from '../src/core/league/leagueLive';
 import { CoverIndex, hitBody } from '../src/core/league/splash';
 import { LEAGUE_CAMERA_MODES, nextLeagueCameraMode, skyTilt as skyTiltOf, viewPosition as viewPositionOf, BOOM_LOW } from '../src/core/controller/viewModes';
 import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from '../src/core/league/matchNet';
-import { SQUAD_MODES, SQUAD_MODE_ORDER, seatOf } from '../src/core/league/squad';
+import { SQUAD_MODES, SQUAD_MODE_ORDER, rosterOf, seatOf, setSquadMode, squad } from '../src/core/league/squad';
 import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
@@ -981,6 +983,31 @@ console.log('\n== View modes ==');
     const zoomed = new ViewRig('third', 10.5);
     zoomed.addZoom(2);
     for (let i = 0; i < 60 * 4; i++) zoomed.settle(1 / 60);
+    // the camera never stares at the floor, and levels itself while walking: from the floor, from the sky, without a jerk
+    const tilt: string[] = [];
+    for (const [way, push] of [['floor', 9], ['sky', -9]] as const) {
+      const r = new ViewRig('third');
+      r.addPitch(push);
+      const p = { ...r.update(1 / 60, 1.6) };
+      const cam = viewPosition(new THREE.Vector3(), centre, yaw, p);
+      const reach = Math.hypot(cam.x - centre.x, cam.z - centre.z);
+      const look = viewAim(new THREE.Vector3(), centre, yaw, p, aimHeight('third', p.dist, reach, false).y, p.ahead).sub(cam);
+      const down = (Math.atan2(-look.y, Math.hypot(look.x, look.z)) * 180) / Math.PI;
+      if (way === 'floor' && !(down > 15 && down < 33)) tilt.push(`looks ${down.toFixed(0)} degrees down at most`);
+      let step = 0;
+      let last = p.pitch;
+      let t = 0;
+      for (; t < 10 && Math.abs(last - VIEW_MODES.third.pitch) > 0.05; t += 1 / 60) {
+        r.level(1 / 60);
+        const now = r.update(1 / 60, 1.6).pitch;
+        step = Math.max(step, Math.abs(now - last));
+        last = now;
+      }
+      if (t > 5 || t < 0.8 || step > 0.008) tilt.push(`${way}: level after ${t.toFixed(1)} s, ${step.toFixed(4)} a frame`);
+    }
+    const aimed = centre.y + aimHeight('third', VIEW_MODES.third.dist, 4, false).y;
+    if (Math.abs(aimed * 1.2 - 1.4) > 0.05) tilt.push(`aims at ${(aimed * 1.2).toFixed(2)} m`);
+    check('Follow aims at shoulder height (1.4 m), never looks steeply down, and springs gently back to level while you walk', tilt.length === 0, tilt.join('; '));
     check('a wide arrival settles in behind the player once they walk, unless they zoomed by hand', before === 10.5 && settled === VIEW_MODES.third.dist && zoomed.update(1 / 60, 1.6).dist === 12.5);
   }
 
@@ -1783,7 +1810,15 @@ console.log('\n== Live students and votes ==');
   for (const x of chunks) joined = mergeHype(joined, x).book;
   check('votes merge in any order, each voter counts once, and junk is dropped', hypeCount(ab, 'gate-sprint') === 101 && hypeCount(ba, 'gate-sprint') === 101 && twice.added === null && junk.added === null && hypeCount(joined, 'gate-sprint') === 2500 && hypeCount(joined, 'npc-divya') === 101);
   check('vote messages stay under the 16 KB a data channel takes', chunks.every((x) => JSON.stringify({ t: 'hype', book: x }).length < 15000), `${chunks.length} messages`);
-  check('the count stays hidden up to 100 votes and shows from 101', HYPE_GATE === 100 && publicHype(0) === null && publicHype(100) === null && publicHype(101) === 101 && COPY.general.hype.count(101) === '🔥 101+ Hyped' && [COPY.general, COPY.local].every((x) => !/\d/.test(x.hype.early + x.hype.gathering)));
+  const ranked = rankHype(ab, ['campus-tasks', 'npc-divya', 'gate-sprint']);
+  const oneMore = rankHype(mergeHype(ab, { 'campus-tasks': ['voter00000'] }).book, ['campus-tasks', 'npc-divya', 'gate-sprint']);
+  check('the total counts every vote from the first one on, leaders first, and only for real cards', ranked.total === 104 && ranked.top.map((x) => x.card).join() === 'gate-sprint,npc-divya' && oneMore.total === 105 && oneMore.top.length === 3 && rankHype(ab, ['npc-divya']).total === 3 && rankHype({}, ['gate-sprint']).total === 0 && COPY.general.hype.count(12) === '12 🔥' && COPY.local.hype.count(0) === '0 🔥');
+  const spoke = c.act('p0', 2);
+  const heard = spoke === p && p.said === 2 && p.saidAgo === 0;
+  c.act('p0', BUMP);
+  const fist = p.waved === 0;
+  c.step(1 / 60);
+  check('quick chat is a number from a short list, in both voices; anything else from a stranger is dropped', heard && fist && p.saidAgo > 0 && c.act('p1', 0) === null && [0, 3, BUMP].every((n) => readAct(n) === n) && [-1, BUMP + 1, 1.5, '2', null, NaN].every((n) => readAct(n) === null) && [COPY.general, COPY.local].every((x) => x.person.lines.length === QUICK_LINES && x.person.lines.every((l) => l.length > 0 && l.length <= 24)));
   const peeks = ['gate-sprint', 'surprise-viva', 'bora-drive', 'dept-turf', 'canteen-rush'];
   check('the board announces five sneak peeks, each in both voices and none of them startable', peeks.every((id) => { const x = getActivity(id); return x?.status === 'soon' && !x.Scene && x.title.general !== x.title.local && x.pitch.general !== x.pitch.local; }));
 }
@@ -2192,6 +2227,22 @@ console.log('\n== Pondicherry Christmas ==');
     const back = readWish(new URL(link).search);
     const nasty = readWish('?xmas=1&from=%3Cimg%20src%3Dx%3E' + 'a'.repeat(400) + '&dept=%0A%0A');
     check('a wish link brings the friend to free ground by the tree, with the name cleaned up, in any month', !hitAt(wx, wz, 0.35) && inWalkable(wx, wz) && Math.hypot(wx - TREE.x, wz - TREE.z) < 6 && back?.from === 'Agi & Co' && back.dept === 'AI&DS' && readWish('?from=X') === null && !!nasty && !/[<>=]/.test(nasty.from) && nasty.from.length <= 16 && nasty.dept === 'MVIT' && requestedSeason(new URL(link).search, ist('2026-06-01T10:00:00')) === 'christmas');
+    // the fortune chits: the same number of fortunes in both voices, each in the player's own name, short enough for the slip, all seen before any repeats
+    const chitFaults: string[] = [];
+    for (const [voiceName, c] of Object.entries(COPY)) {
+      const said = c.festive.chits.map((f) => f('Divya', 'AI&DS'));
+      if (said.length !== CHIT_COUNT || new Set(said).size !== CHIT_COUNT) chitFaults.push(`${voiceName}: ${said.length} fortunes`);
+      for (const s of said) if (!s.includes('Divya') || s.length > 130) chitFaults.push(`${voiceName}: ${s}`);
+      if (!said.some((s) => s.includes('AI&DS'))) chitFaults.push(`${voiceName}: no fortune names the department`);
+      if (!c.festive.shareText(said[3], 'LINK').includes(said[3]) || !c.festive.shareText(said[3], 'LINK').endsWith('LINK')) chitFaults.push(`${voiceName}: the share text misses the fortune or the link`);
+    }
+    for (const random of [() => 0, () => 0.999, Math.random]) {
+      const box = new ChitBox();
+      const drawn = Array.from({ length: CHIT_COUNT * 4 }, () => box.draw(random));
+      if (new Set(drawn.slice(0, CHIT_COUNT)).size !== CHIT_COUNT || drawn.some((n, i) => i > 0 && n === drawn[i - 1])) chitFaults.push('a fortune comes back too soon');
+    }
+    const pinned = readChit({ name: '<i>Agi</i>', dept: 'CSE', n: 3 });
+    check('Christmas chits: every fortune is personal, in both voices, shared whole, none repeats until all were pulled, and a stranger can only send a number', chitFaults.length === 0 && pinned?.n === 3 && !/[<>]/.test(pinned.name) && [-1, CHIT_COUNT, 1.5, '3'].every((n) => readChit({ name: 'A', dept: 'CSE', n }) === null), chitFaults.slice(0, 4).join('; ') || `${CHIT_COUNT} fortunes`);
     const d1 = '2026-12-20';
     let p = emptyProgress();
     for (let i = 0; i < 4; i++) p = giftCoins(p, d1, FESTIVE_PAY.wish).next;
@@ -3660,6 +3711,23 @@ console.log('\n== MVIT Ground League ==');
     return m.athletes.length === mode.teamSize * 2 && m.athletes.filter((a) => !a.bot).length === 1 && !blue0.bot && blue0.team === 'blue' && m.target === mode.target;
   });
   check("every lobby mode fields its sides (4v4, 2v2, 1v1, practice): you in Blue's first seat, bots in the rest", fielded.every(Boolean), SQUAD_MODE_ORDER.filter((_, i) => !fielded[i]).join(', '));
+
+  // the lobby's roster follows the picked mode at once: 4, 2 or 1 seats a side, you in the first
+  const rosterFaults: string[] = [];
+  const before = squad.get();
+  for (const role of ['solo', 'host'] as const) {
+    const members = [0, 1, 2].slice(0, role === 'solo' ? 1 : 3).map((i) => ({ id: `m${i}`, name: `P${i}`, colour: '#fff', host: i === 0 }));
+    squad.set({ ...before, role, members });
+    for (const id of [...SQUAD_MODE_ORDER, 'duo', 'showdown', 'clash'] as const) {
+      setSquadMode(id);
+      const r = rosterOf(squad.get());
+      const n = SQUAD_MODES[id].teamSize;
+      if (r.blue.length !== n || r.orange.length !== n || r.blue[0]?.id !== 'm0') rosterFaults.push(`${role} ${id}: ${r.blue.length} seats`);
+      if (role === 'host' && id === 'showdown' && r.orange[0]?.id !== 'm1') rosterFaults.push('1v1: the friend is not across from you');
+    }
+  }
+  squad.set(before);
+  check('picking 4v4, 2v2 or 1v1 in the lobby redraws the squad with 4, 2 or 1 seats', rosterFaults.length === 0, rosterFaults.join('; '));
 
   // a 2v2 room of three: the host (Blue 1), a friend (Blue 2) and one more who overflows to Orange
   const humans = [0, 1, 2].map((i) => ({ ...seatOf(i, 2), name: `P${i}`, peer: i === 0 ? 'local' : `p${i}` }));

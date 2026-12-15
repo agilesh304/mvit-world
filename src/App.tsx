@@ -86,8 +86,10 @@ import { BootProbe } from './ui/title/BootProbe';
 import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
-import { campusEvents, crowd, joinCampus, leaveCampus, sendWave } from './core/presence/campusNet';
-import { npcWavesBack, santaHat, startWave } from './core/presence/flair';
+import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave } from './core/presence/campusNet';
+import { BUMP } from './core/presence/crowd';
+import { npcWavesBack, santaHat, startSay, startWave } from './core/presence/flair';
+import { LiveCard } from './ui/LiveCard';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
 import { joinRoom, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
@@ -605,6 +607,15 @@ export function App() {
   };
   const friendWish = useMemo(() => readWish(searchParams.toString()), [searchParams]);
   const [friendBanner, setFriendBanner] = useState<'off' | 'lit' | 'waved'>('off');
+  /** A fortune chit pulled at the tree: the chime, and it hangs there for everyone around */
+  const pullChit = useCallback(
+    (n: number) => {
+      sfx.unlock();
+      sfx.chime(2);
+      pinChit({ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept, n });
+    },
+    [profile.name, profile.dept]
+  );
   const endSnap = useCallback(() => setHudHidden(false), []);
 
   // ---- Other live students (core/presence): on the shared channel while on campus, not in Ground League. `?solo=1` stays off it
@@ -627,9 +638,45 @@ export function App() {
   const waveNowRef = useRef(() => {});
   waveNowRef.current = () => waveTarget && waveAt(waveTarget);
   const onWave = useCallback(() => waveNowRef.current(), []);
-  const tapLive = (id: string) => {
+  const waveAtLive = (id: string) => {
     const p = crowd.people.get(id);
     if (p) waveAt({ kind: 'live', id, name: p.card.name });
+  };
+  /** Another player's card (ui/LiveCard.tsx): from the chat chip, T, or a tap on them */
+  const [livePeer, setLivePeer] = useState<string | null>(null);
+  const openLive = (id: string) => {
+    if (onStage.current || !crowd.people.has(id)) return;
+    thumbStick.release();
+    setSelectedNpc(null);
+    setLivePeer((old) => (old === id ? null : id));
+  };
+  const closeLive = useCallback(() => setLivePeer(null), []);
+  useEffect(() => {
+    if (selectedNpc || busy || seat || arenaOn) setLivePeer(null);
+  }, [selectedNpc, busy, seat, arenaOn]);
+  const chatNowRef = useRef(() => {});
+  chatNowRef.current = () => {
+    if (waveTarget?.kind === 'live') openLive(waveTarget.id);
+  };
+  const onChat = useCallback(() => chatNowRef.current(), []);
+  /** A quick line or a fist bump: the bubble goes up over the player's own head, here and on every screen of the channel */
+  const actAt = (id: string, act: number) => {
+    const p = crowd.people.get(id);
+    if (!p || !startSay(act)) return;
+    sfx.unlock();
+    sfx.hello();
+    if (act === BUMP) {
+      startWave();
+      sfx.buzz(20);
+      sayCopy((c) => ({ title: c.person.bumpSent(p.card.name), body: '' }));
+    }
+    sendAct(id, act);
+  };
+  campusEvents.acted = (p, act) => {
+    if (!once(`acted-${p.id}`, 2) || arenaRef.current) return;
+    sfx.hello(true);
+    sfx.buzz(20);
+    sayCopy((c) => (act === BUMP ? c.person.bumped(p.card.name) : { title: p.card.name, body: c.person.lines[act] }));
   };
   campusEvents.wavedAt = (p) => {
     if (!once(`waved-${p.id}`, 5) || arenaRef.current) return;
@@ -1165,7 +1212,7 @@ export function App() {
             selectedNpcId={selectedNpc?.id ?? null}
             isTouchDevice={quality.isTouchDevice || forceTouch}
             onSelectNpc={selectNpc}
-            onTapLive={tapLive}
+            onTapLive={openLive}
             livePositionsRef={liveNpcPositionsRef}
             playerPosRef={playerPosRef}
             challenger={atBench ? (mode === 'duo' ? 'idle' : 'away') : !roaming ? 'idle' : spot === 'pens' || seat ? 'quiet' : 'invite'}
@@ -1252,6 +1299,7 @@ export function App() {
         nearestNpc={roaming && !seat ? nearestNpc : null}
         wave={roaming && !seat ? waveTarget : null}
         onWave={onWave}
+        onChat={onChat}
         onToggleLowSpec={handleToggleLowSpec}
         onTeleport={handleTeleport}
         onOpenProfileModal={() => setSpawnModalOpen(true)}
@@ -1278,6 +1326,7 @@ export function App() {
         onSpot={openSpot}
         wave={arenaOn ? null : waveTarget}
         onWave={onWave}
+        onChat={onChat}
       />
 
       {seat && (
@@ -1309,6 +1358,8 @@ export function App() {
 
       <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onWave={(npc) => waveAt({ kind: 'npc', id: npc.id, name: npc.name.split(' ')[0] })} onClose={() => setSelectedNpc(null)} />
 
+      {livePeer && roaming && !hudHidden && <LiveCard id={livePeer} onAct={actAt} onWave={waveAtLive} onClose={closeLive} />}
+
       {openWindow === 'paper' && (
         <Newspaper
           paper={paper}
@@ -1335,11 +1386,11 @@ export function App() {
         </Toasts>
       )}
       {snapping && <SnapOverlay isTouchDevice={quality.isTouchDevice || forceTouch} onDone={endSnap} />}
-      {roaming && !arenaOn && !seat && !hudHidden && !selectedNpc &&
+      {roaming && !arenaOn && !seat && !hudHidden && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />
         ) : (
-          festiveCard && <FestiveCard name={profile.name} dept={profile.dept} onRing={() => festive.light()} onSnap={() => setHudHidden(true)} onClose={() => setFestiveCard(false)} />
+          festiveCard && <FestiveCard name={profile.name} dept={profile.dept} onPull={pullChit} onRing={() => festive.light()} onSnap={() => setHudHidden(true)} onClose={() => setFestiveCard(false)} />
         ))}
       <LeagueCurtain phase={curtain} leaving={curtainBack} />
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}

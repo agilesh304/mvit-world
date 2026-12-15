@@ -4,8 +4,8 @@ import { useVibe } from '../core/copy/VibeContext';
 
 const MODES: Vibe[] = ['general', 'local'];
 
-/** One switch for the voice of the whole app. Used in the HUD and on the newspaper */
-export const VibeToggle: React.FC<{ className?: string }> = ({ className = '' }) => {
+/** One switch for the voice of the whole app: the title screen, the settings and the windows. `full` spells out that Local is Tanglish */
+export const VibeToggle: React.FC<{ className?: string; full?: boolean }> = ({ className = '', full = false }) => {
   const { vibe, copy, setVibe } = useVibe();
   return (
     <div role="group" aria-label={copy.vibe.group} data-ui-control="true" className={`panel pointer-events-auto flex rounded-full p-[3px] ${className}`}>
@@ -22,7 +22,7 @@ export const VibeToggle: React.FC<{ className?: string }> = ({ className = '' })
             vibe === mode ? 'bg-canary text-[#231d05]' : 'text-steel-dim hover:text-steel'
           }`}
         >
-          {copy.vibe[mode]}
+          {full && mode === 'local' ? copy.vibe.localFull : copy.vibe[mode]}
         </button>
       ))}
     </div>

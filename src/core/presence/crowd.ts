@@ -29,7 +29,17 @@ export interface LivePerson {
   phase: number;
   /** seconds since their last wave began */
   waved: number;
+  /** their last quick-chat line or fist bump (an `Act`), and the seconds since */
+  said: number;
+  saidAgo: number;
 }
+
+/** A quick chat is a number: 0 to 3 is a line of `person.lines`, printed in the reader's own voice; BUMP is a fist bump */
+export const QUICK_LINES = 4;
+export const BUMP = QUICK_LINES;
+/** How long a speech bubble stays up */
+export const SAY_SECONDS = 4.5;
+export const readAct = (raw: unknown): number | null => (Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) <= BUMP ? (raw as number) : null);
 
 /** Others on one campus channel; the hub sends the next one on to the next channel */
 export const MAX_LIVE = 15;
@@ -72,7 +82,7 @@ export class LiveCrowd {
     for (const { id, card } of list) {
       const old = this.people.get(id);
       if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9 });
+      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, said: -1, saidAgo: 1e9 });
     }
   }
 
@@ -93,6 +103,16 @@ export class LiveCrowd {
     return p;
   }
 
+  /** They said a line, or held a fist out (the hand goes up for that) */
+  act(id: string, act: number): LivePerson | null {
+    const p = this.people.get(id);
+    if (!p?.placed) return null;
+    p.said = act;
+    p.saidAgo = 0;
+    if (act === BUMP) p.waved = 0;
+    return p;
+  }
+
   clear(): void {
     this.people.clear();
   }
@@ -103,6 +123,7 @@ export class LiveCrowd {
     const k = 1 - Math.exp(-9 * dt);
     for (const p of this.people.values()) {
       p.waved += dt;
+      p.saidAgo += dt;
       const [px, pz] = [p.x, p.z];
       p.x += (p.to[0] - p.x) * k;
       p.y += (p.to[1] - p.y) * k;

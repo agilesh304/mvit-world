@@ -33,10 +33,11 @@ export function detectAutoLowSpec(): boolean {
   if (saved === 'true') return true;
   if (saved === 'false') return false;
 
+  // Phones and tablets start on Smooth, also an iPad that calls itself a Mac; a laptop with a touch screen still points with a mouse: High
   const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
     navigator.userAgent
   );
-  return isMobileUA;
+  return isMobileUA || window.matchMedia?.('(pointer: coarse)').matches === true;
 }
 
 export function persistLowSpecPreference(lowSpec: boolean): void {

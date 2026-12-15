@@ -10,7 +10,7 @@ import {
   joinRoom,
   leaveRoom,
   roomCapacity,
-  seatOf,
+  rosterOf,
   setSquadMode,
   squad,
   startSquadMatch,
@@ -49,11 +49,9 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
   const guest = room.role === 'guest';
   const inRoom = room.role !== 'solo';
   const online = mode.online;
-  const seats = mode.teamSize;
-  // who sits where: members in order, Blue first (a practice match is you alone)
-  const seated = (online && inRoom ? room.members.slice(0, seats * 2) : room.members.slice(0, 1)).map((m, i) => ({ m, ...seatOf(i, seats) }));
-  const at = (team: 'blue' | 'orange', slot: number): SquadMember | undefined => seated.find((s) => s.team === team && s.slot === slot)?.m;
-  const rivalsHere = seated.some((s) => s.team === 'orange');
+  // one row per seat of the picked mode, members in order, Blue first
+  const roster = rosterOf(room);
+  const rivalsHere = roster.orange.some(Boolean);
   const share = async () => {
     if (!room.code) return;
     const link = inviteLink(room.code);
@@ -71,8 +69,13 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
       window.prompt(t.copyInvite, text);
     }
   };
-  const slot = (team: 'blue' | 'orange', i: number) => {
-    const m = at(team, i);
+  const slots = (team: 'blue' | 'orange') => (
+    // keyed by the mode, so a switch redraws the side at its new size at once
+    <ul key={room.mode} className="squad-slots" data-seats={roster[team].length}>
+      {roster[team].map((m, i) => slot(team, i, m))}
+    </ul>
+  );
+  const slot = (team: 'blue' | 'orange', i: number, m: SquadMember | null) => {
     const you = m && m.id === room.self;
     return (
       <li key={`${team}${i}`} className={`squad-slot ${m ? 'squad-slot-on' : ''}`} style={m ? { borderColor: TEAM_COLOURS[team].jersey } : undefined}>
@@ -125,12 +128,12 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
 
         {/* the squad: your seats, and Orange's when friends sit there */}
         <div>
-          <div className="squad-label" style={{ color: '#8fb6f5' }}>{t.squad}</div>
-          <ul className="squad-slots">{Array.from({ length: seats }, (_, i) => slot('blue', i))}</ul>
+          <div className="squad-label" style={{ color: '#8fb6f5' }}>{t.squad} · {roster.blue.filter(Boolean).length}/{roster.blue.length}</div>
+          {slots('blue')}
           {rivalsHere && (
             <>
               <div className="squad-label mt-1.5" style={{ color: '#ffb27a' }}>{t.rivals}</div>
-              <ul className="squad-slots">{Array.from({ length: seats }, (_, i) => slot('orange', i))}</ul>
+              {slots('orange')}
             </>
           )}
           <p className="squad-note text-steel-dim mt-1 text-[11px]">{t.autofill}</p>

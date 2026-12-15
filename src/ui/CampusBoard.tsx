@@ -6,7 +6,8 @@ import { useVibe } from '../core/copy/VibeContext';
 import { paidRunsLeft } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import { CoinIcon } from './ProgressCard';
-import { HypeVote } from './HypeVote';
+import { HypeTotal } from './HypeTotal';
+import { HypeCount, HypeVote } from './HypeVote';
 import { Sheet } from './Sheet';
 
 interface CampusBoardProps {
@@ -24,6 +25,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
   const text = copy.board;
   return (
     <Sheet title={text.title} intro={text.intro} closeLabel={text.close} tone="slate" onClose={onClose}>
+      <HypeTotal />
       <ul className="tac-grid flex flex-col gap-2.5">
         {listActivities().map((a) => {
           const open = a.status === 'open' && a.Scene;
@@ -32,7 +34,10 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
           return (
             <li key={a.id} className={`tac-card ${open ? (running === a.id ? 'tac-card-hot' : '') : 'tac-card-dim'}`}>
               <div className="flex items-baseline justify-between gap-3">
-                <h3 className="tac-card-title">{voice(a.title, vibe)}</h3>
+                <h3 className="tac-card-title">
+                  {voice(a.title, vibe)}
+                  {!open && <HypeCount card={a.id} />}
+                </h3>
                 {!open && <span className="tac-soon">{text.soon}</span>}
               </div>
               <p className="tac-card-text">{voice(a.pitch, vibe)}</p>

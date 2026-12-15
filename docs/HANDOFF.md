@@ -3,6 +3,10 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
+- **UX polish: level Follow camera, ⚙ settings, compact landscape cards, live quick chat, hype totals, Christmas chits, 2026-12-15: commit `COMMIT_HASH`**,
+  on `feat/ux-polish` on top of `911efde`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: no new card, drawer or
+  bubble has been seen on a screen yet. Try `?autospawn&touch=1&open=paper` and `&open=board` on a sideways phone, `/` for the title,
+  `?autospawn&season=christmas&time=20:00&at=31.3,-10.4,-2.5` (E, then Pull a Christmas Chit), and two browser profiles for quick chat.
 - **Live campus players and Wave, APJ Christmas sharing and instant catch, Coming Soon cards and the hype gate, 2026-12-15: commit `2fc59b9`**,
   on `feat/ground-league` on top of `cc160b0`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the new spark
   shader, the Santa hat and the cards have not been seen on a GPU yet. Try `?autospawn&season=christmas&time=20:00&at=31.3,-10.4,-2.5` (E lights
@@ -61,6 +65,22 @@ _Last updated: 2026-12-15. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### UX polish (2026-12-15, local only, branch `feat/ux-polish`)
+- **Draw calls**: unchanged, 43 Full / 39 Fast, arena 26 + 3. Bubbles, the pinned chit and the cards are HTML. Fast draws 89.2% of Full's triangles.
+- **Camera**: Follow aims at 1.4 m instead of the waist, stands 4.1 back with a 50 / 52 degree lens, and looks down about 30 degrees at most (it could
+  reach 77). While you walk with no hand on it, it levels from the floor or the sky (`ViewRig.level`, at most 0.4 rad/s, after the 0.85 s look hold).
+  Wheel-zoomed overviews past 24 units are left alone; they can no longer look straight down (Drone does).
+- **Smooth / High**: any device whose main pointer is a finger starts on Smooth, iPads included. Somebody who once picked High on a phone keeps it.
+- **Settings**: voice and graphics live in the ⚙ drawer; the title screen has General | Local (Tanglish) top right. Sound and full screen stay in the strip.
+- **Landscape**: student and player cards on the left edge, the Daily on the right, 340 px or 40% of the width at most, ✕ always in sight.
+- **Live players**: chat chip (T) beside Wave; a tap on a player now opens the card instead of waving. Lines: `person.lines`. New messages `act` and `chit`
+  in `campusNet.ts`; an older build ignores them. One act per 0.9 s per player at the hub.
+- **Hype**: `HYPE_GATE` is gone. Counts are real votes this device has heard of, so a new device starts near zero and catches up on the channel.
+- **Chits**: 14 fortunes per voice (`festive.chits`). Share copies the fortune and the wish link. A newcomer gets the pinned chit from the hub.
+- **Squad roster**: the seats already followed the mode in code (4 / 2 / 1). What stayed was the four-column row on a sideways phone, with gaps. Now the
+  columns follow too, the label counts seats (`1/2`), and `rosterOf()` is checked by verify.
+- **Next**: look at everything above on a phone both ways up; two real devices for bubbles, bumps, the pinned chit and the hype total.
+
 ### Live campus, Christmas sharing, Coming Soon votes (2026-12-15, local only)
 - **Draw calls**: unchanged, 43 Full / 39 Fast. Live players share the students' instanced mesh; sparks, star and cake share the fairy lights' mesh.
   Triangles 76.2k Full, 68.0k Fast (89.2%; verify's limit is 90%, so the next addition should trim Fast).

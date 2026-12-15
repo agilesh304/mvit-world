@@ -4,10 +4,12 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { PLAYER_REST_HEIGHT } from '../characters/AvatarKit';
 import { livePlayer } from '../controller/livePlayer';
+import { useStore } from '../activities/store';
+import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
-import { packPose, type LivePerson } from './crowd';
-import { liveBody, santaHat } from './flair';
+import { BUMP, SAY_SECONDS, packPose, type LivePerson } from './crowd';
+import { liveBody, playerSay, santaHat } from './flair';
 
 /** Close enough to wave at: about 4 m (1 unit = 1.2 m) */
 export const WAVE_REACH = 3.4;
@@ -19,6 +21,12 @@ export interface WaveTarget {
   id: string;
   name: string;
 }
+
+/** What somebody just said, over their head, in the reader's own voice */
+const SayBubble: React.FC<{ act: number }> = ({ act }) => {
+  const { lines } = useCopy().person;
+  return <span className="say-bubble">{act === BUMP ? '🤜🤛' : lines[act]}</span>;
+};
 
 interface LiveLayerProps {
   liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
@@ -32,6 +40,8 @@ interface LiveLayerProps {
 export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNear }) => {
   const [tags, setTags] = useState<LivePerson[]>([]);
   const groups = useRef(new Map<string, THREE.Group>());
+  const mine = useStore(playerSay);
+  const own = useRef<THREE.Group>(null);
   const s = useRef({ clock: 0, key: '', near: '' });
   useEffect(() => () => onNear(null), [onNear]);
 
@@ -42,12 +52,13 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);
     }
+    own.current?.position.set(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT + 1.75, livePlayer.z);
     s.current.clock += delta;
     if (s.current.clock < 0.2) return;
     s.current.clock = 0;
     const away = (p: { x: number; z: number }) => Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z);
     const around = [...crowd.people.values()].filter((p) => p.placed && away(p) < TAG_REACH).sort((a, b) => away(a) - away(b)).slice(0, MOST_TAGS);
-    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}`).sort().join();
+    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}${p.saidAgo < SAY_SECONDS ? p.said : ''}`).sort().join();
     if (key !== s.current.key) {
       s.current.key = key;
       setTags(around);
@@ -82,7 +93,8 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
           }}
         >
           <Html center zIndexRange={[8, 0]} pointerEvents="none">
-            <span className="name-plate">
+            <span className="name-plate relative">
+              {p.saidAgo < SAY_SECONDS && <SayBubble act={p.said} />}
               <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
               <span className="font-semibold">{p.card.name}</span>
               <span className="opacity-65">· {p.card.dept}</span>
@@ -90,6 +102,13 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
           </Html>
         </group>
       ))}
+      {mine && (
+        <group ref={own}>
+          <Html zIndexRange={[9, 0]} pointerEvents="none">
+            <SayBubble act={mine.act} />
+          </Html>
+        </group>
+      )}
     </>
   );
 };

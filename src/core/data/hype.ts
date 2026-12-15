@@ -3,7 +3,7 @@ import { createStore } from '../activities/store';
 /**
  * Votes for what ships next (campus board sneak peeks, students' stories). There is no server: each device keeps the set of voters it has
  * heard of, and devices that meet on the campus channel (presence/campusNet.ts) merge their sets. A voter counts once however often the
- * sets meet. A device may not have heard of every vote yet, so the number is shown as "101+".
+ * sets meet. The numbers shown are the votes this device has heard of, its own included, so they grow as players meet.
  */
 export type HypeBook = Record<string, string[]>;
 export interface HypeState {
@@ -12,8 +12,6 @@ export interface HypeState {
   book: HypeBook;
 }
 
-/** The count stays hidden until a card has more votes than this */
-export const HYPE_GATE = 100;
 const MAX_VOTERS = 3000;
 const MAX_CARDS = 80;
 const VOTER = /^[a-z0-9]{10}$/;
@@ -23,8 +21,11 @@ const CHUNK = 800;
 
 export const hypeCount = (book: HypeBook, card: string): number => book[card]?.length ?? 0;
 export const hasHyped = (s: HypeState, card: string): boolean => s.book[card]?.includes(s.me) ?? false;
-/** The number to print, or null while it is still under wraps */
-export const publicHype = (votes: number): number | null => (votes > HYPE_GATE ? votes : null);
+/** Every vote for these cards together, and the cards that have any, most hyped first (ties keep the order given) */
+export function rankHype(book: HypeBook, cards: readonly string[]): { total: number; top: Array<{ card: string; votes: number }> } {
+  const top = cards.map((card) => ({ card, votes: hypeCount(book, card) })).filter((x) => x.votes > 0).sort((a, b) => b.votes - a.votes);
+  return { total: top.reduce((n, x) => n + x.votes, 0), top };
+}
 
 /** Adds what is new in `raw` (a stranger's message, or the saved copy) and says what that was */
 export function mergeHype(book: HypeBook, raw: unknown): { book: HypeBook; added: HypeBook | null } {

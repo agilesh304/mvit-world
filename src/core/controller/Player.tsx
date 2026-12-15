@@ -512,7 +512,11 @@ export const Player: React.FC<PlayerProps> = ({
       strength: !spawned || s.seat ? 0 : cameraMode === 'third' ? FOLLOW.third : cameraMode === 'first' && onStick ? FOLLOW.firstTouch : 0,
     });
     // A wide arrival view settles in behind the player once they walk
-    if (spawned && !s.seat && cameraMode === 'third' && speed.current > 0.8) rig.settle(dt);
+    if (spawned && !s.seat && cameraMode === 'third' && speed.current > 0.8) {
+      rig.settle(dt);
+      // and a view left pointing at the floor or the sky levels itself, once the hand has been off it for a moment
+      if (!isDragging.current && !follow.paused) rig.level(dt);
+    }
     const view = Object.assign(_view, rig.update(dt, size.width / Math.max(1, size.height)));
     // Sprinting in the follow view: a little further back and a little wider (not with reduced motion, not when zoomed out)
     const sprintGoal = !calm && spawned && !s.seat && cameraMode === 'third' ? THREE.MathUtils.smoothstep(speed.current, 6.5, 9.5) : 0;
@@ -658,7 +662,7 @@ export const Player: React.FC<PlayerProps> = ({
         camera.position.copy(_desiredCamPos);
       }
     }
-    // Close behind aim at the waist a little ahead, wide views above the head, level when a wall pushed the camera in (aimHeight)
+    // Close behind aim at the shoulders a little ahead, wide views above the head, level when a wall pushed the camera in (aimHeight)
     const reach = Math.hypot(_desiredCamPos.x - target.x, _desiredCamPos.z - target.z);
     const { y: lookGoal, wide } = aimHeight(cameraMode, view.dist, reach, ducked);
     lookY.current += (lookGoal - lookY.current) * (1 - Math.exp(-6 * dt));

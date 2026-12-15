@@ -1,7 +1,8 @@
 import { createStore } from '../activities/store';
 import { hype, hypeChunks, hypeLink, learnHype, type HypeBook } from '../data/hype';
 import { loadPeer } from '../league/squad';
-import { LiveCrowd, MAX_LIVE, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
+import { readChit, treeChit, type Chit } from './chit';
+import { LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
 
 /**
  * The shared campus channel: students on campus at the same time see each other walk. Browser to browser like the Ground League rooms
@@ -9,7 +10,8 @@ import { LiveCrowd, MAX_LIVE, readCard, readPose, type LiveCard, type LivePerson
  * to it. When the hub leaves, whoever is quickest takes the id over. A full channel sends the next visitor to the next one. Without a network,
  * or with the broker away, nothing shows and the campus is simply yours; it tries again now and then.
  *
- * Only the name, department, shirt colour, avatar style, position and votes are sent. Nothing can be typed to anyone.
+ * Only the name, department, shirt colour, avatar style, position and votes are sent, and the numbers of ready-made lines (quick chat,
+ * Christmas chits). Nothing can be typed to anyone.
  */
 const HUB = 'mvit-campus-v1-';
 const CHANNELS = 4;
@@ -31,6 +33,10 @@ type Msg =
   | { t: 's'; s: Array<[string, PoseRow]> }
   /** guest to hub: `id` is who it is for. hub to guest: `id` is who waved, `you` whether it was at them */
   | { t: 'wave'; id: string; you?: boolean }
+  /** a quick-chat line or a fist bump (crowd.ts `readAct`), addressed like a wave */
+  | { t: 'act'; id: string; act: number; you?: boolean }
+  /** the latest fortune pulled at the Christmas tree */
+  | { t: 'chit'; chit: Chit }
   | { t: 'hype'; book: HypeBook }
   | { t: 'full' };
 
@@ -41,13 +47,15 @@ interface Guest {
   fresh: boolean;
   heard: number;
   waved: number;
+  acted: number;
+  pulled: number;
 }
 
 export const crowd = new LiveCrowd();
 /** Whether this device is on a channel, and how many others are */
 export const campusNet = createStore<{ on: boolean; others: number }>({ on: false, others: 0 });
-/** App listens: someone waved at this player */
-export const campusEvents: { wavedAt: (p: LivePerson) => void } = { wavedAt: () => {} };
+/** App listens: someone waved at this player, or said a quick line to them */
+export const campusEvents: { wavedAt: (p: LivePerson) => void; acted: (p: LivePerson, act: number) => void } = { wavedAt: () => {}, acted: () => {} };
 
 const SELF_HUB = 'hub';
 const net = {
@@ -145,7 +153,7 @@ function accept(conn: Conn, run: number): void {
       window.setTimeout(() => conn.close(), 400);
       return;
     }
-    net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: Date.now(), waved: 0 });
+    net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: Date.now(), waved: 0, acted: 0, pulled: 0 });
     for (const book of hypeChunks(hype.get().book)) post(conn, { t: 'hype', book });
   });
   conn.on('data', (raw: unknown) => {
@@ -154,8 +162,11 @@ function accept(conn: Conn, run: number): void {
     if (run !== net.run || !g || !msg || typeof msg !== 'object') return;
     g.heard = Date.now();
     if (msg.t === 'hi') {
+      const newcomer = !g.card;
       g.card = readCard(msg.card);
       tellRoster();
+      const pinned = treeChit.get();
+      if (newcomer && pinned) post(g.conn, { t: 'chit', chit: pinned });
     } else if (msg.t === 'p') {
       const row = readPose(msg.p);
       if (!row || !g.card) return;
@@ -168,6 +179,20 @@ function accept(conn: Conn, run: number): void {
       const p = crowd.wave(conn.peer);
       for (const [id, other] of net.guests) if (id !== conn.peer) post(other.conn, { t: 'wave', id: conn.peer, you: id === msg.id });
       if (p && msg.id === SELF_HUB) campusEvents.wavedAt(p);
+    } else if (msg.t === 'act') {
+      const act = readAct(msg.act);
+      if (act === null || !g.card || g.heard - g.acted < 900) return;
+      g.acted = g.heard;
+      const p = crowd.act(conn.peer, act);
+      for (const [id, other] of net.guests) if (id !== conn.peer) post(other.conn, { t: 'act', id: conn.peer, act, you: id === msg.id });
+      if (p && msg.id === SELF_HUB) campusEvents.acted(p, act);
+    } else if (msg.t === 'chit') {
+      const chit = readChit(msg.chit);
+      if (!chit || !g.card || g.heard - g.pulled < 700) return;
+      g.pulled = g.heard;
+      const signed = { ...chit, name: g.card.name, dept: g.card.dept }; // nobody pulls one in somebody else's name
+      treeChit.set(signed);
+      toGuests({ t: 'chit', chit: signed }, conn.peer);
     } else if (msg.t === 'hype') takeHype(msg.book, conn.peer);
   });
   conn.on('close', gone);
@@ -253,6 +278,13 @@ function visit(Ctor: PeerCtor, run: number): void {
       } else if (msg.t === 'wave') {
         const p = crowd.wave(msg.id);
         if (p && msg.you) campusEvents.wavedAt(p);
+      } else if (msg.t === 'act') {
+        const act = readAct(msg.act);
+        const p = act === null ? null : crowd.act(msg.id, act);
+        if (p && msg.you) campusEvents.acted(p, p.said);
+      } else if (msg.t === 'chit') {
+        const chit = readChit(msg.chit);
+        if (chit) treeChit.set(chit);
       } else if (msg.t === 'hype') takeHype(msg.book);
       else if (msg.t === 'full') again(400, net.channel + 1);
     });
@@ -331,4 +363,17 @@ export function setMyPose(row: PoseRow): void {
 export function sendWave(to = ''): void {
   if (net.hub) for (const [id, g] of net.guests) post(g.conn, { t: 'wave', id: SELF_HUB, you: id === to });
   else post(net.host, { t: 'wave', id: to });
+}
+/** A quick-chat line or a fist bump for `to`; everyone nearby sees the bubble */
+export function sendAct(to: string, act: number): void {
+  if (net.hub) for (const [id, g] of net.guests) post(g.conn, { t: 'act', id: SELF_HUB, act, you: id === to });
+  else post(net.host, { t: 'act', id: to, act });
+}
+/** The fortune just pulled hangs on the tree, here and on every screen of the channel */
+export function pinChit(raw: Chit): void {
+  const chit = readChit(raw);
+  if (!chit) return;
+  treeChit.set(chit);
+  if (net.hub) toGuests({ t: 'chit', chit });
+  else post(net.host, { t: 'chit', chit });
 }

@@ -70,6 +70,14 @@ export function seatOf(index: number, teamSize: number): { team: Team; slot: num
   return index < teamSize ? { team: 'blue', slot: index } : { team: 'orange', slot: index - teamSize };
 }
 
+/** Who the lobby shows where: one entry per seat of the mode (4, 2 or 1 a side), null for a bot. A practice match is you alone */
+export function rosterOf(s: Pick<SquadState, 'mode' | 'role' | 'members'>): Record<Team, Array<SquadMember | null>> {
+  const { teamSize, online } = SQUAD_MODES[s.mode];
+  const here = online && s.role !== 'solo' ? s.members : s.members.slice(0, 1);
+  const side = (team: Team) => Array.from({ length: teamSize }, (_, slot) => here[team === 'blue' ? slot : teamSize + slot] ?? null);
+  return { blue: side('blue'), orange: side('orange') };
+}
+
 export const roomCapacity = (mode: SquadMode): number => SQUAD_MODES[mode].teamSize * 2;
 
 /** A direct link that opens the lobby and joins the room (for WhatsApp) */

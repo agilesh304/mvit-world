@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { DistrictZone } from '../core/world/layout';
 import type { ActivitySession } from '../core/activities/types';
 import type { ActivePerk } from '../core/canteen/perks';
@@ -22,7 +22,7 @@ import { HeldChip } from './canteen/HeldChip';
 import type { SnackId } from '../core/canteen/snacks';
 import { CoinIcon } from './ProgressCard';
 import type { PlayerProfile } from './SpawnModal';
-import { VibeToggle } from './VibeToggle';
+import { SettingsDrawer } from './SettingsDrawer';
 import { IdChip } from './conduct/IdChip';
 import { conductTier } from '../core/data/conduct';
 import type { WaveTarget } from '../core/presence/LiveLayer';
@@ -53,6 +53,8 @@ interface CampusHUDProps {
   /** someone near enough to wave at, another player or a student (F) */
   wave: WaveTarget | null;
   onWave: () => void;
+  /** opens the card of the live player next to you (T) */
+  onChat: () => void;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
   onTeleport: (district: DistrictZone) => void;
@@ -128,6 +130,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   nearestNpc,
   wave,
   onWave,
+  onChat,
   playerPosRef,
   onToggleLowSpec,
   onTeleport,
@@ -138,14 +141,20 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
 }) => {
   const copy = useCopy();
   const [mapOpen, setMapOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [showHint, setShowHint] = useState(() => typeof window !== 'undefined' && !window.localStorage.getItem(HINT_KEY));
   /** the desktop Walk / Run switch */
   const running = useStore(runLock);
 
-  // Nobody runs on behind the map
+  // Nobody runs on behind the map or the settings
   useEffect(() => {
-    if (mapOpen) thumbStick.release();
-  }, [mapOpen]);
+    if (mapOpen || settingsOpen) thumbStick.release();
+  }, [mapOpen, settingsOpen]);
+  // a window, a seat's picture or a match closes the settings along with the HUD
+  useEffect(() => {
+    if (!visible) setSettingsOpen(false);
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -156,11 +165,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.code === 'KeyM') setMapOpen((v) => !v);
       if (e.code === 'KeyR') toggleRun();
       if (e.code === 'KeyF' && wave) onWave();
+      if (e.code === 'KeyT' && wave?.kind === 'live') onChat();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, onCycleCamera, wave, onWave]);
+  }, [visible, onCycleCamera, wave, onWave, onChat]);
 
   // The controls reminder leaves once the visitor has had time to read it, and does not come back
   useEffect(() => {
@@ -178,7 +188,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
     <>
       <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:p-4 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))]">
         <div className="flex items-start justify-between gap-3">
-          {/* Where you are, and when. Below it, the voice of the app */}
+          {/* Where you are, and when */}
           <div className="flex min-w-0 flex-col items-start gap-2">
           <div data-ui-control="true" className="hud-loc pointer-events-auto">
             {/* no room on an upright phone, where the arrow on the minimap shows the same */}
@@ -200,7 +210,6 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           </div>
           {/* On a phone held sideways these share a row, clear of the thumb stick */}
           <div className="flex flex-col items-start gap-2 [@media(max-height:480px)]:flex-row">
-            <VibeToggle />
             {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} isTouchDevice={isTouchDevice} onQuit={onQuitActivity} />}
             <IdChip worn={idWorn} score={progress.conduct.score} tier={conductTier(progress.conduct.score)} onToggle={onToggleId} />
             <FreshnessChip vitals={vitals} />
@@ -210,7 +219,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-2">
-            {/* one status strip: who you are, your coins, then sound, full screen and the graphics */}
+            {/* one status strip: who you are, your coins, then sound, full screen and the settings (voice, graphics) */}
             <div className="hud-strip pointer-events-auto" data-ui-control="true">
               <button
                 type="button"
@@ -231,13 +240,17 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <ScreenButton className="hud-strip-item px-2" />
               <button
                 type="button"
-                onClick={onToggleLowSpec}
-                aria-pressed={lowSpec}
-                title={lowSpec ? copy.hud.fastHint : copy.hud.fullHint}
-                className="hud-strip-item hud-quality"
+                onClick={(e) => {
+                  e.currentTarget.blur(); // or Space would press it again instead of jumping
+                  setSettingsOpen((v) => !v);
+                }}
+                aria-expanded={settingsOpen}
+                aria-label={copy.hud.settings.title}
+                title={copy.hud.settings.title}
+                className="hud-strip-item hud-settings"
               >
-                <span className={`h-2.5 w-2.5 rounded-full ${lowSpec ? 'bg-[#ff3d63]' : 'bg-steel-dim'}`} />
-                <span>{lowSpec ? copy.hud.fastShort : copy.hud.fullShort}</span>
+                <span className="text-[17px] leading-none" aria-hidden="true">⚙</span>
+                <span className="hidden sm:inline">{copy.hud.settings.title}</span>
               </button>
             </div>
             {/* stacked, or side by side on a phone held sideways, where the action buttons need the height */}
@@ -283,6 +296,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
 
         <div className="flex flex-col items-center gap-2">
           {wave && !isTouchDevice && (
+            <div className="flex items-center gap-2">
             <button
               type="button"
               data-ui-control="true"
@@ -290,11 +304,26 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 e.currentTarget.blur(); // or Space would press it again instead of jumping
                 onWave();
               }}
-              className="hud-chip pointer-events-auto"
+              className="hud-chip pointer-events-auto px-3.5"
             >
               {copy.hud.waveAt(wave.name)}
               <kbd className="key">F</kbd>
             </button>
+            {wave.kind === 'live' && (
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onChat();
+                }}
+                className="hud-chip hud-chip-chat pointer-events-auto px-3.5"
+              >
+                {copy.hud.chatWith(wave.name)}
+                <kbd className="key">T</kbd>
+              </button>
+            )}
+            </div>
           )}
           {(spot || nearestNpc) && !isTouchDevice && (
             <button
@@ -319,6 +348,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           )}
         </div>
       </div>
+
+      {settingsOpen && <SettingsDrawer lowSpec={lowSpec} onToggleLowSpec={onToggleLowSpec} onClose={closeSettings} />}
 
       {mapOpen && (
         <MapPanel

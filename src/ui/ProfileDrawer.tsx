@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useCopy } from '../core/copy/VibeContext';
 import type { CampusNPC } from '../core/npcs/mockRoster';
-import { HypeVote } from './HypeVote';
+import { HypeCount, HypeVote } from './HypeVote';
 
 interface ProfileDrawerProps {
   npc: CampusNPC | null;
@@ -44,13 +44,14 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
       <section
         data-ui-control="true"
         aria-label={`${npc.name}, student profile`}
-        className="panel pointer-events-auto fixed inset-x-0 bottom-0 z-50 max-h-[62dvh] overflow-y-auto rounded-b-none px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:bottom-auto sm:top-20 sm:left-4 sm:z-30 sm:max-h-[calc(100dvh-7rem)] sm:w-[320px] sm:rounded-b-[14px] sm:pb-5"
+        className="person-card panel pointer-events-auto"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3.5">
+        {/* the name and ✕ stay put, the rest scrolls under them */}
+        <div className="person-head">
+          <div className="flex min-w-0 items-center gap-3.5">
             {/* Student badge in their shirt colour */}
             <div
-              className="font-display grid h-14 w-11 shrink-0 place-items-center rounded-[9px] text-[17px] font-bold text-white"
+              className="person-badge"
               style={{ backgroundColor: npc.look.shirt, boxShadow: 'inset 0 5px 0 rgb(255 255 255 / 0.28)' }}
             >
               {npc.name
@@ -59,8 +60,8 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
                 .slice(0, 2)
                 .join('')}
             </div>
-            <div>
-              <h2 className="text-[19px] leading-tight font-bold">{npc.name}</h2>
+            <div className="min-w-0">
+              <h2 className="person-name">{npc.name}</h2>
               <p className="text-steel-dim mt-0.5 text-[13px]">
                 {npc.dept}, {npc.year}
               </p>
@@ -71,20 +72,24 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
             type="button"
             onClick={onClose}
             aria-label={copy.person.close}
-            className="hover:bg-slate-line -mt-1 -mr-1 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-lg"
+            className="person-close hover:bg-slate-line"
           >
             ✕
           </button>
         </div>
 
-        <blockquote className="font-display mt-4 text-[17px] leading-snug font-medium">“{quote}”</blockquote>
-        <p className="text-steel-dim mt-3 text-[14px] leading-relaxed">{bio}</p>
+        <div className="person-body">
+        <blockquote className="person-quote">“{quote}”</blockquote>
+        <p className="person-bio text-steel-dim">{bio}</p>
 
         {/* the conversation and quest that are not built yet: one vote per device says whose comes first */}
         {!npc.opens && (
-          <div className="tac-card story-card mt-4">
+          <div className="tac-card story-card mt-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h3 className="tac-card-title">{story.title}</h3>
+              <h3 className="tac-card-title">
+                {story.title}
+                <HypeCount card={npc.id} />
+              </h3>
               <span className="tac-soon">{copy.person.soon}</span>
             </div>
             <p className="tac-card-text">{story.body}</p>
@@ -92,9 +97,10 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
           </div>
         )}
 
-        <button type="button" onClick={() => onWave(npc)} className="action-button mt-4 w-full text-[15px]">
+        <button type="button" onClick={() => onWave(npc)} className="action-button mt-3 w-full text-[15px]">
           👋 {copy.person.wave}
         </button>
+        </div>
       </section>
     </>
   );

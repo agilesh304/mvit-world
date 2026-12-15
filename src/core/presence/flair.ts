@@ -1,4 +1,5 @@
 import { createStore } from '../activities/store';
+import { SAY_SECONDS } from './crowd';
 
 /** What the player's own student is doing or wearing for a while. The avatar reads it every frame; the campus channel sends it along */
 export const santaHat = createStore<boolean>(false);
@@ -23,6 +24,19 @@ export const waveNow = (): number => waveAmount(now() - playerWave.at);
 export function startWave(): boolean {
   if (now() - playerWave.at < 1.6) return false;
   playerWave.at = now();
+  return true;
+}
+/** The player's own speech bubble: a quick-chat line or a fist bump (an `Act` of crowd.ts) */
+export const playerSay = createStore<{ act: number } | null>(null);
+let saidAt = -1e9;
+let sayTimer = 0;
+/** false while the last line has only just gone up */
+export function startSay(act: number): boolean {
+  if (now() - saidAt < 1.2) return false;
+  saidAt = now();
+  playerSay.set({ act });
+  window.clearTimeout(sayTimer);
+  sayTimer = window.setTimeout(() => playerSay.set(null), SAY_SECONDS * 1000);
   return true;
 }
 /** A student waves back a moment later */

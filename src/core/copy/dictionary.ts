@@ -24,7 +24,8 @@ export type BragKind = 'sweep' | 'decider' | 'streak';
 type PlaceId = DistrictZone['id'];
 
 export interface Copy {
-  vibe: { group: string; general: string; local: string };
+  /** `localFull`: where there is room to say what Local is (the title, the settings) */
+  vibe: { group: string; general: string; local: string; localFull: string };
   /** `label` replaces the official name from layout.ts */
   places: Record<PlaceId, { label?: string; tagline: string }>;
   views: Record<CameraMode, { label: string; hint: string }>;
@@ -39,6 +40,10 @@ export interface Copy {
     talkTo(name: string): string;
     /** the chip next to another player or a student (F) */
     waveAt(name: string): string;
+    /** the chip that opens another player's card (T) */
+    chatWith(name: string): string;
+    /** the ⚙ drawer, top right */
+    settings: { title: string; voice: string; graphics: string; close: string };
     /** what the button says where something can be opened */
     spots: Record<SpotAction, string>;
     controls: { walk: string; run: string; toggle: string; jump: string; look: string; view: string };
@@ -70,14 +75,16 @@ export interface Copy {
     avatar: string;
     version: string;
     back: string;
-    settings: { voice: string; graphics: string; sound: string; screen: string; fast: string; full: string };
+    settings: { voice: string; graphics: string; sound: string; screen: string };
     credits: { title: string; lines: string[] };
     customize: { title: string; intro: string };
   };
   /** `waved`: the toast after your wave; `wavedAt`: after someone else's. `story` is the card of a conversation that is not built yet */
-  person: { wave: string; waved(name: string): string; wavedAt(name: string): { title: string; body: string }; close: string; soon: string; story(name: string): { title: string; body: string } };
-  /** Votes for what ships next (data/hype.ts): the count stays hidden up to 100 */
-  hype: { vote: string; voted: string; support: string; supported: string; early: string; gathering: string; count(n: number): string };
+  person: { wave: string; waved(name: string): string; wavedAt(name: string): { title: string; body: string }; close: string; soon: string; story(name: string): { title: string; body: string };
+    /** another live player's card: the fist bump, and the quick-chat lines (QUICK_LINES of them, in the order they are sent as numbers) */
+    live: string; bump: string; bumpSent(name: string): string; bumped(name: string): { title: string; body: string }; says: string; lines: string[] };
+  /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
+  hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string; story(name: string): string };
   npcs: Record<string, { quote: string; bio: string }>;
   daily: {
     dateline(date: string, number: number): string;
@@ -336,10 +343,17 @@ export interface Copy {
     wishes: string[];
     /** the card after lighting a wish star, the wish link, and the picture */
     cardTitle: string;
+    /** the fortune chits: pull one, another, share it; `chits` is CHIT_COUNT fortunes, the same ones in both voices */
+    pull: string;
+    again: string;
+    chitTitle: string;
+    chitFor(name: string, dept: string): string;
     share: string;
     shared: string;
-    shareText(name: string, link: string): string;
-    someone: string;
+    shareText(fortune: string, link: string): string;
+    /** the latest fortune, hanging on the tree */
+    pinned(name: string): string;
+    chits: Array<(name: string, dept: string) => string>;
     ring: string;
     snap: string;
     close: string;
@@ -438,7 +452,7 @@ export interface Copy {
 }
 
 const GENERAL: Copy = {
-  vibe: { group: 'Language style', general: 'General', local: 'Local' },
+  vibe: { group: 'Language style', general: 'General', local: 'Local', localFull: 'Local (Tanglish)' },
   places: {
     courtyard: { tagline: 'A seated Buddha at the heart of campus' },
     main_block: { tagline: 'Open-air steps, deck and lawn' },
@@ -461,13 +475,15 @@ const GENERAL: Copy = {
   hud: {
     fastOn: 'Fast graphics',
     fastOff: 'Full detail',
-    fastShort: 'Fast',
-    fullShort: 'Full',
-    fastHint: 'Fast graphics are on. Switch to full detail',
-    fullHint: 'Switch to fast graphics for slower devices',
+    fastShort: 'Smooth',
+    fullShort: 'High',
+    fastHint: 'Lighter graphics, steadier frames. Best on phones',
+    fullHint: 'Full detail. Pick Smooth if the campus stutters',
     profileHint: 'Your profile and progress',
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
+    chatWith: (name) => `💬 Chat with ${name}`,
+    settings: { title: 'Settings', voice: 'Language style', graphics: 'Graphics', close: 'Close settings' },
     spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
@@ -507,7 +523,7 @@ const GENERAL: Copy = {
     avatar: 'Avatar',
     version: 'v1.3 · MVIT WebGL',
     back: 'Back',
-    settings: { voice: 'Language style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen', fast: 'Fast', full: 'Full detail' },
+    settings: { voice: 'Language style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen' },
     credits: {
       title: 'Credits',
       lines: [
@@ -526,6 +542,12 @@ const GENERAL: Copy = {
     close: 'Close student profile',
     soon: 'Coming soon',
     story: (name) => ({ title: `Talk with ${name}`, body: `${name} has a story and a quest on the way. Back it, and the most supported one ships next.` }),
+    live: 'On campus now',
+    bump: '🤜🤛 Send Hype / Fist Bump',
+    bumpSent: (name) => `Fist bump sent to ${name}`,
+    bumped: (name) => ({ title: `${name} sent you a fist bump!`, body: 'Walk up and send the hype back.' }),
+    says: 'Say something. It pops up over your head',
+    lines: ['Up for a match?', 'Canteen break?', 'You are on fire!', 'Go mark attendance!'],
   },
   hype: {
     vote: '🔥 Hype',
@@ -533,8 +555,12 @@ const GENERAL: Copy = {
     support: 'Support Story 🔥',
     supported: 'Supported 🔥',
     early: 'Vote to unlock early',
-    gathering: 'Gathering student hype...',
-    count: (n) => `🔥 ${n}+ Hyped`,
+    counted: 'Your vote is in',
+    count: (n) => `${n} 🔥`,
+    total: 'Total Campus Hype',
+    top: 'Top hyped features',
+    none: 'No hype yet. Cast the first vote below.',
+    story: (name) => `${name} Story`,
   },
   npcs: {
     'npc-aarav': {
@@ -1059,14 +1085,34 @@ const GENERAL: Copy = {
       'Starlight on, exams off. For tonight, anyway.',
     ],
     cardTitle: 'Your wish star is lit',
-    share: 'Share Wish Link',
+    pull: 'Pull a Christmas Chit',
+    again: 'Pull Another',
+    chitTitle: 'Your Christmas Chit',
+    chitFor: (name, dept) => `For ${name} · ${dept}`,
+    share: 'Share Fortune on WhatsApp',
     shared: 'Copied! Paste it in WhatsApp',
-    shareText: (name, link) => `🎄⭐ ${name} lit a wish star for you at APJ Space, MVIT! Open it and wave back: ${link}`,
-    someone: 'A friend',
-    ring: 'Ring again',
+    shareText: (fortune, link) => `🎄 My Christmas chit from the APJ Space tree, MVIT: "${fortune}" Pull yours: ${link}`,
+    pinned: (name) => `${name}'s chit`,
+    chits: [
+      (name) => `${name}, your attendance will land on exactly 75%. Not 74.9. Exactly 75.`,
+      (name) => `A surprise viva is coming, ${name}. They will ask the one question you read.`,
+      (name) => `The canteen will still have samosas when you get there, ${name}. That is your miracle for the year.`,
+      (name, dept) => `${dept} will lift a cup soon. ${name} will be in the photo: back row, eyes closed.`,
+      (name) => `Sunrise at Beach Road is calling you, ${name}. So is the 8:55 bell. Choose wisely.`,
+      (name) => `Your record note will be signed in one visit, ${name}. Nobody will say "come tomorrow".`,
+      (name, dept) => `${name}, a group project is coming where all four people work. Nobody in ${dept} will believe you.`,
+      (name) => `Rain holiday energy is with you, ${name}. Finish the assignment anyway.`,
+      (name) => `Your code will run the first time, ${name}. Do not touch it. Do not even scroll.`,
+      (name, dept) => `A ${dept} senior will hand you the legendary notes, ${name}. The ones with diagrams.`,
+      (name) => `The last seat on the college bus is yours, ${name}. Window side.`,
+      (name) => `Your slice of plum cake will have the cherry, ${name}. Guard it from Biscuit.`,
+      (name) => `Placement season is smiling at you, ${name}. Iron the shirt now, not at 7:40 AM.`,
+      (name, dept) => `Next semester ${name} will sit in the first row. For one day. ${dept} will talk about it for years.`,
+    ],
+    ring: 'Ring Bell',
     snap: 'Holiday Snap',
     close: 'Close',
-    lit: (coins) => ({ title: `Wish star lit. +${coins} Canteen Coins`, body: 'Share your wish link, so a friend gets a star too.' }),
+    lit: (coins) => ({ title: `Wish star lit. +${coins} Canteen Coins`, body: 'Now pull a Christmas chit and see what the tree says.' }),
     drop: {
       star: { title: 'A Golden Pondy Star!', body: 'It is drifting round the tree. Jump to catch it.' },
       cake: { title: 'Flying plum cake!', body: 'It is drifting round the tree. Jump to catch it.' },
@@ -1203,7 +1249,7 @@ const addr = (style: AvatarStyle): string => (style === 'girl' ? 'ma' : style ==
 const say = (id: string, quote: string) => ({ ...GENERAL.npcs[id], quote });
 
 const LOCAL: Copy = {
-  vibe: { group: 'Pechu style', general: 'General', local: 'Local' },
+  vibe: { group: 'Pechu style', general: 'General', local: 'Local', localFull: 'Local (Tanglish)' },
   places: {
     courtyard: { label: 'Buddha Statue', tagline: 'Ella batch oda first group photo spot' },
     main_block: { tagline: "'Group study' nu solli 3 hours, oru page" },
@@ -1226,13 +1272,15 @@ const LOCAL: Copy = {
   hud: {
     fastOn: 'Speed mode',
     fastOff: 'Full gethu',
-    fastShort: 'Speed',
-    fullShort: 'Gethu',
-    fastHint: 'Speed mode la irukku. Full detail venumna tap pannu',
-    fullHint: 'Phone heat aagudha? Speed mode ku maathu',
+    fastShort: 'Smooth',
+    fullShort: 'High',
+    fastHint: 'Lag illaama odum. Phone ku idhu thaan best',
+    fullHint: 'Full gethu detail. Phone heat aagudha? Smooth ku maathu',
     profileHint: 'Un profile, un attendance',
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,
+    chatWith: (name) => `💬 ${name} kitta pesu`,
+    settings: { title: 'Settings', voice: 'Pechu style', graphics: 'Graphics', close: 'Settings close pannu' },
     spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
@@ -1272,7 +1320,7 @@ const LOCAL: Copy = {
     avatar: 'Avatar',
     version: 'v1.3 · MVIT WebGL',
     back: 'Back',
-    settings: { voice: 'Pechu style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen', fast: 'Speed', full: 'Full gethu' },
+    settings: { voice: 'Pechu style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen' },
     credits: {
       title: 'Credits',
       lines: [
@@ -1291,6 +1339,12 @@ const LOCAL: Copy = {
     close: 'Profile close pannu',
     soon: 'Seekiram varudhu',
     story: (name) => ({ title: `${name} kitta pesu`, body: `${name} oda kadhai ready aagudhu. Support pannu, adhigam support vaangunadhu thaan first varum.` }),
+    live: 'Ippo campus la',
+    bump: '🤜🤛 Gethu kudu / Fist Bump',
+    bumpSent: (name) => `${name} ku fist bump pochu`,
+    bumped: (name) => ({ title: `${name} unakku fist bump kuduthaanga!`, body: 'Pakkathula poi nee um onnu kudu.' }),
+    says: 'Oru line sollu, un thalai mela varum',
+    lines: ['Match vaanga!', 'Canteen polama?', 'Mass bro!', 'Attendance podu!'],
   },
   hype: {
     vote: '🔥 Gethu kudu',
@@ -1298,8 +1352,12 @@ const LOCAL: Copy = {
     support: 'Story ku Support 🔥',
     supported: 'Support pannitta 🔥',
     early: 'Vote podu, seekiram varum',
-    gathering: 'Pasanga ellaam seraanga...',
-    count: (n) => `🔥 ${n}+ per gethu`,
+    counted: 'Un vote vandhaachu',
+    count: (n) => `${n} 🔥`,
+    total: 'Motha Campus Gethu',
+    top: 'Top la irukkura features',
+    none: 'Innum vote illa. Mudhal vote nee podu!',
+    story: (name) => `${name} Kadhai`,
   },
   npcs: {
     'npc-aarav': say('npc-aarav', 'Oru bug fix panna vandhen, ippo maintainer aagitten. 4 manikku courtyard steps ku vaa, pudhu build kaatren.'),
@@ -1773,14 +1831,34 @@ const LOCAL: Copy = {
       'Natchathiram ready, vibe ready. Exam mattum apram paakalam.',
     ],
     cardTitle: 'Un natchathiram jolikkudhu',
-    share: 'Wish Link anuppu',
+    pull: 'Choki Edunga',
+    again: 'Innoru Choki',
+    chitTitle: 'Un Christmas Choki',
+    chitFor: (name, dept) => `${name} · ${dept} ku`,
+    share: 'WhatsApp la share pannu',
     shared: 'Copy aachu! WhatsApp la paste pannu',
-    shareText: (name, link) => `🎄⭐ ${name} unakkaga MVIT APJ Space la oru star eththirukkaanga! Open panni kai aattu: ${link}`,
-    someone: 'Un friend',
-    ring: 'Innoru vaati',
+    shareText: (fortune, link) => `🎄 MVIT APJ maratha kitta en Christmas choki: "${fortune}" Nee um onnu edu: ${link}`,
+    pinned: (name) => `${name} oda choki`,
+    chits: [
+      (name) => `${name}, un attendance correct ah 75% la nikkum. 74.9 illa. Semma escape!`,
+      (name) => `Thideer viva varudhu, ${name}. Nee padicha andha ore kelvi thaan varum!`,
+      (name) => `Nee canteen pogum bodhu samosa innum irukkum, ${name}. Indha varusha miracle idhu thaan.`,
+      (name, dept) => `${dept} seekiram oru cup adikkum. Photo la ${name} last row, kannu moodi.`,
+      (name) => `Beach Road sunrise unna koopidudhu, ${name}. 8:55 bell um koopidudhu. Nee ye decide pannu.`,
+      (name) => `Record note ore visit la sign aagum, ${name}. "Naalaikku vaa" nu yaarum solla maattaanga.`,
+      (name, dept) => `${name}, group project la naalu perum velai seivaanga. ${dept} la yaarum namba maattaanga.`,
+      (name) => `Mazhai leave vibe un pakkam, ${name}. Aana assignment ah mudichudu.`,
+      (name) => `Un code first time eh odum, ${name}. Apram adha thodaadha. Scroll kooda pannaadha.`,
+      (name, dept) => `${dept} senior oruthar andha legend notes ah tharuvaanga, ${name}. Diagram oda!`,
+      (name) => `College bus la last seat unakku thaan, ${name}. Adhuvum window side!`,
+      (name) => `Un plum cake la cherry irukkum, ${name}. Biscuit paakaama saapidu.`,
+      (name) => `Placement unna paathu sirikkudhu, ${name}. Shirt ah ippove iron pannu, kaalaila 7:40 ku illa.`,
+      (name, dept) => `Adutha semester ${name} first bench. Ore oru naal. ${dept} la varusha kanakka pesuvaanga.`,
+    ],
+    ring: 'Bell adi',
     snap: 'Holiday Snap',
     close: 'Close pannu',
-    lit: (coins) => ({ title: `Star eththiyaachu! +${coins} Canteen Coins`, body: 'Link ah friend ku anuppu, avangalukkum oru star.' }),
+    lit: (coins) => ({ title: `Star eththiyaachu! +${coins} Canteen Coins`, body: 'Ippo oru choki edu, maram enna solludhu nu paaru.' }),
     drop: {
       star: { title: 'Golden Pondy Star varudhu!', body: 'Maratha suthi midhakkudhu. Jump panni pidi!' },
       cake: { title: 'Plum cake parakkudhu!', body: 'Maratha suthi midhakkudhu. Jump panni pidi!' },

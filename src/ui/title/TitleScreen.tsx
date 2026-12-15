@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useVibe } from '../../core/copy/VibeContext';
 import { AVATAR_STYLES } from '../../core/characters/avatarMesh';
 import { DEPT_OPTIONS, saveProfile, type PlayerProfile } from '../SpawnModal';
+import { GraphicsToggle } from '../SettingsDrawer';
 import { VibeToggle } from '../VibeToggle';
 import { SoundButton } from '../SoundButton';
 import { ScreenButton } from '../ScreenButton';
@@ -79,6 +80,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
         </div>
       </div>
       <h1 className="sr-only">MVIT Walk Around</h1>
+
+      {/* the voice, before anything else: new players see at once that there is Tanglish */}
+      <VibeToggle full className="title-vibe" />
 
       <nav ref={menu} className="title-menu" aria-label="MVIT Walk Around">
         {ITEMS.map((item, i) => (
@@ -179,10 +183,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
               )}
               {panel === 'settings' && (
                 <div className="flex flex-col gap-3">
-                  <div className="tac-row"><span>{t.settings.voice}</span><VibeToggle /></div>
+                  <div className="tac-row"><span>{t.settings.voice}</span><VibeToggle full /></div>
                   <div className="tac-row">
                     <span>{t.settings.graphics}</span>
-                    <button type="button" onClick={onToggleLowSpec} aria-pressed={lowSpec} className="tac-chip tac-chip-on min-w-[110px]">{lowSpec ? t.settings.fast : t.settings.full}</button>
+                    <GraphicsToggle lowSpec={lowSpec} onToggle={onToggleLowSpec} />
                   </div>
                   <div className="tac-row"><span>{t.settings.sound}</span><SoundButton className="panel panel-button px-3" /></div>
                   <div className="tac-row"><span>{t.settings.screen}</span><ScreenButton className="panel panel-button px-3" /></div>

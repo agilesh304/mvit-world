@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { StaticCollider } from 'bvhecctrl';
+import { useStore } from '../../core/activities/store';
 import { sfx } from '../../core/audio/sfx';
 import { livePlayer } from '../../core/controller/livePlayer';
 import { useCopy } from '../../core/copy/VibeContext';
+import { treeChit } from '../../core/presence/chit';
 import { DetailZone, detailView, tagZone, type ZoneSpec } from '../../core/perf/detailZones';
 import { SHADOW_LAYER, requestShadowRedraw } from '../../core/scene/shadowCasters';
 import type { CampusAnchors } from '../../core/world/anchors';
@@ -44,6 +46,23 @@ export function createChristmasMeshes(anchors: Pick<CampusAnchors, 'MAIN_ROOF_ED
   lights.matrixAutoUpdate = false;
   return { decor: tagZone(decor, CHRISTMAS_ZONE), lights: tagZone(lights, CHRISTMAS_ZONE) };
 }
+
+/** The latest fortune pulled, a star bobbing among the boughs (HTML, so no draw call). A tap reads it, another tap folds it up */
+const PinnedChit: React.FC = () => {
+  const t = useCopy().festive;
+  const chit = useStore(treeChit);
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [chit]);
+  if (!chit) return null;
+  return (
+    <Html center position={[TREE.x, 3.2, TREE.z]} zIndexRange={[9, 0]}>
+      <button type="button" data-ui-control="true" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`wish-pin pointer-events-auto ${open ? 'wish-pin-open' : ''}`}>
+        <span className="wish-pin-name">★ {t.pinned(chit.name)}</span>
+        {open && <span className="wish-pin-text">“{t.chits[chit.n](chit.name, chit.dept)}”</span>}
+      </button>
+    </Html>
+  );
+};
 
 const ChristmasCampus: React.FC<{ anchors: CampusAnchors }> = ({ anchors }) => {
   const copy = useCopy();
@@ -178,6 +197,7 @@ const ChristmasCampus: React.FC<{ anchors: CampusAnchors }> = ({ anchors }) => {
           <meshBasicMaterial />
         </mesh>
       </StaticCollider>
+      {near && <PinnedChit />}
       {(near || wish !== null) && (
         <Html center position={[TREE.x, TREE.starY + 0.9, TREE.z]} zIndexRange={[9, 0]} pointerEvents="none">
           <span className="name-plate">{wish !== null ? copy.festive.wishes[wish] : `${copy.festive.tree} · ${copy.festive.treeHint}`}</span>

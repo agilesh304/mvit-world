@@ -1,27 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { useCopy } from '../../core/copy/VibeContext';
+import { chitBox } from '../../core/presence/chit';
 import { wishLink, type FriendWish } from '../../seasons/festive';
 
 const COPIED_MS = 2600;
 
-/** Over the bottom of the picture after a wish star is lit: send it to a friend, ring again, or clear the screen for a picture */
+/**
+ * Over the bottom of the picture after a wish star is lit: pull a fortune chit, ring the bell again, or clear the screen for a picture. A
+ * pulled chit is a gold-framed slip with a student's fortune in their own name, to share or to pull again
+ */
 export const FestiveCard: React.FC<{
   name: string;
   dept: string;
+  /** a chit was pulled: its fortune goes up on the tree (App) */
+  onPull: (n: number) => void;
   onRing: () => void;
   onSnap: () => void;
   onClose: () => void;
-}> = ({ name, dept, onRing, onSnap, onClose }) => {
+}> = ({ name, dept, onPull, onRing, onSnap, onClose }) => {
   const copy = useCopy();
   const t = copy.festive;
   const [copied, setCopied] = useState(false);
+  const [chit, setChit] = useState<number | null>(null);
+  const who = name.trim() || copy.arrival.fallbackName;
+  const fortune = chit === null ? '' : t.chits[chit](who, dept);
+  const pull = () => {
+    const n = chitBox.draw();
+    setChit(n);
+    setCopied(false);
+    onPull(n);
+  };
   useEffect(() => {
     if (!copied) return;
     const id = window.setTimeout(() => setCopied(false), COPIED_MS);
     return () => window.clearTimeout(id);
   }, [copied]);
   const share = async () => {
-    const text = t.shareText(name.trim() || t.someone, wishLink(window.location.origin + window.location.pathname, name, dept));
+    const text = t.shareText(fortune, wishLink(window.location.origin + window.location.pathname, name, dept));
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -29,6 +44,33 @@ export const FestiveCard: React.FC<{
       window.prompt(t.share, text); // no clipboard here: the text to copy by hand
     }
   };
+  if (chit !== null)
+    return (
+      <section data-ui-control="true" aria-label={t.chitTitle} className="chit-slip toast-in pointer-events-auto">
+        <header className="flex items-center justify-between gap-2">
+          <h2 className="chit-title">★ {t.chitTitle}</h2>
+          <button type="button" onClick={() => setChit(null)} aria-label={t.close} className="chit-close">
+            ✕
+          </button>
+        </header>
+        {/* keyed by the fortune: every pull unrolls a new slip */}
+        <div key={chit} className="chit-paper" aria-live="polite">
+          <p className="chit-for">{t.chitFor(who, dept)}</p>
+          <p className="chit-text">“{fortune}”</p>
+        </div>
+        <button type="button" onClick={() => void share()} className="tac-cta w-full" aria-live="polite">
+          {copied ? t.shared : t.share}
+        </button>
+        <div className="mt-2 flex gap-2">
+          <button type="button" onClick={pull} className="festive-pill">
+            🎄 {t.again}
+          </button>
+          <button type="button" onClick={onRing} className="festive-pill">
+            🔔 {t.ring}
+          </button>
+        </div>
+      </section>
+    );
   return (
     <section data-ui-control="true" aria-label={t.cardTitle} className="festive-card panel toast-in pointer-events-auto">
       <div className="flex items-center justify-between gap-2">
@@ -37,8 +79,8 @@ export const FestiveCard: React.FC<{
           ✕
         </button>
       </div>
-      <button type="button" onClick={() => void share()} className="tac-cta w-full" aria-live="polite">
-        {copied ? t.shared : t.share}
+      <button type="button" onClick={pull} className="tac-cta w-full">
+        🎁 {t.pull}
       </button>
       <div className="mt-2 flex gap-2">
         <button type="button" onClick={onRing} className="festive-pill">

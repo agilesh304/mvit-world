@@ -33,14 +33,15 @@ const EYE_LIFT = 0.525;
 
 /**
  * Follow is a close third-person view in the manner of open-world games: camera about 2 units (2.4 m) up and 4 back, aiming at the
- * player's waist a little ahead, so the whole body, the ground round the feet (a dog at heel, a guard's cone) and the buildings all fit.
+ * player's shoulders (1.4 m) a little ahead: a level picture with the horizon in its upper third, the whole body and a dog at heel below.
+ * It never looks down steeper than about 30 degrees, and levels itself again while you walk (`ViewRig.level`).
  * On a landscape screen it looks over the right shoulder (player a little left of centre); a narrow phone stays nearly centred and
  * stands further back with a wider lens. The numbers were tuned against shots on desktop and on a 360 px phone.
  */
 export const VIEW_MODES: Record<CameraMode, ViewMode> = {
   // Follow looks up as far as the sky (pitch to -65 degrees: the Christmas canopy, the tower tops); the boom itself stops at a low angle
   // (BOOM_LOW) and the lens tilts up from there (skyTilt). Eyes: 80 degrees either way
-  third: { yawOffset: 0, pitch: 0.15, pitchRange: [-1.13, 1.34], dist: 4.0, distRange: [2.6, 115], fov: [46, 50], lift: 0.6, eyes: 0, shoulder: [0.32, 0.1], ahead: 0.3, portraitDist: 0.45 },
+  third: { yawOffset: 0, pitch: 0.14, pitchRange: [-1.13, 0.5], dist: 4.1, distRange: [2.6, 115], fov: [50, 52], lift: 0.6, eyes: 0, shoulder: [0.32, 0.1], ahead: 0.3, portraitDist: 0.45 },
   first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.4, 1.4], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
   front: { yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
   drone: { yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
@@ -76,6 +77,9 @@ const KEYS = ['yawOffset', 'pitch', 'dist', 'lift', 'eyes', 'fov', 'shoulder', '
 /** After a jump across the map the follow camera starts wide; once the player walks it settles in behind them over about this long */
 const ARRIVAL_SETTLE = 1.6;
 export const VIEW_BLEND_SECONDS = 0.75;
+/** The follow camera levels itself while the player walks: share of the tilt taken back per second, its top speed (radians per second), and
+ *  the zoom past which it stays put (a wide overview is a view somebody chose) */
+const LEVEL = { rate: 1.3, max: 0.4, within: 24 } as const;
 
 /**
  * Pitch and zoom of each mode, plus the blend between the last two.
@@ -167,6 +171,13 @@ export class ViewRig {
     }
   }
 
+  /** Walking with no hand on the camera: a tilted follow view springs gently back to the level framing, from the floor or from the sky */
+  level(dt: number): void {
+    if (this.mode !== 'third' || this.arriving || !(dt > 0) || this.dist.third > LEVEL.within) return;
+    const off = VIEW_MODES.third.pitch - this.pitch.third;
+    this.pitch.third += THREE.MathUtils.clamp(off * (1 - Math.exp(-LEVEL.rate * dt)), -LEVEL.max * dt, LEVEL.max * dt);
+  }
+
   update(dt: number, aspect: number): ViewParams {
     const goal = this.goal(aspect);
     if (this.blend < 1) this.blend = Math.min(1, this.blend + (Number.isFinite(dt) ? dt : 0) / VIEW_BLEND_SECONDS);
@@ -198,18 +209,21 @@ export function viewPosition(out: THREE.Vector3, target: THREE.Vector3, yaw: num
   return out.set(target.x + Math.sin(a) * h + Math.cos(a) * side, target.y + Math.sin(pitch) * p.dist + p.lift, target.z + Math.cos(a) * h - Math.sin(a) * side);
 }
 
+/** Shoulder height, 1.4 m (1.17 units) above the ground, measured from the capsule centre */
+const SHOULDER_AIM = 0.345;
+
 const smoothstep = (x: number, a: number, b: number) => THREE.MathUtils.smoothstep(x, a, b);
 
 /**
- * How high above the capsule centre the camera aims, by how far back it stands (`reach`, flat). Close behind (the follow view) at the waist,
- * so the whole body and the ground round it are in the picture; a wide view above the head for the buildings; pushed in close by a wall
+ * How high above the capsule centre the camera aims, by how far back it stands (`reach`, flat). Close behind (the follow view) at the shoulders,
+ * so the picture stays level with the whole body in its lower half; a wide view above the head for the buildings; pushed in close by a wall
  * more level. `wide` (0..1) also tells how much of the look-ahead to keep
  */
 export function aimHeight(mode: CameraMode, dist: number, reach: number, ducked: boolean): { y: number; wide: number } {
   const wide = smoothstep(reach, 5.5, 10.5);
   if (mode === 'front') return { y: 0.3, wide };
   if (dist > 24) return { y: 1.05, wide };
-  const close = THREE.MathUtils.lerp(0.75, 0, smoothstep(reach, 1.4, 3.2));
+  const close = THREE.MathUtils.lerp(0.75, SHOULDER_AIM, smoothstep(reach, 1.4, 3.2));
   const y = THREE.MathUtils.lerp(close, 2.75, wide);
   return { y: ducked ? Math.min(y, 1.05) : y, wide };
 }

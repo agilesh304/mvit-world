@@ -20,6 +20,8 @@ interface MobileControlsProps {
   /** someone near enough to wave at */
   wave?: WaveTarget | null;
   onWave?: () => void;
+  /** opens the card of the live player next to you */
+  onChat?: () => void;
   /** On a bench only the stick stays, out of sight until touched: pushing it gets you up, and the bench brings its own buttons */
   seated: boolean;
   /**
@@ -42,6 +44,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onSpot,
   wave = null,
   onWave,
+  onChat,
   seated,
   arena = false,
 }) => {
@@ -293,9 +296,17 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       </button>}
 
       {!seated && wave && (
-        <button type="button" data-ui-control="true" onPointerDown={(e) => e.stopPropagation()} onClick={onWave} className="touch-wave hud-chip pointer-events-auto active:scale-95">
-          {copy.hud.waveAt(wave.name)}
-        </button>
+        <div className="touch-wave">
+          {/* next to another player both chips share the row, so the wave drops the name: the chat says it */}
+          <button type="button" data-ui-control="true" onPointerDown={(e) => e.stopPropagation()} onClick={onWave} className="hud-chip pointer-events-auto px-3.5 active:scale-95">
+            {wave.kind === 'live' ? `👋 ${copy.person.wave}` : copy.hud.waveAt(wave.name)}
+          </button>
+          {wave.kind === 'live' && (
+            <button type="button" data-ui-control="true" onPointerDown={(e) => e.stopPropagation()} onClick={onChat} className="hud-chip hud-chip-chat pointer-events-auto px-3.5 active:scale-95">
+              {copy.hud.chatWith(wave.name)}
+            </button>
+          )}
+        </div>
       )}
 
       {!seated && (spot || nearestNpc) && (
