@@ -3,7 +3,7 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
-- **Ground League sticky aim, throwing arc, squeeze bottle and ink, desk and Duck fixes, 2026-12-15: commit `PENDING`**, on `feat/ground-league`
+- **Ground League sticky aim, throwing arc, squeeze bottle and ink, desk and Duck fixes, 2026-12-15: commit `83bc2b2`**, on `feat/ground-league`
   on top of `2b7c59d`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked, so the new effect shader and the gear
   have not been seen on a GPU yet. Try `?autospawn&arena=1&autostart=1&gear=balloon&firing=1` (also `paper`, `bottle`).
 - **Landscape window bounds + 2-across lists, PT Sir zero-honour chase, 2026-12-15: commit `47f79ff`**, on `feat/ground-league` on top of
