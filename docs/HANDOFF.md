@@ -3,7 +3,7 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
-- **Live campus players and Wave, APJ Christmas sharing and instant catch, Coming Soon cards and the hype gate, 2026-12-15: commit `@@HASH@@`**,
+- **Live campus players and Wave, APJ Christmas sharing and instant catch, Coming Soon cards and the hype gate, 2026-12-15: commit `2fc59b9`**,
   on `feat/ground-league` on top of `cc160b0`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the new spark
   shader, the Santa hat and the cards have not been seen on a GPU yet. Try `?autospawn&season=christmas&time=20:00&at=31.3,-10.4,-2.5` (E lights
   the star), `?xmas=1&from=Divya&dept=CSE`, and two devices or two browser profiles on `?autospawn` for live players.
