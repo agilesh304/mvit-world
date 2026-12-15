@@ -1207,16 +1207,26 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.squad-slots {
+/* Blue on the left, Orange on the right, a seat a row */
+.squad-teams {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
 }
-/* a smaller side fills the row with the seats it has */
-.squad-slots[data-seats='1'] {
-  grid-template-columns: 1fr;
+.squad-side {
+  min-width: 0;
+  padding: 0.3rem 0.35rem 0.4rem;
+  border-radius: 11px;
+  border-top: 3px solid;
+  background: rgb(255 255 255 / 0.04);
+}
+.squad-slots {
+  display: grid;
+  gap: 4px;
 }
 .squad-slot {
+  width: 100%;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -1225,6 +1235,44 @@
   border-radius: 9px;
   border: 1px dashed rgb(255 255 255 / 0.22);
   color: var(--color-steel-dim);
+}
+.squad-slot-open:not(:disabled) {
+  cursor: pointer;
+}
+.squad-slot-open:not(:disabled):hover,
+.squad-slot-open:not(:disabled):active {
+  border-color: #ffd75a;
+  color: #ffd75a;
+}
+.squad-bots {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 6px;
+  padding: 0.2rem 0.5rem;
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  color: var(--color-steel);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.squad-bots:disabled {
+  opacity: 0.7;
+}
+.squad-bots-state {
+  min-width: 42px;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+}
+.squad-bots-on {
+  background: #ffd75a;
+  color: #14213d;
 }
 .squad-slot-on {
   border-style: solid;
@@ -1323,10 +1371,25 @@
     font-size: 10px;
   }
   .squad-slots[data-seats='4'] {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .squad-slot {
-    min-height: 30px;
+    min-height: 32px;
+    gap: 0.25rem;
+    padding-right: 0.25rem;
+  }
+  .squad-avatar {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
+  .squad-slots[data-seats='4'] .squad-tag {
+    padding: 0 0.2rem;
+    font-size: 9px;
+  }
+  .squad-bots {
+    min-height: 32px;
+    margin-top: 4px;
   }
   .squad-note {
     display: none;
@@ -2806,6 +2869,10 @@
   top: calc(max(0.75rem, env(safe-area-inset-top)) + 3rem);
   right: max(0.75rem, env(safe-area-inset-right));
   width: min(360px, calc(100vw - 1.5rem));
+  /* on a phone held sideways the drawer is taller than the screen: it scrolls */
+  max-height: calc(100dvh - max(0.75rem, env(safe-area-inset-top)) - 3.75rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.5rem 0.85rem 0.8rem;
 }
 .settings-row {
@@ -2821,6 +2888,43 @@
 .settings-row button {
   padding: 0 0.75rem;
   white-space: nowrap;
+}
+.upvote {
+  margin-top: 0.7rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+.upvote-button {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 0.4rem;
+  border-radius: 10px;
+  background: #ffd75a;
+  color: #14213d;
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.upvote-button:disabled {
+  background: rgb(255 215 90 / 0.18);
+  color: #ffd75a;
+}
+.upvote-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 0.3rem;
+}
+.upvote-chip {
+  min-height: 36px;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  font-size: 12px;
+  font-weight: 700;
+}
+.upvote-chip:disabled {
+  border-color: #ffd75a;
+  color: #ffd75a;
 }
 .title-vibe {
   position: absolute;

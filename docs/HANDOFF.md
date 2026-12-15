@@ -3,6 +3,10 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
+- **Two-team lobby with side switching, bots on/off (human 2v1 and 1v2), Upvote the Game in ⚙, 2026-12-15: commit `PENDING`**, on
+  `feat/ux-polish` on top of `065b0f2`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the new lobby and the
+  upvote section have not been seen on a screen, and seats have not been switched between two real devices. Try `?autospawn&arena=1` (tap a seat
+  on Orange, turn bots off), Create Room with two more browser profiles on the invite link, and ⚙ on campus.
 - **UX polish: level Follow camera, ⚙ settings, compact landscape cards, live quick chat, hype totals, Christmas chits, 2026-12-15: commit `53f9fbf`**,
   on `feat/ux-polish` on top of `911efde`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: no new card, drawer or
   bubble has been seen on a screen yet. Try `?autospawn&touch=1&open=paper` and `&open=board` on a sideways phone, `/` for the title,
@@ -65,6 +69,20 @@ _Last updated: 2026-12-15. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+
+### Two-team lobby, bots on/off, Upvote the Game (2026-12-15)
+- **Lobby**: Blue left, Orange right, 4 / 2 / 1 seats each. Every open seat is a button for host, guest and solo player. A guest's tap shows at
+  once and goes to the host (`seat` message), whose `roster` has the last word when two tap the same seat. A smaller mode keeps people in the
+  seats it still has, moves the rest to free ones, and benches the overflow (the host always plays).
+- **Fill Empty Slots with Bots** (host or solo; practice always has bots): off, Start needs a player on each side and only players take the
+  pitch. Somebody who leaves mid-match still becomes a bot, so the others can finish. Play Again with a side empty goes back to the lobby.
+- **Athlete ids** now come from `seats.ts` on every screen (create, inputs, drops, this screen's own athlete). `stepMatch` drives athlete 0 from
+  `remote` when the host sits elsewhere.
+- **Two older bugs fixed on the way**: a guest whose host left mid-match took over the host's athlete instead of their own (`ownSetup`), and
+  "X is helping you up" only worked for athlete 0.
+- **⚙ Upvote**: one upvote and three reactions, once per device, through `castHype`, so they persist and sync like the other votes. The count is the
+  votes this device has heard of, not a global total. The drawer scrolls on a short screen.
+- Checks: seat moves, Start with bots off, a 2v1 and a 1v2 to the whistle with the host in the last seat, the upvotes.
 ### UX polish (2026-12-15, local only, branch `feat/ux-polish`)
 - **Draw calls**: unchanged, 43 Full / 39 Fast, arena 26 + 3. Bubbles, the pinned chit and the cards are HTML. Fast draws 89.2% of Full's triangles.
 - **Camera**: Follow aims at 1.4 m instead of the waist, stands 4.1 back with a 50 / 52 degree lens, and looks down about 30 degrees at most (it could

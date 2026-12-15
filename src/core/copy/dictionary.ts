@@ -43,7 +43,14 @@ export interface Copy {
     /** the chip that opens another player's card (T) */
     chatWith(name: string): string;
     /** the ⚙ drawer, top right */
-    settings: { title: string; voice: string; graphics: string; close: string };
+    settings: {
+      title: string;
+      voice: string;
+      graphics: string;
+      close: string;
+      /** 👍 votes for the game itself (core/data/hype.ts), once per device */
+      upvote: { title: string; button: string; done: string; count(n: number): string; liked: string; reactions: Record<'campus' | 'league' | 'controls', string> };
+    };
     /** what the button says where something can be opened */
     spots: Record<SpotAction, string>;
     controls: { walk: string; run: string; toggle: string; jump: string; look: string; view: string };
@@ -156,7 +163,6 @@ export interface Copy {
       modes: Record<'clash' | 'duo' | 'showdown' | 'practice', { name: string; sub: string }>;
       squad: string;
       rivals: string;
-      invite: string;
       bot: string;
       host: string;
       you: string;
@@ -173,7 +179,18 @@ export interface Copy {
       online(n: number, seats: number): string;
       waitHost: string;
       start: string;
+      /** An open seat's hover text and label for a screen reader: tap to sit there */
+      take(team: string): string;
+      open: string;
+      bots: string;
+      on: string;
+      off: string;
       autofill: string;
+      /** bots off, the teams as they stand: "2v1, players only" */
+      playersOnly(blue: number, orange: number): string;
+      needBoth: string;
+      /** more friends than seats */
+      bench(n: number): string;
       how: string;
       errors: Record<'offline' | 'notFound' | 'full' | 'hostLeft' | 'started', string>;
       lobby: string;
@@ -483,7 +500,20 @@ const GENERAL: Copy = {
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
     chatWith: (name) => `💬 Chat with ${name}`,
-    settings: { title: 'Settings', voice: 'Language style', graphics: 'Graphics', close: 'Close settings' },
+    settings: {
+      title: 'Settings',
+      voice: 'Language style',
+      graphics: 'Graphics',
+      close: 'Close settings',
+      upvote: {
+        title: 'Upvote MVIT World',
+        button: 'Upvote the Game',
+        done: 'Upvoted',
+        count: (n) => (n === 1 ? '1 upvote' : `${n} upvotes`),
+        liked: 'What do you like most?',
+        reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
+      },
+    },
     spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
@@ -702,9 +732,8 @@ const GENERAL: Copy = {
         showdown: { name: '1v1 Showdown', sub: 'First to 7' },
         practice: { name: 'Practice', sub: 'You and bots' },
       },
-      squad: 'Your squad · Team Blue',
+      squad: 'Team Blue',
       rivals: 'Team Orange',
-      invite: '+ Invite',
       bot: 'Bot',
       host: 'Host',
       you: 'You',
@@ -721,7 +750,15 @@ const GENERAL: Copy = {
       online: (n, seats) => `${n} of ${seats} in the room`,
       waitHost: 'Waiting for the host to start…',
       start: 'Start match',
-      autofill: 'Empty seats fill with bots',
+      take: (team) => `Sit here: ${team}`,
+      open: 'Open',
+      bots: 'Fill Empty Slots with Bots',
+      on: 'ON',
+      off: 'OFF',
+      autofill: 'Tap an open slot to switch teams. Bots take the empty ones.',
+      playersOnly: (blue, orange) => `${blue}v${orange}, players only. Tap an open slot to switch teams.`,
+      needBoth: 'Each team needs at least one player, or turn bots on.',
+      bench: (n) => `${n} waiting for a free slot`,
       how: 'Splash the other team until their Cleanliness hits zero. Duck behind cover, High-Five a kneeling teammate back up.',
       errors: {
         offline: 'Could not reach the room service. Playing on this device.',
@@ -1280,7 +1317,20 @@ const LOCAL: Copy = {
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,
     chatWith: (name) => `💬 ${name} kitta pesu`,
-    settings: { title: 'Settings', voice: 'Pechu style', graphics: 'Graphics', close: 'Settings close pannu' },
+    settings: {
+      title: 'Settings',
+      voice: 'Pechu style',
+      graphics: 'Graphics',
+      close: 'Settings close pannu',
+      upvote: {
+        title: 'MVIT World ku upvote',
+        button: 'Game ku upvote podu',
+        done: 'Upvote pottaachu',
+        count: (n) => `${n} upvote`,
+        liked: 'Edhu semma?',
+        reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
+      },
+    },
     spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
@@ -1448,9 +1498,8 @@ const LOCAL: Copy = {
         showdown: { name: '1v1 Showdown', sub: '7 first ah' },
         practice: { name: 'Practice', sub: 'Nee plus bots' },
       },
-      squad: 'Un squad · Team Blue',
+      squad: 'Team Blue',
       rivals: 'Team Orange',
-      invite: '+ Kooptu vaa',
       bot: 'Bot',
       host: 'Host',
       you: 'Nee',
@@ -1467,7 +1516,15 @@ const LOCAL: Copy = {
       online: (n, seats) => `${seats} la ${n} per room la`,
       waitHost: 'Host start pannuvaanga, wait pannu…',
       start: 'Match aarambi',
-      autofill: 'Kaali seat ku bot varum',
+      take: (team) => `Inga ukkaaru: ${team}`,
+      open: 'Kaali',
+      bots: 'Kaali slot ku bots podu',
+      on: 'ON',
+      off: 'OFF',
+      autofill: 'Kaali slot ah tap panni team maaru. Meedhi slot ku bots varum.',
+      playersOnly: (blue, orange) => `${blue}v${orange}, namma pasanga mattum. Kaali slot ah tap panni team maaru.`,
+      needBoth: 'Rendu team layum oru aal aavadhu venum, illa bots ah ON pannu.',
+      bench: (n) => `${n} per slot ku waiting`,
       how: 'Ethir team Cleanliness zero aagura varaikkum splash pannu. Cover pinnaadi kuni, kunijirukkura team mate ku Proxy kudu.',
       errors: {
         offline: 'Room service kidaikkala. Indha phone laye vilayaadu.',

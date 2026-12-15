@@ -2,12 +2,13 @@ import { createStore } from '../activities/store';
 import type { Team } from './arenaLayout';
 import type { PlayerInput } from './leagueMatch';
 import type { MatchSnapshot } from './matchNet';
+import { BENCH, athleteAt, reseat, sameSeat, takeSeat, validSeat, type Seat } from './seats';
 
 /**
  * The Ground League Squad Lobby: the mode, who is in the room, and the room itself. A room is browser to browser (PeerJS over WebRTC data
  * channels, the free PeerJS broker only introduces the two ends): the host's 4-digit code is its peer id, guests connect to it. The host
- * runs the match (`stepMatch` with every guest's input) and sends snapshots; guests send their input and draw what comes back. Empty seats
- * are bots. Without a network, or alone, everything stays on this device. PeerJS is its own lazy chunk: nobody who plays solo downloads it.
+ * runs the match (`stepMatch` with every guest's input) and sends snapshots; guests send their input and draw what comes back. Anybody takes
+ * any open seat of either team; empty seats are bots unless the host turns them off. Without a network, or alone, everything stays on this device. PeerJS is its own lazy chunk: nobody who plays solo downloads it.
  */
 export type SquadMode = 'clash' | 'duo' | 'showdown' | 'practice';
 export const SQUAD_MODE_ORDER: readonly SquadMode[] = ['clash', 'duo', 'showdown', 'practice'];
@@ -18,7 +19,7 @@ export const SQUAD_MODES: Record<SquadMode, { teamSize: number; target: number; 
   practice: { teamSize: 4, target: 15, online: false },
 };
 
-export interface SquadMember {
+export interface SquadMember extends Seat {
   /** peer id, or 'local' on this device */
   id: string;
   name: string;
@@ -31,7 +32,9 @@ export interface LeagueSetup {
   seed: number;
   teamSize: number;
   target: number;
-  humans: Array<{ team: Team; slot: number; name: string; peer: string }>;
+  humans: Array<Seat & { name: string; peer: string }>;
+  /** false: only the real players take the pitch */
+  bots: boolean;
   nonce: number;
 }
 
@@ -45,8 +48,10 @@ export interface SquadState {
   code: string | null;
   net: 'off' | 'connecting' | 'open';
   error: SquadError | null;
-  /** seat order: the host first, then guests as they joined */
+  /** the host first, then guests as they joined; each with the seat they took */
   members: SquadMember[];
+  /** Fill Empty Slots with Bots, the host's switch (practice always has them) */
+  bots: boolean;
   /** this screen's member id */
   self: string;
   setup: LeagueSetup | null;
@@ -55,7 +60,7 @@ export interface SquadState {
 const PREFIX = 'mvit-ground-league-';
 const MAX_MEMBERS = 8;
 
-export const squad = createStore<SquadState>({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [], self: 'local', setup: null });
+export const squad = createStore<SquadState>({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [], bots: true, self: 'local', setup: null });
 const patch = (p: Partial<SquadState>) => squad.set({ ...squad.get(), ...p });
 
 /** Guest inputs on the host, by athlete id (MatchScene reads them every frame); one-shots are cleared once used */
@@ -65,17 +70,24 @@ export const snapInbox: MatchSnapshot[] = [];
 /** A guest left mid-match (host): their athlete becomes a bot. The host left (guest): everyone else does */
 export const netDrops: Array<{ peer: string }> = [];
 
-/** The seats: members in order fill Blue, then Orange */
-export function seatOf(index: number, teamSize: number): { team: Team; slot: number } {
-  return index < teamSize ? { team: 'blue', slot: index } : { team: 'orange', slot: index - teamSize };
+/** Who plays the next match: everyone in the room, or you alone (no room, or a practice) */
+const playing = (s: Pick<SquadState, 'mode' | 'role' | 'members'>): SquadMember[] =>
+  SQUAD_MODES[s.mode].online && s.role !== 'solo' ? s.members : s.members.slice(0, 1);
+
+/** Who the lobby shows where: one entry per seat of the mode (4, 2 or 1 a side), null for an open one */
+export function rosterOf(s: Pick<SquadState, 'mode' | 'role' | 'members'>): Record<Team, Array<SquadMember | null>> {
+  const here = playing(s);
+  const side = (team: Team) => Array.from({ length: SQUAD_MODES[s.mode].teamSize }, (_, slot) => here.find((m) => sameSeat(m, { team, slot })) ?? null);
+  return { blue: side('blue'), orange: side('orange') };
 }
 
-/** Who the lobby shows where: one entry per seat of the mode (4, 2 or 1 a side), null for a bot. A practice match is you alone */
-export function rosterOf(s: Pick<SquadState, 'mode' | 'role' | 'members'>): Record<Team, Array<SquadMember | null>> {
-  const { teamSize, online } = SQUAD_MODES[s.mode];
-  const here = online && s.role !== 'solo' ? s.members : s.members.slice(0, 1);
-  const side = (team: Team) => Array.from({ length: teamSize }, (_, slot) => here[team === 'blue' ? slot : teamSize + slot] ?? null);
-  return { blue: side('blue'), orange: side('orange') };
+/** Whether empty seats become bots in the next match */
+export const botsFill = (s: Pick<SquadState, 'mode' | 'bots'>): boolean => s.bots || !SQUAD_MODES[s.mode].online;
+
+/** A match needs somebody on each side: bots see to it, or two or more players who sit apart */
+export function canStart(s: Pick<SquadState, 'mode' | 'role' | 'members' | 'bots'>): boolean {
+  const r = rosterOf(s);
+  return botsFill(s) || (r.blue.some(Boolean) && r.orange.some(Boolean));
 }
 
 export const roomCapacity = (mode: SquadMode): number => SQUAD_MODES[mode].teamSize * 2;
@@ -97,7 +109,8 @@ type Conn = import('peerjs').DataConnection;
 
 type Msg =
   | { t: 'hello'; name: string; colour: string }
-  | { t: 'roster'; members: SquadMember[]; mode: SquadMode }
+  | { t: 'roster'; members: SquadMember[]; mode: SquadMode; bots: boolean }
+  | { t: 'seat'; team: Team; slot: number }
   | { t: 'start'; setup: LeagueSetup }
   | { t: 'lobby' }
   | { t: 'in'; input: PlayerInput }
@@ -141,13 +154,13 @@ function teardown(): void {
   snapInbox.length = 0;
 }
 
-const selfMember = (host: boolean, id = 'local'): SquadMember => ({ id, name: net.me.name, colour: net.me.colour, host });
+const selfMember = (host: boolean, id = 'local'): SquadMember => ({ id, name: net.me.name, colour: net.me.colour, host, team: 'blue', slot: 0 });
 
 /** Into the lobby, alone, on entering Ground League */
 export function squadReset(me: { name: string; colour: string }): void {
   teardown();
   net.me = { name: (me.name || 'Player').slice(0, 16), colour: me.colour };
-  squad.set({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], self: 'local', setup: null });
+  squad.set({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], bots: true, self: 'local', setup: null });
 }
 
 /** Out of Ground League: the room closes */
@@ -162,14 +175,38 @@ function broadcast(msg: Msg): void {
 
 function sendRoster(): void {
   const s = squad.get();
-  broadcast({ t: 'roster', members: s.members, mode: s.mode });
+  broadcast({ t: 'roster', members: s.members, mode: s.mode, bots: s.bots });
+}
+
+/** Take an open seat on either team, at once on this screen; a guest's goes to the host, whose roster has the last word */
+export function pickSeat(team: Team, slot: number): void {
+  const s = squad.get();
+  const { online, teamSize } = SQUAD_MODES[s.mode];
+  if (s.role === 'guest') {
+    if (!online) return;
+    if (net.host?.open) net.host.send({ t: 'seat', team, slot } satisfies Msg);
+  }
+  let members = s.members;
+  // a practice shows you alone: a friend's seat looks open there, so the two trade places
+  if (!online) members = members.map((m) => (m.id !== s.self && sameSeat(m, { team, slot }) ? { ...m, ...BENCH } : m));
+  const moved = takeSeat(members, s.self, { team, slot }, teamSize);
+  if (moved === members) return;
+  patch({ members: reseat(moved, teamSize) });
+  if (s.role === 'host') sendRoster();
+}
+
+/** Fill Empty Slots with Bots, on or off: the host's (or a solo player's) to say */
+export function setSquadBots(bots: boolean): void {
+  if (squad.get().role === 'guest') return;
+  patch({ bots });
+  sendRoster();
 }
 
 export function setSquadMode(mode: SquadMode): void {
   const s = squad.get();
   if (s.role === 'guest') return;
-  // a smaller mode than the room holds keeps everyone in the lobby; the extra seats go to the next match only if there is room
-  patch({ mode });
+  // a smaller mode than the room holds keeps everyone in the lobby: whoever has no seat left waits on the bench
+  patch({ mode, members: reseat(s.members, SQUAD_MODES[mode].teamSize) });
   sendRoster();
 }
 
@@ -177,7 +214,9 @@ export function setSquadMode(mode: SquadMode): void {
 export async function createRoom(attempt = 0): Promise<void> {
   teardown();
   const code = String(1000 + Math.floor(Math.random() * 9000));
-  patch({ role: 'host', code, net: 'connecting', error: null, members: [selfMember(true)], self: 'local' });
+  // the seat picked before the room opened stays yours
+  const mine = squad.get().role === 'guest' ? undefined : squad.get().members[0];
+  patch({ role: 'host', code, net: 'connecting', error: null, members: [{ ...selfMember(true), ...(mine && { team: mine.team, slot: mine.slot }) }], self: 'local' });
   let Peer: PeerLib['Peer'];
   try {
     Peer = (await loadPeer()).Peer;
@@ -219,15 +258,22 @@ export async function createRoom(attempt = 0): Promise<void> {
       if (msg.t === 'hello') {
         const s = squad.get();
         if (s.members.some((m) => m.id === conn.peer)) return;
-        patch({ members: [...s.members, { id: conn.peer, name: String(msg.name || 'Friend').slice(0, 16), colour: String(msg.colour || '#888') , host: false }] });
+        const joined: SquadMember = { id: conn.peer, name: String(msg.name || 'Friend').slice(0, 16), colour: String(msg.colour || '#888'), host: false, ...BENCH };
+        patch({ members: reseat([...s.members, joined], SQUAD_MODES[s.mode].teamSize) });
         sendRoster();
         // joining while a match runs: watch the lobby until the next one
+      } else if (msg.t === 'seat') {
+        const s = squad.get();
+        const mode = SQUAD_MODES[s.mode];
+        const seat: Seat = { team: msg.team, slot: msg.slot };
+        if (mode.online && validSeat(seat, mode.teamSize)) patch({ members: [...takeSeat(s.members, conn.peer, seat, mode.teamSize)] });
+        // always an answer: two who tap the same seat both see who got it
+        sendRoster();
       } else if (msg.t === 'in') {
         const setup = squad.get().setup;
         const seat = setup?.humans.findIndex((h) => h.peer === conn.peer) ?? -1;
         if (!setup || seat < 0) return;
-        const h = setup.humans[seat];
-        const id = h.team === 'blue' ? h.slot : setup.teamSize + h.slot;
+        const id = athleteAt(setup, setup.humans[seat]);
         const prev = remoteInputs[id];
         // a desk asked for since the last frame stays asked for until the match has used it
         remoteInputs[id] = { ...msg.input, desk: msg.input.desk || (prev?.desk ?? false) };
@@ -237,7 +283,8 @@ export async function createRoom(attempt = 0): Promise<void> {
       net.conns.delete(conn.peer);
       const s = squad.get();
       if (!s.members.some((m) => m.id === conn.peer)) return;
-      patch({ members: s.members.filter((m) => m.id !== conn.peer) });
+      // anyone on the bench takes the seat that opened
+      patch({ members: reseat(s.members.filter((m) => m.id !== conn.peer), SQUAD_MODES[s.mode].teamSize) });
       netDrops.push({ peer: conn.peer });
       sendRoster();
     };
@@ -285,8 +332,9 @@ export async function joinRoom(code: string): Promise<void> {
     conn.on('data', (raw: unknown) => {
       const msg = raw as Msg;
       if (!msg || typeof msg !== 'object') return;
-      if (msg.t === 'roster') patch({ members: msg.members, mode: msg.mode });
-      else if (msg.t === 'full') fail('full');
+      if (msg.t === 'roster') {
+        if (Array.isArray(msg.members) && SQUAD_MODE_ORDER.includes(msg.mode)) patch({ members: msg.members, mode: msg.mode, bots: msg.bots !== false });
+      } else if (msg.t === 'full') fail('full');
       else if (msg.t === 'start') {
         // a match the host started without us in it (we joined while it ran): wait for the next one
         if (!msg.setup.humans.some((h) => h.peer === squad.get().self)) return;
@@ -301,34 +349,43 @@ export async function joinRoom(code: string): Promise<void> {
     const gone = () => {
       if (net.peer !== peer) return;
       window.clearTimeout(timeout);
-      const wasMatch = squad.get().phase === 'match';
+      const { phase, setup, self } = squad.get();
+      const wasMatch = phase === 'match';
       teardown();
       // mid-match the game goes on against bots on this device; in the lobby we are simply alone again
       if (wasMatch) netDrops.push({ peer: 'host' });
-      patch({ role: 'solo', code: null, net: 'off', error: 'hostLeft', members: [selfMember(true)], self: 'local', ...(wasMatch ? {} : { setup: null }) });
+      patch({ role: 'solo', code: null, net: 'off', error: 'hostLeft', members: [selfMember(true)], self: 'local', bots: true, setup: wasMatch && setup ? ownSetup(setup, self) : null });
     };
     conn.on('close', gone);
     conn.on('error', gone);
   });
 }
 
+/** A guest's setup once the host is gone: this screen is 'local' from now on, so its own seat must be the one called that */
+export const ownSetup = (setup: LeagueSetup, self: string): LeagueSetup => ({
+  ...setup,
+  humans: setup.humans.map((h) => ({ ...h, peer: h.peer === self ? 'local' : h.peer === 'local' ? 'host' : h.peer })),
+});
+
 /** Leave the room, stay in the lobby alone */
 export function leaveRoom(): void {
   teardown();
-  patch({ role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], self: 'local' });
+  patch({ role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], bots: true, self: 'local' });
 }
 
 /**
- * Start (or restart) a match: the host or a solo player. Seats go to the room in order (Blue first); empty ones are bots. Practice is
- * always solo
+ * Start (or restart) a match: the host or a solo player. Everyone plays in the seat they took; empty ones are bots, or stay empty with
+ * bots off. Practice is always solo. Null when there is nothing to start (a guest, or bots off with a side empty)
  */
 export function startSquadMatch(): LeagueSetup | null {
   const s = squad.get();
-  if (s.role === 'guest') return null;
+  if (s.role === 'guest' || !canStart(s)) return null;
   const mode = SQUAD_MODES[s.mode];
-  const members = s.role === 'host' && mode.online ? s.members.slice(0, mode.teamSize * 2) : [s.members[0] ?? selfMember(true)];
-  const humans = members.map((m, i) => ({ ...seatOf(i, mode.teamSize), name: i === 0 && s.role === 'solo' ? 'You' : m.name, peer: m.id }));
-  const setup: LeagueSetup = { seed: Math.floor(Math.random() * 1e9), teamSize: mode.teamSize, target: mode.target, humans, nonce: ++net.nonce };
+  const members = s.members.length ? playing(s) : [selfMember(true)];
+  const humans = members
+    .filter((m) => validSeat(m, mode.teamSize))
+    .map((m) => ({ team: m.team, slot: m.slot, name: s.role === 'solo' ? 'You' : m.name, peer: m.id }));
+  const setup: LeagueSetup = { seed: Math.floor(Math.random() * 1e9), teamSize: mode.teamSize, target: mode.target, humans, bots: botsFill(s), nonce: ++net.nonce };
   for (const k of Object.keys(remoteInputs)) delete remoteInputs[Number(k)];
   netDrops.length = 0;
   patch({ setup, phase: 'match', error: null });

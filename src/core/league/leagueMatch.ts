@@ -2,6 +2,7 @@ import { ARENA, DRUM, DRUMS, PROPS, SPAWNS, inArena, toWorld, type Team } from '
 import { BOT_NAMES, GEAR, GEAR_ORDER, MATCH, type GearId } from './leagueRules';
 import { CoverIndex, clip, faceNormal, hitBody, toPrism, type Prism } from './splash';
 import type { NavGraph } from './navGrid';
+import { seatsOf } from './seats';
 import { createBrain, stepBot, type BotBrain } from './leagueBots';
 
 /**
@@ -128,13 +129,15 @@ export interface MatchOptions {
   /** athletes a side: 4 (4v4, the default), 2 (2v2) or 1 (1v1 Showdown) */
   teamSize?: number;
   /**
-   * The real players (a Squad Lobby room). Blue slot 0 is always athlete 0, the one `stepMatch`'s own input drives (the host); the others
-   * take the seats named here and are driven by `remote` inputs. Empty seats are bots. Default: just the player at Blue slot 0
+   * The real players (a Squad Lobby room), in the seats named here. Athlete ids follow `seatsOf` (seats.ts): the host may sit anywhere.
+   * Empty seats are bots unless `bots` is off. Default: just the player at Blue slot 0
    */
   humans?: ReadonlyArray<{ team: Team; slot: number; name: string }>;
+  /** false: empty seats stay empty (a human 2v1) */
+  bots?: boolean;
 }
 
-/** Athlete ids in a match of `teamSize` a side: Blue slots first, then Orange */
+/** Athlete ids in a match of `teamSize` a side with every seat filled: Blue slots first, then Orange (seats.ts `athleteAt` for any match) */
 export const athleteIdOf = (team: Team, slot: number, teamSize: number): number => (team === 'blue' ? slot : teamSize + slot);
 
 export interface MatchState {
@@ -213,13 +216,12 @@ export function createMatch(world: MatchWorld, opts: MatchOptions = {}): MatchSt
   const size = Math.max(1, Math.min(4, Math.round(opts.teamSize ?? 4)));
   const humans = opts.allBots ? [] : (opts.humans ?? [{ team: 'blue' as Team, slot: 0, name: 'You' }]);
   const human = (team: Team, slot: number) => humans.find((h) => h.team === team && h.slot === slot);
-  for (const team of ['blue', 'orange'] as const)
-    for (let slot = 0; slot < size; slot++) {
-      const h = human(team, slot);
-      // the bots keep their names by seat; Blue's first seat only goes to a bot for verify (and keeps its old name there)
-      const botName = team === 'blue' ? (slot === 0 ? (opts.allBots ? 'You' : 'Sanjay') : BOT_NAMES.blue[slot - 1]) : BOT_NAMES.orange[slot];
-      add(team, slot, !h, h ? h.name : botName);
-    }
+  for (const { team, slot } of seatsOf({ teamSize: size, humans, bots: opts.allBots || opts.bots !== false })) {
+    const h = human(team, slot);
+    // the bots keep their names by seat; Blue's first seat goes to a bot when its player sits elsewhere (verify's keeps its old name there)
+    const botName = team === 'blue' ? (slot === 0 ? (opts.allBots ? 'You' : 'Sanjay') : BOT_NAMES.blue[slot - 1]) : BOT_NAMES.orange[slot];
+    add(team, slot, !h, h ? h.name : botName);
+  }
   const m: MatchState = {
     phase: 'countdown',
     countdown: opts.countdown ?? MATCH.countdown,
@@ -777,7 +779,8 @@ function drive(m: MatchState, me: Athlete, input: PlayerInput, step: number): vo
 
 /**
  * One step of the match. `input` drives athlete 0 unless it is a bot; `remote` drives the other real players by athlete id (a room's
- * host runs the match for everyone). Events of the step are in `m.events` (the caller empties it)
+ * host runs the match for everyone), athlete 0 too when there is no `input` (the host sits elsewhere). Events of the step are in
+ * `m.events` (the caller empties it)
  */
 export function stepMatch(m: MatchState, dt: number, input: PlayerInput | null, remote?: Readonly<Record<number, PlayerInput>>): void {
   const step = Math.min(dt, 0.05);
@@ -797,7 +800,7 @@ export function stepMatch(m: MatchState, dt: number, input: PlayerInput | null, 
   if (remote)
     for (const [id, r] of Object.entries(remote)) {
       const a = m.athletes[Number(id)];
-      if (a && !a.bot && a.id !== 0 && r) drive(m, a, r, step);
+      if (a && !a.bot && (a.id !== 0 || !input) && r) drive(m, a, r, step);
     }
   if (m.phase !== 'over') {
     for (const a of m.athletes) {

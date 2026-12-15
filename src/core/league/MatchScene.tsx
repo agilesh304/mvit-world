@@ -15,10 +15,11 @@ import { drumSolid, matchWorld } from './matchWorld';
 import { createMatchVisuals } from './matchVisuals';
 import { GEAR, GEAR_ORDER, MATCH, SPLASH } from './leagueRules';
 import { LOCK, lockTurn, newLock, updateLock } from './aimLock';
-import { athleteIdOf, createMatch, crosshairTarget, flightPath, handAt, handY, launchAim, liftable, lob, mvpOf, nextGear, stepMatch, type MatchEvent, type MatchState, type PlayerInput } from './leagueMatch';
+import { athleteAt, sameSeat } from './seats';
+import { createMatch, crosshairTarget, flightPath, handAt, handY, launchAim, liftable, lob, mvpOf, nextGear, stepMatch, type MatchEvent, type MatchState, type PlayerInput } from './leagueMatch';
 import { createBrain } from './leagueBots';
 import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from './matchNet';
-import { netDrops, remoteInputs, sendInput, sendSnapshot, snapInbox, squad, startSquadMatch, type LeagueSetup } from './squad';
+import { netDrops, remoteInputs, sendInput, sendSnapshot, snapInbox, squad, squadToLobby, startSquadMatch, type LeagueSetup } from './squad';
 import { leagueAim, leagueBody, leagueInput, leagueMove, leagueView, lookBy, pointerLock, type IncomingSplash, type LeagueMove, type MatchFeedLine, type MatchView } from './leagueLive';
 import type { LeagueOptions } from './leagueState';
 
@@ -131,7 +132,7 @@ function useMatchMouse(dom: HTMLCanvasElement, touch: boolean, active: boolean):
 
 /** The match a lobby's setup asks for, the same on every screen of a room */
 function makeMatch(options: Partial<LeagueOptions>, setup: LeagueSetup, meId: number): MatchState {
-  const m = createMatch(matchWorld(options.highDetail !== false), { seconds: options.clock, seed: setup.seed, teamSize: setup.teamSize, target: setup.target, humans: setup.humans });
+  const m = createMatch(matchWorld(options.highDetail !== false), { seconds: options.clock, seed: setup.seed, teamSize: setup.teamSize, target: setup.target, humans: setup.humans, bots: setup.bots });
   if (options.gear && m.athletes[meId]) m.athletes[meId].gear = options.gear;
   return m;
 }
@@ -139,7 +140,7 @@ function makeMatch(options: Partial<LeagueOptions>, setup: LeagueSetup, meId: nu
 /** This screen's athlete in a setup: the seat of its member id ('local' when solo or hosting) */
 function meIdOf(setup: LeagueSetup, self: string): number {
   const h = setup.humans.find((x) => x.peer === self) ?? setup.humans[0];
-  return h ? athleteIdOf(h.team, h.slot, setup.teamSize) : 0;
+  return h ? Math.max(0, athleteAt(setup, h)) : 0;
 }
 
 const _shotPos = new THREE.Vector3();
@@ -312,7 +313,8 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     // Play Again: the host (or a solo player) starts the next match; a guest waits for the host's
     if (leagueInput.again !== L.again) {
       L.again = leagueInput.again;
-      if (!guest) startSquadMatch();
+      // with bots off and a side empty by now there is no match to start: back to the lobby to sort the teams out
+      if (!guest && !startSquadMatch()) squadToLobby();
     }
     const m = box.current.m;
     if (inLobby || !m || !visuals) {
@@ -326,7 +328,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     while (netDrops.length) {
       const drop = netDrops.shift()!;
       for (const a of m.athletes) {
-        const h = setup?.humans.find((x) => x.peer === drop.peer && athleteIdOf(x.team, x.slot, setup.teamSize) === a.id);
+        const h = setup?.humans.find((x) => x.peer === drop.peer && sameSeat(x, a));
         if (a.id === meId || a.bot || (drop.peer !== 'host' && !h)) continue;
         a.bot = true;
         a.brain = createBrain(m, a);
@@ -603,7 +605,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       L.feed = L.feed.filter((f) => f.until > clock.elapsedTime);
       L.incoming = L.incoming.filter((f) => f.until > clock.elapsedTime);
       const down = liftable(m, me);
-      const helper = me.state === 'down' ? m.athletes.find((h) => h.helping === 0) : undefined;
+      const helper = me.state === 'down' ? m.athletes.find((h) => h.helping === meId) : undefined;
       const mvp = mvpOf(m);
       const view: MatchView = {
         phase: m.phase,

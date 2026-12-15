@@ -65,7 +65,7 @@ import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treas
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
 import { LiveCrowd, MAX_LIVE, packPose, readCard, readPose } from '../src/core/presence/crowd';
 import { WAVE, waveAmount } from '../src/core/presence/flair';
-import { hypeChunks, hypeCount, mergeHype, rankHype } from '../src/core/data/hype';
+import { REACTIONS, UPVOTE, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
 import { BUMP, QUICK_LINES, readAct } from '../src/core/presence/crowd';
 import { giftCoins } from '../src/core/data/progressRules';
@@ -138,7 +138,8 @@ import { AIM_SPEED, leagueAim, lookBy } from '../src/core/league/leagueLive';
 import { CoverIndex, hitBody } from '../src/core/league/splash';
 import { LEAGUE_CAMERA_MODES, nextLeagueCameraMode, skyTilt as skyTiltOf, viewPosition as viewPositionOf, BOOM_LOW } from '../src/core/controller/viewModes';
 import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from '../src/core/league/matchNet';
-import { SQUAD_MODES, SQUAD_MODE_ORDER, rosterOf, seatOf, setSquadMode, squad } from '../src/core/league/squad';
+import { SQUAD_MODES, SQUAD_MODE_ORDER, canStart, ownSetup, pickSeat, rosterOf, setSquadBots, setSquadMode, squad, startSquadMatch, type LeagueSetup } from '../src/core/league/squad';
+import { BENCH, athleteAt, reseat, sameSeat, seatsOf, takeSeat } from '../src/core/league/seats';
 import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
@@ -3716,21 +3717,89 @@ console.log('\n== MVIT Ground League ==');
   const rosterFaults: string[] = [];
   const before = squad.get();
   for (const role of ['solo', 'host'] as const) {
-    const members = [0, 1, 2].slice(0, role === 'solo' ? 1 : 3).map((i) => ({ id: `m${i}`, name: `P${i}`, colour: '#fff', host: i === 0 }));
+    const members = reseat([0, 1, 2].slice(0, role === 'solo' ? 1 : 3).map((i) => ({ id: `m${i}`, name: `P${i}`, colour: '#fff', host: i === 0, ...BENCH })), 4);
     squad.set({ ...before, role, members });
     for (const id of [...SQUAD_MODE_ORDER, 'duo', 'showdown', 'clash'] as const) {
       setSquadMode(id);
       const r = rosterOf(squad.get());
       const n = SQUAD_MODES[id].teamSize;
       if (r.blue.length !== n || r.orange.length !== n || r.blue[0]?.id !== 'm0') rosterFaults.push(`${role} ${id}: ${r.blue.length} seats`);
-      if (role === 'host' && id === 'showdown' && r.orange[0]?.id !== 'm1') rosterFaults.push('1v1: the friend is not across from you');
+      // who already sat on Orange keeps that seat; the third waits
+      if (role === 'host' && id === 'showdown' && !r.orange[0]) rosterFaults.push('1v1: no friend across from you');
     }
   }
   squad.set(before);
+
+  // side switching: anyone takes any open seat of either team, never a taken one or one the mode lacks; a full room benches the extra
+  const trio = reseat([0, 1, 2].map((i) => ({ id: i ? `p${i}` : 'local', name: `P${i}`, colour: '#fff', host: i === 0, ...BENCH })), 4);
+  const seatFaults: string[] = [];
+  const crossed = takeSeat(trio, 'p2', { team: 'orange', slot: 3 }, 4);
+  if (!sameSeat(crossed[2], { team: 'orange', slot: 3 }) || !sameSeat(crossed[1], trio[1])) seatFaults.push('a guest cannot cross over');
+  if (takeSeat(crossed, 'p1', { team: 'orange', slot: 3 }, 4) !== crossed) seatFaults.push('two in one seat');
+  for (const slot of [-1, 2, 0.5, NaN]) if (takeSeat(trio, 'p1', { team: 'orange', slot }, 2) !== trio) seatFaults.push(`seat ${slot} of a 2v2 was given away`);
+  if (takeSeat(trio, 'p1', { team: 'green' as 'blue', slot: 0 }, 4) !== trio) seatFaults.push('a third team');
+  const small = reseat(crossed, 1);
+  if (small.filter((m) => m.slot === 0).length !== 2 || small.filter((m) => m.slot === -1).length !== 1 || small[0].slot !== 0) seatFaults.push('1v1 with three: not two seated and one on the bench, host in');
+  if (reseat(small, 4).some((m) => m.slot < 0)) seatFaults.push('the bench stays full in a 4v4');
+
+  // Fill Empty Slots with Bots off: a match needs both sides, then fields the players alone, wherever the host sits
+  squad.set({ ...before, role: 'host', mode: 'clash', members: trio, self: 'local', bots: true, setup: null });
+  setSquadBots(false);
+  if (canStart(squad.get()) || startSquadMatch()) seatFaults.push('three on Blue started against nobody');
+  pickSeat('orange', 2);
+  const lone = startSquadMatch();
+  if (!lone || lone.bots || lone.humans.length !== 3 || !sameSeat(lone.humans[0], { team: 'orange', slot: 2 })) seatFaults.push('a 2v1 did not start with the host on Orange');
+  setSquadMode('practice');
+  if (!canStart(squad.get()) || startSquadMatch()?.bots !== true) seatFaults.push('practice lost its bots');
+  squad.set(before);
+  check('lobby: any player takes any open seat of either team; with bots off Start waits for a player on each side', seatFaults.length === 0, seatFaults.join('; '));
+
+  const oddFaults: string[] = [];
+  const sides = [
+    { blue: 2, orange: 1 },
+    { blue: 1, orange: 2 },
+  ];
+  for (const n of sides) {
+    const humans = (['blue', 'orange'] as const).flatMap((team) => Array.from({ length: n[team] }, (_, i) => ({ team, slot: i * 3, name: `${team}${i}`, peer: `${team}${i}` })));
+    const name = `${n.blue}v${n.orange}`;
+    const setup: LeagueSetup = { seed: 4, teamSize: 4, target: 15, humans, bots: false, nonce: 1 };
+    const m = createMatch(mw, { seed: 4, teamSize: 4, humans, bots: false, countdown: 0, seconds: 20 });
+    const copyOf = createMatch(mw, { seed: 4, teamSize: 4, humans, bots: false, countdown: 0, seconds: 20 });
+    if (m.athletes.length !== 3 || m.athletes.some((a) => a.bot)) oddFaults.push(`${name}: ${m.athletes.length} on the pitch`);
+    if (seatsOf(setup).length !== 3 || humans.some((h) => m.athletes[athleteAt(setup, h)]?.name !== h.name) || m.athletes.some((a, i) => a.id !== i)) oddFaults.push(`${name}: ids and seats disagree`);
+    // the host plays the last athlete; athlete 0 is a guest and must still be driven
+    const step = (id: number, t: number): PlayerInput => {
+      const a = m.athletes[id];
+      const p = padOf(a.team, a.slot);
+      const dir = a.team === 'blue' ? -1 : 1;
+      return { x: p.x, y: 0, z: p.z + dir * 0.4 * t, heading: p.heading, aim: [0, 0.05, dir], fire: true, gear: null, desk: false, crouch: false, highFive: false, assist: 0 };
+    };
+    for (let i = 0; i < 30 * 21; i++) stepMatch(m, 1 / 30, null, { 0: step(0, Math.min(3, i / 30)), 1: step(1, Math.min(3, i / 30)), 2: step(2, Math.min(3, i / 30)) });
+    applySnapshot(copyOf, JSON.parse(JSON.stringify(snapshotOf(m, []))), 0, newNetTargets(8), true);
+    if (Math.abs(m.athletes[0].z - step(0, 3).z) > 0.01) oddFaults.push(`${name}: the guest in Blue 1 does not move`);
+    if (m.phase !== 'over' || copyOf.phase !== 'over') oddFaults.push(`${name}: no result at the whistle`);
+    // the host gone: the guest's own seat is the one this screen plays on with
+    const mine = ownSetup({ ...setup, humans: humans.map((h, i) => ({ ...h, peer: i === 0 ? 'local' : `g${i}` })) }, 'g2').humans;
+    if (mine.find((h) => h.peer === 'local')?.name !== humans[2].name) oddFaults.push(`${name}: a guest left alone loses their seat`);
+  }
+  check('a human 2v1 and 1v2 play to the whistle without bots, the host in any seat', oddFaults.length === 0, oddFaults.join('; '));
+
+  // 👍 Upvote MVIT World: once per device, sent to the campus, and out of the Campus Board's own total
+  const sent: string[] = [];
+  const send = hypeLink.send;
+  const kept = hype.get();
+  hype.set({ me: 'aaaaaaaaaa', book: {} });
+  hypeLink.send = (added) => void sent.push(...Object.keys(added));
+  const cards = [UPVOTE, ...REACTIONS.map((r) => r.card)];
+  const once = cards.every((c) => castHype(c) && !castHype(c) && hasHyped(hype.get(), c) && hypeCount(hype.get().book, c) === 1);
+  const met = mergeHype(hype.get().book, { [UPVOTE]: ['bbbbbbbbbb', 'aaaaaaaaaa'] }).book;
+  hypeLink.send = send;
+  hype.set(kept);
+  check('the game takes one upvote and one of each reaction per device, sent to every player met', once && sent.join() === cards.join() && hypeCount(met, UPVOTE) === 2, sent.join(', '));
   check('picking 4v4, 2v2 or 1v1 in the lobby redraws the squad with 4, 2 or 1 seats', rosterFaults.length === 0, rosterFaults.join('; '));
 
   // a 2v2 room of three: the host (Blue 1), a friend (Blue 2) and one more who overflows to Orange
-  const humans = [0, 1, 2].map((i) => ({ ...seatOf(i, 2), name: `P${i}`, peer: i === 0 ? 'local' : `p${i}` }));
+  const humans = [0, 1, 2].map((i) => ({ team: i < 2 ? ('blue' as const) : ('orange' as const), slot: i % 2, name: `P${i}`, peer: i === 0 ? 'local' : `p${i}` }));
   const host = createMatch(mw, { seed: 9, teamSize: 2, target: 10, humans, countdown: 0 });
   const guest = createMatch(mw, { seed: 9, teamSize: 2, target: 10, humans, countdown: 0 });
   const gid = athleteIdOf('orange', 0, 2);

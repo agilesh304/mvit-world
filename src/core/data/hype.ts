@@ -68,6 +68,14 @@ export function hypeChunks(book: HypeBook): HypeBook[] {
   return out;
 }
 
+/** Votes for the game itself (the ⚙ drawer) travel and count like the others, but stay out of the Campus Board's totals */
+export const UPVOTE = 'game-upvote';
+export const REACTIONS = [
+  { id: 'campus', card: 'game-like-campus', icon: '🏫' },
+  { id: 'league', card: 'game-like-league', icon: '🏟️' },
+  { id: 'controls', card: 'game-like-controls', icon: '🎮' },
+] as const;
+
 const KEY = 'mvit_world_hype_v1';
 const newVoter = () => Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
 function load(): HypeState {

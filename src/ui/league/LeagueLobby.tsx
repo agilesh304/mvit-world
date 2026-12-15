@@ -5,12 +5,16 @@ import { TEAM_COLOURS } from '../../core/league/arenaLayout';
 import {
   SQUAD_MODES,
   SQUAD_MODE_ORDER,
+  botsFill,
+  canStart,
   createRoom,
   inviteLink,
   joinRoom,
   leaveRoom,
+  pickSeat,
   roomCapacity,
   rosterOf,
+  setSquadBots,
   setSquadMode,
   squad,
   startSquadMatch,
@@ -28,8 +32,8 @@ interface LeagueLobbyProps {
 }
 
 /**
- * The Squad Lobby, over the floodlit pitch with your avatar framed beside it (MatchScene borrows the camera): the mode, your squad with
- * its empty seats, a 4-digit room code to create, join, copy or share, and Start. On a laptop and a sideways phone it is a panel on the
+ * The Squad Lobby, over the floodlit pitch with your avatar framed beside it (MatchScene borrows the camera): the mode, the two teams side
+ * by side (tap an open seat on either to sit there), bots on or off, a 4-digit room code to create, join, copy or share, and Start. On a laptop and a sideways phone it is a panel on the
  * right; upright, a sheet at the bottom
  */
 export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) => {
@@ -49,9 +53,14 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
   const guest = room.role === 'guest';
   const inRoom = room.role !== 'solo';
   const online = mode.online;
-  // one row per seat of the picked mode, members in order, Blue first
+  // one row per seat of the picked mode, each team its own column
   const roster = rosterOf(room);
-  const rivalsHere = roster.orange.some(Boolean);
+  const seated = { blue: roster.blue.filter(Boolean).length, orange: roster.orange.filter(Boolean).length };
+  const bots = botsFill(room);
+  const ready = canStart(room);
+  const bench = online && inRoom ? Math.max(0, room.members.length - seated.blue - seated.orange) : 0;
+  // a guest in a practice, or not yet in the room, has no seat to move from
+  const canSit = room.members.some((m) => m.id === room.self) && (online || !guest);
   const share = async () => {
     if (!room.code) return;
     const link = inviteLink(room.code);
@@ -69,23 +78,47 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
       window.prompt(t.copyInvite, text);
     }
   };
-  const slots = (team: 'blue' | 'orange') => (
-    // keyed by the mode, so a switch redraws the side at its new size at once
-    <ul key={room.mode} className="squad-slots" data-seats={roster[team].length}>
-      {roster[team].map((m, i) => slot(team, i, m))}
-    </ul>
+  const side = (team: 'blue' | 'orange') => (
+    <div className="squad-side" style={{ borderColor: TEAM_COLOURS[team].jersey }}>
+      <div className="squad-label" style={{ color: team === 'blue' ? '#8fb6f5' : '#ffb27a' }}>
+        {team === 'blue' ? t.squad : t.rivals} · {seated[team]}/{roster[team].length}
+      </div>
+      {/* keyed by the mode, so a switch redraws the side at its new size at once */}
+      <ul key={room.mode} className="squad-slots" data-seats={roster[team].length}>
+        {roster[team].map((m, i) => slot(team, i, m))}
+      </ul>
+    </div>
   );
   const slot = (team: 'blue' | 'orange', i: number, m: SquadMember | null) => {
     const you = m && m.id === room.self;
+    const label = t.take(team === 'blue' ? t.squad : t.rivals);
     return (
-      <li key={`${team}${i}`} className={`squad-slot ${m ? 'squad-slot-on' : ''}`} style={m ? { borderColor: TEAM_COLOURS[team].jersey } : undefined}>
-        <span className="squad-avatar" style={{ background: m ? m.colour : 'transparent' }} aria-hidden="true">
-          {m ? (m.name[0] ?? '?').toUpperCase() : team === 'blue' && inRoom && !guest ? '+' : '·'}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
-          {m ? m.name : team === 'blue' && room.role === 'host' && online ? t.invite : t.bot}
-        </span>
-        {m && (you || m.host) && <span className="squad-tag">{you ? t.you : t.host}</span>}
+      <li key={`${team}${i}`}>
+        {m ? (
+          <div className="squad-slot squad-slot-on" style={{ borderColor: TEAM_COLOURS[team].jersey }}>
+            <span className="squad-avatar" style={{ background: m.colour }} aria-hidden="true">
+              {(m.name[0] ?? '?').toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{m.name}</span>
+            {(you || m.host) && <span className="squad-tag">{you ? t.you : t.host}</span>}
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-squad-seat={`${team}-${i}`}
+            disabled={!canSit}
+            title={label}
+            aria-label={`${label} ${i + 1}`}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              pickSeat(team, i);
+            }}
+            className="squad-slot squad-slot-open"
+          >
+            <span className="squad-avatar" aria-hidden="true">+</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{bots ? t.bot : t.open}</span>
+          </button>
+        )}
       </li>
     );
   };
@@ -126,17 +159,34 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
           ))}
         </div>
 
-        {/* the squad: your seats, and Orange's when friends sit there */}
+        {/* the two teams: any open seat is a tap away, for the host and the guests alike */}
         <div>
-          <div className="squad-label" style={{ color: '#8fb6f5' }}>{t.squad} · {roster.blue.filter(Boolean).length}/{roster.blue.length}</div>
-          {slots('blue')}
-          {rivalsHere && (
-            <>
-              <div className="squad-label mt-1.5" style={{ color: '#ffb27a' }}>{t.rivals}</div>
-              {slots('orange')}
-            </>
+          <div className="squad-teams">
+            {side('blue')}
+            {side('orange')}
+          </div>
+          {online && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bots}
+              data-squad-bots="true"
+              disabled={guest}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setSquadBots(!room.bots);
+              }}
+              className="squad-bots"
+            >
+              <span className="min-w-0 flex-1 text-left">{t.bots}</span>
+              <span className={`squad-bots-state ${bots ? 'squad-bots-on' : ''}`}>{bots ? t.on : t.off}</span>
+            </button>
           )}
-          <p className="squad-note text-steel-dim mt-1 text-[11px]">{t.autofill}</p>
+          {/* what stops Start stays in sight on a short screen too; the rest is a hint */}
+          <p className={`mt-1 text-[11px] ${ready ? 'squad-note text-steel-dim' : 'text-[#ffb27a]'}`} role="status">
+            {!ready ? t.needBoth : bots ? t.autofill : t.playersOnly(seated.blue, seated.orange)}
+            {bench > 0 && ` · ${t.bench(bench)}`}
+          </p>
         </div>
 
         {/* the room */}
@@ -196,7 +246,7 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
         <button
           type="button"
           data-squad-start="true"
-          disabled={guest || room.net === 'connecting'}
+          disabled={guest || room.net === 'connecting' || !ready}
           onClick={(e) => {
             e.currentTarget.blur();
             onStart();
