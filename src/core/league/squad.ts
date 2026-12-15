@@ -105,7 +105,8 @@ const net: { peer: Peer | null; conns: Map<string, Conn>; host: Conn | null; me:
 };
 
 let lib: Promise<PeerLib> | null = null;
-const loadPeer = () => (lib ??= import('peerjs'));
+/** PeerJS, downloaded on first use; the campus channel (presence/campusNet.ts) shares it */
+export const loadPeer = () => (lib ??= import('peerjs'));
 
 function teardown(): void {
   for (const c of net.conns.values()) {

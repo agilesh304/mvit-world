@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useCopy } from '../copy/VibeContext';
+import type { WaveTarget } from '../presence/LiveLayer';
 import type { CampusNPC } from '../npcs/mockRoster';
 import type { SpotAction } from '../world/spots';
 import { useStore } from '../activities/store';
@@ -16,6 +17,9 @@ interface MobileControlsProps {
   /** Standing at a news stand, the canteen or the board: that comes before talking */
   spot: SpotAction | null;
   onSpot: () => void;
+  /** someone near enough to wave at */
+  wave?: WaveTarget | null;
+  onWave?: () => void;
   /** On a bench only the stick stays, out of sight until touched: pushing it gets you up, and the bench brings its own buttons */
   seated: boolean;
   /**
@@ -36,6 +40,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onInteractNpc,
   spot,
   onSpot,
+  wave = null,
+  onWave,
   seated,
   arena = false,
 }) => {
@@ -285,6 +291,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           {copy.hud.jump}
         </span>
       </button>}
+
+      {!seated && wave && (
+        <button type="button" data-ui-control="true" onPointerDown={(e) => e.stopPropagation()} onClick={onWave} className="touch-wave hud-chip pointer-events-auto active:scale-95">
+          {copy.hud.waveAt(wave.name)}
+        </button>
+      )}
 
       {!seated && (spot || nearestNpc) && (
         <button

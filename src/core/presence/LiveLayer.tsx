@@ -1,0 +1,95 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import { PLAYER_REST_HEIGHT } from '../characters/AvatarKit';
+import { livePlayer } from '../controller/livePlayer';
+import type { CampusNPC } from '../npcs/mockRoster';
+import { crowd, setMyPose } from './campusNet';
+import { packPose, type LivePerson } from './crowd';
+import { liveBody, santaHat } from './flair';
+
+/** Close enough to wave at: about 4 m (1 unit = 1.2 m) */
+export const WAVE_REACH = 3.4;
+const TAG_REACH = 26;
+const MOST_TAGS = 6;
+
+export interface WaveTarget {
+  kind: 'live' | 'npc';
+  id: string;
+  name: string;
+}
+
+interface LiveLayerProps {
+  liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
+  onNear: (target: WaveTarget | null) => void;
+}
+
+/**
+ * The live students' clock and name tags. Their bodies are drawn by CampusNPCs, in the students' own instanced mesh, so they add no draw
+ * call. Mount it before CampusNPCs: it moves them first
+ */
+export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNear }) => {
+  const [tags, setTags] = useState<LivePerson[]>([]);
+  const groups = useRef(new Map<string, THREE.Group>());
+  const s = useRef({ clock: 0, key: '', near: '' });
+  useEffect(() => () => onNear(null), [onNear]);
+
+  useFrame((_, delta) => {
+    crowd.step(delta);
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5));
+    for (const [id, g] of groups.current) {
+      const p = crowd.people.get(id);
+      if (p) g.position.set(p.x, p.y + 1.85, p.z);
+    }
+    s.current.clock += delta;
+    if (s.current.clock < 0.2) return;
+    s.current.clock = 0;
+    const away = (p: { x: number; z: number }) => Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z);
+    const around = [...crowd.people.values()].filter((p) => p.placed && away(p) < TAG_REACH).sort((a, b) => away(a) - away(b)).slice(0, MOST_TAGS);
+    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}`).sort().join();
+    if (key !== s.current.key) {
+      s.current.key = key;
+      setTags(around);
+    }
+    // another player first, then a student of the campus
+    let near: WaveTarget | null = around[0] && away(around[0]) < WAVE_REACH ? { kind: 'live', id: around[0].id, name: around[0].card.name } : null;
+    if (!near) {
+      let best = WAVE_REACH;
+      for (const n of liveNpcPositionsRef.current) {
+        const d = away(n);
+        if (d < best) {
+          best = d;
+          near = { kind: 'npc', id: n.npc.id, name: n.npc.name.split(' ')[0] };
+        }
+      }
+    }
+    const nearKey = near ? near.id + near.name : '';
+    if (nearKey !== s.current.near) {
+      s.current.near = nearKey;
+      onNear(near);
+    }
+  });
+
+  return (
+    <>
+      {tags.map((p) => (
+        <group
+          key={p.id}
+          ref={(g) => {
+            if (g) groups.current.set(p.id, g);
+            else groups.current.delete(p.id);
+          }}
+        >
+          <Html center zIndexRange={[8, 0]} pointerEvents="none">
+            <span className="name-plate">
+              <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
+              <span className="font-semibold">{p.card.name}</span>
+              <span className="opacity-65">· {p.card.dept}</span>
+            </span>
+          </Html>
+        </group>
+      ))}
+    </>
+  );
+};

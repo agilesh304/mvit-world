@@ -25,6 +25,7 @@ import type { PlayerProfile } from './SpawnModal';
 import { VibeToggle } from './VibeToggle';
 import { IdChip } from './conduct/IdChip';
 import { conductTier } from '../core/data/conduct';
+import type { WaveTarget } from '../core/presence/LiveLayer';
 
 interface CampusHUDProps {
   cameraMode: CameraMode;
@@ -49,6 +50,9 @@ interface CampusHUDProps {
   session: ActivitySession | null;
   onQuitActivity: () => void;
   nearestNpc: CampusNPC | null;
+  /** someone near enough to wave at, another player or a student (F) */
+  wave: WaveTarget | null;
+  onWave: () => void;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
   onTeleport: (district: DistrictZone) => void;
@@ -122,6 +126,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   session,
   onQuitActivity,
   nearestNpc,
+  wave,
+  onWave,
   playerPosRef,
   onToggleLowSpec,
   onTeleport,
@@ -149,11 +155,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.code === 'KeyV') onCycleCamera();
       if (e.code === 'KeyM') setMapOpen((v) => !v);
       if (e.code === 'KeyR') toggleRun();
+      if (e.code === 'KeyF' && wave) onWave();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, onCycleCamera]);
+  }, [visible, onCycleCamera, wave, onWave]);
 
   // The controls reminder leaves once the visitor has had time to read it, and does not come back
   useEffect(() => {
@@ -275,6 +282,20 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
 
         <div className="flex flex-col items-center gap-2">
+          {wave && !isTouchDevice && (
+            <button
+              type="button"
+              data-ui-control="true"
+              onClick={(e) => {
+                e.currentTarget.blur(); // or Space would press it again instead of jumping
+                onWave();
+              }}
+              className="hud-chip pointer-events-auto"
+            >
+              {copy.hud.waveAt(wave.name)}
+              <kbd className="key">F</kbd>
+            </button>
+          )}
           {(spot || nearestNpc) && !isTouchDevice && (
             <button
               type="button"

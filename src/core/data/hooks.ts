@@ -5,7 +5,7 @@ import { freshnessAt } from './freshness';
 import { changeConduct, claimModelBonus, removeId, wearId, type ConductReason } from './conduct';
 import type { PenId } from './pens';
 import {
-  buySnack, drinkJuice, emptyProgress, finishMatch, readStory, takePen, tirePlayer, votePoll, winActivity,
+  buySnack, drinkJuice, emptyProgress, finishMatch, giftCoins, readStory, takePen, tirePlayer, votePoll, winActivity,
   type ActivityReward, type MatchPayout, type ProgressEvent, type ProgressResult,
 } from './progressRules';
 import type { DailyPaper, MatchReport, PlayerProgress, PressDay } from './types';
@@ -107,12 +107,14 @@ export function useProgress(onEvents: (events: ProgressEvent[]) => void) {
     (day: PressDay, activityId: string, seconds: number, reward: ActivityReward) => apply((p) => winActivity(p, day, activityId, seconds, reward)),
     [apply]
   );
+  /** true if it paid: the day's share may be used up */
+  const gift = useCallback((day: PressDay, g: { id: string; coins: number; paidPerDay: number }) => apply((p) => giftCoins(p, day, g)), [apply]);
   // Campus Conduct and the ID lanyard (conduct.ts)
   const conduct = useCallback((day: PressDay, reason: ConductReason) => apply((p) => changeConduct(p, day, reason)), [apply]);
   const putOnId = useCallback((day: PressDay, reason?: ConductReason) => apply((p) => wearId(p, day, reason)), [apply]);
   const takeOffId = useCallback((day: PressDay, where: 'outside' | 'inside' | 'seen') => apply((p) => removeId(p, day, where)), [apply]);
   const modelBonus = useCallback((day: PressDay) => apply((p) => claimModelBonus(p, day)), [apply]);
-  return { progress, markRead, vote, buy, drink, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus };
+  return { progress, markRead, vote, buy, drink, win, gift, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus };
 }
 
 const FRESHNESS_TICK_MS = 10_000;

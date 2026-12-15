@@ -281,6 +281,20 @@
     }
   }
 
+  /* the wave chip, right over the action button */
+  .touch-wave {
+    position: fixed;
+    right: max(1.25rem, env(safe-area-inset-right));
+    bottom: 10.4rem;
+    min-height: 44px;
+  }
+  @media (max-height: 480px) {
+    .touch-wave {
+      right: calc(106px + env(safe-area-inset-right));
+      bottom: 92px;
+    }
+  }
+
   .touch-ring {
     border: 2px solid rgb(255 255 255 / 0.7);
     background: rgb(28 35 40 / 0.38);
@@ -2365,4 +2379,99 @@
   color: #ffd75a;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* ---- Christmas at APJ Space: the card after a wish star, a friend's star, and the clean screen for a picture */
+.festive-card,
+.friend-wish {
+  position: fixed;
+  z-index: 35;
+  left: 50%;
+  translate: -50% 0;
+  bottom: 9.5rem;
+  width: min(330px, calc(100vw - 1.5rem));
+  padding: 0.6rem 0.8rem 0.75rem;
+}
+.festive-card .tac-cta {
+  margin-top: 0.35rem;
+  padding: 0 0.8rem;
+  font-size: 14px;
+}
+.festive-pill {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 0.4rem;
+  border-radius: 8px;
+  border: 1px solid rgb(233 185 73 / 0.55);
+  background: rgb(233 185 73 / 0.1);
+  color: #ffd75a;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.friend-wish {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(440px, calc(100vw - 1.5rem));
+  border-radius: 13px;
+  border: 1px solid #ffd75a;
+  background: rgb(20 25 29 / 0.94);
+  color: #fff6dc;
+  box-shadow: 0 0 0 3px rgb(255 215 90 / 0.18), 0 0 34px rgb(255 200 80 / 0.5);
+}
+.friend-wish-star {
+  font-size: 26px;
+  line-height: 1;
+  color: #ffd75a;
+  text-shadow: 0 0 14px #ffc24a;
+}
+.friend-wish .tac-cta {
+  padding: 0 0.95rem;
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .festive-card,
+  .friend-wish {
+    bottom: 14rem;
+  }
+}
+@media (max-height: 480px) {
+  /* a phone on its side: between the stick and the action buttons */
+  .festive-card,
+  .friend-wish {
+    left: calc(156px + env(safe-area-inset-left));
+    translate: none;
+    bottom: 10px;
+    width: 206px;
+  }
+  .friend-wish {
+    flex-wrap: wrap;
+  }
+}
+.holiday-snap .name-plate,
+.holiday-snap .call-bubble {
+  display: none;
+}
+
+/* ---- Votes for what ships next: the note on the left, the vote on the right */
+.hype-note {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffd75a;
+}
+.hype-vote {
+  padding: 0 1rem;
+  font-size: 13px;
+}
+.hype-voted {
+  background: #3a464e;
+  cursor: default;
+}
+.tac-card-dim:has(.hype-vote) {
+  opacity: 1;
+}
+.story-card {
+  color: #f2f5f6;
 }

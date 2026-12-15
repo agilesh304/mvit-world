@@ -1,29 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useCopy } from '../core/copy/VibeContext';
 import type { CampusNPC } from '../core/npcs/mockRoster';
+import { HypeVote } from './HypeVote';
 
 interface ProfileDrawerProps {
   npc: CampusNPC | null;
   /** the player's Campus Conduct is low: students tease instead of their usual line */
   teasing?: boolean;
+  /** raises the player's hand; the student waves back */
+  onWave: (npc: CampusNPC) => void;
   onClose: () => void;
 }
 
-const WAVE_STORAGE_KEY = 'mvit_world_npc_waved_ids';
-
-function loadWavedIds(): Set<string> {
-  if (typeof window === 'undefined') return new Set();
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(WAVE_STORAGE_KEY) || '[]');
-    return Array.isArray(parsed) ? new Set(parsed.filter((v): v is string => typeof v === 'string')) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = false, onClose }) => {
+export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = false, onWave, onClose }) => {
   const copy = useCopy();
-  const [wavedIds, setWavedIds] = useState<Set<string>>(loadWavedIds);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -40,15 +30,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
   const tease = copy.guards.tease[[...npc.id].reduce((n, c) => n + c.charCodeAt(0), 0) % copy.guards.tease.length];
   const quote = teasing ? tease : copy.npcs[npc.id].quote;
   const firstName = npc.name.split(' ')[0];
-  const hasWaved = wavedIds.has(npc.id);
-
-  const handleWave = () => {
-    if (hasWaved) return;
-    const next = new Set(wavedIds);
-    next.add(npc.id);
-    setWavedIds(next);
-    window.localStorage.setItem(WAVE_STORAGE_KEY, JSON.stringify(Array.from(next)));
-  };
+  const story = copy.person.story(firstName);
 
   return (
     <>
@@ -98,8 +80,20 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
         <blockquote className="font-display mt-4 text-[17px] leading-snug font-medium">“{quote}”</blockquote>
         <p className="text-steel-dim mt-3 text-[14px] leading-relaxed">{bio}</p>
 
-        <button type="button" disabled={hasWaved} onClick={handleWave} className="action-button mt-5 w-full text-[15px]">
-          {hasWaved ? copy.person.waved(firstName) : copy.person.wave}
+        {/* the conversation and quest that are not built yet: one vote per device says whose comes first */}
+        {!npc.opens && (
+          <div className="tac-card story-card mt-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="tac-card-title">{story.title}</h3>
+              <span className="tac-soon">{copy.person.soon}</span>
+            </div>
+            <p className="tac-card-text">{story.body}</p>
+            <HypeVote card={npc.id} story />
+          </div>
+        )}
+
+        <button type="button" onClick={() => onWave(npc)} className="action-button mt-4 w-full text-[15px]">
+          👋 {copy.person.wave}
         </button>
       </section>
     </>

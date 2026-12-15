@@ -31,9 +31,9 @@ export function seasonOn(now: Date = new Date()): SeasonId {
   return SEASON_CALENDAR.find((s) => s.on && within(md, s.from, s.to))?.id ?? 'default';
 }
 
-/** `?season=` first, then the calendar */
+/** `?season=` first, then a friend's wish link (`?xmas=1`, festive.ts), then the calendar */
 export function requestedSeason(search?: string, now?: Date): SeasonId {
   const params = new URLSearchParams(search ?? (typeof window !== 'undefined' ? window.location.search : ''));
   const raw = params.get('season')?.toLowerCase() as SeasonId | undefined;
-  return raw && SEASON_IDS.includes(raw) ? raw : seasonOn(now);
+  return raw && SEASON_IDS.includes(raw) ? raw : params.get('xmas') === '1' ? 'christmas' : seasonOn(now);
 }

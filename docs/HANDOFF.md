@@ -3,6 +3,10 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
+- **Live campus players and Wave, APJ Christmas sharing and instant catch, Coming Soon cards and the hype gate, 2026-12-15: commit `@@HASH@@`**,
+  on `feat/ground-league` on top of `cc160b0`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the new spark
+  shader, the Santa hat and the cards have not been seen on a GPU yet. Try `?autospawn&season=christmas&time=20:00&at=31.3,-10.4,-2.5` (E lights
+  the star), `?xmas=1&from=Divya&dept=CSE`, and two devices or two browser profiles on `?autospawn` for live players.
 - **Ground League sticky aim, throwing arc, squeeze bottle and ink, desk and Duck fixes, 2026-12-15: commit `83bc2b2`**, on `feat/ground-league`
   on top of `2b7c59d`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked, so the new effect shader and the gear
   have not been seen on a GPU yet. Try `?autospawn&arena=1&autostart=1&gear=balloon&firing=1` (also `paper`, `bottle`).
@@ -57,6 +61,23 @@ _Last updated: 2026-12-15. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Live campus, Christmas sharing, Coming Soon votes (2026-12-15, local only)
+- **Draw calls**: unchanged, 43 Full / 39 Fast. Live players share the students' instanced mesh; sparks, star and cake share the fairy lights' mesh.
+  Triangles 76.2k Full, 68.0k Fast (89.2%; verify's limit is 90%, so the next addition should trim Fast).
+- **Wish star**: E at the tree (or a tap on it). First of the day +10 coins, then "Ring Christmas Bell". The card has Share Wish Link (copies a
+  WhatsApp text), Ring again and Holiday Snap (HUD off; a tap, Esc or H brings it back). A wish link lands the friend by the tree with a banner and Wave Back.
+- **Instant catch**: a star or a plum cake drifts round the tree on a bell, and about every 55 s after dark. Jump to catch: +15 coins (**ten paid a
+  day**, so a bell cannot be farmed) and a Santa hat for 4 minutes, seen by other players too.
+- **Live players**: PeerJS broker only introduces people; positions go browser to browser, so players on one channel can see each other's IP address
+  the way any WebRTC call does. Sent: name, department, shirt colour, style, position, votes. `?solo=1` stays off it (the shots use it).
+- **Wave**: F or the chip within 3.4 units (about 4 m) of a player or a student; students turn and wave back.
+- **Votes**: no server, so each device knows only the votes it has met on the channel. Counts start at zero and will grow slowly; a cleared browser
+  can vote again, and a tampered client could invent voters. For real totals move `hype.ts` behind a backend (Supabase is the plan for progress).
+- **Naming**: the car drive card is "Prof. Bora's Car Drive", not "Mr. Bean", following the no-outside-names rule of the Pass 2 release. Title: `registry.ts`.
+- **Tested**: verify has new checks for all the rules; the channel (three players, hub leaving, offline) was run against a stand-in for PeerJS, **not
+  yet over the real broker**.
+- **Next**: look at the tree at night on a phone and a laptop, then two real devices on different networks (some mobile networks block WebRTC without a TURN server).
+
 ### Ground League sticky aim, arc, campus gear, desk and Duck (2026-12-15, local only)
 - **Draw calls**: 26 in a full match, 3 more on a shadow redraw, both tiers. Arc, diamond, ink drops and stains share the old `league-fx` call.
 - **Sticky aim** (`aimLock.ts`): locks on someone in sight within 0.30 rad (thumb) or 0.16 rad (mouse), holds through 0.35 s of cover. The thumb is

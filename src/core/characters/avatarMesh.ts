@@ -19,6 +19,8 @@ export interface AvatarLook {
   kurta: boolean;
   /** the college ID on a lanyard round the neck */
   lanyard?: boolean;
+  /** a Santa hat, for a while (seasons/christmas) */
+  hat?: boolean;
 }
 
 /** Sole of the shoe to the top of the hair, in world units (1 unit = 1.2 m) */
@@ -44,6 +46,7 @@ const BACKPACK = 2;
 const KURTA = 3;
 const BUN = 4;
 const LANYARD = 5;
+const HAT = 6;
 
 const HIP_Y = 0.71;
 const KNEE_Y = 0.39;
@@ -168,6 +171,17 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
     b.ellipsoid(0, 1.235, -0.072, 0.122, 0.18, 0.075, 6, 4);
   });
   part(HEAD, HAIR, BUN, '#ffffff', () => b.ellipsoid(0, 1.41, -0.142, 0.062, 0.06, 0.056, 5, 3));
+  // the Santa hat: tilted with the hair under it, a white brim, the red cone and its bobble
+  for (const [hex, draw] of [
+    ['#f6f2ea', () => b.lathe(0, 0, [[0.146, 0.018], [0.164, 0.044], [0.15, 0.074]], 8, 1, 1.06)],
+    ['#c81f33', () => b.lathe(0, 0, [[0.15, 0.07], [0.118, 0.15], [0.056, 0.235], [0, 0.28]], 7, 1, 1.06)],
+    ['#f6f2ea', () => b.ellipsoid(0, 0.285, 0, 0.036, 0.036, 0.036, 5, 3)],
+  ] as Array<[string, () => void]>)
+    part(HEAD, FIXED, HAT, hex, () => {
+      b.pushMatrix(new THREE.Matrix4().makeTranslation(0, 1.335, -0.012).multiply(new THREE.Matrix4().makeRotationX(-0.42)));
+      draw();
+      b.pop();
+    });
 
   for (const [limb, s] of [[ARM_L, -1], [ARM_R, 1]] as const) {
     const x = s * ARM_X;
@@ -400,7 +414,7 @@ export function getAvatarMaterial(): THREE.Material {
         vec3 posed = position;
         pose(posed, objectNormal);
         {
-          // look bits: 1 long hair, 2 backpack, 4 kurta, 8 bun, 16 lanyard
+          // look bits: 1 long hair, 2 backpack, 4 kurta, 8 bun, 16 lanyard, 32 Santa hat
           float bits = iAnim.z;
           float shown = 1.0;
           if (part > 0.5) shown = step(1.0, mod(floor(bits / exp2(part - 1.0) + 0.01), 2.0));
@@ -477,7 +491,7 @@ export function setAvatarLook(mesh: THREE.InstancedMesh, i: number, l: AvatarLoo
     a[name].setXYZ(i, _c.r, _c.g, _c.b);
     a[name].needsUpdate = true;
   }
-  const bits = (l.hairStyle === 'wavy' ? 1 : 0) + (l.backpack ? 2 : 0) + (l.kurta ? 4 : 0) + (l.hairStyle === 'bun' ? 8 : 0) + (l.lanyard ? 16 : 0);
+  const bits = (l.hairStyle === 'wavy' ? 1 : 0) + (l.backpack ? 2 : 0) + (l.kurta ? 4 : 0) + (l.hairStyle === 'bun' ? 8 : 0) + (l.lanyard ? 16 : 0) + (l.hat ? 32 : 0);
   a.iAnim.setXYZW(i, 0, 0, bits, idlePhase);
   a.iAnim.needsUpdate = true;
 }

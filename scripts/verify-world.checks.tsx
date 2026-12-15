@@ -60,7 +60,13 @@ import { ALL_SNACKS, MAX_JUMP_BOOST, MAX_SPEED_BOOST, SNACKS, snackById } from '
 import { requestedSeason, seasonOn } from '../src/seasons/calendar';
 import { resolveActiveSeason } from '../src/seasons/registry';
 import { CHRISTMAS_ZONE, createChristmasMeshes } from '../src/seasons/christmas';
-import { fairyBulbs } from '../src/seasons/christmas/lights';
+import { SPARKS, fairyBulbs } from '../src/seasons/christmas/lights';
+import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treasure';
+import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
+import { LiveCrowd, MAX_LIVE, packPose, readCard, readPose } from '../src/core/presence/crowd';
+import { WAVE, waveAmount } from '../src/core/presence/flair';
+import { HYPE_GATE, hypeChunks, hypeCount, mergeHype, publicHype } from '../src/core/data/hype';
+import { giftCoins } from '../src/core/data/progressRules';
 import { LANTERNS, TREE, sagAt, strandEnds } from '../src/seasons/christmas/site';
 import { SHADOW_LAYER } from '../src/core/scene/shadowCasters';
 import { arrowTurn } from '../src/ui/ActivityCard';
@@ -1736,6 +1742,52 @@ function plateOf(id: string) {
   return eatSnack([], SNACKS.find((s) => s.id === id)!);
 }
 
+// ================================================================ Live students and votes
+console.log('\n== Live students and votes ==');
+{
+  const card = readCard({ name: '  <b>Divya</b>\n S  ', dept: 'AI&DS', colour: 'red;', style: 'robot' });
+  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 3 && readCard(null).name === 'Student');
+  const c = new LiveCrowd();
+  c.roster(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, card })));
+  const full = c.people.size;
+  c.roster([{ id: 'p0', card }, { id: 'p1', card }]);
+  const p = c.people.get('p0')!;
+  c.place('p0', packPose(0, 0, 0, 0, false, false));
+  let jump = 0;
+  // nine messages a second from someone walking, drawn at 60 frames
+  for (let f = 0; f < 240; f++) {
+    if (f % 7 === 0) c.place('p0', packPose((f / 60) * PLAYER_MOTION.walk, 0, 0, Math.PI / 2, true, false));
+    const x = p.x;
+    c.step(1 / 60);
+    jump = Math.max(jump, Math.abs(p.x - x));
+  }
+  const late = 4 * PLAYER_MOTION.walk - p.x;
+  const walked = p.stride;
+  for (let f = 0; f < 90; f++) c.step(1 / 60);
+  const stood = p.stride;
+  c.place('p0', packPose(60, 0, -60, 0, false, false));
+  check('other students walk smoothly between messages, stop when they stop, and a teleport does not slide', full === MAX_LIVE && c.people.size === 2 && jump < 0.14 && late < 0.8 && walked > 0.5 && stood < 0.05 && p.x === 60 && p.hat === false && c.wave('p1') === null && c.wave('p0') === p, `${jump.toFixed(3)} a frame at most, ${late.toFixed(2)} behind`);
+  const wave = Array.from({ length: 200 }, (_, i) => waveAmount(i / 60));
+  check('a wave goes up, holds and comes down without a jump', waveAmount(-1) === 0 && Math.max(...wave) === 1 && waveAmount(WAVE.up + WAVE.hold + WAVE.down + 0.01) === 0 && wave.every((w, i) => !i || Math.abs(w - wave[i - 1]) < 0.15));
+
+  const voters = Array.from({ length: 101 }, (_, i) => `voter${String(i).padStart(5, '0')}`);
+  const a = mergeHype({}, { 'gate-sprint': voters.slice(0, 60) }).book;
+  const b = mergeHype({}, { 'gate-sprint': voters.slice(40), 'npc-divya': voters.slice(0, 3) }).book;
+  const ab = mergeHype(a, b).book;
+  const ba = mergeHype(b, a).book;
+  const twice = mergeHype(ab, b);
+  const junk = mergeHype(ab, { 'gate-sprint': ['<x>', 5, 'voter00000', 'voter00000'], 'BAD KEY': voters, npc: 'x' });
+  const big = mergeHype({}, { 'gate-sprint': Array.from({ length: 2500 }, (_, i) => `v${String(i).padStart(9, '0')}`), 'npc-divya': voters }).book;
+  const chunks = hypeChunks(big);
+  let joined = {};
+  for (const x of chunks) joined = mergeHype(joined, x).book;
+  check('votes merge in any order, each voter counts once, and junk is dropped', hypeCount(ab, 'gate-sprint') === 101 && hypeCount(ba, 'gate-sprint') === 101 && twice.added === null && junk.added === null && hypeCount(joined, 'gate-sprint') === 2500 && hypeCount(joined, 'npc-divya') === 101);
+  check('vote messages stay under the 16 KB a data channel takes', chunks.every((x) => JSON.stringify({ t: 'hype', book: x }).length < 15000), `${chunks.length} messages`);
+  check('the count stays hidden up to 100 votes and shows from 101', HYPE_GATE === 100 && publicHype(0) === null && publicHype(100) === null && publicHype(101) === 101 && COPY.general.hype.count(101) === '🔥 101+ Hyped' && [COPY.general, COPY.local].every((x) => !/\d/.test(x.hype.early + x.hype.gathering)));
+  const peeks = ['gate-sprint', 'surprise-viva', 'bora-drive', 'dept-turf', 'canteen-rush'];
+  check('the board announces five sneak peeks, each in both voices and none of them startable', peeks.every((id) => { const x = getActivity(id); return x?.status === 'soon' && !x.Scene && x.title.general !== x.title.local && x.pitch.general !== x.pitch.local; }));
+}
+
 // ================================================================ Campus security
 console.log('\n== Campus security ==');
 {
@@ -2110,10 +2162,45 @@ console.log('\n== Pondicherry Christmas ==');
   const bulbs = fairyBulbs(CAMPUS_ANCHORS);
   check(
     'the Christmas campus is two draw calls and no lights: every bulb is one instanced quad with its glow in the shader',
-    lamps === 0 && meshesOf(decor).length === 1 && meshesOf(lights).length === 1 && lights.count === bulbs.length && !lights.castShadow &&
+    lamps === 0 && meshesOf(decor).length === 1 && meshesOf(lights).length === 1 && lights.count === bulbs.length + SPARKS.length && !lights.castShadow &&
       (lights.material as THREE.ShaderMaterial).isShaderMaterial && decor.layers.isEnabled(SHADOW_LAYER) && decor.castShadow && bulbs.every((b) => b.p.every(Number.isFinite)),
     `${bulbs.length} bulbs, ${num(trisOf(decor))} triangles of decor`
   );
+  // The instant catch: free ground all round the tree, out of reach standing, in reach of a plain jump, and it leaves by itself
+  {
+    const faults: string[] = [];
+    for (let k = 0; k < 72; k++) {
+      const a = (k / 72) * Math.PI * 2;
+      const [x, z] = [TREE.x + Math.cos(a) * CATCH.ring, TREE.z + Math.sin(a) * CATCH.ring];
+      const hit = hitAt(x, z, 0.3);
+      if (hit) faults.push(`${hit} stands under the catch at ${Math.round((a * 180) / Math.PI)} degrees`);
+    }
+    const wait = (jumps: boolean) => {
+      const t = newTreasure('star', TREE.x + 3, TREE.z);
+      for (let s = 0; s < 60; s += 1 / 60) {
+        const j = s % 1.6;
+        const y = 0.9 + (jumps ? Math.max(0, PLAYER_MOTION.jump * j - (9.81 * j * j) / 2) : 0);
+        const end = stepTreasure(t, 1 / 60, { x: t.x, y, z: t.z });
+        if (end) return { end, s };
+      }
+      return { end: 'stuck', s: 60 };
+    };
+    const [standing, jumping] = [wait(false), wait(true)];
+    check('a treasure drifts over free ground, stays over a standing student, falls to a jump, and leaves by itself', faults.length === 0 && standing.end === 'gone' && jumping.end === 'caught' && jumping.s < 8, [...new Set(faults)].join('; ') || `caught after ${jumping.s.toFixed(1)} s of jumping, gone after ${standing.s.toFixed(0)} s`);
+    const [wx, , wz] = WISH_ARRIVAL.position;
+    const link = wishLink('https://mvit-world.pages.dev/', 'Agi & Co', 'AI&DS');
+    const back = readWish(new URL(link).search);
+    const nasty = readWish('?xmas=1&from=%3Cimg%20src%3Dx%3E' + 'a'.repeat(400) + '&dept=%0A%0A');
+    check('a wish link brings the friend to free ground by the tree, with the name cleaned up, in any month', !hitAt(wx, wz, 0.35) && inWalkable(wx, wz) && Math.hypot(wx - TREE.x, wz - TREE.z) < 6 && back?.from === 'Agi & Co' && back.dept === 'AI&DS' && readWish('?from=X') === null && !!nasty && !/[<>=]/.test(nasty.from) && nasty.from.length <= 16 && nasty.dept === 'MVIT' && requestedSeason(new URL(link).search, ist('2026-06-01T10:00:00')) === 'christmas');
+    const d1 = '2026-12-20';
+    let p = emptyProgress();
+    for (let i = 0; i < 4; i++) p = giftCoins(p, d1, FESTIVE_PAY.wish).next;
+    const wished = p.coins;
+    for (let i = 0; i < 30; i++) p = giftCoins(p, d1, FESTIVE_PAY.catch).next;
+    const caught = p.coins - wished;
+    const kept = parseProgress(JSON.parse(JSON.stringify(p)));
+    check('the first star of a day pays 10, a catch 15 up to ten a day, again tomorrow, never twice by turning the clock back', wished === 10 && caught === 150 && giftCoins(kept, d1, FESTIVE_PAY.wish).next.coins === kept.coins && giftCoins(kept, '2026-12-21', FESTIVE_PAY.wish).next.coins === kept.coins + 10 && giftCoins(kept, '2026-12-19', FESTIVE_PAY.catch).next.coins === kept.coins);
+  }
   check('the decor and the lights stay up in Drone view however far (skyline zone)', zoneDrawn(CHRISTMAS_ZONE, { camera: new THREE.Vector3(400, 120, 400), focus: new THREE.Vector3(0, 1, 0), drone: true, fast: true }) && decor.userData.zone === CHRISTMAS_ZONE);
 
   // The tree stands on the pedestal and nobody stands in its ring

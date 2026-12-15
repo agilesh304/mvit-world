@@ -22,7 +22,7 @@ import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
-import { briefingDoneOn, penInHand } from './core/data/progressRules';
+import { briefingDoneOn, paidRunsLeft, penInHand } from './core/data/progressRules';
 import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
 import { SEATS, seatNear, standSpot, type Seat } from './core/world/seats';
 import { dayPartOf } from './core/scenic/dayPart';
@@ -85,6 +85,11 @@ import { cameraShot } from './core/controller/cameraShot';
 import { BootProbe } from './ui/title/BootProbe';
 import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
+import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
+import { campusEvents, crowd, joinCampus, leaveCampus, sendWave } from './core/presence/campusNet';
+import { npcWavesBack, santaHat, startWave } from './core/presence/flair';
+import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
+import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
 import { joinRoom, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
@@ -186,7 +191,7 @@ export function App() {
     [pushToasts]
   );
   const dropBanner = useCallback(() => setBanner(null), []);
-  const { progress, markRead, vote, buy, drink, win, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus } = useProgress(onProgressEvents);
+  const { progress, markRead, vote, buy, drink, win, gift, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus } = useProgress(onProgressEvents);
   conductRef.current = (reason) => conduct(day, reason);
   const idWorn = idWornOn(progress, day);
   const tier = conductTier(progress.conduct.score);
@@ -229,6 +234,11 @@ export function App() {
       if (which === 'feed') return dogActs.current.feed();
       if (which === 'pat') return dogActs.current.pat();
       if (which === 'canteen') return openCanteen();
+      if (which === 'wish' || which === 'bell') {
+        if (onStage.current) return;
+        sfx.unlock();
+        return festive.light();
+      }
       if (which !== 'sit') return open(which);
       const { x, z } = playerPosRef.current;
       const bench = seatNear(x, z);
@@ -341,6 +351,8 @@ export function App() {
   onStage.current = immersive;
   /** The player walks: no window is open and no match has the screen */
   const roaming = !busy && !immersive;
+  /** Holiday Snap: the HUD is off without a bench, for a clean picture at the tree */
+  const snapping = hudHidden && !seat && roaming;
   const mode = (session?.memory.options as Partial<MatchSetup> | undefined)?.mode;
   const atBench = session?.plugin.id === penFight.id;
   /** From the board. An activity with choices to make shows its lobby first */
@@ -566,10 +578,79 @@ export function App() {
   const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : arenaOn ? 'arena' : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
   useWorldAmbience(worldScene);
   useEffect(() => setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0), [district.id, activeSeason.id, worldScene]);
+  // ---- Christmas at APJ Space (seasons/christmas, through seasons/festive.ts): the wish star, the instant catch, a friend's wish link
+  const treePlace = useStore(festivePlace);
+  const litToday = paidRunsLeft(progress, day, FESTIVE_PAY.wish.id, FESTIVE_PAY.wish) === 0;
+  const [festiveCard, setFestiveCard] = useState(false);
+  useEffect(() => {
+    if (treePlace === 'away') setFestiveCard(false);
+  }, [treePlace]);
+  const hatTimer = useRef(0);
+  festive.news = (n) => {
+    if (n.type === 'lit') {
+      setFestiveCard(true);
+      if (gift(day, FESTIVE_PAY.wish)) {
+        sfx.coins();
+        sayCopy((c) => c.festive.lit(FESTIVE_PAY.wish.coins));
+      }
+    } else if (n.type === 'drop') {
+      if (once('xmas-drop', 40)) sayCopy((c) => c.festive.drop[n.kind]);
+    } else {
+      const coins = gift(day, FESTIVE_PAY.catch) ? FESTIVE_PAY.catch.coins : 0;
+      sayCopy((c) => c.festive.caught[n.kind](coins));
+      santaHat.set(true);
+      window.clearTimeout(hatTimer.current);
+      hatTimer.current = window.setTimeout(() => santaHat.set(false), HAT_SECONDS * 1000);
+    }
+  };
+  const friendWish = useMemo(() => readWish(searchParams.toString()), [searchParams]);
+  const [friendBanner, setFriendBanner] = useState<'off' | 'lit' | 'waved'>('off');
+  const endSnap = useCallback(() => setHudHidden(false), []);
+
+  // ---- Other live students (core/presence): on the shared channel while on campus, not in Ground League. `?solo=1` stays off it
+  const onCampus = hasArrived && !arenaOn && !searchParams.has('solo');
+  useEffect(() => {
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style });
+    else leaveCampus();
+  }, [onCampus, profile]);
+  useEffect(() => () => leaveCampus(), []);
+  /** Another player, or a student of the campus, close enough to wave at */
+  const [waveTarget, setWaveTarget] = useState<WaveTarget | null>(null);
+  const waveAt = (target: WaveTarget) => {
+    if (onStage.current || !startWave()) return;
+    sfx.unlock();
+    sfx.hello();
+    if (target.kind === 'npc') npcWavesBack(target.id);
+    sendWave(target.kind === 'live' ? target.id : '');
+    sayCopy((c) => ({ title: c.person.waved(target.name), body: '' }));
+  };
+  const waveNowRef = useRef(() => {});
+  waveNowRef.current = () => waveTarget && waveAt(waveTarget);
+  const onWave = useCallback(() => waveNowRef.current(), []);
+  const tapLive = (id: string) => {
+    const p = crowd.people.get(id);
+    if (p) waveAt({ kind: 'live', id, name: p.card.name });
+  };
+  campusEvents.wavedAt = (p) => {
+    if (!once(`waved-${p.id}`, 5) || arenaRef.current) return;
+    sfx.hello(true);
+    sfx.buzz(20);
+    sayCopy((c) => c.person.wavedAt(p.card.name));
+  };
+  /** Back to the friend of the wish link: to them in person if they are on campus right now */
+  const waveBack = () => {
+    if (!friendWish || !startWave()) return;
+    sfx.unlock();
+    sfx.hello();
+    const here = [...crowd.people.values()].find((p) => p.card.name === friendWish.from && p.card.dept === friendWish.dept);
+    sendWave(here?.id ?? '');
+    setFriendBanner('waved');
+    window.setTimeout(() => setFriendBanner('off'), 6000);
+  };
   wearIdRef.current = wearIdNow;
   guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
   /** While a guard asks, the action button is his question */
-  const shownSpot: SpotAction | null = arenaOn ? null : watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (dogNear ? 'pat' : null));
+  const shownSpot: SpotAction | null = arenaOn ? null : watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -881,6 +962,17 @@ export function App() {
     // The player's controller mounts only once the colliders are built: a move sent before that is lost, so everything waits a moment
     const later = (ms: number, f: () => void) => window.setTimeout(f, ms);
     if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => movePlayer([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, true));
+    // `?xmas=1&from=Name&dept=CSE` (a friend's wish link): straight to the tree, their star lit and waiting
+    if (friendWish && !at && !bench && searchParams.get('arena') !== '1')
+      later(1000, () => {
+        if (arenaRef.current || swapping.current) return;
+        const { position, yaw } = WISH_ARRIVAL;
+        movePlayer(position, yaw, true);
+        whenAt(position[0], position[2], () => {
+          later(700, () => festive.light(true));
+          setFriendBanner('lit');
+        }, 60000);
+      });
     // `?open=paper|board|canteen` opens that window (the V2 panels, for the shots)
     const win = searchParams.get('open');
     if (win === 'paper' || win === 'board' || win === 'canteen') later(1500, () => setOpenWindow(win));
@@ -1066,12 +1158,14 @@ export function App() {
             shadowPin={arenaOn ? ARENA_SHADOW : null}
           />
 
+          {!arenaOn && <LiveLayer liveNpcPositionsRef={liveNpcPositionsRef} onNear={setWaveTarget} />}
           {!arenaOn && (
           <CampusNPCs
             talkNpcId={!roaming || spot || seat ? null : (nearestNpc?.id ?? null)}
             selectedNpcId={selectedNpc?.id ?? null}
             isTouchDevice={quality.isTouchDevice || forceTouch}
             onSelectNpc={selectNpc}
+            onTapLive={tapLive}
             livePositionsRef={liveNpcPositionsRef}
             playerPosRef={playerPosRef}
             challenger={atBench ? (mode === 'duo' ? 'idle' : 'away') : !roaming ? 'idle' : spot === 'pens' || seat ? 'quiet' : 'invite'}
@@ -1156,6 +1250,8 @@ export function App() {
         session={session}
         onQuitActivity={quitActivity}
         nearestNpc={roaming && !seat ? nearestNpc : null}
+        wave={roaming && !seat ? waveTarget : null}
+        onWave={onWave}
         onToggleLowSpec={handleToggleLowSpec}
         onTeleport={handleTeleport}
         onOpenProfileModal={() => setSpawnModalOpen(true)}
@@ -1180,6 +1276,8 @@ export function App() {
         onInteractNpc={setSelectedNpc}
         spot={shownSpot}
         onSpot={openSpot}
+        wave={arenaOn ? null : waveTarget}
+        onWave={onWave}
       />
 
       {seat && (
@@ -1209,7 +1307,7 @@ export function App() {
         />
       )}
 
-      <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onClose={() => setSelectedNpc(null)} />
+      <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onWave={(npc) => waveAt({ kind: 'npc', id: npc.id, name: npc.name.split(' ')[0] })} onClose={() => setSelectedNpc(null)} />
 
       {openWindow === 'paper' && (
         <Newspaper
@@ -1231,9 +1329,18 @@ export function App() {
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
-      <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !arenaOn}>
-        <ConductBanner shot={banner} onDone={dropBanner} />
-      </Toasts>
+      {!snapping && (
+        <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !arenaOn}>
+          <ConductBanner shot={banner} onDone={dropBanner} />
+        </Toasts>
+      )}
+      {snapping && <SnapOverlay isTouchDevice={quality.isTouchDevice || forceTouch} onDone={endSnap} />}
+      {roaming && !arenaOn && !seat && !hudHidden && !selectedNpc &&
+        (friendWish && friendBanner !== 'off' ? (
+          <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />
+        ) : (
+          festiveCard && <FestiveCard name={profile.name} dept={profile.dept} onRing={() => festive.light()} onSnap={() => setHudHidden(true)} onClose={() => setFestiveCard(false)} />
+        ))}
       <LeagueCurtain phase={curtain} leaving={curtainBack} />
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 

@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, type AvatarLook, type AvatarStyle } from './avatarMesh';
+import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
+import { useStore } from '../activities/store';
+import { liveBody, santaHat, waveNow } from '../presence/flair';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
 import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { livePlayer, liveView } from '../controller/livePlayer';
@@ -47,7 +49,7 @@ const _splash = new THREE.Color();
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
 /** What the player's own student wears */
-export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean): AvatarLook {
+export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean, hat = false): AvatarLook {
   return {
     shirt,
     trouser: style === 'girl' ? '#3a3346' : '#2c3442',
@@ -57,6 +59,7 @@ export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean):
     backpack: true,
     kurta: style === 'girl',
     lanyard,
+    hat,
   };
 }
 
@@ -72,8 +75,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     return { body: mesh, blob: shadow };
   }, [accentColor, style]);
 
-  // Clipping the ID on or off changes one bit of the look, not the mesh
-  useEffect(() => setAvatarLook(body, 0, playerLook(accentColor, style, lanyard), 0), [body, accentColor, style, lanyard]);
+  // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
+  const hat = useStore(santaHat);
+  useEffect(() => setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0), [body, accentColor, style, lanyard, hat]);
 
   // The snack in the hand (canteen/carry.ts): placed on the palm every frame from the same numbers that pose the arm, so it never lags
   const held = useMemo(createHeldSnackMesh, []);
@@ -205,7 +209,15 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     const arm = raisedArm(league.raise);
     // ducked, the arm is held out from the lower `offer` pose: the crouch already lifts it
     const leagueArm = leagueBody.down ? 2 : league.crouch > 0.5 ? Math.min(arm, 3.5) : arm;
-    setAvatarCarry(body, 0, lg ? leagueArm : hand.arm);
+    // a wave (presence/flair.ts) borrows the arm, and the snack in it, for two seconds
+    const wave = lg ? 0 : waveNow();
+    if (wave > 0) setAvatarWave(body, 0, wave);
+    else setAvatarCarry(body, 0, lg ? leagueArm : hand.arm);
+    liveBody.sit = sitRef.current;
+    if (body3.current?.parent) {
+      body3.current.parent.getWorldDirection(_fwd);
+      liveBody.yaw = Math.atan2(_fwd.x, _fwd.z);
+    }
     // the upper body bends with the aim and into a sprint (a match only: the channel is the idle phase's otherwise)
     const leanGoal = lg && !leagueBody.down ? LOCOMOTION.aimLean * Math.max(-0.9, Math.min(1.1, leagueAim.aimPitch)) * (1 - league.crouch * 0.5) + (isRunningRef.current && ahead > 1 ? LOCOMOTION.sprintLean : 0) : 0;
     league.lean += (leanGoal - league.lean) * (1 - Math.exp(-10 * dt));
@@ -231,7 +243,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       league.tinted = true;
     } else if (league.tinted) {
       league.tinted = false;
-      setAvatarLook(body, 0, playerLook(accentColor, style, lanyard), 0);
+      setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
     }
     gearPeek.on = lg && !leagueBody.down && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     gearPeek.raise = league.raise;
@@ -253,7 +265,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // out of the eyes (body gone, not a scene's shot): in the corner of the picture instead of the hand
     peek.on = !lg && hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     peek.arm = hand.arm;
-    held.visible = !lg && hand.shown && carry.id !== null && (fadeRef.current > 0.1 || peek.on);
+    held.visible = !lg && hand.shown && carry.id !== null && (peek.on || (fadeRef.current > 0.1 && wave === 0));
     if (held.visible && !peek.on) {
       carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
       held.position.z += 0.012; // in the fingers, not inside the palm

@@ -8,6 +8,9 @@ import type { ActivityPlugin } from './types';
  * In the order of the board. To add an errand, write it like teaRun.ts and list it here. MVIT Ground League (core/league) took the place of
  * the old Clash Squad card: a scene of its own, entered through its lobby.
  */
+/** Sneak peeks: announced, not built. The board gives each a vote (data/hype.ts) under this id */
+const soon = (id: string, title: ActivityPlugin['title'], pitch: ActivityPlugin['pitch']): ActivityPlugin => ({ id, kind: 'errand', status: 'soon', title, pitch });
+
 const ACTIVITIES: ActivityPlugin[] = [
   penFight,
   teaRun,
@@ -23,6 +26,11 @@ const ACTIVITIES: ActivityPlugin[] = [
       local: 'Record note thedanum, HOD kannula padaama poganum. Innum neraya velai varudhu.',
     },
   },
+  soon('gate-sprint', { general: '8:55 AM Gate Sprint', local: '8:55 Gate Ottam' }, { general: 'Five minutes to the bell and the gate is closing. Run, dodge, clip the ID on.', local: 'Bell adika anju nimisham. Gate close aaga pogudhu, ID podu, odu!' }),
+  soon('surprise-viva', { general: 'Surprise Viva', local: 'Thideer Viva' }, { general: 'A lecturer stops you in the corridor. Quick questions, quicker answers.', local: 'Corridor la sir nikka vechutaaru. Kelvi varum, badhil ready ah?' }),
+  soon('bora-drive', { general: "Prof. Bora's Car Drive", local: 'Bora Sir Car Drive' }, { general: 'The lime hatchback, the campus road, and a spare key he has not missed yet.', local: 'Pachai car, campus road, spare key unga kitta. Bora Sir ku sollaadheenga.' }),
+  soon('dept-turf', { general: 'Dept Turf War', local: 'Dept Area Gethu' }, { general: 'Paint the campus in your department colours, one block at a time.', local: 'CSE ah, MECH ah? Unga dept colour la campus ah nerappu!' }),
+  soon('canteen-rush', { general: 'Canteen Rush', local: 'Canteen Koottam' }, { general: 'Interval bell. Forty students, one counter, and you are serving.', local: 'Interval vittaachu. Naapadhu per, orey counter, nee thaan Anna!' }),
 ];
 
 export const listActivities = (): readonly ActivityPlugin[] => ACTIVITIES;

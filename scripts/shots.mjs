@@ -243,7 +243,7 @@ try {
       if (m.type() === 'error' || (m.type() === 'warning' && BAD.test(m.text()))) said.push(`${m.type()}: ${m.text().slice(0, 300)}`);
     });
     const started = Date.now();
-    await page.goto(`${base}?${shot.query}`, { waitUntil: 'load', timeout: 60000 });
+    await page.goto(`${base}?${shot.query}&solo=1`, { waitUntil: 'load', timeout: 60000 });
     await page.waitForSelector('canvas', { timeout: 30000 });
     // keys held through the last part of the wait (A/D strafe), let go after the picture
     const holdFor = shot.hold ? (shot.holdFor ?? 1) : 0;

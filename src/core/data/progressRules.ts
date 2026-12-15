@@ -158,6 +158,14 @@ export function winActivity(p: PlayerProgress, day: PressDay, id: string, second
   };
 }
 
+/** A small gift of coins, so many times a day (the wish star, a caught treasure). Nothing changes once the day's share is given */
+export function giftCoins(p: PlayerProgress, day: PressDay, gift: { id: string; coins: number; paidPerDay: number }): ProgressResult {
+  if (paidRunsLeft(p, day, gift.id, gift) <= 0) return { next: p, events: [] };
+  const r = recordOf(p, gift.id);
+  const record: ActivityRecord = { wins: r.wins + 1, bestSeconds: null, day, paid: (r.day === day ? r.paid : 0) + 1 };
+  return { next: { ...p, coins: p.coins + gift.coins, activities: { ...p.activities, [gift.id]: record } }, events: [] };
+}
+
 /** Playing costs freshness. Any game calls this through `tire()` of its scene, a little at a time */
 export function tirePlayer(p: PlayerProgress, day: PressDay, now: number, amount: number): ProgressResult {
   return amount > 0 ? { next: { ...p, energy: changeFreshness(p.energy, day, now, -amount) }, events: [] } : { next: p, events: [] };

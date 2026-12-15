@@ -2,8 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
+import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
+import { playerLook } from '../characters/AvatarKit';
 import { useCopy } from '../copy/VibeContext';
+import { crowd } from '../presence/campusNet';
+import { MAX_LIVE } from '../presence/crowd';
+import { npcWaveNow, waveAmount } from '../presence/flair';
 import { Greeter, isGreeted } from './greeter';
 import { CHALLENGER_ID, MOCK_NPC_ROSTER, npcInView, npcPose, type CampusNPC, type NpcPose } from './mockRoster';
 
@@ -13,6 +17,8 @@ interface CampusNPCsProps {
   selectedNpcId: string | null;
   isTouchDevice?: boolean;
   onSelectNpc: (npc: CampusNPC) => void;
+  /** a tap on another live student */
+  onTapLive: (id: string) => void;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   /** `invite`: the friend at the pen fight bench waves and calls. `quiet`: waves without the bubble. `away`: the rival has taken their place */
   challenger: 'invite' | 'quiet' | 'idle' | 'away';
@@ -22,6 +28,9 @@ interface CampusNPCsProps {
 
 const CALLER = MOCK_NPC_ROSTER.find((n) => n.id === CHALLENGER_ID);
 
+/** Live students farther than this are not drawn */
+const LIVE_REACH = 75;
+const _ball = new THREE.Sphere(new THREE.Vector3(), 1.1);
 const _dummy = new THREE.Object3D();
 const _frustum = new THREE.Frustum();
 const _viewProjection = new THREE.Matrix4();
@@ -32,6 +41,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
   selectedNpcId,
   isTouchDevice = false,
   onSelectNpc,
+  onTapLive,
   livePositionsRef,
   playerPosRef,
   challenger,
@@ -44,13 +54,15 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const plateRef = useRef<THREE.Group>(null);
 
-  /** instance slot -> roster index */
-  const slots = useMemo(() => MOCK_NPC_ROSTER.map((_, i) => i), []);
+  /** instance slot -> roster index, or -1 for a live student (`dress` says who, and in what). The slots after the roster's are theirs */
+  const slots = useMemo(() => [...MOCK_NPC_ROSTER.map((_, i) => i), ...Array<number>(MAX_LIVE).fill(-1)], []);
+  const dress = useMemo(() => Array<string>(MOCK_NPC_ROSTER.length + MAX_LIVE).fill(''), []);
+  const liveIds = useMemo(() => Array<string>(MOCK_NPC_ROSTER.length + MAX_LIVE).fill(''), []);
   const { bodies, blobs } = useMemo(() => {
-    const mesh = createAvatarMesh(MOCK_NPC_ROSTER.map((n) => n.look));
-    const shadow = createBlobMesh(MOCK_NPC_ROSTER.length);
+    const mesh = createAvatarMesh([...MOCK_NPC_ROSTER.map((n) => n.look), ...Array.from({ length: MAX_LIVE }, () => MOCK_NPC_ROSTER[0].look)]);
+    const shadow = createBlobMesh(MOCK_NPC_ROSTER.length + MAX_LIVE);
     // Instances move every frame: one campus-sized sphere instead of recomputing bounds for culling and raycasts
-    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(4, 1, -44), 130);
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(4, 1, -44), 220); // live students walk everywhere
     shadow.frustumCulled = false;
     return { bodies: mesh, blobs: shadow };
   }, []);
@@ -91,19 +103,51 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       if (!npcInView(npc, _pose.x, _pose.z, camera.position, _frustum)) return;
       if (slots[slot] !== i) {
         slots[slot] = i;
+        dress[slot] = '';
         setAvatarLook(bodies, slot, npc.look, i * 1.7);
       }
       _dummy.position.set(_pose.x, npc.homeAnchor[1] + 0.06, _pose.z);
+      // waved at: they turn to the player and wave back
+      const back = npcWaveNow(npc.id);
+      if (back > 0) {
+        const to = Math.atan2(player.x - _pose.x, player.z - _pose.z);
+        _pose.yaw += Math.atan2(Math.sin(to - _pose.yaw), Math.cos(to - _pose.yaw)) * back;
+      }
       _dummy.rotation.set(0, _pose.yaw, 0);
       _dummy.updateMatrix();
       bodies.setMatrixAt(slot, _dummy.matrix);
       setAvatarStride(bodies, slot, _pose.phase, _pose.stride);
-      setAvatarWave(bodies, slot, calling ? greeter.wave : 0);
+      setAvatarWave(bodies, slot, Math.max(back, calling ? greeter.wave : 0));
+      setAvatarSit(bodies, slot, 0);
       _dummy.position.y = npc.homeAnchor[1] + 0.085;
       _dummy.updateMatrix();
       blobs.setMatrixAt(slot, _dummy.matrix);
       slot++;
     });
+    // the live students share the mesh, so a full campus costs no draw call more
+    for (const p of crowd.people.values()) {
+      if (!p.placed || slot >= slots.length) continue;
+      _ball.center.set(p.x, p.y + 0.75, p.z);
+      if (camera.position.distanceTo(_ball.center) > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
+      const key = `${p.id}|${p.card.colour}|${p.card.style}|${p.hat}`;
+      if (slots[slot] !== -1 || dress[slot] !== key) {
+        slots[slot] = -1;
+        dress[slot] = key;
+        liveIds[slot] = p.id;
+        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, p.hat), p.id.length + p.id.charCodeAt(0));
+      }
+      _dummy.position.set(p.x, p.y, p.z);
+      _dummy.rotation.set(0, p.yaw, 0);
+      _dummy.updateMatrix();
+      bodies.setMatrixAt(slot, _dummy.matrix);
+      setAvatarStride(bodies, slot, p.phase, p.stride);
+      setAvatarWave(bodies, slot, waveAmount(p.waved));
+      setAvatarSit(bodies, slot, p.sit ? 1 : 0);
+      _dummy.position.y = p.y + 0.025;
+      _dummy.updateMatrix();
+      blobs.setMatrixAt(slot, _dummy.matrix);
+      slot++;
+    }
     bodies.count = slot;
     blobs.count = slot;
     bodies.instanceMatrix.needsUpdate = true;
@@ -118,12 +162,14 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    const npc = typeof e.instanceId === 'number' ? MOCK_NPC_ROSTER[slots[e.instanceId]] : undefined;
+    if (typeof e.instanceId !== 'number') return;
+    if (slots[e.instanceId] < 0) return onTapLive(liveIds[e.instanceId]);
+    const npc = MOCK_NPC_ROSTER[slots[e.instanceId]];
     if (npc) onSelectNpc(npc);
   };
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
-    if (typeof e.instanceId !== 'number' || e.pointerType === 'touch') return; // a finger never hovers, and would leave the plate behind
+    if (typeof e.instanceId !== 'number' || slots[e.instanceId] < 0 || e.pointerType === 'touch') return; // a finger never hovers, and would leave the plate behind
     setHoveredIdx(slots[e.instanceId]);
     document.body.style.cursor = 'pointer';
   };

@@ -6,6 +6,7 @@ import { useVibe } from '../core/copy/VibeContext';
 import { paidRunsLeft } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import { CoinIcon } from './ProgressCard';
+import { HypeVote } from './HypeVote';
 import { Sheet } from './Sheet';
 
 interface CampusBoardProps {
@@ -36,6 +37,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
               </div>
               <p className="tac-card-text">{voice(a.pitch, vibe)}</p>
               {a.arena && <p className="tac-card-text mt-1 font-semibold">{text.teams(a.arena.teamSizes)}</p>}
+              {!open && <HypeVote card={a.id} />}
               {open && (
                 <div className="mt-2.5 flex items-end justify-between gap-3">
                   <div className="flex min-w-0 flex-col items-start gap-1 text-[13px] leading-snug">

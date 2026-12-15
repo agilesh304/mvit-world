@@ -328,6 +328,11 @@ class Sfx {
     [523, 784].forEach((f, i) => this.ping(f, 0.12, 0.08, i * 0.08, 'triangle'));
   }
 
+  /** A hand raised hello: two warm notes going up; `back` for someone waving at you, a third lower */
+  hello(back = false): void {
+    (back ? [523, 659, 880] : [659, 880]).forEach((f, i) => this.ping(f, 0.22, 0.07, i * 0.09, 'triangle'));
+  }
+
   /** A High-Five: the clap and a bright pair of notes */
   highFive(): void {
     this.burst(2200, 1.2, 0.05, 0.4);

@@ -81,6 +81,40 @@ export function fairyBulbs(anchors: Pick<CampusAnchors, 'MAIN_ROOF_EDGE'>): Bulb
   return out;
 }
 
+/**
+ * Sparks share the bulbs' draw call: a burst of gold that rises from a point (the star on the tree, a catch), and the two treasures of the
+ * instant catch (treasure.ts) drawn in dots. They are quads of no size until their uniforms wake them. iWake tells the kinds apart:
+ * 2 burst, 3 star, 4 plum cake; iBulb.xyz is then a direction or a place in the little picture
+ */
+function sparkBulbs(): Bulb[] {
+  const out: Bulb[] = [];
+  const add = (p: P3, colour: string, size: number, wake: number) => out.push({ p, colour, size, wake, phase: (out.length * 0.618) % 1 });
+  const N = 56;
+  for (let i = 0; i < N; i++) {
+    // evenly over a ball, a little more up than down
+    const y = 1 - (2 * (i + 0.5)) / N;
+    const a = i * 2.39996;
+    const r = Math.sqrt(1 - y * y);
+    add([Math.cos(a) * r * 1.7, y * 1.1 + 0.5, Math.sin(a) * r * 1.7], i % 3 ? GOLD : '#fff0c0', 0.12 + (i % 4) * 0.03, 2);
+  }
+  const tip = (k: number): [number, number] => {
+    const a = Math.PI / 2 + (k * Math.PI) / 5;
+    const r = k % 2 ? 0.15 : 0.36;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  };
+  for (let k = 0; k < 10; k++)
+    for (const t of [0, 0.5]) {
+      const [a, b] = [tip(k), tip(k + 1)];
+      add([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0], k % 2 ? GOLD : '#ffe08a', 0.15, 3);
+    }
+  add([0, 0, 0], '#fff0c0', 0.42, 3);
+  for (let row = 0; row < 3; row++) for (let i = -2; i <= 2; i++) add([i * 0.13, -0.2 + row * 0.12, 0], (i + row) % 3 ? '#8a4a22' : '#c23a3a', 0.2, 4);
+  for (let i = -2; i <= 2; i++) add([i * 0.13, 0.17 - Math.abs(i) * 0.02, 0.01], '#fff6e6', 0.19, 4);
+  add([0, 0.3, 0.02], '#ff3d4d', 0.17, 4);
+  return out;
+}
+export const SPARKS: readonly Bulb[] = sparkBulbs();
+
 const VERTEX = /* glsl */ `
   attribute vec4 iBulb;   // xyz, size
   attribute vec4 iTint;   // rgb, phase
@@ -90,12 +124,36 @@ const VERTEX = /* glsl */ `
   uniform float uBoost;   // 0..1: the tree was tapped, every bulb on
   uniform float uWave;    // time of the tap
   uniform vec3 uWaveAt;
+  uniform vec4 uBurst;    // where the sparks fly from, and since when
+  uniform vec4 uDrop;     // the treasure in the air: place, and its kind (3 star, 4 cake, 0 none)
   uniform float uPixel;   // smallest size, as a share of the distance, so far bulbs stay a dot
   varying vec2 vUv;
   varying vec3 vColour;
   varying float vGlow;
   varying float vOn;
   void main() {
+    vUv = position.xy * 2.0;
+    vColour = iTint.rgb;
+    if (iWake > 1.5) {
+      float there;
+      vec4 at;
+      if (iWake < 2.5) {
+        float since = uTime - uBurst.w;
+        there = step(0.0, since) * (1.0 - smoothstep(1.3, 2.8, since));
+        at = modelViewMatrix * vec4(uBurst.xyz + iBulb.xyz * (1.0 - exp(-2.4 * max(since, 0.0))) + vec3(0.0, 0.75 * since, 0.0), 1.0);
+      } else {
+        there = step(abs(iWake - uDrop.w), 0.5);
+        float sway = 0.22 * sin(uTime * 1.7);
+        at = modelViewMatrix * vec4(uDrop.xyz, 1.0);
+        at.xy += mat2(cos(sway), sin(sway), -sin(sway), cos(sway)) * iBulb.xy * 1.25;
+        at.z += iBulb.z;
+      }
+      vOn = there * (iWake > 3.5 ? 0.25 : 0.8);
+      vGlow = there * (iWake > 3.5 ? 0.3 : 0.85 + 0.35 * sin(uTime * 6.0 + iTint.a * 6.2832));
+      at.xy += position.xy * iBulb.w * there * (iWake > 3.5 ? 1.5 : 2.0);
+      gl_Position = there > 0.0 ? projectionMatrix * at : vec4(0.0, 0.0, 2.0, 1.0);
+      return;
+    }
     vec4 mv = modelViewMatrix * vec4(iBulb.xyz, 1.0);
     float on = max(smoothstep(iWake, iWake + 0.06, uNight), uBoost);
     float slow = 1.2 + fract(iTint.a * 7.13) * 2.4;
@@ -107,8 +165,6 @@ const VERTEX = /* glsl */ `
     float size = max(iBulb.w, -mv.z * uPixel) * (1.0 + on * 1.8 + ripple);
     mv.xy += position.xy * size;
     gl_Position = projectionMatrix * mv;
-    vUv = position.xy * 2.0;
-    vColour = iTint.rgb;
   }
 `;
 
@@ -129,7 +185,8 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-export function createFairyLights(bulbs: Bulb[]): THREE.InstancedMesh {
+export function createFairyLights(strung: Bulb[]): THREE.InstancedMesh {
+  const bulbs = [...strung, ...SPARKS];
   const quad = new THREE.PlaneGeometry(1, 1);
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -138,6 +195,8 @@ export function createFairyLights(bulbs: Bulb[]): THREE.InstancedMesh {
       uBoost: { value: 0 },
       uWave: { value: -100 },
       uWaveAt: { value: new THREE.Vector3(TREE.x, TREE.starY, TREE.z) },
+      uBurst: { value: new THREE.Vector4(TREE.x, TREE.starY, TREE.z, -100) },
+      uDrop: { value: new THREE.Vector4(TREE.x, 3, TREE.z, 0) },
       uPixel: { value: 0.0032 },
     },
     vertexShader: VERTEX,
@@ -164,7 +223,7 @@ export function createFairyLights(bulbs: Bulb[]): THREE.InstancedMesh {
   quad.setAttribute('iTint', new THREE.InstancedBufferAttribute(tint, 4));
   quad.setAttribute('iWake', new THREE.InstancedBufferAttribute(wake, 1));
   // the quads are placed by the shader; the bounding sphere covers every bulb
-  const box = new THREE.Box3().setFromArray(bulbs.flatMap((b) => b.p));
+  const box = new THREE.Box3().setFromArray(strung.flatMap((b) => b.p));
   quad.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
   quad.boundingSphere.radius += 1;
   mesh.boundingSphere = quad.boundingSphere.clone();
