@@ -15,6 +15,8 @@ import { PTPART, PT_HIP, PT_SCALE, createPtMesh, ptGestures, ptZone, type PtGest
 export interface PtLayerInput {
   freedom: PtFreedom;
   eligible: boolean;
+  /** the zero-honour alert (ptSir.ts ptAlert) */
+  alert: boolean;
   /** the cut-scene, while it runs */
   cut: CutRun | null;
   /** Skip was asked for */
@@ -150,7 +152,7 @@ export const PtSirLayer: React.FC<PtSirLayerProps> = ({ brain, input, onEvents, 
     const P = livePlayer;
     const feetY = P.y - PLAYER_REST_HEIGHT;
     if (!inp.freeze) {
-      const events = brain.tick({ dt, x: P.x, y: feetY, z: P.z, freedom: inp.freedom, eligible: inp.eligible });
+      const events = brain.tick({ dt, x: P.x, y: feetY, z: P.z, freedom: inp.freedom, eligible: inp.eligible, alert: inp.alert });
       if (events.length) cb.current.onEvents(events);
     }
 

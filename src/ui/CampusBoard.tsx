@@ -23,7 +23,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
   const text = copy.board;
   return (
     <Sheet title={text.title} intro={text.intro} closeLabel={text.close} tone="slate" onClose={onClose}>
-      <ul className="flex flex-col gap-2.5">
+      <ul className="tac-grid flex flex-col gap-2.5">
         {listActivities().map((a) => {
           const open = a.status === 'open' && a.Scene;
           const left = a.reward ? paidRunsLeft(progress, day, a.id, a.reward) : 0;

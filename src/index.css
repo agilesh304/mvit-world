@@ -1353,11 +1353,28 @@
   height: 100dvh;
   padding-top: env(safe-area-inset-top);
 }
+/* A window never grows past the screen: the header (title, coins, voice switch, ✕) stays put, only the body scrolls. The cap lives here,
+   not in a Tailwind max-h, because this unlayered rule would beat a utility. --tac-room is the screen height left between the safe areas */
 @media (min-width: 640px) {
+  .tac-backdrop {
+    --tac-pad: 1.5rem;
+    padding: max(var(--tac-pad), env(safe-area-inset-top)) max(var(--tac-pad), env(safe-area-inset-right)) max(var(--tac-pad), env(safe-area-inset-bottom))
+      max(var(--tac-pad), env(safe-area-inset-left));
+    align-items: safe center;
+  }
   .tac-panel {
+    --tac-room: calc(100dvh - 2 * var(--tac-pad, 8px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     height: auto;
+    max-height: min(88dvh, var(--tac-room));
     padding-top: 0;
     border-radius: 6px 18px 6px 18px;
+  }
+  .tac-sheet {
+    max-width: 560px;
+  }
+  .tac-daily {
+    max-width: 500px;
+    height: min(760px, 88dvh, var(--tac-room));
   }
 }
 /* a gold rule along the top edge, brightest in the middle */
@@ -1727,6 +1744,81 @@
   color: #eef1f0;
 }
 
+/* a phone on its side (360 to 430 px tall): 8 px round the window, the whole height, wider, and a slimmer header */
+@media (min-width: 600px) and (max-height: 519px) {
+  .tac-backdrop {
+    --tac-pad: 8px;
+    align-items: safe center;
+  }
+  .tac-panel {
+    max-height: var(--tac-room, calc(100dvh - 16px));
+  }
+  .tac-daily {
+    height: var(--tac-room, calc(100dvh - 16px));
+    max-width: 620px;
+  }
+  .tac-sheet {
+    max-width: min(780px, 100%);
+  }
+  .tac-head {
+    padding: 0.4rem 0.7rem 0.35rem;
+  }
+  .tac-banner {
+    margin-left: -0.7rem;
+    padding: 0.25rem 1.4rem 0.3rem 0.7rem;
+  }
+  .tac-title {
+    font-size: 20px;
+  }
+  .tac-close {
+    width: 36px;
+    height: 36px;
+  }
+  .tac-introrow {
+    margin-top: 0.25rem;
+  }
+  .tac-vibe button {
+    min-height: 26px;
+  }
+  /* two across: canteen items and board cards, with less height each */
+  .tac-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+  }
+  .tac-grid .tac-item {
+    padding: 0.3rem 0.3rem 0.3rem 0.45rem;
+    gap: 0.5rem;
+  }
+  .tac-grid .tac-item-name {
+    font-size: 15px;
+  }
+  .tac-grid .tac-price {
+    width: 82px;
+    min-height: 38px;
+    font-size: 12px;
+  }
+  .tac-grid .tac-card {
+    padding: 0.5rem 0.65rem 0.55rem;
+  }
+  .tac-grid .tac-cta {
+    min-height: 38px;
+    padding: 0 1rem;
+    font-size: 14px;
+  }
+  .tac-short-foot .tac-foot {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .tac-daily .tac-foot {
+    padding-top: 0.35rem;
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+  }
+  .tac-daily h3 {
+    font-size: 22px;
+  }
+}
 /* ---- the match menu (⚙ in a match) */
 .league-menu-wrap {
   position: fixed;
@@ -1740,6 +1832,8 @@
 .league-menu {
   width: min(320px, 100%);
   height: auto;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   padding-top: 0;
   border-radius: 6px 16px 6px 16px;
 }
@@ -2081,10 +2175,32 @@
 .title-panel {
   width: min(400px, 100%);
   height: auto;
-  max-height: calc(100dvh - 2rem);
-  overflow-y: auto;
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding-top: 0;
   border-radius: 6px 18px 6px 18px;
+}
+.title-panel > .tac-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.title-panel > .tac-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 519px) {
+  .title-panel-wrap {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .title-panel {
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
 }
 @media (orientation: portrait) {
   .title-panel-wrap {

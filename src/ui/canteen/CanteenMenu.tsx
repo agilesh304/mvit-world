@@ -128,7 +128,7 @@ export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active,
       footerOnWide
       footer={<div className="tac-foot px-4 py-3">{earn(false)}</div>}
       sections={[
-        { id: 'snacks', label: text.snacks, node: <ul className="flex flex-col gap-1.5">{SNACKS.filter((s) => !isJuice(s)).map(line)}</ul> },
+        { id: 'snacks', label: text.snacks, node: <ul className="tac-grid flex flex-col gap-1.5">{SNACKS.filter((s) => !isJuice(s)).map(line)}</ul> },
         {
           id: 'juices',
           label: text.juices,
@@ -138,7 +138,7 @@ export const CanteenMenu: React.FC<CanteenMenuProps> = ({ progress, day, active,
               <div className="mb-1.5 flex justify-end">
                 <FreshnessChip vitals={vitals} always />
               </div>
-              <ul className="flex flex-col gap-1.5">{SNACKS.filter(isJuice).map(line)}</ul>
+              <ul className="tac-grid flex flex-col gap-1.5">{SNACKS.filter(isJuice).map(line)}</ul>
             </>
           ),
         },

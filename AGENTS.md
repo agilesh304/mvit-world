@@ -19,7 +19,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw` (with `&look=N` for the Follow pitch, negative up), `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off), `?hold=<snack>`, `?dog=follow`, `?pt=chase\|cut\|lap` with `&beat=0..2` or `&gate=N`, `?arena=1` or `?play=league` (Ground League, with `&at=x,z,yaw,y` to stand elsewhere on the ground, `&clock=N` for an N-second match, `&gear=paper\|pichkari\|balloon`, `&firing=1` to hold the trigger, `&duck=1` to start crouched, `&pitch=N` for the opening look in radians, positive down; `&autostart=1` skips the Squad Lobby into a 4v4 with bots, `&room=XXXX` joins a friend's room, `&hud=edit` opens the Custom HUD editor, and for shots `&down=1` kneels you and `&feed=demo` fills the kill-feed), `?open=paper\|board\|canteen` (opens that window on arrival). Without `autospawn` the live title screen opens |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw` (with `&look=N` for the Follow pitch, negative up), `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off), `?hold=<snack>`, `?dog=follow`, `?pt=chase\|cut\|lap` with `&beat=0..2` or `&gate=N` (`?pt=chase` is a live chase to test by hand; `&ptfreeze=1` holds him still for the shot), `?arena=1` or `?play=league` (Ground League, with `&at=x,z,yaw,y` to stand elsewhere on the ground, `&clock=N` for an N-second match, `&gear=paper\|pichkari\|balloon`, `&firing=1` to hold the trigger, `&duck=1` to start crouched, `&pitch=N` for the opening look in radians, positive down; `&autostart=1` skips the Squad Lobby into a 4v4 with bots, `&room=XXXX` joins a friend's room, `&hud=edit` opens the Custom HUD editor, and for shots `&down=1` kneels you and `&feed=demo` fills the kill-feed), `?open=paper\|board\|canteen` (opens that window on arrival). Without `autospawn` the live title screen opens |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext`. `frontCampus.ts` holds the black steps, the Central Park globe and walks, and the entry-road signs (all inside `ctx.later`) |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
@@ -106,10 +106,16 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   At heel it steps to the side only as far as `room()` (a ray against the colliders) allows.
 - Follow framing is tuned so the whole body sits above the bottom buttons with a dog at heel in view, on desktop and on a 360 px phone. Change
   `VIEW_MODES.third` or `aimHeight()` in `viewModes.ts` only; verify projects the body and the dog and fails if either leaves the picture.
+- Tactical windows (`.tac-panel`) are capped in `index.css`, not by Tailwind `max-h`/`h` utilities: the unlayered `.tac-panel` rules beat
+  any utility, which is how the Daily once grew past a landscape phone and lost its ✕. A phone on its side (`min-width: 600px` and
+  `max-height: 519px`, `useShortLandscape()` in `Sheet.tsx`) gets 8 px round the window, a slimmer header, lists two across (`.tac-grid`)
+  and the Sheet footer inside the scroll. Keep new short-landscape rules after the rules they override in the file.
 - The follow camera's spring arm pulls in at once for walls, and for a post only when it is close to the lens (`POST_NEAR_LENS` in `Player.tsx`),
   then lets out gently (`ARM_RELEASE`). Posts near the player are ignored on purpose.
 - PT Sir never starts and never keeps chasing during an activity or a seat (`PtFreedom` 'busy'), waits while a window is open ('paused'),
-  and stays away for `PT_COOLDOWN` after a chase or a lap (kept on the device) and for the rest of the day after a finished lap. A new
+  and stays away for `PT_COOLDOWN` after a chase or a lap (kept on the device) and for the rest of the day after a finished lap. At Conduct
+  `PT_ALERT_CONDUCT` (15) or less the zero-honour alert (`PT_ALERT`) applies: 8 s to arm, 06:00 to 21:00, a 45 s grace after the last
+  chase instead of the cooldown, catch reach 1.8, 15% faster (still under a sprint, so a sprint always loses him). A new
   cut-scene: put its beats in a pure timeline like `advanceCut()` (Skip jumps to the end state), make App's `busy` cover it, and drive the
   camera through `cameraShot` (`cut: true` jumps, best under the fade). Skip on key up, so a held Space never becomes a jump.
 - Keyboard running is Shift while held or the R switch (`runToggle.ts`). App lets go of every key when the window loses focus (drei's

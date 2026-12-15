@@ -109,7 +109,7 @@ import { DOG_HEEL, DOG_HOME, DOG_LOST_GAP, DOG_REACH, DOG_SPRINT, DOG_STAMINA_SE
 import { DOG_PART_COUNT, createDogMesh, getDogGeometry, poseDog, restingAnim } from '../src/core/world/dogRig';
 import { drinkJuice, buySnack as buySnackRule } from '../src/core/data/progressRules';
 import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
-import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_CONDUCT, PT_COOLDOWN, PT_HOURS, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
+import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_ALERT, PT_ALERT_CONDUCT, PT_CONDUCT, PT_COOLDOWN, PT_HOURS, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
 import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } from '../src/core/world/ptRig';
 import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
 import { runLock, runsByKey, toggleRun } from '../src/core/controller/runToggle';
@@ -2549,7 +2549,7 @@ console.log('\n== PT Sir ==');
   type ChaseRun = { brain: PtChase; a: number; events: PtEvent[]; poses: Array<[number, number]>; path: Array<[number, number]>; bad: number; t: number };
   const R = 40;
   const ring = (): ChaseRun => ({ brain: new PtChase(), a: 0, events: [], poses: [], path: [], bad: 0, t: 0 });
-  const go = (c: ChaseRun, seconds: number, speed: number, freedom: PtFreedom = 'free', eligible = true, stop?: (e: PtEvent) => boolean): number => {
+  const go = (c: ChaseRun, seconds: number, speed: number, freedom: PtFreedom = 'free', eligible = true, stop?: (e: PtEvent) => boolean, alert = false): number => {
     const from = c.t;
     for (let i = 0; i < Math.round(seconds * 60); i++) {
       c.a += speed / 60 / R;
@@ -2557,7 +2557,7 @@ console.log('\n== PT Sir ==');
       const x = Math.cos(c.a) * R;
       const z = Math.sin(c.a) * R;
       c.path.push([x, z]);
-      const ev = c.brain.tick({ dt: 1 / 60, x, y: 0, z, freedom, eligible });
+      const ev = c.brain.tick({ dt: 1 / 60, x, y: 0, z, freedom, eligible, alert });
       c.events.push(...ev);
       if (c.brain.shown) c.poses.push([c.brain.pose.x, c.brain.pose.z]);
       if (![c.brain.pose.x, c.brain.pose.y, c.brain.pose.z, c.brain.pose.yaw].every(Number.isFinite)) c.bad++;
@@ -2606,6 +2606,27 @@ console.log('\n== PT Sir ==');
   check('a stroll is caught, a sprint loses him, and he only ever runs on the player\'s own footsteps',
     Math.abs(appearAt - PT.armSeconds) < 0.1 && Math.abs(spawnGap - PT.spawnBack) < 0.6 && caught && caughtIn > 4 && caughtIn < 15 && escape?.type === 'escaped' && escape.why === 'gap' && escapedIn < PT.giveUp && escapedIn > 5 && offTrail < 0.1 && PT.speed > PLAYER_MOTION.walk && PT.speed < PLAYER_MOTION.run && walker.bad + sprinter.bad === 0,
     `appears ${spawnGap.toFixed(1)} back, catches a stroller in ${caughtIn.toFixed(1)} s, a sprinter is gone in ${escapedIn.toFixed(1)} s; ${offTrail.toFixed(3)} off the footsteps at most`);
+
+  // ---- The zero-honour alert: sooner, over a longer day, a short grace instead of the cooldown, a reach that takes a corner-cutter
+  const zero = { conduct: 0, hour: 10, now: 100_000, until: 100_000 + PT_COOLDOWN.escape * 1000, since: 100_000, lappedToday: false };
+  const alertWhen = !ptEligible(zero) && ptEligible({ ...zero, now: zero.since + PT_ALERT.grace * 1000 }) && ptEligible({ ...zero, conduct: PT_ALERT_CONDUCT, now: zero.since + PT_ALERT.grace * 1000 }) &&
+    !ptEligible({ ...zero, conduct: PT_ALERT_CONDUCT + 1, now: zero.since + PT_ALERT.grace * 1000 }) && ptEligible({ ...zero, hour: 6, until: 0 }) && ptEligible({ ...zero, hour: 20.9, until: 0 }) &&
+    !ptEligible({ ...zero, hour: 21, until: 0 }) && !ptEligible({ ...zero, hour: 5.9, until: 0 }) && !ptEligible({ ...zero, conduct: 20, hour: 7, until: 0 });
+  const quick = ring();
+  const quickAt = go(quick, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'appear', true);
+  const quickCaught = go(quick, 40, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'caught', true);
+  const inSight = ring();
+  inSight.brain.unseen = () => false;
+  const seenAt = go(inSight, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'appear', true);
+  const fled = ring();
+  go(fled, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'appear', true);
+  go(fled, 1, PLAYER_MOTION.walk, 'free', true, undefined, true);
+  go(fled, 40, PLAYER_MOTION.run, 'free', true, (e) => e.type === 'escaped', true);
+  const fledOk = fled.events.some((e) => e.type === 'escaped' && e.why === 'gap');
+  check('at Conduct 15 or less PT Sir comes in 8 s, 06:00 to 21:00, 45 s after the last chase, catches a stroller sooner, and a sprint still loses him',
+    alertWhen && Math.abs(quickAt - PT_ALERT.armSeconds) < 0.1 && has(quick, 'caught') && quickCaught < caughtIn && has(inSight, 'appear') && Math.abs(seenAt - PT_ALERT.armSeconds - PT_ALERT.seenAfter) < 0.1 &&
+      fledOk && PT.speed * PT_ALERT.speedBoost < PLAYER_MOTION.run && PT_ALERT.catchReach > PT.catchReach && quick.bad + inSight.bad + fled.bad === 0,
+    `appears after ${quickAt.toFixed(1)} s (${seenAt.toFixed(1)} s if always in sight), catches a stroller in ${quickCaught.toFixed(1)} s (normally ${caughtIn.toFixed(1)} s); a sprinter escapes`);
 
   // ---- An errand, a match or a seat calls a chase off; so does a jump across the map; nonsense input changes nothing
   const off1 = ring();

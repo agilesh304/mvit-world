@@ -93,7 +93,7 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
     <div
       data-ui-control="true"
       onClick={onClose}
-      className="tac-backdrop pointer-events-auto fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-6"
+      className="tac-backdrop pointer-events-auto fixed inset-0 z-50 flex items-stretch justify-center sm:items-center"
     >
       <div
         ref={dialogRef}
@@ -102,7 +102,7 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
         aria-label="The MVIT Daily"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="tac-panel tac-daily flex w-full flex-col overflow-hidden outline-none sm:h-[min(760px,88dvh)] sm:max-w-[500px]"
+        className="tac-panel tac-daily flex w-full flex-col overflow-hidden outline-none"
       >
         <header className="tac-head tac-head-crimson shrink-0">
           <div className="flex items-start justify-between gap-2">

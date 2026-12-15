@@ -28,19 +28,23 @@ interface SheetProps {
   children?: React.ReactNode;
 }
 
-/** A phone: the windows take the whole height and tab their parts */
-export function useNarrow(): boolean {
-  const query = '(max-width: 639px)';
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
+function useMedia(query: string): boolean {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
   useEffect(() => {
     const mq = window.matchMedia?.(query);
     if (!mq) return;
-    const on = () => setNarrow(mq.matches);
+    const on = () => setMatch(mq.matches);
+    on();
     mq.addEventListener?.('change', on);
     return () => mq.removeEventListener?.('change', on);
-  }, []);
-  return narrow;
+  }, [query]);
+  return match;
 }
+
+/** A phone: the windows take the whole height and tab their parts */
+export const useNarrow = (): boolean => useMedia('(max-width: 639px)');
+/** A phone on its side (the same query as `.tac-short` in index.css): the windows go wide, lists go two across, the footer scrolls with the body */
+export const useShortLandscape = (): boolean => useMedia('(min-width: 600px) and (max-height: 519px)');
 
 /**
  * Window over the campus, in the tactical V2 frame: an angled banner with the title, the voice switch beside the intro, dark slate cards
@@ -49,6 +53,7 @@ export function useNarrow(): boolean {
 export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = 'slate', aside, footer, sections, footerOnWide = false, onClose, children }) => {
   const dialog = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
+  const short = useShortLandscape();
   const [tab, setTab] = useState(sections?.[0]?.id ?? '');
   useEffect(() => dialog.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -60,7 +65,7 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
   const current = sections?.find((s) => s.id === tab) ?? sections?.[0];
 
   return (
-    <div data-ui-control="true" onClick={onClose} className="tac-backdrop pointer-events-auto fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-6">
+    <div data-ui-control="true" onClick={onClose} className="tac-backdrop pointer-events-auto fixed inset-0 z-50 flex items-stretch justify-center sm:items-center">
       <div
         ref={dialog}
         role="dialog"
@@ -68,7 +73,7 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
         aria-label={title}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="tac-panel sheet-in flex w-full flex-col overflow-hidden outline-none sm:max-h-[88dvh] sm:max-w-[560px]"
+        className="tac-panel tac-sheet sheet-in flex w-full flex-col overflow-hidden outline-none"
       >
         <header className="tac-head shrink-0">
           <div className="flex items-start justify-between gap-3">
@@ -112,9 +117,11 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
             ) : (
               children
             )}
+            {/* on a phone on its side the footer scrolls with the body, so the list keeps the height */}
+            {short && footer && (!footerOnWide || !narrow) && <div className="tac-short-foot mt-3">{footer}</div>}
           </ScrollArea>
         </div>
-        {(!footerOnWide || !narrow) && footer && <div className="shrink-0 pb-[env(safe-area-inset-bottom)]">{footer}</div>}
+        {(!footerOnWide || !narrow) && !short && footer && <div className="shrink-0 pb-[env(safe-area-inset-bottom)]">{footer}</div>}
         {footerOnWide && narrow && <div className="shrink-0 pb-[env(safe-area-inset-bottom)]" />}
       </div>
     </div>

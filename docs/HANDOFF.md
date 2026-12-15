@@ -3,6 +3,9 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
+- **Landscape window bounds + 2-across lists, PT Sir zero-honour chase, 2026-12-15: commit `PENDING`**, on `feat/ground-league` on top of
+  `c7c4641`. **Not pushed, not deployed, not merged.** Try `?autospawn&touch=1&open=paper` (or `canteen`, `board`) on a phone held sideways,
+  and `?autospawn&pt=chase` for a live PT Sir chase.
 - **Combat feel, Custom HUD, boot + title screen, HUD V2 and the tactical panels, 2026-12-15: commit `9e1a7d0`**, on
   `feat/ground-league` on top of `aa303ac`. **Not pushed, not deployed, not merged.** Open `/` for the boot screen and the night title at
   the Main Gate. Try `?autospawn&arena=1&autostart=1&touch=1&hud=edit` for the editor, or `?autospawn&open=board` (also `paper`, `canteen`).
@@ -51,6 +54,22 @@ _Last updated: 2026-12-15. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Landscape window bounds and PT Sir's zero-honour chase (2026-12-15, local only, branch `feat/ground-league`)
+- **The Daily lost its header on a landscape phone.** Cause: `.tac-panel` is unlayered CSS, so its `height: auto` at 640 px and up beat
+  the Daily's Tailwind `sm:h-[min(760px,88dvh)]`. The window grew to its content and was centred off both edges. The size now lives in
+  `index.css`: every tactical window is capped at the screen height between the safe areas, less 2 × 8 px on a short landscape (`--tac-room`),
+  `align-items: safe center`, and the header stays put while only the body scrolls. The title screen's Customize / Settings / Credits
+  panels now scroll their body under a fixed header (the whole panel used to scroll, ✕ with it), and the match menu is capped too.
+- **Short landscape** (`min-width: 600px` and `max-height: 519px`, `useShortLandscape()`): 8 px margins, a slimmer header (20 px title,
+  36 px ✕), a wider window (780 px), canteen items and board cards two across (`.tac-grid`) with tighter padding, and the canteen's
+  "Earn coins" footer scrolls with the list instead of taking a fixed band. 800 × 360: four snacks whole plus the next row.
+- **PT Sir at Conduct 15 or less** (`PT_ALERT` in `ptSir.ts`): arms after 8 s (35 s otherwise), 06:00 to 21:00, a 45 s grace after the
+  last chase or lap instead of the 4-minute escape / bail / fail cooldown (`mvit-pt-since` on the device), catch reach 1.8 (1.1), 15%
+  faster (9.8, still under the 10.2 sprint), and if every spawn point stays in sight he appears anyway 6 s later. A stroller is caught in
+  6.5 s (7.6 s otherwise). `?pt=chase` is now a live chase; the shot adds `&ptfreeze=1`.
+- Verify: a new PT Sir check (alert hours, grace, 8 s arm, the in-sight fallback, a sprinter still escapes). Shots: `panel-daily-land`,
+  `panel-canteen-land`, `panel-canteen-land360`, `panel-board-land`; `pt-chase` waits 12 s (the boot screen made 7 s too short).
+
 ### Combat feel, Custom HUD, boot + title, HUD V2, tactical panels (2026-12-15, local only, branch `feat/ground-league`)
 - **Body (AvatarKit `LOCOMOTION`)**:
   - Raise, splash, relax: the arm comes up fast. It stays up 0.6 s after the last splash (`ARM_HOLD` in `MatchScene.tsx`), then eases to a low ready (4.0).
@@ -867,7 +886,9 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
-0. **Feel-test this pass on a phone**:
+0. **Feel-test on a phone**:
+   - Sideways: the Daily, the canteen and the board (✕ in reach, two across), and the title's Customize panel.
+   - A zero-honour chase round steps and corners: is 1.8 reach plus the 15% burst fair, or too sticky?
    - The 3-Finger Claw preset (`HUD_PRESETS.claw`) and dragging in the editor.
    - Whether the gear slots now always take a tap mid-drag.
    - The low ready arm (`LOCOMOTION.relaxed`, 4.0).

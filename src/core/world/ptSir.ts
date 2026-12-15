@@ -42,11 +42,33 @@ export const PT = {
   leaveAfter: 12,
 } as const;
 
+/**
+ * The zero-honour alert: at or below this meter he is out for you. He comes after a short while, over a longer day, a chase you escaped or a
+ * lap you bailed buys only a short breather, and he runs a touch harder and reaches a little further (a sprint still loses him)
+ */
+export const PT_ALERT_CONDUCT = 15;
+export const PT_ALERT = {
+  armSeconds: 8,
+  hours: [6, 21] as readonly [number, number],
+  /** after a chase or a lap of any kind, seconds before he can come again (instead of the cooldown) */
+  grace: 45,
+  catchReach: 1.8,
+  /** times PT.speed: 9.8 units/s, still under a sprint (10.2) */
+  speedBoost: 1.15,
+  /** this long past armSeconds with every spawn point in sight, he appears anyway: a low meter never waits forever */
+  seenAfter: 6,
+} as const;
+export const ptAlert = (conduct: number): boolean => conduct <= PT_ALERT_CONDUCT;
+/** His hours for this meter, IST */
+export const ptHours = (conduct: number): readonly [number, number] => (ptAlert(conduct) ? PT_ALERT.hours : PT_HOURS);
+
 /** Seconds before he can come again: after a finished lap, an escape, a bailed lap, a lap out of time */
 export const PT_COOLDOWN = { lap: 600, escape: 240, bail: 240, fail: 240 } as const;
 export type PtCooldown = keyof typeof PT_COOLDOWN;
 
 const COOLDOWN_KEY = 'mvit-pt-cooldown';
+/** when (epoch ms) the last chase or lap ended: the zero-honour alert counts its short grace from here */
+const SINCE_KEY = 'mvit-pt-since';
 /** Until when (epoch ms) he stays away. Kept on the device, so a reload does not bring him straight back */
 export function cooldownUntil(): number {
   try {
@@ -56,19 +78,33 @@ export function cooldownUntil(): number {
     return 0;
   }
 }
+export function cooldownSince(): number {
+  try {
+    const v = Number(localStorage.getItem(SINCE_KEY));
+    return Number.isFinite(v) ? v : 0;
+  } catch {
+    return 0;
+  }
+}
 export function startCooldown(kind: PtCooldown, now = Date.now()): number {
   const until = now + PT_COOLDOWN[kind] * 1000;
   try {
     localStorage.setItem(COOLDOWN_KEY, String(Math.max(until, cooldownUntil())));
+    localStorage.setItem(SINCE_KEY, String(now));
   } catch {
     // private browsing: this visit remembers it
   }
   return until;
 }
 
-/** Does he take an interest at all? The meter, the hour, the cooldown, and a lap already run today (the lap counts once a day) */
-export function ptEligible(o: { conduct: number; hour: number; now: number; until: number; lappedToday: boolean }): boolean {
-  return o.conduct < PT_CONDUCT && o.hour >= PT_HOURS[0] && o.hour < PT_HOURS[1] && o.now >= o.until && !o.lappedToday;
+/**
+ * Does he take an interest at all? The meter, the hour, the cooldown, and a lap already run today (the lap counts once a day). In the
+ * zero-honour alert the hours are longer and the cooldown gives way to a short grace after the last chase (`since`, epoch ms)
+ */
+export function ptEligible(o: { conduct: number; hour: number; now: number; until: number; since?: number; lappedToday: boolean }): boolean {
+  const [from, to] = ptHours(o.conduct);
+  const rested = ptAlert(o.conduct) ? o.now >= Math.min(o.until, (o.since ?? 0) + PT_ALERT.grace * 1000) : o.now >= o.until;
+  return o.conduct < PT_CONDUCT && o.hour >= from && o.hour < to && rested && !o.lappedToday;
 }
 
 /**
@@ -87,6 +123,8 @@ export interface PtInput {
   z: number;
   freedom: PtFreedom;
   eligible: boolean;
+  /** the zero-honour alert (ptAlert): he comes sooner, runs a touch harder, reaches further */
+  alert?: boolean;
 }
 
 export type PtPhase = 'off' | 'whistle' | 'chase' | 'caught' | 'winded' | 'leaving' | 'coach';
@@ -260,14 +298,18 @@ export class PtChase {
     } else this.addStep(i.x, i.y, i.z);
     const paused = i.freedom === 'paused';
     if (!paused) this.t += dt;
+    const arm = i.alert ? PT_ALERT.armSeconds : PT.armSeconds;
+    const top = i.alert ? PT.speed * PT_ALERT.speedBoost : PT.speed;
+    const reach = i.alert ? PT_ALERT.catchReach : PT.catchReach;
 
     switch (this.phase) {
       case 'off': {
         if (i.freedom === 'free' && i.eligible) this.armed += dt;
         else if (!paused) this.armed = 0;
-        if (this.armed < PT.armSeconds) break;
+        if (this.armed < arm) break;
         const at = this.spawnPoint();
-        if (!at || (this.unseen && !this.unseen(at.x, at.y, at.z))) break;
+        const anyway = i.alert === true && this.armed >= arm + PT_ALERT.seenAfter;
+        if (!at || (this.unseen && !this.unseen(at.x, at.y, at.z) && !anyway)) break;
         this.armed = 0;
         this.place(at, this.lastS - PT.spawnBack);
         this.setPhase('whistle');
@@ -291,7 +333,7 @@ export class PtChase {
           }
           break;
         }
-        const v = (this.pose.speed = Math.min(PT.speed, this.pose.speed + PT.accel * dt));
+        const v = (this.pose.speed = Math.min(top, this.pose.speed + PT.accel * dt));
         const lunge = d < PT.lunge && this.clear !== null && this.clear(this.pose.x, this.pose.z, i.x, i.z);
         const was = { x: this.pose.x, z: this.pose.z };
         if (lunge) {
@@ -314,7 +356,7 @@ export class PtChase {
           out.push({ type: 'whistle' });
         }
         const near = Math.hypot(i.x - this.pose.x, i.z - this.pose.z);
-        if (near < PT.catchReach && (this.gap < 3 || lunge)) {
+        if (near < reach && (this.gap < 3 || lunge)) {
           this.pose.speed = 0;
           this.pose.yaw = Math.atan2(i.x - this.pose.x, i.z - this.pose.z);
           this.setPhase('caught');

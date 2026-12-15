@@ -66,7 +66,7 @@ import { COPY, type Copy } from './core/copy/dictionary';
 import { ConductBanner, type BannerShot } from './ui/conduct/ConductBanner';
 import type { GameEvent } from './ui/Toasts';
 import { PtSirLayer, type CutView, type PtLayerInput } from './core/world/PtSirLayer';
-import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownUntil, newCut, ptEligible, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
+import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownSince, cooldownUntil, newCut, ptAlert, ptEligible, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
 import { PT_LAP_ID, ptLap } from './core/activities/ptLap';
 import { createStore } from './core/activities/store';
 import type { ActivityResult } from './core/activities/types';
@@ -636,18 +636,21 @@ export function App() {
   /** Hints name the thumb stick on a touch screen, Shift and R on a keyboard */
   const touchHints = quality.isTouchDevice || forceTouch;
   const cutView = useMemo(() => createStore<CutView | null>(null), []);
-  const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
+  const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, alert: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
   const ptUntil = useRef(cooldownUntil());
+  const ptSince = useRef(cooldownSince());
   const lappedToday = progress.conduct.day === day && (progress.conduct.counts.lap ?? 0) >= 1;
   // never during an errand, a match or a seat; a window only makes everything wait
   ptInput.current.freedom = cutOn || session || seat ? 'busy' : busy ? 'paused' : 'free';
-  ptInput.current.eligible = ptEligible({ conduct: progress.conduct.score, hour, now: Date.now(), until: ptUntil.current, lappedToday });
+  ptInput.current.eligible = ptEligible({ conduct: progress.conduct.score, hour, now: Date.now(), until: ptUntil.current, since: ptSince.current, lappedToday });
+  ptInput.current.alert = ptAlert(progress.conduct.score);
   ptInput.current.lapOn = session?.plugin.id === PT_LAP_ID;
   const ptMood = (act: PtLayerInput['mood']['act']) => {
     ptInput.current.mood = { act, at: performance.now() / 1000 };
   };
   const ptCooldown = (kind: PtCooldown) => {
     ptUntil.current = startCooldown(kind);
+    ptSince.current = Date.now();
   };
   /** Calls `f` once the player stands near (x, z): a staged or scripted move can take a moment to land */
   const whenAt = useCallback((x: number, z: number, f: () => void, patience = 20000) => {
@@ -913,7 +916,7 @@ export function App() {
       };
       later(1400, adoptWhenThere);
     }
-    // `?pt=chase`: PT Sir running at you from behind (frozen there); `?pt=cut&beat=0..2`: the cut-scene held on a beat; `?pt=lap`: at the
+    // `?pt=chase`: PT Sir running at you from behind, a live chase to test by hand (`&ptfreeze=1`, the shots: frozen there); `?pt=cut&beat=0..2`: the cut-scene held on a beat; `?pt=lap`: at the
     // start line with the lap running, `&gate=N` steps through the first N gates
     const ptStage = searchParams.get('pt');
     const yawNow = at && at.length >= 3 && Number.isFinite(at[2]) ? at[2] : PLAYER_SPAWN.yaw;
@@ -928,7 +931,7 @@ export function App() {
     if (ptStage === 'chase')
       later(1500, () =>
         whereNow((x, y, z) => {
-          ptInput.current.freeze = true;
+          ptInput.current.freeze = searchParams.has('ptfreeze');
           ptEvents.current(pt.stageBehind(x, y, z, yawNow, 6.5, true));
         })
       );

@@ -24,6 +24,8 @@ const LANDSCAPE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2,
 const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
 /** The narrowest phone the HUD is laid out for */
 const PHONE_360 = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+/** the shortest phone on its side: a 360 px tall landscape */
+const LANDSCAPE_360 = { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
 /** name, device, URL query, seconds to let the scene settle (camera glides, arena shot) */
 const SHOTS = [
@@ -91,7 +93,7 @@ const SHOTS = [
   { name: 'front-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=drone&time=13:15', wait: 7 },
   // PT Sir: running at you across the Sports Ground (seen from the front); the cut-scene held on its close-up and on its wide beat (phone);
   // the lap at the start line with Biscuit and the stopwatch; on a phone, four gates in (the beacon on the fifth, a sideline shout)
-  { name: 'pt-chase', device: DESKTOP, query: 'autospawn&id=1&view=front&at=100,-150,0&pt=chase&time=10:00', wait: 7 },
+  { name: 'pt-chase', device: DESKTOP, query: 'autospawn&id=1&view=front&at=100,-150,0&pt=chase&ptfreeze=1&time=10:00', wait: 12 },
   { name: 'pt-cut-close', device: DESKTOP, query: 'autospawn&id=1&at=100,-150,0&pt=cut&beat=0&time=10:00', wait: 8 },
   { name: 'pt-cut-wide', device: PHONE_360, query: 'autospawn&touch=1&id=1&at=100,-150,0&pt=cut&beat=2&time=10:00', wait: 13 },
   { name: 'pt-lap', device: DESKTOP, query: 'autospawn&id=1&pt=lap&dog=follow&at=91.85,-156.48,0&time=10:00', wait: 8 },
@@ -149,6 +151,11 @@ const SHOTS = [
   { name: 'panel-canteen', device: DESKTOP, query: 'autospawn&id=1&open=canteen&time=20:40', wait: 8 },
   { name: 'panel-canteen-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=canteen&time=20:40', wait: 8 },
   { name: 'panel-daily-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=paper&time=20:40', wait: 8 },
+  // a phone on its side: the ✕ always on screen, the canteen and the board two across
+  { name: 'panel-daily-land', device: LANDSCAPE_360, query: 'autospawn&touch=1&id=1&open=paper&time=20:40', wait: 8 },
+  { name: 'panel-canteen-land', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=canteen&time=20:40', wait: 8 },
+  { name: 'panel-canteen-land360', device: LANDSCAPE_360, query: 'autospawn&touch=1&id=1&open=canteen&time=20:40', wait: 8 },
+  { name: 'panel-board-land', device: LANDSCAPE_360, query: 'autospawn&touch=1&id=1&open=board&time=20:40', wait: 8 },
   { name: 'hud-editor-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1&hud=edit', wait: 14 },
   { name: 'hud-editor-lobby', device: PHONE, query: 'autospawn&touch=1&arena=1&hud=edit', wait: 12 },
   { name: 'gear-pichkari', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=pichkari&firing=1&at=98.8,-149.2,2.5', wait: 14 },
