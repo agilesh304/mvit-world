@@ -3,7 +3,7 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
-- **Landscape window bounds + 2-across lists, PT Sir zero-honour chase, 2026-12-15: commit `PENDING`**, on `feat/ground-league` on top of
+- **Landscape window bounds + 2-across lists, PT Sir zero-honour chase, 2026-12-15: commit `47f79ff`**, on `feat/ground-league` on top of
   `c7c4641`. **Not pushed, not deployed, not merged.** Try `?autospawn&touch=1&open=paper` (or `canteen`, `board`) on a phone held sideways,
   and `?autospawn&pt=chase` for a live PT Sir chase.
 - **Combat feel, Custom HUD, boot + title screen, HUD V2 and the tactical panels, 2026-12-15: commit `9e1a7d0`**, on
