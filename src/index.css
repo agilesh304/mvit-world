@@ -655,6 +655,10 @@
   background: #fff;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
 }
+/* locked on someone (the diamond in the scene marks who) */
+.league-reticle-lock { --gap: 5px; }
+.league-reticle-lock .league-tick,
+.league-reticle-lock .league-reticle-dot { background: #ff5a2a; }
 /* the hit mark: an X of four short strokes round the crosshair, flashed when your splash lands */
 .league-hit {
   position: absolute;

@@ -61,6 +61,8 @@ export const leagueAim = {
   /** radians still to turn: yaw to the left (as camYaw grows) and pitch downwards */
   yaw: 0,
   pitch: 0,
+  /** radians the hand itself turned since MatchScene last looked (the sticky aim gives way to it) */
+  hand: 0,
   /** precision zoom held: the right mouse button or the Zoom button */
   zoom: false,
   /** written by Player: the zoom as shown (0..1), the aim pitch, and whether the shooter camera has the picture */
@@ -80,6 +82,7 @@ export function lookBy(dx: number, dy: number, kind: keyof Omit<typeof AIM_SPEED
   const k = AIM_SPEED[kind] * (leagueAim.zoom ? AIM_SPEED.zoomed : 1);
   leagueAim.yaw -= dx * k;
   leagueAim.pitch += dy * k * 0.85;
+  leagueAim.hand += Math.hypot(dx, dy) * k;
 }
 
 /** The mouse on a laptop: `off` until the first click, `locked` while the pointer is captured, `blocked` when the browser says no (drag to aim) */
@@ -134,6 +137,8 @@ export interface MatchView {
     crouch: boolean;
     /** precision zoom held */
     zoom: boolean;
+    /** the sticky aim is locked on someone: the crosshair turns orange */
+    locked: boolean;
     /** a kneeling teammate within reach: their name */
     canLift: string | null;
     lifting: number;

@@ -20,9 +20,9 @@ Whenever building or modifying Ground League combat, cameras, aiming, weapons, o
 - Use HTML5 `canvas.requestPointerLock()` when clicking inside the match viewport (with a clean `"Click to aim · Esc for cursor"` prompt when unlocked, plus drag-to-look fallback if pointer lock is blocked in headless/restricted browsers).
 - Standard TPS bindings:
   - **Mouse Move:** Smooth yaw/pitch aim (clamped pitch so camera never flips).
-  - **Left-Click (Hold/Tap):** Fire active gear (`Paper Shot`, `Pichkari`, `Double Balloon`).
+  - **Left-Click (Hold/Tap):** Fire active gear (`Paper Shot`, `Squeeze Bottle`, `Double Balloon`).
   - **Right-Click (Hold):** Over-the-shoulder precision zoom (narrower FOV + tighter aim).
-  - **`1` / `2` / `3` or Mouse Wheel:** Switch gear slots (`Paper Shot` / `Pichkari` / `Balloon`).
+  - **`1` / `2` / `3` or Mouse Wheel:** Switch gear slots (`Paper Shot` / `Squeeze Bottle` / `Balloon`).
   - **`E` or `Q`:** Deploy `Pop-Up Exam Desk` cover.
   - **`C`:** Toggle Crouch/Duck; **`Space`:** Jump; **`F`:** `High-Five` / `Give Proxy` revive.
 

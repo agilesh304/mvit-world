@@ -6,14 +6,16 @@ import type { ActivitySceneProps } from '../activities/types';
 import { useStore } from '../activities/store';
 import { sfx } from '../audio/sfx';
 import { roamAmbience } from '../audio/ambience';
-import { livePlayer } from '../controller/livePlayer';
+import { livePlayer, liveView } from '../controller/livePlayer';
+import { mobileControlState } from '../controller/MobileControls';
 import { cameraShot } from '../controller/cameraShot';
 import { ColliderSet } from '../world/geo';
 import { TEAM_COLOURS, spawnPose } from './arenaLayout';
 import { drumSolid, matchWorld } from './matchWorld';
 import { createMatchVisuals } from './matchVisuals';
 import { GEAR, GEAR_ORDER, MATCH, SPLASH } from './leagueRules';
-import { athleteIdOf, chestY, createMatch, crosshairTarget, handAt, handY, liftable, lineClear, lob, mvpOf, nextGear, stepMatch, type MatchEvent, type MatchState, type PlayerInput } from './leagueMatch';
+import { LOCK, lockTurn, newLock, updateLock } from './aimLock';
+import { athleteIdOf, createMatch, crosshairTarget, flightPath, handAt, handY, launchAim, liftable, lob, mvpOf, nextGear, stepMatch, type MatchEvent, type MatchState, type PlayerInput } from './leagueMatch';
 import { createBrain } from './leagueBots';
 import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from './matchNet';
 import { netDrops, remoteInputs, sendInput, sendSnapshot, snapInbox, squad, startSquadMatch, type LeagueSetup } from './squad';
@@ -22,12 +24,6 @@ import type { LeagueOptions } from './leagueState';
 
 /** The capsule's middle floats this far above the feet (AvatarKit's PLAYER_REST_HEIGHT) */
 const REST = 0.825;
-/**
- * Aim help, radians either side of the middle of the picture. A mouse lands where the crosshair is, so its help is a sliver; a thumb gets a
- * cone at the release and a gentle pull of the crosshair itself (MAGNET) towards a student of the other team in sight
- */
-const ASSIST = { touch: 0.2, mouse: 0.035 };
-const MAGNET = { cone: 0.16, firing: 3.2, idle: 1.0 };
 /** The crosshair's ray reaches this far past the longest gear's range */
 const AIM_REACH = 1.25;
 /** The kill-feed in the top right: a few lines, gone quickly */
@@ -40,7 +36,7 @@ const INCOMING_SECONDS = 1.2;
 /** The crate's wake-up notice in the feed: a few seconds, never pinned */
 const CRATE_NOTICE_SECONDS = 3;
 /** The aiming arm stays up this long after the last splash, then relaxes (AvatarKit eases it down) */
-const ARM_HOLD = 0.6;
+const ARM_HOLD = 0.2;
 
 const _dir = new THREE.Vector3();
 
@@ -216,7 +212,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     /** room traffic: events waiting for the next snapshot, the clocks of both, a desk asked for since the last input, the first snapshot */
     outEvents: [] as MatchEvent[], snapAt: 0, inputAt: 0, deskLatch: false, fresh: true, nonce: -1, staged: false,
     /** until when the aiming arm stays up; the gear asked for, kept until the athlete holds it */
-    armUntil: 0, wantGear: null as MatchState['athletes'][number]['gear'] | null,
+    armUntil: 0, lock: newLock(), locked: -1, wasPlaying: true, wantGear: null as MatchState['athletes'][number]['gear'] | null,
   });
 
   // a new match (Start, Play again, or the host's): everyone on their pads, the feed empty. A match already there when the scene mounted
@@ -229,12 +225,13 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     const first = L.nonce === -1 && mountedWith.current === setup.nonce;
     L.nonce = setup.nonce;
     if (first) return;
+    leagueInput.crouch = options.duck === true;
     Object.assign(L, { feed: [], landed: 0, soaked: 0, outEvents: [], fresh: true, incoming: [] });
     const me = box.current.m?.athletes[meId];
     const pose = spawnPose(me?.team ?? 'blue', me?.slot ?? 0);
     teleport(pose.position, pose.yaw, true);
     leagueAim.startPitch = leagueAim.startPitch || 0.06;
-  }, [setup, meId, teleport]);
+  }, [setup, meId, teleport, options.duck]);
 
   // the lobby borrows the camera to show you on the pitch; the match gives it back
   useEffect(() => {
@@ -282,6 +279,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       if (slot >= 0) leagueInput.gearPick = GEAR_ORDER[slot];
       if (e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'KeyG') leagueInput.desk++;
       if (e.code === 'KeyC') leagueInput.crouch = !leagueInput.crouch;
+      if (e.code === 'Space') leagueInput.crouch = false; // Jump always stands you up first
     };
     const keyUp = (e: KeyboardEvent) => {
       if (e.code === 'KeyF') leagueInput.highFive = false;
@@ -367,26 +365,17 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     const aim = lob(me.gear, aimAt.x - hx, aimAt.y - hy, aimAt.z - hz);
     const firing = leagueInput.fire || leagueInput.fireMouse || options.firing === true;
 
-    // touch: the crosshair leans towards a student of the other team in sight near it, firmly while Splash is held
-    if (touch && dt > 0 && m.phase === 'play' && me.state === 'play') {
-      const yawNow = Math.atan2(-_dir.x, -_dir.z);
-      let best: { yaw: number; pitch: number; off: number } | null = null;
-      for (const o of m.athletes) {
-        if (o.team === me.team || o.state !== 'play') continue;
-        const vx = o.x - camera.position.x;
-        const vy = chestY(o) - camera.position.y;
-        const vz = o.z - camera.position.z;
-        const d = Math.hypot(vx, vy, vz);
-        if (d < 1 || d > g0.range * 1.15 + skip) continue;
-        const off = Math.acos(Math.min(1, Math.max(-1, (vx * _dir.x + vy * _dir.y + vz * _dir.z) / d)));
-        if (off > MAGNET.cone || (best && off >= best.off)) continue;
-        if (!lineClear(m, camera.position.x, camera.position.y, camera.position.z, o.x, chestY(o), o.z)) continue;
-        best = { yaw: Math.atan2(-vx, -vz), pitch: -Math.atan2(vy, Math.hypot(vx, vz)), off };
-      }
-      if (best) {
-        const k = 1 - Math.exp(-(firing ? MAGNET.firing : MAGNET.idle) * dt);
-        leagueAim.yaw += Math.atan2(Math.sin(best.yaw - yawNow), Math.cos(best.yaw - yawNow)) * k;
-        leagueAim.pitch += (best.pitch - leagueAim.aimPitch) * k * 0.6;
+    // the sticky aim (aimLock.ts): the crosshair takes a lock on a student of the other team near the middle and turns with them, gently on a
+    // thumb's look, firmly while Splash is held; a mouse is helped only while it splashes
+    const tune = touch ? LOCK.touch : LOCK.mouse;
+    const hand = leagueAim.hand;
+    leagueAim.hand = 0;
+    if (dt > 0) {
+      L.locked = updateLock(L.lock, m, me, camera.position.x, camera.position.y, camera.position.z, _dir.x, _dir.y, _dir.z, tune, dt)?.id ?? -1;
+      if (L.locked >= 0) {
+        const turn = lockTurn(L.lock, me, m.athletes[L.locked], camera.position.x, camera.position.y, camera.position.z, Math.atan2(-_dir.x, -_dir.z), leagueAim.aimPitch, tune, firing, hand, dt);
+        leagueAim.yaw += turn.yaw;
+        leagueAim.pitch += turn.pitch;
       }
     }
     if (leagueInput.gearNext !== L.gearNext) {
@@ -397,6 +386,10 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     if (leagueInput.gearPick) L.wantGear = leagueInput.gearPick;
     leagueInput.gearPick = null;
     if (L.wantGear === me.gear) L.wantGear = null;
+    // Duck is a plain switch, nothing overhead can hold it down: the capsule is the standing one all along, so there is always room to stand.
+    // Jump stands you up, and so does a kneel: back on your feet you are standing
+    if (mobileControlState.jump || (me.state !== 'play' && L.wasPlaying)) leagueInput.crouch = false;
+    L.wasPlaying = me.state === 'play';
     const desk = leagueInput.desk !== L.desk;
     L.desk = leagueInput.desk;
     const input: PlayerInput = {
@@ -410,7 +403,8 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       desk,
       crouch: leagueInput.crouch,
       highFive: leagueInput.highFive,
-      assist: touch ? ASSIST.touch : ASSIST.mouse,
+      assist: tune.assist,
+      lock: L.locked,
     };
     let events: MatchEvent[] = [];
     if (runsHere) {
@@ -435,10 +429,13 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       me.y = input.y;
       me.z = input.z;
       if (me.state === 'play' && me.aim <= 0) me.heading = heading;
+      // the snapshots leave these two out (they would lag behind the thumb): what this screen asked for is what it shows
+      me.crouch = me.state === 'play' && input.crouch;
+      if (input.gear) me.gear = input.gear;
       L.deskLatch ||= input.desk;
       if (clock.elapsedTime - L.inputAt >= 1 / INPUT_RATE) {
         L.inputAt = clock.elapsedTime;
-        sendInput({ ...input, desk: L.deskLatch });
+        sendInput({ ...input, gear: me.gear, desk: L.deskLatch }); // the gear every time: a pick between two sends is not lost
         L.deskLatch = false;
       }
       while (snapInbox.length) {
@@ -474,7 +471,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           const mine = e.who === meId;
           if (e.gear === 'paper' && (mine || near(a.x, a.z, 9))) sfx.twang();
           else if (e.gear === 'balloon' && (mine || near(a.x, a.z, 9))) sfx.lob();
-          else if (e.gear === 'pichkari' && (mine || near(a.x, a.z, 7)) && clock.elapsedTime - L.squirt > 0.12) {
+          else if (e.gear === 'bottle' && (mine || near(a.x, a.z, 7)) && clock.elapsedTime - L.squirt > 0.12) {
             L.squirt = clock.elapsedTime;
             sfx.squirt();
           }
@@ -549,10 +546,12 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           break;
       }
     }
-    visuals.update(m, events, dt, clock.elapsedTime);
-
     // ---- the player's body and pace
     if (me.state === 'play' && (me.aim > 0 || input.fire || events.some((e) => e.kind === 'fire' && e.who === meId))) L.armUntil = clock.elapsedTime + ARM_HOLD;
+    const raised = me.state === 'play' && (me.aim > 0 || input.fire || leagueAim.zoom || clock.elapsedTime < L.armUntil);
+    // the arc of the next throw while the arm is up, with the aim help in it: what it shows is where the splash goes
+    const showArc = raised && m.phase === 'play' && me.gear !== 'bottle';
+    visuals.update(m, events, dt, clock.elapsedTime, { lock: L.locked, arc: showArc ? flightPath(m, me, ...launchAim(m, me, input)) : null, eyes: liveView.eyes > 0.5 });
     const g = GEAR[me.gear];
     Object.assign(leagueBody, {
       on: true,
@@ -560,7 +559,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       down: me.state !== 'play',
       gear: me.gear,
       // up to aim, kept up a moment after the last splash, then let down (AvatarKit eases both ways)
-      arm: me.aim > 0 || input.fire || leagueAim.zoom || clock.elapsedTime < L.armUntil ? 4.5 : 1,
+      arm: raised ? 4.5 : 1,
       pull: me.gear === 'paper' ? 1 - me.cool / g.cooldown : 0,
       jersey: TEAM_COLOURS[me.team].jersey,
       splash: SPLASH[me.splashedBy],
@@ -618,12 +617,12 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           timer: Math.ceil(me.timer),
           lifted: me.lifted / MATCH.highFive.hold,
           gear: me.gear,
-          tank: me.tank / GEAR.pichkari.tank!.size,
+          tank: me.tank / GEAR.bottle.tank!.size,
           balloons: me.balloons,
           // how far along each piece of gear is to being ready again (1 ready): the band's draw, the tank, the next balloon
           ready: {
             paper: me.gear === 'paper' ? Math.round((1 - Math.max(0, me.cool) / GEAR.paper.cooldown) * 20) / 20 : 1,
-            pichkari: Math.round((me.tank / GEAR.pichkari.tank!.size) * 20) / 20,
+            bottle: Math.round((me.tank / GEAR.bottle.tank!.size) * 20) / 20,
             balloon: me.balloons >= GEAR.balloon.charges!.size ? 1 : Math.round(((me.balloons + me.balloonClock / GEAR.balloon.charges!.every) / GEAR.balloon.charges!.size) * 20) / 20,
           },
           picking: L.wantGear,
@@ -632,6 +631,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           boost: Math.ceil(me.boost),
           crouch: me.crouch,
           zoom: leagueAim.zoom,
+          locked: L.locked >= 0,
           canLift: down ? down.name : null,
           lifting: down ? down.lifted / MATCH.highFive.hold : 0,
           ...(helper ? { helper: helper.name } : {}),

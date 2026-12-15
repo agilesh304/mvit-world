@@ -117,9 +117,10 @@ import { buildArena } from '../src/core/league/buildArena';
 import { createArenaScene } from '../src/core/league/arenaScene';
 import { ARENA, ARENA_SHADOW, COVER, DRUM, DRUMS, LEAGUE_RETURN, LEAGUE_SPOT, PROPS, ROLE_SPOTS, SPAWNS, curtainSeconds, gridAt, inArena, spawnPose, toLocal, toWorld } from '../src/core/league/arenaLayout';
 import { matchWorld } from '../src/core/league/matchWorld';
-import { createMatch, crosshairTarget, handAt, handY, lob, openDesk, padOf, release, stepMatch, athleteIdOf, type MatchEvent, type MatchState, type PlayerInput } from '../src/core/league/leagueMatch';
+import { createMatch, crosshairTarget, flightPath, handAt, handY, lob, openDesk, padOf, placeDesk, release, stepMatch, athleteIdOf, type MatchEvent, type MatchState, type PlayerInput } from '../src/core/league/leagueMatch';
 import { findPath, nearestNode } from '../src/core/league/navGrid';
 import { createMatchVisuals } from '../src/core/league/matchVisuals';
+import { LOCK, lockTurn, newLock, updateLock } from '../src/core/league/aimLock';
 import { GEAR_KIND, VIEWMODEL, createGearMaterial, getGearGeometry, viewmodelMatrix } from '../src/core/league/gearMesh';
 import { GEAR, MATCH, type GearId } from '../src/core/league/leagueRules';
 import { TPS, newTpsFrame, springArm, tpsCamera, type RayFn, type TpsFrame } from '../src/core/league/tpsCamera';
@@ -2925,7 +2926,8 @@ console.log('\n== MVIT Ground League ==');
       m.events.length = 0;
     }
     for (const a of m.athletes) if (a.state === 'play') { a.desks = 1; a.cool = 0; openDesk(m, a); release(m, a, Math.sin(a.heading), 0.08, Math.cos(a.heading)); }
-    vis.update(m, m.events, 1 / 30, 40);
+    // with a target locked and the arc of a throw up, as this screen's player would have them
+    vis.update(m, m.events, 1 / 30, 40, { lock: m.athletes.findIndex((a) => a.team === 'orange' && a.state === 'play'), arc: flightPath(m, m.athletes[0], ...lob('paper', 3, 0, 12)), eyes: false });
     m.events.length = 0;
     const gear = new THREE.Mesh(getGearGeometry(), createGearMaterial(false));
     gear.name = 'player-gear';
@@ -3086,6 +3088,126 @@ console.log('\n== MVIT Ground League ==');
     return landed && target.clean < 100;
   };
   check('a Paper-Bullet Flick from the player lands on a student 4 m away, and the aim help turns a 0.15 rad miss into a splash', shoot(0, 0) && !shoot(0, 0.15) && shoot(0.24, 0.15));
+
+  // ---- The sticky aim: a student walking across at full pace stays near the crosshair while Splash is held, on a thumb and on a mouse; it lets go
+  // behind cover and when the hand turns away
+  const openGround = { nav: mw.nav, cover: new CoverIndex([]) };
+  const track = (tune: (typeof LOCK)['touch'], firing: boolean, opts: { wall?: boolean; hand?: number } = {}) => {
+    const m = createMatch(openGround, { seed: 2, countdown: 0 });
+    for (const a of m.athletes) a.brain = null;
+    const me = m.athletes[0];
+    const o = m.athletes.find((a) => a.team === 'orange')!;
+    m.athletes.forEach((a) => { if (a !== me && a !== o) [a.x, a.z] = [200 + a.id, 200]; });
+    Object.assign(me, { x: 0, y: 0, z: 0 });
+    Object.assign(o, { x: -0.8, y: 0, z: -9 });
+    m.phase = 'play';
+    const s = newLock();
+    let yaw = 0;
+    let pitch = 0;
+    let worst = 0;
+    let held = 0;
+    const dt = 1 / 60;
+    for (let i = 0; i < 120; i++) {
+      o.x += 4.5 * dt * (i < 60 ? 1 : -1);
+      if (opts.wall && i === 60) m.world = { nav: mw.nav, cover: new CoverIndex([{ tag: 'prop', pts: [[-9, -5], [9, -5], [9, -4.6], [-9, -4.6]], y0: 0, y1: 3 }]) };
+      const look = [-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)] as const;
+      const on = updateLock(s, m, me, 0.5, 1.4, 2, ...look, tune, dt);
+      if (on) {
+        held = i;
+        const t = lockTurn(s, me, on, 0.5, 1.4, 2, yaw, pitch, tune, firing, opts.hand ?? 0, dt);
+        yaw += t.yaw;
+        pitch += t.pitch;
+      }
+      if (i > 30) worst = Math.max(worst, Math.abs(Math.atan2(-(o.x - 0.5), -(o.z - 2)) - yaw));
+    }
+    return { worst, held, yaw };
+  };
+  const thumbAim = track(LOCK.touch, true);
+  const mouseAim = track(LOCK.mouse, true);
+  const mouseIdle = track(LOCK.mouse, false);
+  const walled = track(LOCK.touch, true, { wall: true });
+  const swiped = track(LOCK.touch, true, { hand: 0.1 });
+  check('the sticky aim holds a student walking across 9 m away near the crosshair while Splash is held (thumb and mouse), leaves an idle mouse alone, gives way to a quick hand and lets go behind a wall',
+    thumbAim.worst < 0.06 && thumbAim.held === 119 && mouseAim.worst < 0.12 && mouseAim.held === 119 && mouseIdle.yaw === 0 && swiped.yaw === 0 && walled.held >= 60 && walled.held < 60 + 60 * LOCK.lost + 2,
+    `thumb ${thumbAim.worst.toFixed(3)}, mouse ${mouseAim.worst.toFixed(3)} rad off at most; behind the wall it holds ${((walled.held - 60) / 60).toFixed(2)} s`);
+
+  // ---- The throwing arc is the throw: the splash lands where the arc ends
+  const arcFaults: string[] = [];
+  let arcWorst = 0;
+  for (const gear of ['paper', 'balloon'] as const)
+    for (const [du, up] of [[4, 0.3], [7, 1.0], [9, 0.05]] as const) {
+      const m = createMatch(mw, { seed: 8, countdown: 0 });
+      m.phase = 'play';
+      for (const a of m.athletes) a.brain = null;
+      const me = m.athletes[0];
+      [me.x, me.z] = toWorld(-9, 4);
+      m.athletes.forEach((a) => { if (a !== me) [a.x, a.z] = [300 + a.id, 300]; });
+      me.gear = gear;
+      const [tx, tz] = toWorld(-9 + du, 4);
+      const dir = lob(gear, tx - me.x, up - handY(me), tz - me.z);
+      const arc = flightPath(m, me, ...dir);
+      const n = arc.points.length;
+      release(m, me, ...dir);
+      // the throw without its scatter
+      const p = m.pieces[0];
+      m.pieces = [Object.assign(p, { vx: dir[0] * GEAR[gear].speed, vy: dir[1] * GEAR[gear].speed, vz: dir[2] * GEAR[gear].speed })];
+      let at: { x: number; y: number; z: number } | null = null;
+      for (let i = 0; i < 150 && !at && m.pieces.length; i++) {
+        m.events.length = 0;
+        stepMatch(m, 1 / 60, null);
+        at = (m.events.find((e) => e.kind === 'splat') as { x: number; y: number; z: number } | undefined) ?? null;
+      }
+      const off = at ? Math.hypot(at.x - arc.points[n - 3], at.y - arc.points[n - 2], at.z - arc.points[n - 1]) : Infinity;
+      arcWorst = Math.max(arcWorst, off);
+      if (off > 0.12 || !arc.normal) arcFaults.push(`${gear} ${du} m out: ${off.toFixed(2)} off`);
+    }
+  check('the throwing arc ends where the splash lands, for the Paper Shot and the balloon', arcFaults.length === 0, arcFaults.join('; ') || `${(arcWorst * 100).toFixed(1)} cm off at most`);
+
+  // ---- The Pop-Up Exam Desk opens on the floor ahead, from anywhere a body can stand, walking, turning or in the middle of a jump
+  const deskFaults: string[] = [];
+  let tried = 0;
+  let opened = 0;
+  const dm = createMatch(mw, { seed: 4, countdown: 0 });
+  dm.phase = 'play';
+  for (const a of dm.athletes) [a.x, a.z] = [300 + a.id * 3, 300];
+  const dme = dm.athletes[0];
+  for (let n = 0; n < mw.nav.count; n += 23)
+    for (let h = 0; h < 8; h++) {
+      const heading = (h / 8) * Math.PI * 2 + 0.2;
+      Object.assign(dme, { x: mw.nav.x[n], y: mw.nav.y[n], z: mw.nav.z[n] });
+      const spot = placeDesk(dm, dme, heading);
+      const where = `${list([[dme.x, dme.z]])} at ${dme.y.toFixed(1)}, turned ${heading.toFixed(1)}`;
+      if (dme.y < 0.05) tried++;
+      if (!spot) continue;
+      if (dme.y < 0.05) opened++;
+      const gap = Math.hypot(spot.x - dme.x, spot.z - dme.z);
+      if (gap < 1.2 || gap > 2.2) deskFaults.push(`${gap.toFixed(2)} m away from ${where}`);
+      const [fx, fz] = [Math.sin(heading), Math.cos(heading)];
+      for (const s of [-0.55, 0, 0.55]) for (const f of [-0.4, 0]) {
+        const [px, pz] = [spot.x + fz * s + fx * f, spot.z - fx * s + fz * f];
+        const under = mw.cover.floor(px, pz, spot.y, 0.35);
+        if (Math.abs(under - spot.y) > 0.35) deskFaults.push(`hangs or sinks ${(spot.y - under).toFixed(2)} from ${where}`);
+        if (mw.cover.inside(px, spot.y + 0.6, pz)) deskFaults.push(`inside something from ${where}`);
+      }
+      if (dme.y < 0.05) {
+        dme.y = 0.7; // mid-jump
+        const air = placeDesk(dm, dme, heading);
+        if (air && Math.abs(air.y - spot.y) > 0.31 && Math.hypot(air.x - spot.x, air.z - spot.z) < 0.01) deskFaults.push(`floats off a jump from ${where}`);
+      }
+    }
+  // never on top of another student
+  const [cx0, cz0] = toWorld(0, 6);
+  Object.assign(dme, { x: cx0, y: 0, z: cz0 });
+  const free = placeDesk(dm, dme, Math.PI);
+  if (free) Object.assign(dm.athletes[1], { x: free.x, y: 0, z: free.z });
+  const moved = placeDesk(dm, dme, Math.PI);
+  if (!free || Math.abs(Math.hypot(free.x - cx0, free.z - cz0) - 1.8) > 1e-6 || (moved && Math.hypot(moved.x - free.x, moved.z - free.z) < 0.2)) deskFaults.push('opens on top of a teammate, or not 1.8 m ahead on open ground');
+  check('the Pop-Up Exam Desk opens 1.2 to 2.2 m ahead on the floor (1.8 m on open ground), never in the player, in a prop, in the air or over an edge', deskFaults.length === 0 && opened > tried * 0.6, deskFaults.slice(0, 4).join('; ') || `${opened} of ${tried} tries on the ground find room`);
+
+  // ---- Duck lets go: a phone sends no click for a second finger, so the kit's buttons must act on pointer-down
+  const hudSource = readFileSync('src/ui/league/MatchHUD.tsx', 'utf8');
+  check('Duck, Desk and Zoom answer the moment they are touched (a click never comes while a thumb is on the stick)',
+    (hudSource.match(/pressProps\(toggleDuck\)/g) ?? []).length === 2 && (hudSource.match(/pressProps\(openDesk\)/g) ?? []).length === 2 && !/onClick=\{[^}]*(crouch|desk\+\+)/.test(hudSource));
 
   // ---- The shooter camera (tpsCamera.ts), as the player's camera sweeps the arena: its solid and thin colliders, BVH-accelerated like bvhecctrl's
   const sweep = [arenaFull.collider, arenaFull.thinCollider].map((geo) => {
@@ -3283,7 +3405,7 @@ console.log('\n== MVIT Ground League ==');
     return `${gear} at ${dist} (${side.toFixed(2)} rad off): the splash missed`;
   };
   const convergeFaults: string[] = [];
-  const reaches: Record<GearId, number[]> = { paper: [3, 8, 15, 25], pichkari: [3, 7, 11], balloon: [4, 8] };
+  const reaches: Record<GearId, number[]> = { paper: [3, 8, 15, 25], bottle: [3, 7, 11], balloon: [4, 8] };
   for (const g of Object.keys(reaches) as GearId[]) for (const d of reaches[g]) for (const side of [0, 0.5, -0.5]) {
     const f = converge(g, d, side);
     if (f) convergeFaults.push(f);

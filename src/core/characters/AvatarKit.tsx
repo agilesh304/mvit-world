@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { carryHand, carryArm, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, type AvatarLook, type AvatarStyle } from './avatarMesh';
+import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
 import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { livePlayer, liveView } from '../controller/livePlayer';
@@ -33,12 +33,12 @@ const IDENTITY = new THREE.Matrix4();
 const CROUCH_DROP = 0.3;
 /**
  * Procedural locomotion (Ground League, and the landing everywhere):
- * - the aiming arm rises fast and settles back to a low ready (4.0: half-way from `offer` to the aim, twisted out enough that the Shoulder camera sees the gear past the body; never through the lips)
+ * - the arm hangs and swings with the walk; it snaps up to the aim for a splash or the zoom and comes down again right after (`raisedArm`)
  * - strafing turns the legs up to `hipTurn` towards the step while the chest keeps facing the aim; backing off runs the stride backwards
  * - the upper body bends with the aim (`aimLean` of the pitch) and into a sprint (`sprintLean`)
  * - a drop of more than `landFrom` units a second lands with a knee bend for `landSeconds`
  */
-export const LOCOMOTION = { armUp: 18, armDown: 6, relaxed: 4.0, hipTurn: 0.72, aimLean: 0.28, sprintLean: 0.14, landFrom: 3.2, landSeconds: 0.32, landDrop: 0.085, landBend: 0.34 } as const;
+export const LOCOMOTION = { armUp: 22, armDown: 7, hipTurn: 0.72, aimLean: 0.28, sprintLean: 0.14, landFrom: 3.2, landSeconds: 0.32, landDrop: 0.085, landBend: 0.34 } as const;
 const _fwd = new THREE.Vector3();
 /** In the hand, seen over the shoulder, the gear reads a little larger than life (the corner view from the eyes keeps its own size) */
 const GEAR_HAND_SCALE = 1.25;
@@ -131,21 +131,21 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     return mesh;
   }, []);
   useEffect(() => () => (gear.material as THREE.Material).dispose(), [gear]);
-  const gearPeek = useMemo(() => ({ on: false }), []);
+  const gearPeek = useMemo(() => ({ on: false, raise: 0 }), []);
   useEffect(() => {
     const local = new THREE.Matrix4();
     gear.onBeforeRender = (_r, _s, camera) => {
       const lens = camera as THREE.PerspectiveCamera;
       if (!gearPeek.on || !lens.isPerspectiveCamera) return;
       // small, in the lower right corner (gearMesh.ts VIEWMODEL; verify holds it under 12% of the screen)
-      gear.matrixWorld.multiplyMatrices(lens.matrixWorld, viewmodelMatrix(local, lens.fov, lens.aspect));
+      gear.matrixWorld.multiplyMatrices(lens.matrixWorld, viewmodelMatrix(local, lens.fov, lens.aspect, 1 - gearPeek.raise));
     };
     return () => {
       gear.onBeforeRender = () => {};
     };
   }, [gear, gearPeek]);
   const body3 = useRef<THREE.Group>(null);
-  const league = useMemo(() => ({ crouch: 0, down: 0, tinted: false, arm: LOCOMOTION.relaxed, packed: false, hip: 0, lean: 0, back: 0 }), []);
+  const league = useMemo(() => ({ crouch: 0, down: 0, tinted: false, raise: 0, packed: false, hip: 0, lean: 0, back: 0 }), []);
   /** the feet as last seen, the drop under way, and the landing's knee bend (seconds since, and how hard) */
   const motion = useMemo(() => ({ x: NaN, y: NaN, z: NaN, fall: 0, land: 9, hard: 0 }), []);
 
@@ -199,11 +199,12 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     league.crouch += ((lg ? (leagueBody.down ? 1 : leagueBody.crouch) : 0) - league.crouch) * (1 - Math.exp(-14 * dt));
     league.down += ((lg && leagueBody.down ? 1 : 0) - league.down) * (1 - Math.exp(-8 * dt));
     const ducked = Math.max(sitRef.current, league.crouch, LOCOMOTION.landBend * landing);
-    // the aiming arm: up quickly, down gently through `offer` to the hold (MatchScene keeps it up a moment after the last splash)
-    const armGoal = leagueBody.arm > 3 ? leagueBody.arm : LOCOMOTION.relaxed;
-    league.arm += (armGoal - league.arm) * (1 - Math.exp(-(armGoal > league.arm ? LOCOMOTION.armUp : LOCOMOTION.armDown) * dt));
+    // the aiming arm: up quickly, down gently (MatchScene keeps it up a moment after the last splash)
+    const raiseGoal = lg && leagueBody.arm > 3 && !leagueBody.down ? 1 : 0;
+    league.raise += (raiseGoal - league.raise) * (1 - Math.exp(-(raiseGoal > league.raise ? LOCOMOTION.armUp : LOCOMOTION.armDown) * dt));
+    const arm = raisedArm(league.raise);
     // ducked, the arm is held out from the lower `offer` pose: the crouch already lifts it
-    const leagueArm = leagueBody.down ? 2 : league.crouch > 0.5 ? Math.min(league.arm, 3.5) : league.arm;
+    const leagueArm = leagueBody.down ? 2 : league.crouch > 0.5 ? Math.min(arm, 3.5) : arm;
     setAvatarCarry(body, 0, lg ? leagueArm : hand.arm);
     // the upper body bends with the aim and into a sprint (a match only: the channel is the idle phase's otherwise)
     const leanGoal = lg && !leagueBody.down ? LOCOMOTION.aimLean * Math.max(-0.9, Math.min(1.1, leagueAim.aimPitch)) * (1 - league.crouch * 0.5) + (isRunningRef.current && ahead > 1 ? LOCOMOTION.sprintLean : 0) : 0;
@@ -233,15 +234,15 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       setAvatarLook(body, 0, playerLook(accentColor, style, lanyard), 0);
     }
     gearPeek.on = lg && !leagueBody.down && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
+    gearPeek.raise = league.raise;
     gear.visible = lg && !leagueBody.down && (fadeRef.current > 0.1 || gearPeek.on);
     if (gear.visible) {
-      setGear(gear.material as THREE.MeshLambertMaterial, GEAR_KIND[leagueBody.gear], leagueBody.pull, SPLASH[leagueBody.team]);
+      setGear(gear.material as THREE.MeshLambertMaterial, GEAR_KIND[leagueBody.gear], leagueBody.pull * league.raise, SPLASH[leagueBody.team]);
       if (!gearPeek.on) {
         const lean = lg ? league.lean : 0;
         carryHand(gear.position, leagueArm, state.phase, state.amount, ducked, lean);
-        // the piece points where the arm does: level along the aim when raised, tipped down a little at the hold, bent with the body
-        const raised = Math.min(1, Math.max(0, leagueArm - 2.5) / 2);
-        gear.rotation.set(lean + 0.35 * (1 - raised), 0, 0);
+        // the piece points where the arm does: level along the aim when raised, down along the leg when lowered, bent with the body
+        gear.rotation.set(lean + raisedTilt(league.raise), 0, 0);
         gear.scale.setScalar(GEAR_HAND_SCALE);
       } else gear.scale.setScalar(1);
     }

@@ -1,6 +1,6 @@
 import { ARENA, DRUM, DRUMS, PROPS, SPAWNS, inArena, toWorld, type Team } from './arenaLayout';
 import { BOT_NAMES, GEAR, GEAR_ORDER, MATCH, type GearId } from './leagueRules';
-import { CoverIndex, clip, hitBody, toPrism, type Prism } from './splash';
+import { CoverIndex, clip, faceNormal, hitBody, toPrism, type Prism } from './splash';
 import type { NavGraph } from './navGrid';
 import { createBrain, stepBot, type BotBrain } from './leagueBots';
 
@@ -24,6 +24,11 @@ export interface Athlete {
   heading: number;
   /** walking speed this frame, for the stride */
   speed: number;
+  /** where they really go (a student strafes without turning), smoothed, and the feet it was measured from */
+  vx: number;
+  vz: number;
+  px: number;
+  pz: number;
   clean: number;
   state: AthleteState;
   /** seconds left kneeling (down) or before the tent (out) */
@@ -94,7 +99,8 @@ export type MatchEvent =
   | { kind: 'go' }
   | { kind: 'fire'; who: number; gear: GearId }
   | { kind: 'land'; who: number; by: number; amount: number; x: number; y: number; z: number }
-  | { kind: 'splat'; team: Team; gear: GearId; x: number; y: number; z: number }
+  /** `n`: the way the surface faces; left out on what folds or bursts (a desk, a drum), where no stain stays */
+  | { kind: 'splat'; team: Team; gear: GearId; x: number; y: number; z: number; n?: [number, number, number] }
   | { kind: 'soak'; who: number; by: number; gear: GearId | 'drum' }
   | { kind: 'highFive'; who: number; by: number }
   | { kind: 'respawn'; who: number }
@@ -166,6 +172,8 @@ export interface PlayerInput {
   highFive: boolean;
   /** cone of the aim help, radians: wider for a thumb than for a mouse */
   assist: number;
+  /** who the sticky aim is locked on: the aim help picks them first (-1 or left out: nobody) */
+  lock?: number;
 }
 
 function mulberry(seed: number): () => number {
@@ -193,9 +201,9 @@ export function createMatch(world: MatchWorld, opts: MatchOptions = {}): MatchSt
   const add = (team: Team, slot: number, bot: boolean, name: string) => {
     const pad = padOf(team, slot);
     const a: Athlete = {
-      id: athletes.length, name, team, slot, bot, x: pad.x, y: 0, z: pad.z, heading: pad.heading, speed: 0,
+      id: athletes.length, name, team, slot, bot, x: pad.x, y: 0, z: pad.z, heading: pad.heading, speed: 0, vx: 0, vz: 0, px: pad.x, pz: pad.z,
       clean: 100, state: 'play', timer: 0, lifted: 0, sinceHit: 99, splashedBy: team === 'blue' ? 'orange' : 'blue',
-      gear: 'paper', cool: 0, tank: GEAR.pichkari.tank!.size, sinceSquirt: 9, balloons: GEAR.balloon.charges!.size, balloonClock: 0,
+      gear: 'paper', cool: 0, tank: GEAR.bottle.tank!.size, sinceSquirt: 9, balloons: GEAR.balloon.charges!.size, balloonClock: 0,
       desks: MATCH.desk.charges, deskClock: 0, crouch: false, aim: 0, boost: 0, helping: -1,
       stats: { tags: 0, hits: 0, highFives: 0, saves: 0 }, brain: null,
     };
@@ -251,8 +259,9 @@ export const handY = (a: Athlete): number => a.y + (a.crouch ? MATCH.hand.crouch
 export const enemyOf = (t: Team): Team => (t === 'blue' ? 'orange' : 'blue');
 
 /** First thing a -> b runs into among the cover and the open desks: a share of the way, or Infinity */
-function obstacle(m: MatchState, ax: number, ay: number, az: number, bx: number, by: number, bz: number): { t: number; desk: Desk | null } {
-  let t = m.world.cover.hit(ax, ay, az, bx, by, bz).t;
+function obstacle(m: MatchState, ax: number, ay: number, az: number, bx: number, by: number, bz: number): { t: number; desk: Desk | null; prism: Prism | null } {
+  const hit = m.world.cover.hit(ax, ay, az, bx, by, bz);
+  let t = hit.t;
   let desk: Desk | null = null;
   for (const d of m.desks) {
     if (!d.up || d.open < 0.6) continue;
@@ -262,7 +271,7 @@ function obstacle(m: MatchState, ax: number, ay: number, az: number, bx: number,
       desk = d;
     }
   }
-  return { t, desk };
+  return { t, desk, prism: desk ? desk.prism : hit.prism };
 }
 
 export const lineClear = (m: MatchState, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean => obstacle(m, ax, ay, az, bx, by, bz).t > 1;
@@ -332,7 +341,7 @@ export function lob(gear: GearId, dx: number, dy: number, dz: number): [number, 
 export function release(m: MatchState, a: Athlete, dx: number, dy: number, dz: number): boolean {
   if (m.phase !== 'play' || a.state !== 'play' || a.cool > 0) return false;
   const g = GEAR[a.gear];
-  if (a.gear === 'pichkari' && a.tank < 1) return false;
+  if (a.gear === 'bottle' && a.tank < 1) return false;
   if (a.gear === 'balloon' && a.balloons < 1) return false;
   const [ox, oy, oz] = handAt(a.x, handY(a), a.z, dx, dz);
   for (let i = 0; i < g.count; i++) {
@@ -354,7 +363,7 @@ export function release(m: MatchState, a: Athlete, dx: number, dy: number, dz: n
   a.cool = g.cooldown;
   a.aim = 0.7;
   a.heading = Math.atan2(dx, dz);
-  if (a.gear === 'pichkari') {
+  if (a.gear === 'bottle') {
     a.tank -= 1;
     a.sinceSquirt = 0;
   }
@@ -363,38 +372,45 @@ export function release(m: MatchState, a: Athlete, dx: number, dy: number, dz: n
   return true;
 }
 
-/** The aim help: the enemy nearest the middle of the aim within `cone` and reach, in sight. Returns the aim that lands on them, or null */
-export function assistAim(m: MatchState, a: Athlete, aim: readonly [number, number, number], cone: number): [number, number, number] | null {
+/** Where `o` will be by the time a splash from `a` gets there (only as far as a step or two) */
+function leadOf(a: Athlete, o: Athlete): [number, number] {
+  const t = Math.min(0.8, Math.hypot(o.x - a.x, o.z - a.z) / GEAR[a.gear].speed);
+  return [o.x + o.vx * t * 0.85, o.z + o.vz * t * 0.85];
+}
+
+/** The aim help: whoever is locked, or else the one nearest the middle of the aim, within `cone` and reach, in sight. Returns the aim that lands on them, or null */
+export function assistAim(m: MatchState, a: Athlete, aim: readonly [number, number, number], cone: number, lock = -1): [number, number, number] | null {
   const g = GEAR[a.gear];
-  let best: Athlete | null = null;
+  let best: [number, number, number] | null = null;
   let bestScore = Infinity;
   const hy = handY(a);
   for (const o of m.athletes) {
     if (o.team === a.team || o.state !== 'play') continue;
-    const dx = o.x - a.x;
     const dy = chestY(o) - hy;
-    const dz = o.z - a.z;
-    const d = Math.hypot(dx, dy, dz);
+    const d = Math.hypot(o.x - a.x, dy, o.z - a.z);
     if (d > g.range * 1.15 || d < 0.3) continue;
-    const cos = (dx * aim[0] + dy * aim[1] + dz * aim[2]) / d;
+    // both lifted for the fall, so a balloon's high lob is compared with a high lob; from the hand, where the splash starts
+    const [tx, tz] = leadOf(a, o);
+    const [hx, , hz] = handAt(a.x, hy, a.z, tx - a.x, tz - a.z);
+    const to = lob(a.gear, tx - hx, dy, tz - hz);
+    // and without the lead: standing still or not, they are under the crosshair where they are now
+    const now = lob(a.gear, o.x - hx, dy, o.z - hz);
+    const cos = Math.max(to[0] * aim[0] + to[1] * aim[1] + to[2] * aim[2], now[0] * aim[0] + now[1] * aim[1] + now[2] * aim[2]);
     const off = Math.acos(Math.max(-1, Math.min(1, cos)));
     if (off > cone) continue;
     if (!canSee(m, a, o)) continue;
-    const score = off + d * 0.004;
+    const score = off + d * 0.004 - (o.id === lock ? 1 : 0);
     if (score < bestScore) {
       bestScore = score;
-      best = o;
+      best = to;
     }
   }
-  if (!best) return null;
-  // lead a walking target by the flight time
-  const d = Math.hypot(best.x - a.x, best.z - a.z);
-  const t = d / g.speed;
-  const lead = best.speed * t * 0.6;
-  const tx = best.x + Math.sin(best.heading) * lead;
-  const tz = best.z + Math.cos(best.heading) * lead;
-  return lob(a.gear, tx - a.x, chestY(best) - hy, tz - a.z);
+  return best;
 }
+
+/** The way a real player's splash leaves: their aim, with the help */
+export const launchAim = (m: MatchState, a: Athlete, input: Pick<PlayerInput, 'aim' | 'assist' | 'lock'>): readonly [number, number, number] =>
+  (input.assist > 0 ? assistAim(m, a, input.aim, input.assist, input.lock) : null) ?? input.aim;
 
 export function deskPrism(x: number, y: number, z: number, heading: number): Prism {
   const { width, depth, height } = MATCH.desk;
@@ -404,16 +420,73 @@ export function deskPrism(x: number, y: number, z: number, heading: number): Pri
   return toPrism({ tag: 'prop', pts: [pt(-width / 2, -depth / 2), pt(width / 2, -depth / 2), pt(width / 2, depth / 2), pt(-width / 2, depth / 2)], y0: y, y1: y + height });
 }
 
-/** Open a Pop-Up Exam Desk in front of `a`, facing the way they face. False when out of desks or there is no room */
-export function openDesk(m: MatchState, a: Athlete): boolean {
+/** The desk's footprint, sideways and forwards from its middle: the board in front, the writing top and legs behind it */
+const DESK_FEET: ReadonlyArray<readonly [number, number]> = [-0.6, 0, 0.6].flatMap((s) => [-0.42, -0.2, 0.06].map((f) => [s, f] as const));
+/** Lines through it that nothing may cross, at knee, seat and top height: a pole between two spots of the footprint still shows */
+const DESK_LINES: ReadonlyArray<readonly [number, number, number, number]> = [
+  ...[-0.42, -0.2, 0, 0.06].map((f) => [-0.64, f, 0.64, f] as const),
+  ...[-0.62, -0.3, 0, 0.3, 0.62].map((s) => [s, -0.46, s, 0.1] as const),
+];
+/** The floor may differ by this much under a desk: level ground first, the ramp's slope only when nothing level is free */
+const DESK_LEVEL = [0.06, 0.34] as const;
+
+/**
+ * Where a desk opens for `a`, square to `heading`: on the floor a walk straight ahead reaches (up a step, along the ramp, never through a
+ * wall, onto a crate or off a roof's edge), with nothing in its way: cover, a drum, another desk, another student. Null when there is no room
+ */
+export function placeDesk(m: MatchState, a: Athlete, heading: number): { x: number; y: number; z: number } | null {
+  const cover = m.world.cover;
+  const [fx, fz] = [Math.sin(heading), Math.cos(heading)];
+  // the floor under the feet, also in the middle of a jump
+  const base = cover.floor(a.x, a.z, a.y, 0.12);
+  const walk = (far: number): number | null => {
+    let [lx, y, lz] = [a.x, base, a.z];
+    const steps = Math.ceil(far / 0.15);
+    for (let i = 1; i <= steps; i++) {
+      const s = (far * i) / steps;
+      const px = a.x + fx * s;
+      const pz = a.z + fz * s;
+      const next = cover.floor(px, pz, y, 0.3);
+      if (next < y - 0.35 || !cover.clear(lx, y + 0.5, lz, px, next + 0.5, pz)) return null;
+      [lx, y, lz] = [px, next, pz];
+    }
+    return y;
+  };
+  for (const level of DESK_LEVEL)
+    for (const ahead of MATCH.desk.ahead) {
+      const x = a.x + fx * ahead;
+      const z = a.z + fz * ahead;
+      if (!inArena(x, z, 0.8)) continue;
+      const y = walk(ahead);
+      if (y === null) continue;
+      const at = (s: number, f: number): [number, number] => [x + fz * s + fx * f, z - fx * s + fz * f];
+      if (!DESK_FEET.every(([s, f]) => Math.abs(cover.floor(...at(s, f), y, 0.35) - y) <= level)) continue;
+      const open = DESK_LINES.every(([s0, f0, s1, f1]) => {
+        const [ax, az] = at(s0, f0);
+        const [bx, bz] = at(s1, f1);
+        return [0.4, 0.7, 1.0].every((h) => cover.clear(ax, y + h, az, bx, y + h, bz));
+      });
+      if (!open) continue;
+      if (m.desks.some((d) => d.up && Math.abs(d.y - y) < 1 && Math.hypot(d.x - x, d.z - z) < MATCH.desk.gap)) continue;
+      if (m.drums.some((d) => y < DRUM.height && Math.hypot(d.x - x, d.z - z) < DRUM.radius + MATCH.desk.width / 2)) continue;
+      const onSomeone = m.athletes.some((o) => {
+        if (o === a || o.state === 'out' || Math.abs(o.y - y) > 1.4) return false;
+        const f = (o.x - x) * fx + (o.z - z) * fz;
+        const s = (o.x - x) * fz - (o.z - z) * fx;
+        return Math.abs(s) < MATCH.desk.width / 2 + MATCH.body.r && f > -0.46 - MATCH.body.r && f < 0.1 + MATCH.body.r;
+      });
+      if (!onSomeone) return { x, y, z };
+    }
+  return null;
+}
+
+/** Open a Pop-Up Exam Desk ahead of `a`, square to the way they aim. False when out of desks or there is no room */
+export function openDesk(m: MatchState, a: Athlete, heading = a.heading): boolean {
   if (m.phase !== 'play' || a.state !== 'play' || a.desks < 1) return false;
-  const [fx, fz] = [Math.sin(a.heading), Math.cos(a.heading)];
-  const x = a.x + fx * MATCH.desk.ahead;
-  const z = a.z + fz * MATCH.desk.ahead;
-  if (!inArena(x, z, 0.8)) return false;
-  for (const s of [-0.5, 0, 0.5]) if (m.world.cover.inside(x + fz * s, a.y + 0.5, z - fx * s)) return false;
-  if (m.desks.some((d) => d.up && Math.hypot(d.x - x, d.z - z) < MATCH.desk.gap)) return false;
-  const d: Desk = { id: m.nextDesk++, team: a.team, owner: a.id, x, y: a.y, z, heading: a.heading, hp: MATCH.desk.hp, life: MATCH.desk.life, open: 0, up: true, prism: deskPrism(x, a.y, z, a.heading) };
+  const spot = placeDesk(m, a, heading);
+  if (!spot) return false;
+  const { x, y, z } = spot;
+  const d: Desk = { id: m.nextDesk++, team: a.team, owner: a.id, x, y, z, heading, hp: MATCH.desk.hp, life: MATCH.desk.life, open: 0, up: true, prism: deskPrism(x, y, z, heading) };
   m.desks.push(d);
   a.desks -= 1;
   if (a.deskClock <= 0) a.deskClock = MATCH.desk.every;
@@ -469,6 +542,73 @@ function burstBalloon(m: MatchState, p: Piece, x: number, y: number, z: number, 
   for (let i = 0; i < m.drums.length; i++) if (m.drums[i].up && Math.hypot(m.drums[i].x - x, m.drums[i].z - z) < b.radius * 0.6 && y < DRUM.height + 0.6) burstDrum(m, i, by);
 }
 
+interface Touch {
+  t: number;
+  what: 'cover' | 'desk' | 'body' | 'drum' | 'ground' | null;
+  body: Athlete | null;
+  drum: number;
+  desk: Desk | null;
+  prism: Prism | null;
+}
+
+/** The first thing a splash of `team` meets from a to b: cover, an open desk, a student of the other team, a drum, the ground */
+function firstTouch(m: MatchState, team: Team, ax: number, ay: number, az: number, bx: number, by: number, bz: number): Touch {
+  const out: Touch = { t: Infinity, what: null, body: null, drum: -1, desk: null, prism: null };
+  const ob = obstacle(m, ax, ay, az, bx, by, bz);
+  if (ob.t < Infinity) Object.assign(out, { t: ob.t, what: ob.desk ? 'desk' : 'cover', desk: ob.desk, prism: ob.prism });
+  for (const o of m.athletes) {
+    if (o.team === team || o.state !== 'play') continue;
+    const t = hitBody(ax, ay, az, bx, by, bz, o.x, o.z, MATCH.body.r, o.y, bodyTop(o));
+    if (t < out.t) Object.assign(out, { t, what: 'body', body: o });
+  }
+  for (let i = 0; i < m.drums.length; i++) {
+    const d = m.drums[i];
+    if (!d.up) continue;
+    const t = hitBody(ax, ay, az, bx, by, bz, d.x, d.z, DRUM.radius, 0, DRUM.height);
+    if (t < out.t) Object.assign(out, { t, what: 'drum', drum: i });
+  }
+  if (by <= 0.05 && ay > 0.05) {
+    const t = (ay - 0.05) / (ay - by);
+    if (t < out.t) Object.assign(out, { t, what: 'ground' });
+  }
+  return out;
+}
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** The way a splash will fly: points x, y, z one after another, the last where it lands; the surface there, or the student it meets (-1 nobody) */
+export interface FlightPath {
+  points: number[];
+  normal: [number, number, number] | null;
+  who: number;
+}
+
+/** Follow one splash of `gear` from the hand of `a` along the unit direction to whatever it meets first: the same flight `flyPieces` gives it */
+export function flightPath(m: MatchState, a: Athlete, dx: number, dy: number, dz: number): FlightPath {
+  const g = GEAR[a.gear];
+  let [x, y, z] = handAt(a.x, handY(a), a.z, dx, dz);
+  const out: FlightPath = { points: [x, y, z], normal: null, who: -1 };
+  const dt = 1 / 30;
+  let vy = dy * g.speed;
+  for (let life = g.life; life > 0; life -= dt) {
+    const nx = x + dx * g.speed * dt;
+    const ny = y + (vy - g.gravity * dt * 0.5) * dt;
+    const nz = z + dz * g.speed * dt;
+    vy -= g.gravity * dt;
+    const hit = firstTouch(m, a.team, x, y, z, nx, ny, nz);
+    if (hit.what) {
+      const at: [number, number, number] = [x + (nx - x) * hit.t, y + (ny - y) * hit.t, z + (nz - z) * hit.t];
+      out.points.push(...at);
+      out.who = hit.body ? hit.body.id : -1;
+      out.normal = hit.what === 'ground' ? [0, 1, 0] : hit.prism && (hit.what === 'cover' || hit.what === 'desk') ? faceNormal(hit.prism, ...at) : null;
+      break;
+    }
+    [x, y, z] = [nx, ny, nz];
+    out.points.push(x, y, z);
+  }
+  return out;
+}
+
 function flyPieces(m: MatchState, dt: number): void {
   const keep: Piece[] = [];
   for (const p of m.pieces) {
@@ -478,43 +618,7 @@ function flyPieces(m: MatchState, dt: number): void {
     const ny = p.y + (p.vy + vy) * 0.5 * dt;
     const nz = p.z + p.vz * dt;
     p.vy = vy;
-    let t = Infinity;
-    let what = null as 'cover' | 'desk' | 'body' | 'drum' | 'ground' | null;
-    let body: Athlete | null = null;
-    let drum = -1;
-    let desk: Desk | null = null;
-    const ob = obstacle(m, p.x, p.y, p.z, nx, ny, nz);
-    if (ob.t < t) {
-      t = ob.t;
-      what = ob.desk ? 'desk' : 'cover';
-      desk = ob.desk;
-    }
-    for (const o of m.athletes) {
-      if (o.team === p.team || o.state !== 'play') continue;
-      const tb = hitBody(p.x, p.y, p.z, nx, ny, nz, o.x, o.z, MATCH.body.r, o.y, bodyTop(o));
-      if (tb < t) {
-        t = tb;
-        what = 'body';
-        body = o;
-      }
-    }
-    for (let i = 0; i < m.drums.length; i++) {
-      const d = m.drums[i];
-      if (!d.up) continue;
-      const td = hitBody(p.x, p.y, p.z, nx, ny, nz, d.x, d.z, DRUM.radius, 0, DRUM.height);
-      if (td < t) {
-        t = td;
-        what = 'drum';
-        drum = i;
-      }
-    }
-    if (ny <= 0.05 && p.y > 0.05) {
-      const tg = (p.y - 0.05) / (p.y - ny);
-      if (tg < t) {
-        t = tg;
-        what = 'ground';
-      }
-    }
+    const { t, what, body, drum, desk, prism } = firstTouch(m, p.team, p.x, p.y, p.z, nx, ny, nz);
     if (what === null) {
       p.x = nx;
       p.y = ny;
@@ -530,7 +634,7 @@ function flyPieces(m: MatchState, dt: number): void {
     if (what === 'body' && body) land(m, body, g.amount, by, p.kind, hx, hy, hz);
     else if (what === 'drum') burstDrum(m, drum, by);
     else if (what === 'desk' && desk) {
-      desk.hp -= p.kind === 'balloon' ? 2 : p.kind === 'pichkari' ? 0.34 : 1;
+      desk.hp -= p.kind === 'balloon' ? 2 : p.kind === 'bottle' ? 0.34 : 1;
       const folded = desk.hp <= 0;
       if (folded) desk.up = false;
       const owner = m.athletes[desk.owner];
@@ -538,7 +642,10 @@ function flyPieces(m: MatchState, dt: number): void {
       m.events.push({ kind: 'deskHit', id: desk.id, folded });
     }
     if (p.kind === 'balloon') burstBalloon(m, p, hx, hy, hz, what === 'body' ? body : null);
-    if (what !== 'body') m.events.push({ kind: 'splat', team: p.team, gear: p.kind, x: hx, y: hy, z: hz });
+    if (what !== 'body') {
+      const n = what === 'ground' ? ([0, 1, 0] as [number, number, number]) : what === 'cover' && prism ? faceNormal(prism, hx, hy, hz) : null;
+      m.events.push({ kind: 'splat', team: p.team, gear: p.kind, x: r3(hx), y: r3(hy), z: r3(hz), ...(n ? { n: [r3(n[0]), r3(n[1]), r3(n[2])] as [number, number, number] } : {}) });
+    }
   }
   m.pieces = keep;
 }
@@ -564,7 +671,7 @@ export function mvpOf(m: MatchState): Athlete {
 function respawn(m: MatchState, a: Athlete): void {
   const pad = padOf(a.team, a.slot);
   Object.assign(a, { x: pad.x, y: 0, z: pad.z, heading: pad.heading, clean: 100, state: 'play', timer: 0, lifted: 0, sinceHit: 99, crouch: false, aim: 0, cool: 0 });
-  a.tank = GEAR.pichkari.tank!.size;
+  a.tank = GEAR.bottle.tank!.size;
   a.balloons = GEAR.balloon.charges!.size;
   if (a.brain) a.brain.path = [];
   m.events.push({ kind: 'respawn', who: a.id });
@@ -577,7 +684,7 @@ function tickAthlete(m: MatchState, a: Athlete, dt: number): void {
   a.boost = Math.max(0, a.boost - dt);
   a.sinceHit += dt;
   a.sinceSquirt += dt;
-  const tank = GEAR.pichkari.tank!;
+  const tank = GEAR.bottle.tank!;
   if (a.sinceSquirt > tank.wait) a.tank = Math.min(tank.size, a.tank + tank.refill * dt);
   const ch = GEAR.balloon.charges!;
   if (a.balloons < ch.size) {
@@ -658,11 +765,10 @@ function drive(m: MatchState, me: Athlete, input: PlayerInput, step: number): vo
     me.crouch = input.crouch;
     if (m.phase === 'play') {
       if (input.fire) {
-        const help = input.assist > 0 ? assistAim(m, me, input.aim, input.assist) : null;
-        const [dx, dy, dz] = help ?? input.aim;
+        const [dx, dy, dz] = launchAim(m, me, input);
         release(m, me, dx, dy, dz);
       }
-      if (input.desk) openDesk(m, me);
+      if (input.desk) openDesk(m, me, input.heading);
     }
     const down = input.highFive ? liftable(m, me) : null;
     me.helping = down ? down.id : -1;
@@ -697,6 +803,14 @@ export function stepMatch(m: MatchState, dt: number, input: PlayerInput | null, 
     for (const a of m.athletes) {
       tickAthlete(m, a, step);
       if (a.bot && a.brain) stepBot(m, a, step);
+      // where they go, for the lead of a splash (a long hop is a respawn, not a walk)
+      const mx = a.x - a.px;
+      const mz = a.z - a.pz;
+      const walked = Math.hypot(mx, mz) < 1.5 ? 1 - Math.exp(-10 * step) : 0;
+      a.vx = walked ? a.vx + (mx / step - a.vx) * walked : 0;
+      a.vz = walked ? a.vz + (mz / step - a.vz) * walked : 0;
+      a.px = a.x;
+      a.pz = a.z;
     }
     lift(m, step);
     flyPieces(m, step);

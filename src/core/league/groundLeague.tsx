@@ -24,8 +24,8 @@ export const groundLeague: ActivityPlugin = {
   status: 'open',
   title: { general: 'MVIT Ground League', local: 'Ground-u Gethu Cup' },
   pitch: {
-    general: 'Sports Day on the floodlit Sports Ground: pick a 4v4, 2v2 or 1v1, invite friends with a room code, and bots fill any empty seat. Paper flicks, pichkaris and water balloons, duck behind cover, first to 15 splashes.',
-    local: 'Floodlight Sports Ground la 4v4, 2v2 illa 1v1: room code anuppi friends ah koopdu, kaali seat la bots varum. Paper Shot, pichkari, water balloon; cover pinnaadi kuninju, 15 splash first ah eduthavanga win.',
+    general: 'Sports Day on the floodlit Sports Ground: pick a 4v4, 2v2 or 1v1, invite friends with a room code, and bots fill any empty seat. Paper flicks, ink-filled squeeze bottles and water balloons, duck behind cover, first to 15 splashes.',
+    local: 'Floodlight Sports Ground la 4v4, 2v2 illa 1v1: room code anuppi friends ah koopdu, kaali seat la bots varum. Paper Shot, Bisleri la ink squirt, water balloon; cover pinnaadi kuninju, 15 splash first ah eduthavanga win.',
   },
   lobby: 'league',
   hibernate: true,

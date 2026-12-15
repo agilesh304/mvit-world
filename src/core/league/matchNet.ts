@@ -113,6 +113,7 @@ export function easeGuest(m: MatchState, meId: number, targets: NetTargets, dt: 
   for (const a of m.athletes) {
     if (a.id === meId) continue;
     const i = a.id;
+    const [px, pz] = [a.x, a.z];
     if (Math.hypot(targets.x[i] - a.x, targets.z[i] - a.z) > 4) {
       // a respawn or a long gap: jump, do not slide across the pitch
       a.x = targets.x[i];
@@ -123,6 +124,12 @@ export function easeGuest(m: MatchState, meId: number, targets: NetTargets, dt: 
       a.y += (targets.y[i] - a.y) * k;
       a.z += (targets.z[i] - a.z) * k;
     }
+    // where they go, for the arc's lead
+    if (dt > 0 && Math.hypot(a.x - px, a.z - pz) < 1.5) {
+      const s = 1 - Math.exp(-10 * dt);
+      a.vx += ((a.x - px) / dt - a.vx) * s;
+      a.vz += ((a.z - pz) / dt - a.vz) * s;
+    } else a.vx = a.vz = 0;
     a.heading += Math.atan2(Math.sin(targets.heading[i] - a.heading), Math.cos(targets.heading[i] - a.heading)) * k;
   }
   for (const p of m.pieces) {

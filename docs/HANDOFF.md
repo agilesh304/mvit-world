@@ -3,6 +3,9 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
+- **Ground League sticky aim, throwing arc, squeeze bottle and ink, desk and Duck fixes, 2026-12-15: commit `PENDING`**, on `feat/ground-league`
+  on top of `2b7c59d`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked, so the new effect shader and the gear
+  have not been seen on a GPU yet. Try `?autospawn&arena=1&autostart=1&gear=balloon&firing=1` (also `paper`, `bottle`).
 - **Landscape window bounds + 2-across lists, PT Sir zero-honour chase, 2026-12-15: commit `47f79ff`**, on `feat/ground-league` on top of
   `c7c4641`. **Not pushed, not deployed, not merged.** Try `?autospawn&touch=1&open=paper` (or `canteen`, `board`) on a phone held sideways,
   and `?autospawn&pt=chase` for a live PT Sir chase.
@@ -54,6 +57,23 @@ _Last updated: 2026-12-15. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+### Ground League sticky aim, arc, campus gear, desk and Duck (2026-12-15, local only)
+- **Draw calls**: 26 in a full match, 3 more on a shadow redraw, both tiers. Arc, diamond, ink drops and stains share the old `league-fx` call.
+- **Sticky aim** (`aimLock.ts`): locks on someone in sight within 0.30 rad (thumb) or 0.16 rad (mouse), holds through 0.35 s of cover. The thumb is
+  helped gently while looking and firmly while Splash is held; the mouse only while splashing. Red-orange diamond on the target, orange crosshair.
+  The aim help now leads by where a student really goes (`vx`, `vz`), not by where they face.
+- **Arc** (`flightPath`): Paper Shot and balloon, while Splash or Zoom is held. The ring is the balloon's real burst radius. Zoom previews a throw.
+- **Gear**: `pichkari` is now `bottle` everywhere (also `&gear=bottle`): Squeeze Bottle / Bisleri Squirt. The Paper Shot is two V-fingers with the
+  band, no longer the wooden fork. Ink colours are `INK` in `leagueRules.ts`.
+- **Arm**: hangs and swings when idle, snaps up for a splash or Zoom, for bots too. `ARM_HOLD` 0.2 s.
+- **Desk** (`placeDesk`): 1.8 m ahead on the real floor, square to the aim; tries 1.5, 2.1 and 1.25 m when blocked; never on a student. With no room
+  anywhere it does not open and keeps the charge (no message yet).
+- **Duck stuck**: there was no overhead check to fix. On phones the button waited for a click, which a second finger never sends; in a room a guest's own
+  crouch and gear never reached their own screen. Both fixed. Jump and getting up from a kneel also stand you up. The capsule never shrinks, so there is
+  always room to stand and no nudge was needed.
+- Verify: new checks for the sticky aim, arc against flight, desk placement over the whole walking map, and the pointer-down buttons.
+- **Next**: look at it on a phone and a laptop (arc brightness, stain size, lock strength), and test Duck and gear as a guest in a real room.
+
 ### Landscape window bounds and PT Sir's zero-honour chase (2026-12-15, local only, branch `feat/ground-league`)
 - **The Daily lost its header on a landscape phone.** Cause: `.tac-panel` is unlayered CSS, so its `height: auto` at 640 px and up beat
   the Daily's Tailwind `sm:h-[min(760px,88dvh)]`. The window grew to its content and was centred off both edges. The size now lives in

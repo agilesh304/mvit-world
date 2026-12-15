@@ -35,6 +35,31 @@ function holdProps(set: (on: boolean) => void) {
   } as const;
 }
 
+/**
+ * A button that acts the moment it is touched. Never a click: a phone sends no click for a second finger, so with a thumb on the stick or on
+ * Splash a click button does nothing (Duck could not be let go). The keyboard's Enter and Space still come as a click without a pointer
+ */
+function pressProps(act: () => void) {
+  return {
+    'data-ui-control': 'true',
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      if (e.button === 0) act();
+    },
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.currentTarget.blur();
+      if (e.detail === 0) act();
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  } as const;
+}
+const toggleDuck = () => {
+  leagueInput.crouch = !leagueInput.crouch;
+};
+const openDesk = () => {
+  leagueInput.desk++;
+};
+
 /** A phone held upright (the arena reads best sideways) */
 function usePortrait(): boolean {
   const query = '(orientation: portrait)';
@@ -148,7 +173,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
     mobileControlState.jump = on;
     setJumping(on);
   };
-  const gearCount = (g: GearId) => (g === 'pichkari' ? <span className="league-tank" style={{ ['--fill' as string]: `${Math.round(you.tank * 100)}%` }} /> : g === 'balloon' ? <span className="text-[11px] font-bold">×{you.balloons}</span> : <span className="text-[11px] font-bold">∞</span>);
+  const gearCount = (g: GearId) => (g === 'bottle' ? <span className="league-tank" style={{ ['--fill' as string]: `${Math.round(you.tank * 100)}%` }} /> : g === 'balloon' ? <span className="text-[11px] font-bold">×{you.balloons}</span> : <span className="text-[11px] font-bold">∞</span>);
   // a slot answers the moment a finger lands (never a click: a thumb that slides a hair, or a second finger while Splash is held, lost it)
   const pick = (g: GearId) => {
     leagueInput.gearPick = g;
@@ -228,7 +253,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
 
       {/* the crosshair: the middle of the picture, where the lens's ray goes; a hit mark when your splash lands */}
       {aiming && (
-        <div className={`league-reticle ${you.zoom ? 'league-reticle-zoom' : ''}`} aria-hidden="true">
+        <div className={`league-reticle ${you.zoom ? 'league-reticle-zoom' : ''} ${you.locked ? 'league-reticle-lock' : ''}`} aria-hidden="true">
           <span className="league-tick league-tick-t" />
           <span className="league-tick league-tick-b" />
           <span className="league-tick league-tick-l" />
@@ -315,12 +340,10 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
             </button>
             <button
               type="button"
-              data-ui-control="true"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => {
+              {...pressProps(() => {
                 leagueAim.zoom = !zoomOn;
                 setZoomOn(!zoomOn);
-              }}
+              })}
               aria-pressed={zoomOn}
               style={hudStyle(layout.zoom)}
               className={`league-round league-arc-zoom pointer-events-auto ${zoomOn ? 'league-round-on' : ''}`}
@@ -329,9 +352,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
             </button>
             <button
               type="button"
-              data-ui-control="true"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => leagueInput.desk++}
+              {...pressProps(openDesk)}
               aria-label={t.desk}
               disabled={you.desks < 1}
               style={{ ...hudStyle(layout.desk), ['--fill' as string]: `${Math.round(you.deskReady * 100)}%` }}
@@ -342,9 +363,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
             </button>
             <button
               type="button"
-              data-ui-control="true"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => (leagueInput.crouch = !leagueInput.crouch)}
+              {...pressProps(toggleDuck)}
               aria-pressed={you.crouch}
               style={hudStyle(layout.duck)}
               className={`league-round league-arc-duck pointer-events-auto ${you.crouch ? 'league-round-on' : ''}`}
@@ -379,12 +398,12 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
         <div className="league-desk-kit">
           <div className="flex items-stretch gap-1.5">
             {GEAR_ORDER.map(gearSlot)}
-            <button type="button" data-ui-control="true" onClick={(e) => { e.currentTarget.blur(); leagueInput.desk++; }} title={t.desk} aria-label={t.desk} className="league-slot pointer-events-auto" disabled={you.desks < 1}>
+            <button type="button" {...pressProps(openDesk)} title={t.desk} aria-label={t.desk} className="league-slot pointer-events-auto" disabled={you.desks < 1}>
               <kbd className="key">E</kbd>
               <span className="text-[13px] font-semibold">{t.deskShort}</span>
               <span className="text-[11px] font-bold">×{you.desks}</span>
             </button>
-            <button type="button" data-ui-control="true" onClick={(e) => { e.currentTarget.blur(); leagueInput.crouch = !leagueInput.crouch; }} aria-pressed={you.crouch} className={`league-slot pointer-events-auto ${you.crouch ? 'league-slot-on' : ''}`}>
+            <button type="button" {...pressProps(toggleDuck)} aria-pressed={you.crouch} className={`league-slot pointer-events-auto ${you.crouch ? 'league-slot-on' : ''}`}>
               <kbd className="key">C</kbd>
               <span className="text-[13px] font-semibold">{you.crouch ? t.stand : t.crouch}</span>
             </button>

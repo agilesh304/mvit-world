@@ -19,7 +19,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Architecture (Vite + React + R3F + bvhecctrl + SeasonPlugin)
 | Path | Role |
 |---|---|
-| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw` (with `&look=N` for the Follow pitch, negative up), `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off), `?hold=<snack>`, `?dog=follow`, `?pt=chase\|cut\|lap` with `&beat=0..2` or `&gate=N` (`?pt=chase` is a live chase to test by hand; `&ptfreeze=1` holds him still for the shot), `?arena=1` or `?play=league` (Ground League, with `&at=x,z,yaw,y` to stand elsewhere on the ground, `&clock=N` for an N-second match, `&gear=paper\|pichkari\|balloon`, `&firing=1` to hold the trigger, `&duck=1` to start crouched, `&pitch=N` for the opening look in radians, positive down; `&autostart=1` skips the Squad Lobby into a 4v4 with bots, `&room=XXXX` joins a friend's room, `&hud=edit` opens the Custom HUD editor, and for shots `&down=1` kneels you and `&feed=demo` fills the kill-feed), `?open=paper\|board\|canteen` (opens that window on arrival). Without `autospawn` the live title screen opens |
+| `src/App.tsx` | Canvas, HUD, app state, URL params (`?debug`, `?time=HH:MM`, `?season=`, `?lowspec=1`, `?touch=1`, `?autospawn`, `?view=first\|front\|drone`, `?vibe=local`, `?day=YYYY-MM-DD`, and for shots `?at=x,z,yaw` (with `&look=N` for the Follow pitch, negative up), `?seat=<id>`, `?play=pens`, `?id=1\|0` (arrive with the ID lanyard on or off), `?hold=<snack>`, `?dog=follow`, `?pt=chase\|cut\|lap` with `&beat=0..2` or `&gate=N` (`?pt=chase` is a live chase to test by hand; `&ptfreeze=1` holds him still for the shot), `?arena=1` or `?play=league` (Ground League, with `&at=x,z,yaw,y` to stand elsewhere on the ground, `&clock=N` for an N-second match, `&gear=paper\|bottle\|balloon`, `&firing=1` to hold the trigger, `&duck=1` to start crouched, `&pitch=N` for the opening look in radians, positive down; `&autostart=1` skips the Squad Lobby into a 4v4 with bots, `&room=XXXX` joins a friend's room, `&hud=edit` opens the Custom HUD editor, and for shots `&down=1` kneels you and `&feed=demo` fills the kill-feed), `?open=paper\|board\|canteen` (opens that window on arrival). Without `autospawn` the live title screen opens |
 | `src/core/world/layout.ts` | Positions, splines, bounds, spawn |
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext`. `frontCampus.ts` holds the black steps, the Central Park globe and walks, and the entry-road signs (all inside `ctx.later`) |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
@@ -141,11 +141,17 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   `--dx/--dy` in `index.css`. `npm run shots -- tps` checks that no HUD control or panel overlaps another. Dark props under the floodlights
   go black on their shaded side: give a big dark one something lit (`SURF.LAMP` bands, `cabinetRings`).
 - **The player's lean and hip turn** (Ground League) ride in `iAnim.w`, packed from 1000 up by `setAvatarLean` (the idle phase otherwise):
-  no 17th attribute. AvatarKit's `LOCOMOTION` holds the feel (arm up/down rates, low ready 4.0 half-way from `offer` to aim, so the gear shows past the body in Shoulder; never the lips;
+  no 17th attribute. AvatarKit's `LOCOMOTION` holds the feel (arm up/down rates; the arm hangs and swings until a splash or the zoom raises it, through `raisedArm()`, which skips the lips;
   hip turn, aim and sprint lean, the landing). `carryHand(..., lean)` follows the same bend, so the gear stays in the hand.
 - **The shooter camera's spring arm** is `springArm()` in `tpsCamera.ts` (critically damped, `TPS.spring`): never set the boom straight from
   `_tps.back`. `TPS.floor` keeps the boom off the head when only a rim ray grazes an edge. Aim turns go in over a few frames (`TPS.turn`).
-- **Gear slots answer on pointer-down**, never on click (a thumb that slides or a second finger lost the click), and a pick is held in
+- **Sticky aim** is `aimLock.ts` (`LOCK.touch`, `LOCK.mouse`): it only adds turn to `leagueAim`, never sets the camera, and gives way to a quick hand.
+  The lock's id goes along in `PlayerInput.lock`, so the host's aim help picks the same student. The throwing arc is `flightPath()`, which shares
+  `firstTouch()` with `flyPieces()`: change a flight in one place only.
+- **Every Ground League effect is one draw call** (`league-fx` in `matchVisuals.ts`): clouds, ink drops, stains, the lock diamond and the arc are
+  kinds (`FX`) of one premultiplied quad, pooled per tier (`FX_POOL`). Add a kind, not a mesh.
+- **Desks** open only where `placeDesk()` says (floor, room, nobody there). A guest's own gear and crouch are set on its own screen, not by snapshots.
+- **Every button of the match kit answers on pointer-down** (`holdProps`, `pressProps`), never on click; gear slots too (a thumb that slides or a second finger lost the click), and a pick is held in
   `MatchScene` (`wantGear`) until the athlete holds it; `drive()` takes a pick in every state.
 - **Match notices that come and go** (the crate) are feed lines with their own `seconds`; nothing in the match HUD is pinned.
 - In Eyes view the held snack is drawn in the picture's lower right corner by `onBeforeRender` on the same mesh (`liveView.eyes`): keep it there,

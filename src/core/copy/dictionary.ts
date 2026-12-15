@@ -187,9 +187,9 @@ export interface Copy {
       firstTo(n: number): string;
       go: string;
       clean: string;
-      gear: Record<'paper' | 'pichkari' | 'balloon', string>;
+      gear: Record<'paper' | 'bottle' | 'balloon', string>;
       /** one or two words, for a button */
-      gearShort: Record<'paper' | 'pichkari' | 'balloon', string>;
+      gearShort: Record<'paper' | 'bottle' | 'balloon', string>;
       desk: string;
       deskShort: string;
       crouch: string;
@@ -694,8 +694,8 @@ const GENERAL: Copy = {
       firstTo: (n) => `First to ${n}`,
       go: 'Splash!',
       clean: 'Cleanliness',
-      gear: { paper: 'Paper-Bullet Flick', pichkari: 'Fest Pichkari', balloon: 'Double Water-Balloon' },
-      gearShort: { paper: 'Paper', pichkari: 'Pichkari', balloon: 'Balloon' },
+      gear: { paper: 'Paper-Bullet Flick', bottle: 'Squeeze Bottle', balloon: 'Double Water-Balloon' },
+      gearShort: { paper: 'Paper', bottle: 'Bottle', balloon: 'Balloon' },
       desk: 'Pop-Up Exam Desk',
       deskShort: 'Desk',
       crouch: 'Duck',
@@ -710,7 +710,7 @@ const GENERAL: Copy = {
       rotate: 'Rotate & Fullscreen',
       rotateHide: 'Hide',
       incoming: 'Splashed from this side',
-      soaked: 'Soaked! Wiping the colour off…',
+      soaked: 'Soaked in ink! Wiping it off…',
       soakedShort: 'Soaked',
       waitLift: 'A teammate can High-Five you back up',
       back: (s) => `Back at the tent in ${s}`,
@@ -1371,8 +1371,8 @@ const LOCAL: Copy = {
       firstTo: (n) => `${n} first ah eduthavanga win`,
       go: 'Splash pannu!',
       clean: 'Cleanliness',
-      gear: { paper: 'Backbencher Paper Shot', pichkari: 'Holi Pichkari', balloon: 'Rendu Water Balloon' },
-      gearShort: { paper: 'Paper', pichkari: 'Pichkari', balloon: 'Balloon' },
+      gear: { paper: 'Backbencher Paper Shot', bottle: 'Bisleri Squirt', balloon: 'Rendu Water Balloon' },
+      gearShort: { paper: 'Paper', bottle: 'Bisleri', balloon: 'Balloon' },
       desk: 'Pop-Up Exam Desk',
       deskShort: 'Desk',
       crouch: 'Kuni',
@@ -1387,7 +1387,7 @@ const LOCAL: Copy = {
       rotate: 'Thiruppi Full screen pannu',
       rotateHide: 'Sari',
       incoming: 'Indha pakkam irundhu splash vandhuchu',
-      soaked: 'Full ah nanainjiduchu! Colour thudaikkura…',
+      soaked: 'Full ah ink! Thudaikkura…',
       soakedShort: 'Nanainjiduchu',
       waitLift: 'Team mate vandhu Proxy kudutha udane ezhundhuruva',
       back: (s) => `${s} la tent ku thirumbi`,

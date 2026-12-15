@@ -1,23 +1,32 @@
 import * as THREE from 'three';
 import { GeoBuilder, type P3 } from '../world/geo';
-import { carryHand, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarShirt, setAvatarSit, setAvatarStride, type AvatarLook } from '../characters/avatarMesh';
+import { carryHand, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarShirt, setAvatarSit, setAvatarStride, raisedArm, raisedTilt, type AvatarLook } from '../characters/avatarMesh';
 import { DRUM, TEAM_COLOURS, type Team } from './arenaLayout';
 import { GEAR_KIND, createGearMaterial, getGearGeometry } from './gearMesh';
-import { GEAR, MATCH, SPLASH } from './leagueRules';
-import type { MatchEvent, MatchState } from './leagueMatch';
+import { GEAR, INK, MATCH, SPLASH } from './leagueRules';
+import type { FlightPath, MatchEvent, MatchState } from './leagueMatch';
 
 /**
  * Everything of a match that moves, as plain three.js (MatchScene.tsx mounts it, `npm run verify` counts it): seven draw calls whatever
  * happens on the ground.
  * - the seven bots: one instanced avatar mesh (the campus students' own), their ground shadows, their gear in hand
- * - splashes in the air: one instanced mesh (paper darts, pichkari drops, balloons)
- * - splash clouds, the crate's glow and the teammate markers: one instanced additive billboard mesh
+ * - splashes in the air: one instanced mesh (paper bullets, ink drops, balloons)
+ * - splash clouds, ink drops and stains (on the ground, on cover, on a jersey), the crate's glow, the teammate markers, the target-lock
+ *   diamond and the throwing arc: one instanced quad mesh, pooled
  * - Pop-Up Exam Desks and the Colour-Splash drums: one instanced mesh each
  * - over every student of the other team: a Cleanliness bar framed in their team colour with a team tag under it (one instanced mesh,
  *   drawn after the scene, hidden by cover like everything else)
  */
 export const MAX_PIECES = 96;
-export const MAX_FX = 64;
+export const MAX_FX = 240;
+/** The pools in it, for Full and for Fast: stains on surfaces, drops in the air, stains on jerseys, dots of the arc */
+export const FX_POOL = { full: { stains: 40, drops: 90, worn: 16, dots: 26 }, fast: { stains: 22, drops: 40, worn: 10, dots: 18 } } as const;
+const MAX_CLOUDS = 48;
+/** Seconds a stain stays on a surface and on a jersey; it fades over the last part */
+const STAIN_SECONDS = { surface: 9, worn: 6, fade: 2.5 } as const;
+/** The arm of a bot: up and down, per second (the player's own is AvatarKit's LOCOMOTION) */
+const ARM = { up: 22, down: 7 } as const;
+const LOCK_COLOUR = '#ff4a1c';
 export const MAX_DESKS = 8;
 const BOTS = 7;
 const CROUCH_DROP = 0.3;
@@ -137,47 +146,108 @@ function pieceMaterial(): THREE.MeshLambertMaterial {
   return m;
 }
 
-/** Additive billboards: 0 a soft splash cloud with blotches, 1 a glow, 2 a teammate's diamond */
+/**
+ * Every effect of a match in one instanced quad. The blend is premultiplied: light (clouds, glows) writes no cover and adds up, ink and
+ * markers cover what is behind them. Kinds, in `iFx.z`:
+ * 0 a soft splash cloud, 1 a glow, 2 a teammate's diamond (light); 3 the target-lock diamond, 4 an ink drop, 7 a dot of the throwing arc
+ * (cover, turned to the camera); 5 an ink stain, 6 the landing ring (cover, lying in the instance's own plane)
+ */
+export const FX = { cloud: 0, glow: 1, mate: 2, lock: 3, drop: 4, stain: 5, ring: 6, dot: 7 } as const;
+
 function fxMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
       attribute vec4 iFx; // size, strength, kind, seed
       attribute vec3 iTint;
       varying vec2 vCorner;
       varying vec3 vTint;
-      varying vec2 vKind;
+      varying vec3 vKind;
       void main() {
         vCorner = position.xy * 2.0;
-        vTint = iTint * iFx.y;
-        vKind = iFx.zw;
-        vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        mv.xy += position.xy * 2.0 * iFx.x;
+        vTint = iTint;
+        vKind = vec3(iFx.zw, iFx.y);
+        float kind = iFx.z;
+        vec4 mv;
+        if (kind > 4.5 && kind < 6.5) {
+          // flat on its surface, a hair towards the lens so the two never flicker
+          mv = modelViewMatrix * instanceMatrix * vec4(position.xy * 2.0 * iFx.x, 0.0, 1.0);
+          mv.xyz *= 0.997;
+        } else {
+          mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float size = iFx.x;
+          // the lock and the arc keep their size on the screen further out; the lock stands in front of the body it marks
+          if (kind > 2.5 && kind < 3.5) {
+            size *= clamp(-mv.z * 0.14, 1.0, 4.5);
+            mv.z += 0.45;
+          } else if (kind > 6.5) size *= clamp(-mv.z * 0.2, 1.0, 5.0);
+          mv.xy += position.xy * 2.0 * size;
+        }
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
       varying vec2 vCorner;
       varying vec3 vTint;
-      varying vec2 vKind;
+      varying vec3 vKind;
       void main() {
         float d = length(vCorner);
+        float k = abs(vCorner.x) + abs(vCorner.y);
+        float seed = vKind.y * 6.3;
         float a;
-        if (vKind.x < 0.5) {
-          // a cloud of colour: a soft disc broken into blotches that turn with the seed
-          float ang = atan(vCorner.y, vCorner.x);
-          float blot = 0.78 + 0.22 * sin(ang * 5.0 + vKind.y * 6.3) * sin(ang * 3.0 - vKind.y * 4.1);
-          a = 1.0 - smoothstep(0.35 * blot, 1.0 * blot, d);
-        } else if (vKind.x < 1.5) {
-          a = pow(max(0.0, 1.0 - d), 2.0);
-        } else {
-          float k = abs(vCorner.x) + abs(vCorner.y);
-          a = 1.0 - smoothstep(0.62, 0.75, k);
-          a *= 0.55 + 0.45 * step(k, 0.42);
+        if (vKind.x < 2.5) {
+          if (vKind.x < 0.5) {
+            // a cloud of colour: a soft disc broken into blotches that turn with the seed
+            float ang = atan(vCorner.y, vCorner.x);
+            float blot = 0.78 + 0.22 * sin(ang * 5.0 + seed) * sin(ang * 3.0 - vKind.y * 4.1);
+            a = 1.0 - smoothstep(0.35 * blot, 1.0 * blot, d);
+          } else if (vKind.x < 1.5) {
+            a = pow(max(0.0, 1.0 - d), 2.0);
+          } else {
+            a = 1.0 - smoothstep(0.62, 0.75, k);
+            a *= 0.55 + 0.45 * step(k, 0.42);
+          }
+          if (a < 0.003) discard;
+          gl_FragColor = vec4(vTint * a * vKind.z, 0.0);
+          return;
         }
-        if (a < 0.003) discard;
-        gl_FragColor = vec4(vTint * a, 1.0);
+        vec3 tint = vTint;
+        if (vKind.x < 3.5) {
+          // four corners of a diamond and a small one in the middle
+          float ring = smoothstep(0.66, 0.71, k) * (1.0 - smoothstep(0.88, 0.94, k));
+          ring *= smoothstep(0.2, 0.3, abs(abs(vCorner.x) - abs(vCorner.y)));
+          a = max(ring, 1.0 - smoothstep(0.12, 0.17, k));
+        } else if (vKind.x < 4.5) {
+          a = 1.0 - smoothstep(0.72, 0.95, d);
+          tint += 0.35 * (1.0 - smoothstep(0.0, 0.4, length(vCorner - vec2(-0.3, 0.35))));
+        } else if (vKind.x < 5.5) {
+          // an ink stain: a ragged blot, a few drops thrown clear of it, darker where it dried at the rim
+          float ang = atan(vCorner.y, vCorner.x);
+          float r = 0.5 + 0.1 * sin(ang * 3.0 + seed) + 0.07 * sin(ang * 7.0 - seed * 2.0) + 0.05 * sin(ang * 12.0 + seed * 3.0);
+          a = 1.0 - smoothstep(r - 0.05, r, d);
+          float rim = smoothstep(r - 0.2, r, d);
+          for (int i = 0; i < 5; i++) {
+            float t = seed * 1.7 + float(i) * 1.9;
+            vec2 at = vec2(cos(t), sin(t)) * (0.78 + 0.1 * sin(t * 3.1));
+            float s = 0.06 + 0.045 * sin(t * 5.3);
+            a = max(a, 1.0 - smoothstep(s - 0.02, s + 0.01, length(vCorner - at)));
+          }
+          tint *= 1.0 - 0.45 * rim;
+        } else if (vKind.x < 6.5) {
+          a = smoothstep(0.84, 0.88, d) * (1.0 - smoothstep(0.95, 0.99, d));
+          a = max(a, 0.16 * (1.0 - smoothstep(0.84, 0.9, d)));
+        } else {
+          // a bright dot in a soft halo
+          a = max(1.0 - smoothstep(0.38, 0.5, d), 0.35 * pow(max(0.0, 1.0 - d), 1.5));
+        }
+        a *= vKind.z;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(linearToOutputTexel(vec4(clamp(tint, 0.0, 1.0), 1.0)).rgb * a, a);
       }`,
   });
 }
@@ -245,11 +315,40 @@ interface Fx {
   colour: THREE.Color;
   seed: number;
 }
+interface Drop {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  size: number;
+  age: number;
+  life: number;
+  colour: THREE.Color;
+}
+/** A stain on a surface (`who` -1: place and turn in the world) or on a jersey (in the athlete's own frame) */
+interface Stain {
+  who: number;
+  place: THREE.Matrix4;
+  size: number;
+  age: number;
+  life: number;
+  colour: THREE.Color;
+  seed: number;
+}
+
+/** What only this screen sees: who its aim is locked on (-1 nobody), the arc of the next throw, and whether the lens is in the player's eyes */
+export interface MatchOverlay {
+  lock: number;
+  arc: FlightPath | null;
+  eyes: boolean;
+}
 
 export interface MatchVisuals {
   group: THREE.Group;
   /** Pose everything from the match. `events` are this step's, before the caller clears them */
-  update(m: MatchState, events: readonly MatchEvent[], dt: number, time: number): void;
+  update(m: MatchState, events: readonly MatchEvent[], dt: number, time: number, overlay?: MatchOverlay): void;
   dispose(): void;
 }
 
@@ -264,6 +363,9 @@ const _c2 = new THREE.Color();
 const _z = new THREE.Vector3(0, 0, 1);
 const _v = new THREE.Vector3();
 const _spin = new THREE.Quaternion();
+const _tilt = new THREE.Matrix4();
+const _body = new THREE.Matrix4();
+const ONE = new THREE.Vector3(1, 1, 1);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /**
@@ -344,22 +446,77 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
   const down = new Float32Array(BOTS);
   const phase = new Float32Array(BOTS).map((_, i) => i * 1.3);
   const stride = new Float32Array(BOTS);
+  const raise = new Float32Array(BOTS);
   const drumScale = new Float32Array(4).fill(1);
   const live: Fx[] = [];
   const spawn = (f: Omit<Fx, 'age' | 'colour' | 'seed'> & { colour: string }) => {
-    if (live.length >= MAX_FX - 12) live.shift();
+    if (live.length >= MAX_CLOUDS) live.shift();
     live.push({ ...f, age: 0, colour: new THREE.Color(f.colour), seed: Math.random() });
+  };
+
+  const pool = highDetail ? FX_POOL.full : FX_POOL.fast;
+  const drops: Drop[] = [];
+  const stains: Stain[] = [];
+  const worn: Stain[] = [];
+  /** Ink thrown off a hit: out along (nx, ny, nz), some of it in the team's ink, some in the bright splash colour */
+  const burst = (x: number, y: number, z: number, nx: number, ny: number, nz: number, count: number, force: number, size: number, team: Team) => {
+    const n = highDetail ? count : Math.ceil(count * 0.5);
+    for (let i = 0; i < n; i++) {
+      if (drops.length >= pool.drops) drops.shift();
+      const f = force * (0.45 + Math.random() * 0.75);
+      drops.push({
+        x: x + nx * 0.05, y: y + ny * 0.05, z: z + nz * 0.05,
+        vx: nx * f + (Math.random() - 0.5) * force * 1.3, vy: ny * f + Math.random() * force * 0.8 + 0.5, vz: nz * f + (Math.random() - 0.5) * force * 1.3,
+        size: size * (0.55 + Math.random() * 0.8), age: 0, life: 0.35 + Math.random() * 0.35, colour: new THREE.Color(i % 3 ? INK[team] : SPLASH[team]),
+      });
+    }
+  };
+  const stain = (list: Stain[], max: number, s: Omit<Stain, 'age' | 'seed'>) => {
+    if (list.length >= max) list.shift();
+    list.push({ ...s, age: 0, seed: Math.random() });
   };
 
   return {
     group,
-    update(m, events, dt, time) {
+    update(m, events, dt, time, overlay) {
       // ---- new clouds from this step's events
       for (const e of events) {
-        if (e.kind === 'land') spawn({ x: e.x, y: e.y, z: e.z, size: 0.32, grow: 1.6, strength: 0.75, life: 0.4, kind: 0, colour: SPLASH[m.athletes[e.by].team] });
-        else if (e.kind === 'splat') spawn({ x: e.x, y: e.y + 0.05, z: e.z, size: e.gear === 'balloon' ? 0.7 : 0.18, grow: e.gear === 'balloon' ? 2.2 : 1.2, strength: e.gear === 'balloon' ? 0.7 : 0.4, life: e.gear === 'balloon' ? 0.6 : 0.25, kind: 0, colour: SPLASH[e.team] });
+        if (e.kind === 'land') {
+          const [a, by] = [m.athletes[e.who], m.athletes[e.by]];
+          if (!a || !by) continue;
+          const big = e.amount > 8;
+          const mid = e.amount > 3;
+          spawn({ x: e.x, y: e.y, z: e.z, size: big ? 0.5 : mid ? 0.34 : 0.2, grow: 1.7, strength: 0.6, life: 0.35, kind: FX.cloud, colour: SPLASH[by.team] });
+          // the ink flies back off the jersey, and leaves its stain on the side it came from
+          let [nx, nz] = [e.x - a.x, e.z - a.z];
+          const l = Math.hypot(nx, nz);
+          if (l < 0.05) [nx, nz] = [Math.sin(a.heading), Math.cos(a.heading)];
+          else [nx, nz] = [nx / l, nz / l];
+          burst(e.x, e.y, e.z, nx, 0.15, nz, big ? 12 : mid ? 7 : 2, big ? 2.6 : 2, big ? 0.045 : 0.032, by.team);
+          const last = worn[worn.length - 1];
+          if (last && last.who === a.id && last.age < 0.2) last.size = Math.min(0.2, last.size + 0.008); // a jet grows one stain
+          else {
+            const s = nx * Math.cos(a.heading) - nz * Math.sin(a.heading);
+            const f = nx * Math.sin(a.heading) + nz * Math.cos(a.heading);
+            // on the shirt's oval (avatarMesh TORSO), a little off it
+            const y = Math.max(0.78, Math.min(1.08, e.y - a.y + (a.crouch ? CROUCH_DROP : 0)));
+            _q.setFromUnitVectors(_z, _v.set(s * 0.66, 0, f).normalize());
+            stain(worn, pool.worn, { who: a.id, place: new THREE.Matrix4().compose(_p.set(s * 0.19, y, f * 0.135), _q, ONE), size: big ? 0.17 : mid ? 0.12 : 0.075, life: STAIN_SECONDS.worn, colour: new THREE.Color(INK[by.team]) });
+          }
+        } else if (e.kind === 'splat') {
+          const n = e.n ?? [0, 1, 0];
+          const big = e.gear === 'balloon';
+          burst(e.x, e.y, e.z, n[0], n[1], n[2], big ? 16 : e.gear === 'paper' ? 5 : 2, big ? 3.2 : 1.8, big ? 0.05 : 0.028, e.team);
+          if (e.n) {
+            _q.setFromUnitVectors(_z, _v.set(n[0], n[1], n[2]).normalize());
+            _p.set(e.x + n[0] * 0.02, e.y + n[1] * 0.02, e.z + n[2] * 0.02);
+            stain(stains, pool.stains, { who: -1, place: new THREE.Matrix4().compose(_p, _q, ONE), size: (big ? (n[1] > 0.7 ? 0.75 : 0.42) : e.gear === 'paper' ? 0.15 : 0.11) * (0.8 + Math.random() * 0.4), life: STAIN_SECONDS.surface * (big ? 1 : 0.6), colour: new THREE.Color(INK[e.team]) });
+          }
+          spawn({ x: e.x, y: e.y + 0.05, z: e.z, size: e.gear === 'balloon' ? 0.7 : 0.18, grow: e.gear === 'balloon' ? 2.2 : 1.2, strength: e.gear === 'balloon' ? 0.6 : 0.35, life: e.gear === 'balloon' ? 0.5 : 0.25, kind: 0, colour: SPLASH[e.team] });
+        }
         else if (e.kind === 'soak') {
           const a = m.athletes[e.who];
+          burst(a.x, a.y + 0.95, a.z, 0, 0.6, 0, 14, 3, 0.045, m.athletes[e.by].team);
           spawn({ x: a.x, y: a.y + 0.9, z: a.z, size: 0.9, grow: 1.4, strength: 0.8, life: 0.7, kind: 0, colour: SPLASH[m.athletes[e.by].team] });
         } else if (e.kind === 'drum') {
           const d = m.drums[e.i];
@@ -399,7 +556,10 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
         setAvatarStride(bots, i, phase[i], stride[i]);
         setAvatarSit(bots, i, crouch[i]);
         setAvatarFade(bots, i, 1);
-        const arm = a.state === 'down' ? 2 : a.aim > 0 ? (crouch[i] > 0.5 ? 3.5 : 4.5) : 1;
+        // the arm hangs and swings on the walk, snaps up to splash and comes down right after
+        const up = a.aim > 0.35 && a.state === 'play' ? 1 : 0;
+        raise[i] += (up - raise[i]) * (1 - Math.exp(-(up ? ARM.up : ARM.down) * dt));
+        const arm = a.state === 'down' ? 2 : Math.min(raisedArm(raise[i]), crouch[i] > 0.5 ? 3.5 : 4.5);
         setAvatarCarry(bots, i, arm);
         _c.set(TEAM_COLOURS[a.team].jersey).lerp(_c2.set(SPLASH[a.splashedBy]), Math.min(0.85, (1 - a.clean / 100) * 0.85));
         setAvatarShirt(bots, i, _c.r, _c.g, _c.b);
@@ -407,10 +567,10 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
         if (a.state === 'down') botGear.setMatrixAt(i, ZERO);
         else {
           carryHand(_v, arm, phase[i], stride[i], crouch[i]);
-          _m.compose(_p, _q, _s.set(1, 1, 1)).multiply(_hand.makeTranslation(_v.x, _v.y, _v.z));
+          _m.compose(_p, _q, _s.set(1, 1, 1)).multiply(_hand.makeTranslation(_v.x, _v.y, _v.z)).multiply(_tilt.makeRotationX(raisedTilt(raise[i])));
           botGear.setMatrixAt(i, _m);
           const g = GEAR[a.gear];
-          const pull = a.gear === 'paper' ? 1 - a.cool / g.cooldown : 0;
+          const pull = a.gear === 'paper' ? (1 - a.cool / g.cooldown) * raise[i] : 0;
           gearAttr.setXYZ(i, GEAR_KIND[a.gear], pull, a.team === 'blue' ? 0 : 1);
         }
       }
@@ -457,13 +617,72 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
 
       // ---- clouds, the crate's glow, teammate markers
       let f = 0;
-      const put = (x: number, y: number, z: number, size: number, strength: number, kind: number, colour: THREE.Color, seed: number) => {
+      const put = (x: number, y: number, z: number, size: number, strength: number, kind: number, colour: THREE.Color, seed: number) => lay(_m.makeTranslation(x, y, z), size, strength, kind, colour, seed);
+      const lay = (at: THREE.Matrix4, size: number, strength: number, kind: number, colour: THREE.Color, seed: number) => {
         if (f >= MAX_FX) return;
-        fx.setMatrixAt(f, _m.makeTranslation(x, y, z));
+        fx.setMatrixAt(f, at);
         fxData.setXYZW(f, size, strength, kind, seed);
         fxTint.setXYZ(f, colour.r, colour.g, colour.b);
         f++;
       };
+      // stains first, everything else lies over them
+      for (let i = stains.length - 1; i >= 0; i--) {
+        const s = stains[i];
+        s.age += dt;
+        if (s.age >= s.life) stains.splice(i, 1);
+        else lay(s.place, s.size * Math.min(1, 0.55 + s.age * 5), Math.min(1, (s.life - s.age) / STAIN_SECONDS.fade) * 0.9, FX.stain, s.colour, s.seed);
+      }
+      for (let i = worn.length - 1; i >= 0; i--) {
+        const s = worn[i];
+        const a = m.athletes[s.who];
+        s.age += dt;
+        if (s.age >= s.life || !a || a.state === 'out') {
+          worn.splice(i, 1);
+          continue;
+        }
+        if (a.state === 'down' || (s.who === meId && overlay?.eyes)) continue;
+        const low = s.who === meId ? (a.crouch ? 1 : 0) : crouch[slotOf.get(s.who) ?? 0];
+        _body.makeRotationY(a.heading).setPosition(a.x, a.y - CROUCH_DROP * low, a.z);
+        lay(_m.multiplyMatrices(_body, s.place), s.size, Math.min(1, (s.life - s.age) / STAIN_SECONDS.fade) * 0.92, FX.stain, s.colour, s.seed);
+      }
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        d.age += dt;
+        d.vy -= 9.5 * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+        if (d.age >= d.life) drops.splice(i, 1);
+        else put(d.x, d.y, d.z, d.size * (1 - 0.5 * (d.age / d.life)), 0.95, FX.drop, d.colour, 0);
+      }
+      // the arc of the next throw: dots running from the hand to where it lands, and a ring there (a balloon's as wide as its burst)
+      const arc = overlay?.arc;
+      if (arc && arc.points.length >= 6) {
+        const pts = arc.points;
+        const last = pts.length - 3;
+        let total = 0;
+        for (let i = 0; i < last; i += 3) total += Math.hypot(pts[i + 3] - pts[i], pts[i + 4] - pts[i + 1], pts[i + 5] - pts[i + 2]);
+        const gap = Math.max(0.42, total / pool.dots);
+        _c.set(arc.who >= 0 ? LOCK_COLOUR : '#fff3c4');
+        let next = 0.45 + ((time * 2.4) % 1) * gap;
+        let run = 0;
+        for (let i = 0; i < last; i += 3) {
+          const seg = Math.hypot(pts[i + 3] - pts[i], pts[i + 4] - pts[i + 1], pts[i + 5] - pts[i + 2]);
+          for (; seg > 1e-6 && next <= run + seg && next < total; next += gap) {
+            const t = (next - run) / seg;
+            const ends = Math.min(1, next / 1.1, (total - next) / 0.4 + 0.3);
+            put(pts[i] + (pts[i + 3] - pts[i]) * t, pts[i + 1] + (pts[i + 4] - pts[i + 1]) * t, pts[i + 2] + (pts[i + 5] - pts[i + 2]) * t, 0.034, 0.9 * ends, FX.dot, _c, 0);
+          }
+          run += seg;
+        }
+        if (arc.normal && arc.who < 0) {
+          const [nx, ny, nz] = arc.normal;
+          const wide = m.athletes[meId].gear === 'balloon' ? (ny > 0.7 ? GEAR.balloon.burst!.radius : 0.5) : 0.22;
+          _q.setFromUnitVectors(_z, _v.set(nx, ny, nz));
+          _p.set(pts[last] + nx * 0.03, pts[last + 1] + ny * 0.03, pts[last + 2] + nz * 0.03);
+          lay(_m.compose(_p, _q, ONE), wide * (1 + 0.05 * Math.sin(time * 7)), 0.8, FX.ring, _c, 0);
+        }
+      }
       for (let i = live.length - 1; i >= 0; i--) {
         const c = live[i];
         c.age += dt;
@@ -480,6 +699,9 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
         const kneel = a.state === 'down';
         put(a.x, a.y + (kneel ? 1.45 : 1.85), a.z, kneel ? 0.2 + Math.sin(time * 6) * 0.04 : 0.11, kneel ? 1 : 0.8, 2, _c.set(kneel ? '#ffe066' : TEAM_COLOURS[a.team].jersey), 0);
       }
+      // who the aim is locked on
+      const locked = overlay && overlay.lock >= 0 ? m.athletes[overlay.lock] : undefined;
+      if (locked && locked.state === 'play') put(locked.x, locked.y + (locked.crouch ? 0.74 : 1.0), locked.z, 0.21 + 0.015 * Math.sin(time * 9), 1, FX.lock, _c.set(LOCK_COLOUR), 0);
       fx.count = f;
       fx.instanceMatrix.needsUpdate = true;
       fxData.needsUpdate = true;

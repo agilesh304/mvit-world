@@ -135,12 +135,12 @@ const SHOTS = [
   // The shooter camera (tpsCamera.ts): strafing right with D held from Blue's spawn (the body keeps facing the crosshair), Eyes ducked
   // nose-to-nose with the DJ stage's ground speaker (never a black frame), and the touch HUD both ways up with no two controls overlapping
   { name: 'tps-strafe', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=paper', wait: 12, hold: ['KeyD'], holdFor: 1.4 },
-  { name: 'tps-eyes-speaker', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&view=first&duck=1&gear=pichkari&at=106.85,-149.85,3.38', wait: 12 },
+  { name: 'tps-eyes-speaker', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&view=first&duck=1&gear=bottle&at=106.85,-149.85,3.38', wait: 12 },
   { name: 'tps-shoulder-speaker', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&duck=1&at=106.85,-149.85,3.38', wait: 12 },
   { name: 'tps-hud-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1', wait: 14, overlap: true },
   { name: 'tps-hud-portrait', device: PHONE, query: 'autospawn&touch=1&arena=1&autostart=1', wait: 14, overlap: true },
   // UI V2 (2026-12-15): the live title screen at the gate both ways up; the open-world HUD V2 and the tactical panels; the Ground League
-  // Custom HUD editor; the arm, legs and gear in hand mid-match (Pichkari and Double Balloon, raised while splashing)
+  // Custom HUD editor; the arm, legs and gear in hand mid-match (the squeeze bottle and Double Balloon, raised while splashing)
   { name: 'title-portrait', device: PHONE, query: 'touch=1&time=20:40', wait: 9 },
   { name: 'title-landscape', device: DESKTOP, query: 'time=20:40', wait: 9 },
   { name: 'title-phone-landscape', device: LANDSCAPE, query: 'touch=1&time=20:40', wait: 9 },
@@ -158,9 +158,9 @@ const SHOTS = [
   { name: 'panel-board-land', device: LANDSCAPE_360, query: 'autospawn&touch=1&id=1&open=board&time=20:40', wait: 8 },
   { name: 'hud-editor-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1&hud=edit', wait: 14 },
   { name: 'hud-editor-lobby', device: PHONE, query: 'autospawn&touch=1&arena=1&hud=edit', wait: 12 },
-  { name: 'gear-pichkari', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=pichkari&firing=1&at=98.8,-149.2,2.5', wait: 14 },
+  { name: 'gear-bottle', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=bottle&firing=1&at=98.8,-149.2,2.5', wait: 14 },
   { name: 'gear-balloon', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=balloon&at=98.8,-149.2,2.5', wait: 14 },
-  { name: 'gear-pichkari-phone', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1&gear=pichkari&firing=1', wait: 14, overlap: true },
+  { name: 'gear-bottle-phone', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1&gear=bottle&firing=1', wait: 14, overlap: true },
 ];
 
 /**

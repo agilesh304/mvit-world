@@ -203,7 +203,7 @@ export function getAvatarGeometry(): THREE.BufferGeometry {
 /**
  * The carrying arm (the +X arm, the one that waves), radians: elbow bend forward, shoulder swing (negative = forward), twist in across the body.
  * `hold` keeps a snack upright in front of the belt, `mouth` lifts it to the lips, `offer` holds it out low in front (to the counter, to the dog),
- * `aim` holds the arm out straight at shoulder height and a little out to the side (Ground League: the rubber band, the pichkari, a balloon about to go). The channel runs
+ * `aim` holds the arm out straight at shoulder height and a little out to the side (Ground League: the rubber band, the bottle, a balloon about to go). The channel runs
  * 0 none, 1 hold, 2 mouth, 3.5 offer, 4.5 aim
  */
 export const CARRY = {
@@ -341,6 +341,22 @@ export function carryArm(c: number): { hold: number; elbow: number; shoulder: nu
     twist: mix(mix(mix(h.twist, m.twist, k2), o.twist, k3), a.twist, k4),
     mouth: k2,
   };
+}
+
+/** A lowered arm in a match: it hangs and swings with the walk, the elbow a little bent round the gear */
+const REST_CARRY = 0.3;
+/**
+ * The carry channel for a match arm raised by `r`: 0 hanging, 1 out to aim. The channel itself runs past the lips (2), so this goes from
+ * `hold` (1) to the same pose at 2.5 and on to `aim` from there
+ */
+export function raisedArm(r: number): number {
+  const v = Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0;
+  return v < 0.25 ? mix(REST_CARRY, 1, v / 0.25) : mix(2.5, 4.5, (v - 0.25) / 0.75);
+}
+/** How far the gear in that hand tips down, radians: along the aim when raised, along the leg when lowered */
+export function raisedTilt(r: number): number {
+  const v = Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0;
+  return v < 0.25 ? mix(1.05, 0.35, v / 0.25) : mix(0.35, 0, (v - 0.25) / 0.75);
 }
 
 /**

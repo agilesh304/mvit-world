@@ -148,7 +148,7 @@ function lineFree(m: MatchState, ax: number, ay: number, az: number, bx: number,
 
 function pickGear(a: Athlete, d: number): GearId {
   if (d < 6.5 && a.balloons >= 1) return 'balloon';
-  if (d < 11 && a.tank > 10) return 'pichkari';
+  if (d < 11 && a.tank > 10) return 'bottle';
   return 'paper';
 }
 

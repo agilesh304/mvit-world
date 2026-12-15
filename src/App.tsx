@@ -98,7 +98,7 @@ const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'run', keys: ['ShiftLeft', 'ShiftRight'] },
 ];
 
-/** Ground League staging for the shots: `?clock=5` (seconds to play), `?gear=paper|pichkari|balloon`, `?firing=1`, `?duck=1` */
+/** Ground League staging for the shots: `?clock=5` (seconds to play), `?gear=paper|bottle|balloon`, `?firing=1`, `?duck=1` */
 function leagueShotOptions(): Partial<LeagueOptions> {
   if (typeof window === 'undefined') return {};
   const q = new URLSearchParams(window.location.search);
@@ -106,7 +106,7 @@ function leagueShotOptions(): Partial<LeagueOptions> {
   const clock = Number(q.get('clock'));
   if (q.has('clock') && Number.isFinite(clock) && clock > 0) out.clock = clock;
   const gear = q.get('gear');
-  if (gear === 'paper' || gear === 'pichkari' || gear === 'balloon') out.gear = gear;
+  if (gear === 'paper' || gear === 'bottle' || gear === 'balloon') out.gear = gear;
   if (q.get('firing') === '1') out.firing = true;
   if (q.get('duck') === '1') out.duck = true;
   if (q.get('down') === '1') out.down = true;

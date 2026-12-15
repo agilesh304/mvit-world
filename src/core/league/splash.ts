@@ -70,6 +70,24 @@ export function clip(p: Prism, ax: number, ay: number, az: number, bx: number, b
   return t0;
 }
 
+/** The outward normal of the face of `p` nearest to a point on it */
+export function faceNormal(p: Prism, x: number, y: number, z: number): [number, number, number] {
+  let best = Math.abs(p.s.y1 - y);
+  let n: [number, number, number] = [0, 1, 0];
+  if (Math.abs(y - p.s.y0) < best) {
+    best = Math.abs(y - p.s.y0);
+    n = [0, -1, 0];
+  }
+  for (let i = 0; i < p.planes.length; i += 3) {
+    const d = Math.abs(p.planes[i + 2] - p.planes[i] * x - p.planes[i + 1] * z);
+    if (d < best) {
+      best = d;
+      n = [p.planes[i], 0, p.planes[i + 1]];
+    }
+  }
+  return n;
+}
+
 /** The arena's cover, ready for segment tests */
 export class CoverIndex {
   private readonly prisms: Prism[];
@@ -83,25 +101,36 @@ export class CoverIndex {
   }
 
   /** The first touch along a -> b, as a share of the way (Infinity when nothing is in the way), and what was touched */
-  hit(ax: number, ay: number, az: number, bx: number, by: number, bz: number): { t: number; solid: Solid | null } {
+  hit(ax: number, ay: number, az: number, bx: number, by: number, bz: number): { t: number; solid: Solid | null; prism: Prism | null } {
     const [mx0, mx1] = ax < bx ? [ax, bx] : [bx, ax];
     const [mz0, mz1] = az < bz ? [az, bz] : [bz, az];
     let best = Infinity;
-    let solid: Solid | null = null;
+    let prism: Prism | null = null;
     for (const p of this.prisms) {
       if (p.x1 < mx0 || p.x0 > mx1 || p.z1 < mz0 || p.z0 > mz1) continue;
       const t = clip(p, ax, ay, az, bx, by, bz);
       if (t < best) {
         best = t;
-        solid = p.s;
+        prism = p;
       }
     }
-    return { t: best, solid };
+    return { t: best, solid: prism ? prism.s : null, prism };
   }
 
   /** Nothing between the two points */
   clear(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
     return this.hit(ax, ay, az, bx, by, bz).t > 1;
+  }
+
+  /** The highest top at (x, z) that feet at `from` can step onto (0, the ground, when there is none) */
+  floor(x: number, z: number, from: number, rise: number): number {
+    let y = 0;
+    for (const p of this.prisms) {
+      if (p.s.y1 <= y || p.s.y1 > from + rise || x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
+      const mid = (p.s.y0 + p.s.y1) / 2;
+      if (clip(p, x, mid, z, x, mid, z) === 0) y = p.s.y1;
+    }
+    return y;
   }
 
   /** A point inside some cover (a desk must not open into a wall) */

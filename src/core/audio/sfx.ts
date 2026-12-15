@@ -291,8 +291,9 @@ class Sfx {
     this.burst(3800, 3, 0.03, 0.12);
   }
 
-  /** One squirt of the pichkari */
+  /** One squeeze of the bottle: the jet, and the thin plastic crackling in the fist */
   squirt(): void {
+    this.burst(3800 + Math.random() * 900, 3.2, 0.02, 0.03);
     this.burst(1500 + Math.random() * 400, 1.3, 0.07, 0.05, 0, 'lowpass');
   }
 
