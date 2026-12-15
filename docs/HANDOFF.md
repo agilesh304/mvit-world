@@ -3,7 +3,7 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
-- **Two-team lobby with side switching, bots on/off (human 2v1 and 1v2), Upvote the Game in ⚙, 2026-12-15: commit `PENDING`**, on
+- **Two-team lobby with side switching, bots on/off (human 2v1 and 1v2), Upvote the Game in ⚙, 2026-12-15: commit `f3ef04c`**, on
   `feat/ux-polish` on top of `065b0f2`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the new lobby and the
   upvote section have not been seen on a screen, and seats have not been switched between two real devices. Try `?autospawn&arena=1` (tap a seat
   on Orange, turn bots off), Create Room with two more browser profiles on the invite link, and ⚙ on campus.
