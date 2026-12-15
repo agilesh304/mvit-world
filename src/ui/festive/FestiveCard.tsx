@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useCopy } from '../../core/copy/VibeContext';
 import { chitBox } from '../../core/presence/chit';
+import type { ShareOutcome } from '../shareImage';
+import { shareChit } from './chitCard';
 import { wishLink, type FriendWish } from '../../seasons/festive';
 
-const COPIED_MS = 2600;
+const COPIED_MS = 3200;
 
 /**
  * Over the bottom of the picture after a wish star is lit: pull a fortune chit, ring the bell again, or clear the screen for a picture. A
@@ -12,36 +14,38 @@ const COPIED_MS = 2600;
 export const FestiveCard: React.FC<{
   name: string;
   dept: string;
+  isTouchDevice: boolean;
   /** a chit was pulled: its fortune goes up on the tree (App) */
   onPull: (n: number) => void;
   onRing: () => void;
   onSnap: () => void;
   onClose: () => void;
-}> = ({ name, dept, onPull, onRing, onSnap, onClose }) => {
+}> = ({ name, dept, isTouchDevice, onPull, onRing, onSnap, onClose }) => {
   const copy = useCopy();
   const t = copy.festive;
-  const [copied, setCopied] = useState(false);
+  const [share, setShare] = useState<'idle' | 'busy' | ShareOutcome | 'failed'>('idle');
   const [chit, setChit] = useState<number | null>(null);
   const who = name.trim() || copy.arrival.fallbackName;
   const fortune = chit === null ? '' : t.chits[chit](who, dept);
   const pull = () => {
     const n = chitBox.draw();
     setChit(n);
-    setCopied(false);
+    setShare('idle');
     onPull(n);
   };
   useEffect(() => {
-    if (!copied) return;
-    const id = window.setTimeout(() => setCopied(false), COPIED_MS);
+    if (share === 'idle' || share === 'busy') return;
+    const id = window.setTimeout(() => setShare('idle'), COPIED_MS);
     return () => window.clearTimeout(id);
-  }, [copied]);
-  const share = async () => {
-    const text = t.shareText(fortune, wishLink(window.location.origin + window.location.pathname, name, dept));
+  }, [share]);
+  const label = { idle: t.share, busy: copy.daily.sharing, shared: copy.daily.shared, saved: t.shared, cancelled: t.share, failed: copy.daily.shareFailed }[share];
+  const onShare = async () => {
+    if (share === 'busy') return;
+    setShare('busy');
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
+      setShare(await shareChit({ name: who, dept, fortune }, wishLink(window.location.origin + window.location.pathname, name, dept), copy, isTouchDevice));
     } catch {
-      window.prompt(t.share, text); // no clipboard here: the text to copy by hand
+      setShare('failed');
     }
   };
   if (chit !== null)
@@ -58,8 +62,8 @@ export const FestiveCard: React.FC<{
           <p className="chit-for">{t.chitFor(who, dept)}</p>
           <p className="chit-text">“{fortune}”</p>
         </div>
-        <button type="button" onClick={() => void share()} className="tac-cta w-full" aria-live="polite">
-          {copied ? t.shared : t.share}
+        <button type="button" onClick={() => void onShare()} aria-busy={share === 'busy'} className="tac-cta w-full" aria-live="polite">
+          {label}
         </button>
         <div className="mt-2 flex gap-2">
           <button type="button" onClick={pull} className="festive-pill">

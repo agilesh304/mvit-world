@@ -20,7 +20,7 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onWave, onClose }
   useStore(campusNet); // drawn again when somebody comes or goes
   const said = useStore(playerSay);
   const person = crowd.people.get(id);
-  const gone = !person;
+  const gone = !person || person.away;
   useEffect(() => {
     if (gone) onClose();
   }, [gone, onClose]);
@@ -29,7 +29,7 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onWave, onClose }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  if (!person) return null;
+  if (!person || gone) return null;
   const { name, dept, colour } = person.card;
   /** lets go of the button too, or Space would press it again instead of jumping */
   const press = (f: () => void) => (e: React.MouseEvent<HTMLButtonElement>) => {

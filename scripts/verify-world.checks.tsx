@@ -99,6 +99,11 @@ import { dayPartOf, type DayPart } from '../src/core/scenic/dayPart';
 import { linesFor, readingTime } from '../src/core/scenic/subtitles';
 import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
+import { drawChitCard } from '../src/ui/festive/chitCard';
+import { syncVotes, type Ask } from '../src/core/data/voteSync';
+import { VOTE_CARDS } from '../src/core/data/hypeBook';
+import { onRequestGet, onRequestPost } from '../functions/api/votes';
+import { FakeWorld } from './fake-broker';
 import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
 import { SHARE_SIZE } from '../src/ui/shareImage';
 import { STICK, SprintStick, walkPace } from '../src/core/controller/sprintStick';
@@ -1774,7 +1779,7 @@ function plateOf(id: string) {
 console.log('\n== Live students and votes ==');
 {
   const card = readCard({ name: '  <b>Divya</b>\n S  ', dept: 'AI&DS', colour: 'red;', style: 'robot' });
-  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 3 && readCard(null).name === 'Student');
+  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 7 && readCard(null).name === 'Student');
   const c = new LiveCrowd();
   c.roster(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, card })));
   const full = c.people.size;
@@ -1797,6 +1802,123 @@ console.log('\n== Live students and votes ==');
   check('other students walk smoothly between messages, stop when they stop, and a teleport does not slide', full === MAX_LIVE && c.people.size === 2 && jump < 0.14 && late < 0.8 && walked > 0.5 && stood < 0.05 && p.x === 60 && p.hat === false && c.wave('p1') === null && c.wave('p0') === p, `${jump.toFixed(3)} a frame at most, ${late.toFixed(2)} behind`);
   const wave = Array.from({ length: 200 }, (_, i) => waveAmount(i / 60));
   check('a wave goes up, holds and comes down without a jump', waveAmount(-1) === 0 && Math.max(...wave) === 1 && waveAmount(WAVE.up + WAVE.hold + WAVE.down + 0.01) === 0 && wave.every((w, i) => !i || Math.abs(w - wave[i - 1]) < 0.15));
+
+  pending.push((async () => {
+  // ---- the campus channel itself: the real code on a made-up broker (scripts/fake-broker.ts)
+  {
+    const w = new FakeWorld();
+    const [agi, divya] = [w.device('Agi'), w.device('Divya')];
+    agi.vote('game-upvote', 'agiagiagi0');
+    divya.vote('game-upvote', 'divyadivya');
+    agi.enter();
+    divya.enter();
+    await w.run(6);
+    const met = agi.sees() === 'Divya · CSE' && divya.sees() === 'Agi · CSE';
+    const joint = [agi, divya].every((d) => hypeCount(d.votes.book, 'game-upvote') === 2);
+    agi.vote('game-like-campus', 'agiagiagi0');
+    divya.vote('gate-sprint', 'divyadivya');
+    const hubOf = agi.campus.where().hub ? agi : divya;
+    const guestOf = hubOf === agi ? divya : agi;
+    hubOf.campus.wave([...hubOf.campus.crowd.people.keys()][0]);
+    guestOf.campus.act([...guestOf.campus.crowd.people.keys()][0], 1);
+    await w.run(0.5);
+    const live = [agi, divya].every((d) => hypeCount(d.votes.book, 'game-like-campus') === 1 && hypeCount(d.votes.book, 'gate-sprint') === 1);
+    const talked = guestOf.heard.join().startsWith('wave') && hubOf.heard.join().startsWith('1 ');
+    check('two devices that open the campus see each other with name and department, and wave and quick chat arrive', met && talked && agi.campus.status.get().others === 1, `${agi.sees()} | ${divya.sees()} | ${agi.heard} | ${divya.heard}`);
+    check('their votes add up the moment they meet, and a new vote shows on the other screen at once', joint && live);
+
+    // the hub reloads (its page hands the id back), then comes back
+    hubOf.campus.sleep();
+    await w.run(5);
+    const took = guestOf.campus.where().hub;
+    hubOf.campus.wake();
+    await w.run(5);
+    check('the hub reloads: the other takes over, and they see each other again within seconds', took && agi.sees() === 'Divya · CSE' && divya.sees() === 'Agi · CSE');
+
+    // into Ground League: off the campus, still on the channel
+    agi.campus.away(true);
+    await w.run(3);
+    const hidden = divya.sees() === '' && agi.campus.status.get().on && divya.campus.status.get().others === 0;
+    agi.campus.away(false);
+    await w.run(3);
+    check('a player in Ground League leaves the picture but not the channel, and is back at once', hidden && divya.sees() === 'Agi · CSE' && agi.sees() === 'Divya · CSE');
+
+    // the hub loses the broker and finds its id taken: a split nobody would notice
+    const host = agi.campus.where().hub ? agi : divya;
+    const other = host === agi ? divya : agi;
+    const kavya = w.device('Kavya');
+    host.loseBroker();
+    kavya.enter();
+    await w.run(25);
+    check('a hub that loses its id to a newcomer brings its guests over', [host, other, kavya].every((d) => d.campus.crowd.people.size === 2), [host, other, kavya].map((d) => `${d.sees() || 'nobody'} (${d.campus.where().channel}${d.campus.where().hub ? ' hub' : ''})`).join(' | '));
+  }
+  {
+    // a phone went to sleep with the first channel's id in its hand
+    const w = new FakeWorld();
+    const asleep = w.device('Asleep');
+    asleep.enter();
+    await w.run(3);
+    asleep.freeze();
+    const [meera, rohit, priya] = [w.device('Meera', 1), w.device('Rohit'), w.device('Priya')];
+    meera.enter();
+    rohit.enter();
+    await w.run(30);
+    const around = meera.sees() === 'Rohit · CSE' && rohit.sees() === 'Meera · CSE';
+    // the broker gives the sleeper up; a newcomer takes the free first channel, alone
+    const held = w.broker.get('mvit-campus-v2-hub-0');
+    if (held) w.broker.delete('mvit-campus-v2-hub-0');
+    priya.enter();
+    await w.run(75);
+    check('a sleeping hub does not keep others apart: they meet on the next channel, and all end up on one', around && [meera, rohit, priya].every((d) => d.campus.crowd.people.size === 2), [meera, rohit, priya].map((d) => `${d.sees() || 'nobody'} (${d.campus.where().channel}${d.campus.where().hub ? ' hub' : ''})`).join(' | '));
+    // more than one channel holds
+    const many = new FakeWorld();
+    const crowdOf = Array.from({ length: MAX_LIVE + 4 }, (_, i) => many.device(`S${i}`));
+    crowdOf.forEach((d) => d.enter());
+    await many.run(60);
+    check('a full channel sends the next ones to another one, where they stay', crowdOf.every((d) => d.campus.crowd.people.size > 0) && crowdOf.filter((d) => d.campus.where().channel === 0).length === MAX_LIVE + 1, crowdOf.map((d) => d.campus.where().channel).join(''));
+  }
+
+  // ---- the vote server (functions/api/votes.ts), with and without its KV
+  {
+    const store = new Map<string, unknown>();
+    const kv = {
+      list: async () => ({ keys: [...store].map(([name, metadata]) => ({ name, metadata })), list_complete: true }),
+      getWithMetadata: async (k: string) => ({ metadata: store.get(k) ?? null }),
+      put: async (k: string, _v: string, o: { metadata: unknown }) => void store.set(k, o.metadata),
+    };
+    const post = (body: string, VOTES?: typeof kv) => onRequestPost({ request: new Request('https://x/api/votes', { method: 'POST', body }), env: { VOTES } });
+    const faults: string[] = [];
+    const real = [...listActivities().filter((a) => a.status !== 'open' || !a.Scene).map((a) => a.id), ...MOCK_NPC_ROSTER.filter((n) => !n.opens).map((n) => n.id)];
+    for (const c of real) if (!VOTE_CARDS.includes(c)) faults.push(`the server does not know ${c}`);
+    if (JSON.stringify({ cards: VOTE_CARDS }).length > 1000) faults.push('one voter\'s cards do not fit KV metadata (1024 bytes)');
+    store.set('voter:oldoldold0', { cards: [UPVOTE] }); // voted last week
+    await post(JSON.stringify({ me: 'firstfirst', cards: [UPVOTE, 'nonsense'] }), kv);
+    const second = (await (await post(JSON.stringify({ me: 'secondseco', cards: [UPVOTE, 'npc-divya'] }), kv)).json()) as { book: Record<string, string[]>; kept: boolean };
+    await post(JSON.stringify({ me: 'secondseco', cards: ['gate-sprint'] }), kv);
+    if (second.book[UPVOTE].length !== 3 || !second.kept || second.book.nonsense) faults.push(`counts ${JSON.stringify(second.book)}`);
+    if ((store.get('voter:secondseco') as { cards: string[] }).cards.length !== 3) faults.push('a later vote drops an earlier one');
+    for (const bad of ['x', '{}', 'null', JSON.stringify({ me: '<b>', cards: [UPVOTE] }), JSON.stringify({ me: 'firstfirst', cards: 'game-upvote' })]) if ((await post(bad, kv)).status !== 400) faults.push(`took ${bad}`);
+    if ((await post('"' + 'x'.repeat(5000) + '"', kv)).status !== 413) faults.push('took a huge message');
+    const bare = (await (await onRequestGet({ request: new Request('https://x/api/votes'), env: {} })).json()) as { book: Record<string, string[]>; kept: boolean };
+    if (bare.kept || !bare.book[UPVOTE]) faults.push('without KV: no memory, or it claims to keep the votes');
+    check('the vote server keeps one upvote per device and card, never loses an earlier one, and turns junk away', faults.length === 0, faults.join('; '));
+
+    // two devices that were never here together, then a place without the server
+    const kept = hype.get();
+    const ask: Ask = async (body) => (body ? post(body, kv) : onRequestGet({ request: new Request('https://x/api/votes'), env: { VOTES: kv } }));
+    hype.set({ me: 'thirdthird', book: { [UPVOTE]: ['thirdthird'] } });
+    const sent = await syncVotes(ask);
+    hype.set({ me: 'fourthfour', book: {} });
+    await syncVotes(ask);
+    const later = hypeCount(hype.get().book, UPVOTE);
+    const page: Ask = async () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    const absent = await syncVotes(page);
+    const down = await syncVotes(() => Promise.reject(new Error('offline')));
+    const same = hypeCount(hype.get().book, UPVOTE);
+    hype.set(kept);
+    check('an upvote reaches a device that opens the site later; without the server or a network nothing is lost', sent === 'synced' && later === 4 && store.has('voter:thirdthird') && absent === 'absent' && down === 'offline' && same === 4, `${later} upvotes`);
+  }
+  })());
 
   const voters = Array.from({ length: 101 }, (_, i) => `voter${String(i).padStart(5, '0')}`);
   const a = mergeHype({}, { 'gate-sprint': voters.slice(0, 60) }).book;
@@ -2138,6 +2260,32 @@ console.log('\n== Sit and chill ==');
     if (g1.bad.length + l1.bad.length) cards.push(`off the card: ${[...g1.bad, ...l1.bad][0]}`);
     if (g1.text === l1.text || TANGLISH.test(g1.text) || !l1.text.includes(boasts[pick % boasts.length].split(' ')[0])) cards.push(`${bragKind(brag)} reads the same or mixes voices`);
   }
+  // the Christmas postcard: who, the whole fortune, the place, the year and the address, in both voices and for the longest of everything
+  const postcards: string[] = [];
+  for (const vibe of ['general', 'local'] as const)
+    COPY[vibe].festive.chits.forEach((f) => {
+      const texts: string[] = [];
+      let size = 40;
+      let lowest = 0;
+      const ctx = new Proxy({} as any, {
+        get: (_t, k) =>
+          k === 'measureText' ? (s: string) => ({ width: s.length * size * 0.56 })
+          : k === 'createLinearGradient' ? () => ({ addColorStop() {} })
+          : k === 'fillText' ? (s: string, x: number, y: number) => {
+              texts.push(s);
+              lowest = Math.max(lowest, y);
+              if (x < 60 || x + s.length * size * 0.56 > SHARE_SIZE.width - 60 || y < 220) postcards.push(`${vibe}: off the card: ${s}`);
+            }
+          : () => undefined,
+        set: (_t, k, val) => { if (k === 'font') size = Number(/(\d+)px/.exec(val)?.[1] ?? 40); return true; },
+      });
+      const card = { name: 'Venkatasubraman', dept: 'AI&DS', fortune: f('Venkatasubraman', 'AI&DS') };
+      drawChitCard(ctx, card, COPY[vibe]);
+      const all = texts.join(' ');
+      for (const part of [card.fortune, `${card.name} · ${card.dept}`, 'MVIT APJ Space', 'Christmas 2026', 'mvit-world.pages.dev']) if (!all.includes(part)) postcards.push(`${vibe}: no "${part.slice(0, 30)}"`);
+      if (lowest > SHARE_SIZE.height - 250) postcards.push(`${vibe}: words under the safe area`);
+    });
+  check('the Christmas postcard carries the name, the whole fortune, APJ Space, the year and the address, all inside its frame', postcards.length === 0, [...new Set(postcards)].slice(0, 3).join('; '));
   check('the 1080 x 1920 win card brags in English or in Tanglish, never in a mix', cards.length === 0 && SHARE_SIZE.width === 1080 && SHARE_SIZE.height === 1920, [...new Set(cards)].slice(0, 3).join('; '));
 }
 

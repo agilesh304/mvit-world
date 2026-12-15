@@ -1,26 +1,41 @@
-import { createStore } from '../activities/store';
+import { createStore, type Store } from '../activities/store';
 import { hype, hypeChunks, hypeLink, learnHype, type HypeBook } from '../data/hype';
-import { loadPeer } from '../league/squad';
+import { PEER_OPTIONS, loadPeer } from '../league/squad';
 import { readChit, treeChit, type Chit } from './chit';
-import { LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
+import { AWAY, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
 
 /**
  * The shared campus channel: students on campus at the same time see each other walk. Browser to browser like the Ground League rooms
  * (league/squad.ts): the first one in holds the channel's well-known peer id and passes everyone's position on (the hub); the others connect
- * to it. When the hub leaves, whoever is quickest takes the id over. A full channel sends the next visitor to the next one. Without a network,
- * or with the broker away, nothing shows and the campus is simply yours; it tries again now and then.
+ * to it. When the hub leaves, whoever is quickest takes the id over. Without a network, or with the broker away, nothing shows and the campus
+ * is simply yours; it keeps trying.
+ *
+ * There are a few channels: the next one takes over when a hub is full, or does not answer (a phone asleep keeps its id for a while). So that
+ * nobody ends up alone on the wrong one, the hub of a later channel keeps knocking on the earlier ones and moves everybody over as soon as
+ * one answers and has room.
+ *
+ * Playing Ground League keeps the place on the channel (`setAway`): that player is not drawn on campus meanwhile. Only leaving the page, or a
+ * tab hidden for a while, gives it up.
+ *
+ * `createCampus` takes its clock, its broker and its stores from outside, so verify plays several devices against each other.
  *
  * Only the name, department, shirt colour, avatar style, position and votes are sent, and the numbers of ready-made lines (quick chat,
  * Christmas chits). Nothing can be typed to anyone.
  */
-const HUB = 'mvit-campus-v1-';
-const CHANNELS = 4;
+export const hubId = (channel: number) => `mvit-campus-v2-hub-${channel}`;
+export const CHANNELS = 4;
 const SEND_MS = 110;
 /** A position goes out at least this often, so both ends know the other is there */
 const ALIVE_MS = 2000;
-const SILENT_MS = 12000;
+const SILENT_MS = 10000;
 const HIDDEN_MS = 25000;
-const OFFLINE_RETRY_MS = 60000;
+/** The broker never said a word, or the hub did not pick up: on to the next attempt */
+const BROKER_MS = 12000;
+const CONNECT_MS = 8000;
+/** Without a network: the first pause, and the longest one */
+const RETRY_MS = [2000, 30000] as const;
+/** A later channel's hub knocks on the earlier ones this often, less often while nobody answers */
+const PROBE_MS = [10000, 60000] as const;
 
 type PeerCtor = typeof import('peerjs').Peer;
 type Peer = import('peerjs').Peer;
@@ -28,7 +43,8 @@ type Conn = import('peerjs').DataConnection;
 type Who = Array<{ id: string; card: LiveCard }>;
 type Msg =
   | { t: 'hi'; card: LiveCard }
-  | { t: 'p'; p: PoseRow }
+  /** null: no place yet (still loading); it only says this player is there */
+  | { t: 'p'; p: PoseRow | null }
   | { t: 'who'; who: Who }
   | { t: 's'; s: Array<[string, PoseRow]> }
   /** guest to hub: `id` is who it is for. hub to guest: `id` is who waved, `you` whether it was at them */
@@ -38,7 +54,11 @@ type Msg =
   /** the latest fortune pulled at the Christmas tree */
   | { t: 'chit'; chit: Chit }
   | { t: 'hype'; book: HypeBook }
-  | { t: 'full' };
+  | { t: 'full' }
+  /** to another hub that knocked: how many more fit here */
+  | { t: 'room'; free: number }
+  /** hub to its guests: everyone meets on this channel from now on */
+  | { t: 'move'; channel: number };
 
 interface Guest {
   conn: Conn;
@@ -51,329 +71,496 @@ interface Guest {
   pulled: number;
 }
 
-export const crowd = new LiveCrowd();
-/** Whether this device is on a channel, and how many others are */
-export const campusNet = createStore<{ on: boolean; others: number }>({ on: false, others: 0 });
-/** App listens: someone waved at this player, or said a quick line to them */
-export const campusEvents: { wavedAt: (p: LivePerson) => void; acted: (p: LivePerson, act: number) => void } = { wavedAt: () => {}, acted: () => {} };
+export interface CampusEvents {
+  wavedAt: (p: LivePerson) => void;
+  acted: (p: LivePerson, act: number) => void;
+}
+export interface CampusIO {
+  peer(): Promise<PeerCtor>;
+  now(): number;
+  after(ms: number, f: () => void): number;
+  every(ms: number, f: () => void): number;
+  stop(timer: number): void;
+  votes: { all(): HypeBook; learn(raw: unknown): HypeBook | null };
+  tree: Store<Chit | null>;
+}
 
 const SELF_HUB = 'hub';
-const net = {
-  wanted: false,
-  /** changes with every attempt: callbacks of an older one do nothing */
-  run: 0,
-  channel: 0,
-  misses: 0,
-  peer: null as Peer | null,
-  host: null as Conn | null,
-  hostHeard: 0,
-  hub: false,
-  guests: new Map<string, Guest>(),
-  card: readCard(null),
-  pose: null as PoseRow | null,
-  sent: '',
-  sentAt: 0,
-  retry: 0,
-  timer: 0,
-  hiddenTimer: 0,
-};
 
-const publish = () => {
-  const s = { on: net.hub || net.host?.open === true, others: crowd.people.size };
-  const old = campusNet.get();
-  if (s.on !== old.on || s.others !== old.others) campusNet.set(s);
-};
-const post = (c: Conn | null | undefined, msg: Msg) => {
-  if (c?.open) c.send(msg);
-};
-const toGuests = (msg: Msg, except?: string) => {
-  for (const [id, g] of net.guests) if (id !== except) post(g.conn, msg);
-};
-
-function drop(): void {
-  net.run++;
-  window.clearTimeout(net.retry);
-  window.clearInterval(net.timer);
-  const { peer } = net;
-  net.peer = net.host = null;
-  net.hub = false;
-  net.guests.clear();
-  net.sent = '';
-  net.sentAt = 0;
-  crowd.clear();
-  publish();
-  try {
-    peer?.destroy(); // closes its connections too
-  } catch {
-    /* already gone */
-  }
-}
-function again(ms: number, channel = net.channel): void {
-  drop();
-  net.channel = channel % CHANNELS;
-  if (net.wanted) net.retry = window.setTimeout(() => void claim(), ms);
-}
-/** The hub cannot be reached although its id is taken: it may have just left. Twice in a row, and the next channel is tried */
-function missed(): void {
-  const move = ++net.misses >= 2;
-  if (move) net.misses = 0;
-  again(1200 + Math.random() * 2500, net.channel + (move ? 1 : 0));
-}
-
-/** Everyone on the hub's channel but `forId` */
-const roster = (forId: string): Who => [
-  { id: SELF_HUB, card: net.card },
-  ...[...net.guests].filter(([id, g]) => g.card && id !== forId).map(([id, g]) => ({ id, card: g.card! })),
-];
-function tellRoster(): void {
-  crowd.roster(roster('').slice(1));
-  for (const [id, g] of net.guests) {
-    post(g.conn, { t: 'who', who: roster(id) });
-    g.fresh = true; // a newcomer needs everyone's place, also of those who stand still
-  }
-  net.sent = '';
-  publish();
-}
-function takeHype(raw: unknown, from?: string): void {
-  const added = learnHype(raw);
-  if (added && net.hub) for (const book of hypeChunks(added)) toGuests({ t: 'hype', book }, from);
-}
-
-function accept(conn: Conn, run: number): void {
-  const gone = () => {
-    if (run === net.run && net.guests.get(conn.peer)?.conn === conn) {
-      net.guests.delete(conn.peer);
-      tellRoster();
-    }
+export function createCampus(io: CampusIO) {
+  const crowd = new LiveCrowd();
+  const status = createStore<{ on: boolean; others: number }>({ on: false, others: 0 });
+  const events: CampusEvents = { wavedAt: () => {}, acted: () => {} };
+  const net = {
+    wanted: false,
+    /** changes with every attempt: callbacks of an older one do nothing */
+    run: 0,
+    channel: 0,
+    misses: 0,
+    /** attempts in a row that did not even reach the broker */
+    fails: 0,
+    /** a hub's tries to get back to the broker */
+    lost: 0,
+    moving: false,
+    away: false,
+    probeAt: 0,
+    probeGap: PROBE_MS[0] as number,
+    probeNext: 0,
+    peer: null as Peer | null,
+    host: null as Conn | null,
+    hostHeard: 0,
+    hub: false,
+    guests: new Map<string, Guest>(),
+    card: readCard(null),
+    pose: null as PoseRow | null,
+    sent: '',
+    sentAt: 0,
+    retry: 0,
+    timer: 0,
   };
-  conn.on('open', () => {
-    if (run !== net.run) return;
-    if (net.guests.size >= MAX_LIVE && !net.guests.has(conn.peer)) {
-      post(conn, { t: 'full' });
-      window.setTimeout(() => conn.close(), 400);
+
+  const publish = () => {
+    const s = { on: net.hub || net.host?.open === true, others: [...crowd.people.values()].filter((p) => !p.away).length };
+    const old = status.get();
+    if (s.on !== old.on || s.others !== old.others) status.set(s);
+  };
+  const post = (c: Conn | null | undefined, msg: Msg) => {
+    if (c?.open) c.send(msg);
+  };
+  const toGuests = (msg: Msg, except?: string) => {
+    for (const [id, g] of net.guests) if (id !== except) post(g.conn, msg);
+  };
+
+  function drop(): void {
+    net.run++;
+    io.stop(net.retry);
+    io.stop(net.timer);
+    net.moving = false;
+    net.lost = 0;
+    const { peer } = net;
+    net.peer = net.host = null;
+    net.hub = false;
+    net.guests.clear();
+    net.sent = '';
+    net.sentAt = 0;
+    crowd.clear();
+    publish();
+    try {
+      peer?.destroy(); // closes its connections too
+    } catch {
+      /* already gone */
+    }
+  }
+  function again(ms: number, channel = net.channel): void {
+    drop();
+    net.channel = channel % CHANNELS;
+    if (net.wanted) net.retry = io.after(ms, () => void claim());
+  }
+  /** No broker: soon again, then less and less often */
+  function offline(): void {
+    again(Math.min(RETRY_MS[1], RETRY_MS[0] * 2 ** net.fails++) * (0.8 + Math.random() * 0.4));
+  }
+  /** The broker knows nobody by the hub's id although it was taken a moment ago: the hub just left, so its place is free. Not twice in a row */
+  function vacant(): void {
+    const move = ++net.misses >= 2;
+    if (move) net.misses = 0;
+    again(300 + Math.random() * 900, net.channel + (move ? 1 : 0));
+  }
+  /** The id is held by somebody who does not answer (a phone asleep, a network in the way): meet on the next channel */
+  function silent(): void {
+    net.misses = 0;
+    again(200 + Math.random() * 600, net.channel + 1);
+  }
+  /** A hub and all its guests go to another channel; the guests are told first */
+  function moveTo(channel: number): void {
+    if (net.moving) return;
+    net.moving = true;
+    toGuests({ t: 'move', channel });
+    const run = net.run;
+    io.after(300, () => {
+      if (run === net.run) again(200, channel);
+    });
+  }
+  /** Knock on an earlier channel: if its hub answers and everyone here fits, that is where we all meet */
+  function probe(channel: number): void {
+    const run = net.run;
+    const peer = net.peer;
+    if (!peer || peer.disconnected || peer.destroyed) return;
+    const conn = peer.connect(hubId(channel), { serialization: 'json', reliable: true, metadata: { probe: true } }) as Conn | undefined;
+    if (!conn) return;
+    conn.on('data', (raw: unknown) => {
+      const msg = raw as Msg | null;
+      if (run !== net.run || msg?.t !== 'room') return;
+      net.probeGap = PROBE_MS[0];
+      if (Number(msg.free) > net.guests.size) moveTo(channel);
+    });
+    conn.on('error', () => {});
+    io.after(CONNECT_MS, () => conn.close());
+  }
+
+  /** Everyone on the hub's channel but `forId` */
+  const roster = (forId: string): Who => [
+    { id: SELF_HUB, card: net.card },
+    ...[...net.guests].filter(([id, g]) => g.card && id !== forId).map(([id, g]) => ({ id, card: g.card! })),
+  ];
+  function tellRoster(): void {
+    crowd.roster(roster('').slice(1));
+    for (const [id, g] of net.guests) {
+      post(g.conn, { t: 'who', who: roster(id) });
+      g.fresh = true; // a newcomer needs everyone's place, also of those who stand still
+    }
+    net.sent = '';
+    publish();
+  }
+  function takeHype(raw: unknown, from?: string): void {
+    const added = io.votes.learn(raw);
+    if (added && net.hub) for (const book of hypeChunks(added)) toGuests({ t: 'hype', book }, from);
+  }
+
+  function accept(conn: Conn, run: number): void {
+    const gone = () => {
+      if (run === net.run && net.guests.get(conn.peer)?.conn === conn) {
+        net.guests.delete(conn.peer);
+        tellRoster();
+      }
+    };
+    if ((conn.metadata as { probe?: unknown } | undefined)?.probe) {
+      conn.on('open', () => {
+        if (run === net.run && net.hub && !net.moving) post(conn, { t: 'room', free: MAX_LIVE - net.guests.size });
+      });
+      conn.on('error', () => {});
+      io.after(CONNECT_MS, () => conn.close());
       return;
     }
-    net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: Date.now(), waved: 0, acted: 0, pulled: 0 });
-    for (const book of hypeChunks(hype.get().book)) post(conn, { t: 'hype', book });
-  });
-  conn.on('data', (raw: unknown) => {
-    const g = net.guests.get(conn.peer);
-    const msg = raw as Msg | null;
-    if (run !== net.run || !g || !msg || typeof msg !== 'object') return;
-    g.heard = Date.now();
-    if (msg.t === 'hi') {
-      const newcomer = !g.card;
-      g.card = readCard(msg.card);
-      tellRoster();
-      const pinned = treeChit.get();
-      if (newcomer && pinned) post(g.conn, { t: 'chit', chit: pinned });
-    } else if (msg.t === 'p') {
-      const row = readPose(msg.p);
-      if (!row || !g.card) return;
-      g.row = row;
-      g.fresh = true;
-      crowd.place(conn.peer, row);
-    } else if (msg.t === 'wave') {
-      if (!g.card || g.heard - g.waved < 1000) return;
-      g.waved = g.heard;
-      const p = crowd.wave(conn.peer);
-      for (const [id, other] of net.guests) if (id !== conn.peer) post(other.conn, { t: 'wave', id: conn.peer, you: id === msg.id });
-      if (p && msg.id === SELF_HUB) campusEvents.wavedAt(p);
-    } else if (msg.t === 'act') {
-      const act = readAct(msg.act);
-      if (act === null || !g.card || g.heard - g.acted < 900) return;
-      g.acted = g.heard;
-      const p = crowd.act(conn.peer, act);
-      for (const [id, other] of net.guests) if (id !== conn.peer) post(other.conn, { t: 'act', id: conn.peer, act, you: id === msg.id });
-      if (p && msg.id === SELF_HUB) campusEvents.acted(p, act);
-    } else if (msg.t === 'chit') {
-      const chit = readChit(msg.chit);
-      if (!chit || !g.card || g.heard - g.pulled < 700) return;
-      g.pulled = g.heard;
-      const signed = { ...chit, name: g.card.name, dept: g.card.dept }; // nobody pulls one in somebody else's name
-      treeChit.set(signed);
-      toGuests({ t: 'chit', chit: signed }, conn.peer);
-    } else if (msg.t === 'hype') takeHype(msg.book, conn.peer);
-  });
-  conn.on('close', gone);
-  conn.on('error', gone);
-}
-
-/** Try to be the hub of the channel; if someone is already, visit them */
-async function claim(): Promise<void> {
-  const run = ++net.run;
-  let Ctor: PeerCtor;
-  try {
-    Ctor = (await loadPeer()).Peer;
-  } catch {
-    if (run === net.run) again(OFFLINE_RETRY_MS);
-    return;
-  }
-  if (run !== net.run || !net.wanted) return;
-  const peer = new Ctor(HUB + net.channel, { debug: 0 });
-  net.peer = peer;
-  let taken = false;
-  peer.on('open', () => {
-    if (run !== net.run || net.hub) return;
-    net.hub = true;
-    net.misses = 0;
-    startTicking();
-    publish();
-  });
-  peer.on('connection', (conn: Conn) => accept(conn, run));
-  peer.on('error', (err: { type?: string }) => {
-    if (run !== net.run || net.hub || taken) return; // a hub that lost the broker keeps the friends it has
-    if (err.type === 'unavailable-id') {
-      taken = true;
-      peer.destroy();
-      visit(Ctor, run);
-    } else again(OFFLINE_RETRY_MS);
-  });
-  peer.on('disconnected', () => {
-    if (run !== net.run || !net.hub) return;
-    window.setTimeout(() => {
-      if (run === net.run && !peer.destroyed && peer.disconnected) peer.reconnect();
-    }, 8000);
-  });
-}
-
-function visit(Ctor: PeerCtor, run: number): void {
-  const peer = new Ctor({ debug: 0 });
-  net.peer = peer;
-  const live = () => run === net.run;
-  peer.on('error', (err: { type?: string }) => {
-    if (!live() || net.host?.open) return;
-    if (err.type === 'peer-unavailable') missed();
-    else again(OFFLINE_RETRY_MS);
-  });
-  peer.on('open', () => {
-    if (!live() || net.host) return;
-    const conn = peer.connect(HUB + net.channel, { serialization: 'json', reliable: true });
-    net.host = conn;
-    window.setTimeout(() => {
-      if (live() && !conn.open) missed();
-    }, 10000);
     conn.on('open', () => {
-      if (!live()) return;
-      net.misses = 0;
-      net.hostHeard = Date.now();
-      post(conn, { t: 'hi', card: net.card });
-      for (const book of hypeChunks(hype.get().book)) post(conn, { t: 'hype', book });
+      if (run !== net.run) return;
+      if (net.guests.size >= MAX_LIVE && !net.guests.has(conn.peer)) {
+        post(conn, { t: 'full' });
+        io.after(400, () => conn.close());
+        return;
+      }
+      net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: io.now(), waved: 0, acted: 0, pulled: 0 });
+      for (const book of hypeChunks(io.votes.all())) post(conn, { t: 'hype', book });
+    });
+    conn.on('data', (raw: unknown) => {
+      const g = net.guests.get(conn.peer);
+      const msg = raw as Msg | null;
+      if (run !== net.run || !g || !msg || typeof msg !== 'object') return;
+      g.heard = io.now();
+      if (msg.t === 'hi') {
+        const newcomer = !g.card;
+        g.card = readCard(msg.card);
+        tellRoster();
+        const pinned = io.tree.get();
+        if (newcomer && pinned) post(g.conn, { t: 'chit', chit: pinned });
+      } else if (msg.t === 'p') {
+        const row = readPose(msg.p);
+        if (!row || !g.card) return;
+        g.row = row;
+        g.fresh = true;
+        crowd.place(conn.peer, row);
+        publish();
+      } else if (msg.t === 'wave') {
+        if (!g.card || g.heard - g.waved < 1000) return;
+        g.waved = g.heard;
+        const p = crowd.wave(conn.peer);
+        for (const [id, other] of net.guests) if (id !== conn.peer) post(other.conn, { t: 'wave', id: conn.peer, you: id === msg.id });
+        if (p && msg.id === SELF_HUB) events.wavedAt(p);
+      } else if (msg.t === 'act') {
+        const act = readAct(msg.act);
+        if (act === null || !g.card || g.heard - g.acted < 900) return;
+        g.acted = g.heard;
+        const p = crowd.act(conn.peer, act);
+        for (const [id, other] of net.guests) if (id !== conn.peer) post(other.conn, { t: 'act', id: conn.peer, act, you: id === msg.id });
+        if (p && msg.id === SELF_HUB) events.acted(p, act);
+      } else if (msg.t === 'chit') {
+        const chit = readChit(msg.chit);
+        if (!chit || !g.card || g.heard - g.pulled < 700) return;
+        g.pulled = g.heard;
+        const signed = { ...chit, name: g.card.name, dept: g.card.dept }; // nobody pulls one in somebody else's name
+        io.tree.set(signed);
+        toGuests({ t: 'chit', chit: signed }, conn.peer);
+      } else if (msg.t === 'hype') takeHype(msg.book, conn.peer);
+    });
+    conn.on('close', gone);
+    conn.on('error', gone);
+  }
+
+  /** Try to be the hub of the channel; if someone is already, visit them */
+  async function claim(): Promise<void> {
+    const run = ++net.run;
+    let Ctor: PeerCtor;
+    try {
+      Ctor = await io.peer();
+    } catch {
+      if (run === net.run) offline();
+      return;
+    }
+    if (run !== net.run || !net.wanted) return;
+    const peer = new Ctor(hubId(net.channel), PEER_OPTIONS);
+    net.peer = peer;
+    let taken = false;
+    io.after(BROKER_MS, () => {
+      if (run === net.run && !net.hub && !taken) offline();
+    });
+    peer.on('open', () => {
+      if (run !== net.run) return;
+      net.lost = 0;
+      if (net.hub) return; // back at the broker, the same hub as before
+      net.hub = true;
+      net.misses = net.fails = 0;
+      net.probeGap = PROBE_MS[0];
+      net.probeAt = io.now() + 2500; // the first knock soon
+      net.probeNext = 0;
       startTicking();
       publish();
     });
-    conn.on('data', (raw: unknown) => {
-      const msg = raw as Msg | null;
-      if (!live() || !msg || typeof msg !== 'object') return;
-      net.hostHeard = Date.now();
-      if (msg.t === 'who' && Array.isArray(msg.who)) {
-        crowd.roster(msg.who.slice(0, MAX_LIVE).flatMap((w) => (typeof w?.id === 'string' ? [{ id: w.id.slice(0, 64), card: readCard(w.card) }] : [])));
-        net.sent = ''; // somebody new: say again where we are
-        publish();
-      } else if (msg.t === 's' && Array.isArray(msg.s)) {
-        for (const e of msg.s.slice(0, MAX_LIVE + 1)) {
-          const row = Array.isArray(e) ? readPose(e[1]) : null;
-          if (row) crowd.place(e[0], row);
-        }
-      } else if (msg.t === 'wave') {
-        const p = crowd.wave(msg.id);
-        if (p && msg.you) campusEvents.wavedAt(p);
-      } else if (msg.t === 'act') {
-        const act = readAct(msg.act);
-        const p = act === null ? null : crowd.act(msg.id, act);
-        if (p && msg.you) campusEvents.acted(p, p.said);
-      } else if (msg.t === 'chit') {
-        const chit = readChit(msg.chit);
-        if (chit) treeChit.set(chit);
-      } else if (msg.t === 'hype') takeHype(msg.book);
-      else if (msg.t === 'full') again(400, net.channel + 1);
+    peer.on('connection', (conn: Conn) => accept(conn, run));
+    peer.on('error', (err: { type?: string }) => {
+      if (run !== net.run || taken) return;
+      if (net.hub) {
+        // a hub that lost the broker keeps the friends it has; but if another hub took its id meanwhile, nobody new would ever find it: join them
+        if (err.type === 'unavailable-id') moveTo(net.channel);
+        return;
+      }
+      if (err.type === 'unavailable-id') {
+        taken = true;
+        peer.destroy();
+        visit(Ctor, run);
+      } else offline();
     });
-    const gone = () => {
-      if (live()) again(300 + Math.random() * 2200);
-    };
-    conn.on('close', gone);
-    conn.on('error', gone);
-  });
+    peer.on('disconnected', () => {
+      if (run !== net.run || !net.hub) return;
+      io.after(Math.min(15000, 1000 * 2 ** net.lost++), () => {
+        if (run === net.run && !peer.destroyed && peer.disconnected) peer.reconnect();
+      });
+    });
+  }
+
+  function visit(Ctor: PeerCtor, run: number): void {
+    const peer = new Ctor(PEER_OPTIONS);
+    net.peer = peer;
+    const live = () => run === net.run;
+    io.after(BROKER_MS, () => {
+      if (live() && !net.host) offline();
+    });
+    peer.on('error', (err: { type?: string }) => {
+      if (!live() || net.host?.open) return;
+      if (err.type === 'peer-unavailable') vacant();
+      else offline();
+    });
+    peer.on('open', () => {
+      if (!live() || net.host) return;
+      const conn = peer.connect(hubId(net.channel), { serialization: 'json', reliable: true });
+      net.host = conn;
+      net.fails = 0;
+      io.after(CONNECT_MS, () => {
+        if (live() && !conn.open) silent();
+      });
+      conn.on('open', () => {
+        if (!live()) return;
+        net.misses = 0;
+        net.hostHeard = io.now();
+        post(conn, { t: 'hi', card: net.card });
+        for (const book of hypeChunks(io.votes.all())) post(conn, { t: 'hype', book });
+        startTicking();
+        publish();
+      });
+      conn.on('data', (raw: unknown) => {
+        const msg = raw as Msg | null;
+        if (!live() || !msg || typeof msg !== 'object') return;
+        net.hostHeard = io.now();
+        if (msg.t === 'who' && Array.isArray(msg.who)) {
+          crowd.roster(msg.who.slice(0, MAX_LIVE).flatMap((w) => (typeof w?.id === 'string' ? [{ id: w.id.slice(0, 64), card: readCard(w.card) }] : [])));
+          net.sent = ''; // somebody new: say again where we are
+          publish();
+        } else if (msg.t === 's' && Array.isArray(msg.s)) {
+          for (const e of msg.s.slice(0, MAX_LIVE + 1)) {
+            const row = Array.isArray(e) ? readPose(e[1]) : null;
+            if (row) crowd.place(e[0], row);
+          }
+          publish();
+        } else if (msg.t === 'wave') {
+          const p = crowd.wave(msg.id);
+          if (p && msg.you) events.wavedAt(p);
+        } else if (msg.t === 'act') {
+          const act = readAct(msg.act);
+          const p = act === null ? null : crowd.act(msg.id, act);
+          if (p && msg.you) events.acted(p, p.said);
+        } else if (msg.t === 'chit') {
+          const chit = readChit(msg.chit);
+          if (chit) io.tree.set(chit);
+        } else if (msg.t === 'hype') takeHype(msg.book);
+        else if (msg.t === 'full') again(400, net.channel + 1);
+        // the hub that sent us goes first; spread out, so that one of us does not take the place before it is needed
+        else if (msg.t === 'move' && Number.isInteger(msg.channel) && msg.channel >= 0) again(700 + Math.random() * 1200, msg.channel);
+      });
+      const gone = () => {
+        if (live()) again(300 + Math.random() * 1500);
+      };
+      conn.on('close', gone);
+      conn.on('error', gone);
+    });
+  }
+
+  function startTicking(): void {
+    io.stop(net.timer);
+    net.timer = io.every(SEND_MS, () => {
+      const now = io.now();
+      const pose: PoseRow | null = net.pose && net.away ? [net.pose[0], net.pose[1], net.pose[2], net.pose[3], net.pose[4] | AWAY] : net.pose;
+      const mine = JSON.stringify(pose);
+      const due = mine !== net.sent || now - net.sentAt > ALIVE_MS;
+      if (!net.hub) {
+        if (now - net.hostHeard > SILENT_MS) return again(300 + Math.random() * 2200);
+        if (due) post(net.host, { t: 'p', p: pose });
+      } else {
+        if (net.channel > 0 && now >= net.probeAt) {
+          net.probeAt = now + net.probeGap;
+          net.probeGap = Math.min(PROBE_MS[1], net.probeGap * 1.4);
+          probe(net.probeNext++ % net.channel);
+        }
+        for (const [id, g] of [...net.guests])
+          if (now - g.heard > SILENT_MS) {
+            net.guests.delete(id);
+            g.conn.close();
+            tellRoster();
+          }
+        const rows: Array<[string, PoseRow]> = due && pose ? [[SELF_HUB, pose]] : [];
+        for (const [id, g] of net.guests)
+          if (g.fresh && g.row) {
+            rows.push([id, g.row]);
+            g.fresh = false;
+          }
+        if (rows.length || due) for (const [id, g] of net.guests) post(g.conn, { t: 's', s: rows.filter((r) => r[0] !== id) });
+      }
+      if (due) {
+        net.sent = mine;
+        net.sentAt = now;
+      }
+    });
+  }
+
+  /** Gives the place on the channel up, until `wake` */
+  const sleep = drop;
+  /** Back: on the channel again if we are not (or no longer) on one */
+  function wake(): void {
+    if (!net.wanted || net.peer) return; // on a channel, or on the way to one
+    net.fails = 0;
+    again(200);
+  }
+  /** On campus: join the channel, or change the card shown on it */
+  function join(card: LiveCard): void {
+    net.card = readCard(card);
+    if (net.wanted) {
+      if (net.hub) tellRoster();
+      else post(net.host, { t: 'hi', card: net.card });
+      return;
+    }
+    net.wanted = true;
+    net.fails = net.misses = net.channel = 0;
+    again(600);
+  }
+  function leave(): void {
+    net.wanted = false;
+    drop();
+  }
+  return {
+    crowd,
+    status,
+    events,
+    join,
+    leave,
+    sleep,
+    wake,
+    /** Which channel, and whether this device is its hub (verify, and a look from the console) */
+    where: () => ({ channel: net.channel, hub: net.hub }),
+    /** Where this player stands now; sent about nine times a second, only when it changed */
+    pose(row: PoseRow): void {
+      net.pose = row;
+    },
+    away(on: boolean): void {
+      net.away = on;
+    },
+    vote(book: HypeBook): void {
+      if (net.hub) toGuests({ t: 'hype', book });
+      else post(net.host, { t: 'hype', book });
+    },
+    wave(to: string): void {
+      if (net.hub) for (const [id, g] of net.guests) post(g.conn, { t: 'wave', id: SELF_HUB, you: id === to });
+      else post(net.host, { t: 'wave', id: to });
+    },
+    act(to: string, act: number): void {
+      if (net.hub) for (const [id, g] of net.guests) post(g.conn, { t: 'act', id: SELF_HUB, act, you: id === to });
+      else post(net.host, { t: 'act', id: to, act });
+    },
+    pin(raw: Chit): void {
+      const chit = readChit(raw);
+      if (!chit) return;
+      io.tree.set(chit);
+      if (net.hub) toGuests({ t: 'chit', chit });
+      else post(net.host, { t: 'chit', chit });
+    },
+  };
 }
 
-function startTicking(): void {
-  window.clearInterval(net.timer);
-  net.timer = window.setInterval(() => {
-    const now = Date.now();
-    const mine = JSON.stringify(net.pose);
-    const due = net.pose !== null && (mine !== net.sent || now - net.sentAt > ALIVE_MS);
-    if (!net.hub) {
-      if (now - net.hostHeard > SILENT_MS) return again(300 + Math.random() * 2200);
-      if (due) post(net.host, { t: 'p', p: net.pose! });
-    } else {
-      for (const [id, g] of [...net.guests])
-        if (now - g.heard > SILENT_MS) {
-          net.guests.delete(id);
-          g.conn.close();
-          tellRoster();
-        }
-      const rows: Array<[string, PoseRow]> = due ? [[SELF_HUB, net.pose!]] : [];
-      for (const [id, g] of net.guests)
-        if (g.fresh && g.row) {
-          rows.push([id, g.row]);
-          g.fresh = false;
-        }
-      if (rows.length) for (const [id, g] of net.guests) post(g.conn, { t: 's', s: rows.filter((r) => r[0] !== id) });
-    }
-    if (due) {
-      net.sent = mine;
-      net.sentAt = now;
-    }
-  }, SEND_MS);
-}
+// ---------------------------------------------------------------- this device's own place on campus
+const here = createCampus({
+  peer: async () => (await loadPeer()).Peer,
+  now: () => Date.now(),
+  after: (ms, f) => window.setTimeout(f, ms),
+  every: (ms, f) => window.setInterval(f, ms),
+  stop: (timer) => window.clearTimeout(timer), // timeouts and intervals share their ids
+  votes: { all: () => hype.get().book, learn: learnHype },
+  tree: treeChit,
+});
+export const crowd = here.crowd;
+/** Whether this device is on a channel, and how many others are on campus */
+export const campusNet = here.status;
+/** App listens: someone waved at this player, or said a quick line to them */
+export const campusEvents = here.events;
+export const setMyPose = here.pose;
+/** In Ground League: the place on the channel stays, nobody sees this player standing about */
+export const setCampusAway = here.away;
+/** Everyone nearby sees the hand go up; `to` is told it was for them ('' for nobody in particular) */
+export const sendWave = (to = ''): void => here.wave(to);
+/** A quick-chat line or a fist bump for `to`; everyone nearby sees the bubble */
+export const sendAct = here.act;
+/** The fortune just pulled hangs on the tree, here and on every screen of the channel */
+export const pinChit = here.pin;
 
+let hiddenTimer = 0;
 /** A hidden tab falls asleep: it gives its place up, and comes back when it is looked at */
 function onVisibility(): void {
-  window.clearTimeout(net.hiddenTimer);
-  if (!net.wanted) return;
-  if (document.visibilityState === 'hidden') net.hiddenTimer = window.setTimeout(drop, HIDDEN_MS);
-  else if (!net.peer) again(200);
+  window.clearTimeout(hiddenTimer);
+  if (document.visibilityState === 'hidden') hiddenTimer = window.setTimeout(here.sleep, HIDDEN_MS);
+  else here.wake();
 }
-
-/** On campus: join the channel, or change the card shown on it */
+let joined = false;
+/** On campus: join the channel, or change the card shown on it. Settings, language, quality and Ground League do not touch it */
 export function joinCampus(card: LiveCard): void {
-  net.card = readCard(card);
-  if (net.wanted) {
-    if (net.hub) tellRoster();
-    else post(net.host, { t: 'hi', card: net.card });
-    return;
+  if (!joined) {
+    joined = true;
+    hypeLink.send = here.vote;
+    document.addEventListener('visibilitychange', onVisibility);
+    // a page that goes away hands its id back at once, so that a reload or the next student finds the place free. `pagehide` and not
+    // `beforeunload`: phones fire only the first, and the second also fires for links that open an app and leave the page where it is
+    window.addEventListener('pagehide', here.sleep);
+    document.addEventListener('freeze', here.sleep);
+    window.addEventListener('pageshow', here.wake);
+    window.addEventListener('online', here.wake);
   }
-  net.wanted = true;
-  hypeLink.send = (book) => (net.hub ? toGuests({ t: 'hype', book }) : post(net.host, { t: 'hype', book }));
-  document.addEventListener('visibilitychange', onVisibility);
-  again(600);
+  here.join(card);
 }
 export function leaveCampus(): void {
-  net.wanted = false;
-  hypeLink.send = () => {};
-  window.clearTimeout(net.hiddenTimer);
-  document.removeEventListener('visibilitychange', onVisibility);
-  drop();
-}
-/** Where this player stands now; sent about nine times a second, only when it changed */
-export function setMyPose(row: PoseRow): void {
-  net.pose = row;
-}
-/** Everyone nearby sees the hand go up; `to` is told it was for them ('' for nobody in particular) */
-export function sendWave(to = ''): void {
-  if (net.hub) for (const [id, g] of net.guests) post(g.conn, { t: 'wave', id: SELF_HUB, you: id === to });
-  else post(net.host, { t: 'wave', id: to });
-}
-/** A quick-chat line or a fist bump for `to`; everyone nearby sees the bubble */
-export function sendAct(to: string, act: number): void {
-  if (net.hub) for (const [id, g] of net.guests) post(g.conn, { t: 'act', id: SELF_HUB, act, you: id === to });
-  else post(net.host, { t: 'act', id: to, act });
-}
-/** The fortune just pulled hangs on the tree, here and on every screen of the channel */
-export function pinChit(raw: Chit): void {
-  const chit = readChit(raw);
-  if (!chit) return;
-  treeChit.set(chit);
-  if (net.hub) toGuests({ t: 'chit', chit });
-  else post(net.host, { t: 'chit', chit });
+  if (joined) {
+    joined = false;
+    hypeLink.send = () => {};
+    window.clearTimeout(hiddenTimer);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', here.sleep);
+    document.removeEventListener('freeze', here.sleep);
+    window.removeEventListener('pageshow', here.wake);
+    window.removeEventListener('online', here.wake);
+  }
+  here.leave();
 }

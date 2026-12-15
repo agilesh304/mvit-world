@@ -3,6 +3,10 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
+- **Live campus channel rebuilt, votes through the site (`/api/votes`), Christmas postcard picture, 2026-12-15: commit `PENDING`**, on
+  `feat/ux-polish` on top of `e2aa5ef`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the postcard has not been
+  seen, and the channel was played on a simulated broker only, not between two real devices. **Before or right after the next deploy: bind a KV
+  namespace as `VOTES`** (AGENTS.md, Verify and deploy), or the votes are forgotten. Try two browser profiles (both windows in sight) on `?autospawn`.
 - **Two-team lobby with side switching, bots on/off (human 2v1 and 1v2), Upvote the Game in ⚙, 2026-12-15: commit `f3ef04c`**, on
   `feat/ux-polish` on top of `065b0f2`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the new lobby and the
   upvote section have not been seen on a screen, and seats have not been switched between two real devices. Try `?autospawn&arena=1` (tap a seat
@@ -69,6 +73,23 @@ _Last updated: 2026-12-15. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+
+### Live campus channel, votes through the site, Christmas postcard (2026-12-15)
+- **Why players did not see each other.** `53f9fbf` and the lobby did not break the channel; settings, language and quality never touched it. Faults
+  found in `campusNet.ts`: (a) a visitor whose hub did not answer (a sleeping phone keeps its id) moved to the next channel and stayed there, so
+  two people could each be alone on a channel of their own; (b) a hub that lost its id to another one stayed an unreachable hub; (c) entering
+  Ground League dropped the hub and everybody on it; (d) a broker that never answered hung the attempt for good, any other error meant a minute's
+  wait, and a failed PeerJS download was never tried again; (e) PeerJS's two built-in relay servers no longer exist (no DNS entry).
+- **Now**: hubs merge (probe, `room`, `move`), timeouts on every step, retries from 2 s, the id handed back on `pagehide`, a place kept through Ground
+  League (pose bit 4, `AWAY`), keep-alives also before the first place is known. New ids `mvit-campus-v2-hub-N`: old and new builds do not meet.
+- **Not solvable in code: no relay (TURN).** Two devices that cannot reach each other directly (often two phones on mobile data) still will not
+  meet, in the campus or in a Ground League room. It takes a TURN server in `PEER_OPTIONS` (`squad.ts`).
+- **Votes**: the pure part moved to `hypeBook.ts`; `functions/api/votes.ts` and `voteSync.ts` are new. Another device shows a vote within about
+  three minutes (one listing every two minutes for KV's free plan, one question a minute), at once when both are on the channel.
+- **Christmas chit**: `chitCard.ts` draws a 1080 x 1920 wine and gold postcard; phones share picture, text and link, elsewhere the picture is saved
+  and the text with the link copied.
+- Checks: meeting, waving, votes, hub reload, Ground League, a stolen id, a sleeping hub, a full channel, the vote server with and without KV,
+  the postcard's words in both voices.
 
 ### Two-team lobby, bots on/off, Upvote the Game (2026-12-15)
 - **Lobby**: Blue left, Orange right, 4 / 2 / 1 seats each. Every open seat is a button for host, guest and solo player. A guest's tap shows at

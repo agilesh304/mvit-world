@@ -10,7 +10,9 @@ export interface LiveCard {
   colour: string;
   style: AvatarStyle;
 }
-/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting) */
+/** This bit of a place: in Ground League, so not to be seen on campus */
+export const AWAY = 4;
+/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away) */
 export type PoseRow = [number, number, number, number, number];
 
 export interface LivePerson {
@@ -23,6 +25,7 @@ export interface LivePerson {
   to: PoseRow;
   /** a first position has come in: only then are they drawn */
   placed: boolean;
+  away: boolean;
   hat: boolean;
   sit: boolean;
   stride: number;
@@ -62,7 +65,7 @@ export function readPose(raw: unknown): PoseRow | null {
   if (!Array.isArray(raw) || raw.length < 5 || !raw.slice(0, 5).every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
   const [x, y, z, yaw, bits] = raw as number[];
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
-  return [x, y, z, yaw, bits & 3];
+  return [x, y, z, yaw, bits & 7];
 }
 export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
@@ -82,13 +85,18 @@ export class LiveCrowd {
     for (const { id, card } of list) {
       const old = this.people.get(id);
       if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, said: -1, saidAgo: 1e9 });
+      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, said: -1, saidAgo: 1e9 });
     }
   }
 
   place(id: string, row: PoseRow): void {
     const p = this.people.get(id);
     if (!p) return;
+    p.away = (row[4] & AWAY) !== 0;
+    if (p.away) {
+      p.placed = false;
+      return;
+    }
     if (!p.placed || Math.hypot(row[0] - p.x, row[2] - p.z) > JUMP) [p.x, p.y, p.z, p.yaw] = row;
     p.placed = true;
     p.to = row;

@@ -52,8 +52,11 @@ export function write(ctx: Ctx, block: Block, x: number, y: number, colour: stri
 
 export type ShareOutcome = 'shared' | 'saved' | 'cancelled';
 
-/** Draws the card, then opens the share sheet on phones and downloads a PNG everywhere else */
-export async function shareImage(fileName: string, text: string, isTouchDevice: boolean, draw: (ctx: Ctx) => void): Promise<ShareOutcome> {
+/**
+ * Draws the card, then opens the share sheet on phones and downloads a PNG everywhere else. `link` goes along with the picture; after a download
+ * the text and the link are on the clipboard, ready to paste next to it
+ */
+export async function shareImage(fileName: string, text: string, isTouchDevice: boolean, draw: (ctx: Ctx) => void, link?: string): Promise<ShareOutcome> {
   // A canvas does not wait for web fonts by itself. If they cannot load (offline), the system font is used
   await Promise.all([document.fonts.load('800 100px "Bricolage Grotesque"'), document.fonts.load('600 40px "DM Sans"')]).catch(() => undefined);
   const canvas = document.createElement('canvas');
@@ -68,20 +71,23 @@ export async function shareImage(fileName: string, text: string, isTouchDevice: 
 
   if (isTouchDevice && navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], text });
+      const data: ShareData = { files: [file], text, ...(link && { url: link }) };
+      // some phones take a picture and a text but not a link of its own: then it goes into the text
+      await navigator.share(!link || navigator.canShare(data) ? data : { files: [file], text: `${text} ${link}` });
       return 'shared';
     } catch (e) {
       if ((e as DOMException)?.name === 'AbortError') return 'cancelled';
       // the sheet was refused: fall through to a download
     }
   }
+  if (link) await navigator.clipboard?.writeText(`${text} ${link}`).catch(() => undefined);
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.name;
-  document.body.append(link);
-  link.click();
-  link.remove();
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  document.body.append(a);
+  a.click();
+  a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return 'saved';
 }

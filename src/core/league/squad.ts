@@ -125,9 +125,20 @@ const net: { peer: Peer | null; conns: Map<string, Conn>; host: Conn | null; me:
   nonce: 0,
 };
 
+/**
+ * How two browsers find a way to each other. PeerJS's own list names two relays that no longer exist (checked 2026-12-15: no DNS entry), which
+ * only holds up the search, so this replaces it. There is no relay here: two devices behind strict networks (some mobile data) cannot meet
+ * until a TURN server is added to this list
+ */
+export const PEER_OPTIONS = { debug: 0, config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] } };
+
 let lib: Promise<PeerLib> | null = null;
 /** PeerJS, downloaded on first use; the campus channel (presence/campusNet.ts) shares it */
-export const loadPeer = () => (lib ??= import('peerjs'));
+export const loadPeer = () =>
+  (lib ??= import('peerjs').catch((e: unknown) => {
+    lib = null; // a failed download must not stay failed: the next try downloads again
+    throw e;
+  }));
 
 function teardown(): void {
   for (const c of net.conns.values()) {
@@ -225,7 +236,7 @@ export async function createRoom(attempt = 0): Promise<void> {
     return;
   }
   if (squad.get().code !== code) return; // left or changed meanwhile
-  const peer = new Peer(PREFIX + code, { debug: 0 });
+  const peer = new Peer(PREFIX + code, PEER_OPTIONS);
   net.peer = peer;
   peer.on('open', () => {
     if (net.peer === peer) patch({ net: 'open' });
@@ -307,7 +318,7 @@ export async function joinRoom(code: string): Promise<void> {
     return;
   }
   if (squad.get().code !== code) return;
-  const peer = new Peer({ debug: 0 });
+  const peer = new Peer(PEER_OPTIONS);
   net.peer = peer;
   const fail = (error: SquadError) => {
     if (net.peer !== peer) return;

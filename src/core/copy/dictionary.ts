@@ -368,6 +368,8 @@ export interface Copy {
     share: string;
     shared: string;
     shareText(fortune: string, link: string): string;
+    /** the postcard picture that goes with it (ui/festive/chitCard.ts) */
+    card: { place: string; season: string; dare: string };
     /** the latest fortune, hanging on the tree */
     pinned(name: string): string;
     chits: Array<(name: string, dept: string) => string>;
@@ -1127,7 +1129,8 @@ const GENERAL: Copy = {
     chitTitle: 'Your Christmas Chit',
     chitFor: (name, dept) => `For ${name} · ${dept}`,
     share: 'Share Fortune on WhatsApp',
-    shared: 'Copied! Paste it in WhatsApp',
+    shared: 'Picture saved, link copied!',
+    card: { place: 'MVIT APJ Space', season: 'Christmas 2026', dare: 'Pull your own Christmas chit' },
     shareText: (fortune, link) => `🎄 My Christmas chit from the APJ Space tree, MVIT: "${fortune}" Pull yours: ${link}`,
     pinned: (name) => `${name}'s chit`,
     chits: [
@@ -1893,7 +1896,8 @@ const LOCAL: Copy = {
     chitTitle: 'Un Christmas Choki',
     chitFor: (name, dept) => `${name} · ${dept} ku`,
     share: 'WhatsApp la share pannu',
-    shared: 'Copy aachu! WhatsApp la paste pannu',
+    shared: 'Photo save, link copy aachu!',
+    card: { place: 'MVIT APJ Space', season: 'Christmas 2026', dare: 'Un choki ah nee um edu!' },
     shareText: (fortune, link) => `🎄 MVIT APJ maratha kitta en Christmas choki: "${fortune}" Nee um onnu edu: ${link}`,
     pinned: (name) => `${name} oda choki`,
     chits: [

@@ -83,10 +83,11 @@ import { TitleScreen } from './ui/title/TitleScreen';
 import { titleShot, titleStage } from './core/scenic/titleShot';
 import { cameraShot } from './core/controller/cameraShot';
 import { BootProbe } from './ui/title/BootProbe';
+import { startVoteSync } from './core/data/voteSync';
 import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
-import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave } from './core/presence/campusNet';
+import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway } from './core/presence/campusNet';
 import { BUMP } from './core/presence/crowd';
 import { npcWavesBack, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
@@ -618,13 +619,16 @@ export function App() {
   );
   const endSnap = useCallback(() => setHudHidden(false), []);
 
-  // ---- Other live students (core/presence): on the shared channel while on campus, not in Ground League. `?solo=1` stays off it
-  const onCampus = hasArrived && !arenaOn && !searchParams.has('solo');
+  // ---- Other live students (core/presence): on the shared channel from arrival on. Ground League keeps the place but hides the player:
+  // a hub that came and went with every match would send everybody looking for a new one. `?solo=1` stays off it
+  const onCampus = hasArrived && !searchParams.has('solo');
   useEffect(() => {
     if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style });
     else leaveCampus();
   }, [onCampus, profile]);
+  useEffect(() => setCampusAway(arenaOn), [arenaOn]);
   useEffect(() => () => leaveCampus(), []);
+  useEffect(() => startVoteSync(), []);
   /** Another player, or a student of the campus, close enough to wave at */
   const [waveTarget, setWaveTarget] = useState<WaveTarget | null>(null);
   const waveAt = (target: WaveTarget) => {
@@ -1390,7 +1394,7 @@ export function App() {
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />
         ) : (
-          festiveCard && <FestiveCard name={profile.name} dept={profile.dept} onPull={pullChit} onRing={() => festive.light()} onSnap={() => setHudHidden(true)} onClose={() => setFestiveCard(false)} />
+          festiveCard && <FestiveCard name={profile.name} dept={profile.dept} isTouchDevice={quality.isTouchDevice || forceTouch} onPull={pullChit} onRing={() => festive.light()} onSnap={() => setHudHidden(true)} onClose={() => setFestiveCard(false)} />
         ))}
       <LeagueCurtain phase={curtain} leaving={curtainBack} />
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
