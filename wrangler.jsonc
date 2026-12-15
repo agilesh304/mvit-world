@@ -1,11 +1,17 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mvit-world",
-  "compatibility_date": "2026-12-08",
-  "observability": {
-    "enabled": true
-  },
-  "assets": {
-    "not_found_handling": "single-page-application"
-  }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "mvit-world",
+	"compatibility_date": "2026-12-08",
+	"observability": {
+		"enabled": true
+	},
+	"assets": {
+		"not_found_handling": "single-page-application"
+	},
+	"kv_namespaces": [
+		{
+			"binding": "VOTES",
+			"id": "489cb39e2bc5454d94ff99943bd94590"
+		}
+	]
 }
