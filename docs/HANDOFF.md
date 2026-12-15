@@ -3,7 +3,7 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
-- **UX polish: level Follow camera, ⚙ settings, compact landscape cards, live quick chat, hype totals, Christmas chits, 2026-12-15: commit `COMMIT_HASH`**,
+- **UX polish: level Follow camera, ⚙ settings, compact landscape cards, live quick chat, hype totals, Christmas chits, 2026-12-15: commit `53f9fbf`**,
   on `feat/ux-polish` on top of `911efde`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: no new card, drawer or
   bubble has been seen on a screen yet. Try `?autospawn&touch=1&open=paper` and `&open=board` on a sideways phone, `/` for the title,
   `?autospawn&season=christmas&time=20:00&at=31.3,-10.4,-2.5` (E, then Pull a Christmas Chit), and two browser profiles for quick chat.
