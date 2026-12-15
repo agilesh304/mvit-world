@@ -3,7 +3,7 @@
 _Last updated: 2026-12-15. Update this file at the end of every session._
 
 ## Status
-- **Live campus channel rebuilt, votes through the site (`/api/votes`), Christmas postcard picture, 2026-12-15: commit `PENDING`**, on
+- **Live campus channel rebuilt, votes through the site (`/api/votes`), Christmas postcard picture, 2026-12-15: commit `b4be14e`**, on
   `feat/ux-polish` on top of `e2aa5ef`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the postcard has not been
   seen, and the channel was played on a simulated broker only, not between two real devices. **Before or right after the next deploy: bind a KV
   namespace as `VOTES`** (AGENTS.md, Verify and deploy), or the votes are forgotten. Try two browser profiles (both windows in sight) on `?autospawn`.
