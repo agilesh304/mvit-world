@@ -3,7 +3,7 @@
 _Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
-- **Link preview picture + meta tags, NPC stories as one hype feature, 2026-12-16: the local commit that adds this line**, on `main` on top of
+- **Link preview picture + meta tags, NPC stories as one hype feature, 2026-12-16: commit `31f3b55`**, on `main` on top of
   `6f99302`. **Not pushed, not deployed.** (1) `public/og-cover.png` (1200 x 630, `npm run og`): the real game at 16:50, the Main Gate's portal
   with the Buddha inside it, the Red Glass Tower above and the academic blocks either side, under the title MVIT WORLD, a 3D CAMPUS · GROUND
   LEAGUE kicker, "Walk around Manakula Vinayagar Institute of Technology · Puducherry" and the URL. Open Graph and Twitter Card tags in
