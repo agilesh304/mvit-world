@@ -3,8 +3,8 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
-- **Favicons from the boot emblem + WebSite JSON-LD, 2026-12-17**, on `main`, pushed and deployed (commit hash: see `git log`, the
-  "Favicons" commit). `npm run favicons` (`scripts/favicons.mjs`, headless Edge, no build needed) reads the `.boot-logo` CSS and markup from
+- **Favicons from the boot emblem + WebSite JSON-LD, 2026-12-17: commit `57934a3`**, on `main`, pushed and deployed.
+  `npm run favicons` (`scripts/favicons.mjs`, headless Edge, no build needed) reads the `.boot-logo` CSS and markup from
   `index.html`, renders it on a `#120d24` square at 1024 px (`tmp_shots/favicon-master.png`) and writes `public/favicon-48x48.png`,
   `-96x96`, `-192x192`, `apple-touch-icon.png` (180) and `favicon.ico` (48 + 32, PNG inside). The inline SVG favicon in `index.html` is gone;
   four `<link>` tags point at the new files. JSON-LD is now an `@graph`: `WebSite` ("MVIT World", alternates "MVIT Walk Around", "MVIT World
