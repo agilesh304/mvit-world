@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "verify": "node scripts/verify-world.mjs",
     "shots": "vite build && node scripts/shots.mjs",
+    "trailer": "vite build && node scripts/trailer.mjs",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy"
   },

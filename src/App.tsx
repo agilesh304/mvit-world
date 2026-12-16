@@ -19,6 +19,7 @@ import {
   persistLowSpecPreference,
 } from './core/perf/quality';
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
+import { CINE, installCine } from './teaser/cine';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
@@ -1176,6 +1177,8 @@ export function App() {
   }, []);
   // A remounted app starts with empty hands, whatever the shared hand object still says
   useEffect(() => dropHeld(), []);
+  // `?cine=1`: the trailer recorder places the camera (src/teaser/cine.ts)
+  useEffect(() => installCine(), []);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">
@@ -1270,7 +1273,7 @@ export function App() {
             onPlayerMove={handlePlayerMove}
           />
 
-          <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} />
+          {!CINE && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} />}
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
           <BootProbe />

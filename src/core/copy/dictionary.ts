@@ -75,7 +75,7 @@ export interface Copy {
   /** The boot screen's lines (index.html paints the screen; these fill it once the scripts are in) and the live title screen at the gate */
   boot: { stages: { scripts: string; world: string; picture: string }; tips: string[] };
   title: {
-    menu: { enter: string; league: string; customize: string; settings: string; credits: string };
+    menu: { enter: string; league: string; customize: string; settings: string; credits: string; teaser: string };
     leagueTag: string;
     name: string;
     dept: string;
@@ -548,7 +548,7 @@ const GENERAL: Copy = {
     ],
   },
   title: {
-    menu: { enter: 'Enter campus', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits' },
+    menu: { enter: 'Enter campus', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits', teaser: '▶ Teaser' },
     leagueTag: '4v4',
     name: 'Name',
     dept: 'Dept',
@@ -1366,7 +1366,7 @@ const LOCAL: Copy = {
     ],
   },
   title: {
-    menu: { enter: 'Campus ulla po', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits' },
+    menu: { enter: 'Campus ulla po', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits', teaser: '▶ Teaser' },
     leagueTag: '4v4',
     name: 'Peru',
     dept: 'Dept',

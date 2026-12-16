@@ -7,8 +7,8 @@ import { VibeToggle } from '../VibeToggle';
 import { SoundButton } from '../SoundButton';
 import { ScreenButton } from '../ScreenButton';
 
-type Item = 'enter' | 'league' | 'customize' | 'settings' | 'credits';
-const ITEMS: readonly Item[] = ['enter', 'league', 'customize', 'settings', 'credits'];
+type Item = 'enter' | 'league' | 'customize' | 'settings' | 'credits' | 'teaser';
+const ITEMS: readonly Item[] = ['enter', 'league', 'customize', 'settings', 'credits', 'teaser'];
 
 interface TitleScreenProps {
   profile: PlayerProfile;
@@ -45,6 +45,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
   const choose = (item: Item) => {
     if (item === 'enter') go('campus');
     else if (item === 'league') go('league');
+    else if (item === 'teaser') window.location.assign(`${window.location.pathname}?teaser=1`);
     else setPanel((p) => (p === item ? null : item));
   };
 

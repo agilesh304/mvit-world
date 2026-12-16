@@ -10,7 +10,7 @@ const readMuted = () => {
 };
 
 /** Sound on or off, for every game. Saved on the device */
-export const muted = createStore<boolean>(typeof window !== 'undefined' && readMuted());
+export const muted = createStore<boolean>(typeof window !== 'undefined' && (readMuted() || /[?&]nosound=1/.test(window.location.search))); // ?nosound=1: the teaser's scene frames
 
 export function setMuted(value: boolean): void {
   muted.set(value);

@@ -1,8 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-15. Update this file at the end of every session._
+_Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
+- **Launch trailer rendered offline (`npm run trailer`), 2026-12-16: commit `TRAILER_HASH`**, on `feat/trailer` from `main` at `4269a57`.
+  **Not pushed, not deployed.** Replaces the live multi-iframe teaser (it choked this laptop's Intel HD 520 at about 47 s). A 60 s, 128 BPM GTA-style
+  trailer in two native formats, `tmp_trailer/mvit-world-trailer-16x9.mp4` (1920 x 1080) and `-9x16.mp4` (1080 x 1920), plus `-share.mp4` copies
+  (720p, about 3 Mbit/s) for WhatsApp and Reels. Every picture is the real game; no screen recording, no stickers.
+  **How**: `src/teaser/edit.ts` is the film as data (19 shots with staging params, camera moves and keys; captions, slams, cards). `scripts/trailer.mjs`
+  opens **one** headless Edge page per shot (`?cine=1&ultra=1`, AO and bloom), `scripts/trailer/clock.js` lets it boot and stage in real time, then
+  holds the clock and steps it 1/30 s at a time, reading each picture from the canvas in the same task (about 160 ms a 1080p frame here: slower
+  GPU, slower render, never a dropped frame). `src/teaser/cine.ts` lets the recorder drive `cameraShot` (cranes, orbits, dollies). `Compositor.ts`
+  (`?teaser=1&fmt=land|port`, DOM only) lays grade, grain, letterbox, lower-thirds, slams, the conduct riser, the Blue/Orange curtain and the cards
+  over the frames, deterministically per frame, straight into ffmpeg; `score.ts` (re-cut to the same bars, seeded reverb) renders offline to a WAV.
+  Unchanged shots are kept between runs (`--only=a,b` recaptures, `--compose`, `--capture` writes contact sheets, `--fmt=land|port`).
+  A full run on this laptop: about 10 min capture per format, about 13 min compose per format.
+  **Seen**: every shot's contact sheet in both formats, and review sheets of the finished 16:9 (24 frames) and 9:16 (20 frames) films; `verify`,
+  `tsc` and `vite build` pass. Not watched in motion at full speed by a person yet.
+  **Not heard**: the score was rendered but nobody has listened to it yet. **Staging notes**: movement follows the lens, so a cine shot with keys must
+  look the way the player walks; the gate shot is a push-in on the ID check (the guard holds the player at the gate, so walking in past him was dropped);
+  the star catch is real (bell at 2.7 from the tree, a short walk along the drift ring, a jump; the Santa hat appears); a student crossed the portrait
+  Buddha orbit's first frame and that one frame was replaced by its neighbour by hand (recapturing changes nothing; a new run brings it back).
+  The score is mastered in the mux (limiter, then -14 LUFS, peaks -1.4 dB). Sizes: masters about 84 MB, share copies about 19.5 MB.
+  `src/teaser/Teaser.tsx` and `scripts/teaser.mjs` (the old iframe teaser) were left untracked and uncommitted: nothing imports them; delete both. The title's `▶ Teaser`
+  item now opens `?teaser=1`, which plays `trailer.mp4` if the site carries one (it does not: the master is too big for Pages' 25 MB limit; a share
+  copy would fit).
 - **Live campus channel rebuilt, votes through the site (`/api/votes`), Christmas postcard picture, 2026-12-15: commit `b4be14e`**, on
   `feat/ux-polish` on top of `e2aa5ef`. **Not pushed, not deployed, not merged.** `npm run shots` was skipped as asked: the postcard has not been
   seen, and the channel was played on a simulated broker only, not between two real devices. **Before or right after the next deploy: bind a KV
@@ -73,6 +95,15 @@ _Last updated: 2026-12-15. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+
+### Launch trailer, rendered offline (2026-12-16)
+- `npm run trailer` (Vite build, then `scripts/trailer.mjs`): capture every shot of `edit.ts` in both formats, compose, mux. ffmpeg must be on PATH.
+- Act I campus (gate at dusk crane, Buddha orbit, Red Glass Tower tilt-up, aerial over APJ and the blocks, ONE CAMPUS / EVERY STORY slams), Act II
+  life (Selvam Anna's ID check, Small Canteen with Biscuit, the friend at the pen bench waving, pen fight), the CAMPUS CONDUCT riser, the drop on
+  PT Sir's chase and the lap, Act III APJ Space at Christmas night (canopy push-in, the bell, the star catch and Santa hat), the Blue/Orange
+  curtain (GROUND-U GETHU CUP), Act IV the floodlit arena (aerial, paper shots, Bisleri squirt, exam desk, Give Proxy), NO VIOLENCE / JUST CAMPUS,
+  the title with the URL, and the disclaimer at both ends.
+- App: `?cine=1` only (no AdaptiveResolution, `window.__cine`). `?nosound=1` mutes a page without touching the saved switch.
 
 ### Live campus channel, votes through the site, Christmas postcard (2026-12-15)
 - **Why players did not see each other.** `53f9fbf` and the lobby did not break the channel; settings, language and quality never touched it. Faults
