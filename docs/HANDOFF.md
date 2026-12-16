@@ -3,7 +3,7 @@
 _Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
-- **New teaser, "THE CAMPUS NEVER CLOSES", 2026-12-16: commit `PENDING`**, on `feat/trailer` on top of `2f15d39`. **Not pushed, not deployed.**
+- **New teaser, "THE CAMPUS NEVER CLOSES", 2026-12-16: commit `adcf81d`**, on `feat/trailer` on top of `2f15d39`. **Not pushed, not deployed.**
   Replaces the 60 s act-by-act trailer with a 48 s teaser told by the clock: black, 08:59:56 ticking, the college bell, a late sprint to the
   gate (09:00), samosa and Biscuit (11:20), the gang at the bench (13:40), conduct crashing to 12 and PT Sir's chase (15:10), a real in-engine
   **timelapse 16:00 to 20:00** over the blocks (the palette moves every frame), December at APJ Space (20:00), the floodlights clunking on over
