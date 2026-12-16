@@ -26,6 +26,32 @@
     <meta name="twitter:description" content="Walk around Manakula Vinayagar Institute of Technology in 3D, hang out at Small Canteen, dodge PT Sir, and squad up in 4v4 Ground League." />
     <meta name="twitter:image" content="https://mvit-world.pages.dev/og-cover.jpg" />
     <meta name="twitter:image:alt" content="The MVIT Main Gate at golden hour, the Buddha courtyard and the Red Glass Tower behind it, with the title MVIT World" />
+    <!-- Structured data for search engines: matches the visible title and description above -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "MVIT World",
+        "alternateName": "MVIT World — 3D Campus Explorer & Ground League",
+        "description": "Walk around Manakula Vinayagar Institute of Technology in 3D, hang out at Small Canteen, dodge PT Sir, and squad up in 4v4 Ground League.",
+        "url": "https://mvit-world.pages.dev/",
+        "image": "https://mvit-world.pages.dev/og-cover.jpg",
+        "inLanguage": "en",
+        "genre": ["Exploration", "Multiplayer", "Simulation"],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "playMode": ["SinglePlayer", "MultiPlayer"],
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
+        "author": { "@type": "Person", "name": "Agilesh S", "url": "https://agilesh-portfolio.pages.dev/" },
+        "about": {
+          "@type": "CollegeOrUniversity",
+          "name": "Manakula Vinayagar Institute of Technology",
+          "alternateName": "MVIT",
+          "address": { "@type": "PostalAddress", "addressLocality": "Puducherry", "addressCountry": "IN" }
+        }
+      }
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#a3173a" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -100,6 +126,14 @@
         draw();
       })();
     </script>
+    <noscript>
+      <main>
+        <h1>MVIT World — 3D Campus Explorer &amp; Ground League</h1>
+        <p>MVIT World is a free browser game where you walk around Manakula Vinayagar Institute of Technology (MVIT), Puducherry, in 3D:
+          hang out at Small Canteen and APJ Space, dodge PT Sir, and squad up in 4v4 Ground League.</p>
+        <p>Turn on JavaScript to play. Made by <a href="https://agilesh-portfolio.pages.dev/">Agilesh S</a>.</p>
+      </main>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
