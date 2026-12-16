@@ -3,16 +3,15 @@ import { listActivities } from '../core/activities/registry';
 import { useStore } from '../core/activities/store';
 import { voice, type Copy, type Vibe } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
-import { hype, rankHype } from '../core/data/hype';
-import { MOCK_NPC_ROSTER } from '../core/npcs/mockRoster';
+import { STORY_CARD, hype, rankHype } from '../core/data/hype';
 
 const SHOWN = 3;
 
-/** Everything that takes votes: the board's sneak peeks and the students' stories, with the name to print. Votes for anything else don't count */
+/** Everything that takes votes: the board's sneak peeks and the students' stories (all one feature), with the name to print. Votes for anything else don't count */
 function hypeCards(copy: Copy, vibe: Vibe): Map<string, string> {
   return new Map([
     ...listActivities().filter((a) => a.status !== 'open' || !a.Scene).map((a): [string, string] => [a.id, voice(a.title, vibe)]),
-    ...MOCK_NPC_ROSTER.filter((n) => !n.opens).map((n): [string, string] => [n.id, copy.hype.story(n.name.split(' ')[0])]),
+    [STORY_CARD, copy.hype.stories],
   ]);
 }
 

@@ -10,7 +10,8 @@
     "shots": "vite build && node scripts/shots.mjs",
     "trailer": "vite build && node scripts/trailer.mjs",
     "preview": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "og": "vite build && node scripts/og-cover.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

@@ -1,4 +1,4 @@
-import { VOTER, VOTE_CARDS, mergeHype, type HypeBook } from '../../src/core/data/hypeBook';
+import { VOTER, VOTE_CARDS, cardOf, mergeHype, type HypeBook } from '../../src/core/data/hypeBook';
 
 /**
  * The vote server, a Cloudflare Pages Function at /api/votes: upvotes and hype reach devices that were never on campus together.
@@ -28,7 +28,12 @@ const LIST_MS = 120_000;
 let memory: HypeBook = {};
 let listedAt = 0;
 
-const cardsOf = (raw: unknown): string[] => (Array.isArray(raw) ? VOTE_CARDS.filter((c) => raw.includes(c)) : []);
+/** The known cards in a list. An old per-student card (`npc-divya`: a device not updated yet, or a voter's key from before) counts as `npc-stories` */
+const cardsOf = (raw: unknown): string[] => {
+  if (!Array.isArray(raw)) return [];
+  const named = new Set(raw.filter((c): c is string => typeof c === 'string').map(cardOf));
+  return VOTE_CARDS.filter((c) => named.has(c));
+};
 const add = (voter: string, cards: readonly string[]) => {
   memory = mergeHype(memory, Object.fromEntries(cards.map((c) => [c, [voter]]))).book;
 };
@@ -77,6 +82,7 @@ export async function onRequestPost({ request, env }: Context): Promise<Response
     try {
       const old = cardsOf(((await env.VOTES.getWithMetadata(PREFIX + me)).metadata as { cards?: unknown } | null)?.cards);
       const all = [...new Set([...old, ...cards])]; // votes are only ever added
+      // (a key from before keeps its old per-student names until this voter votes again; cardsOf reads them as npc-stories meanwhile)
       if (all.length > old.length) await env.VOTES.put(PREFIX + me, '', { metadata: { cards: all } });
     } catch {
       kept = false; // the device asks again later

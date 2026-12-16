@@ -3,6 +3,18 @@
 _Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
+- **Link preview picture + meta tags, NPC stories as one hype feature, 2026-12-16: the local commit that adds this line**, on `main` on top of
+  `6f99302`. **Not pushed, not deployed.** (1) `public/og-cover.png` (1200 x 630, `npm run og`): the real game at 16:50, the Main Gate's portal
+  with the Buddha inside it, the Red Glass Tower above and the academic blocks either side, under the title MVIT WORLD, a 3D CAMPUS · GROUND
+  LEAGUE kicker, "Walk around Manakula Vinayagar Institute of Technology · Puducherry" and the URL. Open Graph and Twitter Card tags in
+  `index.html` point at `https://mvit-world.pages.dev/og-cover.png`. The room invite and the Christmas wish link now point at the main site
+  (`shareBase()`, except on localhost/LAN, so `npm run dev -- --host` invites still open the test copy); Pen Fight's share text already did.
+  (2) Every student's Support Story now counts in one feature, `npc-stories` ("NPC Stories & Quests" / "Campus Kadhaigal & Quests"): each
+  card still has its button and remembers whose you tapped; a device counts once; old per-student votes fold in on this device, from peers
+  and on the server. **Seen**: the cover at full size and at 400 px wide (title and tagline legible). **Not seen**: the profile card and
+  Campus Board with the new bucket on a screen (no `npm run shots`); no scraper has read the tags yet (they need a deploy).
+  **Watch**: the cover is 753 KB; WhatsApp is reported to drop preview images over roughly 300-600 KB. If WhatsApp shows no picture after the
+  deploy, switch to a JPEG (`og-cover.jpg`, about 150 KB at quality 85) and update the four image tags.
 - **New teaser, "THE CAMPUS NEVER CLOSES", 2026-12-16: commit `adcf81d`**, on `feat/trailer` on top of `2f15d39`. **Not pushed, not deployed.**
   Replaces the 60 s act-by-act trailer with a 48 s teaser told by the clock: black, 08:59:56 ticking, the college bell, a late sprint to the
   gate (09:00), samosa and Biscuit (11:20), the gang at the bench (13:40), conduct crashing to 12 and PT Sir's chase (15:10), a real in-engine
@@ -113,6 +125,22 @@ _Last updated: 2026-12-16. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+
+### Link preview and one NPC stories feature (2026-12-16)
+- `scripts/og-cover.mjs` (`npm run og`): one headless page with `?cine=1&ultra=1` and the trailer's clock; `__cine.cam` held every step (one
+  step per evaluate: many steps inside one task leave the drawing buffer blank), the canvas read as JPEG (its alpha reads transparent as PNG),
+  then a second page lays the type (Bricolage Grotesque / DM Sans) and screenshots 1200 x 630. `--time=` and `--cam=from:at:fov` reframe it;
+  the raw render goes to `tmp_shots/og-render.jpg`.
+- `index.html`: description, canonical, `og:*` (type, site_name, title, description, url, image with secure_url, type, 1200 x 630, alt) and
+  `twitter:*` (summary_large_image, title, description, image, alt). `core/siteUrl.ts`: `SITE_URL`, `shareBase()`; used by `inviteLink()`
+  (`squad.ts`) and `FestiveCard`'s wish link.
+- `hypeBook.ts`: `STORY_CARD = 'npc-stories'` (a hyphen: the card validator every client runs drops underscores), `legacyStory`, `cardOf`;
+  `mergeHype` folds old `npc-<name>` cards into it (several old cards into one `added`); `VOTE_CARDS` lists only it.
+  `hype.ts`: `HypeState.stories`, `readHype()` (migrates a saved copy: votes folded, the students this device backed kept as `stories`,
+  rewritten at once), `backedStory()`, `supportStory()`. `votes.ts`: `cardsOf` reads old names as `npc-stories`, so old KV keys and devices not
+  yet updated count once there. `HypeVote` takes `story={npc.id}`; `ProfileDrawer` shows the shared count; `HypeTotal` lists one entry.
+  Copy: `hype.stories` replaces `hype.story(name)` in both voices. Verify: a new check for folding, migration, per-student memory and
+  counting once, plus the server with old keys and old clients.
 
 ### Teaser "The Campus Never Closes" (2026-12-16)
 - `edit.ts`: 16 shots with `clock`, `place`, `cues`, `hours` (timelapse); `LINES` typed in a word a sixteenth with the last word on a sticker,
@@ -1045,6 +1073,9 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+- **After the next deploy**: paste https://mvit-world.pages.dev into WhatsApp, X and Discord (or the Facebook Sharing Debugger) and check
+  the picture shows. If WhatsApp leaves it out, switch the cover to JPEG (see Status). Open a profile card, tap Support Story on two
+  students, and check the Campus Board lists "NPC Stories & Quests" once with one vote.
 - **Teaser**: watch and listen to `tmp_trailer/mvit-world-teaser-16x9.mp4` and `-9x16.mp4` at full speed (the bell's level and the score's mix
   are unheard). Recut by editing `edit.ts` (`--only=<ids>` recaptures, `--compose` re-lays type and sound in about 12 min a format). To host one on
   the site, copy a share cut to `public/trailer.mp4` (under Pages' 25 MB limit) and `?teaser=1` will play it. Delete the untracked

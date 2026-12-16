@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useCopy } from '../core/copy/VibeContext';
 import type { CampusNPC } from '../core/npcs/mockRoster';
 import { HypeCount, HypeVote } from './HypeVote';
+import { STORY_CARD } from '../core/data/hype';
 
 interface ProfileDrawerProps {
   npc: CampusNPC | null;
@@ -82,18 +83,18 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
         <blockquote className="person-quote">“{quote}”</blockquote>
         <p className="person-bio text-steel-dim">{bio}</p>
 
-        {/* the conversation and quest that are not built yet: one vote per device says whose comes first */}
+        {/* the conversation and quest that are not built yet: every student's support counts in one feature, NPC Stories & Quests */}
         {!npc.opens && (
           <div className="tac-card story-card mt-3">
             <div className="flex items-baseline justify-between gap-3">
               <h3 className="tac-card-title">
                 {story.title}
-                <HypeCount card={npc.id} />
+                <HypeCount card={STORY_CARD} />
               </h3>
               <span className="tac-soon">{copy.person.soon}</span>
             </div>
             <p className="tac-card-text">{story.body}</p>
-            <HypeVote card={npc.id} story />
+            <HypeVote story={npc.id} />
           </div>
         )}
 

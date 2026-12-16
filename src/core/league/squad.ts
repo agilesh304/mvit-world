@@ -3,6 +3,7 @@ import type { Team } from './arenaLayout';
 import type { PlayerInput } from './leagueMatch';
 import type { MatchSnapshot } from './matchNet';
 import { BENCH, athleteAt, reseat, sameSeat, takeSeat, validSeat, type Seat } from './seats';
+import { shareBase } from '../siteUrl';
 
 /**
  * The Ground League Squad Lobby: the mode, who is in the room, and the room itself. A room is browser to browser (PeerJS over WebRTC data
@@ -92,10 +93,9 @@ export function canStart(s: Pick<SquadState, 'mode' | 'role' | 'members' | 'bots
 
 export const roomCapacity = (mode: SquadMode): number => SQUAD_MODES[mode].teamSize * 2;
 
-/** A direct link that opens the lobby and joins the room (for WhatsApp) */
+/** A direct link that opens the lobby and joins the room (for WhatsApp): on the main site, so the chat shows its preview picture */
 export function inviteLink(code: string): string {
-  if (typeof window === 'undefined') return `?arena=1&room=${code}`;
-  return `${window.location.origin}${window.location.pathname}?arena=1&room=${code}`;
+  return `${shareBase()}/?arena=1&room=${code}`;
 }
 
 export function validCode(code: string): boolean {

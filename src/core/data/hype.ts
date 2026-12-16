@@ -1,5 +1,5 @@
 import { createStore } from '../activities/store';
-import { VOTER, mergeHype, type HypeBook } from './hypeBook';
+import { STORY_CARD, VOTER, legacyStory, mergeHype, type HypeBook } from './hypeBook';
 
 export * from './hypeBook';
 
@@ -13,17 +13,45 @@ export interface HypeState {
   /** this device's random voter id; it says nothing about the player */
   me: string;
   book: HypeBook;
+  /** the students whose Support Story this device tapped (their roster ids): kept here only, all counted once in STORY_CARD */
+  stories: string[];
 }
 
 export const hasHyped = (s: HypeState, card: string): boolean => s.book[card]?.includes(s.me) ?? false;
+/** This device tapped Support Story on this student's card */
+export const backedStory = (s: HypeState, npc: string): boolean => s.stories.includes(npc);
 const KEY = 'mvit_world_hype_v1';
+const MAX_STORIES = 40;
 const newVoter = () => Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
+/**
+ * The saved copy. One from before the stories were one card has a card per student: mergeHype folds them into STORY_CARD (nobody's vote is
+ * lost, and a device that backed three students counts once), and the students this device backed become `stories`, so their cards still
+ * say Supported
+ */
+export function readHype(raw: unknown, fresh: () => string = newVoter): HypeState {
+  const r = raw && typeof raw === 'object' ? (raw as { me?: unknown; book?: unknown; stories?: unknown }) : {};
+  const me = typeof r.me === 'string' && VOTER.test(r.me) ? r.me : fresh();
+  const old = r.book && typeof r.book === 'object' && !Array.isArray(r.book) ? (r.book as Record<string, unknown>) : {};
+  const backed = Object.entries(old).filter(([card, ids]) => legacyStory(card) && Array.isArray(ids) && ids.includes(me)).map(([card]) => card);
+  const kept = Array.isArray(r.stories) ? r.stories.filter((n): n is string => typeof n === 'string' && legacyStory(n)) : [];
+  return { me, book: mergeHype({}, r.book).book, stories: [...new Set([...kept, ...backed])].slice(0, MAX_STORIES) };
+}
+function save(): void {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(hype.get()));
+  } catch {
+    // storage blocked or full: the vote lasts for this visit
+  }
+}
 function load(): HypeState {
   try {
-    const raw = JSON.parse(window.localStorage.getItem(KEY) ?? 'null') as Partial<HypeState> | null;
-    return { me: typeof raw?.me === 'string' && VOTER.test(raw.me) ? raw.me : newVoter(), book: mergeHype({}, raw?.book).book };
+    const raw: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? 'null');
+    const s = readHype(raw);
+    // rewrite a copy from before at once, so the old per-student cards are gone from it
+    if (raw && Object.keys((raw as { book?: object }).book ?? {}).some(legacyStory)) window.localStorage.setItem(KEY, JSON.stringify(s));
+    return s;
   } catch {
-    return { me: newVoter(), book: {} };
+    return { me: newVoter(), book: {}, stories: [] };
   }
 }
 export const hype = createStore<HypeState>(load());
@@ -37,11 +65,7 @@ export function learnHype(raw: unknown): HypeBook | null {
   const { book, added } = mergeHype(s.book, raw);
   if (!added) return null;
   hype.set({ ...s, book });
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(hype.get()));
-  } catch {
-    // storage blocked or full: the vote lasts for this visit
-  }
+  save();
   return added;
 }
 /** This device's vote, once per card */
@@ -52,4 +76,16 @@ export function castHype(card: string): boolean {
     hypeLink.keep();
   }
   return added !== null;
+}
+
+/**
+ * Support Story on one student's card: remembered for that student, and counted in the one shared card, "NPC Stories & Quests". A second
+ * student's support is remembered too but adds nothing to the count: a device counts once. True if this student was new
+ */
+export function supportStory(npc: string): boolean {
+  const s = hype.get();
+  if (!legacyStory(npc) || backedStory(s, npc) || s.stories.length >= MAX_STORIES) return false;
+  hype.set({ ...s, stories: [...s.stories, npc] });
+  if (!castHype(STORY_CARD)) save(); // castHype saves when the vote is new
+  return true;
 }

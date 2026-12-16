@@ -11,6 +11,16 @@ const CARD = /^[a-z0-9-]{3,40}$/;
 /** Ids per message: a WebRTC JSON message has to stay under 16 KB */
 const CHUNK = 800;
 
+/**
+ * Every student's story is one feature on the board: "NPC Stories & Quests". Each student's card still has its own Support Story button
+ * (`HypeState.stories` remembers whose), but every support lands in this one card, and a device counts once in it.
+ */
+export const STORY_CARD = 'npc-stories';
+/** The old per-student cards (`npc-divya`, `npc-rohit`...) of devices, saved copies and server keys from before: read as STORY_CARD */
+export const legacyStory = (card: string): boolean => card !== STORY_CARD && /^npc-[a-z]+$/.test(card);
+/** The card a vote really belongs to */
+export const cardOf = (card: string): string => (legacyStory(card) ? STORY_CARD : card);
+
 export const hypeCount = (book: HypeBook, card: string): number => book[card]?.length ?? 0;
 /** Every vote for these cards together, and the cards that have any, most hyped first (ties keep the order given) */
 export function rankHype(book: HypeBook, cards: readonly string[]): { total: number; top: Array<{ card: string; votes: number }> } {
@@ -18,13 +28,17 @@ export function rankHype(book: HypeBook, cards: readonly string[]): { total: num
   return { total: top.reduce((n, x) => n + x.votes, 0), top };
 }
 
-/** Adds what is new in `raw` (a stranger's message, or the saved copy) and says what that was */
+/**
+ * Adds what is new in `raw` (a stranger's message, the server's book, or the saved copy) and says what that was. An old per-student card is
+ * folded into STORY_CARD on the way in, so a vote from before, or from a device that has not updated yet, still counts there, once
+ */
 export function mergeHype(book: HypeBook, raw: unknown): { book: HypeBook; added: HypeBook | null } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { book, added: null };
   const next = { ...book };
   const added: HypeBook = {};
-  for (const [card, ids] of Object.entries(raw as Record<string, unknown>)) {
-    if (!CARD.test(card) || card === 'constructor' || !Array.isArray(ids)) continue;
+  for (const [named, ids] of Object.entries(raw as Record<string, unknown>)) {
+    if (!CARD.test(named) || named === 'constructor' || !Array.isArray(ids)) continue;
+    const card = cardOf(named);
     if (!next[card] && Object.keys(next).length >= MAX_CARDS) continue;
     const known = new Set(next[card] ?? []);
     const fresh: string[] = [];
@@ -36,7 +50,7 @@ export function mergeHype(book: HypeBook, raw: unknown): { book: HypeBook; added
     }
     if (!fresh.length) continue;
     next[card] = [...(next[card] ?? []), ...fresh];
-    added[card] = fresh;
+    added[card] = [...(added[card] ?? []), ...fresh]; // several old cards can land in one
   }
   return Object.keys(added).length ? { book: next, added } : { book, added: null };
 }
@@ -72,5 +86,5 @@ export const VOTE_CARDS: readonly string[] = [
   UPVOTE,
   ...REACTIONS.map((r) => r.card),
   ...['campus-tasks', 'gate-sprint', 'surprise-viva', 'bora-drive', 'dept-turf', 'canteen-rush'],
-  ...['aarav', 'divya', 'karthik', 'meera', 'rohit', 'nivedha', 'sanjay', 'priya', 'vignesh', 'ananya', 'harish', 'kavya', 'keerthana', 'imran', 'tamizh'].map((n) => `npc-${n}`),
+  STORY_CARD,
 ];

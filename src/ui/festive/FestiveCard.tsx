@@ -4,6 +4,7 @@ import { chitBox } from '../../core/presence/chit';
 import type { ShareOutcome } from '../shareImage';
 import { shareChit } from './chitCard';
 import { wishLink, type FriendWish } from '../../seasons/festive';
+import { shareBase } from '../../core/siteUrl';
 
 const COPIED_MS = 3200;
 
@@ -43,7 +44,7 @@ export const FestiveCard: React.FC<{
     if (share === 'busy') return;
     setShare('busy');
     try {
-      setShare(await shareChit({ name: who, dept, fortune }, wishLink(window.location.origin + window.location.pathname, name, dept), copy, isTouchDevice));
+      setShare(await shareChit({ name: who, dept, fortune }, wishLink(`${shareBase()}/`, name, dept), copy, isTouchDevice));
     } catch {
       setShare('failed');
     }

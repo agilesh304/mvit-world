@@ -91,7 +91,7 @@ export interface Copy {
     /** another live player's card: the fist bump, and the quick-chat lines (QUICK_LINES of them, in the order they are sent as numbers) */
     live: string; bump: string; bumpSent(name: string): string; bumped(name: string): { title: string; body: string }; says: string; lines: string[] };
   /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
-  hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string; story(name: string): string };
+  hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string; /** every student's Support Story together, as one feature on the leaderboard */ stories: string };
   npcs: Record<string, { quote: string; bio: string }>;
   daily: {
     dateline(date: string, number: number): string;
@@ -592,7 +592,7 @@ const GENERAL: Copy = {
     total: 'Total Campus Hype',
     top: 'Top hyped features',
     none: 'No hype yet. Cast the first vote below.',
-    story: (name) => `${name} Story`,
+    stories: 'NPC Stories & Quests',
   },
   npcs: {
     'npc-aarav': {
@@ -1410,7 +1410,7 @@ const LOCAL: Copy = {
     total: 'Motha Campus Gethu',
     top: 'Top la irukkura features',
     none: 'Innum vote illa. Mudhal vote nee podu!',
-    story: (name) => `${name} Kadhai`,
+    stories: 'Campus Kadhaigal & Quests',
   },
   npcs: {
     'npc-aarav': say('npc-aarav', 'Oru bug fix panna vandhen, ippo maintainer aagitten. 4 manikku courtyard steps ku vaa, pudhu build kaatren.'),
