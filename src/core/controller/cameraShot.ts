@@ -9,6 +9,8 @@ export interface CameraShot {
   showsPlayer?: boolean;
   /** Jump to this framing instead of gliding to it (a cut in a cut-scene, best under a fade) */
   cut?: boolean;
+  /** No glide at all, in or within the shot: fully on from its first frame (the trailer's cameras, `teaser/cine.ts`) */
+  snap?: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ export class ShotBlend {
       this.last.fov += (shot.fov - this.last.fov) * k;
       this.last.showsPlayer = shot.showsPlayer;
     }
-    this.t = Math.min(1, Math.max(0, this.t + ((shot ? 1 : -1) * (Number.isFinite(dt) ? dt : 0)) / SHOT_SECONDS));
+    this.t = shot?.snap ? 1 : Math.min(1, Math.max(0, this.t + ((shot ? 1 : -1) * (Number.isFinite(dt) ? dt : 0)) / SHOT_SECONDS));
     if (this.t === 0) {
       cameraShot.shake = 0;
       return;

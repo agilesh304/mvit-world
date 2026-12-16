@@ -5,9 +5,13 @@ import { livePlayer } from '../core/controller/livePlayer';
 /**
  * `?cine=1`: the trailer recorder's hold on the app (`scripts/trailer.mjs`). The resolution stays put (no AdaptiveResolution: a stepped clock
  * would read as a slow machine), and `window.__cine` lets the recorder place the camera every frame through `cameraShot` (a cut, so the
- * player's own camera never glides in between). Nothing else in the game changes.
+ * player's own camera never glides in between), move the hour of the day (a timelapse) and fire staging cues at an exact frame.
+ * Nothing else in the game changes.
  */
 export const CINE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('cine') === '1';
+
+/** What App hands the recorder: the hour setter (rebuilds the palette) and named staging cues (`?cue=1` shots fire them by time) */
+export const cineStage: { hour: ((h: number) => void) | null; cues: Record<string, () => void> } = { hour: null, cues: {} };
 
 type Vec = readonly [number, number, number];
 export interface CineHooks {
@@ -17,6 +21,10 @@ export interface CineHooks {
   release(): void;
   /** the middle of the player's body this frame */
   player(): [number, number, number];
+  /** the campus's hour of the day, IST (a fraction: 17.5 is 17:30) */
+  hour(h: number): void;
+  /** fires a staging cue App registered (`chase`), true if there was one */
+  cue(name: string): boolean;
 }
 
 const _m = new THREE.Matrix4();
@@ -30,12 +38,27 @@ export function installCine(): void {
       if (![...from, ...at, fov].every(Number.isFinite)) return;
       _m.lookAt(position, new THREE.Vector3(...at), _up);
       const quaternion = new THREE.Quaternion().setFromRotationMatrix(_m);
-      cameraShot.current = { position, quaternion, fov, showsPlayer: !!player, cut: true };
+      cameraShot.current = { position, quaternion, fov, showsPlayer: !!player, cut: true, snap: true };
     },
     release() {
       cameraShot.current = null;
     },
     player: () => [livePlayer.x, livePlayer.y, livePlayer.z],
+    hour(h) {
+      if (Number.isFinite(h)) cineStage.hour?.(h);
+    },
+    cue(name) {
+      const f = cineStage.cues[name];
+      f?.();
+      return !!f;
+    },
   };
   (window as unknown as { __cine?: CineHooks }).__cine = hooks;
+}
+
+/** 17.5 -> "17:30:00", the form `?time=` and `parseTimeParam` read */
+export function clockText(h: number): string {
+  const s = Math.round((((h % 24) + 24) % 24) * 3600);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(Math.floor(s / 3600) % 24)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
 }

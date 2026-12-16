@@ -19,7 +19,7 @@ import {
   persistLowSpecPreference,
 } from './core/perf/quality';
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
-import { CINE, installCine } from './teaser/cine';
+import { CINE, cineStage, clockText, installCine } from './teaser/cine';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
@@ -133,7 +133,9 @@ export function App() {
   );
   const debugEnabled = searchParams.has('debug');
   const showSatelliteOverlay = searchParams.get('debug') === 'map';
-  const timeParam = searchParams.get('time');
+  // `?cine=1`: the trailer's timelapse moves the hour (`cineStage.hour`); everywhere else the hour is `?time=` or the IST clock
+  const [cineTime, setCineTime] = useState<string | null>(null);
+  const timeParam = cineTime ?? searchParams.get('time');
   const forceTouch = searchParams.get('touch') === '1';
 
   const { plugin: activeSeason } = useMemo(() => resolveActiveSeason(), []);
@@ -1072,7 +1074,13 @@ export function App() {
       if (at) whenAt(at[0], at[1], go, 60000);
       else go();
     };
-    if (ptStage === 'chase')
+    // with `?cine=1&cue=1` the trailer fires the chase at an exact frame (`cue: chase`), from wherever the player is by then
+    if (ptStage === 'chase' && CINE && searchParams.has('cue'))
+      cineStage.cues.chase = () => {
+        const { x, y, z } = playerPosRef.current;
+        ptEvents.current(pt.stageBehind(x, y - 0.825, z, yawNow, Number(searchParams.get('ptback')) || 5, true));
+      };
+    else if (ptStage === 'chase')
       later(1500, () =>
         whereNow((x, y, z) => {
           ptInput.current.freeze = searchParams.has('ptfreeze');
@@ -1178,7 +1186,10 @@ export function App() {
   // A remounted app starts with empty hands, whatever the shared hand object still says
   useEffect(() => dropHeld(), []);
   // `?cine=1`: the trailer recorder places the camera (src/teaser/cine.ts)
-  useEffect(() => installCine(), []);
+  useEffect(() => {
+    installCine();
+    if (CINE) cineStage.hour = (h) => setCineTime(clockText(h));
+  }, []);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">

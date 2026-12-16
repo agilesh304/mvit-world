@@ -295,12 +295,14 @@ export function getCurrentISTHour(now: Date = new Date()): { hourFloat: number; 
 
 export function parseTimeParam(timeParam?: string | null): { hourFloat: number; label: string } {
   if (!timeParam) return getCurrentISTHour();
-  const match = /^(\d{1,2}):(\d{2})$/.exec(timeParam.trim());
+  // seconds are optional: the trailer's timelapse moves the hour a few seconds at a time (`teaser/cine.ts`)
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeParam.trim());
   if (!match) return getCurrentISTHour();
   const h = Math.min(23, Math.max(0, Number(match[1])));
   const m = Math.min(59, Math.max(0, Number(match[2])));
+  const s = Math.min(59, Math.max(0, Number(match[3] ?? 0)));
   return {
-    hourFloat: h + m / 60,
+    hourFloat: h + m / 60 + s / 3600,
     label: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} IST`,
   };
 }

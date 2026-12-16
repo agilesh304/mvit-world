@@ -1,17 +1,20 @@
 /**
- * The MVIT World launch trailer, as data: the one place that says what is on screen when. `scripts/trailer.mjs` records every `SHOTS` entry
- * from the real game (one page at a time, on a stepped clock), the compositor (`Compositor.ts`, `?teaser=1`) lays the type over the frames,
- * and `score.ts` cuts the music to the same bars. Plain data and erasable types only: Node reads this file as it is (type stripping).
+ * THE CAMPUS NEVER CLOSES: the MVIT World teaser, as data. One day on campus told by the clock: a cold open on 08:59:56, the college bell,
+ * a late sprint to the gate, the day's small stories (samosa, Biscuit, the bench, PT Sir), a real timelapse from 16:00 to 20:00 (the game's
+ * own palette, driven by `__cine.hour`), December night at APJ Space, the floodlights clunking on over Ground League, and the clock running
+ * back to 08:59:59. The game follows real Puducherry time; that is the tagline.
  *
- * Times are seconds into the film, 30 frames a second, 128 BPM: one bar is 1.875 s and every cut lands on a beat.
+ * `scripts/trailer.mjs` records every `SHOTS` entry from the real game (one page at a time, on a stepped clock), `Compositor.ts`
+ * (`?teaser=1`) lays the clock, the words and the grade over the frames, and `score.ts` cuts the music to the same beats.
+ * Plain data and erasable types only: Node reads this file as it is (type stripping).
+ *
+ * 30 frames a second, 120 BPM: a beat is half a second, so the clock's one-second tick falls on every other beat.
  */
 
 export const FPS = 30;
-export const BPM = 128;
+export const BPM = 120;
 export const BEAT = 60 / BPM;
 export const BAR = BEAT * 4;
-/** `bar(4.5)`: the start of the fifth bar and a half */
-export const bar = (n: number): number => Math.round(n * BAR * 1000) / 1000;
 
 export type V3 = [number, number, number];
 
@@ -22,7 +25,7 @@ export type CamMove =
   /** round `center`: angle 0 is +Z (the gate side), radians, positive towards +X */
   | { kind: 'orbit'; center: V3; radius: [number, number]; height: [number, number]; angle: [number, number]; lookY: [number, number]; fov: number; player?: boolean }
   /** rides with the player: `offset` from the body in the world, looking at the body raised by `lookY` */
-  | { kind: 'track'; offset: [V3, V3]; lookY: number; fov: number; lead?: V3 };
+  | { kind: 'track'; offset: [V3, V3]; lookY: number; fov: number };
 
 export type Key = { code: string; from: number; to?: number };
 
@@ -31,6 +34,10 @@ export interface Shot {
   /** when it is on screen, in the film */
   at: number;
   len: number;
+  /** the campus clock shown in the badge, and the `?time=` the shot is staged at (Ground League has its own floodlit evening) */
+  clock: string;
+  /** where, under the clock */
+  place: string;
   /** the game's staging params (with `?autospawn&solo=1&nosound=1&cine=1&ultra=1`) */
   q: string;
   /** seconds of real time after the picture appears before the clock is held (boot, staging moves, the arena's curtain) */
@@ -40,249 +47,309 @@ export interface Shot {
   cam?: CamMove;
   /** keys, shot-local seconds (negative: during the warm-up). Without `to` it is a tap */
   keys?: Key[];
-  /** Ground League: the aim, yaw and pitch, set as the clock is held */
-  aim?: [number, number];
+  /** staging cues App registered for `?cine=1` (`chase`), fired at shot-local seconds */
+  cues?: { name: string; at: number }[];
+  /** a timelapse: the campus hour moves from the first to the second over the shot */
+  hours?: [number, number];
   /** the vertical picture's field of view, as a share of the landscape one (narrower screen, wider lens) */
   portraitFov?: number;
-  /** the vertical picture's own params, added after `q` */
-  portraitQ?: string;
-  /** the picture is graded: 'warm' day, 'dusk', 'night', 'arena' */
-  grade?: 'day' | 'gold' | 'dusk' | 'night' | 'arena';
 }
 
-const GATE_Q = 'id=1&time=17:50';
-const ARENA = 'arena=1&autostart=1&id=1';
-const XMAS = 'id=1&season=christmas&time=20:00';
+const hm = (clock: string): number => {
+  const [h, m] = clock.split(':').map(Number);
+  return h + m / 60;
+};
 
-/** The Starlight Tree is at (33.8, -6.9): the player rings the bell 2.7 from it and walks along the ring to where the star comes down */
+/** A shot on the campus at `clock`: the staging params get the hour */
+function campus(s: Omit<Shot, 'q'> & { q?: string }): Shot {
+  return { ...s, q: [`id=1&time=${s.clock}`, s.q].filter(Boolean).join('&') };
+}
+/** A shot in Ground League (its palette is always the floodlit evening) */
+const ARENA = 'arena=1&autostart=1&id=1';
+function league(s: Omit<Shot, 'q' | 'live'> & { q?: string; live?: number }): Shot {
+  return { live: 16, ...s, q: [ARENA, s.q].filter(Boolean).join('&') };
+}
+
+/** The Starlight Tree at APJ Space (33.8, -6.9): the player rings the bell 2.7 from it and walks the ring to where the star comes down */
 const TREE: V3 = [33.8, 2.4, -6.9];
+const XMAS = 'season=christmas';
 
 export const SHOTS: Shot[] = [
-  // ACT I: the campus. Slow, wide, golden
-  {
+  // 09:00, MORNING. The bell has rung; you are still on the road
+  campus({
+    id: 'late',
+    at: 4,
+    len: 2,
+    clock: '09:00',
+    place: 'MAIN GATE',
+    q: 'at=1.4,44,0',
+    warm: 0.6,
+    keys: [{ code: 'KeyW', from: -0.45, to: 99 }, { code: 'ShiftLeft', from: -0.45, to: 99 }],
+    // low behind the runner, the gate looming over the shoulder
+    cam: { kind: 'track', offset: [[0.9, 0.7, 3.6], [0.6, 0.95, 3.0]], lookY: 1.5, fov: 50 },
+    portraitFov: 1.35,
+  }),
+  campus({
     id: 'gate',
-    at: bar(2),
-    len: bar(2),
-    q: GATE_Q,
-    grade: 'dusk',
+    at: 6,
+    len: 2,
+    clock: '09:01',
+    place: 'MAIN GATE',
+    // the crane: down at Selvam Anna's post, up over the arch, the whole campus opening behind it
     cam: { kind: 'path', ease: 'inout', keys: [
-      { pos: [7.5, 1.3, 27.5], look: [0, 3.2, 11], fov: 40 },
-      { pos: [3.5, 4.2, 23], look: [0, 5.5, 4], fov: 42 },
-      { pos: [-1.5, 8.5, 19.5], look: [0, 8, -14], fov: 46 },
+      { pos: [6.5, 1.4, 26.5], look: [0, 2.8, 12], fov: 42 },
+      { pos: [3.0, 4.6, 22.5], look: [0, 5.2, 4], fov: 44 },
+      { pos: [-1.0, 9.5, 19.0], look: [0, 7.5, -14], fov: 48 },
     ] },
-  },
-  {
-    id: 'buddha',
-    at: bar(4),
-    len: bar(1.5),
-    q: 'id=1&time=16:40',
-    grade: 'gold',
-    cam: { kind: 'orbit', center: [0, 0, 0], radius: [8.5, 7.2], height: [2.2, 3.0], angle: [0.95, 0.25], lookY: [2.3, 2.6], fov: 38 },
-  },
-  {
-    id: 'tower',
-    at: bar(5.5),
-    len: bar(1.5),
-    q: 'id=1&time=18:20',
-    grade: 'dusk',
-    cam: { kind: 'path', ease: 'inout', keys: [
-      { pos: [7.5, 1.4, -3.5], look: [0, 4, -18.2], fov: 50 },
-      { pos: [5.5, 1.6, -5.5], look: [0, 19, -18.2], fov: 54 },
-    ] },
-  },
-  {
-    id: 'blocks',
-    at: bar(7),
-    len: bar(2),
-    q: 'id=1&time=10:30',
-    grade: 'day',
-    cam: { kind: 'path', ease: 'linear', keys: [
-      { pos: [62, 26, 34], look: [26, 2, -6], fov: 44 },
-      { pos: [28, 30, 44], look: [8, 2, -14], fov: 46 },
-    ] },
-  },
+  }),
 
-  // ACT II: campus life. The bass comes in
-  {
-    id: 'sneak',
-    at: bar(9),
-    len: bar(2),
-    q: 'id=1&at=1.4,23.5,0&time=09:10',
-    grade: 'day',
-    // movement follows the lens: the lens looks in through the gate, as the player walks
-    keys: [{ code: 'KeyW', from: -0.2, to: 99 }],
-    cam: { kind: 'path', ease: 'linear', keys: [
-      { pos: [3.8, 1.9, 29.5], look: [0.2, 1.5, 12], fov: 40 },
-      { pos: [1.6, 1.7, 21.5], look: [-1.2, 1.5, 12.5], fov: 38 },
-    ] },
-  },
-  {
+  // 11:20, the samosa break, and Biscuit
+  campus({
     id: 'canteen',
-    at: bar(11),
-    len: bar(1),
-    q: 'id=1&view=front&hold=samosa&dog=follow&at=6.4,-60.5,3.14&time=16:30',
-    grade: 'gold',
-    keys: [{ code: 'KeyW', from: 0.1, to: 99 }],
-  },
-  {
+    at: 8,
+    len: 2,
+    clock: '11:20',
+    place: 'SMALL CANTEEN',
+    q: 'view=front&hold=samosa&dog=follow&at=6.4,-60.5,3.14',
+    keys: [{ code: 'KeyW', from: -0.2, to: 99 }],
+  }),
+  campus({
     id: 'biscuit',
-    at: bar(12),
-    len: bar(1),
-    q: 'id=1&view=front&hold=samosa&dog=follow&at=6.4,-60.5,3.14&time=16:30',
-    grade: 'gold',
+    at: 10,
+    len: 2,
+    clock: '11:22',
+    place: 'SMALL CANTEEN',
+    q: 'hold=samosa&dog=follow&at=6.4,-60.5,3.14',
     live: 9,
-    keys: [{ code: 'KeyE', from: 0.35 }],
-  },
-  {
-    id: 'wave',
-    at: bar(13),
-    len: bar(1),
-    q: 'id=1&at=25.4,6.6,-2.2&time=11:00',
-    grade: 'day',
-    cam: { kind: 'path', ease: 'out', player: true, keys: [
-      { pos: [23.0, 1.8, 2.2], look: [30.2, 1.4, 8.6], fov: 36 },
-      { pos: [23.4, 1.75, 2.6], look: [30.2, 1.4, 8.6], fov: 34 },
-    ] },
-  },
-  { id: 'pens', at: bar(14), len: bar(1), q: 'id=1&play=pens&time=10:30', grade: 'day', live: 10 },
+    keys: [{ code: 'KeyE', from: 0.3 }],
+    // down at the dog's height, in front of the player
+    // offsets are from the middle of the body: -0.45 is about knee height
+    // Biscuit waits at heel at -x of the player here: the lens is on his side, so he is in the foreground
+    cam: { kind: 'track', offset: [[-2.9, -0.5, 1.5], [-2.35, -0.5, 1.05]], lookY: -0.2, fov: 54 },
+  }),
 
-  // the drop: PT Sir
-  {
+  // 13:40, the gang at the bench
+  campus({
+    id: 'wave',
+    at: 12,
+    len: 2,
+    clock: '13:40',
+    place: 'APJ SPACE',
+    q: 'at=25.4,6.6,-2.2',
+    cam: { kind: 'path', ease: 'out', keys: [
+      { pos: [26.9, 1.45, 5.0], look: [30.2, 1.35, 8.6], fov: 36 },
+      { pos: [27.5, 1.5, 5.6], look: [30.2, 1.4, 8.6], fov: 32 },
+    ] },
+  }),
+  campus({ id: 'pens', at: 14, len: 1, clock: '13:45', place: 'PEN BENCH', q: 'play=pens', live: 10 }),
+
+  // 15:10, conduct has fallen through the floor: PT Sir
+  campus({
     id: 'chase',
-    at: bar(16),
-    len: bar(2),
-    q: 'id=1&view=front&at=100,-150,0&pt=chase&time=10:00',
-    grade: 'day',
-    live: 9,
-    keys: [{ code: 'KeyW', from: 0.6, to: 99 }, { code: 'ShiftLeft', from: 0.6, to: 99 }],
-  },
-  {
+    at: 16,
+    len: 4,
+    clock: '15:10',
+    place: 'SPORTS GROUND',
+    // already at a sprint (10.2) when he is staged 4 m behind, so he never closes (8.5) and falls back a little every second
+    // a clear line down the pitch, north to south (x 97.5: east of the cricket strip, west of the goal post; 44 m, 4.3 s at a sprint).
+    // The coach's trophy table stands in the north-west corner: a run that starts there is caught at once
+    q: 'at=97.5,-135.6,0&pt=chase&cue=1&ptback=4',
+    live: 8,
+    warm: 0.5,
+    cues: [{ name: 'chase', at: -0.15 }],
+    keys: [{ code: 'KeyW', from: -0.45, to: 99 }, { code: 'ShiftLeft', from: -0.45, to: 99 }],
+    // low, ahead and a little to the side, backing away as he runs (the run follows his heading, not the lens): PT Sir clears his shoulder
+    cam: { kind: 'track', offset: [[1.7, -0.35, -5.2], [1.3, -0.2, -4.0]], lookY: 0.25, fov: 40 },
+  }),
+  campus({
     id: 'lap',
-    at: bar(18),
-    len: bar(1),
-    q: 'id=1&pt=lap&dog=follow&time=10:00',
-    grade: 'day',
+    at: 20,
+    len: 2,
+    clock: '15:12',
+    place: 'SPORTS GROUND',
+    q: 'pt=lap&dog=follow',
     live: 10,
     keys: [{ code: 'KeyW', from: -0.3, to: 99 }, { code: 'ShiftLeft', from: -0.3, to: 99 }],
-  },
+  }),
 
-  // ACT III: APJ Space, Christmas night
-  {
-    id: 'apj',
-    at: bar(19),
-    len: bar(2),
-    q: `${XMAS}&at=33.8,12,0`,
-    grade: 'night',
-    cam: { kind: 'path', ease: 'inout', keys: [
-      { pos: [34.6, 1.5, 7.5], look: [33.8, 4.2, -6.9], fov: 46 },
-      { pos: [34.0, 1.6, 3.6], look: [33.8, 5.2, -6.9], fov: 48 },
+  // 16:00 to 20:00 in eight seconds: the sun goes down over the blocks and the windows come on
+  campus({
+    id: 'lapse',
+    at: 22,
+    len: 8,
+    clock: '16:00',
+    place: 'MVIT CAMPUS',
+    q: XMAS,
+    hours: [16, 20],
+    warm: 0.4,
+    cam: { kind: 'path', ease: 'linear', keys: [
+      { pos: [66, 25, 30], look: [28, 2, -6], fov: 44 },
+      { pos: [46, 28, 42], look: [18, 2, -10], fov: 45 },
+      { pos: [24, 31, 47], look: [8, 2, -14], fov: 46 },
     ] },
-  },
-  {
+    portraitFov: 1.45,
+  }),
+
+  // 20:00, December at APJ Space
+  campus({
     id: 'bell',
-    at: bar(21),
-    len: bar(1),
+    at: 30,
+    len: 2,
+    clock: '20:00',
+    place: 'APJ SPACE · DECEMBER',
     q: `${XMAS}&at=32.21,-9.08,-1.577`,
-    grade: 'night',
     keys: [{ code: 'KeyE', from: 0.15 }],
     cam: { kind: 'path', ease: 'out', player: true, keys: [
       { pos: [28.4, 1.3, -11.6], look: TREE, fov: 44 },
-      { pos: [28.9, 1.6, -11.2], look: [33.8, 4.6, -6.9], fov: 46 },
+      { pos: [29.0, 1.65, -11.1], look: [33.8, 4.8, -6.9], fov: 47 },
     ] },
-  },
-  {
+  }),
+  campus({
     id: 'star',
-    at: bar(22),
-    len: bar(1),
-    // rings 2.7 from the tree at angle -2.2, walks along the ring to where the star hovers 2.4 s later (angle -0.98), jumps
+    at: 32,
+    len: 2,
+    clock: '20:02',
+    place: 'APJ SPACE · DECEMBER',
+    // rings 2.7 from the tree, walks along the ring to where the star hovers 2.4 s later, jumps
     q: `${XMAS}&at=32.21,-9.08,-1.577`,
-    grade: 'night',
     warm: 2.2,
     keys: [{ code: 'KeyE', from: -1.2 }, { code: 'KeyW', from: 0.15, to: 0.95 }, { code: 'Space', from: 1.0, to: 1.15 }],
-  },
+  }),
 
-  // ACT IV: Ground League
-  {
+  // 21:00, the floodlights: Ground League
+  league({
     id: 'arena',
-    at: bar(23.5),
-    len: bar(1.5),
-    q: ARENA,
-    grade: 'arena',
-    live: 16,
+    at: 34,
+    len: 2,
+    clock: '21:00',
+    place: 'GROUND LEAGUE',
     cam: { kind: 'path', ease: 'inout', keys: [
-      { pos: [126, 22, -176], look: [102.8, 0, -158.2], fov: 46 },
+      { pos: [128, 24, -178], look: [102.8, 0, -158.2], fov: 46 },
       { pos: [124, 13, -140], look: [102.8, 1, -160], fov: 48 },
     ] },
-  },
-  { id: 'paper', at: bar(25), len: bar(1), q: `${ARENA}&gear=paper&firing=1&at=102.8,-160.2,1.571`, grade: 'arena', live: 16 },
-  { id: 'bottle', at: bar(26), len: bar(1), q: `${ARENA}&gear=bottle&firing=1&at=102.8,-160.2,1.571`, grade: 'arena', live: 16 },
-  { id: 'desk', at: bar(27), len: bar(0.5), q: `${ARENA}&gear=paper&at=102.8,-160.2,1.571`, grade: 'arena', live: 16, keys: [{ code: 'KeyG', from: 0.05 }] },
-  { id: 'proxy', at: bar(27.5), len: bar(0.5), q: `${ARENA}&down=1`, grade: 'arena', live: 18 },
+  }),
+  league({ id: 'paper', at: 36, len: 1, clock: '21:04', place: 'GROUND LEAGUE', q: 'gear=paper&firing=1&at=102.8,-160.2,1.571' }),
+  league({ id: 'bottle', at: 37, len: 1, clock: '21:05', place: 'GROUND LEAGUE', q: 'gear=bottle&firing=1&at=102.8,-160.2,1.571' }),
+  league({
+    id: 'proxy',
+    at: 38,
+    len: 1,
+    clock: '21:07',
+    place: 'GROUND LEAGUE',
+    q: 'down=1',
+    live: 18,
+    // in front of the kneeling player, the squad coming in for the high-five
+    cam: { kind: 'track', offset: [[2.4, 1.3, 2.4], [2.0, 1.15, 2.0]], lookY: 0.7, fov: 52 },
+  }),
+  league({
+    id: 'melee',
+    at: 39,
+    len: 1,
+    clock: '21:08',
+    place: 'GROUND LEAGUE',
+    // high over the centre circle, turning, while the bots play it out
+    cam: { kind: 'orbit', center: [102.8, 0, -158.2], radius: [15, 13.5], height: [10, 9], angle: [2.3, 2.75], lookY: [0, 0], fov: 50 },
+  }),
 ];
 
-/** The film ends here; the end card holds the last bars */
-export const LENGTH = bar(32);
+/** The film ends on the bell, as it began */
+export const LENGTH = 48;
 
-/** Black title cards and big type between and over the shots */
 export const MARKS = {
-  /** the disclaimer on black */
-  open: [0, bar(2)],
-  /** the riser before the drop: CONDUCT LOW on black */
-  riser: [bar(15), bar(16)],
-  /** the beat drops */
-  drop: bar(16),
-  /** the Blue and Orange curtain closes over the last of Christmas and opens on the arena */
-  curtain: [bar(22.75), bar(23.75)],
-  /** the title (after the two slams), then the closing disclaimer */
-  title: [bar(28.5), bar(30)],
-  close: [bar(30), bar(32)],
+  /** black, the clock ticking 08:59:56 to 08:59:59; the bell at the end */
+  open: [0, 4],
+  /** the conduct crash, on black: the drop follows */
+  conduct: [15, 16],
+  drop: 16,
+  /** the timelapse: letterboxed, the big clock running */
+  lapse: [22, 30],
+  /** the floodlights clunk on, one bank a beat */
+  lights: [34, 34.5, 35] as readonly number[],
+  /** the clock runs from the last shot's 21:08 round to 08:59, then the title */
+  spin: [40, 41],
+  title: [41, 44.5],
+  /** the edutainment note, the clock ticking to 09:00 again, the bell, the cut */
+  close: [44.5, 48],
 } as const;
 
-export type Tone = 'white' | 'gold' | 'red' | 'blue';
-/** Lower-thirds: a place or a line, in on the cut */
-export const CAPTIONS: { a: number; b: number; kicker?: string; text: string; tone?: Tone }[] = [
-  { a: bar(2.25), b: bar(3.9), kicker: 'PUDUCHERRY · INDIA', text: 'MAIN GATE, DUSK' },
-  { a: bar(4.1), b: bar(5.4), text: 'BUDDHA COURTYARD', tone: 'gold' },
-  { a: bar(5.6), b: bar(6.9), text: 'THE RED GLASS TOWER', tone: 'red' },
-  { a: bar(9.2), b: bar(10.9), kicker: 'ID CARD CHECK', text: 'SELVAM ANNA IS WATCHING', tone: 'red' },
-  { a: bar(11.05), b: bar(11.95), text: 'SMALL CANTEEN · SAMOSA RUN' },
-  { a: bar(12.05), b: bar(12.95), text: 'BISCUIT NEVER SAYS NO', tone: 'gold' },
-  { a: bar(13.05), b: bar(13.95), kicker: 'LIVE ON CAMPUS', text: 'WAVE. THEY WAVE BACK.' },
-  { a: bar(14.05), b: bar(14.95), text: 'PEN FIGHT · BENCH CLASH' },
-  { a: bar(16.1), b: bar(17.9), kicker: 'CONDUCT TOO LOW', text: 'PT SIR HAS SEEN YOU', tone: 'red' },
-  { a: bar(18.05), b: bar(18.95), text: 'ONE LAP OF THE GROUND. NO SHORTCUTS.' },
-  { a: bar(19.2), b: bar(20.9), kicker: '20:00 · DECEMBER', text: 'APJ SPACE · CHRISTMAS NIGHT', tone: 'gold' },
-  { a: bar(21.05), b: bar(21.95), text: 'RING THE BELL · PULL A FORTUNE CHIT', tone: 'gold' },
-  { a: bar(22.05), b: bar(22.75), text: 'CATCH THE STAR · WEAR THE SANTA HAT', tone: 'gold' },
-  { a: bar(23.9), b: bar(24.95), kicker: 'MVIT GROUND LEAGUE', text: 'FLOODLIGHTS ON. 4 v 4.', tone: 'blue' },
-  { a: bar(25.05), b: bar(25.95), text: 'PAPER SHOTS · READ THE ARC' },
-  { a: bar(26.05), b: bar(26.95), text: 'BISLERI SQUIRT', tone: 'blue' },
-  { a: bar(27.05), b: bar(27.45), text: 'POP-UP EXAM DESK' },
-  { a: bar(27.55), b: bar(27.95), text: 'GIVE PROXY · REVIVE', tone: 'gold' },
+/** The clock's seconds on the open and the close: [film time, the reading] */
+export const TICKS: { at: number; text: string }[] = [
+  { at: 0, text: '08:59:56' },
+  { at: 1, text: '08:59:57' },
+  { at: 2, text: '08:59:58' },
+  { at: 3, text: '08:59:59' },
+  { at: 4, text: '09:00:00' },
+  { at: 44.5, text: '08:59:57' },
+  { at: 45.5, text: '08:59:58' },
+  { at: 46.5, text: '08:59:59' },
+  { at: 47.5, text: '09:00:00' },
+];
+/** the bell rings at these film times */
+export const BELLS = [4, 41, 47.5];
+
+export type Tone = 'white' | 'gold' | 'red' | 'blue' | 'pink';
+/** One line per beat of the story, typed in a word at a time on the eighths; the last word gets the sticker */
+export const LINES: { a: number; b: number; text: string; tone?: Tone }[] = [
+  { a: 4.25, b: 5.95, text: 'LATE. AGAIN.', tone: 'red' },
+  { a: 6.25, b: 7.95, text: 'SELVAM ANNA SAW THAT.' },
+  { a: 8.25, b: 9.95, text: 'SAMOSA BREAK.', tone: 'gold' },
+  { a: 10.25, b: 11.95, text: 'BISCUIT WANTS A BITE.', tone: 'gold' },
+  { a: 12.25, b: 13.95, text: 'THE GANG IS AT THE BENCH.' },
+  { a: 14.1, b: 14.95, text: 'FLICK YOUR PEN.', tone: 'blue' },
+  { a: 16.25, b: 19.95, text: 'PT SIR. RUN.', tone: 'red' },
+  { a: 20.2, b: 21.95, text: 'ONE LAP. NO SHORTCUTS.' },
+  { a: 27.0, b: 29.9, text: 'THEN THE LIGHTS COME ON.', tone: 'gold' },
+  { a: 30.25, b: 31.95, text: 'DECEMBER AT APJ SPACE.', tone: 'gold' },
+  { a: 32.25, b: 33.95, text: 'CATCH THE STAR.', tone: 'gold' },
+  { a: 35.0, b: 35.98, text: 'GROUND LEAGUE. 4v4.', tone: 'blue' },
 ];
 
-/** Words slammed full screen, one beat each */
+/** Words slammed over the league's one-second cuts */
 export const SLAMS: { a: number; b: number; text: string; tone?: Tone }[] = [
-  { a: bar(8), b: bar(8) + BEAT * 2, text: 'ONE CAMPUS.' },
-  { a: bar(8) + BEAT * 2, b: bar(9), text: 'EVERY STORY.', tone: 'gold' },
-  { a: bar(28), b: bar(28) + BEAT, text: 'NO VIOLENCE.' },
-  { a: bar(28) + BEAT, b: bar(28) + BEAT * 2, text: 'JUST CAMPUS.', tone: 'gold' },
+  { a: 36, b: 37, text: 'PAPER.', tone: 'white' },
+  { a: 37, b: 38, text: 'WATER.', tone: 'blue' },
+  { a: 38, b: 39, text: 'HIGH-FIVES.', tone: 'pink' },
+  { a: 39, b: 40, text: 'ZERO VIOLENCE.', tone: 'gold' },
 ];
 
-export const DISCLAIMER = {
-  open: [
-    'MVIT World is a non-violent student fan project,',
-    'made for edutainment and campus nostalgia.',
-  ],
-  openSmall: 'Not affiliated with or endorsed by any institution or brand. Everything shown was captured in the demo build.',
-  close: 'A student fan project for edutainment and campus nostalgia. Zero violence: paper shots, water and high-fives only. Not affiliated with or endorsed by any institution or brand.',
+export const COPY = {
+  conduct: 'CAMPUS CONDUCT',
+  conductLow: 'TOO LOW',
+  title: 'MVIT',
+  titleB: 'WORLD',
+  tagline: 'THE CAMPUS NEVER CLOSES.',
+  fact: 'SET TO REAL PUDUCHERRY TIME · PLAY IN YOUR BROWSER',
   url: 'mvit-world.pages.dev',
+  lateAgain: "DON'T BE LATE.",
+  note: [
+    'MVIT World is a non-violent student fan project, made for edutainment and campus nostalgia.',
+    'Paper, water and high-fives only. Not affiliated with or endorsed by any institution or brand. Everything shown was captured in the game.',
+  ],
+  mark: 'CAPTURED IN-GAME',
 };
 
 /** the shot on screen at film time `t`, and its frame */
 export function shotAt(t: number): { shot: Shot; frame: number } | null {
   for (const s of SHOTS) if (t >= s.at && t < s.at + s.len) return { shot: s, frame: Math.floor((t - s.at) * FPS + 1e-6) };
   return null;
+}
+
+/** The campus hour at film time `t` (the timelapse runs; elsewhere the shot's clock) */
+export function hourAt(t: number): number | null {
+  const on = shotAt(t)?.shot;
+  if (!on) return null;
+  if (on.hours) {
+    const k = Math.max(0, Math.min(1, (t - on.at) / on.len));
+    return on.hours[0] + (on.hours[1] - on.hours[0]) * k;
+  }
+  return hm(on.clock) + (t - on.at) / 60; // the badge's minute may turn inside a long shot; it never does at this pace
+}
+
+/** the hour a timelapse shot shows at shot time `t` (warm-up frames hold the first) */
+export function lapseHour(shot: Shot, t: number): number | null {
+  if (!shot.hours) return null;
+  const k = Math.max(0, Math.min(1, t / shot.len));
+  return shot.hours[0] + (shot.hours[1] - shot.hours[0]) * k;
 }
 
 const ease = (k: number, kind: 'inout' | 'out' | 'linear' = 'inout'): number => {

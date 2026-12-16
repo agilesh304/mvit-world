@@ -3,6 +3,24 @@
 _Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
+- **New teaser, "THE CAMPUS NEVER CLOSES", 2026-12-16: commit `PENDING`**, on `feat/trailer` on top of `2f15d39`. **Not pushed, not deployed.**
+  Replaces the 60 s act-by-act trailer with a 48 s teaser told by the clock: black, 08:59:56 ticking, the college bell, a late sprint to the
+  gate (09:00), samosa and Biscuit (11:20), the gang at the bench (13:40), conduct crashing to 12 and PT Sir's chase (15:10), a real in-engine
+  **timelapse 16:00 to 20:00** over the blocks (the palette moves every frame), December at APJ Space (20:00), the floodlights clunking on over
+  Ground League (21:00), PAPER. WATER. HIGH-FIVES. ZERO VIOLENCE., the clock spinning round to 08:59, the title (tagline: the game follows real
+  Puducherry time), and the edutainment note on the end card as the clock ticks back to 09:00 and the bell cuts to black. 120 BPM: the clock's
+  tick is every other beat; the grade follows the hour. Files: `tmp_trailer/mvit-world-teaser-16x9.mp4` and `-9x16.mp4` (1080p, two-pass,
+  22.7 MB each, under the 25 MB cap) and `-master.mp4` (CRF 18). Sound: mastered statically (one gain to -14 LUFS, a limiter at -3 dBFS);
+  the films measure -17.9 LUFS, true peak -1.7 dBTP, and the drop and the league are the loudest stretches. `--audio` redoes only the sound. The old `mvit-world-trailer-*.mp4` files are still in `tmp_trailer/`.
+  **Seen**: contact sheets of every shot and review frames of both finished films. **Not heard**: the score is rendered and mastered, but
+  nobody has listened to it, nor watched either cut at full speed.
+  **Found and fixed on the way (all `?cine=1` only, gameplay unchanged)**: (a) the player's controller moves only two thirds of a 1/30 s step,
+  so every captured walk and run (the old trailer's too) went at two-thirds speed while PT Sir ran at full speed and caught every sprint;
+  moving shots now step twice a frame. (b) `ShotBlend` glided 1.15 s into even a `cut` shot, so the first second of a cine shot was a blend;
+  `snap` turns that off. (c) under a cine lens the run followed the lens, not the player's heading (the move was worked out in the rig camera's
+  frame and applied in the visible one); under `?cine=1` Player now steers in the visible lens's frame. (d) the `at=` teleport can land seconds
+  after a slow boot; the recorder now waits for it before holding the clock. (e) `?pt=chase&cue=1` lets the recorder stage the chase at an exact
+  frame. The coach's trophy table in the north-west corner of the Sports Ground stops a run from there (PT Sir catches at once).
 - **Launch trailer rendered offline (`npm run trailer`), 2026-12-16: commit `341fcbf`**, on `feat/trailer` from `main` at `4269a57`.
   **Not pushed, not deployed.** Replaces the live multi-iframe teaser (it choked this laptop's Intel HD 520 at about 47 s). A 60 s, 128 BPM GTA-style
   trailer in two native formats, `tmp_trailer/mvit-world-trailer-16x9.mp4` (1920 x 1080) and `-9x16.mp4` (1080 x 1920), plus `-share.mp4` copies
@@ -95,6 +113,16 @@ _Last updated: 2026-12-16. Update this file at the end of every session._
 - `npm run verify`, `npx tsc --noEmit` and `npm run build` all pass. Verify takes about a minute.
 
 ## What changed
+
+### Teaser "The Campus Never Closes" (2026-12-16)
+- `edit.ts`: 16 shots with `clock`, `place`, `cues`, `hours` (timelapse); `LINES` typed in a word a sixteenth with the last word on a sticker,
+  `SLAMS`, `TICKS`, `BELLS`, `COPY`. `Compositor.ts`: rolling clock badge, the big clock (open, timelapse with a sun track, spin, close), hour-driven
+  grade, letterboxed timelapse, floodlight banks, whips. `score.ts`: ticking clock as the hi-hat, an electric college bell (24 Hz hammer), a D
+  I-V-vi-IV groove with a hook, PT Sir's whistle on the drop, birds out and crickets in across the timelapse, 50 Hz floodlight hum.
+- `cine.ts`: `__cine.hour(h)`, `__cine.cue(name)`, `snap`; `clockText()`. `palette.ts`: `?time=` takes optional seconds. App: `cineTime` overrides
+  the hour, the chase cue. `cameraShot.ts`: `snap`. `Player.tsx`: steering in the visible lens's frame under `?cine=1`.
+- `trailer.mjs`: `--only` captures only those shots; cues and the hour per frame; two steps a frame where the player moves; waits for `at=`;
+  writes `-master.mp4`, then the share cut by two-pass at a bitrate for about 22 MB, retried lower if it lands over 25 MB.
 
 ### Launch trailer, rendered offline (2026-12-16)
 - `npm run trailer` (Vite build, then `scripts/trailer.mjs`): capture every shot of `edit.ts` in both formats, compose, mux. ffmpeg must be on PATH.
@@ -1017,6 +1045,10 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+- **Teaser**: watch and listen to `tmp_trailer/mvit-world-teaser-16x9.mp4` and `-9x16.mp4` at full speed (the bell's level and the score's mix
+  are unheard). Recut by editing `edit.ts` (`--only=<ids>` recaptures, `--compose` re-lays type and sound in about 12 min a format). To host one on
+  the site, copy a share cut to `public/trailer.mp4` (under Pages' 25 MB limit) and `?teaser=1` will play it. Delete the untracked
+  `src/teaser/Teaser.tsx` and `scripts/teaser.mjs` (the old iframe teaser) when convenient.
 0. **Feel-test on a phone**:
    - Sideways: the Daily, the canteen and the board (✕ in reach, two across), and the title's Customize panel.
    - A zero-honour chase round steps and corners: is 1.8 reach plus the 15% burst fair, or too sticky?

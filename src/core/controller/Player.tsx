@@ -28,6 +28,7 @@ import type { CampusNPC } from '../npcs/mockRoster';
 import { useStore } from '../activities/store';
 import { leagueAim, leagueBody, leagueMove, lookBy } from '../league/leagueLive';
 import { TITLE_POSE, titleStage } from '../scenic/titleShot';
+import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
 
 export interface TeleportCommand {
@@ -726,6 +727,12 @@ export const Player: React.FC<PlayerProps> = ({
     shot.apply(camera as THREE.PerspectiveCamera, dt);
     if (shot.showsPlayer) bodyFade.current = bodyFadeAt(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0);
     else if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);
+    }
+    // The trailer's cameras (`?cine=1`) film a player who runs: steer in the frame of the lens that is on screen, so the run keeps its heading
+    // whichever way the shot looks. In the game a shot holds the player still, and the rig's own frame stays as it was
+    if (CINE && cameraShot.current && shot.amount > 0.999) {
+      camera.getWorldDirection(_lookDir);
+      if (!isFiniteVec3(_lookDir)) _lookDir.set(0, 0, -1);
     }
 
     // Steering goes by heading; the controller wants them in the visible camera's frame
