@@ -3,7 +3,7 @@
 _Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
-- **Launch trailer rendered offline (`npm run trailer`), 2026-12-16: commit `TRAILER_HASH`**, on `feat/trailer` from `main` at `4269a57`.
+- **Launch trailer rendered offline (`npm run trailer`), 2026-12-16: commit `341fcbf`**, on `feat/trailer` from `main` at `4269a57`.
   **Not pushed, not deployed.** Replaces the live multi-iframe teaser (it choked this laptop's Intel HD 520 at about 47 s). A 60 s, 128 BPM GTA-style
   trailer in two native formats, `tmp_trailer/mvit-world-trailer-16x9.mp4` (1920 x 1080) and `-9x16.mp4` (1080 x 1920), plus `-share.mp4` copies
   (720p, about 3 Mbit/s) for WhatsApp and Reels. Every picture is the real game; no screen recording, no stickers.
