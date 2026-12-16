@@ -3,6 +3,10 @@
 _Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
+- **Google Search Console verification file, 2026-12-16: commit `c0b1ef4`**, on `main`, pushed and deployed.
+  `public/google6a0b26bac7a636e9.html` (the exact line, no newline). Live: the `.html` URL answers **308** to the extensionless
+  `/google6a0b26bac7a636e9` (Cloudflare Pages strips `.html`), which answers 200 with the right text. If Search Console refuses it for the
+  redirect, use its HTML-tag method instead: one `<meta name="google-site-verification" ...>` in `index.html`'s `<head>`.
 - **Search indexing, 2026-12-16: commit `bdeb466`**, on `main`, **pushed and deployed** (live checked: `/robots.txt` 200 text/plain,
   `/sitemap.xml` 200 application/xml, JSON-LD and noscript in the served page). `public/robots.txt` (allow all, points at the sitemap),
   `public/sitemap.xml` (the home page only), a `VideoGame` JSON-LD block in `index.html` (same name, description and cover as the meta tags;
