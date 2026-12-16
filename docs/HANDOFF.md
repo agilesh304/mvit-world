@@ -3,6 +3,12 @@
 _Last updated: 2026-12-16. Update this file at the end of every session._
 
 ## Status
+- **Search indexing, 2026-12-16: commit `bdeb466`**, on `main`, **pushed and deployed** (live checked: `/robots.txt` 200 text/plain,
+  `/sitemap.xml` 200 application/xml, JSON-LD and noscript in the served page). `public/robots.txt` (allow all, points at the sitemap),
+  `public/sitemap.xml` (the home page only), a `VideoGame` JSON-LD block in `index.html` (same name, description and cover as the meta tags;
+  author Agilesh S, about MVIT, Puducherry) and a `<noscript>` summary in `<body>`. No 3D code touched. **Next**: submit
+  `https://mvit-world.pages.dev/sitemap.xml` in Google Search Console and Bing Webmaster Tools (both free; verify with an HTML file in
+  `public/` or a meta tag); check the JSON-LD with Google's Rich Results Test. Bump `<lastmod>` in the sitemap on big releases.
 - **Link preview picture + meta tags, NPC stories as one hype feature, 2026-12-16: commit `31f3b55`**, on `main` on top of
   `6f99302`. **Not pushed, not deployed.** (1) `public/og-cover.png` (1200 x 630, `npm run og`): the real game at 16:50, the Main Gate's portal
   with the Buddha inside it, the Red Glass Tower above and the academic blocks either side, under the title MVIT WORLD, a 3D CAMPUS · GROUND
