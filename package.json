@@ -11,7 +11,8 @@
     "trailer": "vite build && node scripts/trailer.mjs",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
-    "og": "vite build && node scripts/og-cover.mjs"
+    "og": "vite build && node scripts/og-cover.mjs",
+    "favicons": "node scripts/favicons.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

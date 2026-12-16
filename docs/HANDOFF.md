@@ -1,8 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-16. Update this file at the end of every session._
+_Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
+- **Favicons from the boot emblem + WebSite JSON-LD, 2026-12-17**, on `main`, pushed and deployed (commit hash: see `git log`, the
+  "Favicons" commit). `npm run favicons` (`scripts/favicons.mjs`, headless Edge, no build needed) reads the `.boot-logo` CSS and markup from
+  `index.html`, renders it on a `#120d24` square at 1024 px (`tmp_shots/favicon-master.png`) and writes `public/favicon-48x48.png`,
+  `-96x96`, `-192x192`, `apple-touch-icon.png` (180) and `favicon.ico` (48 + 32, PNG inside). The inline SVG favicon in `index.html` is gone;
+  four `<link>` tags point at the new files. JSON-LD is now an `@graph`: `WebSite` ("MVIT World", alternates "MVIT Walk Around", "MVIT World
+  Campus Explorer") and the `VideoGame` (`isPartOf` the site). `<title>`, `og:site_name` and the WebSite name all read "MVIT World".
+  **Seen**: master, 96 px (MVIT crisp, WALK AROUND small but readable) and 48 px (MVIT readable, the ribbon text a blur, as expected at that size).
+  **Not changed**: `manifest.webmanifest` still lists `icon.svg` (the old maroon disc); point it at `favicon-192x192.png` if the installed app
+  should match. Google Search shows the new name and icon only after it recrawls (days to weeks; "Request indexing" in Search Console helps).
 - **Google Search Console verification file, 2026-12-16: commit `c0b1ef4`**, on `main`, pushed and deployed.
   `public/google6a0b26bac7a636e9.html` (the exact line, no newline). Live: the `.html` URL answers **308** to the extensionless
   `/google6a0b26bac7a636e9` (Cloudflare Pages strips `.html`), which answers 200 with the right text. If Search Console refuses it for the

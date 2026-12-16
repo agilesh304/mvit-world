@@ -26,11 +26,21 @@
     <meta name="twitter:description" content="Walk around Manakula Vinayagar Institute of Technology in 3D, hang out at Small Canteen, dodge PT Sir, and squad up in 4v4 Ground League." />
     <meta name="twitter:image" content="https://mvit-world.pages.dev/og-cover.jpg" />
     <meta name="twitter:image:alt" content="The MVIT Main Gate at golden hour, the Buddha courtyard and the Red Glass Tower behind it, with the title MVIT World" />
-    <!-- Structured data for search engines: matches the visible title and description above -->
+    <!-- Structured data for search engines: matches the visible title and description above. WebSite gives Google the site name -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
+        "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://mvit-world.pages.dev/#website",
+        "name": "MVIT World",
+        "alternateName": ["MVIT Walk Around", "MVIT World Campus Explorer"],
+        "url": "https://mvit-world.pages.dev/"
+      },
+      {
         "@type": "VideoGame",
+        "@id": "https://mvit-world.pages.dev/#game",
         "name": "MVIT World",
         "alternateName": "MVIT World — 3D Campus Explorer & Ground League",
         "description": "Walk around Manakula Vinayagar Institute of Technology in 3D, hang out at Small Canteen, dodge PT Sir, and squad up in 4v4 Ground League.",
@@ -49,7 +59,10 @@
           "name": "Manakula Vinayagar Institute of Technology",
           "alternateName": "MVIT",
           "address": { "@type": "PostalAddress", "addressLocality": "Puducherry", "addressCountry": "IN" }
-        }
+        },
+        "isPartOf": { "@id": "https://mvit-world.pages.dev/#website" }
+      }
+        ]
       }
     </script>
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -57,11 +70,11 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23a3173a'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23fcf9f3'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23ebb933'/%3E%3C/svg%3E"
-    />
+    <!-- Favicons: the boot screen's MVIT WALK AROUND emblem, made by `npm run favicons` (scripts/favicons.mjs) -->
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
