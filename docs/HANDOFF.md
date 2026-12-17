@@ -3,6 +3,15 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
+- **Home-screen icons from the vector mark, 2026-12-17: commit `COMMIT_PENDING`**, on `main`, pushed and deployed.
+  `npm run favicons` also writes `public/icon-192x192.png` and `icon-512x512.png` (transparent, edge to edge, `purpose: "any"`) and
+  `icon-maskable-192x192.png` / `-512x512.png` (`#120d24`, `purpose: "maskable"`). The maskable scale is measured, not guessed: the script finds
+  the mark's farthest painted pixel (the triangle's top corners, 127.5% of the half side) and scales it onto the 80% safe circle, a hair
+  inside: the mark fills 60.9% of the icon. `manifest.webmanifest` lists those four, `background_color` and `theme_color` are `#120d24`, name and
+  short name stay "MVIT World". `public/icon.svg` (the old maroon disc) is deleted; nothing else referenced it.
+  **Seen**: the maskable 512 with the safe circle drawn on and under a full circle mask (nothing clipped), and the `any` 512.
+  **Not changed**: `index.html`'s `<meta name="theme-color">` is still `#a3173a` (the browser bar's colour in a tab); make it `#120d24` too if the
+  tab should match the installed app. An already-installed app picks up new icons only when Chrome refreshes the manifest (can take days).
 - **PT Sir below 50 at any hour (Night Duty + dispatch), phone top-HUD fix, vector favicon, procedural soundtrack, 2026-12-17: commit
   `646a00c`**, on `main`, pushed and deployed. Draw calls unchanged (no new mesh; open world and arena as before).
   1. **PT Sir** (`ptSir.ts`, `PtSirLayer.tsx`, App): `ptEligible` no longer has hours; a meter under 50 brings him at any hour. Outside his
@@ -37,8 +46,7 @@ _Last updated: 2026-12-17. Update this file at the end of every session._
   four `<link>` tags point at the new files. JSON-LD is now an `@graph`: `WebSite` ("MVIT World", alternates "MVIT Walk Around", "MVIT World
   Campus Explorer") and the `VideoGame` (`isPartOf` the site). `<title>`, `og:site_name` and the WebSite name all read "MVIT World".
   **Seen**: master, 96 px (MVIT crisp, WALK AROUND small but readable) and 48 px (MVIT readable, the ribbon text a blur, as expected at that size).
-  **Not changed**: `manifest.webmanifest` still lists `icon.svg` (the old maroon disc); point it at `favicon-192x192.png` if the installed app
-  should match. Google Search shows the new name and icon only after it recrawls (days to weeks; "Request indexing" in Search Console helps).
+  (The manifest's old `icon.svg` was replaced later the same day, see above.) Google Search shows the new name and icon only after it recrawls (days to weeks; "Request indexing" in Search Console helps).
 - **Google Search Console verification file, 2026-12-16: commit `c0b1ef4`**, on `main`, pushed and deployed.
   `public/google6a0b26bac7a636e9.html` (the exact line, no newline). Live: the `.html` URL answers **308** to the extensionless
   `/google6a0b26bac7a636e9` (Cloudflare Pages strips `.html`), which answers 200 with the right text. If Search Console refuses it for the

@@ -6,6 +6,9 @@
  *   public/favicon-48x48.png, favicon-96x96.png, favicon-192x192.png   transparent, edge to edge (browser tabs, Google Search's 48 px+)
  *   public/favicon.ico                                                  48, 32 and 16, PNG inside, transparent
  *   public/apple-touch-icon.png                                         180, the mark on #120d24 (iOS fills transparency with black)
+ *   public/icon-192x192.png, icon-512x512.png                           the web app manifest's `any` icons: transparent, edge to edge
+ *   public/icon-maskable-192x192.png, icon-maskable-512x512.png         its `maskable` icons: #120d24, the whole mark inside the centre 80%
+ *                                                                       circle, so Android's circle and squircle masks never clip the triangle
  * Browsers that read SVG icons take public/favicon.svg itself (index.html), razor sharp at any size.
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -49,6 +52,29 @@ await writeFile(
     .toBuffer()
 );
 
+// The web app manifest's icons (manifest.webmanifest): `any` as they are, `maskable` on the night ground inside the safe circle
+for (const size of [192, 512]) await writeFile(path.join(pub, `icon-${size}x${size}.png`), await png(size));
+// how far from the centre the mark paints, as a share of the master's half side: scale it so that point lands on the safe circle
+const { data: alpha, info } = await sharp(master).extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+let reach = 0;
+for (let y = 0; y < info.height; y++)
+  for (let x = 0; x < info.width; x++)
+    if (alpha[y * info.width + x] > 24) reach = Math.max(reach, Math.hypot(x + 0.5 - info.width / 2, y + 0.5 - info.height / 2));
+const SAFE = 0.8; // the maskable spec's safe zone: a circle 80% of the icon's width
+const markShare = Math.min(1, (SAFE * (info.width / 2)) / reach) * 0.97; // a hair inside, for the resampling's soft edge
+for (const size of [192, 512]) {
+  const inner = Math.round(size * markShare);
+  await writeFile(
+    path.join(pub, `icon-maskable-${size}x${size}.png`),
+    await sharp({ create: { width: size, height: size, channels: 4, background: IOS_GROUND } })
+      .composite([{ input: await png(inner), left: Math.round((size - inner) / 2), top: Math.round((size - inner) / 2) }])
+      .flatten({ background: IOS_GROUND })
+      .png({ compressionLevel: 9 })
+      .toBuffer()
+  );
+}
+console.log(`maskable: the mark at ${(markShare * 100).toFixed(1)}% of the icon (it reaches ${((reach / (info.width / 2)) * 100).toFixed(1)}% of the half side)`);
+
 // favicon.ico: an ICONDIR header, one 16-byte entry per size, then each image as PNG (Vista and later, every browser)
 const icoSizes = [48, 32, 16];
 const images = await Promise.all(icoSizes.map(png));
@@ -68,4 +94,4 @@ images.forEach((img, i) => {
   offset += img.length;
 });
 await writeFile(path.join(pub, 'favicon.ico'), Buffer.concat([head, ...images]));
-console.log('icons written to public/:', [...Object.keys(files), 'apple-touch-icon.png', 'favicon.ico'].join(', '));
+console.log('icons written to public/:', [...Object.keys(files), 'apple-touch-icon.png', 'icon-192x192.png', 'icon-512x512.png', 'icon-maskable-192x192.png', 'icon-maskable-512x512.png', 'favicon.ico'].join(', '));
