@@ -24,6 +24,7 @@ import { CoinIcon } from './ProgressCard';
 import type { PlayerProfile } from './SpawnModal';
 import { SettingsDrawer } from './SettingsDrawer';
 import { IdChip } from './conduct/IdChip';
+import { PtWarningChip, type PtWarning } from './conduct/PtWarningChip';
 import { conductTier } from '../core/data/conduct';
 import type { WaveTarget } from '../core/presence/LiveLayer';
 
@@ -63,6 +64,8 @@ interface CampusHUDProps {
   /** the college ID, and the switch for it */
   idWorn: boolean;
   onToggleId: () => void;
+  /** PT Sir on patrol for a meter below 50, on Night Duty, or chasing */
+  ptWarning: PtWarning;
 }
 
 const HINT_KEY = 'mvit_world_controls_seen';
@@ -138,6 +141,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onInspectNpc,
   idWorn,
   onToggleId,
+  ptWarning,
 }) => {
   const copy = useCopy();
   const [mapOpen, setMapOpen] = useState(false);
@@ -187,10 +191,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   return (
     <>
       <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:p-4 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))]">
-        <div className="flex items-start justify-between gap-3">
+        {/* On an upright phone (<= 430 px, index.css .hud-top) this becomes a grid: the status strip on its own row, then the place beside the
+            minimap, so the two never overlap */}
+        <div className="hud-top flex items-start justify-between gap-3">
           {/* Where you are, and when */}
-          <div className="flex min-w-0 flex-col items-start gap-2">
-          <div data-ui-control="true" className="hud-loc pointer-events-auto">
+          <div className="hud-top-left flex min-w-0 flex-1 flex-col items-start gap-2">
+          <div data-ui-control="true" className="hud-loc hud-top-loc pointer-events-auto">
             {/* no room on an upright phone, where the arrow on the minimap shows the same */}
             <svg width="40" height="40" viewBox="-22 -22 44 44" className="hidden shrink-0 sm:block" role="img" aria-label={`Bearing ${(360 - Math.round(headingDeg)) % 360} degrees`}>
               <circle r="20" fill="#14191d" stroke="#c22349" strokeWidth="2" />
@@ -209,18 +215,19 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             </div>
           </div>
           {/* On a phone held sideways these share a row, clear of the thumb stick */}
-          <div className="flex flex-col items-start gap-2 [@media(max-height:480px)]:flex-row">
+          <div className="hud-top-chips flex flex-col items-start gap-2 [@media(max-height:480px)]:flex-row">
             {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} isTouchDevice={isTouchDevice} onQuit={onQuitActivity} />}
             <IdChip worn={idWorn} score={progress.conduct.score} tier={conductTier(progress.conduct.score)} onToggle={onToggleId} />
+            <PtWarningChip warning={ptWarning} isTouchDevice={isTouchDevice} />
             <FreshnessChip vitals={vitals} />
             <PerkChips perks={perks} />
             <HeldChip held={held} isTouchDevice={isTouchDevice} onEat={onEat} />
           </div>
           </div>
 
-          <div className="flex shrink-0 flex-col items-end gap-2">
+          <div className="hud-top-right flex shrink-0 flex-col items-end gap-2">
             {/* one status strip: who you are, your coins, then sound, full screen and the settings (voice, graphics) */}
-            <div className="hud-strip pointer-events-auto" data-ui-control="true">
+            <div className="hud-strip hud-top-strip pointer-events-auto" data-ui-control="true">
               <button
                 type="button"
                 onClick={onOpenProfileModal}
@@ -228,7 +235,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 className="hud-strip-item"
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: profile.color }} />
-                <span className="font-display max-w-[64px] truncate font-extrabold uppercase sm:max-w-[120px]">{profile.name || copy.arrival.fallbackName}</span>
+                <span className="hud-strip-name font-display max-w-[64px] truncate font-extrabold uppercase sm:max-w-[120px]">{profile.name || copy.arrival.fallbackName}</span>
                 <span className="hud-strip-arrow" aria-hidden="true">→</span>
                 <span className="text-canary inline-flex items-center gap-1 font-extrabold">
                   <CoinIcon size={13} />
@@ -254,7 +261,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               </button>
             </div>
             {/* stacked, or side by side on a phone held sideways, where the action buttons need the height */}
-            <div className="flex flex-col items-end gap-2 [@media(max-height:480px)]:flex-row-reverse [@media(max-height:480px)]:items-start">
+            <div className="hud-top-map flex flex-col items-end gap-2 [@media(max-height:480px)]:flex-row-reverse [@media(max-height:480px)]:items-start">
             <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} session={session} onOpen={() => setMapOpen(true)} />
             <button
               type="button"

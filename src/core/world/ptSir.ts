@@ -59,8 +59,26 @@ export const PT_ALERT = {
   seenAfter: 6,
 } as const;
 export const ptAlert = (conduct: number): boolean => conduct <= PT_ALERT_CONDUCT;
-/** His hours for this meter, IST */
+/** His duty hours for this meter, IST. Outside them a meter below PT_CONDUCT still brings him: the Night Duty patrol (ptNightDuty) */
 export const ptHours = (conduct: number): readonly [number, number] => (ptAlert(conduct) ? PT_ALERT.hours : PT_HOURS);
+/** After hours with a meter below PT_CONDUCT: the Night Duty / emergency patrol, sent out from the nearest open corridor */
+export const ptNightDuty = (conduct: number, hour: number): boolean => {
+  const [from, to] = ptHours(conduct);
+  return conduct < PT_CONDUCT && (hour < from || hour >= to);
+};
+/** Night Duty: a shorter wait than the day's (he is sent for, not passing by) */
+export const PT_NIGHT = { armSeconds: 20 } as const;
+
+/**
+ * Sent for: when the player's own footsteps are too short for him to appear behind them (just arrived by the map, standing about) or every
+ * spot behind is in sight, he is dispatched this long past the wait from the nearest open point `dispatch()` finds, and runs from there
+ */
+export const PT_DISPATCH = {
+  after: 6,
+  /** how far from the player the dispatch point may be */
+  near: 12,
+  far: 24,
+} as const;
 
 /** Seconds before he can come again: after a finished lap, an escape, a bailed lap, a lap out of time */
 export const PT_COOLDOWN = { lap: 600, escape: 240, bail: 240, fail: 240 } as const;
@@ -98,13 +116,13 @@ export function startCooldown(kind: PtCooldown, now = Date.now()): number {
 }
 
 /**
- * Does he take an interest at all? The meter, the hour, the cooldown, and a lap already run today (the lap counts once a day). In the
- * zero-honour alert the hours are longer and the cooldown gives way to a short grace after the last chase (`since`, epoch ms)
+ * Does he take an interest at all? The meter, the cooldown, and a lap already run today (the lap counts once a day). Any hour: in his duty
+ * hours he is on his rounds, after them the Night Duty patrol is sent (ptNightDuty). In the zero-honour alert the cooldown gives way to a
+ * short grace after the last chase (`since`, epoch ms). `hour` is kept for the callers; it no longer keeps him away
  */
 export function ptEligible(o: { conduct: number; hour: number; now: number; until: number; since?: number; lappedToday: boolean }): boolean {
-  const [from, to] = ptHours(o.conduct);
   const rested = ptAlert(o.conduct) ? o.now >= Math.min(o.until, (o.since ?? 0) + PT_ALERT.grace * 1000) : o.now >= o.until;
-  return o.conduct < PT_CONDUCT && o.hour >= from && o.hour < to && rested && !o.lappedToday;
+  return o.conduct < PT_CONDUCT && Number.isFinite(o.hour) && rested && !o.lappedToday;
 }
 
 /**
@@ -125,11 +143,14 @@ export interface PtInput {
   eligible: boolean;
   /** the zero-honour alert (ptAlert): he comes sooner, runs a touch harder, reaches further */
   alert?: boolean;
+  /** Night Duty (ptNightDuty): after hours, sent for sooner */
+  night?: boolean;
 }
 
 export type PtPhase = 'off' | 'whistle' | 'chase' | 'caught' | 'winded' | 'leaving' | 'coach';
 export type PtEscape = 'gap' | 'time' | 'called-off';
-export type PtEvent = { type: 'appear' } | { type: 'go' } | { type: 'whistle' } | { type: 'caught' } | { type: 'escaped'; why: PtEscape };
+/** `appear` carries `dispatched` when he was sent from a dispatch point rather than appearing behind the player */
+export type PtEvent = { type: 'appear'; dispatched?: boolean } | { type: 'go' } | { type: 'whistle' } | { type: 'caught' } | { type: 'escaped'; why: PtEscape };
 
 export interface PtPose {
   x: number;
@@ -160,12 +181,19 @@ export class PtChase {
   /** how far along the trail he is */
   private sd = 0;
   private sinceWhistle = 0;
+  /** seconds until the next dispatch search */
+  private tryIn = 0;
   private p = { x: 0, y: 0, z: 0 };
   private started = false;
   /** Is the straight line between two points free at waist height? PtSirLayer casts a ray, verify tests the solids. Without it, no lunge */
   clear: ((ax: number, az: number, bx: number, bz: number) => boolean) | null = null;
   /** Is this point out of the player's sight? He appears and leaves only there. Without it, everywhere is out of sight */
   unseen: ((x: number, y: number, z: number) => boolean) | null = null;
+  /**
+   * The nearest open point to be sent from, PT_DISPATCH.near to .far from the player's feet, with nothing between it and them (PtSirLayer
+   * tries rays round the player; verify plays the rules with a stand-in). Out of sight if any is. Without it, he is only ever sent from behind
+   */
+  dispatch: ((x: number, y: number, z: number) => { x: number; y: number; z: number } | null) | null = null;
 
   /** Is he on campus at all (drawn)? */
   get shown(): boolean {
@@ -298,7 +326,7 @@ export class PtChase {
     } else this.addStep(i.x, i.y, i.z);
     const paused = i.freedom === 'paused';
     if (!paused) this.t += dt;
-    const arm = i.alert ? PT_ALERT.armSeconds : PT.armSeconds;
+    const arm = i.alert ? PT_ALERT.armSeconds : i.night ? PT_NIGHT.armSeconds : PT.armSeconds;
     const top = i.alert ? PT.speed * PT_ALERT.speedBoost : PT.speed;
     const reach = i.alert ? PT_ALERT.catchReach : PT.catchReach;
 
@@ -309,11 +337,28 @@ export class PtChase {
         if (this.armed < arm) break;
         const at = this.spawnPoint();
         const anyway = i.alert === true && this.armed >= arm + PT_ALERT.seenAfter;
-        if (!at || (this.unseen && !this.unseen(at.x, at.y, at.z) && !anyway)) break;
+        if (at && (!this.unseen || this.unseen(at.x, at.y, at.z) || anyway)) {
+          this.armed = 0;
+          this.place(at, this.lastS - PT.spawnBack);
+          this.setPhase('whistle');
+          out.push({ type: 'appear' }, { type: 'whistle' });
+          break;
+        }
+        // No spot behind the player to come from: sent for instead, from the nearest open point, never left waiting far away
+        if (this.armed < arm + PT_DISPATCH.after || !this.dispatch) break;
+        // a search is a ring of rays: twice a second is plenty
+        if ((this.tryIn -= dt) > 0) break;
+        this.tryIn = 0.5;
+        const from = this.dispatch(i.x, i.y, i.z);
+        if (!from || ![from.x, from.y, from.z].every(Number.isFinite)) break;
+        const d = Math.hypot(i.x - from.x, i.z - from.z);
+        if (d < PT_DISPATCH.near - 0.5 || d > PT_DISPATCH.far + 0.5) break;
         this.armed = 0;
-        this.place(at, this.lastS - PT.spawnBack);
+        // his way in is the straight open line to the player, then their footsteps from here on
+        this.trail = [{ ...from, s: 0 }, { x: i.x, y: i.y, z: i.z, s: d }];
+        this.place(from, 0);
         this.setPhase('whistle');
-        out.push({ type: 'appear' }, { type: 'whistle' });
+        out.push({ type: 'appear', dispatched: true }, { type: 'whistle' });
         break;
       }
       case 'whistle':

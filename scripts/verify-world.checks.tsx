@@ -123,7 +123,8 @@ import { DOG_HEEL, DOG_HOME, DOG_LOST_GAP, DOG_REACH, DOG_SPRINT, DOG_STAMINA_SE
 import { DOG_PART_COUNT, createDogMesh, getDogGeometry, poseDog, restingAnim } from '../src/core/world/dogRig';
 import { drinkJuice, buySnack as buySnackRule } from '../src/core/data/progressRules';
 import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
-import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_ALERT, PT_ALERT_CONDUCT, PT_CONDUCT, PT_COOLDOWN, PT_HOURS, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
+import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_ALERT, PT_ALERT_CONDUCT, PT_CONDUCT, PT_COOLDOWN, PT_DISPATCH, PT_HOURS, PT_NIGHT, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, ptNightDuty, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
+import { musicForHour, pickMusic } from '../src/core/audio/soundtrack';
 import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } from '../src/core/world/ptRig';
 import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
 import { runLock, runsByKey, toggleRun } from '../src/core/controller/runToggle';
@@ -2865,8 +2866,10 @@ console.log('\n== PT Sir ==');
   const today = '2026-12-11';
   // ---- When he comes: the meter, the hour, the cooldown, a lap already run today
   const base = { conduct: 32, hour: 10, now: 1000, until: 0, lappedToday: false };
-  const whenOk = ptEligible(base) && !ptEligible({ ...base, conduct: PT_CONDUCT }) && ptEligible({ ...base, conduct: PT_CONDUCT - 1 }) && !ptEligible({ ...base, hour: PT_HOURS[0] - 0.01 }) &&
-    ptEligible({ ...base, hour: PT_HOURS[0] }) && !ptEligible({ ...base, hour: PT_HOURS[1] }) && !ptEligible({ ...base, until: 1001 }) && !ptEligible({ ...base, lappedToday: true }) &&
+  // any hour below 50: his rounds in his hours, the Night Duty patrol after them
+  const whenOk = ptEligible(base) && !ptEligible({ ...base, conduct: PT_CONDUCT }) && ptEligible({ ...base, conduct: PT_CONDUCT - 1 }) && ptEligible({ ...base, hour: PT_HOURS[0] - 0.01 }) &&
+    ptEligible({ ...base, hour: 2 }) && ptEligible({ ...base, hour: 23.5 }) && !ptEligible({ ...base, until: 1001 }) && !ptEligible({ ...base, lappedToday: true }) &&
+    !ptNightDuty(32, 10) && ptNightDuty(32, PT_HOURS[1]) && ptNightDuty(32, 2) && !ptNightDuty(PT_CONDUCT, 23) && !ptNightDuty(5, 20) && ptNightDuty(5, 22) &&
     PT_CONDUCT > CONDUCT_LOW && PT_CONDUCT < CONDUCT_START;
   const cooldownsOk = PT_COOLDOWN.lap >= 600 && PT_COOLDOWN.escape >= 180 && PT_COOLDOWN.bail >= 180 && PT_COOLDOWN.fail >= 180;
 
@@ -2906,9 +2909,40 @@ console.log('\n== PT Sir ==');
   const inView = has(hidden, 'appear');
   hidden.brain.unseen = () => true;
   go(hidden, 0.1, PLAYER_MOTION.walk);
-  check('PT Sir comes only for a low meter in the day, after a while of free roaming, out of sight, never during an errand, match or seat, never in a cooldown or after a lap today',
+  check('PT Sir comes only for a meter below 50 (on his rounds by day, on Night Duty after hours), after a while of free roaming, out of sight, never during an errand, match or seat, never in a cooldown or after a lap today',
     whenOk && cooldownsOk && !has(busy, 'appear') && !has(unfit, 'appear') && waited && lateBy > 4 && lateBy < 6 && !inView && has(hidden, 'appear'),
-    `below ${PT_CONDUCT}, ${PT_HOURS[0]}:00 to ${PT_HOURS[1]}:00, after ${PT.armSeconds} s free; cooldowns ${Object.values(PT_COOLDOWN).join('/')} s`);
+    `below ${PT_CONDUCT}, any hour (Night Duty outside ${PT_HOURS[0]}:00 to ${PT_HOURS[1]}:00), after ${PT.armSeconds} s free; cooldowns ${Object.values(PT_COOLDOWN).join('/')} s`);
+
+  // ---- Sent for: standing still after a trip by the map (no footsteps to come from), or every spot behind in sight, he is dispatched from
+  // the nearest open point and runs in; at night sooner. Without a dispatch point he waits; a point too near or too far is refused
+  const still = (night: boolean, at: { x: number; y: number; z: number } | null, seen = false) => {
+    const b = new PtChase();
+    const events: PtEvent[] = [];
+    let when = -1;
+    let asked = 0;
+    b.dispatch = (x, y, z) => {
+      asked++;
+      return at && { x: x + at.x, y: y + at.y, z: z + at.z };
+    };
+    if (seen) b.unseen = () => false;
+    for (let i = 0; i < 60 * 60; i++) {
+      const ev = b.tick({ dt: 1 / 60, x: 5, y: 0, z: 5, freedom: 'free', eligible: true, night });
+      events.push(...ev);
+      if (when < 0 && ev.some((e) => e.type === 'appear')) when = (i + 1) / 60;
+    }
+    const sent = events.find((e) => e.type === 'appear');
+    return { b, when, sent: sent?.type === 'appear' && sent.dispatched === true, caught: events.some((e) => e.type === 'caught'), asked };
+  };
+  const dayStill = still(false, { x: 0, y: 0, z: -16 });
+  const nightStill = still(true, { x: 12, y: 0, z: 9 });
+  const noPoint = still(false, null);
+  const tooNear = still(false, { x: 0, y: 0, z: -4 });
+  const tooFar = still(false, { x: 0, y: 0, z: -40 });
+  check('below 50 PT Sir is sent for even to a player standing still with no footsteps behind them: from the nearest open point, sooner on Night Duty, and he runs in and catches them',
+    dayStill.sent && Math.abs(dayStill.when - PT.armSeconds - PT_DISPATCH.after) < 0.1 && dayStill.caught && nightStill.sent && Math.abs(nightStill.when - PT_NIGHT.armSeconds - PT_DISPATCH.after) < 0.1 &&
+      nightStill.caught && PT_NIGHT.armSeconds < PT.armSeconds && noPoint.when < 0 && tooNear.when < 0 && tooFar.when < 0 && noPoint.asked < 60 * 2 * 60 / 10 &&
+      [dayStill.b, nightStill.b].every((b) => [b.pose.x, b.pose.y, b.pose.z, b.pose.yaw].every(Number.isFinite)),
+    `sent after ${dayStill.when.toFixed(1)} s by day, ${nightStill.when.toFixed(1)} s on Night Duty; ${noPoint.asked} searches in a minute with nowhere to come from`);
 
   // ---- A stroll is caught; a sprint (with a second to react) loses him; both on the player's own footsteps
   const walker = ring();
@@ -2936,7 +2970,7 @@ console.log('\n== PT Sir ==');
   const zero = { conduct: 0, hour: 10, now: 100_000, until: 100_000 + PT_COOLDOWN.escape * 1000, since: 100_000, lappedToday: false };
   const alertWhen = !ptEligible(zero) && ptEligible({ ...zero, now: zero.since + PT_ALERT.grace * 1000 }) && ptEligible({ ...zero, conduct: PT_ALERT_CONDUCT, now: zero.since + PT_ALERT.grace * 1000 }) &&
     !ptEligible({ ...zero, conduct: PT_ALERT_CONDUCT + 1, now: zero.since + PT_ALERT.grace * 1000 }) && ptEligible({ ...zero, hour: 6, until: 0 }) && ptEligible({ ...zero, hour: 20.9, until: 0 }) &&
-    !ptEligible({ ...zero, hour: 21, until: 0 }) && !ptEligible({ ...zero, hour: 5.9, until: 0 }) && !ptEligible({ ...zero, conduct: 20, hour: 7, until: 0 });
+    !ptNightDuty(0, 6) && !ptNightDuty(0, 20.9) && ptNightDuty(0, 21) && ptNightDuty(0, 5.9) && ptNightDuty(20, 7) && ptEligible({ ...zero, hour: 23, until: 0 });
   const quick = ring();
   const quickAt = go(quick, 60, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'appear', true);
   const quickCaught = go(quick, 40, PLAYER_MOTION.walk, 'free', true, (e) => e.type === 'caught', true);
@@ -2948,7 +2982,7 @@ console.log('\n== PT Sir ==');
   go(fled, 1, PLAYER_MOTION.walk, 'free', true, undefined, true);
   go(fled, 40, PLAYER_MOTION.run, 'free', true, (e) => e.type === 'escaped', true);
   const fledOk = fled.events.some((e) => e.type === 'escaped' && e.why === 'gap');
-  check('at Conduct 15 or less PT Sir comes in 8 s, 06:00 to 21:00, 45 s after the last chase, catches a stroller sooner, and a sprint still loses him',
+  check('at Conduct 15 or less PT Sir comes in 8 s, on his rounds 06:00 to 21:00 (Night Duty after), 45 s after the last chase, catches a stroller sooner, and a sprint still loses him',
     alertWhen && Math.abs(quickAt - PT_ALERT.armSeconds) < 0.1 && has(quick, 'caught') && quickCaught < caughtIn && has(inSight, 'appear') && Math.abs(seenAt - PT_ALERT.armSeconds - PT_ALERT.seenAfter) < 0.1 &&
       fledOk && PT.speed * PT_ALERT.speedBoost < PLAYER_MOTION.run && PT_ALERT.catchReach > PT.catchReach && quick.bad + inSight.bad + fled.bad === 0,
     `appears after ${quickAt.toFixed(1)} s (${seenAt.toFixed(1)} s if always in sight), catches a stroller in ${quickCaught.toFixed(1)} s (normally ${caughtIn.toFixed(1)} s); a sprinter escapes`);
@@ -3112,6 +3146,18 @@ console.log('\n== PT Sir ==');
   check('PT Sir is one mesh and one draw call that casts no shadow, every gesture solves, and his uniforms fit old phones',
     ptArmFaults.length === 0 && Math.max(...parts) === PT_PART_COUNT - 1 && PT_PART_COUNT * 4 < 128 && !ptMesh.castShadow && ptMesh.children.length === 0 && (ptGeo.attributes.position.array as Float32Array).every(Number.isFinite),
     ptArmFaults.join(', ') || `${ptGeo.attributes.position.count / 3} triangles, ${PT_PART_COUNT * 4} uniform vectors`);
+}
+
+// ================================================================ The music (audio/soundtrack.ts)
+console.log('\n== Music ==');
+{
+  const at = (o: Partial<Parameters<typeof pickMusic>[0]>) => pickMusic({ title: false, quiet: false, chase: false, watch: false, hour: 10, ...o });
+  const hours = [6, 12, 16, 16.5, 18.4, 19.4, 19.6, 23, 2, 4.9].map(musicForHour);
+  check('the music follows the moment: the title, the IST hour (day, dusk, night), PT Sir on patrol below 50 and his chase, silent in Ground League and the cut-scene',
+    at({ title: true, chase: true }) === 'title' && at({ quiet: true, chase: true }) === 'off' && at({ chase: true, watch: true }) === 'chase' && at({ watch: true, hour: 23 }) === 'watch' &&
+      at({}) === 'day' && at({ hour: 17 }) === 'dusk' && at({ hour: 22 }) === 'night' && hours.join() === 'day,day,day,dusk,dusk,dusk,night,night,night,night' &&
+      musicForHour(-1) === 'night' && musicForHour(36) === 'day',
+    hours.join(', '));
 }
 
 console.log('\n== Texture recovery ==');

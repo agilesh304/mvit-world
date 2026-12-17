@@ -1,60 +1,56 @@
 /**
- * The site's favicons, made from the boot screen's MVIT WALK AROUND emblem (the `.boot-logo` CSS in index.html, read from the file so the two
- * never drift apart), centred on a #120d24 square. `npm run favicons`. Headless Edge, no window opens; needs no build.
+ * The site's icons, from the vector mark public/favicon.svg (the boot emblem's triangle, sunset and a bold M, drawn for small sizes).
+ * `npm run favicons`. Only sharp: no browser, no build, no web fonts (the M is a path).
  *
- * One 1024 x 1024 master is rendered, then sharp scales it down:
- *   public/favicon-48x48.png, favicon-96x96.png, favicon-192x192.png, apple-touch-icon.png (180), favicon.ico (48 and 32, PNG inside)
- * The master is kept in tmp_shots/favicon-master.png.
+ * The SVG is rendered once at 1024 x 1024 on a transparent ground (tmp_shots/favicon-master.png), then scaled down with lanczos3:
+ *   public/favicon-48x48.png, favicon-96x96.png, favicon-192x192.png   transparent, edge to edge (browser tabs, Google Search's 48 px+)
+ *   public/favicon.ico                                                  48, 32 and 16, PNG inside, transparent
+ *   public/apple-touch-icon.png                                         180, the mark on #120d24 (iOS fills transparency with black)
+ * Browsers that read SVG icons take public/favicon.svg itself (index.html), razor sharp at any size.
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pub = path.join(root, 'public');
 const out = path.join(root, 'tmp_shots');
-const SIDE = 264; // CSS px: the 220 x 196 emblem plus balanced padding
-const SCALE = 1024 / SIDE;
+const MASTER = 1024;
+/** the iOS icon's ground, as the boot screen's night */
+const IOS_GROUND = '#120d24';
+/** share of the iOS icon the mark fills (iOS rounds the corners off) */
+const IOS_FILL = 0.8;
 
-const html = await readFile(path.join(root, 'index.html'), 'utf8');
-const css = html.match(/<style>([\s\S]*?)<\/style>/)?.[1];
-const logo = html.match(/<div class="boot-logo"[\s\S]*?<\/div>\s*<\/div>/)?.[0];
-if (!css || !logo) throw new Error('could not find the boot logo in index.html');
-
-const page = `<!doctype html><html><head><meta charset="utf-8" />
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=block" rel="stylesheet" />
-<style>${css}
-  * { margin: 0; box-sizing: content-box; }
-  html, body { width: ${SIDE}px; height: ${SIDE}px; overflow: hidden; background: #120d24; }
-  /* #boot gives the ribbon its text colour in the game; the visible emblem (triangle top to tip) sits 7 px above the box's centre */
-  body { display: flex; align-items: center; justify-content: center; color: #eef1f0; }
-  .boot-logo { transform: translateY(7px); }
-  .boot-sun { animation: none !important; }
-</style></head><body>${logo}</body></html>`;
-
-const browser = await chromium.launch({ channel: process.env.SHOTS_CHANNEL || 'msedge', headless: true });
+const svg = await readFile(path.join(pub, 'favicon.svg'));
+const viewBox = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(svg.toString())?.slice(1).map(Number);
+if (!viewBox || viewBox[0] !== viewBox[1]) throw new Error('public/favicon.svg needs a square viewBox "0 0 N N"');
+// density is dots per inch against the SVG's 72: this many make the viewBox MASTER pixels wide
+const master = await sharp(svg, { density: (72 * MASTER) / viewBox[0] })
+  .resize(MASTER, MASTER, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .png()
+  .toBuffer();
 await mkdir(out, { recursive: true });
-let master;
-try {
-  const tab = await browser.newPage({ viewport: { width: SIDE, height: SIDE }, deviceScaleFactor: SCALE });
-  await tab.setContent(page, { waitUntil: 'networkidle' });
-  await tab.evaluate(() => document.fonts.ready);
-  const ok = await tab.evaluate(() => document.fonts.check('900 64px "Bricolage Grotesque"') && document.fonts.check('800 12px "DM Sans"'));
-  if (!ok) console.warn('web fonts did not load (offline?): the system font was used');
-  master = await tab.screenshot({ type: 'png', clip: { x: 0, y: 0, width: SIDE, height: SIDE } });
-} finally {
-  await browser.close();
-}
 await writeFile(path.join(out, 'favicon-master.png'), master);
 
 const png = (size) => sharp(master).resize(size, size, { kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toBuffer();
-const files = { 'favicon-48x48.png': 48, 'favicon-96x96.png': 96, 'favicon-192x192.png': 192, 'apple-touch-icon.png': 180 };
+const files = { 'favicon-48x48.png': 48, 'favicon-96x96.png': 96, 'favicon-192x192.png': 192 };
 for (const [name, size] of Object.entries(files)) await writeFile(path.join(pub, name), await png(size));
 
+// apple-touch-icon.png: the mark centred on the night ground
+const touch = 180;
+const inner = Math.round(touch * IOS_FILL);
+await writeFile(
+  path.join(pub, 'apple-touch-icon.png'),
+  await sharp({ create: { width: touch, height: touch, channels: 4, background: IOS_GROUND } })
+    .composite([{ input: await png(inner), left: Math.round((touch - inner) / 2), top: Math.round((touch - inner) / 2) }])
+    .flatten({ background: IOS_GROUND })
+    .png({ compressionLevel: 9 })
+    .toBuffer()
+);
+
 // favicon.ico: an ICONDIR header, one 16-byte entry per size, then each image as PNG (Vista and later, every browser)
-const icoSizes = [48, 32];
+const icoSizes = [48, 32, 16];
 const images = await Promise.all(icoSizes.map(png));
 const head = Buffer.alloc(6 + 16 * images.length);
 head.writeUInt16LE(0, 0);
@@ -72,4 +68,4 @@ images.forEach((img, i) => {
   offset += img.length;
 });
 await writeFile(path.join(pub, 'favicon.ico'), Buffer.concat([head, ...images]));
-console.log('favicons written to public/:', [...Object.keys(files), 'favicon.ico'].join(', '));
+console.log('icons written to public/:', [...Object.keys(files), 'apple-touch-icon.png', 'favicon.ico'].join(', '));

@@ -274,7 +274,8 @@ export interface Copy {
   };
   /** The player's condition, shared by all games */
   freshness: { label: string; value(n: number): string; steady: string; tired: string };
-  sound: { on: string; off: string };
+  /** `music`: the soundtrack's volume row in the settings (audio/soundtrack.ts); `muted`: what it says while the sound switch is off */
+  sound: { on: string; off: string; music: string; musicVolume: string; muted: string };
   /** The full-screen switch, and the phone's sideways prompt */
   screen: { full: string; exit: string; rotate: string };
   /** Sitting on a bench (world/seats.ts). `any` fits every hour. The place of a line is also the name of its voice clip (audio/voiceClips.ts) */
@@ -453,6 +454,10 @@ export interface Copy {
     role: string;
     /** `touch`: the hint is the thumb stick's, not Shift */
     spotted(touch: boolean): { title: string; body: string };
+    /** after his hours, a meter below 50: the Night Duty patrol is sent for you */
+    nightDuty(touch: boolean): { title: string; body: string };
+    /** the HUD warning while the meter is below 50 (on patrol by day, Night Duty after hours) and while he chases */
+    warning: { patrol: string; night: string; chase(touch: boolean): string; label: string };
     escaped: Record<'gap' | 'time', { title: string; body: string }>;
     /** the subtitles of the three beats */
     cut: [string, string, string];
@@ -850,7 +855,7 @@ const GENERAL: Copy = {
     sprint: (touch) => (touch ? 'Push the stick to the edge to sprint' : 'Hold Shift (or tap R) to sprint'),
   },
   freshness: { label: 'Freshness', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired hand. A juice from the canteen helps' },
-  sound: { on: 'Turn sound on', off: 'Turn sound off' },
+  sound: { on: 'Turn sound on', off: 'Turn sound off', music: 'Music', musicVolume: 'Music volume', muted: 'Sound is off' },
   screen: { full: 'Full screen', exit: 'Leave full screen', rotate: 'Rotate & Fullscreen' },
   scenic: {
     standUp: 'Stand up',
@@ -1260,6 +1265,16 @@ const GENERAL: Copy = {
       touch
         ? { title: 'PT Sir is behind you!', body: 'Push the stick to the edge to sprint and lose him, or he walks you to the ground.' }
         : { title: 'PT Sir is behind you! Hold Shift to sprint', body: 'Lose him, or he walks you to the ground. R keeps you running.' },
+    nightDuty: (touch) =>
+      touch
+        ? { title: 'Night Duty! PT Sir is on emergency patrol', body: 'Your conduct sent for him, late as it is. Push the stick to the edge to sprint and lose him.' }
+        : { title: 'Night Duty! PT Sir is on emergency patrol', body: 'Your conduct sent for him, late as it is. Hold Shift to sprint and lose him.' },
+    warning: {
+      patrol: 'PT Sir on patrol · conduct under 50',
+      night: 'Night Duty · PT Sir patrol is out',
+      chase: (touch) => (touch ? 'PT Sir is chasing! Stick to the edge' : 'PT Sir is chasing! Hold Shift'),
+      label: 'PT Sir warning',
+    },
     escaped: {
       gap: { title: 'You lost PT Sir', body: 'Hands on his knees, he shouts after you: "Next time, a lap!"' },
       time: { title: 'PT Sir gives up', body: 'He checks his stopwatch and walks back to the ground.' },
@@ -1617,7 +1632,7 @@ const LOCAL: Copy = {
     sprint: (touch) => (touch ? 'Stick ah kadaisi varaikkum thallu, sprint!' : 'Shift amukki odu (illa R tap pannu)'),
   },
   freshness: { label: 'Energy', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired ah irukka. Canteen juice oru glass podhum' },
-  sound: { on: 'Sound on pannu', off: 'Sound off pannu' },
+  sound: { on: 'Sound on pannu', off: 'Sound off pannu', music: 'Paattu', musicVolume: 'Paattu volume', muted: 'Sound off la irukku' },
   screen: { full: 'Full screen', exit: 'Full screen off', rotate: 'Thiruppi Full screen pannu' },
   scenic: {
     standUp: 'Ezhundhuko',
@@ -2027,6 +2042,16 @@ const LOCAL: Copy = {
       touch
         ? { title: 'PT Sir pinnaadi varraaru!', body: 'Stick ah kadaisi varaikkum thallu, sprint pannu! Illa ground ku kootittu povaaru.' }
         : { title: 'PT Sir pinnaadi varraaru! Shift amukki odu!', body: 'Thappichiko, illa ground ku kootittu povaaru. R amukkuna odite iruppa.' },
+    nightDuty: (touch) =>
+      touch
+        ? { title: 'Night Duty! PT Sir emergency patrol la varraaru', body: 'Un conduct naala ivlo late ah kooda vandhuttaaru. Stick ah kadaisi varaikkum thallu, sprint pannu!' }
+        : { title: 'Night Duty! PT Sir emergency patrol la varraaru', body: 'Un conduct naala ivlo late ah kooda vandhuttaaru. Shift amukki odu, thappichiko!' },
+    warning: {
+      patrol: 'PT Sir round la · conduct 50 keezha',
+      night: 'Night Duty · PT Sir patrol varraaru',
+      chase: (touch) => (touch ? 'PT Sir thorathuraaru! Stick ah thallu' : 'PT Sir thorathuraaru! Shift amukku'),
+      label: 'PT Sir warning',
+    },
     escaped: {
       gap: { title: 'PT Sir ah thappichitta!', body: 'Kaal mela kai vechu mootchu vaangi, "Adutha vaati lap confirm!" nu kathuraaru.' },
       time: { title: 'PT Sir give up!', body: 'Stopwatch ah paathutu ground ku thirumbi poraaru.' },

@@ -3,6 +3,33 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
+- **PT Sir below 50 at any hour (Night Duty + dispatch), phone top-HUD fix, vector favicon, procedural soundtrack, 2026-12-17: commit
+  `COMMIT_PENDING`**, on `main`. Draw calls unchanged (no new mesh; open world and arena as before).
+  1. **PT Sir** (`ptSir.ts`, `PtSirLayer.tsx`, App): `ptEligible` no longer has hours; a meter under 50 brings him at any hour. Outside his
+     duty hours (`PT_HOURS` 08-18, or `PT_ALERT.hours` 06-21 at 15 or less) it is **Night Duty** (`ptNightDuty`, `PT_NIGHT.armSeconds` 20 s)
+     with its own toast (`pt.nightDuty`). New **dispatch**: when the footsteps behind the player are too short (just travelled by the map,
+     standing still) or every spot behind is in sight, `PT_DISPATCH.after` (6 s) past the wait he is sent from the nearest open point
+     12-24 m away (`brain.dispatch`: 16 spokes x 4 rings, knee and waist rays, walkable, floor within 0.6, out of sight first; searched twice a
+     second at most). HUD: `ui/conduct/PtWarningChip.tsx` under the ID chip: amber "on patrol", indigo "Night Duty", red "chasing" (App
+     `ptWarning`; hidden in Ground League, during his cooldown after an escape, after a lap, and at 50+).
+  2. **Phone top HUD** (`CampusHUD.tsx`, `index.css` `.hud-top*`): at 430 px and under the top bar is a grid: the status strip on its own row
+     (right), then the place beside the minimap, then the chips. Above 430 px the place's column shrinks (`min-width: 0`, `.hud-loc` max
+     100%) and the strip never shrinks. `npm run shots -- hud-3` (360 x 800 and 390 x 844, Conduct 38 seeded through the new `storage` shot
+     option) checks overlap; `.hud-loc`, `.hud-strip` and `.pt-warning` are now in the overlap checker.
+  3. **Favicon**: `public/favicon.svg` is a hand-drawn vector mark (triangle, striped sunset, bold M as a path; transparent).
+     `npm run favicons` is now sharp only (no browser): 48/96/192 PNGs transparent and full-bleed, `favicon.ico` 48+32+16, and
+     `apple-touch-icon.png` with the mark at 80% on `#120d24`. `index.html` lists the SVG first.
+  4. **Music** (`core/audio/soundtrack.ts`, not `src/audio/`: all audio lives in `core/audio`): synthesised, no files, scheduled 0.2 s ahead
+     on sfx's AudioContext. Moods: `title` (82 BPM D-major lo-fi synthwave, a sliding veena-like pluck), `day`, `dusk`, `night` by the IST
+     hour (`musicForHour`), `watch` (Conduct under 50: a stopwatch tick), `chase` (PT Sir after you, or his lap), `off` (Ground League,
+     cut-scene, `?cine=1`). Crossfades; ducked on a bench; silent and idle when muted, hidden or at 0. Volume: ♪ Music slider in the ⚙
+     drawer and the title's Settings (`MusicSlider.tsx`, default 28%, `mvit_world_music_volume`). The title's Teaser item hushes it.
+  Also: `sfx.buzz()` skips vibration before the page's first tap (Chrome logged an intervention on a staged `?pt=chase`), and the shots'
+  overlap check skips toasts (top-centre, transient, no taps; they cover the strip for a few seconds on any phone, as before).
+  Checks: `tsc`, `npm run verify` (all pass; open world 43 Full / 39 Fast, arena 26 + 3), `npm run build`, `npm run shots -- hud-3` (0 overlaps).
+  **Seen**: the three HUD shots and the icons at 16-192 px on light and dark. **Not heard**: nobody has listened to the music; levels
+  (`trim`, `musicVolume * 1.1`, the note gains) are by arithmetic only. **Not played**: a real dispatch on the campus (verify plays the
+  rules with a stand-in point, not the colliders).
 - **Favicons from the boot emblem + WebSite JSON-LD, 2026-12-17: commit `57934a3`**, on `main`, pushed and deployed.
   `npm run favicons` (`scripts/favicons.mjs`, headless Edge, no build needed) reads the `.boot-logo` CSS and markup from
   `index.html`, renders it on a `#120d24` square at 1024 px (`tmp_shots/favicon-master.png`) and writes `public/favicon-48x48.png`,
@@ -1092,6 +1119,11 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 `?debug=map`, `?ultra=1`.
 
 ## Next steps
+- **Listen to the music** (`npm run dev -- --host`): the title (`/`), then `?autospawn&time=10:00`, `17:00`, `22:00`; Conduct under 50
+  (`watch`) and `?autospawn&pt=chase` (`chase`). Tune in `soundtrack.ts`: a song's `trim`, `bpm`, `echo`, the note gains in `play()`, and
+  `MUSIC_DEFAULT`. If it masks footsteps or the bell, lower `musicVolume * 1.1` in `level()`. On a phone, check it starts with the first tap.
+- **Try a dispatch for real**: Conduct under 50 (`localStorage` `mvit_world_progress_v1`, `conduct.score`), clear `mvit-pt-cooldown`, travel by
+  the map to APJ Space and stand still: he should whistle in from 12-24 m after about 41 s (26 s at `?time=22:00`). Tune `PT_DISPATCH`, `PT_NIGHT`.
 - **After the next deploy**: paste https://mvit-world.pages.dev into WhatsApp, X and Discord (or the Facebook Sharing Debugger) and check
   the picture shows. If WhatsApp leaves it out, switch the cover to JPEG (see Status). Open a profile card, tap Support Story on two
   students, and check the Campus Board lists "NPC Stories & Quests" once with one vote.

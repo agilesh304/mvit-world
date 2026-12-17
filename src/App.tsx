@@ -67,7 +67,8 @@ import { COPY, type Copy } from './core/copy/dictionary';
 import { ConductBanner, type BannerShot } from './ui/conduct/ConductBanner';
 import type { GameEvent } from './ui/Toasts';
 import { PtSirLayer, type CutView, type PtLayerInput } from './core/world/PtSirLayer';
-import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownSince, cooldownUntil, newCut, ptAlert, ptEligible, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
+import type { PtWarning } from './ui/conduct/PtWarningChip';
+import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownSince, cooldownUntil, newCut, ptAlert, ptEligible, ptNightDuty, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
 import { PT_LAP_ID, ptLap } from './core/activities/ptLap';
 import { createStore } from './core/activities/store';
 import type { ActivityResult } from './core/activities/types';
@@ -97,6 +98,7 @@ import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/Festive
 import { joinRoom, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
+import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -771,7 +773,7 @@ export function App() {
   /** Hints name the thumb stick on a touch screen, Shift and R on a keyboard */
   const touchHints = quality.isTouchDevice || forceTouch;
   const cutView = useMemo(() => createStore<CutView | null>(null), []);
-  const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, alert: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
+  const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, alert: false, night: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
   const ptUntil = useRef(cooldownUntil());
   const ptSince = useRef(cooldownSince());
   const lappedToday = progress.conduct.day === day && (progress.conduct.counts.lap ?? 0) >= 1;
@@ -779,6 +781,17 @@ export function App() {
   ptInput.current.freedom = cutOn || session || seat ? 'busy' : busy ? 'paused' : 'free';
   ptInput.current.eligible = ptEligible({ conduct: progress.conduct.score, hour, now: Date.now(), until: ptUntil.current, since: ptSince.current, lappedToday });
   ptInput.current.alert = ptAlert(progress.conduct.score);
+  ptInput.current.night = ptNightDuty(progress.conduct.score, hour);
+  /** He is out after you right now (whistle or run): the HUD's warning and the music's chase pulse follow it */
+  const [ptChasing, setPtChasing] = useState(false);
+  /** The HUD's PT Sir warning: chasing; on patrol for a meter below 50 (day or Night Duty); nothing once he is rested off or the meter is back */
+  const ptWarning: PtWarning = arenaOn ? null : ptChasing ? 'chase' : ptInput.current.eligible ? (ptInput.current.night ? 'night' : 'patrol') : null;
+  // The music (audio/soundtrack.ts): the title's theme, then the campus by the IST hour, PT Sir's pulse while he is after you, quiet in
+  // Ground League and the cut-scene; lower on a bench, which plays its own soundscape
+  const musicMode = CINE
+    ? 'off'
+    : pickMusic({ title: titleOn, quiet: arenaOn || cutOn, chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID, watch: ptWarning === 'patrol' || ptWarning === 'night', hour });
+  useSoundtrack(musicMode, seat !== null);
   ptInput.current.lapOn = session?.plugin.id === PT_LAP_ID;
   const ptMood = (act: PtLayerInput['mood']['act']) => {
     ptInput.current.mood = { act, at: performance.now() / 1000 };
@@ -900,10 +913,12 @@ export function App() {
     for (const e of events) {
       switch (e.type) {
         case 'appear':
+          setPtChasing(true);
           sfx.whistle(true);
           sfx.buzz(40);
           dogHears('whistle');
-          sayCopy((c) => c.pt.spotted(touchHints));
+          if (ptInput.current.night) sayCopy((c) => c.pt.nightDuty(touchHints));
+          else sayCopy((c) => c.pt.spotted(touchHints));
           break;
         case 'whistle': {
           if (appeared) break;
@@ -913,9 +928,11 @@ export function App() {
           break;
         }
         case 'caught':
+          setPtChasing(false);
           beginCut();
           break;
         case 'escaped': {
+          setPtChasing(false);
           ptCooldown('escape');
           const why = e.why;
           if (why !== 'called-off') sayCopy((c) => c.pt.escaped[why]);
@@ -1308,6 +1325,7 @@ export function App() {
         onSpot={openSpot}
         idWorn={idWorn}
         onToggleId={toggleId}
+        ptWarning={ptWarning}
         perks={perks.active}
         held={held}
         onEat={eatNow}

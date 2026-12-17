@@ -8,8 +8,9 @@ import { PLAYER_REST_HEIGHT } from '../characters/AvatarKit';
 import { DetailZone, detailView, zoneOnScreen } from '../perf/detailZones';
 import type { Store } from '../activities/store';
 import { HAND_DROP, JOINT, armMatrices, type ArmPose } from './pattaniRig';
-import { CUT_BEATS, LAP_GATES, LAP_START, advanceCut, cutBeat, cutBlack, type CutRun, type PtChase, type PtEvent, type PtFreedom } from './ptSir';
+import { CUT_BEATS, LAP_GATES, LAP_START, PT_DISPATCH, advanceCut, cutBeat, cutBlack, type CutRun, type PtChase, type PtEvent, type PtFreedom } from './ptSir';
 import { PTPART, PT_HIP, PT_SCALE, createPtMesh, ptGestures, ptZone, type PtGesture } from './ptRig';
+import { inWalkable } from './layout';
 
 /** What App tells the layer, read every frame */
 export interface PtLayerInput {
@@ -17,6 +18,8 @@ export interface PtLayerInput {
   eligible: boolean;
   /** the zero-honour alert (ptSir.ts ptAlert) */
   alert: boolean;
+  /** Night Duty, after his hours (ptSir.ts ptNightDuty) */
+  night: boolean;
   /** the cut-scene, while it runs */
   cut: CutRun | null;
   /** Skip was asked for */
@@ -132,9 +135,35 @@ export const PtSirLayer: React.FC<PtSirLayerProps> = ({ brain, input, onEvents, 
       spec.y = y + 1.1;
       return !zoneOnScreen(spec, detailView.frustum) || Math.hypot(x - detailView.camera.x, z - detailView.camera.z) > 60;
     };
+    // Sent for (PT_DISPATCH): a ring of points round the player, nearest first; open at knee and waist height so his straight way in
+    // crosses no wall or hedge, on a floor within a step of the player's, out of sight if any such point is
+    brain.dispatch = (x, y, z) => {
+      const RINGS = [PT_DISPATCH.near + 2, PT_DISPATCH.near + 6, PT_DISPATCH.far - 2, PT_DISPATCH.near];
+      const SPOKES = 16;
+      let fallback: { x: number; y: number; z: number } | null = null;
+      for (const r of RINGS) {
+        for (let k = 0; k < SPOKES; k++) {
+          const a = (k / SPOKES) * Math.PI * 2 + r * 0.37;
+          const px = x + Math.sin(a) * r;
+          const pz = z + Math.cos(a) * r;
+          if (!inWalkable(px, pz, 1)) continue;
+          if (freeTowards(_from.set(x, y + 0.4, z), _w.set(px, y + 0.4, pz)) < r - 0.05) continue;
+          if (freeTowards(_from.set(x, y + 1.0, z), _w.set(px, y + 1.0, pz)) < r - 0.05) continue;
+          // the floor under the point: a step up or down at most
+          const drop = freeTowards(_from.set(px, y + 1.5, pz), _w.set(px, y - 1.5, pz));
+          const floor = drop < 3 ? y + 1.5 - drop : y;
+          if (Math.abs(floor - y) > 0.6) continue;
+          const at = { x: px, y: floor, z: pz };
+          if (!brain.unseen || brain.unseen(px, floor, pz)) return at;
+          fallback ??= at;
+        }
+      }
+      return fallback;
+    };
     return () => {
       brain.clear = null;
       brain.unseen = null;
+      brain.dispatch = null;
     };
   }, [brain]);
 
@@ -152,7 +181,7 @@ export const PtSirLayer: React.FC<PtSirLayerProps> = ({ brain, input, onEvents, 
     const P = livePlayer;
     const feetY = P.y - PLAYER_REST_HEIGHT;
     if (!inp.freeze) {
-      const events = brain.tick({ dt, x: P.x, y: feetY, z: P.z, freedom: inp.freedom, eligible: inp.eligible, alert: inp.alert });
+      const events = brain.tick({ dt, x: P.x, y: feetY, z: P.z, freedom: inp.freedom, eligible: inp.eligible, alert: inp.alert, night: inp.night });
       if (events.length) cb.current.onEvents(events);
     }
 

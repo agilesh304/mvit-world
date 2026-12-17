@@ -2336,7 +2336,9 @@
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  max-width: min(330px, 62vw);
+  /* the column it sits in shrinks beside the status strip (min-width: 0), and the title ellipsises inside it */
+  max-width: min(330px, 100%);
+  min-width: 0;
   padding: 0.45rem 1.6rem 0.5rem 0.75rem;
   color: var(--color-steel);
   background: linear-gradient(100deg, rgb(20 25 29 / 0.92), rgb(28 35 40 / 0.82));
@@ -2373,6 +2375,7 @@
   }
 }
 .hud-strip {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 0.1rem;
@@ -2406,6 +2409,109 @@
   text-transform: uppercase;
   font-size: 12px;
   letter-spacing: 0.04em;
+}
+/* An upright phone: the status strip (name, coins, sound, full screen, settings) takes the first row on its own, right-aligned; the place
+   and its hour sit under it beside the minimap, and the chips (ID, PT Sir, freshness...) below the place. Nothing can overlap at 360 px */
+@media (max-width: 430px) {
+  .hud-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'strip strip' 'loc map' 'chips map';
+    column-gap: 0.5rem;
+    row-gap: 0.5rem;
+    align-items: start;
+  }
+  .hud-top-left,
+  .hud-top-right {
+    display: contents;
+  }
+  .hud-top-strip {
+    grid-area: strip;
+    justify-self: end;
+    max-width: 100%;
+  }
+  /* the strip has the row to itself: room for a longer name than beside the place */
+  .hud-top-strip .hud-strip-name {
+    max-width: 96px;
+  }
+  .hud-top-loc {
+    grid-area: loc;
+    justify-self: start;
+    max-width: 100%;
+    padding-right: 1.25rem;
+  }
+  .hud-top-chips {
+    grid-area: chips;
+    min-width: 0;
+  }
+  .hud-top-map {
+    grid-area: map;
+  }
+}
+/* PT Sir's warning under the ID chip (ui/conduct/PtWarningChip.tsx): amber on patrol, indigo on Night Duty, red and quicker while he chases */
+.pt-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 0.3rem 0.75rem 0.3rem 0.55rem;
+  border-radius: 15px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fff4dc;
+  background: rgb(120 70 6 / 0.92);
+  border: 1px solid #f0c51c;
+  box-shadow: 0 4px 16px rgb(12 16 19 / 0.3);
+}
+.pt-warning-night {
+  background: rgb(40 30 92 / 0.92);
+  border-color: #a58bff;
+}
+.pt-warning-chase {
+  background: rgb(150 18 40 / 0.94);
+  border-color: #ff6a7d;
+}
+.pt-warning-text {
+  min-width: 0;
+  line-height: 1.2;
+  /* two lines at most on a narrow phone, never cut off mid-word */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.pt-warning-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+.pt-warning-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ffd75a;
+}
+.pt-warning-night .pt-warning-dot {
+  background: #c9b8ff;
+}
+.pt-warning-chase .pt-warning-dot {
+  background: #ff4d63;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-warning-dot {
+    animation: pt-warning-pulse 1.4s ease-in-out infinite;
+  }
+  .pt-warning-chase .pt-warning-dot {
+    animation-duration: 0.6s;
+  }
+}
+@keyframes pt-warning-pulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
 }
 .hud-chip {
   display: inline-flex;
@@ -2888,6 +2994,33 @@
 .settings-row button {
   padding: 0 0.75rem;
   white-space: nowrap;
+}
+/* The music volume (ui/MusicSlider.tsx), in the ⚙ drawer and the title's Settings */
+.music-slider {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 36px;
+}
+.music-slider-name {
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.music-slider input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  accent-color: #ffd75a;
+  cursor: pointer;
+}
+.music-slider-value {
+  flex-shrink: 0;
+  min-width: 3.2em;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--color-steel-dim);
 }
 .upvote {
   margin-top: 0.7rem;

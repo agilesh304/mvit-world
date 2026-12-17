@@ -70,7 +70,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <!-- Favicons: the boot screen's MVIT WALK AROUND emblem, made by `npm run favicons` (scripts/favicons.mjs) -->
+    <!-- Favicons: the vector mark public/favicon.svg (triangle, sunset, bold M; transparent), and PNGs rendered from it by `npm run favicons`
+         (scripts/favicons.mjs). Browsers that read SVG take it first; the rest, and Google Search, take the PNGs or the .ico -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="icon" href="/favicon.ico" sizes="any" />

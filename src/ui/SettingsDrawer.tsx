@@ -4,6 +4,7 @@ import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
 import { REACTIONS, UPVOTE, castHype, hasHyped, hype, hypeCount } from '../core/data/hype';
 import { VibeToggle } from './VibeToggle';
+import { MusicSlider } from './MusicSlider';
 
 /** Smooth | High, as two pills like the voice switch */
 export const GraphicsToggle: React.FC<{ lowSpec: boolean; onToggle: () => void }> = ({ lowSpec, onToggle }) => {
@@ -98,6 +99,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ lowSpec, onToggl
           <GraphicsToggle lowSpec={lowSpec} onToggle={onToggleLowSpec} />
         </div>
         <p className="text-steel-dim mt-1.5 text-[12px] leading-snug">{lowSpec ? t.fastHint : t.fullHint}</p>
+        <div className="settings-row">
+          <MusicSlider />
+        </div>
         <UpvoteGame />
       </section>
     </div>

@@ -6,6 +6,8 @@ import { GraphicsToggle } from '../SettingsDrawer';
 import { VibeToggle } from '../VibeToggle';
 import { SoundButton } from '../SoundButton';
 import { ScreenButton } from '../ScreenButton';
+import { MusicSlider } from '../MusicSlider';
+import { soundtrack } from '../../core/audio/soundtrack';
 
 type Item = 'enter' | 'league' | 'customize' | 'settings' | 'credits' | 'teaser';
 const ITEMS: readonly Item[] = ['enter', 'league', 'customize', 'settings', 'credits', 'teaser'];
@@ -45,7 +47,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
   const choose = (item: Item) => {
     if (item === 'enter') go('campus');
     else if (item === 'league') go('league');
-    else if (item === 'teaser') window.location.assign(`${window.location.pathname}?teaser=1`);
+    else if (item === 'teaser') {
+      soundtrack.hush(); // the teaser has its own score
+      window.location.assign(`${window.location.pathname}?teaser=1`);
+    }
     else setPanel((p) => (p === item ? null : item));
   };
 
@@ -190,6 +195,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
                     <GraphicsToggle lowSpec={lowSpec} onToggle={onToggleLowSpec} />
                   </div>
                   <div className="tac-row"><span>{t.settings.sound}</span><SoundButton className="panel panel-button px-3" /></div>
+                  <div className="tac-row"><MusicSlider /></div>
                   <div className="tac-row"><span>{t.settings.screen}</span><ScreenButton className="panel panel-button px-3" /></div>
                 </div>
               )}

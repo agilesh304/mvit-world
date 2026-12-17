@@ -367,6 +367,9 @@ class Sfx {
   /** Short buzz in the hand, on phones that can */
   buzz(ms: number): void {
     if (muted.get() || typeof navigator === 'undefined') return;
+    // before the first tap the browser refuses (and logs an intervention): nothing to buzz yet
+    const active = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+    if (active && !active.hasBeenActive) return;
     try {
       navigator.vibrate?.(ms);
     } catch {

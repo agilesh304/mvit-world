@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- MVIT World's mark, from the boot screen's emblem (index.html .boot-logo) drawn for small sizes: the neon inverted triangle, the
+       striped sunset and a bold M, on a transparent ground, edge to edge. `npm run favicons` renders the PNGs and favicon.ico from this file -->
+  <defs>
+    <linearGradient id="tri" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4fa8" />
+      <stop offset="1" stop-color="#a64dff" />
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd36b" />
+      <stop offset="0.62" stop-color="#ff6b8a" />
+      <stop offset="1" stop-color="#c22349" />
+    </linearGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" />
+      <stop offset="0.55" stop-color="#ffffff" />
+      <stop offset="1" stop-color="#ffc4e4" />
+    </linearGradient>
+    <!-- the sunset's bands: cut out of the disc, so the ground shows through as in the emblem -->
+    <mask id="bands" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff" />
+      <rect x="0" y="30.5" width="64" height="2.2" fill="#000" />
+      <rect x="0" y="35.5" width="64" height="2" fill="#000" />
+      <rect x="0" y="40" width="64" height="1.8" fill="#000" />
+    </mask>
+  </defs>
+  <circle cx="32" cy="27" r="19" fill="url(#sun)" mask="url(#bands)" />
+  <path d="M4.5 5.5 H59.5 L32 59.5 Z" fill="none" stroke="url(#tri)" stroke-width="5.2" stroke-linejoin="round" />
+  <path
+    d="M13.5 43 V12.5 H22.5 L32 27.5 L41.5 12.5 H50.5 V43 H42 V27.5 L32 42 L22 27.5 V43 Z"
+    fill="url(#m)"
+    stroke="#3a1050"
+    stroke-width="2.6"
+    stroke-linejoin="round"
+    paint-order="stroke"
+  />
+</svg>

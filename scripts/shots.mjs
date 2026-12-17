@@ -24,6 +24,10 @@ const LANDSCAPE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2,
 const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
 /** The narrowest phone the HUD is laid out for */
 const PHONE_360 = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+/** a 360 x 800 phone, the width the top HUD must hold together at */
+const PHONE_360_TALL = { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+/** a saved record with Campus Conduct at 38: PT Sir takes an interest (ptSir.ts PT_CONDUCT) */
+const LOW_CONDUCT = { mvit_world_progress_v1: JSON.stringify({ version: 1, conduct: { score: 38 } }) };
 /** the shortest phone on its side: a 360 px tall landscape */
 const LANDSCAPE_360 = { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
@@ -161,6 +165,11 @@ const SHOTS = [
   { name: 'gear-bottle', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=bottle&firing=1&at=98.8,-149.2,2.5', wait: 14 },
   { name: 'gear-balloon', device: DESKTOP, query: 'autospawn&arena=1&autostart=1&gear=balloon&at=98.8,-149.2,2.5', wait: 14 },
   { name: 'gear-bottle-phone', device: LANDSCAPE, query: 'autospawn&touch=1&arena=1&autostart=1&gear=bottle&firing=1', wait: 14, overlap: true },
+  // The open-world top HUD on upright phones: the place (APJ SPACE and the hour) never under the status strip, and PT Sir's warning under
+  // the ID chip with Conduct at 38: on patrol by day, Night Duty after hours, and the chase
+  { name: 'hud-360-patrol', device: PHONE_360_TALL, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=10:00', wait: 12, overlap: true, storage: LOW_CONDUCT },
+  { name: 'hud-390-night', device: PHONE, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=22:30', wait: 12, overlap: true, storage: LOW_CONDUCT },
+  { name: 'hud-360-chase', device: PHONE_360_TALL, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=16:00&pt=chase&ptfreeze=1', wait: 12, overlap: true, storage: LOW_CONDUCT },
 ];
 
 /**
@@ -169,7 +178,9 @@ const SHOTS = [
  */
 async function overlaps(page) {
   return page.evaluate(() => {
-    const els = [...document.querySelectorAll('button, [role="button"], [data-hud="stick"], .panel, .league-score')].filter((e) => {
+    const els = [...document.querySelectorAll('button, [role="button"], [data-hud="stick"], .panel, .league-score, .hud-loc, .hud-strip, .pt-warning')].filter((e) => {
+      // a toast passes over the top of the screen for a few seconds and takes no taps: it is not part of the layout
+      if (e.closest('.toast-in')) return false;
       const s = getComputedStyle(e);
       const r = e.getBoundingClientRect();
       return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05 && r.width > 2 && r.height > 2 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
@@ -235,6 +246,8 @@ try {
   for (const shot of shots) {
     const { insets, ...device } = shot.device;
     const context = await browser.newContext(device);
+    // a saved record to start from (`storage`: localStorage keys and values), written before the app reads it
+    if (shot.storage) await context.addInitScript((entries) => Object.entries(entries).forEach(([k, v]) => localStorage.setItem(k, v)), shot.storage);
     const page = await context.newPage();
     if (insets) await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
     const said = [];
