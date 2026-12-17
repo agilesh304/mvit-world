@@ -51,7 +51,9 @@ const KNEE_Y = rowY(KNEE_ROW);
 const NECK_Y = rowY(NECK_ROW);
 
 // ---- parts
-const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4 } as const;
+const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7 } as const;
+/** `partKind` in the shader: 0-2 the body, 3 the Santa hat, then the wardrobe (data/wardrobe.ts), each folded away unless worn */
+const KIND_OF: Partial<Record<number, number>> = { [PART.hat]: 3, [PART.cap]: 4, [PART.backpack]: 5, [PART.glasses]: 6 };
 type StripKey = 'head' | 'torso' | 'armR' | 'armL' | 'legR' | 'legL';
 type Strip = { x: number; y: number; w: number; h: number; t?: readonly number[] };
 const STRIPS = S.strips as unknown as Record<StripKey | 'torsoNoId', Strip> & { swatch: { red: readonly number[]; white: readonly number[] } };
@@ -60,7 +62,8 @@ interface Built {
   pos: number[]; // bind positions (arms hanging)
   src: number[]; // where the vertex sat in the picture (A-pose)
   part: number[];
-  /** the strip, the ring (-1 the start cap's centre, -2 the end cap's) and the column round the ring; a hat vertex's colour (1 red, 2 white) */
+  /** the strip, the ring (-1 the start cap's centre, -2 the end cap's) and the column round the ring; a hat vertex's colour (1 red, 2 white),
+   * or a wardrobe piece's shade (0 to 1) */
   strip: Array<StripKey | null>;
   ring: number[];
   col: number[];
@@ -209,6 +212,101 @@ const HAT_PLACE = new THREE.Matrix4()
   .multiply(new THREE.Matrix4().makeRotationX(-0.42))
   .multiply(new THREE.Matrix4().makeScale(0.63, 0.7, 0.78));
 
+// ---- the wardrobe (data/wardrobe.ts): like the hat, in the same mesh, folded away unless worn, so it costs no draw call. Each piece is
+// one plain colour from the shader (the cap in the department colour); its shade per vertex rides in `shirtPart`, which no piece uses
+/** The cap's crown: [height, half width, half depth] round the head's axis, clear of the head's own rings by a centimetre or more */
+const CAP_CROWN: ReadonlyArray<readonly [number, number, number]> = [
+  [1.398, 0.092, 0.118], [1.436, 0.091, 0.116], [1.463, 0.084, 0.107], [1.48, 0.068, 0.088], [1.488, 0.038, 0.05],
+];
+const CAP_Z = 0.02;
+/** The peak: a thin oval out over the brow, its front tipped down a little */
+const CAP_PEAK = { y: [1.399, 1.406], z: 0.128, hw: 0.084, hd: 0.088, tilt: 0.2 };
+/** The backpack, as the old avatar's (`avatarMesh.ts`), its front on the hero's back: [height, half width, half depth] */
+const PACK: ReadonlyArray<readonly [number, number, number]> = [
+  [0.8, 0.095, 0.052], [0.815, 0.118, 0.066], [0.88, 0.125, 0.072], [1.04, 0.122, 0.071], [1.12, 0.112, 0.064], [1.16, 0.088, 0.047],
+];
+const PACK_Z = -0.182;
+/** A strap: this far out from the middle over the shoulder (`x`), and at its lower end on the chest (`low`); this much air off the shirt */
+const STRAP = { x: 0.085, low: 0.104, air: 0.012, thick: 0.005, wide: 0.013 };
+/** The glasses: two rims round the eyes, a bridge and the arms back to the ears */
+const SPECS = { x: 0.036, y: 1.372, z: 0.118, a: 0.026, b: 0.019, thick: 0.006, wide: 0.005, wrap: 0.3 };
+
+/** The torso's own surface: the front (+1) or the back (-1) at `x` across, at height `y`, from the lofted rings */
+function torsoZ(x: number, y: number, side: 1 | -1): number {
+  const rs = TORSO_RINGS;
+  let i = 0;
+  while (i < rs.length - 2 && rs[i + 1][0] > y) i++;
+  const t = Math.min(1, Math.max(0, (rs[i][0] - y) / (rs[i][0] - rs[i + 1][0])));
+  const [cz, hw, hd] = [3, 2, 4].map((k) => lerp(rs[i][k], rs[i + 1][k], t));
+  const e = S.parts.torso.exp;
+  const u = Math.min(1, Math.abs(x) / hw);
+  return cz + side * hd * Math.pow(1 - Math.pow(u, e), 1 / e);
+}
+
+/**
+ * A tube along `pts`: each ring across the path, `thick` along the path's normal that is square to `w`, `wide` along `w`
+ * (straps lie flat on the body with `w` across them; the glasses' rims face forward with `w` = +Z)
+ */
+function tube(
+  b: Built,
+  part: number,
+  pts: THREE.Vector3[],
+  w: THREE.Vector3,
+  thick: number,
+  wide: number,
+  seg: number,
+  bone: number,
+  caps: readonly boolean[],
+  shade: number
+): void {
+  const rings = pts.map((c, i) => {
+    const along = pts[Math.min(pts.length - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
+    return { c, u: along.clone().cross(w).normalize(), v: w.clone().normalize(), hw: thick, hd: wide };
+  });
+  loft(b, part, null, rings, seg, 2, (p) => p, () => [bone, bone, 0], caps, () => shade);
+}
+
+function buildWardrobe(b: Built): void {
+  const toHead = (): [number, number, number] => [HERO_BONE.head, HERO_BONE.head, 0];
+  const toSpine = (): [number, number, number] => [HERO_BONE.spine, HERO_BONE.spine, 0];
+  const flat = (cx: number, y: number, cz: number, hw: number, hd: number) => ({ c: v3(cx, y, cz), u: v3(1, 0, 0), v: v3(0, 0, 1), hw, hd });
+  const same = (p: THREE.Vector3) => p;
+
+  // cap: the crown (open below: the head fills it), then the peak
+  loft(b, PART.cap, null, CAP_CROWN.map(([y, hw, hd]) => flat(0, y, CAP_Z, hw, hd)), 10, 2.2, same, toHead, [false, true], () => 1);
+  const pivot = v3(0, (CAP_PEAK.y[0] + CAP_PEAK.y[1]) / 2, 0.06);
+  const tip = (p: THREE.Vector3) => p.sub(pivot).applyAxisAngle(v3(1, 0, 0), CAP_PEAK.tilt).add(pivot);
+  loft(b, PART.cap, null, CAP_PEAK.y.map((y) => flat(0, y, CAP_PEAK.z, CAP_PEAK.hw, CAP_PEAK.hd)), 12, 2.2, tip, toHead, [true, true], () => 0.72);
+
+  // backpack: the bag on the back, then a strap over each shoulder down the chest, a breath off the shirt
+  loft(b, PART.backpack, null, PACK.map(([y, hw, hd]) => flat(0, y, PACK_Z, hw, hd)), 10, 3.2, same, toSpine, [true, true], () => 1);
+  for (const s of [-1, 1] as const) {
+    const x = s * STRAP.x;
+    // over the shoulder, then down the chest, out a little towards the armpit, where it ends (as under the arm to the bag)
+    const out = (y: number) => s * lerp(STRAP.x, STRAP.low, smooth(1.17, 1.0, y));
+    const onBack = (y: number) => v3(out(y), y, torsoZ(out(y), y, -1) - STRAP.air);
+    const onFront = (y: number) => v3(out(y), y, torsoZ(out(y), y, 1) + STRAP.air);
+    const pts = [onBack(1.06), onBack(1.17), v3(x, 1.215, -0.082), v3(x, 1.24, -0.035), v3(x, 1.246, 0), v3(x, 1.238, 0.035), v3(x, 1.212, 0.068), onFront(1.15), onFront(1.08), onFront(1.0)];
+    tube(b, PART.backpack, pts, v3(1, 0, 0), STRAP.thick, STRAP.wide, 4, HERO_BONE.spine, [true, true], 0.82);
+  }
+
+  // glasses: a rim round each eye (its outer side swept back a little with the face), the bridge, the arms to the ears
+  const N = 8;
+  for (const s of [-1, 1] as const) {
+    const cx = s * SPECS.x;
+    const rim = Array.from({ length: N + 1 }, (_, i) => {
+      const a = ((i % N) / N) * Math.PI * 2;
+      const px = cx + SPECS.a * Math.cos(a);
+      return v3(px, SPECS.y + SPECS.b * Math.sin(a), SPECS.z - SPECS.wrap * Math.max(0, s * (px - cx)));
+    });
+    tube(b, PART.glasses, rim, v3(0, 0, 1), SPECS.thick, SPECS.wide, 4, HERO_BONE.head, [false, false], 0);
+    const hinge = cx + s * SPECS.a;
+    tube(b, PART.glasses, [v3(hinge, SPECS.y + 0.004, SPECS.z - SPECS.wrap * SPECS.a), v3(s * 0.083, SPECS.y + 0.006, 0.075), v3(s * 0.085, SPECS.y + 0.004, 0)], v3(0, 1, 0), 0.004, 0.006, 4, HERO_BONE.head, [true, true], 0);
+  }
+  const bridge = SPECS.x - SPECS.a + 0.001;
+  tube(b, PART.glasses, [v3(-bridge, SPECS.y + 0.006, SPECS.z + 0.001), v3(bridge, SPECS.y + 0.006, SPECS.z + 0.001)], v3(0, 0, 1), 0.004, 0.005, 4, HERO_BONE.head, [true, true], 0);
+}
+
 let cached: THREE.BufferGeometry | null = null;
 let cachedJoints: HeroJoints | null = null;
 
@@ -262,6 +360,7 @@ export function getHeroGeometry(): THREE.BufferGeometry {
   const toHead = (): [number, number, number] => [HERO_BONE.head, HERO_BONE.head, 0];
   loft(b, PART.hat, null, HAT_RINGS.map(([r, y]) => hatRing(r, y)), 8, 2, onHead, toHead, [false, true], (i) => HAT_RINGS[i][2]);
   loft(b, PART.hat, null, BOBBLE.map(([r, y]) => hatRing(r, y)), 6, 2, onHead, toHead, [true, true], () => 2);
+  buildWardrobe(b);
 
   // smooth normals on the shared vertices (bind pose), then each triangle's own UVs
   const ig = new THREE.BufferGeometry();
@@ -307,14 +406,15 @@ export function getHeroGeometry(): THREE.BufferGeometry {
         UV.set(uvIn(st), o * 2);
         UV2.set(uvIn(front ? STRIPS.torsoNoId : st), o * 2);
       } else {
-        const c = b.tone[i] === 1 ? sw.red : sw.white;
+        const c = part === PART.hat && b.tone[i] === 1 ? sw.red : sw.white;
         UV.set([c[0], c[1]], o * 2);
         UV2.set([c[0], c[1]], o * 2);
       }
       // the shirt's own parts (the torso above the belt, the arms down to the cuff); the trousers (under the belt, down to the shoe); the hat
       const y = b.src[i * 3 + 1];
-      SHIRT[o] = part === PART.torso ? smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.06, y) : part === PART.arm ? smooth(rowY(640), rowY(600), y) : 0;
-      KIND[o] = part === PART.hat ? 3 : part === PART.torso ? 2 * (1 - SHIRT[o]) : part === PART.leg ? 2 * smooth(0.085, 0.12, y) : 0;
+      const worn = KIND_OF[part];
+      SHIRT[o] = part === PART.torso ? smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.06, y) : part === PART.arm ? smooth(rowY(640), rowY(600), y) : worn && worn > 3 ? b.tone[i] : 0;
+      KIND[o] = worn ?? (part === PART.torso ? 2 * (1 - SHIRT[o]) : part === PART.leg ? 2 * smooth(0.085, 0.12, y) : 0);
       SI.set([b.skin[i * 4], b.skin[i * 4 + 1], 0, 0], o * 4);
       SW.set([b.skin[i * 4 + 2], b.skin[i * 4 + 3], 0, 0], o * 4);
     }
@@ -332,6 +432,16 @@ export function getHeroGeometry(): THREE.BufferGeometry {
   ig.dispose();
   cached = g;
   return g;
+}
+
+/** The backpack's charcoal, as the old avatar's */
+export const PACK_COLOUR = '#39414d';
+
+/** Dress one hero: the Santa hat (over the cap: never both), the wardrobe's bits (data/wardrobe.ts `wearBits`) and the cap's colour */
+export function dressHero(u: HeroUniforms, wear: number, hat: boolean, capColour: THREE.ColorRepresentation): void {
+  u.uHat.value = hat ? 1 : 0;
+  u.uWear.value.set(wear & 1 && !hat ? 1 : 0, wear & 2 ? 1 : 0, wear & 4 ? 1 : 0);
+  u.uCap.value.set(capColour);
 }
 
 export const HERO_ATLAS_URL = '/textures/hero-atlas.webp';
@@ -364,6 +474,11 @@ export interface HeroUniforms {
   uTint: { value: number };
   /** the Santa hat: 1 worn, 0 folded away */
   uHat: { value: number };
+  /** the wardrobe, 1 worn or 0 folded away: cap, backpack, glasses */
+  uWear: { value: THREE.Vector3 };
+  /** the cap's colour (the department's), and the backpack's */
+  uCap: { value: THREE.Color };
+  uPack: { value: THREE.Color };
   /** a look preset: skin tone multiplier, trouser colour and how much of it (remote students, so a crowd is not one face twelve times) */
   uSkinTone: { value: THREE.Color };
   uTrouser: { value: THREE.Color };
@@ -378,6 +493,9 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     uShirt: { value: new THREE.Color('#7fb9c6') },
     uTint: { value: 0 },
     uHat: { value: 0 },
+    uWear: { value: new THREE.Vector3() },
+    uCap: { value: new THREE.Color('#2d6a9f') },
+    uPack: { value: new THREE.Color(PACK_COLOUR) },
     uSkinTone: { value: new THREE.Color(1, 1, 1) },
     uTrouser: { value: new THREE.Color('#1d2330') },
     uTrouserMix: { value: 0 },
@@ -388,14 +506,19 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sharedUniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nvarying float vShirtPart;\nvarying float vPartKind;`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec3 uWear;\nvarying float vShirtPart;\nvarying float vPartKind;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;`)
-      // the hat, unless worn, folds to one point inside the head: no triangle is drawn
-      .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);\nif (partKind > 2.5 && uHat < 0.5) transformed = vec3(0.0, 1.32, 0.0);`);
+      // the hat and each piece of the wardrobe, unless worn, fold to one point inside the head: no triangle is drawn
+      .replace(
+        '#include <begin_vertex>',
+        `vec3 transformed = vec3(position);
+        float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : uWear.z;
+        if (partKind > 2.5 && wornPiece < 0.5) transformed = vec3(0.0, 1.32, 0.0);`
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uSkyLight;\nuniform float uNight;`
+        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uSkyLight;\nuniform float uNight;`
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -421,6 +544,8 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           c = mix(c, jersey, shirt * uTint);
           c = mix(c, trouser, denim * uTrouserMix);
           c *= mix(vec3(1.0), uSkinTone, skin);
+          // the wardrobe: one colour each, shaded by the piece's own value (the cap's peak, the straps); the glasses' frames are near black
+          if (vPartKind > 3.5) c = vPartKind < 4.5 ? uCap * vShirtPart : vPartKind < 5.5 ? uPack * vShirtPart : vec3(0.045, 0.04, 0.04);
           // matte: the picture's studio light is baked in, lifted a touch so the sun's own shading does not darken it twice
           diffuseColor.rgb = c * 1.06;
         }`

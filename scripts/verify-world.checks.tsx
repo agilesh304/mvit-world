@@ -38,9 +38,12 @@ import editionFile from '../src/core/data/editions.json';
 import { selectPaper, type EditionFile } from '../src/core/data/newsFeed';
 import { daysBetween, isPressDay, msToNextPress, pressDay } from '../src/core/data/pressDay';
 import {
-  ATTENDANCE_FLOOR, BRIEFING_COINS, BRIEFING_GOAL, briefingDoneOn, buySnack, currentAttendance, currentStreak, emptyProgress, paidRunsLeft, parseProgress, readStory, votePoll, weekProgress, winActivity,
+  ATTENDANCE_FLOOR, BRIEFING_COINS, BRIEFING_GOAL, briefingDoneOn, buySnack, completeTask, currentAttendance, currentStreak, emptyProgress, ensureDaily, paidRunsLeft, parseProgress, readStory,
+  tasksOn, votePoll, weekProgress, winActivity,
   type ProgressEvent,
 } from '../src/core/data/progressRules';
+import { BIG_TASKS, DAILY_BONUS, SMALL_TASKS, TASK_COINS, TASK_FOR_ACTIVITY, TASK_IDS, pickTasks } from '../src/core/data/dailyTasks';
+import { WEARABLES, WEAR_MASK, buyWear, ownsWear, toggleWear, wearBits } from '../src/core/data/wardrobe';
 import { LocalProgressRepository } from '../src/core/data/progressStore';
 import { createNewsFlags, poseNewsFlags } from '../src/core/world/NewsStandLayer';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen } from '../src/core/world/newsStands';
@@ -1176,7 +1179,7 @@ console.log('\n== The MVIT Daily ==');
   const at = (iso: string) => new Date(`${iso}+05:30`);
   check('the paper turns over at 7:00 AM IST', pressDay(at('2026-12-11T06:59:59')) === '2026-12-10' && pressDay(at('2026-12-11T07:00:00')) === '2026-12-11' && pressDay(at('2027-01-01T00:30:00')) === '2026-12-31' && msToNextPress(at('2026-12-11T06:59:00')) === 60_000 && msToNextPress(at('2026-12-11T07:00:00')) === 24 * 3600e3 && daysBetween('2026-12-31', '2027-01-01') === 1);
 
-  // Two weeks of reading, with every reward counted
+  // The briefing: three headlines pay coins and the press badge once a day. The streak is Today on Campus's, below
   let p = emptyProgress();
   let events: ProgressEvent[] = [];
   const dayAt = (n: number) => new Date(Date.UTC(2026, 11, 11 + n)).toISOString().slice(0, 10);
@@ -1191,16 +1194,75 @@ console.log('\n== The MVIT Daily ==');
   brief(dayAt(0), BRIEFING_GOAL - 1);
   const notYet = p.coins === 0 && !briefingDoneOn(p, dayAt(0)) && events.length === 0;
   brief(dayAt(0), 5);
-  const once = p.coins === BRIEFING_COINS && p.attendance === ATTENDANCE_FLOOR + 5 && events.filter((e) => e.type === 'briefing-done').length === 1 && Boolean(p.milestones['press-badge']);
-  check('three headlines pay 50 coins and 5% attendance, once a day', notYet && once && !briefingDoneOn(p, dayAt(1)), `${p.coins} coins, ${p.attendance}%`);
-  for (let n = 1; n < 7; n++) brief(dayAt(n));
+  const once = p.coins === BRIEFING_COINS && p.attendance === ATTENDANCE_FLOOR && p.streak.count === 0 && events.filter((e) => e.type === 'briefing-done').length === 1 && Boolean(p.milestones['press-badge']);
+  check('three headlines pay 50 coins and the press badge, once a day; the paper alone no longer moves the streak', notYet && once && !briefingDoneOn(p, dayAt(1)), `${p.coins} coins, ${p.attendance}%`);
+
+  // Today on Campus: the same three for everyone on a day, one errand or match and two quick ones; the paper only on a fresh-edition day
+  const picks = Array.from({ length: 120 }, (_, n) => [pickTasks(dayAt(n), false), pickTasks(dayAt(n), true)] as const);
+  const shaped = picks.every(([stale, fresh]) =>
+    [stale, fresh].every((t) => t.length === 3 && new Set(t).size === 3 && BIG_TASKS.includes(t[0]) && t.slice(1).every((x) => SMALL_TASKS.includes(x) || x === 'paper')) &&
+    !stale.includes('paper') && fresh.includes('paper'));
+  const steady = pickTasks(dayAt(3), true).join() === pickTasks(dayAt(3), true).join();
+  const seen = new Set(picks.flatMap(([a, b]) => [...a, ...b]));
+  check('Today on Campus picks three a day (one errand or match, two quick), the same on every device, the paper only when its edition is fresh, every task in turn', shaped && steady && TASK_IDS.every((t) => seen.has(t)), `${seen.size} of ${TASK_IDS.length} tasks seen in 120 days`);
+  check('every activity a task waits on is on the board', Object.keys(TASK_FOR_ACTIVITY).every((id) => !!getActivity(id)), Object.keys(TASK_FOR_ACTIVITY).join(', '));
+
+  // A day's set: each task pays, the last one pays the bonus and moves the streak; a task not today's, or twice, pays nothing
+  const doDay = (n: number, fresh = false) => {
+    const day = dayAt(n);
+    events = [];
+    p = ensureDaily(p, day, fresh).next;
+    for (const t of [...tasksOn(p, day).tasks, ...tasksOn(p, day).tasks]) {
+      const r = completeTask(p, day, t);
+      p = r.next;
+      events.push(...r.events);
+    }
+  };
+  p = emptyProgress();
+  const early = completeTask(p, dayAt(0), 'snack');
+  p = ensureDaily(p, dayAt(0), false).next;
+  const notToday = TASK_IDS.find((t) => !tasksOn(p, dayAt(0)).tasks.includes(t))!;
+  const stranger = completeTask(p, dayAt(0), notToday);
+  const kept = ensureDaily(p, dayAt(0), true).next === p;
+  doDay(0);
+  const firstDay = p.coins === 3 * TASK_COINS + DAILY_BONUS && p.streak.count === 1 && p.attendance === ATTENDANCE_FLOOR + 5 &&
+    events.filter((e) => e.type === 'task-done').length === 3 && events.filter((e) => e.type === 'daily-done').length === 1;
+  check('each task pays once, the third pays the bonus and a day of streak; tasks not picked today, or before the pick, pay nothing; the pick holds all day',
+    early.next.coins === 0 && stranger.next.coins === 0 && kept && firstDay, `${p.coins} coins, streak ${p.streak.count}`);
+  for (let n = 1; n < 7; n++) doDay(n, n % 2 === 0);
   const week = currentStreak(p, dayAt(6)) === 7 && weekProgress(p, dayAt(6)) === 7 && p.milestones['reader-glasses'] === dayAt(6) && p.attendance === 100 && Boolean(p.milestones['gold-lanyard']);
-  brief(dayAt(7));
-  check('seven days in a row complete the reader week, then a new week starts', week && weekProgress(p, dayAt(7)) === 1 && p.attendance === 100 && p.coins === 8 * BRIEFING_COINS);
+  doDay(7);
+  check('seven days of Today on Campus in a row give the reader glasses and fill the week, then a new week starts', week && weekProgress(p, dayAt(7)) === 1 && p.attendance === 100 && p.coins === 8 * (3 * TASK_COINS + DAILY_BONUS));
   const missed = currentStreak(p, dayAt(8)) === 8 && currentStreak(p, dayAt(10)) === 0 && currentAttendance(p, dayAt(10)) === 90 && currentAttendance(p, dayAt(60)) === ATTENDANCE_FLOOR;
   const before = p;
+  doDay(2);
   brief(dayAt(2));
   check('missed days end the streak, attendance never drops below 75%, and a clock set back pays nothing', missed && p === before);
+
+  // The wardrobe: coins buy and put on, a milestone piece needs its milestone, nothing is bought twice; the card carries what is worn
+  {
+    let w = { ...emptyProgress(), coins: 100 };
+    const cap = WEARABLES.find((x) => x.id === 'cap')!;
+    const pack = WEARABLES.find((x) => x.id === 'backpack')!;
+    const bought = buyWear(w, 'cap');
+    w = bought.next;
+    const twice = buyWear(w, 'cap').next === w;
+    const tooDear = buyWear(w, 'backpack').next === w;
+    const glassesLocked = !ownsWear(w, 'glasses') && toggleWear(w, 'glasses').next === w && buyWear(w, 'glasses').next === w;
+    const withGlasses = toggleWear({ ...w, milestones: { 'reader-glasses': dayAt(0) } }, 'glasses').next;
+    const off = toggleWear(withGlasses, 'cap').next;
+    const bits = [wearBits(w), wearBits(withGlasses), wearBits(off)];
+    const kept2 = parseProgress(JSON.parse(JSON.stringify(withGlasses))).wardrobe;
+    const junk = parseProgress({ wardrobe: { owned: ['cap', 'crown', 4, 'cap'], worn: 'cap' } }).wardrobe;
+    const cards = [readCard({ wear: 7 }).wear, readCard({ wear: 255 }).wear, readCard({ wear: 'all' }).wear, readCard({ wear: 2.5 }).wear, readCard({}).wear];
+    check(
+      'the wardrobe: coins buy a piece and put it on, once; the glasses come only with the 7-day streak; it survives a reload; the card carries only known bits',
+      bought.next.coins === 100 - cap.price! && bought.events[0]?.type === 'wear' && twice && tooDear && pack.price! > 100 - cap.price! && glassesLocked &&
+        bits.join() === '1,5,4' && JSON.stringify(kept2) === JSON.stringify(withGlasses.wardrobe) && junk.owned.join() === 'cap' && junk.worn.length === 0 &&
+        cards.join() === `7,${255 & WEAR_MASK},0,0,0`,
+      `bits ${bits.join(', ')}, cards ${cards.join(', ')}`
+    );
+  }
 
   const voted = votePoll(p, 'poll', 'a');
   const again = votePoll(voted.next, 'poll', 'b');
@@ -2283,8 +2345,8 @@ console.log('\n== Sit and chill ==');
     const atlasBytes = statSync('public/textures/hero-atlas.webp').size;
     const heroRigBytes = statSync('src/core/characters/heroRig.ts').size + statSync('src/core/characters/heroShape.ts').size;
     check(
-      'the hero is one skinned mesh with one material: one draw call, 800 to 1,800 triangles, a 12-bone skeleton, UVs inside the atlas',
-      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 1800 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
+      'the hero is one skinned mesh with one material: one draw call, 800 to 2,400 triangles (body, Santa hat and wardrobe, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
+      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 2400 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
       `${tris} triangles, ${rig.bones.length} bones`
     );
     check('the hero atlas and its code stay under 300 KB together', atlasBytes + heroRigBytes < 300_000, `atlas ${(atlasBytes / 1024).toFixed(1)} KB + rig and shape ${(heroRigBytes / 1024).toFixed(1)} KB`);
@@ -2318,24 +2380,46 @@ console.log('\n== Sit and chill ==');
     // the remote pool: seven clones of one rig, sharing its geometry and atlas, a material each; an eighth waits; leavers free their slot
     const pool = new HeroCrowd(HERO_REMOTES);
     pool.begin();
-    const drawn = Array.from({ length: HERO_REMOTES + 1 }, (_, i) => pool.draw(`peer-${i}`, new THREE.Vector3(i, 0, 0), 0, base, { shirt: i % 2 ? '#2d6a9f' : '#d47f2a', tint: 1, id: true, hat: i === 0, look: i }, 5 + i * 4));
+    const drawn = Array.from({ length: HERO_REMOTES + 1 }, (_, i) => pool.draw(`peer-${i}`, new THREE.Vector3(i, 0, 0), 0, base, { shirt: i % 2 ? '#2d6a9f' : '#d47f2a', tint: 1, id: true, hat: i === 0, wear: i === 1 ? 7 : 0, look: i }, 5 + i * 4));
     pool.end();
     const got = drawn.filter((r): r is NonNullable<typeof r> => r !== null);
     const mats = new Set(got.map((r) => r.mesh.material));
     const sharing = got.every((r) => r.mesh.geometry === heroGeo && (r.mesh.material as THREE.MeshLambertMaterial).map === (got[0].mesh.material as THREE.MeshLambertMaterial).map && !r.mesh.castShadow && r.bones.length === 12);
     const full = pool.visibleCount;
     pool.begin();
-    pool.draw('peer-0', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, look: 0 }, 2);
+    pool.draw('peer-0', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, wear: 0, look: 0 }, 2);
     pool.end();
     const afterLeave = pool.visibleCount;
     pool.dispose();
     const kinds = heroGeo.attributes.partKind.array as Float32Array;
-    const hatTris = Array.from(kinds).filter((k) => k > 2.5).length / 3;
+    const trisOf = (lo: number, hi: number) => Array.from(kinds).filter((k) => k > lo && k < hi).length / 3;
+    const hatTris = trisOf(2.5, 3.5);
+    const wardrobeTris = [trisOf(3.5, 4.5), trisOf(4.5, 5.5), trisOf(5.5, 6.5)];
     check(
       `remote heroes: a pool of ${HERO_REMOTES} clones sharing one geometry and atlas (a material each), the next one waits, leavers free their slot; the Santa hat is in the same mesh`,
       got.length === HERO_REMOTES && drawn[HERO_REMOTES] === null && mats.size === HERO_REMOTES && sharing && full === HERO_REMOTES && afterLeave === 1 && heroGeo.attributes.position.count > 0 && hatTris > 40,
       `${got.length} drawn, ${full} visible, ${afterLeave} after the others left, hat ${hatTris} triangles`
     );
+    // the wardrobe: each piece in the same mesh (cap, backpack, glasses), on the head or the spine, clear of the body it sits on
+    {
+      const pos = heroGeo.attributes.position.array as Float32Array;
+      const bone = heroGeo.attributes.skinIndex.array as Uint16Array;
+      const faults: string[] = [];
+      for (let i = 0; i < kinds.length; i++) {
+        const k = Math.round(kinds[i]);
+        if (k < 4) continue;
+        const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+        if (bone[i * 4] !== (k === 5 ? 1 : 2)) faults.push(`a piece ${k} vertex is not on its bone`);
+        if (k === 4 && !(y > 1.36 && y < 1.5)) faults.push(`cap at y ${y.toFixed(3)}`);
+        if (k === 5 && !(y > 0.78 && y < 1.26 && (z < -0.1 || Math.abs(x) > 0.06))) faults.push(`backpack at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}`);
+        if (k === 6 && !(y > 1.34 && y < 1.4 && z > -0.02)) faults.push(`glasses at y ${y.toFixed(3)}, z ${z.toFixed(3)}`);
+      }
+      check(
+        'the wardrobe is in the hero mesh: a cap on the head, a backpack with its straps on the spine, glasses at the eyes (no draw call of its own)',
+        wardrobeTris.every((n) => n > 20) && faults.length === 0,
+        faults.slice(0, 3).join('; ') || `cap ${wardrobeTris[0]}, backpack ${wardrobeTris[1]}, glasses ${wardrobeTris[2]} triangles; ${tris} in all`
+      );
+    }
     check('the hero poses as the old avatar does: the hand hangs at the hip, aims at shoulder height, comes to the lips; a sprint and a kick hold together', faults.length === 0, faults.join('; ') || `rest ${at(rest)}, aim ${at(aim)}, lips ${at(mouth)}`);
   }
 

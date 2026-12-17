@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { signalTask } from '../data/taskSignals';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { StaticCollider } from 'bvhecctrl';
@@ -545,6 +546,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
         case 'over':
           sfx.whistle(true);
           sfx.result(e.winner === me.team);
+          signalTask('league'); // Today on Campus: a match played to the end, won or not
           break;
       }
     }

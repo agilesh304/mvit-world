@@ -582,7 +582,7 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
         if (heroes && heroOk[i]) {
           Object.assign(botPose, { phase: phase[i], amount: stride[i], speed: a.speed, sit: crouch[i], arm, time, idle: i });
           const away = me ? Math.hypot(a.x - me.x, a.z - me.z) : 0;
-          rig = heroes.draw(`athlete-${othersOf[i].id}`, _p, _q, botPose, { shirt: _c, tint: 1, id: false, hat: false, look: heroLookOf(`${othersOf[i].name}-${i}`) }, away);
+          rig = heroes.draw(`athlete-${othersOf[i].id}`, _p, _q, botPose, { shirt: _c, tint: 1, id: false, hat: false, wear: 0, look: heroLookOf(`${othersOf[i].name}-${i}`) }, away);
         }
         if (rig) bots.setMatrixAt(i, ZERO);
         else classic++;

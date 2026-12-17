@@ -1,4 +1,5 @@
 import type { AvatarStyle } from '../characters/avatarMesh';
+import { WEAR_MASK } from '../data/wardrobe';
 
 /**
  * The other live students on campus, without three.js or a network: what a message may hold, and how everyone is eased between messages.
@@ -11,6 +12,8 @@ export interface LiveCard {
   style: AvatarStyle;
   /** 0 the photo-mapped hero (with the 'boy' look), 1 the classic body (`?hero=0`). Older clients send none: the hero */
   skin: number;
+  /** the hero's wardrobe, as bits (data/wardrobe.ts `wearBits`). Older clients send none: nothing worn */
+  wear: number;
 }
 /** This bit of a place: in Ground League, so not to be seen on campus */
 export const AWAY = 4;
@@ -62,6 +65,7 @@ export function readCard(raw: unknown): LiveCard {
     colour: typeof r.colour === 'string' && /^#[0-9a-f]{6}$/i.test(r.colour) ? r.colour : '#2d6a9f',
     style: STYLES.includes(r.style as AvatarStyle) ? (r.style as AvatarStyle) : 'neutral',
     skin: r.skin === 1 ? 1 : 0,
+    wear: typeof r.wear === 'number' && Number.isInteger(r.wear) ? r.wear & WEAR_MASK : 0,
   };
 }
 export function readPose(raw: unknown): PoseRow | null {

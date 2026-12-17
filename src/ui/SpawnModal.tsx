@@ -6,6 +6,8 @@ import { ProgressCard } from './ProgressCard';
 import { AVATAR_STYLES, isAvatarStyle, type AvatarStyle } from '../core/characters/avatarMesh';
 import { conductTier } from '../core/data/conduct';
 import { ConductMeter, LanyardIcon } from './conduct/IdChip';
+import { Wardrobe } from './Wardrobe';
+import type { WearId } from '../core/data/wardrobe';
 
 export interface PlayerProfile {
   name: string;
@@ -62,6 +64,9 @@ interface SpawnModalProps {
   /** the college ID, worn or not, and the switch for it (profile card only) */
   idWorn: boolean;
   onToggleId: () => void;
+  /** the wardrobe (profile card only) */
+  onBuyWear: (id: WearId) => void;
+  onToggleWear: (id: WearId) => void;
   onSpawn: (profile: PlayerProfile) => void;
 }
 
@@ -75,6 +80,8 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   vitals,
   idWorn,
   onToggleId,
+  onBuyWear,
+  onToggleWear,
   onSpawn,
 }) => {
   const copy = useCopy();
@@ -122,6 +129,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
                 {idWorn ? copy.conduct.removeId : copy.conduct.wearId}
               </button>
             </section>
+            <Wardrobe progress={progress} style={style} onBuy={onBuyWear} onToggle={onToggleWear} />
           </>
         ) : (
           <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">

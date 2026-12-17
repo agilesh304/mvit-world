@@ -59,8 +59,7 @@ export interface DailyPaper {
   poll: DailyPoll;
 }
 
-/** Tracked only. The wearables they will unlock are not built yet */
-/** `car-key`: Prof. Bora's spare key, for the campus road drive in V2 */
+/** `reader-glasses` gives the glasses of the wardrobe (wardrobe.ts). `car-key`: Prof. Bora's spare key, for the campus road drive in V2 */
 export type MilestoneId = 'press-badge' | 'reader-glasses' | 'gold-lanyard' | 'car-key';
 
 /** Record of one activity: errands today, matches later */
@@ -119,6 +118,19 @@ export interface ConductRecord {
   bonusDay: PressDay | null;
 }
 
+/** Today on Campus (dailyTasks.ts): the day's tasks, picked once a day, and those done */
+export interface DailyRecord {
+  day: PressDay | null;
+  tasks: string[];
+  done: string[];
+}
+
+/** The hero's wardrobe (wardrobe.ts): bought, and worn. Milestone pieces are owned through the milestone, not listed here */
+export interface WardrobeRecord {
+  owned: string[];
+  worn: string[];
+}
+
 export interface PlayerProgress {
   version: 1;
   /** Canteen Coins */
@@ -139,4 +151,6 @@ export interface PlayerProgress {
   energy: Energy;
   bench: BenchRecord;
   conduct: ConductRecord;
+  daily: DailyRecord;
+  wardrobe: WardrobeRecord;
 }

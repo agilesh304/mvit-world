@@ -1,8 +1,10 @@
 import { emptyConduct, parseConduct, type ConductReason } from './conduct';
 import { changeFreshness, freshEnergy } from './freshness';
 import { PENS, isPen, penById, rankOf, type PenId } from './pens';
+import { DAILY_BONUS, TASK_COINS, isTaskId, pickTasks, type TaskId } from './dailyTasks';
 import { daysBetween, isPressDay } from './pressDay';
 import type { ActivityRecord, MatchReport, MilestoneId, PlayerProgress, PressDay } from './types';
+import { emptyWardrobe, parseWardrobe, type WearId } from './wardrobe';
 
 /** Headlines that make a finished briefing */
 export const BRIEFING_GOAL = 3;
@@ -13,7 +15,12 @@ export const ATTENDANCE_FLOOR = 75;
 export const WEEK_GOAL = 7;
 
 export type ProgressEvent =
-  | { type: 'briefing-done'; coins: number; attendance: number; streak: number }
+  | { type: 'briefing-done'; coins: number }
+  /** one of Today on Campus done; `left` still to do */
+  | { type: 'task-done'; id: TaskId; coins: number; left: number }
+  /** all of Today on Campus done: the streak and the attendance move */
+  | { type: 'daily-done'; coins: number; attendance: number; streak: number }
+  | { type: 'wear'; id: WearId }
   | { type: 'milestone'; id: MilestoneId }
   | { type: 'voted' }
   | { type: 'snack'; id: string }
@@ -43,7 +50,15 @@ export function emptyProgress(): PlayerProgress {
     energy: freshEnergy(),
     bench: { xp: 0, matches: 0, wins: 0, streak: 0, bestStreak: 0, pens: [], pen: 'ballpoint' },
     conduct: emptyConduct(),
+    daily: { day: null, tasks: [], done: [] },
+    wardrobe: emptyWardrobe(),
   };
+}
+
+/** One rule after another, their events in order */
+export function chain(first: ProgressResult, then: (p: PlayerProgress) => ProgressResult): ProgressResult {
+  const second = then(first.next);
+  return second.next === first.next ? first : { next: second.next, events: [...first.events, ...second.events] };
 }
 
 /** Days in a row, as it stands on `day`: a missed day ends the run */
@@ -67,32 +82,66 @@ export function weekProgress(p: PlayerProgress, day: PressDay): number {
 export const readsOn = (p: PlayerProgress, day: PressDay): string[] => (p.today.day === day ? p.today.storyIds : []);
 export const briefingDoneOn = (p: PlayerProgress, day: PressDay): boolean => p.today.day === day && p.today.briefingDone;
 
+/**
+ * Three headlines make the morning briefing: coins and the press badge. The streak and the attendance belong to Today on Campus
+ * (`completeTask`), where the paper is one of the day's tasks whenever there is a fresh edition
+ */
 export function readStory(p: PlayerProgress, day: PressDay, storyId: string): ProgressResult {
   const read = readsOn(p, day);
   // A clock set back must not open an old day again, or every reward could be collected twice
-  if (read.includes(storyId) || (p.streak.lastDay && day < p.streak.lastDay)) return { next: p, events: [] };
+  if (read.includes(storyId) || (p.streak.lastDay && day < p.streak.lastDay) || (p.daily.day && day < p.daily.day)) return { next: p, events: [] };
   const storyIds = [...read, storyId];
-  const alreadyDone = briefingDoneOn(p, day) || p.streak.lastDay === day;
+  const alreadyDone = briefingDoneOn(p, day);
   const next: PlayerProgress = { ...p, today: { day, storyIds, briefingDone: alreadyDone } };
   if (alreadyDone || storyIds.length < BRIEFING_GOAL) return { next, events: [] };
 
-  const count = currentStreak(p, day) + 1;
   next.today.briefingDone = true;
   next.coins = p.coins + BRIEFING_COINS;
+  next.briefingsDone = p.briefingsDone + 1;
+  const events: ProgressEvent[] = [{ type: 'briefing-done', coins: BRIEFING_COINS }];
+  if (!next.milestones['press-badge']) {
+    next.milestones = { ...next.milestones, 'press-badge': day };
+    events.push({ type: 'milestone', id: 'press-badge' });
+  }
+  return { next, events };
+}
+
+// ---------------------------------------------------------------- Today on Campus
+/** The day's tasks, picked once (the first time the app knows whether today's paper is fresh) and kept for the rest of the day */
+export function ensureDaily(p: PlayerProgress, day: PressDay, paperFresh: boolean): ProgressResult {
+  if (p.daily.day === day || (p.daily.day && day < p.daily.day)) return { next: p, events: [] };
+  return { next: { ...p, daily: { day, tasks: pickTasks(day, paperFresh), done: [] } }, events: [] };
+}
+
+export const tasksOn = (p: PlayerProgress, day: PressDay): { tasks: TaskId[]; done: TaskId[] } =>
+  p.daily.day === day ? { tasks: p.daily.tasks.filter(isTaskId), done: p.daily.done.filter(isTaskId) } : { tasks: [], done: [] };
+
+/**
+ * A task done: its coins, and with the last of the day's set the bonus, a day on the streak, attendance and the streak's milestones.
+ * Not one of today's, done already, or before the day's tasks are picked: nothing changes and no event is sent
+ */
+export function completeTask(p: PlayerProgress, day: PressDay, id: TaskId): ProgressResult {
+  const { tasks, done } = tasksOn(p, day);
+  if (!tasks.includes(id) || done.includes(id)) return { next: p, events: [] };
+  const nowDone = [...done, id];
+  const left = tasks.filter((t) => !nowDone.includes(t)).length;
+  const next: PlayerProgress = { ...p, coins: p.coins + TASK_COINS, daily: { ...p.daily, done: nowDone } };
+  const events: ProgressEvent[] = [{ type: 'task-done', id, coins: TASK_COINS, left }];
+  if (left > 0 || p.streak.lastDay === day) return { next, events };
+
+  const count = currentStreak(p, day) + 1;
+  next.coins += DAILY_BONUS;
   next.attendance = Math.min(100, currentAttendance(p, day) + ATTENDANCE_STEP);
   next.streak = { count, best: Math.max(p.streak.best, count), lastDay: day };
-  next.briefingsDone = p.briefingsDone + 1;
-  const events: ProgressEvent[] = [{ type: 'briefing-done', coins: BRIEFING_COINS, attendance: next.attendance, streak: count }];
-
+  events.push({ type: 'daily-done', coins: DAILY_BONUS, attendance: next.attendance, streak: count });
   const earned: Array<[MilestoneId, boolean]> = [
-    ['press-badge', true],
     ['reader-glasses', count >= WEEK_GOAL],
     ['gold-lanyard', next.attendance >= 100],
   ];
-  for (const [id, ok] of earned) {
-    if (!ok || next.milestones[id]) continue;
-    next.milestones = { ...next.milestones, [id]: day };
-    events.push({ type: 'milestone', id });
+  for (const [mid, ok] of earned) {
+    if (!ok || next.milestones[mid]) continue;
+    next.milestones = { ...next.milestones, [mid]: day };
+    events.push({ type: 'milestone', id: mid });
   }
   return { next, events };
 }
@@ -299,5 +348,11 @@ export function parseProgress(raw: unknown): PlayerProgress {
     if (isPen(bench.pen) && ownsPen(out, bench.pen)) out.bench.pen = bench.pen;
   }
   out.conduct = parseConduct(r.conduct);
+  if (isPressDay(r.daily?.day)) {
+    const ids = (v: unknown): TaskId[] => (Array.isArray(v) ? [...new Set(v.filter(isTaskId))] : []);
+    const tasks = ids(r.daily.tasks);
+    out.daily = { day: r.daily.day, tasks, done: ids(r.daily.done).filter((t) => tasks.includes(t)) };
+  }
+  out.wardrobe = parseWardrobe(r.wardrobe);
   return out;
 }

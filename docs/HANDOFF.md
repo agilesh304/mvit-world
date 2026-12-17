@@ -1,8 +1,41 @@
 # Handoff
 
-_Last updated: 2026-12-17. Update this file at the end of every session._
+_Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
+- **Today on Campus (daily tasks) + hero wardrobe, 2026-12-18: commit `COMMIT_HASH`**, on `main` on top of the unpushed hero commits,
+  **not pushed, not deployed**.
+  1. **The streak no longer waits on `editions.json`** (it had one edition, 11 December). `data/dailyTasks.ts` picks 3 tasks a day, seeded by
+     the press day (the same for everyone): one errand or match (`tea-run`, `kutty`, `pen-win`, `league`) and two quick ones (`gate-id`,
+     `dog`, `snack`, `sit`). The paper (`paper`) is one of the quick ones **only on a day with a fresh edition** (`paper.isToday`). App picks
+     the set once the paper has loaded (or after 6 s without it) through `ensureToday`; it is saved in `progress.daily` and holds all day.
+     Each task pays 10 coins (`TASK_COINS`); the third pays 40 more (`DAILY_BONUS`), a day of streak and 5% attendance, and the streak's
+     milestones (reader glasses at 7 days, gold lanyard at 100%). `readStory` now pays only the briefing's 50 coins and the press badge.
+     Booking: inside the existing rule calls in `hooks.ts` (`withTask`: win -> `TASK_FOR_ACTIVITY`, a bought snack, a solo pen-fight win,
+     conduct `dog-fed`, the ID clipped on at the gate); from the scene through `taskSignals.ts` / App (`sit` when a seat is taken, `league`
+     at a match's final whistle in `MatchScene`, `gate-id` also when the gate guard greets a player who arrived with the ID on).
+     UI: `ui/TodayOnCampus.tsx` on the profile card (replaces the "Today's headlines" row) and at the top of the Campus Board; toasts
+     `task-done`, `daily-done`. Copy in both voices (`progress.daily`, `toasts.task/daily`); the week bar now reads "7-day streak".
+  2. **Wardrobe** (`data/wardrobe.ts`, `ui/Wardrobe.tsx` on the profile card): **Campus Cap** (80 coins, in the department colour; the
+     team colour in Ground League), **Backpack** (120 coins, the old avatar's charcoal, straps over the shoulders), **Reader Glasses**
+     (given by the `reader-glasses` milestone, the 7-day streak; the old toast's "wear it in a later update" now points here). Saved in
+     `progress.wardrobe` (owned, worn). Built like the Santa hat: in the hero mesh, folded to a point unless worn (`partKind` 4 cap,
+     5 backpack, 6 glasses; `uWear`, `uCap`, `uPack`; the item shade rides in `shirtPart`). **Draw calls unchanged** (verify: open world
+     43 Full / 39 Fast, 50 / 46 with 7 remote heroes). Hero triangles 1,702 -> about 2,310 (verify's range raised to 800-2,400 on purpose:
+     folded triangles are degenerate, vertex cost only). The Santa hat replaces the cap while worn. Only the hero look wears it (the
+     'boy' look with the hero on); other looks see a note. `dressHero()` dresses the player and the remote pool alike.
+     **Multiplayer**: `LiveCard.wear` (bits 1 cap, 2 backpack, 4 glasses, masked by `readCard`); App re-announces the card when it changes.
+  Checks: `tsc`, `npm run verify` (all pass, 320 checks; new: the briefing without the streak, the daily pick, task pay and streak, a
+  week to the glasses, clock set back, the wardrobe rules and card bits, the wardrobe in the hero mesh), `npm run build`.
+  **Seen** (headless shots, `npm run shots -- hero-wear panel-profile panel-board`): the hero in all three pieces from front, 45,
+  side, 135, rear, mid-sprint and with the Santa hat; the profile card on a phone (checklist half done, the cap bought, the backpack
+  for sale, the glasses locked) and on a desktop; the board with the checklist, seeded and from a fresh save (a stale paper: no paper task).
+  New shot param `?wear=N` (wardrobe bits for a shot), `?open=profile`. The round-2 hero shots were copied to
+  `%USERPROFILE%/mvit-hero-backup/tmp_shots-round2/` first (`npm run shots` empties `tmp_shots/`).
+  **Not seen / not played**: a task booked in real play (verify plays the rules; the wiring in App and hooks is type-checked only),
+  a remote player in the wardrobe across two browsers, the Local voice's new lines on screen, a 360 px phone's profile card.
+  **Next**: play a day for real (`?autospawn`, then the three tasks on the board); tune `TASK_COINS`, `DAILY_BONUS`, the prices in
+  `WEARABLES`; more pieces next (a gold lanyard for the `gold-lanyard` milestone, a cap colour choice, a seasonal piece for Pongal).
 - **Hero fix pass, 2026-12-17: commit `107aabb`**, on `main`, **not pushed**; deployed only to the Pages preview branch
   `hero-preview` (production `main` untouched).
   - Arms (`poseHero` in heroRig.ts):

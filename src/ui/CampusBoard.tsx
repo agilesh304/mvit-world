@@ -7,6 +7,7 @@ import { paidRunsLeft } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import { CoinIcon } from './ProgressCard';
 import { HypeTotal } from './HypeTotal';
+import { TodayOnCampus } from './TodayOnCampus';
 import { HypeCount, HypeVote } from './HypeVote';
 import { Sheet } from './Sheet';
 
@@ -25,6 +26,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
   const text = copy.board;
   return (
     <Sheet title={text.title} intro={text.intro} closeLabel={text.close} tone="slate" onClose={onClose}>
+      <TodayOnCampus progress={progress} day={day} className="tac-card mb-2.5" />
       <HypeTotal />
       <ul className="tac-grid flex flex-col gap-2.5">
         {listActivities().map((a) => {

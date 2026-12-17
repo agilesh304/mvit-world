@@ -22,7 +22,10 @@ const SECONDS_QUEUED = 2.2;
 const QUEUE = 4;
 
 function textOf(event: GameEvent, copy: Copy, vibe: Vibe): { title: string; body: string } {
-  if (event.type === 'briefing-done') return { title: copy.toasts.briefing.title, body: copy.toasts.briefing.body(event.coins, event.streak, event.attendance) };
+  if (event.type === 'briefing-done') return { title: copy.toasts.briefing.title, body: copy.toasts.briefing.body(event.coins) };
+  if (event.type === 'task-done') return copy.toasts.task(copy.progress.daily.tasks[event.id], event.coins, event.left);
+  if (event.type === 'daily-done') return copy.toasts.daily(event.coins, event.streak, event.attendance);
+  if (event.type === 'wear') return copy.toasts.wear(copy.progress.wardrobe.items[event.id].name);
   if (event.type === 'milestone') return copy.toasts.milestone(event.id);
   if (event.type === 'say') return { title: voice(event.title, vibe), body: voice(event.body, vibe) };
   if (event.type === 'activity-lost') return copy.toasts.lost[event.reason];

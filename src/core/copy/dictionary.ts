@@ -10,6 +10,8 @@ import type { SpotAction } from '../world/spots';
 import type { AvatarStyle } from '../characters/avatarMesh';
 import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
+import type { TaskId } from '../data/dailyTasks';
+import type { WearId } from '../data/wardrobe';
 
 /**
  * Every word the app says, in both of its voices. Components read it through useCopy() and never branch on the mode.
@@ -343,9 +345,26 @@ export interface Copy {
     todayValue(n: number, goal: number): string;
     summary(coins: number, days: number, attendance: number): string;
     milestones: Record<MilestoneId, string>;
+    /** Today on Campus (data/dailyTasks.ts): the day's three, and what finishing them pays */
+    daily: { title: string; tasks: Record<TaskId, string>; bonus(coins: number): string; allDone: string; none: string };
+    /** The hero's wardrobe (data/wardrobe.ts) on the profile card */
+    wardrobe: {
+      title: string;
+      items: Record<WearId, { name: string; blurb: string }>;
+      buy: string;
+      wear: string;
+      takeOff: string;
+      /** a milestone piece not reached yet */
+      locked: string;
+      /** another look than the hero's */
+      heroOnly(look: string): string;
+    };
   };
   toasts: {
-    briefing: { title: string; body(coins: number, days: number, attendance: number): string };
+    briefing: { title: string; body(coins: number): string };
+    task(name: string, coins: number, left: number): { title: string; body: string };
+    daily(coins: number, days: number, attendance: number): { title: string; body: string };
+    wear(name: string): { title: string; body: string };
     milestone(id: MilestoneId): { title: string; body: string };
     voted: { title: string; body: string };
     snack(name: string): string;
@@ -1092,19 +1111,54 @@ const GENERAL: Copy = {
     title: 'Your progress',
     coins: 'Canteen Coins',
     streak: (days) => ({ value: `${days} ${days === 1 ? 'day' : 'days'}`, label: 'Daily streak' }),
-    week: '7-day reader',
+    week: '7-day streak',
     weekValue: (n, goal) => `${n} of ${goal}`,
-    today: "Today's headlines",
+    today: 'Today on Campus',
     todayValue: (n, goal) => `${n} of ${goal}`,
     summary: (coins, days) => `${coins} Canteen Coins, ${days} day streak`,
     milestones: { 'press-badge': 'Press badge', 'reader-glasses': 'Reader glasses', 'gold-lanyard': 'Gold lanyard', 'car-key': 'Car Key Unlocked' },
+    daily: {
+      title: 'Today on Campus',
+      tasks: {
+        paper: 'Read three headlines in The MVIT Daily',
+        'gate-id': 'Walk past the gate guard with your ID on',
+        dog: 'Share a canteen snack with Biscuit',
+        snack: 'Buy something at the canteen',
+        sit: 'Sit on a bench and take in the view',
+        'tea-run': 'Deliver a Tea Run',
+        kutty: 'Find Kutty for Prof. Bora',
+        'pen-win': 'Win a Pen Fight at APJ Space',
+        league: 'Play a Ground League match to the end',
+      },
+      bonus: (coins) => `All three: +${coins} coins and a day on your streak`,
+      allDone: 'All done for today. New tasks at 7:00 AM.',
+      none: 'Your tasks for today appear once you are on campus.',
+    },
+    wardrobe: {
+      title: 'Wardrobe',
+      items: {
+        cap: { name: 'Campus Cap', blurb: 'In your department colour.' },
+        backpack: { name: 'Backpack', blurb: 'For the books you will carry one day.' },
+        glasses: { name: 'Reader Glasses', blurb: 'Keep a 7-day streak to earn them.' },
+      },
+      buy: 'Buy',
+      wear: 'Wear',
+      takeOff: 'Take off',
+      locked: 'Locked',
+      heroOnly: (look) => `The wardrobe fits the ${look} look. Pick it below to dress up.`,
+    },
   },
   toasts: {
-    briefing: { title: 'Morning Briefing Done', body: (coins, days) => `+${coins} Canteen Coins. Daily streak: ${days} ${days === 1 ? 'day' : 'days'}.` },
+    briefing: { title: 'Morning Briefing Done', body: (coins) => `+${coins} Canteen Coins.` },
+    task: (name, coins, left) => ({ title: `Done: ${name}`, body: `+${coins} Canteen Coins. ${left ? `${left} more on Today on Campus.` : 'That was the last one.'}` }),
+    daily: (coins, days) => ({ title: 'Today on Campus: all done', body: `+${coins} Canteen Coins. Daily streak: ${days} ${days === 1 ? 'day' : 'days'}.` }),
+    wear: (name) => ({ title: `${name} is yours`, body: 'You are wearing it. Change it on your profile card.' }),
     milestone: (id) =>
       id === 'car-key'
         ? { title: 'Car Key Unlocked', body: 'Prof. Bora trusts you with the spare key. It starts the car the day the Campus Road Drive opens in V2.' }
-        : { title: `Milestone: ${GENERAL.progress.milestones[id]}`, body: 'Saved to your profile. You can wear it in a later update.' },
+        : id === 'reader-glasses'
+          ? { title: 'Milestone: Reader glasses', body: 'Seven days in a row. The glasses are in your wardrobe on the profile card.' }
+          : { title: `Milestone: ${GENERAL.progress.milestones[id]}`, body: 'Saved to your profile. You can wear it in a later update.' },
     voted: { title: 'Vote saved', body: 'Thank you for taking part.' },
     snack: (name) => `${name}, served`,
     pen: (name) => ({ title: `${name} is yours`, body: 'Already in your hand. Take it to the bench at APJ Space.' }),
@@ -1466,7 +1520,7 @@ const LOCAL: Copy = {
     poll: 'Innaiku vote',
     voted: 'Un vote indha phone la save aachu. Campus total, shared poll open aana apram theriyum.',
     open: 'Paaru',
-    toGo: (n) => `Innum ${n} headline. Mudicha attendance yerum`,
+    toGo: (n) => `Innum ${n} headline. Mudicha coins kedaikkum`,
     done: 'Innaiku paper mudichaachu',
     loading: 'Paper varudhu, oru nimisham',
     categories: { security: 'Security', ai: 'AI', dev: 'Dev tools', chips: 'Chips', campus: 'Campus' },
@@ -1869,19 +1923,54 @@ const LOCAL: Copy = {
     title: 'Un kanakku',
     coins: 'Canteen Coins',
     streak: (_days, attendance) => ({ value: `${attendance}%`, label: attendance > 75 ? 'Attendance, safe zone' : 'Attendance, just pass' }),
-    week: '7 naal reader',
+    week: '7 naal streak',
     weekValue: (n, goal) => `${n}/${goal} naal`,
-    today: 'Innaiku padichadhu',
-    todayValue: (n, goal) => `${n}/${goal} headline`,
+    today: 'Innaiku velai',
+    todayValue: (n, goal) => `${n}/${goal} velai`,
     summary: (coins, _days, attendance) => `${coins} Canteen Coins, attendance ${attendance}%`,
     milestones: { 'press-badge': 'Press badge', 'reader-glasses': 'Padippu glasses', 'gold-lanyard': 'Gold lanyard', 'car-key': 'Car Key kaila' },
+    daily: {
+      title: 'Innaiku Campus la',
+      tasks: {
+        paper: 'MVIT Daily la moonu headline padi',
+        'gate-id': 'ID pottu gate Anna munnadi nadandhu po',
+        dog: 'Biscuit ku oru snack share pannu',
+        snack: 'Canteen la edhavadhu vaangu',
+        sit: 'Bench la ukkaandhu view paaru',
+        'tea-run': 'Oru Tea Run mudi',
+        kutty: 'Bora Sir oda Kutty ya kandupidi',
+        'pen-win': 'APJ Space la Pen Fight jeyi',
+        league: 'Ground League match full ah aadu',
+      },
+      bonus: (coins) => `Moonum mudicha +${coins} coins, attendance um yerum`,
+      allDone: 'Innaiku velai over. Naalaiku kaalaila 7 manikku pudhusu.',
+      none: 'Campus ulla vandha innaiku velai theriyum.',
+    },
+    wardrobe: {
+      title: 'Dress code',
+      items: {
+        cap: { name: 'Campus Cap', blurb: 'Un dept colour la.' },
+        backpack: { name: 'Bag', blurb: 'Books illanaalum bag mukkiyam.' },
+        glasses: { name: 'Padippu Glasses', blurb: '7 naal streak vechaa unakku.' },
+      },
+      buy: 'Vaangu',
+      wear: 'Podu',
+      takeOff: 'Kazhatu',
+      locked: 'Innum illa',
+      heroOnly: (look) => `Dress code ${look} look ku mattum thaan. Keezha adha select pannu.`,
+    },
   },
   toasts: {
-    briefing: { title: 'Morning briefing mudinjudhu', body: (coins, _days, attendance) => `+${coins} Canteen Coins. Attendance ippo ${attendance}%, condonation form vendaam.` },
+    briefing: { title: 'Morning briefing mudinjudhu', body: (coins) => `+${coins} Canteen Coins. Innaiku news ellaam theriyum.` },
+    task: (name, coins, left) => ({ title: `Mudinjudhu: ${name}`, body: `+${coins} coins. ${left ? `Innum ${left} velai irukku.` : 'Adhu thaan kadaisi.'}` }),
+    daily: (coins, _days, attendance) => ({ title: 'Innaiku velai ellaam over!', body: `+${coins} coins. Attendance ippo ${attendance}%, condonation form vendaam.` }),
+    wear: (name) => ({ title: `${name} ippo unnodadhu`, body: 'Pottaachu. Profile card la maathikalaam.' }),
     milestone: (id) =>
       id === 'car-key'
         ? { title: 'Car Key kaila!', body: 'Bora Sir spare key kuduthutaaru. V2 la Campus Road Drive open aana, first ride unakku thaan.' }
-        : { title: `${LOCAL.progress.milestones[id]} un peru la`, body: 'Profile la save aachu. Potukka adutha update varaikkum wait pannu.' },
+        : id === 'reader-glasses'
+          ? { title: 'Padippu glasses un peru la', body: 'Ezhu naal thodarndhu vandha. Profile card la Dress code la irukku.' }
+          : { title: `${LOCAL.progress.milestones[id]} un peru la`, body: 'Profile la save aachu. Potukka adutha update varaikkum wait pannu.' },
     voted: { title: 'Vote potaachu', body: 'Kaila mai mattum thaan illa.' },
     snack: (name) => `${name} vandhaachu`,
     pen: (name) => ({ title: `${name} ippo unnodadhu`, body: 'Kaila ready. APJ Space bench ku vaa.' }),

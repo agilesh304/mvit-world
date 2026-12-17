@@ -1,10 +1,12 @@
 import React from 'react';
 import { useCopy } from '../core/copy/VibeContext';
 import type { Vitals } from '../core/data/freshness';
-import { BRIEFING_GOAL, WEEK_GOAL, currentAttendance, currentStreak, readsOn, weekProgress } from '../core/data/progressRules';
+import { TASKS_PER_DAY } from '../core/data/dailyTasks';
+import { WEEK_GOAL, currentAttendance, currentStreak, tasksOn, weekProgress } from '../core/data/progressRules';
 import type { MilestoneId, PlayerProgress, PressDay } from '../core/data/types';
 import { FreshnessChip } from './FreshnessChip';
 import { RankBar } from './penFight/RankBar';
+import { TodayOnCampus } from './TodayOnCampus';
 
 export const CoinIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
@@ -22,7 +24,7 @@ export const ProgressCard: React.FC<{ progress: PlayerProgress; day: PressDay; v
   const rows: Array<[string, React.ReactNode]> = [
     [copy.coins, <span className="inline-flex items-center gap-1.5"><CoinIcon />{progress.coins}</span>],
     [streak.label, streak.value],
-    [copy.today, copy.todayValue(Math.min(BRIEFING_GOAL, readsOn(progress, day).length), BRIEFING_GOAL)],
+    [copy.today, copy.todayValue(tasksOn(progress, day).done.length, TASKS_PER_DAY)],
     [copy.week, copy.weekValue(week, WEEK_GOAL)],
   ];
   const earned = Object.keys(progress.milestones) as MilestoneId[];
@@ -41,6 +43,7 @@ export const ProgressCard: React.FC<{ progress: PlayerProgress; day: PressDay; v
           <span key={i} className={`h-1.5 flex-1 rounded-full ${i < week ? 'bg-canary' : 'bg-slate-line'}`} />
         ))}
       </div>
+      <TodayOnCampus progress={progress} day={day} className="border-slate-line mt-3 border-t pt-2.5" />
       {earned.length > 0 && <p className="text-steel-dim mt-2.5 text-[13px]">{earned.map((id) => copy.milestones[id]).join(', ')}</p>}
       <div className="border-slate-line mt-3 border-t pt-2.5">
         <div className="mb-1.5 flex items-center justify-between gap-3">

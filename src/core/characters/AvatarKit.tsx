@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { useStore } from '../activities/store';
-import { liveBody, santaHat, waveNow } from '../presence/flair';
+import { liveBody, playerWear, santaHat, waveNow } from '../presence/flair';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
 import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { livePlayer, liveView } from '../controller/livePlayer';
@@ -11,7 +11,7 @@ import type { SnackId } from '../canteen/snacks';
 import { leagueAim, leagueBody } from '../league/leagueLive';
 import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatrix } from '../league/gearMesh';
 import { SPLASH } from '../league/leagueRules';
-import { HERO_KICK_SECONDS, createHeroRig, heldKick, heroActions, heroEnabled, heroHand, poseHero, type HeroPose } from './heroRig';
+import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroEnabled, heroHand, poseHero, type HeroPose } from './heroRig';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -59,6 +59,8 @@ const SHOT_GAIT = (() => {
 
 /** For shots: `?hat=1` puts the Santa hat on (in play it comes with a catch at the Christmas tree) */
 const SHOT_HAT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('hat') === '1';
+/** For shots: `?wear=7` dresses the hero in the wardrobe's bits (1 cap, 2 backpack, 4 glasses) whatever the saved progress says */
+const SHOT_WEAR = typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('wear')) & 7 || 0 : 0;
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
 /** What the player's own student wears */
@@ -304,7 +306,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       if (SHOT_GAIT) Object.assign(heroPose, SHOT_GAIT);
       poseHero(hero, heroPose);
       const u = hero.uniforms;
-      u.uHat.value = hat ? 1 : 0;
+      dressHero(u, playerWear.get() | SHOT_WEAR, hat, accentColor);
       u.uFade.value = Math.max(0, fadeRef.current);
       u.uNoId.value = lanyard ? 0 : 1;
       u.uTint.value = lg ? 1 : 0;

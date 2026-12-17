@@ -28,6 +28,13 @@ const PHONE_360 = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2,
 const PHONE_360_TALL = { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 /** a saved record with Campus Conduct at 38: PT Sir takes an interest (ptSir.ts PT_CONDUCT) */
 const LOW_CONDUCT = { mvit_world_progress_v1: JSON.stringify({ version: 1, conduct: { score: 38 } }) };
+/** Today on Campus half done and a cap bought, on a fixed day (`&day=2026-12-18`) */
+const WARDROBE_DAY = {
+  mvit_world_progress_v1: JSON.stringify({
+    version: 1, coins: 95, streak: { count: 3, best: 3, lastDay: '2026-12-17' }, attendance: 90,
+    daily: { day: '2026-12-18', tasks: ['tea-run', 'paper', 'sit'], done: ['sit'] }, wardrobe: { owned: ['cap'], worn: ['cap'] },
+  }),
+};
 /** the shortest phone on its side: a 360 px tall landscape */
 const LANDSCAPE_360 = { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
@@ -45,6 +52,17 @@ const SHOTS = [
   { name: 'hero-side', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.571', wait: 7 },
   { name: 'hero-rear', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=3.1416', wait: 7 },
   { name: 'hero-noid', device: PHONE, query: 'autospawn&touch=1&id=0&at=-25,37,0&view=front&orbit=0.5&time=16:30', wait: 7 },
+  // the wardrobe: cap, backpack and glasses all worn (`wear=7`), round the hero; the Santa hat takes the cap's place
+  { name: 'hero-wear-front', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=0&wear=7', wait: 7 },
+  { name: 'hero-wear-045', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=0.785&wear=7', wait: 7 },
+  { name: 'hero-wear-side', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.571&wear=7', wait: 7 },
+  { name: 'hero-wear-135', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=2.356&wear=7', wait: 7 },
+  { name: 'hero-wear-rear', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=3.1416&wear=7', wait: 7 },
+  { name: 'hero-wear-run', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.2&gait=sprint&phase=0.8&wear=7', wait: 7 },
+  { name: 'hero-wear-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00&wear=7', wait: 7 },
+  { name: 'panel-profile', device: DESKTOP, query: 'autospawn&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
+  { name: 'panel-profile-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
+  { name: 'panel-board-today', device: PHONE, query: 'autospawn&touch=1&id=1&open=board&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'hero-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00', wait: 7 },
   { name: 'hero-off', device: DESKTOP, query: 'autospawn&id=1&view=front&hero=0&time=10:00', wait: 9 },
   { name: 'hero-hold', device: DESKTOP, query: 'autospawn&id=1&view=front&hold=tea&at=4.4,-71.6,-1.571&time=10:00', wait: 7 },

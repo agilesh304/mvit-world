@@ -167,7 +167,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
           idle: p.id.length + p.id.charCodeAt(0),
         });
         // the department colour on the shirt, a look preset of their own: never twelve copies of one student
-        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, look: heroLookOf(p.id) }, away);
+        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, wear: p.card.wear, look: heroLookOf(p.id) }, away);
         if (rig) {
           rig.mesh.userData.liveId = p.id;
           bodies.setMatrixAt(slot, HIDDEN); // drawn as the hero: the instance folds away, the blob shadow stays

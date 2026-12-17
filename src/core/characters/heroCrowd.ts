@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { createHeroMaterial, createHeroRig, heroHand, poseHero, type HeroPose, type HeroRig } from './heroRig';
+import { createHeroMaterial, createHeroRig, dressHero, heroHand, poseHero, type HeroPose, type HeroRig } from './heroRig';
 
 /**
  * Other people drawn as the hero: remote students on campus, and the other athletes of a Ground League match.
@@ -36,6 +36,8 @@ export interface HeroDress {
   /** the ID on (false: the torso without it) */
   id: boolean;
   hat: boolean;
+  /** the wardrobe's bits (data/wardrobe.ts); the cap takes the shirt's colour */
+  wear: number;
   /** HERO_LOOKS index */
   look: number;
 }
@@ -116,7 +118,7 @@ export class HeroCrowd {
     u.uShirt.value.set(dress.shirt);
     u.uTint.value = dress.tint;
     u.uNoId.value = dress.id ? 0 : 1;
-    u.uHat.value = dress.hat ? 1 : 0;
+    dressHero(u, dress.wear, dress.hat, dress.shirt);
     const look = HERO_LOOKS[((dress.look % HERO_LOOKS.length) + HERO_LOOKS.length) % HERO_LOOKS.length];
     u.uSkinTone.value.setRGB(look.skin[0], look.skin[1], look.skin[2]);
     u.uTrouser.value.set(look.trouser);

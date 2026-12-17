@@ -33,6 +33,8 @@ import { sfx } from './core/audio/sfx';
 import { SeatOverlay } from './ui/scenic/SeatOverlay';
 import { CanteenLayer } from './core/world/CanteenLayer';
 import { useActivity } from './core/activities/useActivity';
+import { onTaskSignal } from './core/data/taskSignals';
+import { wearBits } from './core/data/wardrobe';
 import { penFight } from './core/activities/penFight';
 import { PenBenchLayer } from './core/activities/penFight/PenBenchLayer';
 import type { MatchSetup } from './core/activities/penFight/match';
@@ -92,7 +94,7 @@ import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway } from './core/presence/campusNet';
 import { BUMP } from './core/presence/crowd';
-import { npcWavesBack, santaHat, startSay, startWave } from './core/presence/flair';
+import { npcWavesBack, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
@@ -201,8 +203,27 @@ export function App() {
     [pushToasts]
   );
   const dropBanner = useCallback(() => setBanner(null), []);
-  const { progress, markRead, vote, buy, drink, win, gift, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus } = useProgress(onProgressEvents);
+  const {
+    progress, ready, markRead, vote, buy, drink, win, gift, tire, chosePen, playMatch, conduct, putOnId, takeOffId, modelBonus,
+    ensureToday, task, buyWearable, toggleWearable,
+  } = useProgress(onProgressEvents);
   conductRef.current = (reason) => conduct(day, reason);
+  // Today on Campus (data/dailyTasks.ts): the day's three are picked once the paper says whether it is fresh, or after a few seconds
+  // without it (a feed that will not load must not hold the day up). Tasks whose moment is in the scene come in through taskSignals.ts
+  const [paperWait, setPaperWait] = useState(true);
+  useEffect(() => {
+    setPaperWait(true);
+    const id = window.setTimeout(() => setPaperWait(false), 6000);
+    return () => window.clearTimeout(id);
+  }, [day]);
+  const paperFresh = paper !== null && paper.day === day && paper.isToday;
+  useEffect(() => {
+    if (ready && (paper?.day === day || !paperWait)) ensureToday(day, paperFresh);
+  }, [ready, paper, paperWait, paperFresh, day, ensureToday]);
+  useEffect(() => onTaskSignal((id) => task(day, id)), [task, day]);
+  // The wardrobe dresses the hero only (the 'boy' look with the hero on); other players see it through the card
+  const wear = heroEnabled() && profile.style === 'boy' ? wearBits(progress) : 0;
+  useEffect(() => playerWear.set(wear), [wear]);
   const idWorn = idWornOn(progress, day);
   const tier = conductTier(progress.conduct.score);
   const freshness = useFreshness(progress, day);
@@ -214,6 +235,9 @@ export function App() {
   const [openWindow, setOpenWindow] = useState<WindowId | null>(null);
   /** The bench the player sits on, and whether they cleared the screen for a picture */
   const [seat, setSeat] = useState<Seat | null>(null);
+  useEffect(() => {
+    if (seat) task(day, 'sit');
+  }, [seat, task, day]);
   const [hudHidden, setHudHidden] = useState(false);
   const standUp = useCallback(() => {
     setSeat(null);
@@ -529,6 +553,7 @@ export function App() {
           if (e.gate) sayCopy((c) => (e.dug ? c.guards.found : c.guards.snap));
           break;
         case 'greet':
+          if (e.guard === 'gate') task(day, 'gate-id'); // arrived with the ID already on: the same task as clipping it on at his word
           if (e.guard === 'gate' && e.tier === 'high') {
             sayCopy((c) => c.guards.salute);
             modelBonus(day);
@@ -630,9 +655,9 @@ export function App() {
   // a hub that came and went with every match would send everybody looking for a new one. `?solo=1` stays off it
   const onCampus = hasArrived && !searchParams.has('solo');
   useEffect(() => {
-    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1 });
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear });
     else leaveCampus();
-  }, [onCampus, profile]);
+  }, [onCampus, profile, wear]);
   useEffect(() => setCampusAway(arenaOn), [arenaOn]);
   useEffect(() => () => leaveCampus(), []);
   useEffect(() => startVoteSync(), []);
@@ -1049,9 +1074,10 @@ export function App() {
           setFriendBanner('lit');
         }, 60000);
       });
-    // `?open=paper|board|canteen` opens that window (the V2 panels, for the shots)
+    // `?open=paper|board|canteen` opens that window (the V2 panels, for the shots); `profile` the profile card
     const win = searchParams.get('open');
     if (win === 'paper' || win === 'board' || win === 'canteen') later(1500, () => setOpenWindow(win));
+    if (win === 'profile') later(1500, () => setSpawnModalOpen(true));
     if (bench) {
       const [x, y, z] = standSpot(bench);
       later(1000, () => movePlayer([x, y + 1.0, z], bench.yaw, true));
@@ -1461,6 +1487,8 @@ export function App() {
         vitals={vitals}
         idWorn={idWorn}
         onToggleId={toggleId}
+        onBuyWear={buyWearable}
+        onToggleWear={toggleWearable}
         open={spawnModalOpen && hasArrived}
         initialProfile={profile}
         seasonBadge={activeSeason.badgeText}
