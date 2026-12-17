@@ -3,7 +3,7 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
-- **Hero round 2 (seams, style, multiplayer), 2026-12-17: commit `PENDING`**, on `main`. **Not pushed, not deployed** (nor is `941e514`
+- **Hero round 2 (seams, style, multiplayer), 2026-12-17: commit `9c8befe`**, on `main`. **Not pushed, not deployed** (nor is `941e514`
   below: the user is reviewing the shots first).
   **Seams**: the atlas is no longer per-triangle view projection. `hero-atlas.py` bakes one cylindrical strip per part (head, torso, arms,
   legs) round from the back midline, every texel the lofted surface point coloured by blending front, side (mirrored for the left) and back
@@ -18,7 +18,7 @@ _Last updated: 2026-12-17. Update this file at the end of every session._
   as heroes in their department colour with one of 6 looks (skin tone, trousers) hashed from their id, plus ID, hat; the rest keep the
   instanced body. Presence already eases at ~110 ms. Ground League: bots are heroes in their team's jersey (girls' names keep the classic body);
   the instanced bot mesh is hidden when nobody is on it. **Draw calls with 1 local + 7 remote**: each remote hero is +1 call; verify checks
-  the open world's worst view + 7 stays within 60 (see the verify log line "1 local hero + 7 remote heroes").
+  the open world's worst view + 7 stays within 60 (verify: Full 43 + 7 = 50, shadow frame 47 + 7 = 54; Fast 39 + 7 = 46, shadow frame 43 + 7 = 50; a full match 30 + 3 shadow).
   **Fixes found on the way**: the seat shot never sat the player (the move cleared the seat): staging now waits for the move to land;
   `&team=orange` with `autostart` now really plays for Orange.
   **Shots** (`npm run shots -- hero-...`, then `python scripts/hero-sheet.py <sheet> <names>`): `hero-045/135/225/315`, `hero-front/side/rear`,
