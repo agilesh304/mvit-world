@@ -3,7 +3,7 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
-- **Photo-mapped playable hero, 2026-12-17: commit `HERO_HASH`**, on `main`. **Not pushed, not deployed.**
+- **Photo-mapped playable hero, 2026-12-17: commit `941e514`**, on `main`. **Not pushed, not deployed.**
   The 'boy' look is now a low-poly hero built in code from `tmp_hero/hero_turnaround.png` (front, right side, back; the picture is not
   committed, `tmp_hero/` stays untracked). `python scripts/hero-atlas.py` cuts the three figures from the backdrop, packs them at half size
   plus the face and side of the head at full size, a side torso with the near arm painted out and a front torso with the ID painted out,
