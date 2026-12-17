@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, type P3 } from '../world/geo';
+import { HeroCrowd, heroLookOf } from '../characters/heroCrowd';
+import { heroEnabled, heroHand, type HeroPose, type HeroRig } from '../characters/heroRig';
 import { carryHand, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarShirt, setAvatarSit, setAvatarStride, raisedArm, raisedTilt, type AvatarLook } from '../characters/avatarMesh';
 import { DRUM, TEAM_COLOURS, type Team } from './arenaLayout';
 import { GEAR_KIND, createGearMaterial, getGearGeometry } from './gearMesh';
@@ -394,6 +396,16 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
   const slotOf = new Map<number, number>(othersOf.map((n, i) => [n.id, i]));
   const bots = add(createAvatarMesh(othersOf.map((n, i) => botLook(n.team, n.name, i))), 'league-bots');
   owned.push({ dispose: () => bots.dispose() });
+  // the others as the hero in their team's jersey, one draw call each (bots named as girls keep the classic body, as do all with `?hero=0`);
+  // the instanced mesh is drawn only while somebody is still on it
+  const heroes = heroEnabled() ? new HeroCrowd(BOTS) : null;
+  if (heroes) {
+    heroes.group.name = 'league-heroes';
+    group.add(heroes.group);
+    owned.push(heroes);
+  }
+  const heroOk = othersOf.map((n) => !GIRLS.has(n.name));
+  const botPose: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: true };
   const blobs = add(createBlobMesh(BOTS), 'league-bot-shadows', 7);
   owned.push({ dispose: () => blobs.dispose() }, blobs.geometry, blobs.material as THREE.Material);
   const gearGeo = getGearGeometry();
@@ -530,6 +542,9 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
       }
 
       // ---- bots
+      heroes?.begin();
+      let classic = 0;
+      const me = m.athletes[meId];
       for (let i = 0; i < BOTS; i++) {
         const a = i < othersOf.length ? m.athletes[othersOf[i].id] : undefined;
         if (!a) {
@@ -563,10 +578,19 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
         setAvatarCarry(bots, i, arm);
         _c.set(TEAM_COLOURS[a.team].jersey).lerp(_c2.set(SPLASH[a.splashedBy]), Math.min(0.85, (1 - a.clean / 100) * 0.85));
         setAvatarShirt(bots, i, _c.r, _c.g, _c.b);
+        let rig: HeroRig | null = null;
+        if (heroes && heroOk[i]) {
+          Object.assign(botPose, { phase: phase[i], amount: stride[i], speed: a.speed, sit: crouch[i], arm, time, idle: i });
+          const away = me ? Math.hypot(a.x - me.x, a.z - me.z) : 0;
+          rig = heroes.draw(`athlete-${othersOf[i].id}`, _p, _q, botPose, { shirt: _c, tint: 1, id: false, hat: false, look: heroLookOf(`${othersOf[i].name}-${i}`) }, away);
+        }
+        if (rig) bots.setMatrixAt(i, ZERO);
+        else classic++;
         blobs.setMatrixAt(i, _m.makeTranslation(a.x, a.y + 0.02, a.z));
         if (a.state === 'down') botGear.setMatrixAt(i, ZERO);
         else {
-          carryHand(_v, arm, phase[i], stride[i], crouch[i]);
+          if (rig) heroHand(rig, _v);
+          else carryHand(_v, arm, phase[i], stride[i], crouch[i]);
           _m.compose(_p, _q, _s.set(1, 1, 1)).multiply(_hand.makeTranslation(_v.x, _v.y, _v.z)).multiply(_tilt.makeRotationX(raisedTilt(raise[i])));
           botGear.setMatrixAt(i, _m);
           const g = GEAR[a.gear];
@@ -574,6 +598,8 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
           gearAttr.setXYZ(i, GEAR_KIND[a.gear], pull, a.team === 'blue' ? 0 : 1);
         }
       }
+      heroes?.end();
+      bots.visible = classic > 0;
       bots.instanceMatrix.needsUpdate = true;
       blobs.instanceMatrix.needsUpdate = true;
       botGear.instanceMatrix.needsUpdate = true;

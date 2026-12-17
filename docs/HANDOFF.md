@@ -3,6 +3,31 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
+- **Hero round 2 (seams, style, multiplayer), 2026-12-17: commit `PENDING`**, on `main`. **Not pushed, not deployed** (nor is `941e514`
+  below: the user is reviewing the shots first).
+  **Seams**: the atlas is no longer per-triangle view projection. `hero-atlas.py` bakes one cylindrical strip per part (head, torso, arms,
+  legs) round from the back midline, every texel the lofted surface point coloured by blending front, side (mirrored for the left) and back
+  by the normal (|n|^3), so the face, sleeves and hips have no hard cut; the only seam is at the back. The band under the jaw is painted as
+  neck skin (no dark ring). The whole atlas is smoothed (bilateral), a little flatter and softly posterized, to sit with the flat NPCs.
+  Atlas **37.8 KB** (was 62.4); atlas + heroRig + heroShape + heroCrowd = 81 KB.
+  **Hat**: the Santa hat (the old avatar's lathe values) is part of the hero mesh, red/white from a swatch in the atlas, collapsed unless
+  `uHat` (the `santaHat` store). **1,702 triangles** with it, still 1 mesh, 1 material.
+  **Multiplayer**: `heroCrowd.ts`, a pool of `SkeletonUtils.clone`s of one cached rig (a material each; geometry and atlas shared, never
+  disposed), key-based join/leave, off-screen clones not posed, far ones (>18) posed every 3rd frame, no shadow-map cast (blob shadows as
+  before). Campus: presence cards carry `skin` (0 hero, 1 classic; `?hero=0` sends 1); the nearest 7 live 'boy' players with skin 0 are drawn
+  as heroes in their department colour with one of 6 looks (skin tone, trousers) hashed from their id, plus ID, hat; the rest keep the
+  instanced body. Presence already eases at ~110 ms. Ground League: bots are heroes in their team's jersey (girls' names keep the classic body);
+  the instanced bot mesh is hidden when nobody is on it. **Draw calls with 1 local + 7 remote**: each remote hero is +1 call; verify checks
+  the open world's worst view + 7 stays within 60 (see the verify log line "1 local hero + 7 remote heroes").
+  **Fixes found on the way**: the seat shot never sat the player (the move cleared the seat): staging now waits for the move to land;
+  `&team=orange` with `autostart` now really plays for Orange.
+  **Shots** (`npm run shots -- hero-...`, then `python scripts/hero-sheet.py <sheet> <names>`): `hero-045/135/225/315`, `hero-front/side/rear`,
+  `hero-hat`, `hero-noid`, `hero-off`, `hero-hold`, `hero-seat-side` (canteen shed, unblocked) and `hero-seat-old`, `hero-league-blue/orange/
+  drone`, motion frames `hero-walk|run|sprint|kick-0..3` (`?gait=walk|run|sprint&phase=N`, `?kick=`). Kick arms softened.
+  **Not seen**: a real two-browser session (remote heroes are checked in verify and in the league bots); the remote heroes' look variety
+  on campus in a shot. **Known, not changed**: the league HUD always says "Team Blue" (`LeagueHUD.tsx` prints a fixed string); a faint chin
+  crease remains; the photo backup is at `%USERPROFILE%/mvit-hero-backup/tmp_hero/`.
+  **Next**: the user approves the shots, then push and deploy both commits.
 - **Photo-mapped playable hero, 2026-12-17: commit `941e514`**, on `main`. **Not pushed, not deployed.**
   The 'boy' look is now a low-poly hero built in code from `tmp_hero/hero_turnaround.png` (front, right side, back; the picture is not
   committed, `tmp_hero/` stays untracked). `python scripts/hero-atlas.py` cuts the three figures from the backdrop, packs them at half size

@@ -1,0 +1,155 @@
+import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createHeroMaterial, createHeroRig, heroHand, poseHero, type HeroPose, type HeroRig } from './heroRig';
+
+/**
+ * Other people drawn as the hero: remote students on campus, and the other athletes of a Ground League match.
+ *
+ * - A pool of `size` clones of one cached base rig (`SkeletonUtils.clone`): every clone shares the base's geometry and the atlas, and has
+ *   its own bones and its own material (fade, jersey, hat, look preset; one shader program for all). Nothing shared is ever disposed here.
+ * - People take a slot by key when they come into reach and give it back when they are not drawn in a frame (join and leave). With the pool
+ *   full, `draw` returns null and the caller draws that person as before (the instanced avatar): the pool's size caps the draw calls.
+ * - Each visible clone is one draw call; off-screen ones are hidden and not posed; far ones are posed every third frame.
+ * - No clone casts into the shadow map: the callers' blob shadows go under them, as under everyone.
+ */
+
+/** Looks for remote students, so a lobby is not one face over and over: skin tone, trousers (colour, how much of it) */
+export const HERO_LOOKS: ReadonlyArray<{ skin: readonly [number, number, number]; trouser: string; mix: number }> = [
+  { skin: [1, 1, 1], trouser: '#1d2330', mix: 0 },
+  { skin: [1.12, 1.06, 1.02], trouser: '#2c3d5c', mix: 0.85 },
+  { skin: [0.84, 0.82, 0.82], trouser: '#4d4236', mix: 0.8 },
+  { skin: [0.95, 0.93, 0.92], trouser: '#3b4049', mix: 0.75 },
+  { skin: [1.18, 1.1, 1.05], trouser: '#262626', mix: 0.5 },
+  { skin: [0.9, 0.88, 0.88], trouser: '#5a5f6b', mix: 0.8 },
+];
+/** A stable look for a key (a peer id, an athlete) */
+export function heroLookOf(key: string): number {
+  let h = 7;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return h % HERO_LOOKS.length;
+}
+
+export interface HeroDress {
+  /** the shirt's colour and how much of it replaces the picture's cyan (1 a jersey or a remote student's colour) */
+  shirt: THREE.ColorRepresentation;
+  tint: number;
+  /** the ID on (false: the torso without it) */
+  id: boolean;
+  hat: boolean;
+  /** HERO_LOOKS index */
+  look: number;
+}
+
+/** Remote students drawn as heroes at once on campus, nearest first (one draw call each; the rest keep the instanced body) */
+export const HERO_REMOTES = 7;
+/** Beyond this many units from the camera a clone is posed every third frame */
+export const HERO_FAR = 18;
+
+let base: HeroRig | null = null;
+function baseRig(): HeroRig {
+  if (!base) base = createHeroRig();
+  return base;
+}
+
+interface Slot {
+  rig: HeroRig;
+  key: string | null;
+  drawn: boolean;
+  tick: number;
+}
+
+export class HeroCrowd {
+  readonly group = new THREE.Group();
+  private readonly slots: Slot[] = [];
+  private frame = 0;
+
+  constructor(readonly size: number) {
+    this.group.name = 'hero-crowd';
+    for (let i = 0; i < size; i++) {
+      const mesh = cloneSkinned(baseRig().mesh) as THREE.SkinnedMesh;
+      const material = createHeroMaterial();
+      mesh.material = material;
+      mesh.name = 'hero-remote';
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.visible = false;
+      const rig: HeroRig = {
+        mesh,
+        bones: mesh.skeleton.bones,
+        uniforms: material.userData.hero,
+        dispose() {
+          mesh.skeleton.dispose();
+          material.dispose();
+        },
+      };
+      this.group.add(mesh);
+      this.slots.push({ rig, key: null, drawn: false, tick: i });
+    }
+  }
+
+  /** Start a frame: nobody is drawn yet */
+  begin(): void {
+    this.frame++;
+    for (const s of this.slots) s.drawn = false;
+  }
+
+  /**
+   * Draw one person this frame, at `position` turned `yaw` (or `quaternion`), posed and dressed; `distance` from the camera, `onScreen`
+   * if any of them is in the picture. Returns their rig (the hand for a held thing: heroHand), or null with the pool full
+   */
+  draw(key: string, position: THREE.Vector3, rotation: number | THREE.Quaternion, pose: HeroPose, dress: HeroDress, distance: number, onScreen = true): HeroRig | null {
+    let slot = this.slots.find((s) => s.key === key);
+    if (!slot) {
+      slot = this.slots.find((s) => s.key === null);
+      if (!slot) return null;
+      slot.key = key;
+      slot.tick = this.frame; // pose on arrival
+    }
+    slot.drawn = true;
+    const { rig } = slot;
+    rig.mesh.visible = onScreen;
+    rig.mesh.position.copy(position);
+    if (typeof rotation === 'number') rig.mesh.quaternion.setFromAxisAngle(_up, rotation);
+    else rig.mesh.quaternion.copy(rotation);
+    const u = rig.uniforms;
+    u.uShirt.value.set(dress.shirt);
+    u.uTint.value = dress.tint;
+    u.uNoId.value = dress.id ? 0 : 1;
+    u.uHat.value = dress.hat ? 1 : 0;
+    const look = HERO_LOOKS[((dress.look % HERO_LOOKS.length) + HERO_LOOKS.length) % HERO_LOOKS.length];
+    u.uSkinTone.value.setRGB(look.skin[0], look.skin[1], look.skin[2]);
+    u.uTrouser.value.set(look.trouser);
+    u.uTrouserMix.value = look.mix;
+    // off the picture: no pose. Far: every third frame
+    if (onScreen && (distance < HERO_FAR || (this.frame - slot.tick) % 3 === 0)) poseHero(rig, pose);
+    return rig;
+  }
+
+  /** End a frame: whoever was not drawn has left (their slot is free), and unused clones are hidden */
+  end(): void {
+    for (const s of this.slots)
+      if (!s.drawn) {
+        s.key = null;
+        s.rig.mesh.visible = false;
+      }
+  }
+
+  /** How many clones are in the picture this frame (each is one draw call) */
+  get visibleCount(): number {
+    return this.slots.filter((s) => s.rig.mesh.visible).length;
+  }
+
+  /** The palm of a drawn rig, in its own frame */
+  hand(rig: HeroRig, out: THREE.Vector3): THREE.Vector3 {
+    return heroHand(rig, out);
+  }
+
+  /** The clones' own bones and materials; the shared geometry and atlas stay */
+  dispose(): void {
+    for (const s of this.slots) s.rig.dispose();
+    this.group.clear();
+  }
+}
+
+const _up = new THREE.Vector3(0, 1, 0);

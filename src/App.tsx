@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { heroEnabled } from './core/characters/heroRig';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { KeyboardControls, type KeyboardControlsEntry } from '@react-three/drei';
@@ -95,7 +96,7 @@ import { npcWavesBack, santaHat, startSay, startWave } from './core/presence/fla
 import { LiveCard } from './ui/LiveCard';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
-import { joinRoom, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
+import { joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
@@ -114,6 +115,7 @@ function leagueShotOptions(): Partial<LeagueOptions> {
   if (typeof window === 'undefined') return {};
   const q = new URLSearchParams(window.location.search);
   const out: Partial<LeagueOptions> = {};
+  if (q.get('team') === 'orange') out.team = 'orange';
   const clock = Number(q.get('clock'));
   if (q.has('clock') && Number.isFinite(clock) && clock > 0) out.clock = clock;
   const gear = q.get('gear');
@@ -628,7 +630,7 @@ export function App() {
   // a hub that came and went with every match would send everybody looking for a new one. `?solo=1` stays off it
   const onCampus = hasArrived && !searchParams.has('solo');
   useEffect(() => {
-    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style });
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1 });
     else leaveCampus();
   }, [onCampus, profile]);
   useEffect(() => setCampusAway(arenaOn), [arenaOn]);
@@ -845,7 +847,10 @@ export function App() {
     // the Squad Lobby opens on the pitch; `&autostart` (the shots) goes straight into a match, `&room=1234` (an invite link) joins a room
     squadReset({ name: profile.name, colour: profile.color });
     const roomCode = searchParams.get('room');
-    if (searchParams.has('autostart')) startSquadMatch();
+    if (searchParams.has('autostart')) {
+      if (searchParams.get('team') === 'orange') pickSeat('orange', 0); // `&team=orange` (the shots): play for Orange
+      startSquadMatch();
+    }
     // `&hud=edit` (the shots) opens the Custom HUD editor once the arena is up
     if (searchParams.get('hud') === 'edit') window.setTimeout(() => hudEditing.set(true), 2500);
     else if (roomCode && validCode(roomCode)) void joinRoom(roomCode);
@@ -1050,7 +1055,8 @@ export function App() {
     if (bench) {
       const [x, y, z] = standSpot(bench);
       later(1000, () => movePlayer([x, y + 1.0, z], bench.yaw, true));
-      later(2000, () => setSeat(bench));
+      // sat down only once the move has landed: a move still on its way clears the seat (Player's teleport effect)
+      later(1200, () => whenAt(x, z, () => later(600, () => setSeat(bench))));
     }
     if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
     if (searchParams.get('play') === 'kutty') later(1500, () => pattani.current.talk());

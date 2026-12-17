@@ -48,6 +48,18 @@ const GEAR_HAND_SCALE = 1.25;
 const _jersey = new THREE.Color();
 const _splash = new THREE.Color();
 
+/** For shots: `?gait=walk|run|sprint&phase=N` holds the hero mid-stride at that phase (a frame of the motion, the body standing still) */
+const SHOT_GAIT = (() => {
+  if (typeof window === 'undefined') return null;
+  const q = new URLSearchParams(window.location.search);
+  const gait = { walk: { amount: 0.85, speed: 3.6 }, run: { amount: 1.25, speed: 7 }, sprint: { amount: 1.25, speed: 10.2 } }[q.get('gait') ?? ''];
+  const phase = Number(q.get('phase'));
+  return gait ? { ...gait, phase: Number.isFinite(phase) ? phase : 0 } : null;
+})();
+
+/** For shots: `?hat=1` puts the Santa hat on (in play it comes with a catch at the Christmas tree) */
+const SHOT_HAT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('hat') === '1';
+
 /** The player's own student: the same model as the NPCs, posed from the controller state */
 /** What the player's own student wears */
 export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean, hat = false): AvatarLook {
@@ -95,7 +107,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   }, [hero]);
 
   // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
-  const hat = useStore(santaHat);
+  const hat = useStore(santaHat) || SHOT_HAT;
   useEffect(() => setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0), [body, accentColor, style, lanyard, hat]);
 
   // The snack in the hand (canteen/carry.ts): placed on the palm every frame from the same numbers that pose the arm, so it never lags
@@ -289,8 +301,10 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         time: frame.clock.elapsedTime,
         steady: lg,
       });
+      if (SHOT_GAIT) Object.assign(heroPose, SHOT_GAIT);
       poseHero(hero, heroPose);
       const u = hero.uniforms;
+      u.uHat.value = hat ? 1 : 0;
       u.uFade.value = Math.max(0, fadeRef.current);
       u.uNoId.value = lanyard ? 0 : 1;
       u.uTint.value = lg ? 1 : 0;

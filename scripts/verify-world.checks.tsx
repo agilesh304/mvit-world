@@ -1,6 +1,7 @@
 // Run through scripts/verify-world.mjs
 import { readFileSync, statSync } from 'node:fs';
 import { createHeroRig, getHeroGeometry, heroHand, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
+import { HERO_REMOTES, HeroCrowd } from '../src/core/characters/heroCrowd';
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
@@ -365,6 +366,11 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   console.log(`INFO  ${tier} profile: busiest shadow pass ${profile.shadowCalls} calls at ${profile.shadowAt}: ${tally(profile.shadow)}`);
   check(`${tier}: worst view stays within ${MAX_CALLS} draw calls`, worst.calls <= MAX_CALLS, `${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
   check(`${tier}: calls also fit on a frame that redraws the shadow map`, refresh.calls <= MAX_CALLS, `${refresh.calls} calls, ${num(refresh.tris)} triangles, one frame per ${SHADOW_STEP} units walked`);
+  check(
+    `${tier}: 1 local hero + ${HERO_REMOTES} remote heroes (one call each, no shadow-map cast) still fit in the worst view and its shadow frame`,
+    worst.calls + HERO_REMOTES <= MAX_CALLS && refresh.calls + HERO_REMOTES <= MAX_CALLS,
+    `${worst.calls} + ${HERO_REMOTES} = ${worst.calls + HERO_REMOTES} calls; on a shadow frame ${refresh.calls} + ${HERO_REMOTES} = ${refresh.calls + HERO_REMOTES}`
+  );
 }
 check(`the Fast setting draws at most ${FAST_SHARE * 100}% of the Full detail triangles`, heaviest['low-spec'] <= heaviest['full detail'] * FAST_SHARE, `${num(heaviest['low-spec'])} against ${num(heaviest['full detail'])}`);
 
@@ -2309,6 +2315,27 @@ console.log('\n== Sit and chill ==');
     const hipsY = new THREE.Vector3().setFromMatrixPosition(rig.bones[0].matrixWorld).y;
     if (!(lap.z > 0.22 && Math.abs(lap.y - hipsY) < 0.12 && Math.abs(hipsY - 0.71) < 0.02)) faults.push(`seated knee at ${at(lap)}, hips at ${hipsY.toFixed(2)}`);
     rig.dispose();
+    // the remote pool: seven clones of one rig, sharing its geometry and atlas, a material each; an eighth waits; leavers free their slot
+    const pool = new HeroCrowd(HERO_REMOTES);
+    pool.begin();
+    const drawn = Array.from({ length: HERO_REMOTES + 1 }, (_, i) => pool.draw(`peer-${i}`, new THREE.Vector3(i, 0, 0), 0, base, { shirt: i % 2 ? '#2d6a9f' : '#d47f2a', tint: 1, id: true, hat: i === 0, look: i }, 5 + i * 4));
+    pool.end();
+    const got = drawn.filter((r): r is NonNullable<typeof r> => r !== null);
+    const mats = new Set(got.map((r) => r.mesh.material));
+    const sharing = got.every((r) => r.mesh.geometry === heroGeo && (r.mesh.material as THREE.MeshLambertMaterial).map === (got[0].mesh.material as THREE.MeshLambertMaterial).map && !r.mesh.castShadow && r.bones.length === 12);
+    const full = pool.visibleCount;
+    pool.begin();
+    pool.draw('peer-0', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, look: 0 }, 2);
+    pool.end();
+    const afterLeave = pool.visibleCount;
+    pool.dispose();
+    const kinds = heroGeo.attributes.partKind.array as Float32Array;
+    const hatTris = Array.from(kinds).filter((k) => k > 2.5).length / 3;
+    check(
+      `remote heroes: a pool of ${HERO_REMOTES} clones sharing one geometry and atlas (a material each), the next one waits, leavers free their slot; the Santa hat is in the same mesh`,
+      got.length === HERO_REMOTES && drawn[HERO_REMOTES] === null && mats.size === HERO_REMOTES && sharing && full === HERO_REMOTES && afterLeave === 1 && heroGeo.attributes.position.count > 0 && hatTris > 40,
+      `${got.length} drawn, ${full} visible, ${afterLeave} after the others left, hat ${hatTris} triangles`
+    );
     check('the hero poses as the old avatar does: the hand hangs at the hip, aims at shoulder height, comes to the lips; a sprint and a kick hold together', faults.length === 0, faults.join('; ') || `rest ${at(rest)}, aim ${at(aim)}, lips ${at(mouth)}`);
   }
 

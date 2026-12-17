@@ -9,11 +9,12 @@ import { registerDataTexture } from '../world/textures';
  * photo-mapped from the front, side and back views, skinned to 12 bones, one material: one draw call.
  *
  * - Bind pose: arms hanging (the picture's A-pose is turned down about the shoulder, `ARM_REST` left out to the side), legs nearly straight.
- *   UVs are projected from where each vertex sat in the picture, so the texture follows the arm down.
- * - Each triangle takes the view its normal faces (front, back or side; the side view mirrored for the left), and the full-size patches for
- *   the face and the side of the head; the side of the torso takes a patch with the near arm painted out.
- * - `uvAlt` is the front torso with the ID painted out, shown when the ID is off (`uNoId`).
+ * - UVs: each part (head, torso, each arm, each leg) wraps one cylindrical strip of the atlas, seam on the back's midline. The strips are
+ *   baked from the front, side and back views blended by the surface's own normal (scripts/hero-atlas.py), so no view meets another at a
+ *   hard cut across a cheek or a sleeve.
+ * - `uvAlt` is the front of the torso baked with the ID painted out, shown when the ID is off (`uNoId`).
  * - Jersey tint: the shader keys the shirt by its cyan (min(g, b) - r) on the shirt's own parts and recolours it, keeping the folds.
+ *   Remote students also get a look preset (skin tone, trousers); the Santa hat is in the mesh, folded away unless worn.
  * - The poses follow the old avatar's shader (`avatarMesh.ts`) value for value: stride, carry channel, wave, sit, lean and hip turn,
  *   with a speed-driven gait on top (walk, run, sprint) and a kick.
  */
@@ -50,81 +51,92 @@ const KNEE_Y = rowY(KNEE_ROW);
 const NECK_Y = rowY(NECK_ROW);
 
 // ---- parts
-const PART = { head: 0, torso: 1, arm: 2, leg: 3 } as const;
+const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4 } as const;
+type StripKey = 'head' | 'torso' | 'armR' | 'armL' | 'legR' | 'legL';
+type Strip = { x: number; y: number; w: number; h: number; t?: readonly number[] };
+const STRIPS = S.strips as unknown as Record<StripKey | 'torsoNoId', Strip> & { swatch: { red: readonly number[]; white: readonly number[] } };
 
 interface Built {
-  pos: number[]; // posed (bind) positions
-  src: number[]; // where the vertex sat in the picture (A-pose), for the UVs
+  pos: number[]; // bind positions (arms hanging)
+  src: number[]; // where the vertex sat in the picture (A-pose)
   part: number[];
+  /** the strip, the ring (-1 the start cap's centre, -2 the end cap's) and the column round the ring; a hat vertex's colour (1 red, 2 white) */
+  strip: Array<StripKey | null>;
+  ring: number[];
+  col: number[];
+  tone: number[];
   skin: number[]; // 2 bones, 2 weights per vertex
   index: number[];
 }
 
 /**
- * Loft rings into a closed tube: each ring is a superellipse round `centre` in the plane of `u` (width) and `v` (depth).
- * The rings are A-pose; `place` turns a vertex into its bind position, `bind` gives its two bones and weights
+ * Loft rings into a closed tube: each ring is a superellipse round `c` in the plane of `u` (width) and `v` (depth), its columns starting at
+ * the back's midline (-v), as the atlas strips are baked (scripts/hero-atlas.py `ring_points`). `place` turns an A-pose point into its bind
+ * position, `bind` gives its two bones and the second one's weight
  */
 function loft(
   b: Built,
   part: number,
+  strip: StripKey | null,
   rings: ReadonlyArray<{ c: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; hw: number; hd: number }>,
   seg: number,
   exponent: number,
   place: (p: THREE.Vector3) => THREE.Vector3,
   bind: (src: THREE.Vector3) => [number, number, number],
-  caps: [boolean, boolean]
+  caps: readonly boolean[],
+  tone: (ring: number) => number = () => 0
 ): void {
   const start = b.pos.length / 3;
   const e = 2 / exponent;
   const se = (t: number) => Math.sign(t) * Math.pow(Math.abs(t), e);
-  const push = (src: THREE.Vector3) => {
+  const push = (src: THREE.Vector3, ring: number, col: number) => {
     const p = place(src.clone());
     b.pos.push(p.x, p.y, p.z);
     b.src.push(src.x, src.y, src.z);
     b.part.push(part);
+    b.strip.push(strip);
+    b.ring.push(ring);
+    b.col.push(col);
+    b.tone.push(tone(ring < 0 ? (ring === -1 ? 0 : rings.length - 1) : ring));
     const [i0, i1, w] = bind(src);
     b.skin.push(i0, i1, 1 - w, w);
   };
-  for (const r of rings)
+  rings.forEach((r, i) => {
     for (let j = 0; j < seg; j++) {
-      const a = (j / seg) * Math.PI * 2;
-      push(r.c.clone().addScaledVector(r.u, r.hw * se(Math.cos(a))).addScaledVector(r.v, r.hd * se(Math.sin(a))));
+      const a = -Math.PI / 2 + (j / seg) * Math.PI * 2;
+      push(r.c.clone().addScaledVector(r.u, r.hw * se(Math.cos(a))).addScaledVector(r.v, r.hd * se(Math.sin(a))), i, j);
     }
-  const tri = (a: number, c: number, d: number, outward: THREE.Vector3 | null) => {
-    // wound so the face looks away from the tube's axis (or along `outward` for a cap)
-    const pa = v3(b.src[a * 3], b.src[a * 3 + 1], b.src[a * 3 + 2]);
-    const pc = v3(b.src[c * 3], b.src[c * 3 + 1], b.src[c * 3 + 2]);
-    const pd = v3(b.src[d * 3], b.src[d * 3 + 1], b.src[d * 3 + 2]);
-    const n = pc.clone().sub(pa).cross(pd.clone().sub(pa));
-    let out = outward;
-    if (!out) {
-      const ring = Math.floor((a - start) / seg);
-      out = pa.clone().add(pc).add(pd).multiplyScalar(1 / 3).sub(rings[Math.min(ring, rings.length - 1)].c);
-    }
+  });
+  const at = (i: number) => v3(b.src[i * 3], b.src[i * 3 + 1], b.src[i * 3 + 2]);
+  const tri = (a: number, c: number, d: number, out: THREE.Vector3) => {
+    // wound so the face looks away from the tube's axis (or along the axis for a cap)
+    const pa = at(a);
+    const n = at(c).sub(pa).cross(at(d).sub(pa));
     if (n.dot(out) >= 0) b.index.push(a, c, d);
     else b.index.push(a, d, c);
   };
+  const outward = (ids: number[], ring: number) => ids.reduce((s, i) => s.add(at(i)), v3()).multiplyScalar(1 / ids.length).sub(rings[ring].c);
   for (let i = 0; i < rings.length - 1; i++)
     for (let j = 0; j < seg; j++) {
       const a = start + i * seg + j;
       const c = start + i * seg + ((j + 1) % seg);
       const d = start + (i + 1) * seg + j;
       const f = start + (i + 1) * seg + ((j + 1) % seg);
-      tri(a, c, d, null);
-      tri(c, f, d, null);
+      tri(a, c, d, outward([a, c, d], i));
+      tri(c, f, d, outward([c, f, d], i));
     }
   ([0, rings.length - 1] as const).forEach((ri, k) => {
     if (!caps[k]) return;
     const r = rings[ri];
     const other = rings[k === 0 ? 1 : rings.length - 2];
     const centre = b.pos.length / 3;
-    push(r.c.clone());
+    push(r.c.clone(), k === 0 ? -1 : -2, -1);
     const out = r.c.clone().sub(other.c).normalize();
     for (let j = 0; j < seg; j++) tri(centre, start + ri * seg + j, start + ri * seg + ((j + 1) % seg), out);
   });
 }
 
-const horizontal = (r: Ring, dx = 0) => ({ c: v3(r[1] + dx, r[0], r[3]), u: v3(1, 0, 0), v: v3(0, 0, 1), hw: r[2], hd: r[4] });
+const horizontal = (r: Ring) => ({ c: v3(r[1], r[0], r[3]), u: v3(1, 0, 0), v: v3(0, 0, 1), hw: r[2], hd: r[4] });
 
 /** The joints of the bind pose (arms hanging), in the body's own frame: soles at 0, facing +Z */
 export interface HeroJoints {
@@ -184,23 +196,18 @@ function legPlace(side: -1 | 1, p: THREE.Vector3): THREE.Vector3 {
   return p;
 }
 
-// ---- projection into the atlas
-type Region = { x0: number; y0: number; x1: number; y1: number; s: number; ox: number; oy: number };
-const R = S.regions as unknown as Record<string, Region>;
-type View = 'front' | 'back' | 'side';
-/** The picture pixel a point of the A-pose body shows at, in one view */
-function pixel(view: View, p: THREE.Vector3): [number, number] {
-  const py = S.sole - p.y / S.K;
-  if (view === 'front') return [S.fcx + p.x / S.K, py];
-  if (view === 'back') return [S.bcx - p.x / S.K, py];
-  return [S.scx + p.z / S.K, py];
-}
-const inside = (r: Region, [x, y]: [number, number], margin = 3) => x >= r.x0 + margin && x <= r.x1 - margin && y >= r.y0 + margin && y <= r.y1 - margin;
-function uvOf(r: Region, [x, y]: [number, number]): [number, number] {
-  const ax = r.ox + (Math.min(r.x1, Math.max(r.x0, x)) - r.x0) * r.s;
-  const ay = r.oy + (Math.min(r.y1, Math.max(r.y0, y)) - r.y0) * r.s;
-  return [ax / S.atlas, 1 - ay / S.atlas];
-}
+// ---- the Santa hat: in the same mesh, on the head bone, folded away to a point unless worn (`uHat`), so it costs no draw call
+/** [radius, height] rings of the old avatar's hat (avatarMesh.ts), and its colour (1 red, 2 white) */
+const HAT_RINGS: ReadonlyArray<readonly [number, number, number]> = [
+  [0.146, 0.018, 2], [0.164, 0.044, 2], [0.15, 0.074, 2],
+  [0.15, 0.07, 1], [0.118, 0.15, 1], [0.056, 0.235, 1], [0.012, 0.272, 1],
+];
+const BOBBLE: ReadonlyArray<readonly [number, number]> = [[0.016, 0.256], [0.034, 0.272], [0.034, 0.298], [0.016, 0.314]];
+/** Sat on the hero's smaller head: narrower than deep, tipped back as on the old avatar */
+const HAT_PLACE = new THREE.Matrix4()
+  .makeTranslation(0, 1.398, 0.018)
+  .multiply(new THREE.Matrix4().makeRotationX(-0.42))
+  .multiply(new THREE.Matrix4().makeScale(0.63, 0.7, 0.78));
 
 let cached: THREE.BufferGeometry | null = null;
 let cachedJoints: HeroJoints | null = null;
@@ -210,21 +217,22 @@ export function heroJoints(): HeroJoints {
   return cachedJoints;
 }
 
-/** The hero's body: non-indexed (every triangle has the UVs of its own view), soles at 0, facing +Z, bind pose with the arms hanging */
+/** The hero's body: non-indexed (each triangle carries its strip UVs; the strips wrap at the back), soles at 0, facing +Z, arms hanging */
 export function getHeroGeometry(): THREE.BufferGeometry {
   if (cached) return cached;
   const J = heroJoints();
-  const b: Built = { pos: [], src: [], part: [], skin: [], index: [] };
+  const b: Built = { pos: [], src: [], part: [], strip: [], ring: [], col: [], tone: [], skin: [], index: [] };
   const same = (p: THREE.Vector3) => p;
+  const P = S.parts;
 
   // head and neck: the head bone above the neck, the spine below
-  loft(b, PART.head, HEAD_RINGS.map((r) => horizontal(r)), 10, 2.1, same, (p) => [HERO_BONE.spine, HERO_BONE.head, smooth(NECK_Y - 0.015, NECK_Y + 0.04, p.y)], [true, false]);
+  loft(b, PART.head, 'head', HEAD_RINGS.map(horizontal), P.head.seg, P.head.exp, same, (p) => [HERO_BONE.spine, HERO_BONE.head, smooth(NECK_Y - 0.015, NECK_Y + 0.04, p.y)], P.head.caps);
   // torso: the hips below the belt, the spine above (bends for a lean, turns against the legs)
-  loft(b, PART.torso, TORSO_RINGS.map((r) => horizontal(r)), 12, 2.6, same, (p) => [HERO_BONE.hips, HERO_BONE.spine, smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.13, p.y)], [true, true]);
+  loft(b, PART.torso, 'torso', TORSO_RINGS.map(horizontal), P.torso.seg, P.torso.exp, same, (p) => [HERO_BONE.hips, HERO_BONE.spine, smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.13, p.y)], P.torso.caps);
   // arms, rings across the arm's own line
   for (const side of [-1, 1] as const) {
-    const a = armData(side);
-    const rings = a.rings as readonly Ring[];
+    const key: StripKey = side < 0 ? 'armR' : 'armL';
+    const rings = armData(side).rings as readonly Ring[];
     const sh = J.pos[side < 0 ? HERO_BONE.armN : HERO_BONE.armP];
     const elbow = J.pos[side < 0 ? HERO_BONE.foreN : HERO_BONE.foreP];
     const turn = J.armTurn[side];
@@ -235,23 +243,27 @@ export function getHeroGeometry(): THREE.BufferGeometry {
       const along = v3(next[1] - prev[1], next[0] - prev[0], 0).normalize();
       return { c: v3(r[1], r[0], r[3]), u: v3(-along.y, along.x, 0), v: v3(0, 0, 1), hw: r[2], hd: r[4] };
     });
-    // the elbow: the bend shares out over a few centimetres either side, measured in the bind pose
     const upper = side < 0 ? HERO_BONE.armN : HERO_BONE.armP;
     const fore = side < 0 ? HERO_BONE.foreN : HERO_BONE.foreP;
-    loft(b, PART.arm, tubes, 7, 2.1, place, (p) => {
-      const hung = place(p.clone());
-      return [upper, fore, smooth(elbow.y + 0.03, elbow.y - 0.03, hung.y)];
-    }, [true, true]);
+    // the elbow: the bend shares out over a few centimetres either side, measured in the bind pose
+    loft(b, PART.arm, key, tubes, P[key].seg, P[key].exp, place, (p) => [upper, fore, smooth(elbow.y + 0.03, elbow.y - 0.03, place(p.clone()).y)], P[key].caps);
   }
   // legs and shoes: the thigh above the knee, the shin (and the shoe) below
   for (const side of [-1, 1] as const) {
+    const key: StripKey = side < 0 ? 'legR' : 'legL';
     const rings = (side < 0 ? S.legs.right : S.legs.left) as readonly Ring[];
     const thigh = side < 0 ? HERO_BONE.thighN : HERO_BONE.thighP;
     const shin = side < 0 ? HERO_BONE.shinN : HERO_BONE.shinP;
-    loft(b, PART.leg, rings.map((r) => horizontal(r)), 8, 2.3, (p) => legPlace(side, p), (p) => [thigh, shin, smooth(KNEE_Y + 0.035, KNEE_Y - 0.035, p.y)], [true, true]);
+    loft(b, PART.leg, key, rings.map(horizontal), P[key].seg, P[key].exp, (p) => legPlace(side, p), (p) => [thigh, shin, smooth(KNEE_Y + 0.035, KNEE_Y - 0.035, p.y)], P[key].caps);
   }
+  // the hat and its bobble, folded away unless worn
+  const hatRing = (r: number, y: number) => ({ c: v3(0, y, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), hw: r, hd: r });
+  const onHead = (p: THREE.Vector3) => p.applyMatrix4(HAT_PLACE);
+  const toHead = (): [number, number, number] => [HERO_BONE.head, HERO_BONE.head, 0];
+  loft(b, PART.hat, null, HAT_RINGS.map(([r, y]) => hatRing(r, y)), 8, 2, onHead, toHead, [false, true], (i) => HAT_RINGS[i][2]);
+  loft(b, PART.hat, null, BOBBLE.map(([r, y]) => hatRing(r, y)), 6, 2, onHead, toHead, [true, true], () => 2);
 
-  // smooth normals on the shared vertices, then one set of UVs per triangle
+  // smooth normals on the shared vertices (bind pose), then each triangle's own UVs
   const ig = new THREE.BufferGeometry();
   ig.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
   ig.setIndex(b.index);
@@ -259,50 +271,61 @@ export function getHeroGeometry(): THREE.BufferGeometry {
   const nrm = ig.attributes.normal as THREE.BufferAttribute;
 
   const n = b.index.length;
-  const P = new Float32Array(n * 3);
-  const N = new Float32Array(n * 3);
+  const POS = new Float32Array(n * 3);
+  const NRM = new Float32Array(n * 3);
   const UV = new Float32Array(n * 2);
   const UV2 = new Float32Array(n * 2);
   const SHIRT = new Float32Array(n);
+  const KIND = new Float32Array(n);
   const SI = new Uint16Array(n * 4);
   const SW = new Float32Array(n * 4);
-  const pa = v3();
-  const pb = v3();
-  const pc = v3();
+  const A = S.atlas;
+  const sw = STRIPS.swatch;
   for (let t = 0; t < n; t += 3) {
     const ids = [b.index[t], b.index[t + 1], b.index[t + 2]];
-    const src = ids.map((i) => v3(b.src[i * 3], b.src[i * 3 + 1], b.src[i * 3 + 2]));
     const part = b.part[ids[0]];
-    // the view this triangle faces in the picture
-    const fn = pb.copy(src[1]).sub(src[0]).cross(pc.copy(src[2]).sub(src[0])).normalize();
-    const view: View = Math.abs(fn.z) >= Math.abs(fn.x) * 0.85 ? (fn.z >= 0 ? 'front' : 'back') : 'side';
-    const px = src.map((p) => pixel(view, p));
-    let region = R[view];
-    if (view === 'front' && part === PART.head && px.every((q) => inside(R.face, q))) region = R.face;
-    if (view === 'side' && part === PART.head && px.every((q) => inside(R.sideHead, q))) region = R.sideHead;
-    if (view === 'side' && part === PART.torso && px.every((q) => inside(R.sideTorso, q))) region = R.sideTorso;
-    const alt = view === 'front' && part === PART.torso && px.every((q) => inside(R.frontNoId, q)) ? R.frontNoId : region;
-    // the shirt's own parts: the torso above the belt and the arms down to the cuff
+    const key = b.strip[ids[0]];
+    // round each ring: a triangle across the back's seam takes column `seg` (s = 1) for its column-0 corners
+    const seg = key ? S.parts[key].seg : 1;
+    const cols = ids.map((i) => b.col[i]);
+    const wraps = cols.includes(0) && cols.includes(seg - 1);
+    const s = cols.map((c) => (c < 0 ? -1 : (wraps && c === 0 ? seg : c) / seg));
+    const ringS = s.filter((v) => v >= 0);
+    const mid = ringS.reduce((a, v) => a + v, 0) / Math.max(1, ringS.length);
+    const sOf = s.map((v) => (v < 0 ? mid : v));
+    const front = part === PART.torso && sOf.every((v) => v > 0.27 && v < 0.73);
     for (let k = 0; k < 3; k++) {
       const i = ids[k];
       const o = t + k;
-      pa.set(b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]);
-      P.set([pa.x, pa.y, pa.z], o * 3);
-      N.set([nrm.getX(i), nrm.getY(i), nrm.getZ(i)], o * 3);
-      UV.set(uvOf(region, px[k]), o * 2);
-      UV2.set(uvOf(alt, px[k]), o * 2);
-      const y = src[k].y;
+      POS.set([b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]], o * 3);
+      NRM.set([nrm.getX(i), nrm.getY(i), nrm.getZ(i)], o * 3);
+      if (key) {
+        const st = STRIPS[key];
+        const ring = b.ring[i];
+        const tv = ring === -1 ? 0 : ring === -2 ? 1 : st.t![ring];
+        const uvIn = (q: Strip): [number, number] => [(q.x + sOf[k] * q.w) / A, 1 - (q.y + tv * q.h) / A];
+        UV.set(uvIn(st), o * 2);
+        UV2.set(uvIn(front ? STRIPS.torsoNoId : st), o * 2);
+      } else {
+        const c = b.tone[i] === 1 ? sw.red : sw.white;
+        UV.set([c[0], c[1]], o * 2);
+        UV2.set([c[0], c[1]], o * 2);
+      }
+      // the shirt's own parts (the torso above the belt, the arms down to the cuff); the trousers (under the belt, down to the shoe); the hat
+      const y = b.src[i * 3 + 1];
       SHIRT[o] = part === PART.torso ? smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.06, y) : part === PART.arm ? smooth(rowY(640), rowY(600), y) : 0;
+      KIND[o] = part === PART.hat ? 3 : part === PART.torso ? 2 * (1 - SHIRT[o]) : part === PART.leg ? 2 * smooth(0.085, 0.12, y) : 0;
       SI.set([b.skin[i * 4], b.skin[i * 4 + 1], 0, 0], o * 4);
       SW.set([b.skin[i * 4 + 2], b.skin[i * 4 + 3], 0, 0], o * 4);
     }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(POS, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(NRM, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
   g.setAttribute('uvAlt', new THREE.BufferAttribute(UV2, 2));
   g.setAttribute('shirtPart', new THREE.BufferAttribute(SHIRT, 1));
+  g.setAttribute('partKind', new THREE.BufferAttribute(KIND, 1));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
   g.boundingSphere = new THREE.Sphere(v3(0, 0.75, 0), 1.0);
@@ -336,23 +359,44 @@ function getAtlas(): THREE.Texture {
 export interface HeroUniforms {
   uFade: { value: number };
   uNoId: { value: number };
+  /** the jersey (or a remote student's own colour) and how much of it */
   uShirt: { value: THREE.Color };
   uTint: { value: number };
+  /** the Santa hat: 1 worn, 0 folded away */
+  uHat: { value: number };
+  /** a look preset: skin tone multiplier, trouser colour and how much of it (remote students, so a crowd is not one face twelve times) */
+  uSkinTone: { value: THREE.Color };
+  uTrouser: { value: THREE.Color };
+  uTrouserMix: { value: number };
 }
 
-/** One material per hero (its own fade, ID and jersey); Lambert, the atlas, the avatars' rim and night warmth */
+/** One material per hero (its own fade, ID, jersey, hat and look); Lambert, the shared atlas, the avatars' rim and night warmth */
 export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { hero: HeroUniforms } } {
-  const u: HeroUniforms = { uFade: { value: 1 }, uNoId: { value: 0 }, uShirt: { value: new THREE.Color('#7fb9c6') }, uTint: { value: 0 } };
+  const u: HeroUniforms = {
+    uFade: { value: 1 },
+    uNoId: { value: 0 },
+    uShirt: { value: new THREE.Color('#7fb9c6') },
+    uTint: { value: 0 },
+    uHat: { value: 0 },
+    uSkinTone: { value: new THREE.Color(1, 1, 1) },
+    uTrouser: { value: new THREE.Color('#1d2330') },
+    uTrouserMix: { value: 0 },
+  };
   const m = new THREE.MeshLambertMaterial({ map: getAtlas() });
   m.name = 'hero';
   m.userData.hero = u;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sharedUniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nuniform float uNoId;\nvarying float vShirtPart;`)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;`);
+      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nvarying float vShirtPart;\nvarying float vPartKind;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;`)
+      // the hat, unless worn, folds to one point inside the head: no triangle is drawn
+      .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);\nif (partKind > 2.5 && uHat < 0.5) transformed = vec3(0.0, 1.32, 0.0);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vShirtPart;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkyLight;\nuniform float uNight;`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uSkyLight;\nuniform float uNight;`
+      )
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
@@ -363,13 +407,22 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
         '#include <map_fragment>',
         `#include <map_fragment>
         {
+          vec3 c = diffuseColor.rgb;
+          float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          float worn = step(vPartKind, 2.5);
           // the shirt is the cyan of the picture: recoloured to the jersey, its folds and shadows kept
-          float key = smoothstep(0.02, 0.07, min(diffuseColor.g, diffuseColor.b) - diffuseColor.r) * vShirtPart * uTint;
-          float luma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          float shirt = smoothstep(0.02, 0.07, min(c.g, c.b) - c.r) * vShirtPart;
           vec3 jersey = uShirt * clamp(luma / 0.36, 0.0, 1.7);
-          diffuseColor.rgb = mix(diffuseColor.rgb, jersey, key);
-          // the picture's studio light is baked in: lift it a touch so the sun's own shading does not darken it twice
-          diffuseColor.rgb *= 1.12;
+          // the trousers' dark denim, recoloured for a look preset
+          float denim = clamp(vPartKind * 0.5, 0.0, 1.0) * worn * (1.0 - shirt) * smoothstep(0.16, 0.05, luma);
+          vec3 trouser = uTrouser * clamp(luma / 0.05, 0.0, 2.2);
+          // skin: warm, red over blue, off the shirt and the trousers
+          float skin = smoothstep(0.015, 0.06, c.r - c.b) * (1.0 - shirt) * (1.0 - denim) * worn;
+          c = mix(c, jersey, shirt * uTint);
+          c = mix(c, trouser, denim * uTrouserMix);
+          c *= mix(vec3(1.0), uSkinTone, skin);
+          // matte: the picture's studio light is baked in, lifted a touch so the sun's own shading does not darken it twice
+          diffuseColor.rgb = c * 1.06;
         }`
       )
       .replace(
@@ -377,7 +430,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
         `#include <emissivemap_fragment>
         {
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
-          totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.35 * rim);
+          totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.3 * rim);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * 0.16;
         }`
       );
@@ -454,10 +507,10 @@ export const HERO_KICK_SECONDS = 0.62;
 /** The kick, as keys over its 0..1: thigh (negative forward), knee (positive bent), lean back, arms flung */
 const KICK_KEYS: ReadonlyArray<readonly [number, number, number, number, number]> = [
   [0, 0, 0, 0, 0],
-  [0.28, 0.55, 1.5, 0.05, 0.5],
-  [0.44, -1.35, 0.15, -0.2, 1],
-  [0.56, -1.45, 0.08, -0.22, 1],
-  [0.78, -0.4, 0.5, -0.06, 0.4],
+  [0.28, 0.55, 1.5, 0.05, 0.35],
+  [0.44, -1.35, 0.15, -0.18, 0.7],
+  [0.56, -1.45, 0.08, -0.2, 0.7],
+  [0.78, -0.4, 0.5, -0.05, 0.3],
   [1, 0, 0, 0, 0],
 ];
 function kickAt(k: number): [number, number, number, number] {
@@ -537,9 +590,10 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     if (kw) {
       // flung for balance: the kicking side's arm back, the other forward and out
       const fling = kArms * kw;
-      shoulder = lerp(shoulder, side > 0 ? 0.45 : -0.55, fling * (1 - a.hold));
-      out += side * -0.35 * fling;
-      elbow = lerp(elbow, side > 0 ? -0.5 : -1.1, fling * (1 - a.hold));
+      // relaxed: the elbows stay bent, the swing a counterweight rather than a fling
+      shoulder = lerp(shoulder, side > 0 ? 0.32 : -0.42, fling * (1 - a.hold));
+      out += side * -0.22 * fling;
+      elbow = lerp(elbow, side > 0 ? -0.95 : -1.25, fling * (1 - a.hold));
     }
     // the shader's twist turns the hand in across the body about the upright: Y by minus the twist
     twist = -twist;

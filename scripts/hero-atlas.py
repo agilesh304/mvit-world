@@ -4,15 +4,20 @@ The playable hero's atlas and body shape, from the turnaround picture (front, ri
     python scripts/hero-atlas.py [path/to/hero_turnaround.png]
 
 Writes `public/textures/hero-atlas.webp` (1024 x 1024, one texture) and `src/core/characters/heroShape.ts` (the silhouette rings the rig
-lofts, the joints, and where each view sits in the atlas). Needs Pillow, numpy and opencv-python. Nothing here runs in the game.
+lofts, the joints, and where each part's strip sits in the atlas). Needs Pillow, numpy and opencv-python. Nothing here runs in the game.
+A copy of the picture is kept outside the repo in `%USERPROFILE%/mvit-hero-backup/tmp_hero/`.
 
 How it works:
 - each figure is cut from the grey backdrop by its difference from the row's own backdrop colour (the backdrop has a gradient), holes filled
-- every view is packed at half size, and the head (front and side) again at full size; the side torso is packed once more with the arm
-  painted out (the near arm hides it in the side view), and the front torso with the ID lanyard painted out (`?id=0`)
-- background texels take the colour of the nearest body texel (no white halo under mipmaps or at a UV edge), and so do the gaps between regions
 - the silhouette is read row by row: the front gives each part's width, the side its depth, which is what the rig lofts
+- every part (head, torso, each arm, each leg) gets one cylindrical strip, seam on the back's midline: each texel is the point of the lofted
+  body it lands on, coloured from the front, side (mirrored for the left) and back views, feather-blended by how squarely each sees it.
+  The views share the picture's own scale and soles, so eyes, chin and hairline meet at the same heights. Arms take front and back only
+- the side torso is baked with the near arm painted out, the front torso once more with the ID painted out (`?id=0`), the neck under the
+  jaw painted skin (the chin's shadow and the nape's hair otherwise ring it dark)
+- a stylize pass (edge-aware smoothing, eased contrast and saturation, softly stepped tones, matte highlights) so it sits beside the NPCs
 """
+
 import sys
 import os
 import json
@@ -212,12 +217,8 @@ for side in (-1, 1):
         r[3] = round(sh_z + (hand_z - sh_z) * k * k, 4)
     arms[side] = {'angle': round(ang, 4), 'shoulder': [round((sh[0] - FCX) * K, 4), round(wy(sh[1]), 4)], 'rings': rings, 'wristY': round(wy(722), 4)}
 
-# ---- the atlas
-A = 1024
-atlas = np.zeros((A, A, 3), np.float32)
-valid = np.zeros((A, A), np.uint8)
 
-
+# ---- the sources: every view of the picture, off-body pixels grown over from the nearest body pixel (no backdrop halo anywhere)
 def bleed(rgb, m):
     """Every texel off the body takes the nearest body texel's colour"""
     if m.all():
@@ -230,28 +231,7 @@ def bleed(rgb, m):
     return flat[idx[labels]].reshape(rgb.shape)
 
 
-regions = {}
-
-
-def place(name, x0, y0, x1, y1, scale, ox, oy, rgb=None, m=None):
-    rgb = img[y0:y1, x0:x1].astype(np.float32) if rgb is None else rgb
-    m = core[y0:y1, x0:x1] if m is None else m
-    rgb = bleed(rgb, m)
-    w, h = round((x1 - x0) * scale), round((y1 - y0) * scale)
-    small = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_AREA)
-    assert ox + w <= A and oy + h <= A, name
-    atlas[oy:oy + h, ox:ox + w] = small
-    valid[oy:oy + h, ox:ox + w] = 1
-    # the source rectangle (picture pixels) and where it lands (atlas pixels, y down)
-    regions[name] = {'x0': x0, 'y0': y0, 'x1': x1, 'y1': y1, 's': scale, 'ox': ox, 'oy': oy}
-
-
-S = 0.5
-place('front', 170, 75, 1010, 1475, S, 0, 0)
-place('side', 1232, 75, 1496, 1475, S, 428, 0)
-place('back', 1705, 75, 2545, 1475, S, 568, 0)
-place('face', 500, 75, 680, 312, 1.0, 0, 708)
-place('sideHead', 1262, 88, 1478, 312, 1.0, 188, 708)
+src = bleed(img.astype(np.float32), core)
 
 # the side torso without the near arm: skin (and the band on the wrist) taken out, the shirt round it grown over the hole
 sx0, sy0, sx1, sy1 = 1232, 285, 1496, 885
@@ -267,10 +247,8 @@ keep_m = core[sy0:sy1, sx0:sx1].astype(bool) & ~arm
 grown = bleed(crop, keep_m.astype(np.uint8))
 soft = cv2.GaussianBlur(grown, (0, 0), 5)
 hole = cv2.GaussianBlur(arm.astype(np.float32), (0, 0), 3)[..., None]
-fill = grown * (1 - hole) + soft * hole
-place('sideTorso', sx0, sy0, sx1, sy1, S, 410, 708, fill, np.ones_like(keep_m, np.uint8))
-if DEBUG:
-    Image.fromarray((arm * 255).astype(np.uint8)).save(os.path.join(DEBUG, 'hero-sidearm.png'))
+src_side_torso = src.copy()
+src_side_torso[sy0:sy1, sx0:sx1] = grown * (1 - hole) + soft * hole
 
 # the front torso without the ID: the green cord, its clip and the card painted out
 fx0, fy0, fx1, fy1 = 430, 285, 760, 885
@@ -286,31 +264,228 @@ card = np.zeros_like(green)
 t0, x0c = max(0, bottom - 120), max(0, cx - 44)
 card[t0: bottom + 12, x0c: cx + 44] = shirt_key[t0: bottom + 12, x0c: cx + 44] < 30
 idm = cv2.dilate((green | card).astype(np.uint8), np.ones((7, 7), np.uint8))
-fill = cv2.inpaint(crop, idm, 9, cv2.INPAINT_TELEA)
-place('frontNoId', fx0, fy0, fx1, fy1, S, 550, 708, fill.astype(np.float32), core[fy0:fy1, fx0:fx1])
+src_front_noid = src.copy()
+src_front_noid[fy0:fy1, fx0:fx1] = cv2.inpaint(np.clip(src[fy0:fy1, fx0:fx1], 0, 255).astype(np.uint8), idm, 9, cv2.INPAINT_TELEA).astype(np.float32)
 
-# the gaps between regions take the nearest region's colour too
+# ---- the parts, as the rig lofts them (heroRig.ts `loft`): rings, segments, superellipse exponent, caps
+PARTS = {
+    'head': {'rings': head, 'seg': 10, 'exp': 2.1, 'caps': [True, False], 'axis': 'y'},
+    'torso': {'rings': torso, 'seg': 12, 'exp': 2.6, 'caps': [True, True], 'axis': 'y'},
+    'armR': {'rings': arms[-1]['rings'], 'seg': 7, 'exp': 2.1, 'caps': [True, True], 'axis': 'arm'},
+    'armL': {'rings': arms[1]['rings'], 'seg': 7, 'exp': 2.1, 'caps': [True, True], 'axis': 'arm'},
+    'legR': {'rings': legs[-1], 'seg': 8, 'exp': 2.3, 'caps': [True, True], 'axis': 'y'},
+    'legL': {'rings': legs[1], 'seg': 8, 'exp': 2.3, 'caps': [True, True], 'axis': 'y'},
+}
+# texels per world unit: the face gets the most
+DENSITY = {'head': 820, 'torso': 470, 'armR': 470, 'armL': 470, 'legR': 400, 'legL': 400}
+
+
+def frames(part):
+    """Each ring's centre and its two axes (u across, v depth), as heroRig.ts builds them"""
+    rings = PARTS[part]['rings']
+    out = []
+    for i, r in enumerate(rings):
+        c = np.array([r[1], r[0], r[3]], np.float64)
+        if PARTS[part]['axis'] == 'arm':
+            nxt, prv = rings[min(len(rings) - 1, i + 1)], rings[max(0, i - 1)]
+            along = np.array([nxt[1] - prv[1], nxt[0] - prv[0], 0.0])
+            along /= np.linalg.norm(along)
+            u = np.array([-along[1], along[0], 0.0])
+        else:
+            u = np.array([1.0, 0.0, 0.0])
+        out.append((c, u, np.array([0.0, 0.0, 1.0]), r[2], r[4]))
+    return out
+
+
+def ring_points(part, i, s):
+    """Points of ring i at strip columns s (0..1 round, from the back's midline)"""
+    c, u, v, hw, hd = frames(part)[i]
+    e = 2 / PARTS[part]['exp']
+    a = -np.pi / 2 + 2 * np.pi * s
+    se = lambda t: np.sign(t) * np.abs(t) ** e
+    return c[None] + u[None] * (hw * se(np.cos(a)))[:, None] + v[None] * (hd * se(np.sin(a)))[:, None]
+
+
+def layout(part):
+    """Where each ring sits down the strip (0..1), the caps included; and the strip's length and girth in world units"""
+    fr = frames(part)
+    caps = PARTS[part]['caps']
+    cap = lambda f: 0.7 * (f[3] + f[4]) / 2
+    d = [0.0]
+    for a, b in zip(fr, fr[1:]):
+        d.append(d[-1] + float(np.linalg.norm(b[0] - a[0])))
+    start = cap(fr[0]) if caps[0] else 0.0
+    end = cap(fr[-1]) if caps[1] else 0.0
+    length = start + d[-1] + end
+    t = [(start + x) / length for x in d]
+    girth = max(np.sum(np.linalg.norm(np.diff(ring_points(part, i, np.linspace(0, 1, 65)), axis=0), axis=1)) for i in range(len(fr)))
+    return t, start / length, end / length, length, girth
+
+
+def sample(image, px, py):
+    return cv2.remap(image, px.astype(np.float32), py.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def bake(part, w, h, front_src=None):
+    """The strip: each texel's point on the body, its normal, and the views blended by how squarely each one sees it"""
+    t_rings, c0, c1, _, _ = layout(part)
+    fr = frames(part)
+    n = len(fr)
+    s = (np.arange(w) + 0.5) / w
+    P = np.zeros((h, w, 3))
+    for row in range(h):
+        t = (row + 0.5) / h
+        if PARTS[part]['caps'][0] and t < c0:
+            f = t / c0
+            P[row] = fr[0][0][None] * (1 - f) + ring_points(part, 0, s) * f
+        elif PARTS[part]['caps'][1] and t > 1 - c1:
+            f = (1 - t) / c1
+            P[row] = fr[-1][0][None] * (1 - f) + ring_points(part, n - 1, s) * f
+        else:
+            k = int(np.clip(np.searchsorted(t_rings, t) - 1, 0, n - 2))
+            f = np.clip((t - t_rings[k]) / (t_rings[k + 1] - t_rings[k]), 0, 1)
+            P[row] = ring_points(part, k, s) * (1 - f) + ring_points(part, k + 1, s) * f
+    # normals from the grid, turned outward (away from the part's own centre line at that height)
+    du = np.roll(P, -1, axis=1) - np.roll(P, 1, axis=1)
+    dv = np.gradient(P, axis=0)
+    N = np.cross(du, dv)
+    centre = np.array([np.mean([f[0] for f in fr], axis=0)])
+    axis_pt = np.zeros_like(P)
+    for row in range(h):
+        axis_pt[row] = P[row].mean(axis=0)
+    flip = np.sum(N * (P - axis_pt), axis=2) < 0
+    N[flip] *= -1
+    nh = N[..., [0, 2]] / (np.linalg.norm(N[..., [0, 2]], axis=2, keepdims=True) + 1e-6)
+    nx, nz = nh[..., 0], nh[..., 1]
+    py = SOLE - P[..., 1] / K
+    pf = (FCX + P[..., 0] / K, py)
+    pb = (BCX - P[..., 0] / K, py)
+    ps = (SCX + P[..., 2] / K, py)
+    fsrc = front_src if front_src is not None else src
+    ssrc = src_side_torso if part == 'torso' else src
+    if part.startswith('arm'):
+        # arms: front and back only (the side view's arm stands where the shirt is), blended across the outer and inner edge
+        wf = np.clip((nz + 0.3) / 0.6, 0, 1)
+        wf = wf * wf * (3 - 2 * wf)
+        wb, ws = 1 - wf, np.zeros_like(wf)
+    else:
+        p = 3.0
+        wf, wb, ws = np.maximum(nz, 0) ** p, np.maximum(-nz, 0) ** p, np.abs(nx) ** p
+    tot = wf + wb + ws + 1e-6
+    out = (sample(fsrc, *pf) * wf[..., None] + sample(src, *pb) * wb[..., None] + sample(ssrc, *ps) * ws[..., None]) / tot[..., None]
+    return out, P
+
+
+# ---- strip sizes and packing (shelves, tallest first), one atlas
+A = 1024
+plan = {}
+for part in PARTS:
+    _, _, _, length, girth = layout(part)
+    plan[part] = [girth, length]
+plan['torsoNoId'] = [plan['torso'][0] * 0.5, plan['torso'][1]]  # the front half only: columns 0.25..0.75
+dens = dict(DENSITY, torsoNoId=DENSITY['torso'])
+
+
+def pack(scale):
+    sizes = {k: (int(np.ceil(v[0] * dens[k] * scale)), int(np.ceil(v[1] * dens[k] * scale))) for k, v in plan.items()}
+    sizes['swatch'] = (24, 48)
+    order = sorted(sizes, key=lambda k: -sizes[k][1])
+    x = y = 2  # a margin round the atlas: no UV on its very edge
+    shelf = 0
+    pos = {}
+    for k in order:
+        w, h = sizes[k]
+        if x + w + 4 > A:
+            x, y, shelf = 2, y + shelf + 4, 0
+        if y + h + 2 > A:
+            return None
+        pos[k] = (x, y, w, h)
+        x += w + 4
+        shelf = max(shelf, h)
+    return pos
+
+
+scale = 1.7
+while True:
+    pos = pack(scale)
+    if pos:
+        break
+    scale *= 0.96
+
+atlas = np.zeros((A, A, 3), np.float32)
+valid = np.zeros((A, A), np.uint8)
+strips = {}
+for part in PARTS:
+    x, y, w, h = pos[part]
+    tex, P = bake(part, w, h)
+    if part == 'head':
+        # the neck under the jaw: the picture has it in the chin's shadow, and the side view grows hair into it. Paint it neck skin
+        ref_box = img[240:262, int(FCX) - 35:int(FCX) + 35].reshape(-1, 3).astype(np.float32)
+        skin_ref = np.median(ref_box[(ref_box[:, 0] > ref_box[:, 2] + 20)], axis=0)
+        yy = P[..., 1]
+        # below the jaw the head is neck: all of it skin (shaded by the picture's own light), so neither the collar's cyan nor the
+        # chin's shadow rings it where it meets the shirt
+        band = np.clip((wy(266) - yy) / (wy(266) - wy(277)), 0, 1)[..., None]
+        lum = tex.mean(axis=2, keepdims=True)
+        shade = np.clip(lum / skin_ref.mean(), 0.86, 1.04)
+        tex = tex * (1 - band) + (skin_ref[None, None] * shade) * band
+        # the face reads a touch brighter after the stylize pass darkens the highlights
+        tex = tex * 1.05
+    atlas[y:y + h, x:x + w] = tex
+    valid[y:y + h, x:x + w] = 1
+    t_rings, c0, c1, _, _ = layout(part)
+    strips[part] = {'x': x, 'y': y, 'w': w, 'h': h, 't': [round(t, 5) for t in t_rings]}
+# the front half of the torso again, without the ID (uvAlt when the ID is off)
+x, y, w, h = pos['torsoNoId']
+tex, _ = bake('torso', w * 2, h, src_front_noid)
+atlas[y:y + h, x:x + w] = tex[:, w // 2: w // 2 + w]
+valid[y:y + h, x:x + w] = 1
+strips['torsoNoId'] = {'x': x - w // 2, 'y': y, 'w': w * 2, 'h': h, 'from': 0.25, 'to': 0.75}
+# the Santa hat's red and white, as flat swatches
+x, y, w, h = pos['swatch']
+atlas[y:y + h // 2, x:x + w] = (198, 32, 50)
+atlas[y + h // 2:y + h, x:x + w] = (246, 242, 234)
+valid[y:y + h, x:x + w] = 1
+strips['swatch'] = {'red': [round((x + w / 2) / A, 5), round(1 - (y + h / 4) / A, 5)], 'white': [round((x + w / 2) / A, 5), round(1 - (y + 3 * h / 4) / A, 5)]}
+
+# ---- the stylize pass: a PS2-era painted look rather than a pasted photo. Grain smoothed edge-aware, contrast and saturation eased,
+# the tones gently stepped, and a matte (no studio sheen) so the campus sun does the shading
 atlas = bleed(atlas, valid)
-Image.fromarray(np.clip(atlas, 0, 255).astype(np.uint8)).save(OUT_TEX, 'WEBP', quality=84, method=6)
+paint = atlas.astype(np.float32)
+for _ in range(2):
+    paint = cv2.bilateralFilter(paint, 7, 22, 4)
+mean = paint.reshape(-1, 3).mean(axis=0)
+paint = mean + (paint - mean) * 0.9
+grey = paint.mean(axis=2, keepdims=True)
+paint = grey + (paint - grey) * 0.92
+step = np.round(paint / 10) * 10
+paint = paint * 0.72 + step * 0.28
+highlight = np.clip((paint.mean(axis=2, keepdims=True) - 205) / 50, 0, 1)
+paint = paint - highlight * 14
+atlas = np.clip(paint, 0, 255)
+
+Image.fromarray(atlas.astype(np.uint8)).save(OUT_TEX, 'WEBP', quality=84, method=6)
 if DEBUG:
-    Image.fromarray(np.clip(atlas, 0, 255).astype(np.uint8)).save(os.path.join(DEBUG, 'hero-atlas.png'))
+    Image.fromarray(atlas.astype(np.uint8)).save(os.path.join(DEBUG, 'hero-atlas.png'))
     Image.fromarray(mask * 255).save(os.path.join(DEBUG, 'hero-mask.png'))
 
 shape = {
-    'K': round(K, 7), 'sole': SOLE, 'fcx': round(FCX, 2), 'bcx': round(BCX, 2), 'scx': round(SCX, 2), 'atlas': A,
+    'K': round(K, 7), 'sole': SOLE, 'atlas': A,
     'head': head, 'torso': torso, 'legs': {'right': legs[-1], 'left': legs[1]},
     'arms': {'right': arms[-1], 'left': arms[1]},
-    'regions': regions,
+    'parts': {k: {'seg': v['seg'], 'exp': v['exp'], 'caps': v['caps']} for k, v in PARTS.items()},
+    'strips': strips,
 }
 ts = f"""/**
  * Generated by `python scripts/hero-atlas.py` from the hero turnaround: do not edit by hand.
  * Rings are [y, cx, hw, cz, hd] in world units (soles at 0, facing +Z, A-pose as in the picture): the front gives the width, the side the depth.
- * `regions` place each view of the picture in `public/textures/hero-atlas.webp` (source pixels x0..x1, y0..y1, scale s, atlas origin ox, oy).
+ * `parts` say how the rig lofts each one; `strips` place each part's cylindrical strip in `public/textures/hero-atlas.webp` (atlas pixels,
+ * y down; `t` is each ring's place down the strip, caps included; columns run round from the back's midline).
  * In the picture's own words "right" is the hero's right: the -X side here.
  */
 export const HERO_SHAPE = {json.dumps(shape, separators=(',', ':'))} as const;
 """
 with open(OUT_TS, 'w', newline='\n') as f:
     f.write(ts)
-print('atlas', OUT_TEX, os.path.getsize(OUT_TEX), 'bytes; shape', OUT_TS, os.path.getsize(OUT_TS), 'bytes')
-print('centres', FCX, BCX, SCX, 'K', K, 'arm angles', arms[-1]['angle'], arms[1]['angle'])
+print('atlas', OUT_TEX, os.path.getsize(OUT_TEX), 'bytes; shape', OUT_TS, os.path.getsize(OUT_TS), 'bytes; scale', round(scale, 3))
+print({k: v for k, v in pos.items()})

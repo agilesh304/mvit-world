@@ -9,6 +9,8 @@ export interface LiveCard {
   dept: string;
   colour: string;
   style: AvatarStyle;
+  /** 0 the photo-mapped hero (with the 'boy' look), 1 the classic body (`?hero=0`). Older clients send none: the hero */
+  skin: number;
 }
 /** This bit of a place: in Ground League, so not to be seen on campus */
 export const AWAY = 4;
@@ -59,6 +61,7 @@ export function readCard(raw: unknown): LiveCard {
     dept: cleanText(r.dept, 10) || 'MVIT',
     colour: typeof r.colour === 'string' && /^#[0-9a-f]{6}$/i.test(r.colour) ? r.colour : '#2d6a9f',
     style: STYLES.includes(r.style as AvatarStyle) ? (r.style as AvatarStyle) : 'neutral',
+    skin: r.skin === 1 ? 1 : 0,
   };
 }
 export function readPose(raw: unknown): PoseRow | null {

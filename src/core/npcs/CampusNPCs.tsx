@@ -4,6 +4,8 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
 import { playerLook } from '../characters/AvatarKit';
+import { HERO_REMOTES, HeroCrowd, heroLookOf } from '../characters/heroCrowd';
+import { heroEnabled, type HeroPose } from '../characters/heroRig';
 import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
 import { MAX_LIVE } from '../presence/crowd';
@@ -67,6 +69,12 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     return { bodies: mesh, blobs: shadow };
   }, []);
 
+  // Live students with the hero's look (the 'boy' look, hero skin) are drawn as heroes, the nearest HERO_REMOTES of them in the picture:
+  // one draw call each. The rest, and everyone with `?hero=0` here, stay in the instanced mesh
+  const heroes = useMemo(() => (heroEnabled() ? new HeroCrowd(HERO_REMOTES) : null), []);
+  useEffect(() => () => heroes?.dispose(), [heroes]);
+  const heroPose = useMemo<HeroPose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false }), []);
+
   useEffect(() => {
     livePositionsRef.current = MOCK_NPC_ROSTER.map((npc) => ({ npc, x: npc.homeAnchor[0], z: npc.homeAnchor[2] }));
   }, [livePositionsRef]);
@@ -124,11 +132,14 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       blobs.setMatrixAt(slot, _dummy.matrix);
       slot++;
     });
-    // the live students share the mesh, so a full campus costs no draw call more
-    for (const p of crowd.people.values()) {
-      if (!p.placed || slot >= slots.length) continue;
+    // the live students share the mesh, so a full campus costs no draw call more (heroes: one each, at most HERO_REMOTES)
+    heroes?.begin();
+    const nearest = [...crowd.people.values()].filter((p) => p.placed).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
+    for (const p of nearest) {
+      if (slot >= slots.length) continue;
       _ball.center.set(p.x, p.y + 0.75, p.z);
-      if (camera.position.distanceTo(_ball.center) > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
+      const away = camera.position.distanceTo(_ball.center);
+      if (away > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
       const key = `${p.id}|${p.card.colour}|${p.card.style}|${p.hat}`;
       if (slots[slot] !== -1 || dress[slot] !== key) {
         slots[slot] = -1;
@@ -143,11 +154,30 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       setAvatarStride(bodies, slot, p.phase, p.stride);
       setAvatarWave(bodies, slot, waveAmount(p.waved));
       setAvatarSit(bodies, slot, p.sit ? 1 : 0);
+      if (heroes && p.card.style === 'boy' && p.card.skin === 0) {
+        Object.assign(heroPose, {
+          phase: p.phase,
+          amount: p.stride,
+          speed: p.stride > 0.35 ? (p.stride - 0.35) / 0.14 : 0,
+          sit: p.sit ? 1 : 0,
+          seat: p.sit ? 1 : 0,
+          wave: waveAmount(p.waved),
+          time: t,
+          idle: p.id.length + p.id.charCodeAt(0),
+        });
+        // the department colour on the shirt, a look preset of their own: never twelve copies of one student
+        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, look: heroLookOf(p.id) }, away);
+        if (rig) {
+          rig.mesh.userData.liveId = p.id;
+          bodies.setMatrixAt(slot, HIDDEN); // drawn as the hero: the instance folds away, the blob shadow stays
+        }
+      }
       _dummy.position.y = p.y + 0.025;
       _dummy.updateMatrix();
       blobs.setMatrixAt(slot, _dummy.matrix);
       slot++;
     }
+    heroes?.end();
     bodies.count = slot;
     blobs.count = slot;
     bodies.instanceMatrix.needsUpdate = true;
@@ -190,6 +220,16 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     <group>
       <primitive object={bodies} onClick={handleClick} onPointerOver={handlePointerOver} onPointerOut={handlePointerOut} />
       <primitive object={blobs} />
+      {heroes && (
+        <primitive
+          object={heroes.group}
+          onClick={(e: ThreeEvent<MouseEvent>) => {
+            e.stopPropagation();
+            const id = e.object.userData.liveId;
+            if (typeof id === 'string') onTapLive(id);
+          }}
+        />
+      )}
 
       {CALLER && challenger === 'invite' && greeted && (
         <group position={[CALLER.homeAnchor[0], CALLER.homeAnchor[1] + 2.0, CALLER.homeAnchor[2]]}>
@@ -220,3 +260,5 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     </group>
   );
 };
+
+const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
