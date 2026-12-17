@@ -4,7 +4,7 @@ _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
 - **PT Sir below 50 at any hour (Night Duty + dispatch), phone top-HUD fix, vector favicon, procedural soundtrack, 2026-12-17: commit
-  `COMMIT_PENDING`**, on `main`. Draw calls unchanged (no new mesh; open world and arena as before).
+  `646a00c`**, on `main`, pushed and deployed. Draw calls unchanged (no new mesh; open world and arena as before).
   1. **PT Sir** (`ptSir.ts`, `PtSirLayer.tsx`, App): `ptEligible` no longer has hours; a meter under 50 brings him at any hour. Outside his
      duty hours (`PT_HOURS` 08-18, or `PT_ALERT.hours` 06-21 at 15 or less) it is **Night Duty** (`ptNightDuty`, `PT_NIGHT.armSeconds` 20 s)
      with its own toast (`pt.nightDuty`). New **dispatch**: when the footsteps behind the player are too short (just travelled by the map,
