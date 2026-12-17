@@ -3,6 +3,21 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
+- **Hero fix pass, 2026-12-17: commit `HASH_PENDING`**, on `main`, **not pushed**; deployed only to the Pages preview branch
+  `hero-preview` (production `main` untouched).
+  - Arms (`poseHero` in heroRig.ts):
+    - Seated: the forearms angle down onto the thighs, turned in palm-down. The shoulder is -0.26 and the extra elbow bend is -0.56,
+      with an inward twist mirrored per side.
+    - Walk: the forward arm hangs lower and bends less. The run and sprint values are unchanged, blended in by `run`.
+    - Kick: the balance arms go down and out with a soft bend.
+  - Face: `hero-atlas.py` lifts the head strip by gamma 0.82 after the stylize pass. Atlas 38.9 KB.
+  - LeagueHUD: the label shows Team Blue or Team Orange from your squad seat (`copy.league.hud.team` is now `{ blue, orange }`).
+  - Campus cull sphere for live students: padded from r 1.1 at +0.75 to r 1.35 at +0.9, so a wave or the hat never pops at the screen
+    edge. Hero clones are `frustumCulled = false`, each with its own skeleton (SkeletonUtils), and are shown by that explicit test.
+    League clones are not frustum-tested.
+  - Checked: tsc, verify (all passed, the same 50/54 Full and 46/50 Fast with 1+7 heroes) and the build. Only 3 shots were retaken
+    (hero-walk-3, hero-seat-side, hero-kick-2); the other files in tmp_shots/ are from round 2.
+  - Next: the user reviews the preview; then push main and deploy production.
 - **Hero round 2 (seams, style, multiplayer), 2026-12-17: commit `9c8befe`**, on `main`. **Not pushed, not deployed** (nor is `941e514`
   below: the user is reviewing the shots first).
   **Seams**: the atlas is no longer per-triangle view projection. `hero-atlas.py` bakes one cylindrical strip per part (head, torso, arms,

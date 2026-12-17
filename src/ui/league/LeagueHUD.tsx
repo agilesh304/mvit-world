@@ -9,6 +9,7 @@ import { SoundButton } from '../SoundButton';
 import { ScreenButton } from '../ScreenButton';
 import { useStore } from '../../core/activities/store';
 import { hudEditing, hudStyle, useHudLayout } from '../../core/league/hudLayout';
+import { squad } from '../../core/league/squad';
 import { thumbStick } from '../../core/controller/sprintStick';
 
 interface LeagueHUDProps {
@@ -63,6 +64,9 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
   const [where, setWhere] = useState<[number, number]>([0, 0]);
   const [menu, setMenu] = useState(false);
   const editing = useStore(hudEditing);
+  // the team you sit on (a match keeps the lobby's seats); off a seat, Blue as before
+  const sq = useStore(squad);
+  const myTeam = sq.members.find((m) => m.id === sq.self)?.team ?? 'blue';
   const { layout } = useHudLayout();
   // the menu lets go of the stick under it, and closes with the HUD
   useEffect(() => {
@@ -110,7 +114,7 @@ export const LeagueHUD: React.FC<LeagueHUDProps> = ({ visible, playerPosRef, hea
           <div className="px-3 py-2 leading-tight">
             <div className="font-display text-[15px] font-extrabold tracking-wide sm:text-[17px]">{copy.league.name}</div>
             <div className="text-steel-dim text-[12px]">
-              {t.mode} · <span className="font-semibold text-[#8fb6f5]">{t.team}</span>
+              {t.mode} · <span className={`font-semibold ${myTeam === 'orange' ? 'text-[#f7a35c]' : 'text-[#8fb6f5]'}`}>{t.team[myTeam]}</span>
             </div>
           </div>
         </div>

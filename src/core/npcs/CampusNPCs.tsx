@@ -32,7 +32,8 @@ const CALLER = MOCK_NPC_ROSTER.find((n) => n.id === CHALLENGER_ID);
 
 /** Live students farther than this are not drawn */
 const LIVE_REACH = 75;
-const _ball = new THREE.Sphere(new THREE.Vector3(), 1.1);
+// padded past any pose (a wave's hand over the head, the hat, a stride): a live student never pops out at the screen's edge
+const _ball = new THREE.Sphere(new THREE.Vector3(), 1.35);
 const _dummy = new THREE.Object3D();
 const _frustum = new THREE.Frustum();
 const _viewProjection = new THREE.Matrix4();
@@ -137,7 +138,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     const nearest = [...crowd.people.values()].filter((p) => p.placed).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
     for (const p of nearest) {
       if (slot >= slots.length) continue;
-      _ball.center.set(p.x, p.y + 0.75, p.z);
+      _ball.center.set(p.x, p.y + 0.9, p.z);
       const away = camera.position.distanceTo(_ball.center);
       if (away > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
       const key = `${p.id}|${p.card.colour}|${p.card.style}|${p.hat}`;

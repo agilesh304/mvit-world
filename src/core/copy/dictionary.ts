@@ -196,7 +196,7 @@ export interface Copy {
       lobby: string;
     };
     curtain: { sub: string; back: string };
-    hud: { mode: string; team: string; leave: string; leaveHint: string; map: string; grid(n: number, name: string): string; grids: string[] };
+    hud: { mode: string; team: { blue: string; orange: string }; leave: string; leaveHint: string; map: string; grid(n: number, name: string): string; grids: string[] };
     /** The in-match menu (⚙) and the Custom HUD editor for the phone kit */
     menu: { open: string; title: string; resume: string; customHud: string; customHint: string };
     hudEdit: {
@@ -792,7 +792,7 @@ const GENERAL: Copy = {
     curtain: { sub: 'Sports Day · Floodlit fixture', back: 'Back to campus' },
     hud: {
       mode: 'Team splash-off',
-      team: 'Team Blue',
+      team: { blue: 'Team Blue', orange: 'Team Orange' },
       leave: 'Leave',
       leaveHint: 'Leave the ground and go back to campus',
       map: 'Ground map',
@@ -1569,7 +1569,7 @@ const LOCAL: Copy = {
     curtain: { sub: 'Sports Day · Floodlight match', back: 'Campus ku thirumbi' },
     hud: {
       mode: 'Team splash-off',
-      team: 'Team Blue',
+      team: { blue: 'Team Blue', orange: 'Team Orange' },
       leave: 'Veliya vaa',
       leaveHint: 'Ground vittu campus ku thirumbi po',
       map: 'Ground map',

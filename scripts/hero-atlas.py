@@ -463,6 +463,9 @@ paint = paint * 0.72 + step * 0.28
 highlight = np.clip((paint.mean(axis=2, keepdims=True) - 205) / 50, 0, 1)
 paint = paint - highlight * 14
 atlas = np.clip(paint, 0, 255)
+# the head strip alone: a gamma lift (shadows up most, highlights barely) so the eyes and features still read in shade and indoors
+hx, hy, hw, hh = pos['head']
+atlas[hy:hy + hh, hx:hx + hw] = 255 * (atlas[hy:hy + hh, hx:hx + hw] / 255) ** 0.82
 
 Image.fromarray(atlas.astype(np.uint8)).save(OUT_TEX, 'WEBP', quality=84, method=6)
 if DEBUG:

@@ -574,11 +574,18 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     const st = Math.sin(p.phase) * side;
     const carryArmSide = side < 0;
     const a = carryArm(carryArmSide ? p.arm : 0);
-    let elbow = -(0.16 + (0.35 + 0.3 * Math.max(0, -st)) * amt + 0.75 * sit) - (1.0 * run + 0.25 * sprint);
-    let shoulder = (0.55 + 0.25 * run + 0.15 * sprint) * st * amt + 0.03 * breath * (1 - Math.min(1, amt)) - 0.5 * sit;
+    // a walk keeps the forward hand low and relaxed (no tray-carry forearm); the run's and sprint's pump is the old value, eased in by `run`
+    const fwd = Math.max(0, -st);
+    const walkElbow = -(0.14 + (0.18 + 0.12 * fwd) * amt);
+    const runElbow = -(0.16 + (0.35 + 0.3 * fwd) * amt);
+    const walkSwing = 0.55 * st * amt * (1 - 0.3 * fwd);
+    // seated: the upper arm hangs nearly straight, the forearm angles down onto the thigh, turned in so the palm rests face down
+    let elbow = lerp(walkElbow, runElbow, run) - (1.0 * run + 0.25 * sprint) - 0.56 * sit;
+    let shoulder = lerp(walkSwing, 0.55 * st * amt, run) + (0.25 * run + 0.15 * sprint) * st * amt + 0.03 * breath * (1 - Math.min(1, amt)) - 0.26 * sit;
     elbow = lerp(elbow, -a.elbow, a.hold);
     shoulder = lerp(shoulder, a.shoulder + CARRY.swing * st * amt - 0.5 * sit, a.hold);
-    let twist = a.twist * a.hold;
+    // the carry twist's sense, mirrored for the N arm
+    let twist = lerp(-side * 0.5 * sit, a.twist, a.hold);
     let out = 0;
     let elbowOut = 0;
     if (carryArmSide && wave > 0) {
@@ -591,9 +598,10 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
       // flung for balance: the kicking side's arm back, the other forward and out
       const fling = kArms * kw;
       // relaxed: the elbows stay bent, the swing a counterweight rather than a fling
-      shoulder = lerp(shoulder, side > 0 ? 0.32 : -0.42, fling * (1 - a.hold));
-      out += side * -0.22 * fling;
-      elbow = lerp(elbow, side > 0 ? -0.95 : -1.25, fling * (1 - a.hold));
+      // and low: the balance arms angle down and out, a soft bend at the elbow, neither forearm held level
+      shoulder = lerp(shoulder, side > 0 ? 0.3 : -0.3, fling * (1 - a.hold));
+      out += side * -0.34 * fling;
+      elbow = lerp(elbow, side > 0 ? -0.42 : -0.5, fling * (1 - a.hold));
     }
     // the shader's twist turns the hand in across the body about the upright: Y by minus the twist
     twist = -twist;
