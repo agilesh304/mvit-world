@@ -3,7 +3,7 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
-- **Hero fix pass, 2026-12-17: commit `HASH_PENDING`**, on `main`, **not pushed**; deployed only to the Pages preview branch
+- **Hero fix pass, 2026-12-17: commit `107aabb`**, on `main`, **not pushed**; deployed only to the Pages preview branch
   `hero-preview` (production `main` untouched).
   - Arms (`poseHero` in heroRig.ts):
     - Seated: the forearms angle down onto the thighs, turned in palm-down. The shoulder is -0.26 and the extra elbow bend is -0.56,
