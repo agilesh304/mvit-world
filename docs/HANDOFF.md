@@ -3,7 +3,7 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
-- **Today on Campus (daily tasks) + hero wardrobe, 2026-12-18: commit `COMMIT_HASH`**, on `main` on top of the unpushed hero commits,
+- **Today on Campus (daily tasks) + hero wardrobe, 2026-12-18: commit `7324400`**, on `main` on top of the unpushed hero commits,
   **not pushed, not deployed**.
   1. **The streak no longer waits on `editions.json`** (it had one edition, 11 December). `data/dailyTasks.ts` picks 3 tasks a day, seeded by
      the press day (the same for everyone): one errand or match (`tea-run`, `kutty`, `pen-win`, `league`) and two quick ones (`gate-id`,
