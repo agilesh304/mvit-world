@@ -11,6 +11,7 @@ import type { SnackId } from '../canteen/snacks';
 import { leagueAim, leagueBody } from '../league/leagueLive';
 import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatrix } from '../league/gearMesh';
 import { SPLASH } from '../league/leagueRules';
+import { HERO_KICK_SECONDS, createHeroRig, heldKick, heroActions, heroEnabled, heroHand, poseHero, type HeroPose } from './heroRig';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -74,6 +75,24 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     shadow.frustumCulled = false;
     return { body: mesh, blob: shadow };
   }, [accentColor, style]);
+
+  // The hero (heroRig.ts): the photo-mapped body in place of the 'boy' look, one draw call as before. `?hero=0` keeps the old body.
+  // The instanced body above is still posed (cheap, never drawn then), so every channel stays as it was if the hero is switched off
+  const hero = useMemo(() => (style === 'boy' && heroEnabled() ? createHeroRig() : null), [style]);
+  useEffect(() => () => hero?.dispose(), [hero]);
+  const heroPose = useMemo<HeroPose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0.6, steady: false }), []);
+  const kick = useMemo(() => ({ t: -1, seen: heroActions.kick, hold: heldKick(), speed: 0 }), []);
+  useEffect(() => {
+    if (!hero) return;
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyK' || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      heroActions.kick++;
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [hero]);
 
   // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
   const hat = useStore(santaHat);
@@ -154,7 +173,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   const motion = useMemo(() => ({ x: NaN, y: NaN, z: NaN, fall: 0, land: 9, hard: 0 }), []);
 
   const state = useMemo(() => ({ phase: 0, amount: 0 }), []);
-  useFrame((_, delta) => {
+  useFrame((frame, delta) => {
     const dt = Math.min(delta, 0.05);
     const lg = leagueBody.on;
     // where the body went this frame, in its own frame (+Z ahead, +X to its side)
@@ -183,6 +202,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     motion.land += dt;
     const landing = motion.land < LOCOMOTION.landSeconds ? Math.sin((Math.PI * motion.land) / LOCOMOTION.landSeconds) * motion.hard : 0;
 
+    kick.speed += (Math.min(16, Math.hypot(side, ahead)) - kick.speed) * (1 - Math.exp(-8 * dt));
     const target = isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85 * (0.45 + 0.55 * paceRef.current)) : 0;
     state.amount += (target - state.amount) * (1 - Math.exp(-11 * dt));
     // in a match the body faces the aim: backing off steps backwards, a strafe turns the legs towards it
@@ -245,6 +265,38 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       league.tinted = false;
       setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
     }
+    if (hero) {
+      // a kick: asked for (K, heroKick()) when free to (not in a match, not on a seat), or held still for a shot (`?kick=`)
+      if (heroActions.kick !== kick.seen) {
+        kick.seen = heroActions.kick;
+        if (!lg && sitRef.current < 0.1 && kick.t < 0) kick.t = 0;
+      }
+      if (kick.t >= 0) {
+        kick.t += dt / HERO_KICK_SECONDS;
+        if (kick.t >= 1) kick.t = -1;
+      }
+      Object.assign(heroPose, {
+        phase: state.phase,
+        amount: state.amount,
+        speed: kick.speed,
+        sit: ducked,
+        seat: sitRef.current,
+        arm: lg ? leagueArm : hand.arm,
+        wave,
+        lean: lg ? league.lean : 0,
+        hip: lg ? league.hip : 0,
+        kick: kick.hold ?? Math.max(0, kick.t),
+        time: frame.clock.elapsedTime,
+        steady: lg,
+      });
+      poseHero(hero, heroPose);
+      const u = hero.uniforms;
+      u.uFade.value = Math.max(0, fadeRef.current);
+      u.uNoId.value = lanyard ? 0 : 1;
+      u.uTint.value = lg ? 1 : 0;
+      if (lg) u.uShirt.value.copy(_jersey);
+      hero.mesh.visible = fadeRef.current > 0.1;
+    }
     gearPeek.on = lg && !leagueBody.down && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     gearPeek.raise = league.raise;
     gear.visible = lg && !leagueBody.down && (fadeRef.current > 0.1 || gearPeek.on);
@@ -252,7 +304,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       setGear(gear.material as THREE.MeshLambertMaterial, GEAR_KIND[leagueBody.gear], leagueBody.pull * league.raise, SPLASH[leagueBody.team]);
       if (!gearPeek.on) {
         const lean = lg ? league.lean : 0;
-        carryHand(gear.position, leagueArm, state.phase, state.amount, ducked, lean);
+        if (hero) heroHand(hero, gear.position);
+        else carryHand(gear.position, leagueArm, state.phase, state.amount, ducked, lean);
         // the piece points where the arm does: level along the aim when raised, down along the leg when lowered, bent with the body
         gear.rotation.set(lean + raisedTilt(league.raise), 0, 0);
         gear.scale.setScalar(GEAR_HAND_SCALE);
@@ -267,7 +320,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     peek.arm = hand.arm;
     held.visible = !lg && hand.shown && carry.id !== null && (peek.on || (fadeRef.current > 0.1 && wave === 0));
     if (held.visible && !peek.on) {
-      carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
+      if (hero) heroHand(hero, held.position);
+      else carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
       held.position.z += 0.012; // in the fingers, not inside the palm
       held.rotation.set(-0.9 * carryArm(hand.arm).mouth, 0, 0); // tipped to the lips
     }
@@ -279,7 +333,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
 
   return (
     <group position={[0, -PLAYER_REST_HEIGHT, 0]} ref={body3}>
-      <primitive object={body} />
+      <primitive object={hero ? hero.mesh : body} />
       <primitive object={blob} position={[0, 0.02, 0]} />
       <primitive object={held} />
       <primitive object={gear} />

@@ -3,6 +3,29 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
+- **Photo-mapped playable hero, 2026-12-17: commit `HERO_HASH`**, on `main`. **Not pushed, not deployed.**
+  The 'boy' look is now a low-poly hero built in code from `tmp_hero/hero_turnaround.png` (front, right side, back; the picture is not
+  committed, `tmp_hero/` stays untracked). `python scripts/hero-atlas.py` cuts the three figures from the backdrop, packs them at half size
+  plus the face and side of the head at full size, a side torso with the near arm painted out and a front torso with the ID painted out,
+  bleeds every off-body texel to the nearest body colour (no halo), and writes `public/textures/hero-atlas.webp` (1024 px, **62.4 KB**) and
+  `src/core/characters/heroShape.ts` (the silhouette rings: front width, side depth). `heroRig.ts` lofts head, torso, arms and legs from
+  those rings, turns the picture's A-pose arms down (`ARM_REST` out) and straightens the stance, projects each triangle's UVs from the view it
+  faces, and skins it to 12 bones: **1 `SkinnedMesh`, 1 Lambert material, 1,550 triangles, 1 draw call** (it replaces the player's instanced
+  body, also one call: **draw-call delta 0**; verify's open world is still 43 Full / 39 Fast). No shadow-map cast; the blob shadow as before.
+  Poses (`poseHero`): the old avatar's channels value for value (stride, carry 0-4.5, wave, sit, lean, hip turn), a speed-driven gait (walk,
+  run from 4.5, sprint from 8.6 units/s: longer stride, bent running arms, lean, eyes kept level), idle breathing and look, and a **Kick**
+  (`K`, or `heroKick()` for Stone Run later; not in a match or on a seat). The snack and the gear go to the palm bone (`heroHand`). Ground
+  League tints the shirt to the jersey in the shader (keyed on the cyan, folds kept); free roam keeps the picture's cyan (the department
+  colour still dresses the old body). ID off swaps the torso's UVs to the painted-out patch.
+  **Fallback**: `?hero=0` draws the old instanced body (kept in localStorage `mvit_world_hero`; `?hero=1` back). The 'girl' and 'neutral'
+  looks are unchanged. New shot params: `?orbit=N` (camera round the player), `?kick=0..1` (hold a kick). Shots `hero-front`, `hero-side`,
+  `hero-rear`, `hero-kick`, `hero-noid`, `hero-off`, `hero-seat`, `hero-hold`.
+  Checks: `tsc`, `npm run verify` (3 new hero checks: one mesh/material, 800-1,800 triangles, UVs in the atlas, under 300 KB with the code,
+  hand at hip / aim / lips, sprint and kick finite, seated hips at the old seat height), `npm run build`.
+  **Seen** (headless shots): front, side, three-quarter rear, kick, ID off, the fallback, tea in hand, Ground League jersey tint and aiming
+  arm. **Not seen**: walking, running, sprinting and a live kick in motion (shots are stills); the seated pose (the seat shot frames the
+  player behind the bench, the old body the same; verify checks the numbers). **Not covered**: other players still see you as the instanced
+  NPC body (presence draws everyone in `CampusNPCs`); no Santa hat or backpack on the hero; no touch button for the kick.
 - **Home-screen icons from the vector mark, 2026-12-17: commit `3383ce3`**, on `main`, pushed and deployed.
   `npm run favicons` also writes `public/icon-192x192.png` and `icon-512x512.png` (transparent, edge to edge, `purpose: "any"`) and
   `icon-maskable-192x192.png` / `-512x512.png` (`#120d24`, `purpose: "maskable"`). The maskable scale is measured, not guessed: the script finds

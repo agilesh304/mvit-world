@@ -34,6 +34,16 @@ const LANDSCAPE_360 = { viewport: { width: 800, height: 360 }, deviceScaleFactor
 /** name, device, URL query, seconds to let the scene settle (camera glides, arena shot) */
 const SHOTS = [
   { name: 'gate-front', device: PHONE, query: 'autospawn&touch=1&view=front&time=10:00', wait: 6 },
+  // The hero (characters/heroRig.ts): front, side and three-quarter rear in the game's own cameras, a kick held halfway, without the ID,
+  // and the old body behind the switch (`?hero=0`)
+  { name: 'hero-front', device: DESKTOP, query: 'autospawn&id=1&view=front&time=10:00', wait: 6 },
+  { name: 'hero-side', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&orbit=1.571&time=10:00', wait: 6 },
+  { name: 'hero-rear', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&orbit=0.65&time=10:00', wait: 6 },
+  { name: 'hero-kick', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&orbit=-1.571&kick=0.5&time=10:00', wait: 6 },
+  { name: 'hero-noid', device: PHONE, query: 'autospawn&touch=1&id=0&view=front&time=16:30', wait: 6 },
+  { name: 'hero-off', device: DESKTOP, query: 'autospawn&id=1&view=front&hero=0&time=10:00', wait: 9 },
+  { name: 'hero-seat', device: DESKTOP, query: 'autospawn&id=1&seat=courtyard-nw&view=front&time=10:00', wait: 9 },
+  { name: 'hero-hold', device: DESKTOP, query: 'autospawn&id=1&view=front&hold=tea&at=4.4,-71.6,-1.571&time=10:00', wait: 7 },
   // 11 December has an unread edition: the NEW EDITION flag over the main block stand, seen through the open gate between the leaves and the lintel
   { name: 'gate-arrival', device: PHONE, query: 'autospawn&touch=1&day=2026-12-11&time=10:00', wait: 6 },
   { name: 'courtyard-seat', device: PHONE, query: 'autospawn&touch=1&seat=courtyard-nw&time=10:00', wait: 8 },

@@ -1,5 +1,6 @@
 // Run through scripts/verify-world.mjs
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import { createHeroRig, getHeroGeometry, heroHand, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
@@ -2266,6 +2267,50 @@ console.log('\n== Sit and chill ==');
   const cardClear = [ID_CARD.top, (ID_CARD.top + ID_CARD.bottom) / 2, ID_CARD.bottom].every((y) => ID_CARD.front - 0.004 > chestZ(0, y) + 0.004);
   check('the ID lanyard lies outside the shirt, and its cord rides over the backpack straps', cord.length > 30 && cordAir > 0.004 && cardClear && CORD_AIR > STRAP_AIR, `${(cordAir * 1200).toFixed(0)} mm of air at the closest, ${cord.length} points`);
   check('backpack straps lie outside the shirt, so nothing dark pokes through a white chest', strap.length > 20 && shirt.length > 4 && air > 0.004 && STRAP_AIR > 0.004 && TORSO_DEPTH > 0, `${(air * 1200).toFixed(0)} mm of air at the closest, ${strap.length} points over ${shirt.length} facets`);
+
+  // ---- The hero (characters/heroRig.ts): one skinned mesh, one material, a light atlas, and poses that land where the old avatar's did
+  {
+    const heroGeo = getHeroGeometry();
+    const tris = heroTriangles();
+    const uvs = [heroGeo.attributes.uv.array, heroGeo.attributes.uvAlt.array].flatMap((a) => Array.from(a as Float32Array));
+    const rig = createHeroRig();
+    const atlasBytes = statSync('public/textures/hero-atlas.webp').size;
+    const heroRigBytes = statSync('src/core/characters/heroRig.ts').size + statSync('src/core/characters/heroShape.ts').size;
+    check(
+      'the hero is one skinned mesh with one material: one draw call, 800 to 1,800 triangles, a 12-bone skeleton, UVs inside the atlas',
+      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 1800 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
+      `${tris} triangles, ${rig.bones.length} bones`
+    );
+    check('the hero atlas and its code stay under 300 KB together', atlasBytes + heroRigBytes < 300_000, `atlas ${(atlasBytes / 1024).toFixed(1)} KB + rig and shape ${(heroRigBytes / 1024).toFixed(1)} KB`);
+    const base: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false };
+    const handAt = (p: Partial<HeroPose>) => {
+      poseHero(rig, { ...base, ...p });
+      return heroHand(rig, new THREE.Vector3());
+    };
+    const rest = handAt({});
+    const aim = handAt({ arm: 4.5 });
+    const mouth = handAt({ arm: 2 });
+    const run = [0, 1, 2, 3, 4, 5].map((i) => handAt({ phase: i, amount: 1.25, speed: 10.2 }));
+    // the kick: the N knee (the hero's right) comes up in front
+    poseHero(rig, { ...base, kick: 0.5 });
+    rig.mesh.updateMatrixWorld(true);
+    const knee = new THREE.Vector3().setFromMatrixPosition(rig.bones[8].matrixWorld);
+    const faults: string[] = [];
+    const at = (v: THREE.Vector3) => v.toArray().map((n) => n.toFixed(2)).join(', ');
+    if (!(rest.y > 0.55 && rest.y < 0.8 && Math.abs(rest.x) > 0.15)) faults.push(`hanging hand at ${at(rest)}`);
+    if (!(aim.z > 0.3 && Math.abs(aim.y - 1.17) < 0.15)) faults.push(`aiming hand at ${at(aim)}`);
+    if (!(mouth.y > 1.1 && mouth.y < 1.35 && mouth.z > 0)) faults.push(`hand to the lips at ${at(mouth)}`);
+    if (!run.every((h) => Number.isFinite(h.x + h.y + h.z))) faults.push('a sprint pose is not a number');
+    if (!(knee.z > 0.2)) faults.push(`the kicking knee only reaches z ${knee.z.toFixed(2)}`);
+    // seated: thighs forward (1.36 rad, as the old avatar) at the old avatar's seat height (SEATED_LIFT places bodies by its hips), shins down
+    poseHero(rig, { ...base, sit: 1, seat: 1 });
+    rig.mesh.updateMatrixWorld(true);
+    const lap = new THREE.Vector3().setFromMatrixPosition(rig.bones[10].matrixWorld);
+    const hipsY = new THREE.Vector3().setFromMatrixPosition(rig.bones[0].matrixWorld).y;
+    if (!(lap.z > 0.22 && Math.abs(lap.y - hipsY) < 0.12 && Math.abs(hipsY - 0.71) < 0.02)) faults.push(`seated knee at ${at(lap)}, hips at ${hipsY.toFixed(2)}`);
+    rig.dispose();
+    check('the hero poses as the old avatar does: the hand hangs at the hip, aims at shoulder height, comes to the lips; a sprint and a kick hold together', faults.length === 0, faults.join('; ') || `rest ${at(rest)}, aim ${at(aim)}, lips ${at(mouth)}`);
+  }
 
   // ---- The awning hangs clear of the menu board for everyone who stands in front of the counter
   const [menuTop, lowest] = [CANTEEN_MENU.bottom + CANTEEN_MENU.height, Math.min(CANTEEN_AWNING.hem, CANTEEN_AWNING.y0, CANTEEN_AWNING.y1)];

@@ -115,6 +115,12 @@ const START_LOOK = (() => {
   const n = Number(q.get('look'));
   return q.has('look') && Number.isFinite(n) ? Math.max(VIEW_MODES.third.pitchRange[0], Math.min(VIEW_MODES.third.pitchRange[1], n)) : null;
 })();
+/** `?orbit=N`: for shots, the camera swung N radians round the player (front, side, three-quarter rear of the hero) */
+const SHOT_ORBIT = (() => {
+  if (typeof window === 'undefined') return 0;
+  const n = Number(new URLSearchParams(window.location.search).get('orbit'));
+  return Number.isFinite(n) ? n : 0;
+})();
 const _tpsLocal = new THREE.Ray();
 const _tpsInverse = new THREE.Matrix4();
 const _tpsHit = new THREE.Vector3();
@@ -519,6 +525,7 @@ export const Player: React.FC<PlayerProps> = ({
       if (!isDragging.current && !follow.paused) rig.level(dt);
     }
     const view = Object.assign(_view, rig.update(dt, size.width / Math.max(1, size.height)));
+    view.yawOffset += SHOT_ORBIT;
     // Sprinting in the follow view: a little further back and a little wider (not with reduced motion, not when zoomed out)
     const sprintGoal = !calm && spawned && !s.seat && cameraMode === 'third' ? THREE.MathUtils.smoothstep(speed.current, 6.5, 9.5) : 0;
     sprintView.current += (sprintGoal - sprintView.current) * (1 - Math.exp(-(sprintGoal > sprintView.current ? 1.8 : 2.5) * dt));
