@@ -3,7 +3,7 @@
 _Last updated: 2026-12-17. Update this file at the end of every session._
 
 ## Status
-- **Home-screen icons from the vector mark, 2026-12-17: commit `COMMIT_PENDING`**, on `main`, pushed and deployed.
+- **Home-screen icons from the vector mark, 2026-12-17: commit `3383ce3`**, on `main`, pushed and deployed.
   `npm run favicons` also writes `public/icon-192x192.png` and `icon-512x512.png` (transparent, edge to edge, `purpose: "any"`) and
   `icon-maskable-192x192.png` / `-512x512.png` (`#120d24`, `purpose: "maskable"`). The maskable scale is measured, not guessed: the script finds
   the mark's farthest painted pixel (the triangle's top corners, 127.5% of the half side) and scales it onto the 80% safe circle, a hair
