@@ -96,6 +96,27 @@ export const SHOTS: ReelShot[] = [
     // fitted to the clip: its brightness peaks at the cut and falls back over about a second (time constant about 0.45 s)
     burn: { start: 2.4, tau: 0.45, hold: 1.18, settle: [1.6, 5.0], veil: [0.92, 0.4] },
   },
+  {
+    // THE SUNDIAL: the same afternoon as the pull-back's (11:30 to 17:45, so it cuts in as a second angle and the clock never runs back).
+    // The sun keeps to the gate side, so the Buddha's shadow lies behind it, swings from behind to back-right and stretches out across the
+    // brick ring as the sun drops: seen from high at the front right, drifting round a little
+    id: 'sundial',
+    len: 6,
+    q: 'id=1&at=0,-6,3.14&time=11:30',
+    cam: {
+      kind: 'path',
+      ease: 'inout',
+      keys: [
+        { pos: [8.5, 12.5, 7.5], look: [0.4, 0.4, -3], fov: 42 },
+        { pos: [4.5, 13.5, 10.5], look: [0.4, 0.4, -3], fov: 42 },
+      ],
+    },
+    portKeys: [
+      { pos: [8.5, 14, 8.5], look: [0.4, 0.4, -3.4], fov: 58 },
+      { pos: [4.5, 15, 11.5], look: [0.4, 0.4, -3.4], fov: 58 },
+    ],
+    hours: { at: [11.5, 17.75], from: 0.3, to: 5.7 },
+  },
 ];
 
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));

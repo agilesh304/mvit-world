@@ -40,6 +40,27 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
   into the 16:9 corner); the clock fades in 0.35 s after the cut over 0.8 s, and the hour runs from 1.8 s to 7.8 s, half linear and half
   smoothstep (it had raced through the middle).
   **Later**: the link preview (`og-cover`) and the teaser still show the old brick crimson.
+  **Third pass (after `20c299b`, uncommitted until the commit after it)**: the user's list after the polish.
+  - Films hide the newsstands' "NEW EDITION" flags (`NewsStandLayer unread={!CINE && ...}`).
+  - **Windows wake one by one, in the game too**: `WorldPalette.windowWake` (0 by day, smoothstep 17:45 -> 19:36 in the evening, off
+    again 5:18 -> 6:42) as `uWindowWake`; every room has its own moment (`wakeLight(id)` in the surface shader: a hash threshold, a few
+    fluorescent blinks over 1.2% of the evening) in the wing windows, the rotunda's curtain wall and the neighbours' facades. A lit room is
+    one warm lamp colour at every hour (`WINDOW_LAMP` `#ffc873` x 0.95); `windowEmissive` / `windowEmissiveIntensity` stay in the palette
+    (verify, the league) but no longer drive the shader.
+  - **Blue hour, in the game too**: a new 19:12 keyframe (19.2) with a blue-teal sky (`#16295a` / `#47698f`), teal hemi (`#5079a3`,
+    ground `#343a46`), cool moonlike sun, warm lamps; 18.6's lilac hemi is now `#7090b2` (it washed the white walls lavender). An
+    `afterglow` (amber `#f2a24e` x 0.45, 18:12 -> 18:54 in, 19:27 -> 20:09 out) adds a thin warm band low over the sunset side of the sky
+    (`uAfterglow`; first tried 10x stronger, it turned the whole sky mauve). Stills: `npm run shots -- bluehour` (18:30, 19:15, 19:45,
+    and 18:55 from the gazebo garden).
+  - **The sundial shot** (`sundial` in `reel.ts`, 6 s, 11:30 -> 17:45, high over the Buddha's front right, drifting round):
+    `tmp_reel/reel-sundial-16x9.mp4` and `-9x16.mp4` (`composeShot`: grain and the clock from the first frame). `npm run reel --
+    --only=sundial` records one shot. **Honest**: it reads as a light sweep (noon to amber), but the statue's own shadow falls mostly into
+    its ring of shrubs, so it is not yet a dial; a lower, side-on angle from the east lawn or a lower shrub ring would show it.
+  - The flare cut re-rendered with the polish; its last frame keeps the gate pillar's top off the corner (it now sits small at the bottom
+    edge, right of centre).
+  **Next**: the user to watch `reel-flare-*`, `reel-sundial-*` and the blue-hour stills. Then Central Park (earlier/warmer), the
+  windows-waking shot (a held night-fall frame across the wings), APJ Christmas, the canteen, the avenue with Oru Kal, and the edit that
+  joins them; the og-cover / teaser refresh for the new crimson.
 - **Milestone wardrobe: Press Badge and Gold Lanyard, 2026-12-18: commit `9ed5f72`**, on `main`; **pushed and deployed to production**
   2026-12-18 (Pages deployment 92e6a3c5; the live bundle `index-BD9kBIWN.js` checked against `dist/`).
   Picked by me after the user said "pick whichever next thing makes MVIT World better": the milestone toast promised "You can wear it in a

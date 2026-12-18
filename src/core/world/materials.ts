@@ -17,7 +17,12 @@ export const sharedUniforms = {
   uSkyTop: { value: new THREE.Color('#4c96d6') },
   uSkyHorizon: { value: new THREE.Color('#dfeef8') },
   uSkyLight: { value: new THREE.Color('#ffffff') },
+  /** a lit window's lamp: one warm colour at every hour; which windows are lit is `uWindowWake` */
   uWindowGlow: { value: new THREE.Color('#000000') },
+  /** 0..1, the evening switching the campus's windows on one by one (`WorldPalette.windowWake`) */
+  uWindowWake: { value: 0 },
+  /** the blue hour's warm band low over the sunset side, colour times strength */
+  uAfterglow: { value: new THREE.Color('#000000') },
   uLampGlow: { value: new THREE.Color('#000000') },
   /** strength of the warm haze around the sun */
   uHaze: { value: 0.2 },
@@ -26,6 +31,9 @@ export const sharedUniforms = {
   uLowAir: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },
 };
+
+/** The warm white of a lit room seen from outside, as the palette's night windows */
+const WINDOW_LAMP = '#ffc873';
 
 export function applyPaletteToUniforms(p: WorldPalette): void {
   const u = sharedUniforms;
@@ -37,7 +45,9 @@ export function applyPaletteToUniforms(p: WorldPalette): void {
   u.uSkyTop.value.set(p.skyTop);
   u.uSkyHorizon.value.set(p.skyHorizon);
   u.uSkyLight.value.set(p.hemiSky).multiplyScalar(p.hemiIntensity);
-  u.uWindowGlow.value.set(p.windowEmissive).multiplyScalar(p.windowEmissiveIntensity);
+  u.uWindowGlow.value.set(WINDOW_LAMP).multiplyScalar(0.95);
+  u.uWindowWake.value = p.windowWake;
+  u.uAfterglow.value.set(p.afterglow);
   u.uLampGlow.value.set(p.lampBulbEmissive).multiplyScalar(p.lampBulbIntensity);
   u.uHaze.value = p.haze;
   u.uCloud.value = p.cloudCover;
@@ -110,6 +120,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   flat varying float vSeed;
   uniform sampler2DArray uSurfArray;
   uniform vec3 uWindowGlow;
+  uniform float uWindowWake;
   uniform vec3 uLampGlow;
   ${COMMON_GLSL}
   ${HAZE_GLSL}
@@ -124,6 +135,19 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
 
   float aaLine(float d, float halfWidth, float fw) {
     return 1.0 - smoothstep(halfWidth - fw * 0.5, halfWidth + fw * 1.1, d);
+  }
+
+  /**
+   * A room's light by the evening's progress (uWindowWake): each room id switches on at its own moment, its tube blinking a few times
+   * first, and off again in the same order at dawn
+   */
+  float wakeLight(float id) {
+    float at = cHash(vec2(id, 7.31)) * 0.9;
+    float k = clamp((uWindowWake - at) / 0.012, 0.0, 1.0);
+    if (k >= 1.0) return 1.0;
+    if (k <= 0.0) return 0.0;
+    float blink = step(0.45, fract(sin(floor(uTime * 14.0) * 12.9898 + id * 78.233) * 43758.5453));
+    return blink * (0.45 + 0.55 * k);
   }
 
   /** Recessed sliding window: four-pane slider, curtains, white transom, dark ventilator strip above */
@@ -153,7 +177,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     sRough = mix(0.14, 0.8, max(bars, transom));
     sTilt = (vec3(cHash(vec2(cell, vSeed)), cHash(vec2(vSeed, cell)), 0.5) - 0.5) * 0.05;
     float lit = step(0.58, room);
-    sEmissive = uWindowGlow * lit * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.55, closed) * mix(0.8, 1.15, curt);
+    sEmissive = uWindowGlow * lit * wakeLight(vSeed * 13.1 + floor(cell / 4.0)) * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.55, closed) * mix(0.8, 1.15, curt);
   }
 
   /**
@@ -288,7 +312,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     sRough = mix(0.08, 0.5, bars);
     sTilt = (vec3(h, cHash(cell.yx + 9.0), cHash(cell + 4.0)) - 0.5) * 0.06;
     float floorLit = step(0.35, cHash(vec2(cell.y, 3.0)));
-    sEmissive = uWindowGlow * (1.0 - bars) * (0.22 + 0.5 * floorLit * smoothstep(1.0, 0.3, f.y)) * (0.75 + 0.5 * h);
+    sEmissive = uWindowGlow * wakeLight(vSeed * 5.3 + cell.y * 1.7 + 40.0) * (1.0 - bars) * (0.22 + 0.5 * floorLit * smoothstep(1.0, 0.3, f.y)) * (0.75 + 0.5 * h);
   }
 
   void shadeSolar(inout vec3 col) {
@@ -335,7 +359,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     col = mix(col, glass, win);
     sGlass = win * 0.07 * (1.0 - smoothstep(0.4, 1.5, fw));
     sRough = mix(0.88, 0.2, win);
-    sEmissive = uWindowGlow * win * step(0.62, h) * (0.55 + 0.4 * h);
+    sEmissive = uWindowGlow * win * step(0.62, h) * wakeLight(h * 131.0 + vSeed * 0.0001) * (0.55 + 0.4 * h);
   }
 
   /** Patchwork farmland outside the campus, as seen from the drone: paddy, ploughed earth, dry straw */
@@ -729,12 +753,16 @@ export function createSkyMaterial(): THREE.ShaderMaterial {
       varying vec3 vDir;
       uniform vec3 uSunDisc;
       uniform float uCloud;
+      uniform vec3 uAfterglow;
       ${COMMON_GLSL}
       ${HAZE_GLSL}
       void main() {
         vec3 d = normalize(vDir);
         float up = max(d.y, 0.0);
         vec3 col = mix(uSkyHorizon, uSkyTop, 1.0 - exp(-up * 4.2));
+        // blue hour's afterglow: a warm band low over where the sun went down (its last azimuth, fixed: the moon takes uSunDir at night)
+        float west = max(dot(normalize(d.xz + vec2(1e-4)), vec2(-0.766, 0.643)), 0.0);
+        col += uAfterglow * exp(-up * 22.0) * west * west * west;
         float sd = max(dot(d, uSunDir), 0.0);
         // Clouds: two scrolling noise octaves on a flat layer, lit from the sun side
         vec2 cp = d.xz / (up + 0.14) * 0.085;

@@ -6,6 +6,7 @@
  *   npm run reel                         both formats: tmp_reel/reel-flare-16x9.mp4 and -9x16.mp4
  *   npm run reel -- --fmt=port           one format (land or port)
  *   npm run reel -- --capture            record only;   --compose: cut only, from the frames already recorded
+ *   npm run reel -- --only=sundial       only these shots (by id)
  *   npm run reel -- --onion              the matching guide: the game's first 1.5 s (with the game's exposure, no burn) laid at 50% over
  *                                        the real clip as it carries on after the cut, as a video and a contact sheet (tmp_reel/onion-*)
  *   SHOTS_CHANNEL=chrome npm run reel    Chrome instead of Edge
@@ -30,6 +31,7 @@ const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, '').split
 const FORMATS = { land: { w: 1920, h: 1080, name: '16x9' }, port: { w: 1080, h: 1920, name: '9x16' } };
 const fmts = (args.get('fmt') ?? 'land,port').split(',').filter((f) => f in FORMATS);
 const onion = args.has('onion');
+const only = args.has('only') ? new Set(args.get('only').split(',')) : null;
 const doCapture = !args.has('compose');
 const doCompose = !args.has('capture') && !onion;
 const BASE_Q = 'autospawn&solo=1&nosound=1&cine=1&ultra=1&lowspec=0';
@@ -133,7 +135,7 @@ function realView(fmtId, len) {
 
 /**
  * The minimal clock: "11:30 IST" running to "17:40 IST" with the shot's hour. ffmpeg's expression is the same smoothstep as `reelHour`,
- * in minutes; it shows from `show` seconds into the 3D part
+ * in minutes; it shows from `show` seconds into the 3D part (below 0: from the first frame)
  */
 function clockFilter(fmtId, shot, offset, show) {
   const { at, from, to } = shot.hours;
@@ -143,7 +145,7 @@ function clockFilter(fmtId, shot, offset, show) {
   const x = fmtId === 'land' ? 72 : 64;
   const y = fmtId === 'land' ? 'h-110' : 'h-260';
   const a = `clip((t-${(offset + show).toFixed(3)})/0.8\\,0\\,1)`;
-  const alpha = `(${a})*(${a})*(3-2*(${a}))`;
+  const alpha = show < 0 ? '1' : `(${a})*(${a})*(3-2*(${a}))`;
   return `drawtext=fontfile='${FONT}':text='%{eif\\:trunc(${m}/60)\\:d\\:2}\\:%{eif\\:mod(${m}\\,60)\\:d\\:2} IST':` +
     `fontsize=${size}:fontcolor=white:alpha='${alpha}':x=${x}:y=${y}:shadowcolor=black@0.35:shadowx=0:shadowy=2`;
 }
@@ -171,6 +173,16 @@ function composeFlare(fmtId) {
   ff(['-ss', String(REAL.in[fmtId]), '-t', realLen.toFixed(3), '-i', realFile, '-framerate', String(REEL_FPS), '-i', path.join(dir, '%04d.jpg'),
     '-filter_complex', graph, '-map', '[v]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], 'cut the flare');
   console.log(`  wrote ${path.relative(root, file)} (${(realLen + shot.len).toFixed(1)} s)`);
+}
+
+/** A shot of the game alone: its frames, the grain and the clock (there from the first frame) */
+function composeShot(fmtId, shot) {
+  const fmt = FORMATS[fmtId];
+  const file = path.join(out, `reel-${shot.id}-${fmt.name}.mp4`);
+  const clock = shot.hours ? `,${clockFilter(fmtId, shot, 0, -1)}` : '';
+  ff(['-framerate', String(REEL_FPS), '-i', path.join(out, fmtId, shot.id, '%04d.jpg'), '-vf', `scale=${fmt.w}:${fmt.h},setsar=1,noise=alls=5:allf=t${clock}`,
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], `cut ${shot.id}`);
+  console.log(`  wrote ${path.relative(root, file)} (${shot.len.toFixed(1)} s)`);
 }
 
 /** The matching guide: the game's clean first 1.5 s at 50% over the real clip carrying on from the cut */
@@ -207,12 +219,17 @@ try {
     if (doCapture) {
       console.log(`Recording ${f} (${FORMATS[f].w} x ${FORMATS[f].h}):`);
       for (const s of SHOTS) {
-        if (onion) await capture(browser, base, s, f, { clean: true, len: 1.5 });
+        if (only && !only.has(s.id)) continue;
+        if (onion) { if (s.burn) await capture(browser, base, s, f, { clean: true, len: 1.5 }); }
         else await capture(browser, base, s, f);
       }
     }
     if (onion) composeOnion(f);
-    if (doCompose) composeFlare(f);
+    if (doCompose) for (const s of SHOTS) {
+      if (only && !only.has(s.id)) continue;
+      if (s.burn) composeFlare(f);
+      else composeShot(f, s);
+    }
   }
 } finally {
   await browser.close();

@@ -1315,7 +1315,8 @@ export function App() {
           {!arenaOn && (
           <>
 
-          <NewsStandLayer unread={!briefingDoneOn(progress, day)} onOpen={openPaper} />
+          {/* the films (`?cine=1`) show the stands without their NEW EDITION flags: a game prompt, not part of the campus */}
+          <NewsStandLayer unread={!CINE && !briefingDoneOn(progress, day)} onOpen={openPaper} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />

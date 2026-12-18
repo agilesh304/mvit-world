@@ -52,6 +52,10 @@ export interface WorldPalette {
   haze: number;
   /** 0..1 share of the sky covered by cloud */
   cloudCover: number;
+  /** 0 by day, 1 at night: how far the evening has got through switching the campus's windows on, one by one (off again at dawn) */
+  windowWake: number;
+  /** the afterglow low over the sunset side at blue hour: its colour, already scaled by how strong it is (black when there is none) */
+  afterglow: string;
   /** haze that lies low and thickens along the whole ray near the ground (aerial perspective); 0 in the game, the film's look sets it */
   lowAir: number;
   timeLabel: string;
@@ -223,14 +227,32 @@ const TIME_KEYFRAMES: Keyframe[] = [
     fogColor: '#d97e62',
     sunColor: '#ff8c58',
     sunIntensity: 1.2,
-    hemiSky: '#8579b4',
-    hemiGround: '#4f4244',
+    hemiSky: '#7090b2',
+    hemiGround: '#4a4246',
     hemiIntensity: 1.28,
     windowEmissive: '#ffc873',
     windowEmissiveIntensity: 0.75,
     rotundaGlassEmissive: '#3e6d9e',
     lampBulbEmissive: '#ffd28a',
     lampBulbIntensity: 1.9,
+  },
+  // blue hour: a teal sky and teal ambient light (it was lilac, and washed the white walls lavender) under amber windows and lamps; the
+  // afterglow low over the sunset (`afterglow`) keeps a warm band on the horizon
+  {
+    hour: 19.2,
+    skyTop: '#16295a',
+    skyHorizon: '#47698f',
+    fogColor: '#47698f',
+    sunColor: '#9fb7e8',
+    sunIntensity: 0.75,
+    hemiSky: '#5079a3',
+    hemiGround: '#343a46',
+    hemiIntensity: 1.36,
+    windowEmissive: '#ffc873',
+    windowEmissiveIntensity: 0.9,
+    rotundaGlassEmissive: '#3f70a3',
+    lampBulbEmissive: '#ffcf85',
+    lampBulbIntensity: 2.3,
   },
   {
     hour: 20.0,
@@ -393,6 +415,8 @@ export function buildWorldPalette(
     nightFactor,
     haze: 0.1 + goldenHour * 0.32,
     cloudCover: 0.55,
+    windowWake: Math.max(THREE.MathUtils.smoothstep(hourFloat, 17.75, 19.6), 1 - THREE.MathUtils.smoothstep(hourFloat, 5.3, 6.7)),
+    afterglow: `#${new THREE.Color('#f2a24e').multiplyScalar(0.45 * THREE.MathUtils.smoothstep(hourFloat, 18.2, 18.9) * (1 - THREE.MathUtils.smoothstep(hourFloat, 19.45, 20.15))).getHexString()}`,
     lowAir: look.cinematic ? (isNight ? 0.3 : 0.55) : 0,
     timeLabel: label,
   };
