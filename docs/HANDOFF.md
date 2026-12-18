@@ -89,7 +89,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
     on the card), quiet, muxed in; swap it for music by the cut times in `reel-beats-*.txt`.
   **Locked** by the user as posted ("ready to post as-is"; rendering done). `d4064fd` pushed and deployed (Pages c03e3404, the live
   bundle `index-DJdBucYl.js` checked against `dist/`): Biscuit's ground fix is live.
-  - **Link preview refreshed** (the commit after `61acc91`): `npm run og` now renders blue hour at 19:20 from the reel's Nightfall frame,
+  - **Link preview refreshed**, `658b794`, pushed and deployed (Pages afe4ec1b, the live og-cover.jpg checked byte for byte): `npm run og` now renders blue hour at 19:20 from the reel's Nightfall frame,
     aimed left so the lit tower stands right of the title (`--cam=3,17.5,25:-8,7.2,-14:52`), and writes `og-cover.jpg` too: the tags in
     index.html point at the JPEG, which the script never wrote (it was converted by hand on 2026-12-16). The old picture's camera is
     in the script's comment. Crawlers cache previews for days: WhatsApp / X / LinkedIn may show the old one until they refetch (LinkedIn's
