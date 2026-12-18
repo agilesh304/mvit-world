@@ -58,6 +58,20 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
     its ring of shrubs, so it is not yet a dial; a lower, side-on angle from the east lawn or a lower shrub ring would show it.
   - The flare cut re-rendered with the polish; its last frame keeps the gate pillar's top off the corner (it now sits small at the bottom
     edge, right of centre).
+  **Fourth pass (the user's notes on the third)**: windows denser, `e79950b` (about 78% of the wings' rooms and 85% of the neighbours'
+  windows can light, were 42% and 38%; closed curtains glow at 80%; the wake runs 17:24 -> 20:12, most rooms early, a tail near eight;
+  the lamp x 1.1; measured at 19:45 before the bump: 56% lit, as the hash predicts, it just read sparse). **Push and deploy of it: held**
+  (the user okayed it, the session's permission check stopped `git push` / `wrangler pages deploy`; run them by hand, see Verify and deploy
+  in AGENTS.md). Reel, in the commit after `e79950b`: the flare cut ends further in and higher (z 21.5, y 17.5) to clear the gate
+  pillar's cap and the clock; the sundial moved low on the east lawn, square to the late shadow, 14:15 -> 17:20 eased out (fast first);
+  new shots `park` (warm 16:20 orbit), `canteen` (Biscuit lying in front, 13:10), `orukal` (the hero walks and kicks with K, a tracking
+  camera; films zero the stone's yellow ring and chevron), `nightfall` (the drone frame held, 18:10 -> 19:50), `christmas` (rings the bell
+  at the Starlight Tree, 20:20). The recorder takes keys, warm-up and track / orbit cameras (`portFov`); grain 3 (was 5);
+  `--share` writes `*-share.mp4` at CRF 22, at most 12 Mb/s (with grain 3 the flare master fell from 116 MB to 37 MB).
+  Found on the way: `?at=x,z,yaw` faces -x at yaw pi/2 (forward is -sin, -cos), so the Oru Kal hero needs -pi/2 to go down the avenue;
+  a shot's first grab can come back black (`nightfall`), so `composeShot` clones frame 1 over it; the park's orbit at radius 12 went
+  through a tree (now 10.5 -> 9.5, higher); 9:16 framings were checked separately (sundial, canteen, christmas have their own keys).
+  **Seen** (contact sheets, both formats): every shot. **Not yet**: watched in motion by the user; the edit that joins them.
   **Next**: the user to watch `reel-flare-*`, `reel-sundial-*` and the blue-hour stills. Then Central Park (earlier/warmer), the
   windows-waking shot (a held night-fall frame across the wings), APJ Christmas, the canteen, the avenue with Oru Kal, and the edit that
   joins them; the og-cover / teaser refresh for the new crimson.

@@ -12,6 +12,8 @@
 
 export const REEL_FPS = 24;
 
+import type { CamMove, Key } from '../teaser/edit.ts';
+
 export type V3 = [number, number, number];
 export type Fmt = 'land' | 'port';
 
@@ -40,12 +42,24 @@ export interface ReelShot {
   len: number;
   /** the game's staging params (with `?autospawn&solo=1&nosound=1&cine=1&ultra=1&lowspec=0`) */
   q: string;
-  /** a path camera move, as `teaser/edit.ts` (`camPose`); the same vertical field of view in both formats, so 9:16 is a centre crop of the same lens */
-  cam: { kind: 'path'; keys: { pos: V3; look: V3; fov: number }[]; ease?: 'inout' | 'out' | 'linear'; player?: boolean };
-  /** 9:16's own first keys, in place of the first of `cam.keys` (a narrower frame needs its own start), the rest shared */
+  /**
+   * a camera move, as `teaser/edit.ts` (`camPose`): a path, an orbit or a track riding with the player. The same vertical field of view in
+   * both formats, so 9:16 is a centre crop of the same lens, unless `portFov` widens it
+   */
+  cam: CamMove;
+  /** 9:16's field of view as a share of 16:9's (orbit and track moves; a path has `portKeys`) */
+  portFov?: number;
+  /** keys pressed, as the teaser's (shot seconds; negative: in the warm-up). Without `to` a tap */
+  keys?: Key[];
+  /** seconds stepped on the first pose before the first frame (default 1): a key pressed before the picture starts */
+  warm?: number;
+  /** 9:16's own first keys of a path, in place of the first of `cam.keys` (a narrower frame needs its own start), the rest shared */
   portKeys?: { pos: V3; look: V3; fov: number }[];
-  /** the hour: held at the first until `from`, eased to the second by `to` (shot seconds) */
-  hours?: { at: [number, number]; from: number; to: number };
+  /**
+   * the hour: held at the first until `from`, eased to the second by `to` (shot seconds). `ease` 'out' runs fast first and slows to the end
+   * (default: half linear, half smoothstep)
+   */
+  hours?: { at: [number, number]; from: number; to: number; ease?: 'out' };
   /**
    * The lens burnt out at the cut, recovering as auto-exposure does: exposure `start` falls to `hold` with time constant `tau` (seconds),
    * then eases from `hold` to the game's over `settle`. A white veil over the first frames (`veil`: its share at the cut and its own time
@@ -82,7 +96,7 @@ export const SHOTS: ReelShot[] = [
         // sweep plays; the last leg is short, so the climb settles
         { pos: [0, 14.5, 20.5], look: [0, 6.2, -14], fov: 46 },
         // short of the gate (z 11.9): from 25 its pillar's top cut into the bottom-right corner
-        { pos: [0, 16, 23.5], look: [0, 6, -14], fov: 46 },
+        { pos: [0, 17.5, 21.5], look: [0, 5.6, -14], fov: 46 },
       ],
     },
     // 9:16: on the axis, low over the grey porch (the ground stays the clip's grey, the courtyard's tan bricks stay out until the climb
@@ -97,25 +111,102 @@ export const SHOTS: ReelShot[] = [
     burn: { start: 2.4, tau: 0.45, hold: 1.18, settle: [1.6, 5.0], veil: [0.92, 0.4] },
   },
   {
-    // THE SUNDIAL: the same afternoon as the pull-back's (11:30 to 17:45, so it cuts in as a second angle and the clock never runs back).
-    // The sun keeps to the gate side, so the Buddha's shadow lies behind it, swings from behind to back-right and stretches out across the
-    // brick ring as the sun drops: seen from high at the front right, drifting round a little
+    // THE SUNDIAL: the Buddha's shadow from the side, low on the east lawn, square to where it points in the late afternoon (the sun
+    // stays on the gate side and sets to the west, so the shadow swings out to the back-right). The flat midday runs by fast (ease
+    // 'out') and it ends at 17:20, before the main block's shadow swallows the statue
     id: 'sundial',
     len: 6,
-    q: 'id=1&at=0,-6,3.14&time=11:30',
+    q: 'id=1&at=-12,4,1.57&time=14:15',
     cam: {
       kind: 'path',
       ease: 'inout',
       keys: [
-        { pos: [8.5, 12.5, 7.5], look: [0.4, 0.4, -3], fov: 42 },
-        { pos: [4.5, 13.5, 10.5], look: [0.4, 0.4, -3], fov: 42 },
+        { pos: [11.5, 5.6, 1.0], look: [0.7, 0.8, -4.2], fov: 44 },
+        { pos: [10.0, 4.8, 3.6], look: [0.7, 0.7, -4.2], fov: 44 },
       ],
     },
     portKeys: [
-      { pos: [8.5, 14, 8.5], look: [0.4, 0.4, -3.4], fov: 58 },
-      { pos: [4.5, 15, 11.5], look: [0.4, 0.4, -3.4], fov: 58 },
+      { pos: [12.5, 6.4, 2.0], look: [-0.1, 1.0, -3.6], fov: 60 },
+      { pos: [11.0, 5.6, 4.6], look: [-0.1, 0.9, -3.6], fov: 60 },
     ],
-    hours: { at: [11.5, 17.75], from: 0.3, to: 5.7 },
+    hours: { at: [14.25, 17 + 20 / 60], from: 0.2, to: 5.8, ease: 'out' },
+  },
+  {
+    // CENTRAL PARK, warm: the afternoon sun low behind the camera on the gate side, gold on the statue and the lawns; a slow arc round it
+    id: 'park',
+    len: 6,
+    q: 'id=1&at=-14,30,0&time=16:40',
+    // inside the ring of trees (an orbit at 12 went through one) and over the shrubs
+    cam: { kind: 'orbit', center: [6.6, 1.2, 45], radius: [10.5, 9.5], height: [5.8, 4.6], angle: [-0.62, 0.05], lookY: [0.4, 0.8], fov: 46 },
+    portFov: 1.3,
+    hours: { at: [16 + 40 / 60, 17], from: 0, to: 6 },
+  },
+  {
+    // THE CANTEEN AND BISCUIT: lunch at the Small Canteen, the dog lying at home in front of it; a slow push in at its eye level
+    id: 'canteen',
+    len: 5,
+    q: 'id=1&at=22,-76,-1.57&time=13:10',
+    cam: {
+      kind: 'path',
+      ease: 'inout',
+      keys: [
+        { pos: [7.9, 0.85, -62.0], look: [4.4, 0.75, -68.5], fov: 42 },
+        { pos: [6.9, 0.6, -63.0], look: [4.5, 0.6, -68.5], fov: 42 },
+      ],
+    },
+    portKeys: [{ pos: [8.6, 1.1, -61.0], look: [4.9, 0.6, -67.2], fov: 58 }, { pos: [7.6, 0.85, -62.0], look: [4.9, 0.5, -67.2], fov: 58 }],
+  },
+  {
+    // ORU KAL on the palm avenue at golden hour: the hero walks up to the stone on its chalk cross and kicks it home, the camera riding
+    // alongside from the road's south edge (the palms behind). Films hide the yellow ring and the chevron
+    id: 'orukal',
+    len: 6,
+    q: 'id=1&at=-18.6,-61.4,-1.5708&time=17:05', // yaw -pi/2 faces +x, down the avenue
+    warm: 0.4,
+    keys: [
+      { code: 'KeyW', from: -0.2, to: 6 },
+      { code: 'KeyK', from: 0.35 },
+      { code: 'KeyK', from: 2.75 },
+      { code: 'KeyK', from: 5.1 },
+    ],
+    // off the verge's trees: low at the road's edge, ahead of the hero so the stone running on stays in the picture
+    cam: { kind: 'track', offset: [[3.2, -0.15, -3.0], [2.8, -0.1, -2.8]], lookY: 0.15, fov: 52 },
+    portFov: 1.3,
+  },
+  {
+    // NIGHTFALL: the drone's own frame (the pull-back's last), held and creeping in, while the sky goes from peach to blue hour and the
+    // wings' windows wake one by one
+    id: 'nightfall',
+    len: 7,
+    q: 'id=1&at=0,-4,3.14&time=18:10',
+    cam: {
+      kind: 'path',
+      ease: 'linear',
+      keys: [
+        { pos: [0, 17.5, 21.5], look: [0, 5.6, -14], fov: 46 },
+        { pos: [0, 16.6, 18.5], look: [0, 5.8, -14], fov: 46 },
+      ],
+    },
+    portKeys: [{ pos: [0, 15.5, 16.5], look: [0, 6.2, -14], fov: 62 }, { pos: [0, 15, 14], look: [0, 6.4, -14], fov: 62 }],
+    hours: { at: [18 + 10 / 60, 19 + 50 / 60], from: 0.3, to: 6.7 },
+  },
+  {
+    // APJ SPACE IN DECEMBER, night: the hero rings the bell by the Starlight Tree and the lights ripple out; the camera rises from low
+    // by the hero to the whole tree
+    id: 'christmas',
+    len: 6,
+    q: 'id=1&season=christmas&at=32.21,-9.08,-1.577&time=20:20',
+    keys: [{ code: 'KeyE', from: 0.4 }],
+    cam: {
+      kind: 'path',
+      ease: 'inout',
+      player: true,
+      keys: [
+        { pos: [28.4, 1.3, -11.6], look: [33.8, 2.4, -6.9], fov: 44 },
+        { pos: [26.6, 3.6, -14.2], look: [33.8, 3.4, -6.9], fov: 46 },
+      ],
+    },
+    portKeys: [{ pos: [27.6, 1.5, -12.6], look: [33.8, 2.8, -6.9], fov: 60 }, { pos: [26.6, 3.4, -14.2], look: [33.8, 3.4, -6.9], fov: 62 }],
   },
 ];
 
@@ -135,7 +226,8 @@ export const hourEase = (x: number): number => {
 export function reelHour(shot: ReelShot, t: number): number | null {
   if (!shot.hours) return null;
   const { at, from, to } = shot.hours;
-  return at[0] + (at[1] - at[0]) * hourEase((t - from) / (to - from));
+  const k = clamp01((t - from) / (to - from));
+  return at[0] + (at[1] - at[0]) * (shot.hours.ease === 'out' ? k * (2 - k) : hourEase(k));
 }
 
 /** The lens's exposure at shot time `t` */
@@ -147,9 +239,11 @@ export function reelExposure(shot: ReelShot, t: number): number {
 }
 
 /** The shot's camera keys for a format */
-export function reelKeys(shot: ReelShot, fmt: Fmt): ReelShot['cam'] {
-  if (fmt !== 'port' || !shot.portKeys) return shot.cam;
-  return { ...shot.cam, keys: [...shot.portKeys, ...shot.cam.keys.slice(shot.portKeys.length)] };
+export function reelKeys(shot: ReelShot, fmt: Fmt): CamMove {
+  const cam = shot.cam;
+  if (fmt !== 'port') return cam;
+  if (cam.kind === 'path') return shot.portKeys ? { ...cam, keys: [...shot.portKeys, ...cam.keys.slice(shot.portKeys.length)] } : cam;
+  return shot.portFov ? { ...cam, fov: Math.min(80, cam.fov * shot.portFov) } : cam;
 }
 
 /** "11:30 IST" for an hour */

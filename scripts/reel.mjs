@@ -7,6 +7,7 @@
  *   npm run reel -- --fmt=port           one format (land or port)
  *   npm run reel -- --capture            record only;   --compose: cut only, from the frames already recorded
  *   npm run reel -- --only=sundial       only these shots (by id)
+ *   npm run reel -- --share              a smaller file for posting (CRF 22, at most 12 Mb/s) in place of the master (CRF 17)
  *   npm run reel -- --onion              the matching guide: the game's first 1.5 s (with the game's exposure, no burn) laid at 50% over
  *                                        the real clip as it carries on after the cut, as a video and a contact sheet (tmp_reel/onion-*)
  *   SHOTS_CHANNEL=chrome npm run reel    Chrome instead of Edge
@@ -31,6 +32,11 @@ const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, '').split
 const FORMATS = { land: { w: 1920, h: 1080, name: '16x9' }, port: { w: 1080, h: 1920, name: '9x16' } };
 const fmts = (args.get('fmt') ?? 'land,port').split(',').filter((f) => f in FORMATS);
 const onion = args.has('onion');
+/** film grain: light (was 5, which also cost the encoder dearly) */
+const GRAIN = 3;
+/** `--share`: a smaller file for posting (CRF 22, capped at 12 Mb/s) in place of the near-lossless master (CRF 17) */
+const ENCODE = args.has('share') ? ['-crf', '22', '-maxrate', '12M', '-bufsize', '24M'] : ['-crf', '17'];
+const SUFFIX = args.has('share') ? '-share' : '';
 const only = args.has('only') ? new Set(args.get('only').split(',')) : null;
 const doCapture = !args.has('compose');
 const doCompose = !args.has('capture') && !onion;
@@ -99,19 +105,40 @@ async function capture(browser, base, shot, fmtId, { clean = false, len = shot.l
     }
     await page.evaluate(() => window.__vt.hold());
     const dt = 1000 / REEL_FPS;
-    const n0 = -Math.round(1.0 * REEL_FPS); // a second of warm-up on the first pose: shadows, the palette, the exposure settle
+    const cam = reelKeys(shot, fmtId);
+    // the player's controller takes at most about 1/45 s a step: a shot where the player moves steps twice a frame (as the teaser's)
+    const sub = (shot.keys ?? []).some((k) => /^Key[WASD]$|^Shift/.test(k.code)) ? 2 : 1;
+    const held = new Set();
+    const keysAt = async (t) => {
+      for (const k of shot.keys ?? []) {
+        const key = `${k.code}@${k.from}`;
+        const to = k.to ?? k.from + 0.12;
+        if (t >= k.from && t < to && !held.has(key)) {
+          held.add(key);
+          await page.keyboard.down(k.code);
+        } else if (t >= to && held.has(key)) {
+          held.delete(key);
+          await page.keyboard.up(k.code);
+        }
+      }
+    };
+    // warm-up on the first pose (default a second): shadows, the palette, the exposure settle; keys may start in it
+    const n0 = -Math.round((shot.warm ?? 1.0) * REEL_FPS);
     for (let n = n0; n < frames(len); n++) {
-      const t = Math.max(0, n / REEL_FPS);
-      const pose = camPose(reelKeys(shot, fmtId), t, shot.len, [0, 0, 0]);
+      const tk = n / REEL_FPS;
+      const t = Math.max(0, tk);
+      await keysAt(tk);
+      const body = cam.kind === 'track' ? await page.evaluate(() => window.__cine.player()) : [0, 0, 0];
+      const pose = camPose(cam, t, shot.len, body);
       const data = await page.evaluate(
-        ([p, ms, take, h, ex]) => {
+        ([p, ms, take, h, ex, k]) => {
           if (h !== null) window.__cine.hour(h);
           window.__cine.exposure(ex);
           window.__cine.cam(p.from, p.at, p.fov, p.player);
-          window.__vt.step(ms);
+          for (let i = 0; i < k; i++) window.__vt.step(ms / k);
           return take ? document.querySelector('canvas').toDataURL('image/jpeg', 0.95) : '';
         },
-        [pose, dt, n >= 0, reelHour(shot, t), clean ? BASE_EXPOSURE : reelExposure(shot, t)]
+        [pose, dt, n >= 0, reelHour(shot, t), clean ? BASE_EXPOSURE : reelExposure(shot, t), sub]
       );
       if (n >= 0) await writeFile(path.join(dir, `${pad(n)}.jpg`), Buffer.from(data.slice(data.indexOf(',') + 1), 'base64'));
     }
@@ -140,7 +167,8 @@ function realView(fmtId, len) {
 function clockFilter(fmtId, shot, offset, show) {
   const { at, from, to } = shot.hours;
   const k = `clip((t-${(offset + from).toFixed(3)})/${(to - from).toFixed(3)}\\,0\\,1)`;
-  const m = `floor(${(at[0] * 60).toFixed(2)}+${((at[1] - at[0]) * 60).toFixed(2)}*(0.5*(${k})+0.5*(${k})*(${k})*(3-2*(${k})))+0.5)`;
+  const curve = shot.hours.ease === 'out' ? `(${k})*(2-(${k}))` : `(0.5*(${k})+0.5*(${k})*(${k})*(3-2*(${k})))`;
+  const m = `floor(${(at[0] * 60).toFixed(2)}+${((at[1] - at[0]) * 60).toFixed(2)}*${curve}+0.5)`;
   const size = fmtId === 'land' ? 38 : 50;
   const x = fmtId === 'land' ? 72 : 64;
   const y = fmtId === 'land' ? 'h-110' : 'h-260';
@@ -157,7 +185,7 @@ function composeFlare(fmtId) {
   const dir = path.join(out, fmtId, shot.id);
   const realLen = REAL.cut - REAL.in[fmtId];
   const burn = REAL.cut - REAL.burn;
-  const file = path.join(out, `reel-flare-${fmt.name}.mp4`);
+  const file = path.join(out, `reel-flare-${fmt.name}${SUFFIX}.mp4`);
   const [veil, veilTau] = shot.burn.veil;
   const size = `${fmt.w}x${fmt.h}`;
   // the clip climbs into white (accelerating, as its own brightness does), the game falls out of it: a veil over the exposure's own recovery
@@ -168,20 +196,20 @@ function composeFlare(fmtId) {
     `[1:v]scale=${fmt.w}:${fmt.h},setsar=1,format=yuv420p[g0]`,
     `color=c=white:s=${size}:r=${REEL_FPS}:d=${shot.len.toFixed(3)},format=yuv420p[w1]`,
     `[g0][w1]blend=all_expr='A+(B-A)*${veil}*exp(-T/${veilTau})'[game]`,
-    `[real][game]concat=n=2:v=1:a=0,noise=alls=5:allf=t,${clockFilter(fmtId, shot, realLen, 0.35)}[v]`,
+    `[real][game]concat=n=2:v=1:a=0,noise=alls=${GRAIN}:allf=t,${clockFilter(fmtId, shot, realLen, 0.35)}[v]`,
   ].join(';');
   ff(['-ss', String(REAL.in[fmtId]), '-t', realLen.toFixed(3), '-i', realFile, '-framerate', String(REEL_FPS), '-i', path.join(dir, '%04d.jpg'),
-    '-filter_complex', graph, '-map', '[v]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], 'cut the flare');
+    '-filter_complex', graph, '-map', '[v]', '-c:v', 'libx264', '-preset', 'slow', ...ENCODE, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], 'cut the flare');
   console.log(`  wrote ${path.relative(root, file)} (${(realLen + shot.len).toFixed(1)} s)`);
 }
 
-/** A shot of the game alone: its frames, the grain and the clock (there from the first frame) */
+/** A shot of the game alone: its frames, the grain and the clock (there from the first frame). The first grab can come back empty: frame 1 stands in */
 function composeShot(fmtId, shot) {
   const fmt = FORMATS[fmtId];
-  const file = path.join(out, `reel-${shot.id}-${fmt.name}.mp4`);
+  const file = path.join(out, `reel-${shot.id}-${fmt.name}${SUFFIX}.mp4`);
   const clock = shot.hours ? `,${clockFilter(fmtId, shot, 0, -1)}` : '';
-  ff(['-framerate', String(REEL_FPS), '-i', path.join(out, fmtId, shot.id, '%04d.jpg'), '-vf', `scale=${fmt.w}:${fmt.h},setsar=1,noise=alls=5:allf=t${clock}`,
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], `cut ${shot.id}`);
+  ff(['-framerate', String(REEL_FPS), '-i', path.join(out, fmtId, shot.id, '%04d.jpg'), '-vf', `trim=start_frame=1,tpad=start=1:start_mode=clone,scale=${fmt.w}:${fmt.h},setsar=1,noise=alls=${GRAIN}:allf=t${clock}`,
+    '-c:v', 'libx264', '-preset', 'slow', ...ENCODE, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], `cut ${shot.id}`);
   console.log(`  wrote ${path.relative(root, file)} (${shot.len.toFixed(1)} s)`);
 }
 
