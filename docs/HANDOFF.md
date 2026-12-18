@@ -25,7 +25,7 @@ _Last updated: 2026-12-19. Update this file at the end of every session._
     one instanced draw call, 3D so it is in the selfie. Sheru turns and poses when a selfie is taken near him. Reference pictures:
     `tmp_hero/` (the user's Sheru turnaround and the gazebo corner screenshot).
   - **Phase 8**: `npm run og` stays the campus picture (crimson golden hour or blue-hour Nightfall), not a Sheru selfie.
-- **Sheru Bhai's VIP corner (Phases 4-7), 2026-12-19: commit `PENDING`**, on `main`; not pushed, not deployed. The user to test on a
+- **Sheru Bhai's VIP corner (Phases 4-7), 2026-12-19: commit `fb21e1b`**, on `main`; not pushed, not deployed. The user to test on a
   phone (`npm run dev -- --host`): walk to the gazebo garden's front steps (from the main gate, left along the road).
   - **The corner** (`vipCorner.ts` data, `build/vipCorner.ts` static props, in the courtyard and vehicles chunks, so no new draw calls): a red
     carpet up the steps between eight brass stanchions with velvet ropes, a gold drum podium, the locked brass Petition Box on a stand left
