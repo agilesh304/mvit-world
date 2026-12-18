@@ -3,7 +3,7 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
-- **Phone lag fix pass and the `?fps=1` frame meter, 2026-12-18: commit `HASH_PENDING`**, on `main`. The user reported micro-stutters
+- **Phone lag fix pass and the `?fps=1` frame meter, 2026-12-18: commit `c8d5462`**, on `main`. The user reported micro-stutters
   and 300-400 ms freezes on a phone on Smooth since the Oru Kal / wardrobe / entrance / blue-hour builds (baseline `7a54db2`, the last
   deploy before them). Found and fixed:
   1. **The surface uber-shader** had grown 174 -> 302 fragment lines (8.5 -> 15 KB), all of it compiled into Smooth too. Now
