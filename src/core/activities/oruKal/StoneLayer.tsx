@@ -17,6 +17,7 @@ import {
   type StrikeWindow,
 } from './rules';
 import { MARK_HEIGHT, ROAD_Y, STONE_LIFT, createStoneMarks, createStoneMesh, stoneZone } from './stoneMesh';
+import { selfieHidesOverlays } from '../../selfie/selfie';
 
 interface StoneLayerProps {
   /** an Oru Kal session is on (App's activity) */
@@ -196,10 +197,11 @@ export const StoneLayer: React.FC<StoneLayerProps> = ({ running, paused, steady,
     const sink = onRoad(stone.x, stone.z) ? 0 : 0.04;
     stoneMesh.position.set(stone.x, ROAD_Y + STONE_LIFT + stone.y - sink, stone.z);
     marks.uniforms.uStone.value.set(stone.x, stone.z);
-    // films (`?cine=1`) show the stone and the chalk, never the game's yellow ring and chevron
-    marks.uniforms.uRing.value = CINE ? 0 : run?.phase === 'running' ? 0.6 + 0.4 * Math.sin(s.clock * 5) : stoneNear.get() ? 0.95 : 0.6;
+    // films (`?cine=1`) and selfies show the stone and the chalk, never the game's yellow ring and chevron
+    const clear = CINE || selfieHidesOverlays();
+    marks.uniforms.uRing.value = clear ? 0 : run?.phase === 'running' ? 0.6 + 0.4 * Math.sin(s.clock * 5) : stoneNear.get() ? 0.95 : 0.6;
     // the chevron over it while you are by it or in a run: a stone at your feet is behind your body from the follow camera
-    s.mark += ((stoneNear.get() && !CINE ? 1 : 0) - s.mark) * (1 - Math.exp(-8 * dt));
+    s.mark += ((stoneNear.get() && !clear ? 1 : 0) - s.mark) * (1 - Math.exp(-8 * dt));
     marks.uniforms.uMark.value.set(MARK_HEIGHT + stone.y + 0.07 * Math.sin(s.clock * 3.2), s.mark);
   });
 

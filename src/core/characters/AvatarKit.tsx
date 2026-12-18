@@ -5,15 +5,15 @@ import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlo
 import { useStore } from '../activities/store';
 import { liveBody, playerWear, santaHat, waveNow } from '../presence/flair';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
-import { createHeldSnackMesh, heldPhoneGeometry, heldSnackGeometry } from '../canteen/heldSnack';
+import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { livePlayer, liveView } from '../controller/livePlayer';
 import type { SnackId } from '../canteen/snacks';
 import { leagueAim, leagueBody } from '../league/leagueLive';
 import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatrix } from '../league/gearMesh';
 import { SPLASH } from '../league/leagueRules';
-import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroEnabled, heroHand, poseHero, type HeroPose } from './heroRig';
+import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroArmLength, heroEnabled, heroHand, heroShoulderP, poseHero, type HeroPose } from './heroRig';
 import { WEAR_MASK } from '../data/wardrobe';
-import { SELFIE_POSES, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
+import { SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -44,10 +44,13 @@ const CROUCH_DROP = 0.3;
  * - a drop of more than `landFrom` units a second lands with a knee bend for `landSeconds`
  */
 export const LOCOMOTION = { armUp: 22, armDown: 7, hipTurn: 0.72, aimLean: 0.28, sprintLean: 0.14, landFrom: 3.2, landSeconds: 0.32, landDrop: 0.085, landBend: 0.34 } as const;
-/** Selfie Mode: the phone shows once the arm is this far up, its screen turned this way (radians about the upright, in the hero's own frame:
- *  from the outstretched left hand back towards the face) */
-const PHONE_OUT = 0.35;
-const PHONE_FACING = -2.15;
+/** Selfie Mode: the lens and the P shoulder in the hero's own frame, and where the phone hand aims (scratch) */
+const _lens = new THREE.Vector3();
+const _lensQ = new THREE.Quaternion();
+const _bodyQ = new THREE.Quaternion();
+const _shoulder = new THREE.Vector3();
+const _phoneHand = new THREE.Vector3();
+const _toBody = new THREE.Matrix4();
 /** Past this share of a kick (the foot is through the ball), a new press starts the next kick */
 const KICK_AGAIN = 0.6;
 const _fwd = new THREE.Vector3();
@@ -123,7 +126,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
 
   // The snack in the hand (canteen/carry.ts): placed on the palm every frame from the same numbers that pose the arm, so it never lags
   const held = useMemo(createHeldSnackMesh, []);
-  const heldId = useRef<SnackId | 'phone' | null>(null);
+  const heldId = useRef<SnackId | null>(null);
   useEffect(() => () => (held.material as THREE.Material).dispose(), [held]);
   // From the eyes the body is gone, but the snack peeks into the lower right corner: placed against the camera at draw time, when the
   // camera has its final place for the frame (no lag, no extra draw call: it is the same mesh)
@@ -325,7 +328,17 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         selfie,
         selfiePose: pose,
         selfiePitch: selfieRig.pitch,
+        selfieHand: null,
       });
+      // the phone arm runs out of the picture's bottom edge, to the hand that is holding the lens (selfie.ts)
+      const group = body3.current;
+      if (selfie > 0 && selfieRig.lensOk && group) {
+        group.updateWorldMatrix(true, false);
+        _toBody.copy(group.matrixWorld).invert();
+        _lens.copy(selfieRig.lens).applyMatrix4(_toBody);
+        _lensQ.copy(group.getWorldQuaternion(_bodyQ).invert()).multiply(selfieRig.quat);
+        heroPose.selfieHand = selfieArmTarget(_phoneHand, _lens, _lensQ, selfieRig.aspect, heroShoulderP(_shoulder), heroArmLength());
+      }
       if (SHOT_GAIT) Object.assign(heroPose, SHOT_GAIT);
       poseHero(hero, heroPose);
       const u = hero.uniforms;
@@ -350,31 +363,20 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         gear.scale.setScalar(GEAR_HAND_SCALE);
       } else gear.scale.setScalar(1);
     }
-    if (carry.id && carry.id !== heldId.current && selfie <= PHONE_OUT) {
+    if (carry.id && carry.id !== heldId.current) {
       heldId.current = carry.id;
       held.geometry = heldSnackGeometry(carry.id);
     }
     // out of the eyes (body gone, not a scene's shot): in the corner of the picture instead of the hand
     peek.on = !lg && hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     peek.arm = hand.arm;
-    // the snack waits out of sight while that hand holds the phone
+    // the snack waits out of sight while that hand holds the phone (the lens: nothing of it in the picture)
     held.visible = !lg && hand.shown && carry.id !== null && selfie < 0.05 && (peek.on || (fadeRef.current > 0.1 && wave === 0));
     if (held.visible && !peek.on) {
       if (hero) heroHand(hero, held.position);
       else carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
       held.position.z += 0.012; // in the fingers, not inside the palm
       held.rotation.set(-0.9 * carryArm(hand.arm).mouth, 0, 0); // tipped to the lips
-    }
-    // Selfie Mode: the phone in that hand instead of the snack, its screen turned to the face (the same mesh: no draw call of its own)
-    if (hero && selfie > PHONE_OUT) {
-      if (heldId.current !== 'phone') {
-        heldId.current = 'phone';
-        held.geometry = heldPhoneGeometry();
-      }
-      heroHand(hero, held.position);
-      held.position.y += 0.05;
-      held.rotation.set(0, PHONE_FACING, 0);
-      held.visible = fadeRef.current > 0.1;
     }
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
     setAvatarSit(body, 0, ducked);

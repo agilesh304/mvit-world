@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { advanceRun, newRun, pickRoute, type MissionRun, type MissionSpec, type MissionStep } from './mission';
 import type { ActivityPlugin, ActivitySceneProps } from './types';
+import { selfieHidesOverlays } from '../selfie/selfie';
 
 const BEACON_HEIGHT = 16;
 const PUBLISH_SECONDS = 0.1;
@@ -80,7 +81,7 @@ const MissionScene: React.FC<ActivitySceneProps & { spec: MissionSpec; onStep?: 
     }
     // Something to find shows no beacon and no arrow
     if (spec.steps[run.step]?.hidden) target = null;
-    beacon.visible = target !== null;
+    beacon.visible = target !== null && !selfieHidesOverlays();
     if (target) {
       const wide = 1 + Math.sin(clock.elapsedTime * 3) * 0.07;
       beacon.position.set(target.x, target.y, target.z);

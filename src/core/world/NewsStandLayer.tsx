@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { NEWS_STANDS, STAND_SIZE } from './newsStands';
 import { getNewsTexture } from './textures';
+import { selfieHidesOverlays } from '../selfie/selfie';
 
 const FLAG_HEIGHT = STAND_SIZE.height + 0.5;
 /** Past this the flag is a speck and the stand cannot be tapped by accident */
@@ -72,7 +73,8 @@ export const NewsStandLayer: React.FC<NewsStandLayerProps> = ({ unread, onOpen }
   );
 
   useFrame(({ clock, camera }) => {
-    if (unread) poseNewsFlags(flags, camera, clock.elapsedTime, still);
+    flags.visible = unread && !selfieHidesOverlays();
+    if (flags.visible) poseNewsFlags(flags, camera, clock.elapsedTime, still);
   });
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {

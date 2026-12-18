@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18. Update this file at the end of every session._
+_Last updated: 2026-12-19. Update this file at the end of every session._
 
 ## Status
 - **Selfie Mode and Sheru Bhai's VIP corner: the plan, approved by the user 2026-12-18.** Build order: Phases 1-3 (Selfie Mode) first, the
@@ -25,6 +25,30 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
     one instanced draw call, 3D so it is in the selfie. Sheru turns and poses when a selfie is taken near him. Reference pictures:
     `tmp_hero/` (the user's Sheru turnaround and the gazebo corner screenshot).
   - **Phase 8**: `npm run og` stays the campus picture (crimson golden hour or blue-hour Nightfall), not a Sheru selfie.
+- **Selfie POV upgrade (the user's phone test of `a3dc6db`), 2026-12-19: commit `POVHASH`**, on `main`; not pushed, not deployed. The user:
+  the preview, Stamp, Polaroid and Story look right; the arm held out to the side with a black phone read as someone else filming, and got
+  cut off in Square and Story; Flex's elbow stuck out into the people beside; the guards' cones showed in Polaroids.
+  - **The lens is the phone now**: no phone mesh (`heldPhoneGeometry` removed), 0.74 from the face (Stick 1.08, wall pull-in down to 0.4),
+    a wider lens (64 degrees on a wide screen, 78 upright), a little high (0.3 rad, drag 0.02-0.6). The view is solved so the face lands on
+    `SELFIE.place` (-0.5, -0.36) on a wide screen, (-0.3, -0.42) upright: the hero low in the bottom-left corner, the campus in the rest.
+  - **The arm runs out of the bottom of the picture**: AvatarKit takes the lens into the hero's frame and `selfieArmTarget()` picks the point
+    the stretched arm (0.5 units) reaches on a ray just past the bottom edge (below the shoulder's side, further down if it cannot reach);
+    `selfieArm()` in heroRig.ts turns the shoulder to it in closed form (swing to its height, twist to its bearing).
+  - **Flex** keeps the elbow by the body (0.11 out from the shoulder, was about 0.24, the upper arm no longer level), fist up in front.
+  - **Game marks step out of a selfie** (`selfieHidesOverlays()`): the guards' cones, Oru Kal's ring and chevron, an errand's beacon, the
+    papers' NEW EDITION flags, while `selfieRig.shown > 0`.
+  - Checks: `tsc`; `npm run verify` all pass, with the selfie checks rewritten: the face on its place within 0.0000 at every bearing,
+    height, reach and screen shape; the palm never in the picture (at most y -1.14 on screen, every pose, 4 screens, 3 bearings, 3 heights,
+    3 reaches); Flex's elbow. Shots `npm run shots -- selfie` (9, all pass): side wave, upright flex, desk stick, the three previews and
+    photos, `selfie-gate-cones` vs `selfie-gate-follow` (the cone round the player in Follow, none in the selfie), the HUD chip. The shots
+    harness now reports a page that never shows its canvas (and saves what it showed) instead of stopping every later shot: the laptop
+    was slow enough twice for the first shot of a run to miss the 30 s.
+  - **Seen, not fixed**: up close the hero's neck shows a dark band where the head meets the collar (the model, not the selfie).
+  - **PT Sir on live, checked**: the live bundle (`index-DDeyMVv1.js`, deploy 3c9052ae) has his code and copy; nothing about him depends on
+    dev, Smooth or multiplayer. He comes only with Conduct below 50 (`ptEligible`), after his cooldown, never after a finished lap that
+    day; Conduct, the cooldown and the lap are kept in localStorage, which is per address: localhost, the LAN address and
+    mvit-world.pages.dev each have their own record (new on live: Conduct 75, so no PT Sir). To see him on live: Conduct below 50 there, or
+    `?autospawn&pt=chase` for a staged chase.
 - **Selfie Mode (Phases 1-3), 2026-12-18: commit `a3dc6db`**, on `main`; not pushed, not deployed. **Next: the user's phone test**
   (`npm run dev -- --host`), then Phases 4-7.
   - **Where**: the HUD's camera chip beside the view chip (icon only on a phone held sideways), or P. App's `selfieAllowed`: roaming, not in

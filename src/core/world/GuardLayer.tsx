@@ -9,6 +9,7 @@ import { GUARDS, type GuardId, type GuardSpec } from './guards';
 import { CONE_TINT, GPART, GUARD_SCALE, HIP, createConeMesh, createGuardMesh, guardGestures, type GuardGesture, type GuardRig } from './guardRig';
 import { GuardWatch, type GuardAct, type GuardState, type WatchEvent } from './guardWatch';
 import { HAND_DROP, JOINT, armMatrices, type ArmPose } from './pattaniRig';
+import { selfieHidesOverlays } from '../selfie/selfie';
 
 /** Beyond this a guard is too small to read and is not drawn (Full, Fast); the cones go when every guard is this far */
 const GUARD_REACH = [70, 55] as const;
@@ -309,7 +310,7 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
     iCone.needsUpdate = true;
     iTint.needsUpdate = true;
     cones.instanceMatrix.needsUpdate = true;
-    cones.visible = anyNear;
+    cones.visible = anyNear && !selfieHidesOverlays();
   });
 
   const tap = (e: ThreeEvent<MouseEvent>, id: GuardId) => {

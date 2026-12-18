@@ -663,20 +663,69 @@ export interface HeroPose {
   selfie?: number;
   selfiePose?: number;
   selfiePitch?: number;
+  /** where the phone hand aims, in the hero's own frame (selfieArmTarget): the arm runs out of the picture's bottom edge to the lens */
+  selfieHand?: THREE.Vector3 | null;
 }
 
 /**
  * Selfie Mode's arms, as [shoulder swing (negative forward), twist about the upright, out to the side (+ is out for P, - for N),
- * elbow bend (negative), forearm out]. The phone arm reaches out, nearly straight and level, towards the lens's lower corner: aimed at the
- * lens itself it would show end-on, a stub pointing up
+ * elbow bend (negative), forearm out]. The phone arm is aimed each frame at `selfieHand` (selfieArm()); this is where it rests without one:
+ * forward and a little down, nearly straight
  */
-const SELFIE_PHONE = [-1.45, 0.55, 0, -0.12, 0] as const;
-/** The other arm: hand on the hip, a wave, a bicep flex. Functions of the time for the moving ones */
+const SELFIE_ELBOW = -0.12;
+const SELFIE_PHONE = [-1.15, 0.5, 0, SELFIE_ELBOW, 0] as const;
+/** The other arm: hand on the hip, a wave, a bicep flex with the elbow kept near the body (not out into the people beside). Functions of
+ *  the time for the moving ones */
 const SELFIE_FREE: ReadonlyArray<(t: number) => readonly [number, number, number, number, number]> = [
   () => [0.12, 0, -0.5, -0.1, 1.85],
   (t) => [-0.22, 0, -(2.55 + 0.1 * Math.sin(t * 9)), 0, -(0.25 + 0.55 * Math.sin(t * 9))],
-  (t) => [0.05, 0, -1.48, 0, -1.6 - 0.1 * Math.max(0, Math.sin(t * 3.2))],
+  (t) => [-0.62, 0.5, -0.72, -0.2, -2.05 - 0.1 * Math.max(0, Math.sin(t * 3.2))],
 ];
+
+/** The P (left, carrying) shoulder in the hero's own frame, arms hanging: the phone arm turns about it */
+export function heroShoulderP(out: THREE.Vector3): THREE.Vector3 {
+  return out.copy(heroJoints().pos[HERO_BONE.armP]);
+}
+
+const _w = new THREE.Vector3();
+const _e = new THREE.Vector3();
+/** Shoulder to palm with the phone arm's elbow (the reach the arm is aimed with) */
+function phoneArm(): THREE.Vector3 {
+  const J = heroJoints();
+  _e.subVectors(J.pos[HERO_BONE.palmP], J.pos[HERO_BONE.foreP]).applyAxisAngle(X, SELFIE_ELBOW);
+  return _w.subVectors(J.pos[HERO_BONE.foreP], J.pos[HERO_BONE.armP]).add(_e);
+}
+/** The phone arm's length, shoulder to palm */
+export const heroArmLength = (): number => phoneArm().length();
+
+const _aim = new THREE.Vector3();
+/**
+ * The phone arm aimed at `target` (the hero's frame): the shoulder's swing about X then the twist about the upright (`setRot`'s order, no
+ * turn out), in closed form. The swing brings the arm to the target's height, the twist round to its bearing. Null if it cannot be aimed
+ */
+function selfieArm(target: THREE.Vector3): readonly [number, number, number, number, number] | null {
+  const w = phoneArm();
+  _aim.subVectors(target, heroJoints().pos[HERO_BONE.armP]);
+  const len = _aim.length();
+  if (!(len > 1e-4)) return null;
+  _aim.divideScalar(len);
+  // after the swing s: y = wy cos s - wz sin s, which must be |w| times the aim's height
+  const A = w.y;
+  const B = -w.z;
+  const r = Math.hypot(A, B);
+  const k = Math.min(1, Math.max(-1, (w.length() * _aim.y) / r));
+  // A cos s + B sin s = r cos(s - atan2(B, A)): the forward (negative) solution
+  const base = Math.atan2(B, A);
+  const c = Math.acos(k);
+  const s1 = base - c;
+  const s2 = base + c;
+  const swing = Math.abs(wrap(s1 + 1.2)) < Math.abs(wrap(s2 + 1.2)) ? wrap(s1) : wrap(s2);
+  const sx = w.x;
+  const sz = w.y * Math.sin(swing) + w.z * Math.cos(swing);
+  const twist = wrap(Math.atan2(_aim.x, _aim.z) - Math.atan2(sx, sz));
+  return Number.isFinite(swing) && Number.isFinite(twist) ? [swing, twist, 0, SELFIE_ELBOW, 0] : null;
+}
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const HERO_KICK_SECONDS = 0.62;
 /** The kick, as keys over its 0..1: thigh (negative forward), knee (positive bent), lean back, arms flung */
@@ -786,7 +835,7 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     twist = -twist;
     if (sel > 0) {
       // Selfie Mode: the phone in the P hand, the N arm in the chosen pose
-      const to = side < 0 ? SELFIE_PHONE : SELFIE_FREE[selfiePose](p.time);
+      const to = side < 0 ? (p.selfieHand && selfieArm(p.selfieHand)) || SELFIE_PHONE : SELFIE_FREE[selfiePose](p.time);
       shoulder = lerp(shoulder, to[0], sel);
       twist = lerp(twist, to[1], sel);
       out = lerp(out, to[2], sel);

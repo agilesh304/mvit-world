@@ -1,8 +1,9 @@
 // Run through scripts/verify-world.mjs
 import { readFileSync, statSync } from 'node:fs';
-import { HERO_KICK_CONTACT, HERO_KICK_SECONDS, createHeroRig, getHeroGeometry, heroHand, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
+import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, createHeroRig, getHeroGeometry, heroArmLength, heroHand, heroShoulderP, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
 import { HERO_REMOTES, HeroCrowd } from '../src/core/characters/heroCrowd';
-import { SELFIE, SELFIE_POSES, selfieFacing, selfieFov, selfieLens } from '../src/core/selfie/selfie';
+import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
+import { PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
@@ -4505,57 +4506,103 @@ console.log('\n== MVIT Ground League ==');
 // ================================================================ Selfie Mode
 console.log('\n== Selfie Mode ==');
 {
-  // The framing (selfie.ts), on a phone held sideways, an upright one and a desktop: at every bearing, height and reach the face is in the
-  // picture with room round it, left of centre when the screen is wide (the place fills the rest), and the lens is in front of the face
+  // The framing (selfie.ts), on a phone held sideways, an upright one and a desktop: at every bearing, height and reach the face lands where
+  // `place` says (low, to one side: the place fills the rest), and the lens is in front of the face
   const faults: string[] = [];
   const head = new THREE.Vector3(3, 1.3, -2);
   const pos = new THREE.Vector3();
   const look = new THREE.Vector3();
   const lens = new THREE.PerspectiveCamera();
   const p = new THREE.Vector3();
-  let worstX = -1;
-  for (const aspect of [950 / 426, 844 / 390, 1280 / 800, 390 / 844]) {
+  const aspects = [950 / 426, 844 / 390, 1280 / 800, 390 / 844];
+  const pitches = [SELFIE.pitch.min, SELFIE.pitch.start, SELFIE.pitch.max];
+  const reaches = [SELFIE.minReach, SELFIE.reach.arm, SELFIE.reach.stick];
+  const aim = (aspect: number) => {
+    lens.fov = selfieFov(aspect);
+    lens.aspect = aspect;
+    lens.near = 0.06;
+    lens.position.copy(pos);
+    lens.lookAt(look);
+    lens.updateMatrixWorld();
+    lens.updateProjectionMatrix();
+  };
+  let worst = 0;
+  for (const aspect of aspects) {
+    const [fx, fy] = selfiePlace(aspect);
     for (let yaw = -Math.PI; yaw < Math.PI; yaw += Math.PI / 6) {
-      for (const pitch of [SELFIE.pitch.min, SELFIE.pitch.start, SELFIE.pitch.max]) {
-        for (const reach of [SELFIE.minReach, SELFIE.reach.arm, SELFIE.reach.stick]) {
+      for (const pitch of pitches) {
+        for (const reach of reaches) {
           selfieLens(pos, look, head, yaw, pitch, reach, aspect);
-          lens.fov = selfieFov(aspect);
-          lens.aspect = aspect;
-          lens.near = 0.06;
-          lens.position.copy(pos);
-          lens.lookAt(look);
-          lens.updateMatrixWorld();
-          lens.updateProjectionMatrix();
+          aim(aspect);
           p.copy(head).project(lens);
           const at = `aspect ${aspect.toFixed(2)}, yaw ${yaw.toFixed(2)}, pitch ${pitch}, reach ${reach}`;
+          const off = Math.hypot(p.x - fx, p.y - fy);
           if (![p.x, p.y, p.z, pos.x, pos.y, pos.z].every(Number.isFinite)) faults.push(`not finite at ${at}`);
-          else if (Math.abs(p.x) > 0.75 || Math.abs(p.y) > 0.75 || p.z > 1) faults.push(`face at (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) at ${at}`);
-          else if (aspect > 1 && p.x > -0.05) faults.push(`face not left of centre (${p.x.toFixed(2)}) at ${at}`);
+          else if (off > 0.01 || p.z > 1) faults.push(`face at (${p.x.toFixed(2)}, ${p.y.toFixed(2)}), not (${fx}, ${fy}), at ${at}`);
+          worst = Math.max(worst, off);
           if (Math.abs(pos.distanceTo(head) - reach) > 1e-6) faults.push(`lens ${pos.distanceTo(head).toFixed(2)} from the face at ${at}`);
           // the hero faces the lens over the left shoulder: the lens is `side` round from straight ahead, toward +X (the P hand)
           const face = selfieFacing(yaw);
           const fwd = new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
           const toLens = new THREE.Vector3(pos.x - head.x, 0, pos.z - head.z).normalize();
           if (fwd.dot(toLens) < Math.cos(SELFIE.side) - 1e-6 || fwd.dot(toLens) < 0.5) faults.push(`hero turned away at ${at}`);
-          if (aspect > 1) worstX = Math.max(worstX, p.x);
         }
       }
     }
   }
-  check('Selfie Mode: the face stays in the picture at every bearing, height and reach, left of centre on a wide screen', faults.length === 0, faults.slice(0, 3).join('; ') || `face at most x ${worstX.toFixed(2)} on wide screens`);
+  const placed = aspects.map((a) => selfiePlace(a).join(', ')).filter((v, i, all) => all.indexOf(v) === i);
+  check('Selfie Mode: the face lands low and to one side at every bearing, height and reach', faults.length === 0 && placed.every((v) => Number(v.split(',')[1]) < 0), faults.slice(0, 3).join('; ') || `at (${placed.join(') / (')}), within ${worst.toFixed(4)}`);
 
-  // The hero's pose: the phone in the left (P) hand reaches forward and up towards the lens, every pose of the other arm keeps it there
+  // The lens is the phone: the P arm runs from the shoulder out of the picture's bottom edge, and the hand (and so the phone) is never in
+  // the picture, nor inside the lens. Played through the real rig, in the hero's own frame turned to the lens as Player turns it
   const rig = createHeroRig();
   const base: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 1.3, idle: 0.6, steady: false };
-  poseHero(rig, base);
-  const rest = heroHand(rig, new THREE.Vector3()).clone();
-  const hands = SELFIE_POSES.map((_, i) => {
-    poseHero(rig, { ...base, selfie: 1, selfiePose: i, selfiePitch: SELFIE.pitch.start });
-    return heroHand(rig, new THREE.Vector3()).clone();
-  });
+  const armFaults: string[] = [];
+  const origin = new THREE.Vector3(-8, 0.2, 21);
+  const rot = new THREE.Quaternion();
+  const inv = new THREE.Quaternion();
+  const quat = new THREE.Quaternion();
+  const shoulder = heroShoulderP(new THREE.Vector3());
+  const target = new THREE.Vector3();
+  const palm = new THREE.Vector3();
+  let lowest = -Infinity;
+  for (const aspect of aspects) {
+    for (const yaw of [-2.4, 0.3, 1.9]) {
+      for (const pitch of pitches) {
+        for (const reach of reaches) {
+          rot.setFromAxisAngle(new THREE.Vector3(0, 1, 0), selfieFacing(yaw));
+          inv.copy(rot).invert();
+          head.set(0, PLAYER_REST_HEIGHT + SELFIE.head, 0).applyQuaternion(rot).add(origin);
+          selfieLens(pos, look, head, yaw, pitch, reach, aspect, quat);
+          aim(aspect);
+          const lensLocal = pos.clone().sub(origin).applyQuaternion(inv);
+          selfieArmTarget(target, lensLocal, inv.clone().multiply(quat), aspect, shoulder, heroArmLength());
+          for (let pose = 0; pose < SELFIE_POSES.length; pose++) {
+            poseHero(rig, { ...base, selfie: 1, selfiePose: pose, selfiePitch: pitch, selfieHand: target });
+            heroHand(rig, palm);
+            const world = palm.clone().applyQuaternion(rot).add(origin);
+            const seen = world.clone().project(lens);
+            const at = `aspect ${aspect.toFixed(2)}, yaw ${yaw}, pitch ${pitch}, reach ${reach}, pose ${SELFIE_POSES[pose]}`;
+            if (![seen.x, seen.y, seen.z].every(Number.isFinite)) armFaults.push(`not finite at ${at}`);
+            else if (Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1 && seen.z < 1) armFaults.push(`hand in the picture at (${seen.x.toFixed(2)}, ${seen.y.toFixed(2)}), ${at}`);
+            else if (world.distanceTo(pos) < 0.1) armFaults.push(`hand in the lens (${world.distanceTo(pos).toFixed(2)}), ${at}`);
+            else if (seen.y > -1) armFaults.push(`hand leaves by the side, not the bottom (${seen.x.toFixed(2)}, ${seen.y.toFixed(2)}), ${at}`);
+            lowest = Math.max(lowest, seen.y);
+          }
+        }
+      }
+    }
+  }
+  check('Selfie Mode: the phone arm runs out of the bottom of the picture, the hand never in it', armFaults.length === 0, armFaults.slice(0, 3).join('; ') || `palm at most y ${lowest.toFixed(2)} on screen (the bottom edge is -1)`);
+
+  // Flex keeps the elbow by the body, below the shoulder (it once stood straight out, into whoever was beside)
+  poseHero(rig, { ...base, selfie: 1, selfiePose: SELFIE_POSES.indexOf('flex') });
+  rig.mesh.updateMatrixWorld(true);
+  const elbow = new THREE.Vector3().setFromMatrixPosition(rig.bones[HERO_BONE.foreN].matrixWorld);
+  const shoulderN = new THREE.Vector3().setFromMatrixPosition(rig.bones[HERO_BONE.armN].matrixWorld);
   rig.dispose();
-  const raised = hands.every((h) => h.z > 0.3 && h.y > rest.y + 0.45 && h.x > 0 && [h.x, h.y, h.z].every(Number.isFinite));
-  check('Selfie Mode: the phone hand reaches forward and up on the left, whatever the other arm does', raised, hands.map((h) => `(${h.x.toFixed(2)}, ${h.y.toFixed(2)}, ${h.z.toFixed(2)})`).join(' ') + ` from (${rest.x.toFixed(2)}, ${rest.y.toFixed(2)}, ${rest.z.toFixed(2)})`);
+  const out = Math.abs(elbow.x) - Math.abs(shoulderN.x);
+  check('Selfie Mode: Flex keeps the elbow by the body', out < 0.15 && elbow.y < shoulderN.y - 0.08, `elbow ${out.toFixed(2)} out from the shoulder, ${(shoulderN.y - elbow.y).toFixed(2)} below it`);
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);

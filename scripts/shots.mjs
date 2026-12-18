@@ -288,12 +288,15 @@ const SHOTS = [
   { name: 'hud-360-chase', device: PHONE_360_TALL, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=16:00&pt=chase&ptfreeze=1', wait: 12, overlap: true, storage: LOW_CONDUCT },
   // Selfie Mode: the live framing on a phone held sideways (Smooth), upright, and on a desktop with the stick; the preview's Story and Wide
   // (`photo: true` also writes the finished picture as <name>-photo.jpg); the HUD's selfie chip in the sideways phone layout
-  { name: 'selfie-phone-wave', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:40&selfie=1&pose=wave', wait: 11, overlap: true },
-  { name: 'selfie-phone-up', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=10:30&selfie=1&pose=flex', wait: 11, overlap: true },
+  { name: 'selfie-side-wave', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:40&selfie=1&pose=wave', wait: 11, overlap: true },
+  { name: 'selfie-upright-flex', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=10:30&selfie=1&pose=flex', wait: 11, overlap: true },
   { name: 'selfie-desk-stick', device: DESKTOP, query: 'autospawn&time=17:50&selfie=1&pose=chill&reach=stick&syaw=0.5', wait: 11 },
   { name: 'selfie-preview-story', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=18:40&selfie=1&pose=wave&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'story', mvit_world_selfie_look: 'polaroid' } },
   { name: 'selfie-preview-square', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=12:10&selfie=1&pose=chill&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'square', mvit_world_selfie_look: 'clean' } },
   { name: 'selfie-preview-wide', device: DESKTOP, query: 'autospawn&time=11:00&selfie=1&pose=flex&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'stamp' } },
+  // the gate guard behind the hero: his vision cone (and every game mark) steps out of a selfie
+  { name: 'selfie-gate-cones', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13&selfie=1&pose=flex&syaw=2.0', wait: 11 },
+  { name: 'selfie-gate-follow', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13', wait: 11 },
   { name: 'selfie-hud-chip', device: LANDSCAPE, query: 'autospawn&touch=1&time=10:00', wait: 9, overlap: true },
   ...GPU_SHOTS,
 ];
@@ -384,7 +387,17 @@ try {
     });
     const started = Date.now();
     await page.goto(`${base}?${shot.query}&solo=1`, { waitUntil: 'load', timeout: 60000 });
-    await page.waitForSelector('canvas', { timeout: 30000 });
+    // no canvas: say what the page said (a boot error) rather than stop every shot after it
+    const canvas = await page.waitForSelector('canvas', { timeout: 30000 }).then(() => true, () => false);
+    if (!canvas) {
+      await page.screenshot({ path: path.join(out, `${shot.name}.png`) }).catch(() => {});
+      said.push(`page: ${await page.evaluate(() => document.body.innerText.slice(0, 200)).catch(() => 'unreadable')}`);
+      await context.close();
+      console.log(`FAIL  ${shot.name.padEnd(15)} no canvas after 30 s`);
+      for (const s of said) console.log(`      ${s}`);
+      problems.push(shot.name);
+      continue;
+    }
     // keys held through the last part of the wait (A/D strafe), let go after the picture
     const holdFor = shot.hold ? (shot.holdFor ?? 1) : 0;
     await page.waitForTimeout((shot.wait - holdFor) * 1000);

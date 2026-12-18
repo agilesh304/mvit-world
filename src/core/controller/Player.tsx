@@ -128,7 +128,6 @@ const _selfieHead = new THREE.Vector3();
 const _selfiePos = new THREE.Vector3();
 const _selfieLook = new THREE.Vector3();
 const _selfieQuat = new THREE.Quaternion();
-const _selfieCam = new THREE.PerspectiveCamera();
 const _tpsInverse = new THREE.Matrix4();
 const _tpsHit = new THREE.Vector3();
 type BvhFirst = { raycastFirst: (ray: THREE.Ray, side: THREE.Side, near: number, far: number) => { point: THREE.Vector3 } | null };
@@ -749,7 +748,7 @@ export const Player: React.FC<PlayerProps> = ({
       camera.rotateX(-felt.pitch * w);
       camera.rotateZ(-felt.roll * w);
     }
-    // ---- Selfie Mode (selfie.ts): the phone at arm's length in front of the face, blended in over the player's own view and back out
+    // ---- Selfie Mode (selfie.ts): the lens is the phone in the hero's hand, blended in over the player's own view and back out
     if (selfieMode && !wasSelfie.current) {
       // the lens starts on the follow camera's side: the hero turns round, and the place they were looking at is behind them
       selfieRig.yaw = camYaw.current;
@@ -766,31 +765,34 @@ export const Player: React.FC<PlayerProps> = ({
       if (!Number.isFinite(selfieReachNow.current)) selfieReachNow.current = SELFIE.reach.arm;
       if (!Number.isFinite(selfieRig.yaw)) selfieRig.yaw = camYaw.current;
       // a wall or the leaves behind the lens: it comes in towards the face, never closer than `minReach`
-      selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, selfieReachNow.current, size.width / Math.max(1, size.height));
+      const aspect = size.width / Math.max(1, size.height);
+      selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, selfieReachNow.current, aspect, _selfieQuat);
       _rayDir.subVectors(_selfiePos, _selfieHead);
       const len = _rayDir.length();
       if (len > 1e-3) {
         _rayDir.divideScalar(len);
         const free = Math.min(wallDistance(_selfieHead, _rayDir, len + SELFIE.wallGap) - SELFIE.wallGap, clampToCanopies(_selfieHead, _rayDir, len, liveCanopies, true));
-        if (free < len) selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, Math.max(SELFIE.minReach, free), size.width / Math.max(1, size.height));
+        if (free < len) selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, Math.max(SELFIE.minReach, free), aspect, _selfieQuat);
       }
-      if (isFiniteVec3(_selfiePos) && isFiniteVec3(_selfieLook)) {
-        _selfieCam.position.copy(_selfiePos);
-        _selfieCam.lookAt(_selfieLook);
-        _selfieQuat.copy(_selfieCam.quaternion);
+      selfieRig.lensOk = isFiniteVec3(_selfiePos) && Number.isFinite(_selfieQuat.w);
+      if (selfieRig.lensOk && isFiniteVec3(_selfieLook)) {
+        // the hero's phone arm aims by the lens where it is going (AvatarKit), not the blend on the way there
+        selfieRig.lens.copy(_selfiePos);
+        selfieRig.quat.copy(_selfieQuat);
+        selfieRig.aspect = aspect;
         camera.position.lerp(_selfiePos, k);
         camera.quaternion.slerp(_selfieQuat, k);
         bobApplied.current.multiplyScalar(1 - k);
         const lens = camera as THREE.PerspectiveCamera;
         if (lens.isPerspectiveCamera) {
-          lens.fov += (selfieFov(size.width / Math.max(1, size.height)) - lens.fov) * k;
+          lens.fov += (selfieFov(aspect) - lens.fov) * k;
           lens.near = k > 0.5 ? 0.06 : lens.near;
           lens.updateProjectionMatrix();
         }
         // the body stays solid this close: it is the picture
         bodyFade.current += (1 - bodyFade.current) * k;
       }
-    }
+    } else selfieRig.lensOk = false;
     shot.apply(camera as THREE.PerspectiveCamera, dt);
     if (shot.showsPlayer) bodyFade.current = bodyFadeAt(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0);
     else if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createStore } from '../activities/store';
 
 /**
- * Selfie Mode: the phone at arm's length in front of the hero, the place behind them. Works anywhere on the open campus (App says where it may
+ * Selfie Mode: the lens is the phone in the hero's stretched hand, the hero low in one corner, the place behind them. Works anywhere on the open campus (App says where it may
  * start). The rig is plain numbers shared by the HUD (outside the Canvas) and Player (inside it); `selfieLens()` is the framing, pure, so verify
  * can test it. The capture itself is capture.ts.
  */
@@ -16,25 +16,27 @@ export const selfiePose = createStore<SelfiePose>('chill');
 export const selfieReach = createStore<SelfieReach>('arm');
 
 export const SELFIE = {
-  /** lens to face, units (1 unit is about 1.2 m): a stretched arm, or a short selfie stick for a group or a landmark */
-  reach: { arm: 0.95, stick: 1.75 } as Record<SelfieReach, number>,
+  /** lens to face, units (1 unit is about 1.2 m): the phone in a stretched hand (the lens is the phone: nothing of it in the picture), or a
+   *  short stick a little further back for a group or a landmark */
+  reach: { arm: 0.74, stick: 1.08 } as Record<SelfieReach, number>,
   /** the face, above the capsule centre (the eyes are at 0.525) */
   head: 0.48,
   /** the lens sits this far round to the hero's left, radians: the P hand (the carrying arm) holds the phone */
   side: 0.4,
-  /** up over the face, radians: a selfie is taken a little from above */
-  pitch: { start: 0.2, min: -0.1, max: 0.55 },
-  /** vertical field of view, degrees */
-  fov: { landscape: 60, portrait: 68 },
-  /** the picture is turned this far past the face, radians, so the hero stands left of centre and the place fills the rest */
-  frame: { landscape: 0.36, portrait: 0.06 },
-  /** and tipped down this far, so the face sits in the upper half */
-  drop: 0.08,
+  /** up over the face, radians: a phone is held a little high */
+  pitch: { start: 0.3, min: 0.02, max: 0.6 },
+  /** vertical field of view, degrees: a phone's wide front lens */
+  fov: { landscape: 64, portrait: 78 },
+  /** where the face sits in the picture (-1..1 from the centre, x right, y up): low and to one side, the place filling the rest */
+  place: { landscape: [-0.5, -0.36], portrait: [-0.3, -0.42] } as Record<'landscape' | 'portrait', readonly [number, number]>,
+  /** the phone hand aims at a point this far past the picture's bottom edge (-1), at the shoulder's x plus `exitX`: the arm runs down out
+   *  of the corner, as from a phone held in that hand. Further down if the arm cannot reach */
+  exit: { x: 0.3, y: [-1.14, -1.45, -1.9, -2.6] },
   /** seconds to raise the phone, and to put it away */
   blend: 0.45,
   /** the lens keeps this far off a wall, and never comes closer to the face than `minReach` */
   wallGap: 0.22,
-  minReach: 0.45,
+  minReach: 0.4,
   /** radians per pixel of a drag (a finger has less room than a mouse) */
   drag: { touch: 0.0095, mouse: 0.0065 },
 } as const;
@@ -42,9 +44,25 @@ export const SELFIE = {
 /**
  * The rig while it is on. `yaw`: the lens's bearing from the face (world radians, the follow camera's yaw convention: the lens stands at
  * (sin yaw, cos yaw) from the face); `pitch` up over the face; `reach` the goal distance (Player eases to it); `shown` 0..1 how far the
- * camera has come into the selfie (Player writes it); `shots` counts shutter presses (Sheru Bhai and others can react)
+ * camera has come into the selfie, and `lens` / `quat` / `aspect` (Player writes them); `shots` counts shutter presses (Sheru Bhai and
+ * others can react)
  */
-export const selfieRig = { yaw: 0, pitch: SELFIE.pitch.start as number, reach: SELFIE.reach.arm, shown: 0, shots: 0 };
+export const selfieRig = {
+  yaw: 0,
+  pitch: SELFIE.pitch.start as number,
+  reach: SELFIE.reach.arm as number,
+  shown: 0,
+  shots: 0,
+  /** the lens where it is going (walls and leaves allowed for), world space, and the picture's shape: the hero's phone arm aims by it */
+  lens: new THREE.Vector3(),
+  quat: new THREE.Quaternion(),
+  aspect: 1,
+  lensOk: false,
+};
+
+/** The game's own marks in the world (guards' vision cones, Oru Kal's ring and chevron, an errand's beacon, the papers' flags) step aside
+ *  while the selfie camera is out: they are not part of the place, and would be in the photo */
+export const selfieHidesOverlays = (): boolean => selfieRig.shown > 0;
 
 export function setSelfieReach(reach: SelfieReach): void {
   selfieReach.set(reach);
@@ -67,20 +85,71 @@ export function selfieZoom(delta: number): void {
 /** Which way the hero faces (the model's yaw: forward is (sin, cos)) for a lens at bearing `yaw`: the lens over the left hand */
 export const selfieFacing = (yaw: number): number => yaw - SELFIE.side;
 
-const _f = new THREE.Vector3();
+const _d = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _qx = new THREE.Quaternion();
+const _y = new THREE.Vector3(0, 1, 0);
+const _x = new THREE.Vector3(1, 0, 0);
+const tanHalf = (fovDeg: number): number => Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2);
+export const selfiePlace = (aspect: number): readonly [number, number] => (aspect < 1 ? SELFIE.place.portrait : SELFIE.place.landscape);
+
 /**
  * The lens: `pos` at `reach` from the face at `head`, bearing `yaw`, `pitch` above it; `look` a point straight ahead of the lens. The view
- * turns `frame` past the face to the lens's right (the hero left of centre, less so on an upright screen) and tips down by `drop`
+ * is turned (yaw, then pitch, no roll) so the face lands on `place` in the picture: low and to the side, whatever the lens's height or the
+ * screen's shape. `quat` (optional) is that turn, as a camera's quaternion
  */
-export function selfieLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.Vector3, yaw: number, pitch: number, reach: number, aspect: number): void {
+export function selfieLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.Vector3, yaw: number, pitch: number, reach: number, aspect: number, quat?: THREE.Quaternion): void {
   const c = Math.cos(pitch);
   pos.set(head.x + Math.sin(yaw) * c * reach, head.y + Math.sin(pitch) * reach, head.z + Math.cos(yaw) * c * reach);
-  // facing the face: forward (-sin yaw, -cos yaw) on the ground, its right (cos yaw, -sin yaw); turned right by `frame`
-  const frame = aspect < 1 ? SELFIE.frame.portrait : SELFIE.frame.landscape;
-  const a = yaw - frame;
-  const down = pitch + SELFIE.drop;
-  _f.set(-Math.sin(a) * Math.cos(down), -Math.sin(down), -Math.cos(a) * Math.cos(down));
-  look.copy(pos).add(_f);
+  const tv = tanHalf(selfieFov(aspect));
+  const [fx, fy] = selfiePlace(aspect);
+  // the face's direction in the camera (looking down -Z) and in the world: pitch the one to the other's height, then yaw it round
+  _c.set(fx * tv * aspect, fy * tv, -1).normalize();
+  _d.subVectors(head, pos).normalize();
+  const A = _c.y;
+  const B = -_c.z;
+  const r = Math.hypot(A, B);
+  const ph = Math.asin(THREE.MathUtils.clamp(_d.y / r, -1, 1)) - Math.atan2(A, B);
+  // the camera-space ray after the pitch (about X): its bearing on the ground, against the face's
+  const cx = _c.x;
+  const cz = _c.y * Math.sin(ph) + _c.z * Math.cos(ph);
+  const th = Math.atan2(_d.x, _d.z) - Math.atan2(cx, cz);
+  _q.setFromAxisAngle(_y, th).multiply(_qx.setFromAxisAngle(_x, ph));
+  if (quat) quat.copy(_q);
+  look.set(0, 0, -1).applyQuaternion(_q).add(pos);
+}
+
+const _l = new THREE.Vector3();
+const _u = new THREE.Vector3();
+const _iq = new THREE.Quaternion();
+/**
+ * Where the phone hand aims, all in the hero's own frame: the lens at `lens` turned by `quat`, the P shoulder at `shoulder`, an arm of
+ * `armLength`. A point the stretched arm reaches, just past the picture's bottom edge below the shoulder's side: the arm runs from the
+ * shoulder out of the bottom of the picture, towards the phone that is the lens. Not reachable: the nearest the ray comes
+ */
+export function selfieArmTarget(out: THREE.Vector3, lens: THREE.Vector3, quat: THREE.Quaternion, aspect: number, shoulder: THREE.Vector3, armLength: number): THREE.Vector3 {
+  const tv = tanHalf(selfieFov(aspect));
+  const th = tv * aspect;
+  // the shoulder's place across the picture
+  _iq.copy(quat).invert();
+  _c.subVectors(shoulder, lens).applyQuaternion(_iq);
+  const sx = _c.z < -1e-3 ? _c.x / -_c.z / th : 0;
+  const x = THREE.MathUtils.clamp(sx + SELFIE.exit.x, -0.95, 0.95);
+  _l.subVectors(lens, shoulder);
+  let lambda = 0;
+  for (const y of SELFIE.exit.y) {
+    _u.set(x * th, y * tv, -1).normalize().applyQuaternion(quat);
+    const b = _u.dot(_l);
+    const disc = b * b - (_l.lengthSq() - armLength * armLength);
+    if (disc >= 0) {
+      const near = -b - Math.sqrt(disc);
+      lambda = near > 0 ? near : -b + Math.sqrt(disc);
+      if (lambda > 0) break;
+    }
+    lambda = Math.max(0, -b);
+  }
+  return out.copy(lens).addScaledVector(_u, lambda);
 }
 
 export const selfieFov = (aspect: number): number => (aspect < 1 ? SELFIE.fov.portrait : SELFIE.fov.landscape);
