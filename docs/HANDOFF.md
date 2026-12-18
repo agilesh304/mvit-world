@@ -32,7 +32,8 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
   for sale, the glasses locked) and on a desktop; the board with the checklist, seeded and from a fresh save (a stale paper: no paper task).
   New shot param `?wear=N` (wardrobe bits for a shot), `?open=profile`. The round-2 hero shots were copied to
   `%USERPROFILE%/mvit-hero-backup/tmp_shots-round2/` first (`npm run shots` empties `tmp_shots/`).
-  **Not seen / not played**: a task booked in real play (verify plays the rules; the wiring in App and hooks is type-checked only),
+  **Booked in play (headless)**: `npm run shots -- task-sit` sits the player on the canteen-shed bench with 'sit' open; the board shows it
+  ticked (seat -> App effect -> `completeTask`). **Not seen / not played**: the other tasks booked in real play (their rules are in verify),
   a remote player in the wardrobe across two browsers, the Local voice's new lines on screen, a 360 px phone's profile card.
   **Next**: play a day for real (`?autospawn`, then the three tasks on the board); tune `TASK_COINS`, `DAILY_BONUS`, the prices in
   `WEARABLES`; more pieces next (a gold lanyard for the `gold-lanyard` milestone, a cap colour choice, a seasonal piece for Pongal).

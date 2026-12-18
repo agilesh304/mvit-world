@@ -28,6 +28,10 @@ const PHONE_360 = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2,
 const PHONE_360_TALL = { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 /** a saved record with Campus Conduct at 38: PT Sir takes an interest (ptSir.ts PT_CONDUCT) */
 const LOW_CONDUCT = { mvit_world_progress_v1: JSON.stringify({ version: 1, conduct: { score: 38 } }) };
+/** Today on Campus with 'sit' still to do */
+const SIT_OPEN = {
+  mvit_world_progress_v1: JSON.stringify({ version: 1, coins: 0, daily: { day: '2026-12-18', tasks: ['tea-run', 'snack', 'sit'], done: [] } }),
+};
 /** Today on Campus half done and a cap bought, on a fixed day (`&day=2026-12-18`) */
 const WARDROBE_DAY = {
   mvit_world_progress_v1: JSON.stringify({
@@ -62,6 +66,8 @@ const SHOTS = [
   { name: 'hero-wear-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00&wear=7', wait: 7 },
   { name: 'panel-profile', device: DESKTOP, query: 'autospawn&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'panel-profile-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
+  // a task booked in play: seated on a bench with 'sit' still open, then the board must show it ticked
+  { name: 'task-sit', device: DESKTOP, query: 'autospawn&id=1&seat=canteen-shed&open=board&day=2026-12-18&time=10:00', wait: 10, storage: SIT_OPEN },
   { name: 'panel-board-today', device: PHONE, query: 'autospawn&touch=1&id=1&open=board&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'hero-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00', wait: 7 },
   { name: 'hero-off', device: DESKTOP, query: 'autospawn&id=1&view=front&hero=0&time=10:00', wait: 9 },
