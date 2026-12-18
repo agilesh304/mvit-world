@@ -63,6 +63,10 @@ const SHOTS = [
   { name: 'hero-wear-135', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=2.356&wear=7', wait: 7 },
   { name: 'hero-wear-rear', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=3.1416&wear=7', wait: 7 },
   { name: 'hero-wear-run', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.2&gait=sprint&phase=0.8&wear=7', wait: 7 },
+  // the milestone pieces: the press badge and the gold lanyard (`wear=24`), then everything at once (`wear=31`)
+  { name: 'hero-wear-pins', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=0.35&wear=24', wait: 7 },
+  { name: 'hero-wear-all', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=0.785&wear=31', wait: 7 },
+  { name: 'hero-wear-pins-dusk', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=18:30&orbit=0.2&wear=24', wait: 7 },
   { name: 'hero-wear-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00&wear=7', wait: 7 },
   { name: 'panel-profile', device: DESKTOP, query: 'autospawn&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'panel-profile-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },

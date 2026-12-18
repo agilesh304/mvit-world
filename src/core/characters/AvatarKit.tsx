@@ -12,6 +12,7 @@ import { leagueAim, leagueBody } from '../league/leagueLive';
 import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatrix } from '../league/gearMesh';
 import { SPLASH } from '../league/leagueRules';
 import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroEnabled, heroHand, poseHero, type HeroPose } from './heroRig';
+import { WEAR_MASK } from '../data/wardrobe';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -62,7 +63,7 @@ const SHOT_GAIT = (() => {
 /** For shots: `?hat=1` puts the Santa hat on (in play it comes with a catch at the Christmas tree) */
 const SHOT_HAT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('hat') === '1';
 /** For shots: `?wear=7` dresses the hero in the wardrobe's bits (1 cap, 2 backpack, 4 glasses) whatever the saved progress says */
-const SHOT_WEAR = typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('wear')) & 7 || 0 : 0;
+const SHOT_WEAR = typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('wear')) & WEAR_MASK || 0 : 0;
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
 /** What the player's own student wears */

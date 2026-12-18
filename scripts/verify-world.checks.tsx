@@ -2359,8 +2359,8 @@ console.log('\n== Sit and chill ==');
     const atlasBytes = statSync('public/textures/hero-atlas.webp').size;
     const heroRigBytes = statSync('src/core/characters/heroRig.ts').size + statSync('src/core/characters/heroShape.ts').size;
     check(
-      'the hero is one skinned mesh with one material: one draw call, 800 to 2,400 triangles (body, Santa hat and wardrobe, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
-      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 2400 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
+      'the hero is one skinned mesh with one material: one draw call, 800 to 2,600 triangles (body, Santa hat and wardrobe, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
+      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 2600 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
       `${tris} triangles, ${rig.bones.length} bones`
     );
     check('the hero atlas and its code stay under 300 KB together', atlasBytes + heroRigBytes < 300_000, `atlas ${(atlasBytes / 1024).toFixed(1)} KB + rig and shape ${(heroRigBytes / 1024).toFixed(1)} KB`);
@@ -2408,30 +2408,54 @@ console.log('\n== Sit and chill ==');
     const kinds = heroGeo.attributes.partKind.array as Float32Array;
     const trisOf = (lo: number, hi: number) => Array.from(kinds).filter((k) => k > lo && k < hi).length / 3;
     const hatTris = trisOf(2.5, 3.5);
-    const wardrobeTris = [trisOf(3.5, 4.5), trisOf(4.5, 5.5), trisOf(5.5, 6.5)];
+    const wardrobeTris = [trisOf(3.5, 4.5), trisOf(4.5, 5.5), trisOf(5.5, 6.5), trisOf(6.5, 7.5), trisOf(7.5, 8.5)];
     check(
       `remote heroes: a pool of ${HERO_REMOTES} clones sharing one geometry and atlas (a material each), the next one waits, leavers free their slot; the Santa hat is in the same mesh`,
       got.length === HERO_REMOTES && drawn[HERO_REMOTES] === null && mats.size === HERO_REMOTES && sharing && full === HERO_REMOTES && afterLeave === 1 && heroGeo.attributes.position.count > 0 && hatTris > 40,
       `${got.length} drawn, ${full} visible, ${afterLeave} after the others left, hat ${hatTris} triangles`
     );
-    // the wardrobe: each piece in the same mesh (cap, backpack, glasses), on the head or the spine, clear of the body it sits on
+    // the wardrobe: each piece in the same mesh (cap, backpack, glasses, press badge, gold lanyard), on the head or the spine, clear of the body it sits on
     {
       const pos = heroGeo.attributes.position.array as Float32Array;
       const bone = heroGeo.attributes.skinIndex.array as Uint16Array;
       const faults: string[] = [];
+      // the body's own front, where a ray from ahead meets it first: the badge and the lanyard must sit in front of it
+      const bodyIdx = heroGeo.index;
+      const corner = (t: number) => (bodyIdx ? bodyIdx.getX(t) : t);
+      const bodyTris: THREE.Triangle[] = [];
+      for (let t = 0; t < (bodyIdx ? bodyIdx.count : kinds.length); t += 3) {
+        const [ia, ib, ic] = [corner(t), corner(t + 1), corner(t + 2)];
+        if (kinds[ia] > 2.5) continue;
+        const pt = (j: number) => new THREE.Vector3(pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]);
+        const tri = new THREE.Triangle(pt(ia), pt(ib), pt(ic));
+        if (Math.max(tri.a.y, tri.b.y, tri.c.y) > 0.9 && Math.min(tri.a.y, tri.b.y, tri.c.y) < 1.3 && Math.max(tri.a.z, tri.b.z, tri.c.z) > 0) bodyTris.push(tri);
+      }
+      const ray = new THREE.Ray();
+      const hit = new THREE.Vector3();
+      const frontAt = (x: number, y: number) => {
+        let front = -Infinity;
+        ray.set(new THREE.Vector3(x, y, 2), new THREE.Vector3(0, 0, -1));
+        for (const t of bodyTris) if (ray.intersectTriangle(t.a, t.b, t.c, false, hit)) front = Math.max(front, hit.z);
+        return front;
+      };
+      let chestAir = Infinity;
       for (let i = 0; i < kinds.length; i++) {
         const k = Math.round(kinds[i]);
         if (k < 4) continue;
         const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
-        if (bone[i * 4] !== (k === 5 ? 1 : 2)) faults.push(`a piece ${k} vertex is not on its bone`);
+        if (bone[i * 4] !== (k === 4 || k === 6 ? 2 : 1)) faults.push(`a piece ${k} vertex is not on its bone`);
         if (k === 4 && !(y > 1.36 && y < 1.5)) faults.push(`cap at y ${y.toFixed(3)}`);
         if (k === 5 && !(y > 0.78 && y < 1.26 && (z < -0.1 || Math.abs(x) > 0.06))) faults.push(`backpack at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}`);
         if (k === 6 && !(y > 1.34 && y < 1.4 && z > -0.02)) faults.push(`glasses at y ${y.toFixed(3)}, z ${z.toFixed(3)}`);
+        if (k === 7 && !(y > 1.07 && y < 1.13 && x > 0.03 && x < 0.082)) faults.push(`press badge at ${x.toFixed(3)}, ${y.toFixed(3)}`);
+        if (k === 8 && !(y > 0.97 && y < 1.27 && Math.abs(x) < 0.085 && z > 0)) faults.push(`gold lanyard at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}`);
+        if ((k === 7 || (k === 8 && y < 1.21)) && i % 2 === 0) chestAir = Math.min(chestAir, z - frontAt(x, y));
       }
+      if (!(chestAir > 0.001)) faults.push(`the badge or the gold lanyard dips ${(chestAir * 1000).toFixed(1)} mm into the shirt`);
       check(
-        'the wardrobe is in the hero mesh: a cap on the head, a backpack with its straps on the spine, glasses at the eyes (no draw call of its own)',
+        'the wardrobe is in the hero mesh: a cap on the head, glasses at the eyes; a backpack and straps, the press badge on the left chest and the gold lanyard down the front, on the spine and outside the shirt (no draw call of its own)',
         wardrobeTris.every((n) => n > 20) && faults.length === 0,
-        faults.slice(0, 3).join('; ') || `cap ${wardrobeTris[0]}, backpack ${wardrobeTris[1]}, glasses ${wardrobeTris[2]} triangles; ${tris} in all`
+        faults.slice(0, 3).join('; ') || `cap ${wardrobeTris[0]}, backpack ${wardrobeTris[1]}, glasses ${wardrobeTris[2]}, badge ${wardrobeTris[3]}, lanyard ${wardrobeTris[4]} triangles; ${(chestAir * 1000).toFixed(1)} mm of air at the closest; ${tris} in all`
       );
     }
     check('the hero poses as the old avatar does: the hand hangs at the hip, aims at shoulder height, comes to the lips; a sprint and a kick hold together', faults.length === 0, faults.join('; ') || `rest ${at(rest)}, aim ${at(aim)}, lips ${at(mouth)}`);

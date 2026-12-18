@@ -1146,6 +1146,8 @@ const GENERAL: Copy = {
         cap: { name: 'Campus Cap', blurb: 'In your department colour.' },
         backpack: { name: 'Backpack', blurb: 'For the books you will carry one day.' },
         glasses: { name: 'Reader Glasses', blurb: 'Keep a 7-day streak to earn them.' },
+        'press-badge': { name: 'Press Badge', blurb: 'Read three headlines in a Morning Briefing.' },
+        'gold-lanyard': { name: 'Gold Lanyard', blurb: 'Reach 100% attendance. Shows with your ID card on.' },
       },
       buy: 'Buy',
       wear: 'Wear',
@@ -1164,7 +1166,9 @@ const GENERAL: Copy = {
         ? { title: 'Car Key Unlocked', body: 'Prof. Bora trusts you with the spare key. It starts the car the day the Campus Road Drive opens in V2.' }
         : id === 'reader-glasses'
           ? { title: 'Milestone: Reader glasses', body: 'Seven days in a row. The glasses are in your wardrobe on the profile card.' }
-          : { title: `Milestone: ${GENERAL.progress.milestones[id]}`, body: 'Saved to your profile. You can wear it in a later update.' },
+          : id === 'press-badge'
+            ? { title: 'Milestone: Press badge', body: 'Three headlines read. The badge is in your wardrobe on the profile card.' }
+            : { title: `Milestone: ${GENERAL.progress.milestones[id]}`, body: 'Full attendance. The gold lanyard is in your wardrobe on the profile card.' },
     voted: { title: 'Vote saved', body: 'Thank you for taking part.' },
     snack: (name) => `${name}, served`,
     pen: (name) => ({ title: `${name} is yours`, body: 'Already in your hand. Take it to the bench at APJ Space.' }),
@@ -1961,6 +1965,8 @@ const LOCAL: Copy = {
         cap: { name: 'Campus Cap', blurb: 'Un dept colour la.' },
         backpack: { name: 'Bag', blurb: 'Books illanaalum bag mukkiyam.' },
         glasses: { name: 'Padippu Glasses', blurb: '7 naal streak vechaa unakku.' },
+        'press-badge': { name: 'Press Badge', blurb: 'Morning briefing la moonu headline padi.' },
+        'gold-lanyard': { name: 'Gold Lanyard', blurb: '100% attendance vaa. ID card pottaa thaan theriyum.' },
       },
       buy: 'Vaangu',
       wear: 'Podu',
@@ -1979,7 +1985,9 @@ const LOCAL: Copy = {
         ? { title: 'Car Key kaila!', body: 'Bora Sir spare key kuduthutaaru. V2 la Campus Road Drive open aana, first ride unakku thaan.' }
         : id === 'reader-glasses'
           ? { title: 'Padippu glasses un peru la', body: 'Ezhu naal thodarndhu vandha. Profile card la Dress code la irukku.' }
-          : { title: `${LOCAL.progress.milestones[id]} un peru la`, body: 'Profile la save aachu. Potukka adutha update varaikkum wait pannu.' },
+          : id === 'press-badge'
+            ? { title: 'Press badge un peru la', body: 'Moonu headline padichaachu. Badge profile card la Dress code la irukku.' }
+            : { title: `${LOCAL.progress.milestones[id]} un peru la`, body: 'Full attendance! Gold lanyard profile card la Dress code la irukku.' },
     voted: { title: 'Vote potaachu', body: 'Kaila mai mattum thaan illa.' },
     snack: (name) => `${name} vandhaachu`,
     pen: (name) => ({ title: `${name} ippo unnodadhu`, body: 'Kaila ready. APJ Space bench ku vaa.' }),

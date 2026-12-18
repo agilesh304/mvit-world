@@ -6,7 +6,7 @@ import type { ProgressResult } from './progressRules';
  * call). Bought with Canteen Coins or given by a milestone. Pure rules, like progressRules.ts.
  * `bit` is what the campus channel carries (LiveCard.wear), so other players see it: never renumber one.
  */
-export type WearId = 'cap' | 'backpack' | 'glasses';
+export type WearId = 'cap' | 'backpack' | 'glasses' | 'press-badge' | 'gold-lanyard';
 
 export interface Wearable {
   id: WearId;
@@ -20,6 +20,9 @@ export const WEARABLES: readonly Wearable[] = [
   { id: 'cap', bit: 1, price: 80 },
   { id: 'backpack', bit: 2, price: 120 },
   { id: 'glasses', bit: 4, milestone: 'reader-glasses' },
+  // the milestones that once said "you can wear it in a later update"
+  { id: 'press-badge', bit: 8, milestone: 'press-badge' },
+  { id: 'gold-lanyard', bit: 16, milestone: 'gold-lanyard' },
 ];
 /** Every bit a card may carry */
 export const WEAR_MASK = WEARABLES.reduce((m, w) => m | w.bit, 0);

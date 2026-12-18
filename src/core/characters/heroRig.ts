@@ -51,9 +51,9 @@ const KNEE_Y = rowY(KNEE_ROW);
 const NECK_Y = rowY(NECK_ROW);
 
 // ---- parts
-const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7 } as const;
+const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7, badge: 8, lanyard: 9 } as const;
 /** `partKind` in the shader: 0-2 the body, 3 the Santa hat, then the wardrobe (data/wardrobe.ts), each folded away unless worn */
-const KIND_OF: Partial<Record<number, number>> = { [PART.hat]: 3, [PART.cap]: 4, [PART.backpack]: 5, [PART.glasses]: 6 };
+const KIND_OF: Partial<Record<number, number>> = { [PART.hat]: 3, [PART.cap]: 4, [PART.backpack]: 5, [PART.glasses]: 6, [PART.badge]: 7, [PART.lanyard]: 8 };
 type StripKey = 'head' | 'torso' | 'armR' | 'armL' | 'legR' | 'legL';
 type Strip = { x: number; y: number; w: number; h: number; t?: readonly number[] };
 const STRIPS = S.strips as unknown as Record<StripKey | 'torsoNoId', Strip> & { swatch: { red: readonly number[]; white: readonly number[] } };
@@ -228,6 +228,13 @@ const PACK: ReadonlyArray<readonly [number, number, number]> = [
 const PACK_Z = -0.182;
 /** A strap: this far out from the middle over the shoulder (`x`), and at its lower end on the chest (`low`); this much air off the shirt */
 const STRAP = { x: 0.085, low: 0.104, air: 0.012, thick: 0.005, wide: 0.013 };
+/** The press badge (the `press-badge` milestone): a little card clipped on the left chest, [x, y] of its middle, half width and height */
+const BADGE = { x: 0.056, y: 1.1, hw: 0.023, hh: 0.017, deep: 0.004, air: 0.004 };
+/**
+ * The gold lanyard (the `gold-lanyard` milestone): straps over the painted green ones, from the side of the neck down the chest to the ID's
+ * clip. [x, y] down the front, a breath off the shirt (`air`); the ID card itself stays the picture's
+ */
+const GOLD = { front: [[0.05, 1.215], [0.042, 1.17], [0.031, 1.12], [0.02, 1.07], [0.01, 1.025], [0.003, 1.0]] as const, air: 0.006, thick: 0.004, wide: 0.009 };
 /** The glasses: two rims round the eyes, a bridge and the arms back to the ears */
 const SPECS = { x: 0.036, y: 1.372, z: 0.118, a: 0.026, b: 0.019, thick: 0.006, wide: 0.005, wrap: 0.3 };
 
@@ -305,6 +312,23 @@ function buildWardrobe(b: Built): void {
   }
   const bridge = SPECS.x - SPECS.a + 0.001;
   tube(b, PART.glasses, [v3(-bridge, SPECS.y + 0.006, SPECS.z + 0.001), v3(bridge, SPECS.y + 0.006, SPECS.z + 0.001)], v3(0, 0, 1), 0.004, 0.005, 4, HERO_BONE.head, [true, true], 0);
+
+  /** a flat card facing forward on the chest: two rings stacked along z, nearly square corners */
+  const card = (part: number, x: number, y: number, hw: number, hh: number, z: number, deep: number, shade: number) =>
+    loft(b, part, null, [z, z + deep].map((cz) => ({ c: v3(x, y, cz), u: v3(1, 0, 0), v: v3(0, 1, 0), hw, hd: hh })), 8, 8, same, toSpine, [true, true], () => shade);
+
+  // press badge: on the left chest (+x, the hero's left), a breath off the shirt at its most forward point
+  const badgeZ = Math.max(...[-1, 0, 1].flatMap((i) => [-1, 1].map((j) => torsoZ(BADGE.x + i * BADGE.hw, BADGE.y + j * BADGE.hh, 1)))) + BADGE.air;
+  card(PART.badge, BADGE.x, BADGE.y, BADGE.hw, BADGE.hh, badgeZ, BADGE.deep, 1);
+
+  // gold lanyard: round the side of the neck, then down the chest on each side, meeting at the clip over the ID
+  for (const s of [-1, 1] as const) {
+    const down = GOLD.front.map(([x, y]) => v3(s * x, y, torsoZ(s * x, y, 1) + GOLD.air));
+    const pts = [v3(s * 0.066, 1.262, 0.012), v3(s * 0.058, 1.246, 0.05), ...down];
+    tube(b, PART.lanyard, pts, v3(1, 0, 0), GOLD.thick, GOLD.wide, 4, HERO_BONE.spine, [true, true], 0.9);
+  }
+  const clipZ = torsoZ(0, 0.995, 1) + GOLD.air;
+  card(PART.lanyard, 0, 0.993, 0.009, 0.011, clipZ, 0.006, 1.25);
 }
 
 let cached: THREE.BufferGeometry | null = null;
@@ -440,7 +464,8 @@ export const PACK_COLOUR = '#39414d';
 /** Dress one hero: the Santa hat (over the cap: never both), the wardrobe's bits (data/wardrobe.ts `wearBits`) and the cap's colour */
 export function dressHero(u: HeroUniforms, wear: number, hat: boolean, capColour: THREE.ColorRepresentation): void {
   u.uHat.value = hat ? 1 : 0;
-  u.uWear.value.set(wear & 1 && !hat ? 1 : 0, wear & 2 ? 1 : 0, wear & 4 ? 1 : 0);
+  u.uWear.value.set(wear & 1 && !hat ? 1 : 0, wear & 2 ? 1 : 0, wear & 4 ? 1 : 0, wear & 8 ? 1 : 0);
+  u.uGoldOn.value = wear & 16 ? 1 : 0;
   u.uCap.value.set(capColour);
 }
 
@@ -474,11 +499,15 @@ export interface HeroUniforms {
   uTint: { value: number };
   /** the Santa hat: 1 worn, 0 folded away */
   uHat: { value: number };
-  /** the wardrobe, 1 worn or 0 folded away: cap, backpack, glasses */
-  uWear: { value: THREE.Vector3 };
+  /** the wardrobe, 1 worn or 0 folded away: cap, backpack, glasses, press badge; and the gold lanyard (only with the ID on) */
+  uWear: { value: THREE.Vector4 };
+  uGoldOn: { value: number };
   /** the cap's colour (the department's), and the backpack's */
   uCap: { value: THREE.Color };
   uPack: { value: THREE.Color };
+  /** the press badge's crimson (The MVIT Daily's) and the lanyard's gold */
+  uBadge: { value: THREE.Color };
+  uGold: { value: THREE.Color };
   /** a look preset: skin tone multiplier, trouser colour and how much of it (remote students, so a crowd is not one face twelve times) */
   uSkinTone: { value: THREE.Color };
   uTrouser: { value: THREE.Color };
@@ -493,9 +522,12 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     uShirt: { value: new THREE.Color('#7fb9c6') },
     uTint: { value: 0 },
     uHat: { value: 0 },
-    uWear: { value: new THREE.Vector3() },
+    uWear: { value: new THREE.Vector4() },
+    uGoldOn: { value: 0 },
     uCap: { value: new THREE.Color('#2d6a9f') },
     uPack: { value: new THREE.Color(PACK_COLOUR) },
+    uBadge: { value: new THREE.Color('#b3173d') },
+    uGold: { value: new THREE.Color('#e0aa2a') },
     uSkinTone: { value: new THREE.Color(1, 1, 1) },
     uTrouser: { value: new THREE.Color('#1d2330') },
     uTrouserMix: { value: 0 },
@@ -506,19 +538,19 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sharedUniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec3 uWear;\nvarying float vShirtPart;\nvarying float vPartKind;`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nvarying float vShirtPart;\nvarying float vPartKind;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;`)
       // the hat and each piece of the wardrobe, unless worn, fold to one point inside the head: no triangle is drawn
       .replace(
         '#include <begin_vertex>',
         `vec3 transformed = vec3(position);
-        float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : uWear.z;
+        float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : partKind < 6.5 ? uWear.z : partKind < 7.5 ? uWear.w : uGoldOn * (1.0 - uNoId);
         if (partKind > 2.5 && wornPiece < 0.5) transformed = vec3(0.0, 1.32, 0.0);`
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uSkyLight;\nuniform float uNight;`
+        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;`
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -545,7 +577,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           c = mix(c, trouser, denim * uTrouserMix);
           c *= mix(vec3(1.0), uSkinTone, skin);
           // the wardrobe: one colour each, shaded by the piece's own value (the cap's peak, the straps); the glasses' frames are near black
-          if (vPartKind > 3.5) c = vPartKind < 4.5 ? uCap * vShirtPart : vPartKind < 5.5 ? uPack * vShirtPart : vec3(0.045, 0.04, 0.04);
+          if (vPartKind > 3.5) c = vPartKind < 4.5 ? uCap * vShirtPart : vPartKind < 5.5 ? uPack * vShirtPart : vPartKind < 6.5 ? vec3(0.045, 0.04, 0.04) : vPartKind < 7.5 ? uBadge * vShirtPart : uGold * vShirtPart;
           // matte: the picture's studio light is baked in, lifted a touch so the sun's own shading does not darken it twice
           diffuseColor.rgb = c * 1.06;
         }`
