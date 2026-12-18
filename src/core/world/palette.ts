@@ -52,6 +52,8 @@ export interface WorldPalette {
   haze: number;
   /** 0..1 share of the sky covered by cloud */
   cloudCover: number;
+  /** haze that lies low and thickens along the whole ray near the ground (aerial perspective); 0 in the game, the film's look sets it */
+  lowAir: number;
   timeLabel: string;
 }
 
@@ -307,9 +309,18 @@ export function parseTimeParam(timeParam?: string | null): { hourFloat: number; 
   };
 }
 
+/**
+ * `cinematic`: the film's look (`?cine=1`, the reel and the teaser), never the game's: a sun that sinks lower at golden hour for long
+ * shadows, and low-lying haze. Kept apart so the game's light only changes on purpose
+ */
+export interface PaletteLook {
+  cinematic?: boolean;
+}
+
 export function buildWorldPalette(
   timeParam?: string | null,
-  patch?: Partial<WorldPalette>
+  patch?: Partial<WorldPalette>,
+  look: PaletteLook = {}
 ): WorldPalette {
   const { hourFloat, label } = parseTimeParam(timeParam);
 
@@ -337,7 +348,9 @@ export function buildWorldPalette(
   let sunPosition: [number, number, number];
   if (!isNight) {
     const p = Math.min(1, Math.max(0, (hourFloat - 5.75) / (18.9 - 5.75)));
-    const elevation = THREE.MathUtils.degToRad(13 + 49 * Math.sin(p * Math.PI));
+    // the film's sun keeps the noon height but sinks to about 11 degrees at 17:40 and 8 at 18:00 (the game's stays above 23 until 18:00)
+    const arc = Math.sin(p * Math.PI);
+    const elevation = THREE.MathUtils.degToRad(look.cinematic ? 3 + 59 * Math.pow(arc, 1.6) : 13 + 49 * arc);
     const azimuth = THREE.MathUtils.degToRad(62 - 112 * p); // from +X/+Z in the morning to -X/+Z at sunset
     sunPosition = [
       Math.sin(azimuth) * Math.cos(elevation) * 90,
@@ -380,6 +393,7 @@ export function buildWorldPalette(
     nightFactor,
     haze: 0.1 + goldenHour * 0.32,
     cloudCover: 0.55,
+    lowAir: look.cinematic ? (isNight ? 0.3 : 0.55) : 0,
     timeLabel: label,
   };
 

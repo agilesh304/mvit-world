@@ -3,6 +3,43 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
+- **Showcase reel: the flare cut and the rotunda's entrance, 2026-12-18: committed** (see the commit after `8dde885`; not pushed, not deployed). The user picked the
+  direction from the brainstorm: the flare cut, auto-exposure recovery, the Buddha sundial, windows waking one by one, the day/night bookend;
+  no hook text (a minimal "11:30 IST -> 17:40 IST" clock instead); Central Park earlier or warmer so the Reel runs day -> sunset -> night
+  without going back to 16:30; keep the windows / blue-hour upgrade in mind for the game too. Built so far:
+  - `src/reel/reel.ts` (the reel as data: `REAL` timings, the `pullback` shot, `reelHour`, `reelExposure`) and `scripts/reel.mjs`
+    (`npm run reel`, `--onion`, `--fmt`, `--capture`, `--compose`). Output `tmp_reel/reel-flare-16x9.mp4` (14.7 s, real from 3.0 s) and
+    `-9x16.mp4` (12.2 s, real from 5.5 s). Clock in Bahnschrift from `C:/Windows/Fonts` (this machine only).
+  - Engine, `?cine=1` only: `__cine.exposure(x)`; `buildWorldPalette(..., { cinematic })` with a lower golden-hour sun
+    (`3 + 59 sin^1.6`, about 11 degrees at 17:40) and `lowAir` haze (0.55 day, 0.3 night) in the campus fog. `verify` passes; the game's
+    palette is unchanged (`lowAir` 0).
+  - The match: the clip's frame at the cut was solved for the camera (`--onion`): the canopy band and its height line up; our columns stand
+    wider apart than the real ones (our canopy is narrower for them), the band wins. The real canopy is magenta-crimson, ours brick crimson.
+  **Seen**: frames across the cut and the climb in both formats, the last frame full size (the drone's 0:22 framing at 17:40).
+  **Not yet**: watched in motion by a person. The Buddha's shadow does not read as a sweep from this angle (the sun is behind the camera);
+  the sundial needs its own high side shot. In frame: the "NEW EDITION" labels over the newsstands and the gate pillar's top bottom right.
+  **Second pass (same day), after the user watched it** ("the real open lobby cuts into a sealed dark glass wall", the game snapped to
+  dark after the white, 9:16 cropped the right column):
+  - The rotunda's entrance, closer to the real one, **no new draw call** (+240 triangles in the Full worst view; verify passes): the
+    whole rotunda and the main block's crimson are now the real magenta-crimson (`#a8174f`); the canopy's edge and the columns are gloss,
+    its underside crimson (`#c23d72`, was beige); the columns tucked in to `x ±1.95` (were 2.35; the onion skin now lays them on the real
+    ones); a flat frameless glass front between them with closed double doors, a seam, head, patch fittings and silver pull handles;
+    granite planters with leafy clumps at the step ends; colliders for the front and planters.
+  - The lobby behind every ground-floor pane, by **interior mapping** (`SURF.LOBBY`): a pale floor with the black angled stripes and a
+    ring, yellow walls with a dark rail, a white wall of pastel squares, the mezzanine's curved peach front, oval cove lights; seen through
+    tinted glass, warm at night. Stills: `npm run shots -- entrance` (noon, dusk, night, side).
+  - The decay, fitted to the clip: the clip climbs into white (squared), the game falls out of it under a veil (0.92, time constant 0.4 s)
+    and an exposure that falls from 2.4 to 1.18 (0.45 s), then settles to the game's 1.05 over the climb. Measured: the game's brightness
+    now falls 224 -> 176 -> 145 -> 130 over about a second (was 234 -> 123 in three frames, settling at 102; the clip settles near 155).
+  - 9:16: the clip's crop drifts from centred to the doorway over the 2.5 s before the cut; the game's 9:16 starts on the axis, further
+    back and higher (`portKeys`), both columns framing the doors.
+  **Polish (the user's notes on the second cut)**: the canopy's gloss edge has smooth normals round the arc and down its profile, 28
+  segments, a deeper `#94133f` (its flat facets caught the noon sky in hot-pink stripes); the lobby's balcony is lower (2.75-3.55) so a
+  sliver of peach shows at the top of the door glass from eye height; 9:16 starts low over the grey porch with a wider lens (60 degrees
+  easing to the shared 46; tan courtyard bricks had popped in at the bottom); the climb ends at z 23.5 (the gate pillar's top had cut
+  into the 16:9 corner); the clock fades in 0.35 s after the cut over 0.8 s, and the hour runs from 1.8 s to 7.8 s, half linear and half
+  smoothstep (it had raced through the middle).
+  **Later**: the link preview (`og-cover`) and the teaser still show the old brick crimson.
 - **Milestone wardrobe: Press Badge and Gold Lanyard, 2026-12-18: commit `9ed5f72`**, on `main`; **pushed and deployed to production**
   2026-12-18 (Pages deployment 92e6a3c5; the live bundle `index-BD9kBIWN.js` checked against `dist/`).
   Picked by me after the user said "pick whichever next thing makes MVIT World better": the milestone toast promised "You can wear it in a

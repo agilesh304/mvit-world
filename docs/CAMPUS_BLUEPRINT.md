@@ -16,7 +16,7 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 |---|---|---|
 | Main Gate | `(0, 11.9)`, opening 6.8 | Slate portal with crimson reveal, two open iron leaves, cabin on `-X`, monolith with round eye and slate sign wall on `+X` |
 | Buddha Courtyard | `(0, 0)`, brick to `r 9.7`, rim `r 11` | Radial brick, kerbed shrub ring, seated Buddha facing the gate |
-| Rotunda | `(0, -18.2)`, `r 4.3` | Five glazed storeys with crimson bands, flat roof, open steel halo `r 6`, sweeping entrance canopy |
+| Rotunda | `(0, -18.2)`, `r 4.3` | Five glazed storeys with magenta-crimson bands (the real `#a8174f`), flat roof, open steel halo `r 6`, sweeping glossy entrance canopy with a crimson underside; two glossy columns at `x ±1.95, z -13`; a flat frameless glass front between them (`z -13.55`, closed double doors, silver pull handles), granite planters at the step ends. The ground-floor lobby behind all the glass is drawn by interior mapping (`ROTUNDA_LOBBY`, `SURF.LOBBY`), never built |
 | Main block, left wing | from `(-5.6, -15.2)` to the nose `(-26.6, 8.2)` | White bays near the rotunda, then yellow pilasters and a rooftop pergola |
 | Main block, right wing | from `(6.6, -17.4)` to about `(44, -8)` | Seven bays that turn 0.11 to 0.29 rad, giving the concave sweep; crimson stair in bay 3 |
 | Main block, rear | to `z -52` | One measured roof outline (`MAIN_BLOCK_OUTLINE`) with the rear-left bar, rear court, deep right bar, 3 stair towers |

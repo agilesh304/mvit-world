@@ -20,7 +20,7 @@ import {
   persistLowSpecPreference,
 } from './core/perf/quality';
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
-import { CINE, cineStage, clockText, installCine } from './teaser/cine';
+import { BASE_EXPOSURE, CINE, cineStage, clockText, installCine } from './teaser/cine';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
@@ -150,7 +150,7 @@ export function App() {
 
   const { plugin: activeSeason } = useMemo(() => resolveActiveSeason(), []);
   const palette = useMemo(
-    () => buildWorldPalette(timeParam, activeSeason.palettePatch),
+    () => buildWorldPalette(timeParam, activeSeason.palettePatch, { cinematic: CINE }),
     [timeParam, activeSeason.palettePatch]
   );
 
@@ -1274,11 +1274,12 @@ export function App() {
           shadows="percentage"
           dpr={quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
+          onCreated={CINE ? ({ gl }) => void (cineStage.gl = gl) : undefined}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.05,
+            toneMappingExposure: BASE_EXPOSURE,
           }}
         >
           <ContextRecovery

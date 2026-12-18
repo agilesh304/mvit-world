@@ -36,6 +36,11 @@ export const SURF = {
   GLOSS: 17,
   /** Fish-scale cobbles of the APJ plaza. u, v in metres */
   FAN: 18,
+  /**
+   * The rotunda's lobby seen through its glass (`ROTUNDA_LOBBY`): interior mapping, no room is built. u, v in metres along and up the glass;
+   * seed 1 is the entrance's front (its doors drawn on it), 2 the rest
+   */
+  LOBBY: 19,
 } as const;
 
 const _a = new THREE.Vector3();

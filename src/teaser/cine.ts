@@ -11,7 +11,10 @@ import { livePlayer } from '../core/controller/livePlayer';
 export const CINE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('cine') === '1';
 
 /** What App hands the recorder: the hour setter (rebuilds the palette) and named staging cues (`?cue=1` shots fire them by time) */
-export const cineStage: { hour: ((h: number) => void) | null; cues: Record<string, () => void> } = { hour: null, cues: {} };
+export const cineStage: { hour: ((h: number) => void) | null; cues: Record<string, () => void>; gl: THREE.WebGLRenderer | null } = { hour: null, cues: {}, gl: null };
+
+/** The game's exposure (App's Canvas), what `__cine.exposure` returns to */
+export const BASE_EXPOSURE = 1.05;
 
 type Vec = readonly [number, number, number];
 export interface CineHooks {
@@ -25,6 +28,8 @@ export interface CineHooks {
   hour(h: number): void;
   /** fires a staging cue App registered (`chase`), true if there was one */
   cue(name: string): boolean;
+  /** the lens's exposure (tone mapping), `BASE_EXPOSURE` is the game's: above it the picture burns towards white, as a camera out of shade */
+  exposure(x: number): void;
 }
 
 const _m = new THREE.Matrix4();
@@ -51,6 +56,9 @@ export function installCine(): void {
       const f = cineStage.cues[name];
       f?.();
       return !!f;
+    },
+    exposure(x) {
+      if (cineStage.gl && Number.isFinite(x)) cineStage.gl.toneMappingExposure = x;
     },
   };
   (window as unknown as { __cine?: CineHooks }).__cine = hooks;

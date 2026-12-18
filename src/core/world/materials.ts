@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { WorldPalette } from './palette';
 import { SURF } from './geo';
+import { ROTUNDA_LOBBY } from './layout';
 import { SURFACE_TILE_METRES, getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
 
 /**
@@ -21,6 +22,8 @@ export const sharedUniforms = {
   /** strength of the warm haze around the sun */
   uHaze: { value: 0.2 },
   uCloud: { value: 0.5 },
+  /** low-lying haze, the film's look only (`WorldPalette.lowAir`) */
+  uLowAir: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },
 };
 
@@ -38,6 +41,7 @@ export function applyPaletteToUniforms(p: WorldPalette): void {
   u.uLampGlow.value.set(p.lampBulbEmissive).multiplyScalar(p.lampBulbIntensity);
   u.uHaze.value = p.haze;
   u.uCloud.value = p.cloudCover;
+  u.uLowAir.value = p.lowAir;
 }
 
 const COMMON_GLSL = /* glsl */ `
@@ -67,6 +71,7 @@ const COMMON_GLSL = /* glsl */ `
 
 /** Exponential fog with a warm glow towards the sun; SkyMaterial applies the same factor, so the horizon has no seam */
 const HAZE_GLSL = /* glsl */ `
+  uniform float uLowAir;
   vec3 applyHaze(vec3 fogCol, vec3 dir) {
     float s = pow(max(dot(dir, uSunDir), 0.0), 5.0);
     return fogCol * (1.0 + vec3(1.0, 0.62, 0.28) * s * uHaze);
@@ -75,6 +80,9 @@ const HAZE_GLSL = /* glsl */ `
 const FOG_GLSL = /* glsl */ `
   #ifdef USE_FOG
     float campusFog = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+    // low air: denser near the ground, taken along the ray at its mean height, so far blocks fade from the feet up and aerials stay clear
+    float airY = max(0.5 * (vSWorld.y + cameraPosition.y), 0.0);
+    campusFog = max(campusFog, uLowAir * (1.0 - exp(-vFogDepth * 0.0065 * exp(-airY / 16.0))));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, applyHaze(fogColor, normalize(vSWorld - cameraPosition)), campusFog);
   #endif
 `;
@@ -88,6 +96,9 @@ const SURFACE_VERTEX_PARS = /* glsl */ `
   flat varying float vSurf;
   flat varying float vSeed;
 `;
+
+const LB = ROTUNDA_LOBBY;
+const glf = (n: number): string => n.toFixed(3);
 
 const SURFACE_FRAGMENT_PARS = /* glsl */ `
   precision highp sampler2DArray;
@@ -143,6 +154,120 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     sTilt = (vec3(cHash(vec2(cell, vSeed)), cHash(vec2(vSeed, cell)), 0.5) - 0.5) * 0.05;
     float lit = step(0.58, room);
     sEmissive = uWindowGlow * lit * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.55, closed) * mix(0.8, 1.15, curt);
+  }
+
+  /**
+   * The rotunda's lobby behind the glass, by interior mapping: the view ray from the glass runs into a box that is never built
+   * (ROTUNDA_LOBBY in layout.ts), and whatever it meets first is drawn. True parallax from every angle for one flat or curved pane, no texture.
+   * From the drone clip: a pale granite floor with black angled stripes from the door and a dark ring, yellow walls with a dark rail, a
+   * white wall of pastel squares, the mezzanine's curved peach front overhead, white ceilings with oval cove lights
+   */
+  const vec3 LB_MIN = vec3(${LB.min.map(glf).join(', ')});
+  const vec3 LB_MAX = vec3(${LB.max.map(glf).join(', ')});
+  const vec4 LB_BAL = vec4(${glf(LB.balcony.z)}, ${glf(LB.balcony.radius)}, ${glf(LB.balcony.y0)}, ${glf(LB.balcony.y1)});
+  const vec3 LB_YELLOW = vec3(0.80, 0.53, 0.10);
+  const vec3 LB_WHITE = vec3(0.86, 0.85, 0.82);
+  const vec3 LB_PEACH = vec3(0.86, 0.38, 0.24);
+
+  float lbLine(float d, float hw) { return aaLine(abs(d), hw, fwidth(d)); }
+
+  vec3 lbSquares(vec2 q) {
+    vec2 cell = floor(q / 0.55);
+    float h = cHash(cell + 17.0);
+    vec3 tint = h < 0.25 ? vec3(0.85, 0.45, 0.20) : h < 0.5 ? vec3(0.35, 0.55, 0.80) : h < 0.75 ? vec3(0.55, 0.75, 0.40) : vec3(0.90, 0.75, 0.25);
+    vec2 f = fract(q / 0.55);
+    float sq = step(0.82, cHash(cell * 1.3 + 5.0)) * step(0.08, min(f.x, f.y)) * step(max(f.x, f.y), 0.92);
+    return mix(LB_WHITE, tint, sq * 0.75);
+  }
+
+  vec3 lbFloor(vec2 p) {
+    vec3 c = vec3(0.70, 0.70, 0.72);
+    float rel = LB_MAX.z - p.y; // metres in from the glass
+    float ink = 0.0;
+    for (int k = 0; k < 4; k++) {
+      float fk = float(k);
+      float x0 = -1.35 + fk * 0.9;
+      float s = fk < 1.5 ? -1.0 : 1.0;
+      // each stripe runs in from the door, jogs out on a diagonal, runs on, then jogs back: the clip's angled "circuit" lines
+      float off = s * (clamp(rel - 1.0 - fk * 0.4, 0.0, 0.8) - clamp(rel - 4.2 + fk * 0.3, 0.0, 0.8)) * (0.6 + 0.25 * fk);
+      ink = max(ink, lbLine(p.x - x0 - off, 0.065) * step(rel, 7.0));
+    }
+    ink = max(ink, lbLine(length(p - vec2(0.0, -21.8)) - 2.6, 0.08));
+    return mix(c, vec3(0.03), ink);
+  }
+
+  vec3 lbWall(vec2 q, float yellow) {
+    // q: metres along the wall, up
+    vec3 low = mix(LB_WHITE, LB_YELLOW, yellow);
+    low = mix(low, vec3(0.04), lbLine(q.y - 0.98, 0.035) * yellow);
+    vec3 c = q.y < LB_BAL.z ? low : lbSquares(q);
+    if (yellow < 0.5) c = lbSquares(q);
+    return c * (0.84 + 0.16 * smoothstep(0.2, 0.8, q.y));
+  }
+
+  vec3 lbCeiling(vec2 p, vec2 centre, vec2 radii) {
+    float e = length((p - centre) / radii);
+    float cove = aaLine(abs(e - 1.0) * min(radii.x, radii.y), 0.12, fwidth(e) * min(radii.x, radii.y));
+    return LB_WHITE * mix(0.92, 0.8, step(e, 1.0)) + vec3(1.2, 1.1, 0.9) * cove;
+  }
+
+  vec3 lobbyRoom(vec3 ro, vec3 rd, out float dist) {
+    vec3 sd = vec3(rd.x < 0.0 ? -1.0 : 1.0, rd.y < 0.0 ? -1.0 : 1.0, rd.z < 0.0 ? -1.0 : 1.0);
+    vec3 inv = sd / max(abs(rd), vec3(1e-5));
+    vec3 tf = max((LB_MIN - ro) * inv, (LB_MAX - ro) * inv);
+    float t = min(min(tf.x, tf.y), tf.z);
+    vec3 p = ro + rd * t;
+    vec3 c;
+    if (t == tf.y) c = rd.y < 0.0 ? lbFloor(p.xz) : lbCeiling(p.xz, vec2(0.0, -21.0), vec2(3.2, 2.1));
+    else if (t == tf.z) c = lbWall(vec2(p.x, p.y), step(p.x, 2.5));
+    else c = lbWall(vec2(p.z, p.y), step(p.x, 0.0));
+    // the mezzanine's curved front, a vertical cylinder seen from outside it, and the ceiling under it
+    vec2 o = ro.xz - vec2(0.0, LB_BAL.x);
+    float a = dot(rd.xz, rd.xz);
+    float b = dot(o, rd.xz);
+    float disc = b * b - a * (dot(o, o) - LB_BAL.y * LB_BAL.y);
+    if (disc > 0.0) {
+      float tc = (-b - sqrt(disc)) / a;
+      vec3 q = ro + rd * tc;
+      if (tc > 0.0 && tc < t && q.y > LB_BAL.z && q.y < LB_BAL.w) {
+        t = tc;
+        c = mix(LB_PEACH * (0.9 + 0.1 * (q.y - LB_BAL.z)), LB_WHITE, lbLine(q.y - LB_BAL.w + 0.05, 0.03));
+      }
+    }
+    if (rd.y > 0.0) {
+      float tp = (LB_BAL.z - ro.y) / rd.y;
+      vec3 q = ro + rd * tp;
+      if (tp < t && length(q.xz - vec2(0.0, LB_BAL.x)) < LB_BAL.y) {
+        t = tp;
+        c = lbCeiling(q.xz, vec2(0.0, -21.5), vec2(2.4, 1.5));
+      }
+    }
+    dist = t;
+    return c;
+  }
+
+  void shadeLobby(inout vec3 col) {
+    float dist;
+    vec3 room = lobbyRoom(vSWorld, normalize(vSWorld - cameraPosition), dist);
+    // lit inside, by day a little under the sunlit walls outside, by night warm: it is what you see through the door from the courtyard
+    // seen through tinted glass: a little green-grey and darker than the room itself
+    vec3 light = mix(vec3(0.5, 0.52, 0.52), vec3(0.95, 0.7, 0.42), uNight) * (1.0 - 0.45 * smoothstep(2.0, 12.0, dist));
+    // frameless glass: faint joints, and on the entrance's front the closed double doors, their seam, head and silver patch fittings
+    float u = vSUv.x;
+    float v = vSUv.y;
+    float metal = lbLine(fract(u / 1.1 + 0.5) - 0.5, 0.004) * 0.35 * step(vSeed, 1.5);
+    if (vSeed < 1.5) {
+      float door = step(abs(u), ${glf(LB.entrance.doorHalf)});
+      metal = max(metal, lbLine(u, 0.006) * door * step(v, ${glf(LB.entrance.doorHead)}));
+      metal = max(metal, lbLine(abs(u) - ${glf(LB.entrance.doorHalf)}, 0.012) * step(v, ${glf(LB.entrance.doorHead)}));
+      metal = max(metal, lbLine(v - ${glf(LB.entrance.doorHead)}, 0.014));
+      vec2 fit = vec2(min(abs(abs(u) - ${glf(LB.entrance.doorHalf - 0.07)}), abs(abs(u) - 0.07)), min(abs(v - 0.32), abs(v - ${glf(LB.entrance.doorHead - 0.1)})));
+      metal = max(metal, door * step(fit.x, 0.07) * step(fit.y, 0.045));
+    }
+    col = mix(room * 0.04, vec3(0.62, 0.64, 0.66), metal);
+    sEmissive = room * light * (1.0 - metal);
+    sGlass = 0.11 * (1.0 - metal);
+    sRough = mix(0.06, 0.3, metal);
   }
 
   /** Rotunda curtain wall: tall reflective panes, slightly out of plane so the sky breaks up between them */
@@ -333,6 +458,8 @@ const SURFACE_COLOR = /* glsl */ `
       shadeWindow(col);
     } else if (sid == ${SURF.CURTAIN}) {
       shadeCurtain(col);
+    } else if (sid == ${SURF.LOBBY}) {
+      shadeLobby(col);
     } else if (sid == ${SURF.SOLAR}) {
       shadeSolar(col);
     } else if (sid == ${SURF.FACADE}) {

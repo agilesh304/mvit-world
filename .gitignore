@@ -12,6 +12,7 @@ reference/
 tmp_shots/
 tmp_teaser/
 tmp_trailer/
+tmp_reel/
 
 # reference photos for a session, never committed
 tmp_refs/

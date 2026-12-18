@@ -122,6 +122,23 @@ export const ROTUNDA_SPEC = {
   haloRadius: 6.0,
   canopyRadius: 6.4,
   canopyY: 2.62,
+  /** the two round columns under the canopy: x either side of the axis, z in front of the drum (tucked in to the real spacing) */
+  columnX: 1.95,
+  columnZ: -13.0,
+};
+
+/**
+ * The ground-floor lobby behind the rotunda's glass, from the drone clip: never built, drawn by interior mapping (`SURF.LOBBY`: each pixel
+ * of the glass traces its view ray into this box). Floor at the step's top; the mezzanine balcony's curved peach front is a circle round
+ * (0, `balcony.z`) seen from inside. The glass itself (the entrance's flat front `entrance`, and the drum's ground floor) lies inside the box
+ */
+export const ROTUNDA_LOBBY = {
+  min: [-6.5, 0.2, -26.5] as [number, number, number],
+  max: [6.5, 6.2, -13.5] as [number, number, number],
+  /** low enough that a sliver of its peach front shows at the top of the door glass from the courtyard, as in the clip */
+  balcony: { z: -26, radius: 10, y0: 2.75, y1: 3.55 },
+  /** the flat glass front between the columns: half width, z, and its doors' half width and head */
+  entrance: { half: 2.2, z: -13.55, doorHalf: 0.9, doorHead: 2.3 },
 };
 
 export type BayKind = 'window' | 'narrow' | 'slot' | 'pilaster' | 'endPilaster' | 'blank' | 'pier';

@@ -1,14 +1,19 @@
 import { SURF, pointInPolygon, type GeoBuilder, type P2, type P3 } from '../geo';
 import {
   FLOOR_H, LEFT_FRONT, LEFT_FRONT_BAYS, LEFT_NOSE, MAIN_BLOCK_OUTLINE, PARAPET_H, RIGHT_FRONT, RIGHT_FRONT_SEGMENTS,
-  ROOF_ROOMS, ROTUNDA_SPEC, STAIR_TOWERS, WING_FLOORS, WING_ROOF_Y, type Bay,
+  ROOF_ROOMS, ROTUNDA_LOBBY, ROTUNDA_SPEC, STAIR_TOWERS, WING_FLOORS, WING_ROOF_Y, type Bay,
 } from '../layout';
 import type { CampusContext } from './context';
 
 const WHITE = '#f4f1ea';
 const PIER = '#dfe0df';
 const YELLOW = '#f0c51c';
-const CRIMSON = '#8c1238';
+/** The real campus's magenta-crimson (the drone clip): the rotunda's bands, piers, canopy and columns, and the wings' crimson */
+const CRIMSON = '#a8174f';
+/** The canopy's gloss edge: a shade deeper than the paint, so the noon sky's sheen on it does not run hot pink */
+const CANOPY_EDGE = '#94133f';
+/** The canopy's underside, lit by the courtyard's bounce in the clip */
+const CANOPY_UNDER = '#c23d72';
 const STEEL = '#c9ced3';
 const DARK = '#15181b';
 const GLASS_DEPTH = 0.42;
@@ -154,9 +159,24 @@ function buildRotunda(b: GeoBuilder, ctx: CampusContext): void {
   const glass = rotundaPath(R.radius - 0.2, SEG);
   const BAND = 0.95;
 
-  // Ground floor: recessed lobby glass behind the columns
-  b.mat(SURF.CURTAIN, '#ffffff', 40);
+  // Ground floor: the lobby seen through frameless glass all round (interior mapping, `SURF.LOBBY`)
+  b.mat(SURF.LOBBY, '#ffffff', 2);
   shell(b, rotundaPath(R.radius - 0.55, SEG), 0.2, FLOOR_H);
+  // ...and the entrance: a flat glass front between the columns, its sides running back into the drum, the closed double doors drawn on it
+  const E = ROTUNDA_LOBBY.entrance;
+  const top = R.canopyY;
+  const back = cz + Math.sqrt((R.radius - 0.55) ** 2 - E.half ** 2) - 0.15;
+  b.mat(SURF.LOBBY, '#ffffff', 1).quad([-E.half, 0.2, E.z], [E.half, 0.2, E.z], [E.half, top, E.z], [-E.half, top, E.z], [[-E.half, 0.2], [E.half, 0.2], [E.half, top], [-E.half, top]]);
+  b.mat(SURF.LOBBY, '#ffffff', 2);
+  b.quad([E.half, 0.2, E.z], [E.half, 0.2, back], [E.half, top, back], [E.half, top, E.z]);
+  b.quad([-E.half, 0.2, back], [-E.half, 0.2, E.z], [-E.half, top, E.z], [-E.half, top, back]);
+  ctx.colliders.box('building', 0, (E.z + back) / 2, E.half * 2, E.z - back, 0, top);
+  // tall silver pull handles either side of the doors' seam, on stand-offs
+  b.mat(SURF.GLOSS, STEEL);
+  for (const x of [-0.11, 0.11]) {
+    b.bar([x, 0.82, E.z + 0.065], [x, 1.78, E.z + 0.065], 0.03, 6);
+    for (const y of [0.92, 1.68]) b.bar([x, y, E.z], [x, y, E.z + 0.07], 0.022, 4);
+  }
   // Storeys 1-5 above the canopy
   for (let f = 1; f < 6; f++) {
     const y = f * FLOOR_H;
@@ -167,10 +187,10 @@ function buildRotunda(b: GeoBuilder, ctx: CampusContext): void {
     lip(b, glass, outer, y + BAND, true);
     if (f > 1) lip(b, glass, outer, y, false);
   }
-  const top = R.mainTopY;
+  const roofY = R.mainTopY;
   b.mat(SURF.PAINT, CRIMSON);
-  shell(b, outer, top, top + 0.55);
-  b.mat(SURF.CONCRETE, '#b9a9a0').poly(outer, top + 0.5);
+  shell(b, outer, roofY, roofY + 0.55);
+  b.mat(SURF.CONCRETE, '#b9a9a0').poly(outer, roofY + 0.5);
 
   // Two full-height crimson piers frame the middle bay
   const pierAngle = 0.56;
@@ -189,7 +209,7 @@ function buildRotunda(b: GeoBuilder, ctx: CampusContext): void {
   ctx.railing(rail, 3 * FLOOR_H + BAND, 0.7);
 
   // Lantern, flat roof disc and the open steel halo
-  b.mat(SURF.CURTAIN, '#ffffff', 77).cyl(cx, top + 0.5, cz, R.radius - 0.5, R.radius - 0.5, R.lanternTopY - top - 0.5, 18, { top: false, vBase: 1.0 });
+  b.mat(SURF.CURTAIN, '#ffffff', 77).cyl(cx, roofY + 0.5, cz, R.radius - 0.5, R.radius - 0.5, R.lanternTopY - roofY - 0.5, 18, { top: false, vBase: 1.0 });
   b.mat(SURF.PAINT, CRIMSON);
   b.lathe(cx, cz, [[R.radius - 0.6, R.lanternTopY - 0.02], [R.radius + 0.35, R.lanternTopY], [R.radius + 0.62, R.lanternTopY + 0.2], [R.radius + 0.42, R.lanternTopY + 0.46], [R.radius - 0.5, R.lanternTopY + 0.5]], 24);
   b.mat(SURF.CONCRETE, '#b5a198').ring(cx, cz, 0, R.radius - 0.5, R.lanternTopY + 0.5, 18);
@@ -207,33 +227,54 @@ function buildRotunda(b: GeoBuilder, ctx: CampusContext): void {
 
   // Sweeping entrance canopy with a rounded crimson edge
   const a0 = 0.16;
-  const CSEG = 18;
-  const arc = (r: number): P2[] => Array.from({ length: CSEG + 1 }, (_, i): P2 => {
-    const a = Math.PI - a0 - ((Math.PI - 2 * a0) * i) / CSEG;
-    return [cx + Math.cos(a) * r * 1.06, cz + Math.sin(a) * r];
-  });
+  const CSEG = 28;
+  const angle = (i: number) => Math.PI - a0 - ((Math.PI - 2 * a0) * i) / CSEG;
+  const arc = (r: number): P2[] => Array.from({ length: CSEG + 1 }, (_, i): P2 => [cx + Math.cos(angle(i)) * r * 1.06, cz + Math.sin(angle(i)) * r]);
   const cy = R.canopyY;
   const prof: Array<[number, number]> = [[-0.1, 0], [0.16, 0.1], [0.22, 0.26], [0.1, 0.42], [-0.12, 0.48]];
-  b.mat(SURF.PAINT, CRIMSON);
+  // the rounded edge in gloss, smooth as the clip's: normals round the arc and down the profile (flat facets caught the noon sky in stripes)
+  const profN = prof.map((_, j) => {
+    const [p0, p1] = [prof[Math.max(0, j - 1)], prof[Math.min(prof.length - 1, j + 1)]];
+    const [dr, dy] = [p1[0] - p0[0], p1[1] - p0[1]];
+    const l = Math.hypot(dr, dy);
+    return [dy / l, -dr / l] as const;
+  });
+  const edgeN = (i: number, j: number): P3 => {
+    const a = angle(i);
+    const [rx, rz] = [Math.cos(a) / 1.06, Math.sin(a)];
+    const rl = Math.hypot(rx, rz);
+    return [(rx / rl) * profN[j][0], profN[j][1], (rz / rl) * profN[j][0]];
+  };
+  b.mat(SURF.GLOSS, CANOPY_EDGE);
   for (let k = 0; k < prof.length - 1; k++) {
     const lo = arc(R.canopyRadius + prof[k][0]);
     const hi = arc(R.canopyRadius + prof[k + 1][0]);
     for (let i = 0; i < CSEG; i++)
-      b.quad([lo[i][0], cy + prof[k][1], lo[i][1]], [lo[i + 1][0], cy + prof[k][1], lo[i + 1][1]], [hi[i + 1][0], cy + prof[k + 1][1], hi[i + 1][1]], [hi[i][0], cy + prof[k + 1][1], hi[i][1]]);
+      b.quad([lo[i][0], cy + prof[k][1], lo[i][1]], [lo[i + 1][0], cy + prof[k][1], lo[i + 1][1]], [hi[i + 1][0], cy + prof[k + 1][1], hi[i + 1][1]], [hi[i][0], cy + prof[k + 1][1], hi[i][1]],
+        undefined, [edgeN(i, k), edgeN(i + 1, k), edgeN(i + 1, k + 1), edgeN(i, k + 1)]);
   }
   const rim = arc(R.canopyRadius - 0.12);
   const root = arc(R.radius - 0.1);
-  b.mat(SURF.RIBBED, '#9c3450');
+  b.mat(SURF.RIBBED, '#b0285f');
   for (let i = 0; i < CSEG; i++)
     b.quad([rim[i][0], cy + 0.48, rim[i][1]], [rim[i + 1][0], cy + 0.48, rim[i + 1][1]], [root[i + 1][0], cy + 0.86, root[i + 1][1]], [root[i][0], cy + 0.86, root[i][1]], [[i * 0.9, 0], [i * 0.9 + 0.9, 0], [i * 0.9 + 0.9, 2], [i * 0.9, 2]]);
-  b.mat(SURF.PAINT, '#d8cfc8');
+  b.mat(SURF.PAINT, CANOPY_UNDER);
   lip(b, root, arc(R.canopyRadius - 0.1), cy, false);
 
-  // Two round crimson columns and dark granite steps
-  b.mat(SURF.PAINT, CRIMSON);
-  for (const x of [-2.35, 2.35]) {
-    b.cyl(cx + x, 0, cz + 5.2, 0.4, 0.4, cy, 10, { top: false });
-    ctx.colliders.cyl('prop', cx + x, cz + 5.2, 0.42, 0, cy + 0.4, 8);
+  // Two round glossy columns, tucked in to the clip's spacing, and dark granite steps
+  b.mat(SURF.GLOSS, CRIMSON);
+  for (const x of [-R.columnX, R.columnX]) {
+    b.cyl(cx + x, 0, R.columnZ, 0.4, 0.4, cy, 10, { top: false });
+    ctx.colliders.cyl('prop', cx + x, R.columnZ, 0.42, 0, cy + 0.4, 8);
+  }
+  // Low granite planters at the ends of the steps, each with a leafy clump
+  for (const s of [-1, 1]) {
+    const px = cx + s * 3.75;
+    const pz = -12.9;
+    b.mat(SURF.STONE, '#3d4045').box(px, 0, pz, 1.25, 0.45, 0.8);
+    b.mat(SURF.LEAF, '#3f7d35').lathe(px - s * 0.12, pz, [[0.52, 0.42], [0.6, 0.6], [0.48, 0.86], [0.22, 1.02], [0, 1.06]], 7, 1, 0.75);
+    b.mat(SURF.LEAF, '#548f3e').lathe(px + s * 0.32, pz + 0.05, [[0.3, 0.42], [0.34, 0.62], [0.22, 0.8], [0, 0.86]], 6, 1, 0.8);
+    ctx.colliders.box('prop', px, pz, 1.3, 0.85, 0, 0.9);
   }
   b.mat(SURF.CONCRETE, '#4b4d52');
   for (const [r, h] of [[6.1, 0.1], [5.5, 0.2]] as const) b.cyl(cx, 0, cz, r, r, h, 20, { a0: 0.1, a1: Math.PI - 0.1 });

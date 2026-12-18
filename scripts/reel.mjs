@@ -1,0 +1,221 @@
+/**
+ * The reel, rendered hands-free (no window opens): `npm run reel`. Records the game's shots of `src/reel/reel.ts` the way the teaser's recorder
+ * does (`scripts/trailer.mjs`: one headless page per shot, the page's clock held and stepped by `trailer/clock.js`), at 24 frames a second
+ * to match the real drone clip, with the lens's exposure and the hour set every frame; then cuts them with the real footage in ffmpeg.
+ *
+ *   npm run reel                         both formats: tmp_reel/reel-flare-16x9.mp4 and -9x16.mp4
+ *   npm run reel -- --fmt=port           one format (land or port)
+ *   npm run reel -- --capture            record only;   --compose: cut only, from the frames already recorded
+ *   npm run reel -- --onion              the matching guide: the game's first 1.5 s (with the game's exposure, no burn) laid at 50% over
+ *                                        the real clip as it carries on after the cut, as a video and a contact sheet (tmp_reel/onion-*)
+ *   SHOTS_CHANNEL=chrome npm run reel    Chrome instead of Edge
+ *
+ * Needs ffmpeg on PATH, a build in dist/ (the npm script builds first) and the drone clip at `REAL.file` (not in git).
+ */
+import { createServer } from 'node:http';
+import { readFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { camPose } from '../src/teaser/edit.ts';
+import { REAL, REEL_FPS, SHOTS, reelExposure, reelHour, reelKeys, BASE_EXPOSURE } from '../src/reel/reel.ts';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dist = path.join(root, 'dist');
+const out = path.join(root, 'tmp_reel');
+const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1']));
+const FORMATS = { land: { w: 1920, h: 1080, name: '16x9' }, port: { w: 1080, h: 1920, name: '9x16' } };
+const fmts = (args.get('fmt') ?? 'land,port').split(',').filter((f) => f in FORMATS);
+const onion = args.has('onion');
+const doCapture = !args.has('compose');
+const doCompose = !args.has('capture') && !onion;
+const BASE_Q = 'autospawn&solo=1&nosound=1&cine=1&ultra=1&lowspec=0';
+const CLOCK = path.join(root, 'scripts', 'trailer', 'clock.js');
+const FONT = 'C\\:/Windows/Fonts/bahnschrift.ttf';
+const realFile = path.join(root, REAL.file);
+
+for (const [ok, msg] of [
+  [existsSync(path.join(dist, 'index.html')), 'No dist/ build: run `npm run reel` (it builds first).'],
+  [spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0, 'ffmpeg is not on PATH.'],
+  [existsSync(realFile), `The drone clip is not at ${REAL.file}.`],
+]) if (!ok) { console.error(msg); process.exit(1); }
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.wasm': 'application/wasm' };
+function serve() {
+  const server = createServer(async (req, res) => {
+    const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
+    let file = path.join(dist, url);
+    if (!file.startsWith(dist) || !existsSync(file) || url.endsWith('/')) file = path.join(dist, 'index.html');
+    try {
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+      res.end(await readFile(file));
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+const ff = (argv, what) => {
+  const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...argv], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`ffmpeg could not ${what}`);
+};
+const frames = (len) => Math.ceil(len * REEL_FPS);
+const pad = (n) => String(n).padStart(4, '0');
+
+/** One shot, one page: boot, reach the staged spot, hold the clock, then step 1/24 s and save each picture */
+async function capture(browser, base, shot, fmtId, { clean = false, len = shot.len } = {}) {
+  const fmt = FORMATS[fmtId];
+  const id = clean ? `${shot.id}~clean` : shot.id;
+  const dir = path.join(out, fmtId, id);
+  const hash = createHash('sha1').update(JSON.stringify({ shot, fmtId, clean, len, clock: readFileSync(CLOCK, 'utf8').length, dist: readFileSync(path.join(dist, 'index.html'), 'utf8') })).digest('hex').slice(0, 12);
+  const metaFile = path.join(dir, 'meta.json');
+  if (existsSync(metaFile) && !args.has('fresh') && JSON.parse(await readFile(metaFile, 'utf8')).hash === hash) return console.log(`  ${fmtId} ${id}: kept`);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  const t0 = Date.now();
+  const context = await browser.newContext({ viewport: { width: fmt.w, height: fmt.h }, deviceScaleFactor: 1 });
+  await context.addInitScript({ path: CLOCK });
+  const page = await context.newPage();
+  const bad = [];
+  page.on('pageerror', (e) => bad.push(e.message));
+  try {
+    const q = `${BASE_Q}&${shot.q}`;
+    await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(() => !!document.querySelector('canvas') && !!window.__cine, null, { timeout: 180000, polling: 250 });
+    await page.waitForTimeout(7000);
+    const spot = /(?:^|&)at=(-?[\d.]+),(-?[\d.]+)/.exec(q);
+    if (spot) {
+      const there = await page
+        .waitForFunction(([x, z]) => { const p = window.__cine.player(); return Math.hypot(p[0] - x, p[2] - z) < 2.5; }, [Number(spot[1]), Number(spot[2])], { timeout: 60000, polling: 200 })
+        .then(() => true, () => false);
+      if (!there) bad.push('never reached its at=');
+      await page.waitForTimeout(1500);
+    }
+    await page.evaluate(() => window.__vt.hold());
+    const dt = 1000 / REEL_FPS;
+    const n0 = -Math.round(1.0 * REEL_FPS); // a second of warm-up on the first pose: shadows, the palette, the exposure settle
+    for (let n = n0; n < frames(len); n++) {
+      const t = Math.max(0, n / REEL_FPS);
+      const pose = camPose(reelKeys(shot, fmtId), t, shot.len, [0, 0, 0]);
+      const data = await page.evaluate(
+        ([p, ms, take, h, ex]) => {
+          if (h !== null) window.__cine.hour(h);
+          window.__cine.exposure(ex);
+          window.__cine.cam(p.from, p.at, p.fov, p.player);
+          window.__vt.step(ms);
+          return take ? document.querySelector('canvas').toDataURL('image/jpeg', 0.95) : '';
+        },
+        [pose, dt, n >= 0, reelHour(shot, t), clean ? BASE_EXPOSURE : reelExposure(shot, t)]
+      );
+      if (n >= 0) await writeFile(path.join(dir, `${pad(n)}.jpg`), Buffer.from(data.slice(data.indexOf(',') + 1), 'base64'));
+    }
+    await writeFile(metaFile, JSON.stringify({ hash, frames: frames(len) }));
+    console.log(`  ${fmtId} ${id}: ${frames(len)} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s${bad.length ? ` (${bad.length} page errors: ${bad[0]})` : ''}`);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * The real clip as each format shows it: 16:9 whole, 9:16 a 608 px crop (the same lens, so the game's shots keep their field of view) that
+ * drifts to centre the doorway before the cut. `len` is how long the clip runs in this cut (its own time starts at 0)
+ */
+function realView(fmtId, len) {
+  if (fmtId === 'land') return 'scale=1920:1080';
+  const { from, to, drift } = REAL.portCrop;
+  const k = `clip((t-${(len - drift).toFixed(3)})/${drift.toFixed(3)}\,0\,1)`;
+  return `crop=608:1080:x='${from}+${to - from}*(${k})*(${k})*(3-2*(${k}))':y=0,scale=1080:1920:flags=lanczos,unsharp=5:5:0.6`;
+}
+
+/**
+ * The minimal clock: "11:30 IST" running to "17:40 IST" with the shot's hour. ffmpeg's expression is the same smoothstep as `reelHour`,
+ * in minutes; it shows from `show` seconds into the 3D part
+ */
+function clockFilter(fmtId, shot, offset, show) {
+  const { at, from, to } = shot.hours;
+  const k = `clip((t-${(offset + from).toFixed(3)})/${(to - from).toFixed(3)}\\,0\\,1)`;
+  const m = `floor(${(at[0] * 60).toFixed(2)}+${((at[1] - at[0]) * 60).toFixed(2)}*(0.5*(${k})+0.5*(${k})*(${k})*(3-2*(${k})))+0.5)`;
+  const size = fmtId === 'land' ? 38 : 50;
+  const x = fmtId === 'land' ? 72 : 64;
+  const y = fmtId === 'land' ? 'h-110' : 'h-260';
+  const a = `clip((t-${(offset + show).toFixed(3)})/0.8\\,0\\,1)`;
+  const alpha = `(${a})*(${a})*(3-2*(${a}))`;
+  return `drawtext=fontfile='${FONT}':text='%{eif\\:trunc(${m}/60)\\:d\\:2}\\:%{eif\\:mod(${m}\\,60)\\:d\\:2} IST':` +
+    `fontsize=${size}:fontcolor=white:alpha='${alpha}':x=${x}:y=${y}:shadowcolor=black@0.35:shadowx=0:shadowy=2`;
+}
+
+/** The flare cut: the real pull-back burns to white at the canopy, the game's picks up burnt out and recovers */
+function composeFlare(fmtId) {
+  const shot = SHOTS.find((s) => s.id === 'pullback');
+  const fmt = FORMATS[fmtId];
+  const dir = path.join(out, fmtId, shot.id);
+  const realLen = REAL.cut - REAL.in[fmtId];
+  const burn = REAL.cut - REAL.burn;
+  const file = path.join(out, `reel-flare-${fmt.name}.mp4`);
+  const [veil, veilTau] = shot.burn.veil;
+  const size = `${fmt.w}x${fmt.h}`;
+  // the clip climbs into white (accelerating, as its own brightness does), the game falls out of it: a veil over the exposure's own recovery
+  const graph = [
+    `[0:v]${realView(fmtId, realLen)},setsar=1,fps=${REEL_FPS},format=yuv420p[r0]`,
+    `color=c=white:s=${size}:r=${REEL_FPS}:d=${realLen.toFixed(3)},format=yuv420p[w0]`,
+    `[r0][w0]blend=all_expr='A+(B-A)*pow(clip((T-${(realLen - burn).toFixed(3)})/${burn.toFixed(3)}\,0\,1)\,2)'[real]`,
+    `[1:v]scale=${fmt.w}:${fmt.h},setsar=1,format=yuv420p[g0]`,
+    `color=c=white:s=${size}:r=${REEL_FPS}:d=${shot.len.toFixed(3)},format=yuv420p[w1]`,
+    `[g0][w1]blend=all_expr='A+(B-A)*${veil}*exp(-T/${veilTau})'[game]`,
+    `[real][game]concat=n=2:v=1:a=0,noise=alls=5:allf=t,${clockFilter(fmtId, shot, realLen, 0.35)}[v]`,
+  ].join(';');
+  ff(['-ss', String(REAL.in[fmtId]), '-t', realLen.toFixed(3), '-i', realFile, '-framerate', String(REEL_FPS), '-i', path.join(dir, '%04d.jpg'),
+    '-filter_complex', graph, '-map', '[v]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], 'cut the flare');
+  console.log(`  wrote ${path.relative(root, file)} (${(realLen + shot.len).toFixed(1)} s)`);
+}
+
+/** The matching guide: the game's clean first 1.5 s at 50% over the real clip carrying on from the cut */
+function composeOnion(fmtId) {
+  const shot = SHOTS.find((s) => s.id === 'pullback');
+  const dir = path.join(out, fmtId, `${shot.id}~clean`);
+  const fmt = FORMATS[fmtId];
+  const video = path.join(out, `onion-${fmt.name}.mp4`);
+  ff(['-ss', String(REAL.cut), '-t', '1.5', '-i', realFile, '-framerate', String(REEL_FPS), '-i', path.join(dir, '%04d.jpg'), '-filter_complex',
+    `[0:v]${realView(fmtId, 0)},setsar=1,fps=${REEL_FPS}[r];[1:v]scale=${fmt.w}:${fmt.h},setsar=1[g];[r][g]blend=all_mode=normal:all_opacity=0.5,format=yuv420p[v]`,
+    '-map', '[v]', '-c:v', 'libx264', '-crf', '18', video], 'lay the onion skin');
+  // the sheet: before the cut (real), then the overlay at 0, 0.25, 0.5 and 1 s
+  const tw = fmtId === 'land' ? 640 : 360;
+  const th = Math.round((tw * fmt.h) / fmt.w);
+  const sheet = path.join(out, `onion-${fmt.name}.jpg`);
+  ff(['-ss', String(REAL.burn - 0.3), '-i', realFile, '-i', video, '-filter_complex',
+    `[0:v]${realView(fmtId, 0.3)},scale=${tw}:${th},trim=end_frame=1[a];` +
+    `[1:v]select='eq(n\\,0)+eq(n\\,6)+eq(n\\,12)+eq(n\\,24)',scale=${tw}:${th},tile=4x1[b];` +
+    `[a][b]hstack=inputs=2`, '-frames:v', '1', sheet], 'draw the onion sheet');
+  console.log(`  wrote ${path.relative(root, video)} and ${path.relative(root, sheet)}`);
+}
+
+await mkdir(out, { recursive: true });
+const server = await serve();
+const base = `http://127.0.0.1:${server.address().port}/`;
+const browser = await chromium.launch({
+  channel: process.env.SHOTS_CHANNEL || 'msedge',
+  headless: true,
+  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'],
+});
+const t0 = Date.now();
+try {
+  for (const f of fmts) {
+    if (doCapture) {
+      console.log(`Recording ${f} (${FORMATS[f].w} x ${FORMATS[f].h}):`);
+      for (const s of SHOTS) {
+        if (onion) await capture(browser, base, s, f, { clean: true, len: 1.5 });
+        else await capture(browser, base, s, f);
+      }
+    }
+    if (onion) composeOnion(f);
+    if (doCompose) composeFlare(f);
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(`Done in ${((Date.now() - t0) / 1000).toFixed(0)} s.`);
