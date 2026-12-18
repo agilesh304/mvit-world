@@ -25,7 +25,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
     one instanced draw call, 3D so it is in the selfie. Sheru turns and poses when a selfie is taken near him. Reference pictures:
     `tmp_hero/` (the user's Sheru turnaround and the gazebo corner screenshot).
   - **Phase 8**: `npm run og` stays the campus picture (crimson golden hour or blue-hour Nightfall), not a Sheru selfie.
-- **Selfie Mode (Phases 1-3), 2026-12-18: commit `SELFIE_COMMIT`**, on `main`; not pushed, not deployed. **Next: the user's phone test**
+- **Selfie Mode (Phases 1-3), 2026-12-18: commit `a3dc6db`**, on `main`; not pushed, not deployed. **Next: the user's phone test**
   (`npm run dev -- --host`), then Phases 4-7.
   - **Where**: the HUD's camera chip beside the view chip (icon only on a phone held sideways), or P. App's `selfieAllowed`: roaming, not in
     Ground League, on a seat, in Holiday Snap, a cut-scene or a PT Sir chase; any of those starting puts the phone away. While it is on the
