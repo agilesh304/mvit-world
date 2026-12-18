@@ -15,6 +15,7 @@ How it works:
   The views share the picture's own scale and soles, so eyes, chin and hairline meet at the same heights. Arms take front and back only
 - the side torso is baked with the near arm painted out, the front torso once more with the ID painted out (`?id=0`), the neck under the
   jaw painted skin (the chin's shadow and the nape's hair otherwise ring it dark)
+- the head ends at the chin's last row and its neck runs on inside the collar; the torso starts just under the chin (no ledge, no gap)
 - a stylize pass (edge-aware smoothing, eased contrast and saturation, softly stepped tones, matte highlights) so it sits beside the NPCs
 """
 
@@ -126,22 +127,38 @@ def ring_v(py, fx, sz):
     return [round(wy(py), 4), round(((fa + fb) / 2 - FCX) * K, 4), round((fb - fa) / 2 * K, 4), round(((sa + sb) / 2 - SCX) * K, 4), round((sb - sa) / 2 * K, 4)]
 
 
-# ---- head and neck: front width, side depth
+# ---- head and neck: front width, side depth, down to the chin's last row (the side view's front edge leaves the beard for the throat
+# between rows 298 and 302)
+CHIN_ROW = 298
 head = []
-for py in [TOP + 3, 90, 102, 118, 138, 160, 185, 210, 235, 255, 272, 288, 300]:
+for py in [TOP + 3, 90, 102, 118, 138, 160, 185, 210, 235, 255, 272, 288, CHIN_ROW]:
     f = span((FRONT[0] + 300, FRONT[1] - 300), py)
     s = span(SIDE, py)
     head.append(ring_v(py, f, s))
 
-# ---- torso: collar to crotch. Above the armpits the front run takes the arms in: clamp it to the shoulders
+# ---- torso: collar to crotch, from just under the chin. Above the armpits the front run takes the arms in: clamp it to the shoulders.
+# It used to start at row 296, where the side view still held the beard: its top ring (capped) stood out round the neck as a ledge with a
+# dark pinch under it, the black "choker" in a close selfie
 SHOULDER_HALF = 150
+NECK_TOP_ROW = 302
 torso = []
-for py in [296, 306, 318, 334, 352, 375, 405, 440, 480, 530, 590, 650, 710, 770, 820, 850, 872, 890]:
+for py in [NECK_TOP_ROW, 306, 318, 334, 352, 375, 405, 440, 480, 530, 590, 650, 710, 770, 820, 850, 872, 890]:
     f = central(FRONT, py, int(FCX), SHOULDER_HALF)
     s = span(SIDE, py)
     if py >= 885:  # the crotch: the legs part in front, keep the hips' width
         f = central(FRONT, 870, int(FCX), SHOULDER_HALF)
     torso.append(ring_v(py, f, s))
+
+# ---- the neck runs on down inside the collar: rings a few millimetres inside the torso's own (never wider than the throat), so head and
+# torso overlap with no gap and no ledge whichever way the head turns; the head's open end is hidden in the torso
+def _torso_ring(py):
+    return ring_v(py, central(FRONT, py, int(FCX), SHOULDER_HALF), span(SIDE, py))
+
+
+_throat = _torso_ring(NECK_TOP_ROW)
+for py, inset in [(NECK_TOP_ROW, 0.003), (312, 0.007), (324, 0.011)]:
+    y, cx, hw, cz, hd = _torso_ring(py)
+    head.append([y, cx, round(min(hw, _throat[2]) - inset, 4), cz, round(min(hd, _throat[4]) - inset, 4)])
 
 # ---- legs: each run of its own in front, both legs as one in the side view
 leg_rows = [875, 905, 960, 1040, 1110, 1150, 1200, 1280, 1360, 1392, 1410, 1428, 1450, SOLE]
