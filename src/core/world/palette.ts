@@ -415,7 +415,7 @@ export function buildWorldPalette(
     nightFactor,
     haze: 0.1 + goldenHour * 0.32,
     cloudCover: 0.55,
-    windowWake: Math.max(THREE.MathUtils.smoothstep(hourFloat, 17.75, 19.6), 1 - THREE.MathUtils.smoothstep(hourFloat, 5.3, 6.7)),
+    windowWake: Math.max(THREE.MathUtils.smoothstep(hourFloat, 17.4, 20.2), 1 - THREE.MathUtils.smoothstep(hourFloat, 5.3, 6.7)),
     afterglow: `#${new THREE.Color('#f2a24e').multiplyScalar(0.45 * THREE.MathUtils.smoothstep(hourFloat, 18.2, 18.9) * (1 - THREE.MathUtils.smoothstep(hourFloat, 19.45, 20.15))).getHexString()}`,
     lowAir: look.cinematic ? (isNight ? 0.3 : 0.55) : 0,
     timeLabel: label,

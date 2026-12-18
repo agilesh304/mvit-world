@@ -83,6 +83,7 @@ const SHOTS = [
   { name: 'entrance-night', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
   { name: 'entrance-side', device: DESKTOP, query: 'autospawn&id=1&at=5.5,-7.5,0.6&time=12:00', wait: 7 },
   { name: 'bluehour-1830', device: DESKTOP, query: 'autospawn&id=1&at=0,8,3.14&time=18:30', wait: 7 },
+  { name: 'bluehour-1855', device: DESKTOP, query: 'autospawn&id=1&at=0,8,3.14&time=18:55', wait: 7 },
   { name: 'bluehour-1915', device: DESKTOP, query: 'autospawn&id=1&at=0,8,3.14&time=19:15', wait: 7 },
   { name: 'bluehour-1945', device: DESKTOP, query: 'autospawn&id=1&at=0,8,3.14&time=19:45', wait: 7 },
   { name: 'bluehour-west', device: DESKTOP, query: 'autospawn&id=1&at=-20,20,-2.3&time=18:55', wait: 7 },

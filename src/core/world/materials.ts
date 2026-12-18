@@ -45,7 +45,7 @@ export function applyPaletteToUniforms(p: WorldPalette): void {
   u.uSkyTop.value.set(p.skyTop);
   u.uSkyHorizon.value.set(p.skyHorizon);
   u.uSkyLight.value.set(p.hemiSky).multiplyScalar(p.hemiIntensity);
-  u.uWindowGlow.value.set(WINDOW_LAMP).multiplyScalar(0.95);
+  u.uWindowGlow.value.set(WINDOW_LAMP).multiplyScalar(1.1);
   u.uWindowWake.value = p.windowWake;
   u.uAfterglow.value.set(p.afterglow);
   u.uLampGlow.value.set(p.lampBulbEmissive).multiplyScalar(p.lampBulbIntensity);
@@ -142,7 +142,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
    * first, and off again in the same order at dawn
    */
   float wakeLight(float id) {
-    float at = cHash(vec2(id, 7.31)) * 0.9;
+    float at = pow(cHash(vec2(id, 7.31)), 1.7) * 0.95; // most rooms early in the evening, a tail still switching on at eight
     float k = clamp((uWindowWake - at) / 0.012, 0.0, 1.0);
     if (k >= 1.0) return 1.0;
     if (k <= 0.0) return 0.0;
@@ -176,8 +176,8 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     sGlass = (1.0 - bars) * (1.0 - transom) * 0.075;
     sRough = mix(0.14, 0.8, max(bars, transom));
     sTilt = (vec3(cHash(vec2(cell, vSeed)), cHash(vec2(vSeed, cell)), 0.5) - 0.5) * 0.05;
-    float lit = step(0.58, room);
-    sEmissive = uWindowGlow * lit * wakeLight(vSeed * 13.1 + floor(cell / 4.0)) * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.55, closed) * mix(0.8, 1.15, curt);
+    float lit = step(0.22, room);
+    sEmissive = uWindowGlow * lit * wakeLight(vSeed * 13.1 + floor(cell / 4.0)) * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.8, closed) * mix(0.8, 1.15, curt);
   }
 
   /**
@@ -359,7 +359,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     col = mix(col, glass, win);
     sGlass = win * 0.07 * (1.0 - smoothstep(0.4, 1.5, fw));
     sRough = mix(0.88, 0.2, win);
-    sEmissive = uWindowGlow * win * step(0.62, h) * wakeLight(h * 131.0 + vSeed * 0.0001) * (0.55 + 0.4 * h);
+    sEmissive = uWindowGlow * win * step(0.15, h) * wakeLight(h * 131.0 + vSeed * 0.0001) * (0.55 + 0.4 * h);
   }
 
   /** Patchwork farmland outside the campus, as seen from the drone: paddy, ploughed earth, dry straw */
