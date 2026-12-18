@@ -25,6 +25,34 @@ _Last updated: 2026-12-19. Update this file at the end of every session._
     one instanced draw call, 3D so it is in the selfie. Sheru turns and poses when a selfie is taken near him. Reference pictures:
     `tmp_hero/` (the user's Sheru turnaround and the gazebo corner screenshot).
   - **Phase 8**: `npm run og` stays the campus picture (crimson golden hour or blue-hour Nightfall), not a Sheru selfie.
+- **Sheru Bhai's VIP corner (Phases 4-7), 2026-12-19: commit `PENDING`**, on `main`; not pushed, not deployed. The user to test on a
+  phone (`npm run dev -- --host`): walk to the gazebo garden's front steps (from the main gate, left along the road).
+  - **The corner** (`vipCorner.ts` data, `build/vipCorner.ts` static props, in the courtyard and vehicles chunks, so no new draw calls): a red
+    carpet up the steps between eight brass stanchions with velvet ropes, a gold drum podium, the locked brass Petition Box on a stand left
+    of the steps, and his boxy pearl-white car with a gold grille, trim and rims on the plaza paving by the kerb (0.73 off the road).
+  - **Layout change from the plan**: Sheru does not stand at the head of the carpet. There he blocked the steps' way into the garden (verify's
+    gazebo check failed). It is a reception line now: Sheru on his podium just right of the carpet's head, one bodyguard across the carpet,
+    the other at his shoulder. You walk the carpet up between them; Sheru is 1.1 from that lane.
+  - **The rig** (`sheruRig.ts`): Sheru (white lion, cream three-piece suit, gold chains and medallion, black aviators with a gold rim, watch,
+    ring, white shoes) and both bodyguards (black suits, shades, earpieces) as ONE mesh on the guards' program (`guard-rig-15`, no new
+    program), 1,920 triangles Full, 1,328 Smooth (no chain links, whiskers, tail or mane tufts).
+  - **What he does** (`SheruLayer.tsx`): the boss's stance, a royal wave as you come up (within 7), the aviators adjusted now and then, head
+    and body turned to you; the bodyguards' heads follow you, else scan the plaza. **Selfie with him** (within 6): he turns to the lens and
+    strikes thumbs / point / arms folded / aviators, the next one at each shutter, the aviators' glint flashing; a selfie line follows once
+    the camera comes down. **His lines** (`copy.sheru`, both voices) by turns every 6.5 s within 9, in a gold-edged HTML card (`.sheru-say`):
+    never in a photo, hidden while the selfie is out.
+  - **Make It Rain** (spot 'rain', E or the action button by him; `sheru.ts`, `rainMesh.ts`): his right paw flung up, 56 golden passes and
+    coupons thrown out over the carpet, fluttering down to lie on the steps and fading; 3.6 s, then 8 s before he throws again (a "reloading"
+    toast). One instanced draw call while it plays, 3D, so it is in a selfie. **For show only**: no coins, attendance or conduct.
+    **Petition Box** (spot 'petition'): a toast, "locked". `?rain=0.4` holds a burst mid-flight for shots.
+  - Checks: `tsc`; `npm run verify` all pass, with a new Sheru Bhai section (one mesh on the guards' program, gestures solve, Smooth lighter,
+    the rain's call and cooldown, the corner's car, solids and lane), Sheru (per tier) and the rain counted in every view's budget (Full 45
+    calls, Smooth 41; Fast 89.3% of Full, was 89.5%). Shots (`npm run shots -- vip`, viewed): `vip-corner-day`, `vip-corner-night`,
+    `vip-rain-phone`, `vip-selfie`. GPU on Smooth 950 x 426 (`gpu-vip`, `gpu-vip-rain`): 60-61 fps, 31 calls, 32 with the rain, GPU 11.1-11.4 ms,
+    29 programs either way.
+  - Not checked: a real phone; the bodyguards' heads read as blocky boxes close up in a selfie; the reduced-motion path (the passes simply
+    lie on the ground) only by reading the code.
+  - Next: the user's phone test; then Phase 8 (OG refresh, keeping the campus picture). No push or deploy until the user says so.
 - **Selfie POV upgrade (the user's phone test of `a3dc6db`), 2026-12-19: commit `2247e4a`**, on `main`; not pushed, not deployed. The user:
   the preview, Stamp, Polaroid and Story look right; the arm held out to the side with a black phone read as someone else filming, and got
   cut off in Square and Story; Flex's elbow stuck out into the people beside; the guards' cones showed in Polaroids.

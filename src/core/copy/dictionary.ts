@@ -311,6 +311,20 @@ export interface Copy {
     invite: string;
     shareText(place: string): string;
   };
+  /**
+   * Sheru Bhai's VIP corner at the gazebo garden's steps (world/vipCorner.ts, SheruLayer.tsx): his name, the lines he says by turns while you
+   * are near, the ones for Make It Rain and for a selfie with him, the locked Petition Box. Make It Rain is for show: never coins, attendance
+   * or conduct, and the lines say so
+   */
+  sheru: {
+    name: string;
+    lines: string[];
+    rain: string[];
+    selfie: string[];
+    petition: { title: string; body: string };
+    /** a second Make It Rain inside the cooldown */
+    rainWait: string;
+  };
   /** Sitting on a bench (world/seats.ts). `any` fits every hour. The place of a line is also the name of its voice clip (audio/voiceClips.ts) */
   scenic: {
     standUp: string;
@@ -571,7 +585,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -930,6 +944,23 @@ const GENERAL: Copy = {
     longPress: 'Or press and hold the photo to save it',
     invite: 'Walk the campus with me',
     shareText: (place) => `A selfie at ${place}, MVIT World. Come walk the campus:`,
+  },
+  sheru: {
+    name: 'Sheru Bhai',
+    lines: [
+      'Sheru Bhai does not take attendance. Attendance takes Sheru Bhai.',
+      'Aviators on. The sun is now the sun\'s problem.',
+      'Petitions are welcome. Reading them is a next-semester activity.',
+      'One selfie with me and your aura levels up. Free of cost.',
+      'The car is parked. The vibe never parks.',
+      'Cream suit, gold chains, zero backlogs. Mostly.',
+      'My bodyguards do not smile. I smile for all three of us.',
+      'Red carpet is for everyone. Walking on it slowly is for legends.',
+    ],
+    rain: ['Make it rain! Golden passes for everyone!', 'Coupons for the whole campus. Valid nowhere, looks amazing.', 'Gold for my people! (Purely decorative.)'],
+    selfie: ['Left side, my best side.', 'Flash on. Mass on.', 'Tag me in your heart.', 'Another one. The lion is warmed up.'],
+    petition: { title: 'Petition Box: locked', body: 'A brass padlock the size of a samosa. Sheru Bhai reads petitions next semester.' },
+    rainWait: 'Sheru Bhai is reloading the gold. One moment.',
   },
   scenic: {
     standUp: 'Stand up',
@@ -1463,7 +1494,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -1771,6 +1802,23 @@ const LOCAL: Copy = {
     longPress: 'Illa na photo mela long-press panni save pannu',
     invite: 'Vaa, campus suthi paakalaam',
     shareText: (place) => `${place} la oru selfie, MVIT World la! Nee um vaa:`,
+  },
+  sheru: {
+    name: 'Sheru Bhai',
+    lines: [
+      'Naan attendance edukka maaten. Attendance dhaan ennai edukkum.',
+      'Cooling glass pottachu. Ini veyil oda problem adhu.',
+      'Petition podunga. Padikkaradhu next semester la.',
+      'Ennoda oru selfie, unnoda aura full upgrade. Free of cost.',
+      'Car park aachu. Vibe mattum park aagaadhu.',
+      'Cream suit, gold chain, arrear zero. Mostly.',
+      'En bodyguards sirikka maattaanga. Moonu perukkum naane sirippen.',
+      'Red carpet ellarukkum. Slow ah nadakkaradhu legends ku mattum.',
+    ],
+    rain: ['Mazhai varudhu! Golden pass ellarukkum!', 'Full campus ku coupon. Engayum valid illa, aana semma look.', 'En makkalukku thangam! (Summa show ku thaan.)'],
+    selfie: ['Left side dhaan en best side.', 'Flash on. Mass on.', 'Heart la tag pannu, machi.', 'Innoru click. Singam ready.'],
+    petition: { title: 'Petition Box: poottu', body: 'Samosa size brass poottu. Sheru Bhai next semester la padippaaru.' },
+    rainWait: 'Sheru Bhai gold reload panraaru. Oru nimisham.',
   },
   scenic: {
     standUp: 'Ezhundhuko',

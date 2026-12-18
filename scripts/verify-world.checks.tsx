@@ -139,6 +139,10 @@ import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
 import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_ALERT, PT_ALERT_CONDUCT, PT_CONDUCT, PT_COOLDOWN, PT_DISPATCH, PT_HOURS, PT_NIGHT, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, ptNightDuty, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
 import { musicForHour, pickMusic } from '../src/core/audio/soundtrack';
 import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } from '../src/core/world/ptRig';
+import { SHERU_HANDS, SHERU_PART_COUNT, SHERU_POSES, buildSheruGeometry, createSheruMesh, sheruGestures, sheruZone } from '../src/core/world/sheruRig';
+import { RAIN, askRain, rainProgress, sheruState } from '../src/core/world/sheru';
+import { createRainMesh } from '../src/core/world/rainMesh';
+import { SHERU_SELFIE_RANGE, VIP_BOX, VIP_CAR, VIP_GUARDS, VIP_ON, VIP_POSTS, VIP_SHERU, vipAt, vipWorld } from '../src/core/world/vipCorner';
 import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
 import { runLock, runsByKey, toggleRun } from '../src/core/controller/runToggle';
 import { buildArena } from '../src/core/league/buildArena';
@@ -325,7 +329,16 @@ const stoneAtWorst = (x: number) => (STONE_ZONE.x = Math.min(COURSE.maxX, Math.m
 const heldBudget = createHeldSnackMesh();
 heldBudget.geometry = heldSnackGeometry('fresh-lime');
 heldBudget.visible = true;
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks);
+// Sheru Bhai and his bodyguards (one rig call near the gazebo steps, each tier its own build) and Make It Rain (one more, counted as if
+// always playing)
+const SHERU_AT = vipWorld(VIP_SHERU);
+const SHERU_BOUNDS = new THREE.Sphere(new THREE.Vector3(SHERU_AT[0], 1.2, SHERU_AT[1]), 2.6);
+const sheruTiers = { full: createSheruMesh(true, SHERU_BOUNDS).mesh, fast: createSheruMesh(false, SHERU_BOUNDS).mesh };
+for (const m of Object.values(sheruTiers)) tagZone(m, sheruZone(...SHERU_AT));
+const rainBudget = tagZone(createRainMesh(), sheruZone(...SHERU_AT));
+rainBudget.visible = VIP_ON;
+extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks, rainBudget);
+if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -350,6 +363,8 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   const worst = { calls: 0, tris: 0, at: '' };
   const refresh = { calls: 0, tris: 0 };
   const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
+  sheruTiers.full.visible = scene === full;
+  sheruTiers.fast.visible = scene === low;
   for (const { name, p: [x, , z] } of stops) {
     stoneAtWorst(x);
     aimSun(sun, day, x, z);
@@ -3354,6 +3369,61 @@ console.log('\n== PT Sir ==');
   check('PT Sir is one mesh and one draw call that casts no shadow, every gesture solves, and his uniforms fit old phones',
     ptArmFaults.length === 0 && Math.max(...parts) === PT_PART_COUNT - 1 && PT_PART_COUNT * 4 < 128 && !ptMesh.castShadow && ptMesh.children.length === 0 && (ptGeo.attributes.position.array as Float32Array).every(Number.isFinite),
     ptArmFaults.join(', ') || `${ptGeo.attributes.position.count / 3} triangles, ${PT_PART_COUNT * 4} uniform vectors`);
+}
+
+// ================================================================ Sheru Bhai's VIP corner (vipCorner.ts, sheruRig.ts, SheruLayer.tsx)
+console.log('\n== Sheru Bhai ==');
+{
+  // ---- The rig: one mesh for the three of them, on the guards' program, every gesture solves, Smooth's build lighter
+  const SG = sheruGestures();
+  const faults: string[] = [];
+  for (const [name, hands] of Object.entries(SHERU_HANDS) as Array<[keyof typeof SHERU_HANDS, (typeof SHERU_HANDS)[keyof typeof SHERU_HANDS]]>)
+    hands.forEach((target, i) => {
+      const d = handPoint(i ? -1 : 1, SG[name][i], new THREE.Vector3()).distanceTo(new THREE.Vector3(...target));
+      if (d > 0.06) faults.push(`${name} ${i ? 'right' : 'left'} ${(d * 100).toFixed(0)} cm off`);
+    });
+  const [hi, lo] = [buildSheruGeometry(true), buildSheruGeometry(false)];
+  const triangles = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  const guardMat = guardMeshes[0].material as THREE.Material;
+  const sheruMat = sheruTiers.full.material as THREE.Material;
+  const finite = [hi, lo].every((g) => (g.attributes.position.array as Float32Array).every(Number.isFinite) && Math.max(...(g.attributes.part.array as Float32Array)) === SHERU_PART_COUNT - 1);
+  check('Sheru Bhai and his two bodyguards are one mesh and one draw call on the guards\' shader program (no new program), casting no shadow',
+    finite && sheruTiers.full.children.length === 0 && !sheruTiers.full.castShadow && SHERU_PART_COUNT * 4 < 128 && sheruMat.customProgramCacheKey() === guardMat.customProgramCacheKey(),
+    `program ${sheruMat.customProgramCacheKey()}, ${SHERU_PART_COUNT * 4} uniform vectors`);
+  check('every Sheru gesture solves (boss, aviators, the selfie poses, the wave, Make It Rain)', faults.length === 0 && SHERU_POSES.every((p) => p in SG), faults.join(', ') || `${Object.keys(SHERU_HANDS).length} gestures`);
+  check('Smooth builds Sheru lighter than Full (no chain links, whiskers, tail or mane tufts)', triangles(lo) <= triangles(hi) * 0.75, `${num(triangles(lo))} vs ${num(triangles(hi))} triangles`);
+
+  // ---- Make It Rain: one instanced call, only while a burst plays, and for show (its cooldown is its own; no coins, attendance or conduct)
+  const rain = createRainMesh();
+  const saved = { ...sheruState };
+  Object.assign(sheruState, { rainAt: -1e9, rains: 0 });
+  const first = askRain(100);
+  const tooSoon = askRain(100 + RAIN.cooldown - 0.5);
+  const mid = rainProgress(100 + RAIN.seconds / 2);
+  const over = rainProgress(100 + RAIN.seconds + 0.1);
+  const again = askRain(100 + RAIN.cooldown + 0.1);
+  Object.assign(sheruState, saved);
+  check('Make It Rain is one instanced draw call, hidden until a burst, with a cooldown between bursts',
+    rain.count === RAIN.count && !rain.visible && !rain.castShadow && first && !tooSoon && Math.abs(mid - 0.5) < 1e-6 && over === -1 && again && RAIN.cooldown > RAIN.seconds,
+    `${RAIN.count} passes for ${RAIN.seconds} s, every ${RAIN.cooldown} s at most`);
+
+  // ---- The corner: the car on the paving, off the road and clear of the wall; the posts, box and people solid; a selfie at his side counts
+  const carCorners = [-1, 1].flatMap((a) => [-1, 1].map((b) => {
+    const [s, c] = [Math.sin(VIP_CAR.yaw), Math.cos(VIP_CAR.yaw)];
+    return [VIP_CAR.x + s * VIP_CAR.halfLength * a + c * VIP_CAR.halfWidth * b, VIP_CAR.z + c * VIP_CAR.halfLength * a - s * VIP_CAR.halfWidth * b] as const;
+  }));
+  const carRoad = Math.min(...carCorners.map(([x, z]) => roadClearance(x, z)));
+  const solidAt = (x: number, z: number) => !!hitAt(x, z, 0.05, 0, 0.5);
+  const missing = [
+    ...VIP_POSTS.filter(([x, z]) => !solidAt(...vipAt(x, z))).map(([x, z]) => `post ${x},${z}`),
+    ...[VIP_SHERU, ...VIP_GUARDS, VIP_BOX].filter((p) => !solidAt(...vipWorld(p))).map((p) => `${p.x},${p.z}`),
+  ];
+  const [sx, sz] = SHERU_AT;
+  const [lx, lz] = vipAt(-1.2, -0.4);
+  const stepsBeside = Math.hypot(lx - sx, lz - sz);
+  check('the VIP corner: the car parks on the paving off the road, the stanchions, Petition Box, Sheru and his bodyguards are solid, and the steps\' lane passes him within selfie range',
+    !VIP_ON || (carRoad > 0.3 && carCorners.every(([x, z]) => inWalkable(x, z)) && missing.length === 0 && stepsBeside < SHERU_SELFIE_RANGE),
+    `car ${carRoad.toFixed(2)} off the road; ${missing.join(', ') || 'all solid'}; the lane ${stepsBeside.toFixed(1)} from him`);
 }
 
 // ================================================================ The music (audio/soundtrack.ts)

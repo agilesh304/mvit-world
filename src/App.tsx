@@ -83,6 +83,9 @@ import { COPY, type Copy } from './core/copy/dictionary';
 import { ConductBanner, type BannerShot } from './ui/conduct/ConductBanner';
 import type { GameEvent } from './ui/Toasts';
 import { PtSirLayer, type CutView, type PtLayerInput } from './core/world/PtSirLayer';
+import { SheruLayer } from './core/world/SheruLayer';
+import { VIP_ON } from './core/world/vipCorner';
+import { askRain, holdRain } from './core/world/sheru';
 import type { PtWarning } from './ui/conduct/PtWarningChip';
 import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownSince, cooldownUntil, newCut, ptAlert, ptEligible, ptNightDuty, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
 import { PT_LAP_ID, ptLap } from './core/activities/ptLap';
@@ -273,6 +276,8 @@ export function App() {
   const pattani = useRef({ honk: () => {}, talk: () => {} });
   const honkPattani = useCallback(() => pattani.current.honk(), []);
   const talkToPattani = useCallback(() => pattani.current.talk(), []);
+  /** Sheru Bhai's corner: Make It Rain and the Petition Box need the toasts, set up further down */
+  const sheruActs = useRef({ rain: () => {}, petition: () => {} });
   const answer = useCallback(
     (which: SpotAction) => {
       if (which === 'wear-id') return wearIdRef.current();
@@ -280,6 +285,8 @@ export function App() {
       if (which === 'pattani') return talkToPattani();
       if (which === 'feed') return dogActs.current.feed();
       if (which === 'pat') return dogActs.current.pat();
+      if (which === 'rain') return sheruActs.current.rain();
+      if (which === 'petition') return sheruActs.current.petition();
       if (which === 'canteen') return openCanteen();
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
@@ -482,6 +489,24 @@ export function App() {
     finishSnack.current(held);
     setHeld(null);
   }, [held]);
+  // Sheru Bhai (world/sheru.ts, SheruLayer.tsx): Make It Rain is for show, it never pays coins, attendance or conduct
+  sheruActs.current = {
+    rain: () => {
+      if (onStage.current) return;
+      sfx.unlock(); // inside a tap or a key press
+      if (!askRain()) return say({ general: COPY.general.sheru.name, local: COPY.local.sheru.name }, { general: COPY.general.sheru.rainWait, local: COPY.local.sheru.rainWait });
+      sfx.coins();
+      sfx.chime(4);
+      sfx.buzz(20);
+    },
+    petition: () => {
+      if (onStage.current) return;
+      sfx.unlock();
+      sfx.clack(0.6, 1, true);
+      const [g, l] = [COPY.general.sheru.petition, COPY.local.sheru.petition];
+      say({ general: g.title, local: l.title }, { general: g.body, local: l.body });
+    },
+  };
   // Prof. Bora: the horn flashes the lamps and makes him jump (a second honk gets a shush); a word with him starts Kutty Is Missing
   const lastTeaser = useRef(0);
   const lastHonk = useRef(-1e9);
@@ -1209,6 +1234,9 @@ export function App() {
           setFriendBanner('lit');
         }, 60000);
       });
+    // `?rain=0.4` (Sheru Bhai's corner): a Make It Rain burst held at that point of its flight, from 4 s after arrival
+    const rain = Number(searchParams.get('rain'));
+    if (searchParams.has('rain') && Number.isFinite(rain)) later(4000, () => holdRain(rain));
     // `?open=paper|board|canteen` opens that window (the V2 panels, for the shots); `profile` the profile card
     const win = searchParams.get('open');
     if (win === 'paper' || win === 'board' || win === 'canteen') later(1500, () => setOpenWindow(win));
@@ -1450,6 +1478,7 @@ export function App() {
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
           <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onCut={onPtCut} cutView={cutView} />
+          {VIP_ON && <SheruLayer high={quality.highDetail} />}
           </>
           )}
 

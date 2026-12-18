@@ -65,6 +65,11 @@ GPU_SHOTS.push(
   { name: 'shadows-smooth-noon', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=12:30&at=-8,-61.4,-1.5708', wait: 8 },
   { name: 'shadows-high-noon', device: PHONE_950, query: 'autospawn&touch=1&lowspec=0&time=12:30&at=-8,-61.4,-1.5708', wait: 8 }
 );
+/** Sheru Bhai's VIP corner from the plaza on Smooth, still and with Make It Rain held mid-flight: against gpu-gate */
+GPU_SHOTS.push(
+  { name: 'gpu-vip', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59&at=-26.3,32.4,0.17', wait: 10 },
+  { name: 'gpu-vip-rain', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59&at=-26.3,32.4,0.17&rain=0.42', wait: 10 }
+);
 /** running down the avenue (Shift + W held 4 s): the shadow map is redrawn as the player crosses its cells; the meter shows the last one */
 GPU_SHOTS.push({ name: 'gpu-run', device: PHONE_950, query: 'autospawn&lowspec=1&fps=1&adapt=0&time=18:59&at=-19.5,-61.4,-1.5708', wait: 12, hold: ['ShiftLeft', 'KeyW'], holdFor: 4 });
 
@@ -297,6 +302,11 @@ const SHOTS = [
   // the gate guard behind the hero: his vision cone (and every game mark) steps out of a selfie
   { name: 'selfie-gate-cones', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13&selfie=1&pose=flex&syaw=2.0', wait: 11 },
   { name: 'selfie-gate-follow', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13', wait: 11 },
+  // Sheru Bhai's VIP corner at the gazebo steps: from the plaza by day and night (Full), the rain on a phone (Smooth), a selfie at his side
+  { name: 'vip-corner-day', device: DESKTOP, query: 'autospawn&time=10:30&at=-26.1,32.7,0.17', wait: 11 },
+  { name: 'vip-corner-night', device: DESKTOP, query: 'autospawn&time=20:30&at=-26.1,32.7,0.17', wait: 11 },
+  { name: 'vip-rain-phone', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:30&at=-26.3,32.4,0.17&rain=0.42', wait: 12 },
+  { name: 'vip-selfie', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=11:00&at=-27.8,30.1,3.31&selfie=1&pose=flex&syaw=0.5', wait: 12, overlap: true },
   { name: 'selfie-hud-chip', device: LANDSCAPE, query: 'autospawn&touch=1&time=10:00', wait: 9, overlap: true },
   ...GPU_SHOTS,
 ];

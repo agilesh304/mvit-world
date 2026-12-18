@@ -2967,6 +2967,37 @@
   box-shadow: 0 4px 16px rgb(12 16 19 / 0.4);
   animation: toast-in 200ms ease-out;
 }
+/* Sheru Bhai's lines (SheruLayer): a cream card edged in gold, his name in a gold tab. HTML, so never in a selfie's photo */
+.sheru-say {
+  display: block;
+  width: max-content;
+  max-width: 220px;
+  padding: 7px 12px 8px;
+  border-radius: 14px;
+  border: 2px solid #d9ab3a;
+  background: #fbf6e8;
+  color: #1b1d1f;
+  font-size: 14px;
+  line-height: 1.22;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 4px 16px rgb(12 16 19 / 0.4);
+  animation: toast-in 200ms ease-out;
+  user-select: none;
+}
+.sheru-say b {
+  display: block;
+  margin-bottom: 3px;
+  color: #9a6c10;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheru-say {
+    animation: none;
+  }
+}
 .name-plate .say-bubble {
   left: 50%;
   bottom: calc(100% + 10px);

@@ -13,6 +13,7 @@ import { buildNeighbours } from './neighbours';
 import { buildNewsStands } from './newsStands';
 import { buildProps } from './props';
 import { buildTerrain, offsetPolygon } from './terrain';
+import { buildVipCorner } from './vipCorner';
 
 export const WATER_Y = -0.3;
 
@@ -69,6 +70,7 @@ export function buildCampus(): CampusGeometry {
   buildApjSpace(ctx);
   buildGate(ctx);
   buildGazebo(ctx);
+  buildVipCorner(ctx);
   buildFrontCampus(ctx);
   buildAuditorium(ctx);
   buildNeighbours(ctx);
