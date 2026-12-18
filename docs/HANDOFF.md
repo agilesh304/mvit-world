@@ -3,7 +3,8 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
-- **Milestone wardrobe: Press Badge and Gold Lanyard, 2026-12-18: not committed yet** (working tree on `main`; not pushed, not deployed).
+- **Milestone wardrobe: Press Badge and Gold Lanyard, 2026-12-18: commit `9ed5f72`**, on `main`; **pushed and deployed to production**
+  2026-12-18 (Pages deployment 92e6a3c5; the live bundle `index-BD9kBIWN.js` checked against `dist/`).
   Picked by me after the user said "pick whichever next thing makes MVIT World better": the milestone toast promised "You can wear it in a
   later update" for the Press Badge (3 headlines in a briefing, so most players hold it) and the Gold Lanyard (100% attendance).
   - `wardrobe.ts`: `press-badge` (bit 8) and `gold-lanyard` (bit 16), each given by its milestone; the card mask is now 31.
@@ -13,7 +14,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
   - Copy: both items in both voices; the press-badge and gold-lanyard toasts now point to the wardrobe (the "later update" line is gone).
   - Verify: all pass; the wardrobe-in-mesh check covers kinds 7 and 8 (bone, place, at least 1 mm outside the shirt by a ray against the
     body: 2.4 mm at the closest). Shots `hero-wear-pins`, `hero-wear-all`, `hero-wear-pins-dusk` (`?wear=` now takes every bit) seen.
-  **Next**: the user to try it from the profile card; then commit. Other players see the pieces through the card bits as soon as it ships.
+  **Next**: the user to try it from the profile card. Then: a cinematography / showcase Reel (brainstorm under way, nothing built).
 - **Oru Kal (General: One Stone Home), 2026-12-18: commit `213b8ed`**, on `main`; **pushed and deployed to production** 2026-12-18
   (Pages deployment 76973091; the live bundle `index-BzAC6W5o.js` checked against `dist/`). The user
   approved the sketch with these defaults: Local name "Oru Kal" (never "kallu", which reads as toddy; now on verify's word list), the
