@@ -60,9 +60,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
     edge, right of centre).
   **Fourth pass (the user's notes on the third)**: reel shots `bf4df38`; windows denser, `e79950b` (about 78% of the wings' rooms and 85% of the neighbours'
   windows can light, were 42% and 38%; closed curtains glow at 80%; the wake runs 17:24 -> 20:12, most rooms early, a tail near eight;
-  the lamp x 1.1; measured at 19:45 before the bump: 56% lit, as the hash predicts, it just read sparse). **Push and deploy of it: held**
-  (the user okayed it, the session's permission check stopped `git push` / `wrangler pages deploy`; run them by hand, see Verify and deploy
-  in AGENTS.md). Reel, in the commit after `e79950b`: the flare cut ends further in and higher (z 21.5, y 17.5) to clear the gate
+  the lamp x 1.1; measured at 19:45 before the bump: 56% lit, as the hash predicts, it just read sparse). **Pushed and deployed** 2026-12-18 with everything up to `9eda240` (Pages deployment 612aaf11; the live bundle `index-BsM2KVOF.js` checked against `dist/`). Reel, in the commit after `e79950b`: the flare cut ends further in and higher (z 21.5, y 17.5) to clear the gate
   pillar's cap and the clock; the sundial moved low on the east lawn, square to the late shadow, 14:15 -> 17:20 eased out (fast first);
   new shots `park` (warm 16:20 orbit), `canteen` (Biscuit lying in front, 13:10), `orukal` (the hero walks and kicks with K, a tracking
   camera; films zero the stone's yellow ring and chevron), `nightfall` (the drone frame held, 18:10 -> 19:50), `christmas` (rings the bell
