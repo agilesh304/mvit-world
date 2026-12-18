@@ -73,7 +73,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
   **Next**: the user to watch `reel-flare-*`, `reel-sundial-*` and the blue-hour stills. Then Central Park (earlier/warmer), the
   windows-waking shot (a held night-fall frame across the wings), APJ Christmas, the canteen, the avenue with Oru Kal, and the edit that
   joins them; the og-cover / teaser refresh for the new crimson.
-- **The reel's edit, 2026-12-18** (the user watched the seven shots; two bugs, then "put the full cinematic edit together"):
+- **The reel's edit, 2026-12-18: commit `d4064fd`** (not pushed; the user watched the seven shots; two bugs, then "put the full cinematic edit together"):
   - **Biscuit floated** lying down (in the game too): the lying body dropped 0.2 but its belly is 0.265 up, so from a low camera it hung
     over its shadow. `poseDog` now drops 0.25 and the head only 0.06 (it rests on its paws). The canteen shot is re-staged at 17:50: the
     hero holds a samosa (`hold=samosa`, `player: true` on the camera, or the player is hidden) and Biscuit gets up and sits for it, seen
