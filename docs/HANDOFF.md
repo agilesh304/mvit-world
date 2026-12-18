@@ -3,7 +3,7 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
-- **Smooth's GPU pass, 2026-12-18: commit `HASH_PENDING`**, on `main`. The user's phone test of `c8d5462` (Smooth, 950 x 426, dpr 1,
+- **Smooth's GPU pass, 2026-12-18: commit `c807853`**, on `main`. The user's phone test of `c8d5462` (Smooth, 950 x 426, dpr 1,
   18:59): freezes gone (programs flat at 28, no long tasks, no hitch), CPU tiny (js 0.6-0.9, render 1.7-2.0 ms); left: 35-44 ms spikes
   every 1-2 s at a run, and 38-46 fps in wide views by the avenue and the Main Gate with dpr stuck at 1.00.
   **Measured** (headless, Intel HD 520 at the phone's 950 x 426, GPU time by timer queries, `npm run shots -- gpu-`): no one thing
