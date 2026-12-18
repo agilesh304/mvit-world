@@ -658,7 +658,25 @@ export interface HeroPose {
   idle: number;
   /** the head stays still (a match: the eyes are on the aim) */
   steady: boolean;
+  /** Selfie Mode (core/selfie): 0..1 of the phone raised in the left (P) hand, the right arm's pose (0 chill, 1 wave, 2 flex) and how high
+   *  the lens is over the face (radians). Not a channel of the old avatar: it only ever overrides the arms and the head */
+  selfie?: number;
+  selfiePose?: number;
+  selfiePitch?: number;
 }
+
+/**
+ * Selfie Mode's arms, as [shoulder swing (negative forward), twist about the upright, out to the side (+ is out for P, - for N),
+ * elbow bend (negative), forearm out]. The phone arm reaches out, nearly straight and level, towards the lens's lower corner: aimed at the
+ * lens itself it would show end-on, a stub pointing up
+ */
+const SELFIE_PHONE = [-1.45, 0.55, 0, -0.12, 0] as const;
+/** The other arm: hand on the hip, a wave, a bicep flex. Functions of the time for the moving ones */
+const SELFIE_FREE: ReadonlyArray<(t: number) => readonly [number, number, number, number, number]> = [
+  () => [0.12, 0, -0.5, -0.1, 1.85],
+  (t) => [-0.22, 0, -(2.55 + 0.1 * Math.sin(t * 9)), 0, -(0.25 + 0.55 * Math.sin(t * 9))],
+  (t) => [0.05, 0, -1.48, 0, -1.6 - 0.1 * Math.max(0, Math.sin(t * 3.2))],
+];
 
 export const HERO_KICK_SECONDS = 0.62;
 /** The kick, as keys over its 0..1: thigh (negative forward), knee (positive bent), lean back, arms flung */
@@ -707,6 +725,8 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
   const [kThigh, kKnee, kLean, kArms] = kickAt(kick);
   const wave = Math.max(0, p.wave);
   const sit = p.sit;
+  const sel = Math.min(1, Math.max(0, Number.isFinite(p.selfie) ? (p.selfie as number) : 0));
+  const selfiePose = Math.min(SELFIE_FREE.length - 1, Math.max(0, Math.round(p.selfiePose ?? 0)));
 
   // legs, as the old shader: side +1 is N (-X), -1 is P
   for (const side of [1, -1] as const) {
@@ -764,6 +784,15 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     }
     // the shader's twist turns the hand in across the body about the upright: Y by minus the twist
     twist = -twist;
+    if (sel > 0) {
+      // Selfie Mode: the phone in the P hand, the N arm in the chosen pose
+      const to = side < 0 ? SELFIE_PHONE : SELFIE_FREE[selfiePose](p.time);
+      shoulder = lerp(shoulder, to[0], sel);
+      twist = lerp(twist, to[1], sel);
+      out = lerp(out, to[2], sel);
+      elbow = lerp(elbow, to[3], sel);
+      elbowOut = lerp(elbowOut, to[4], sel);
+    }
     setRot(B[side > 0 ? HERO_BONE.armN : HERO_BONE.armP], shoulder, twist, out);
     setRot(B[side > 0 ? HERO_BONE.foreN : HERO_BONE.foreP], elbow, 0, elbowOut);
   }
@@ -773,8 +802,9 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
   setRot(B[HERO_BONE.hips], 0, p.hip, 0);
   setRot(B[HERO_BONE.spine], forward, -p.hip, 0);
   const look = p.steady ? 0 : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * (1 - Math.min(1, amt)) * (1 - Math.min(1, wave)) * (1 - kw);
-  // the head keeps the eyes level through a sprint's lean
-  setRot(B[HERO_BONE.head], -0.6 * (0.12 * run + 0.14 * sprint), look, 0);
+  // the head keeps the eyes level through a sprint's lean; in a selfie it turns to the lens over the left shoulder and tips up to it
+  const lensPitch = Number.isFinite(p.selfiePitch) ? (p.selfiePitch as number) : 0;
+  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel), lerp(look, 0.3, sel), lerp(0, 0.06, sel));
   const bob = Math.abs(Math.cos(p.phase)) * (0.035 + 0.025 * run) * amt - 0.025 * run - 0.03 * kw;
   B[HERO_BONE.hips].position.set(0, J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat, 0);
 }

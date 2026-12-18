@@ -86,6 +86,26 @@ export function heldSnackGeometry(id: SnackId): THREE.BufferGeometry {
   return g;
 }
 
+let phone: THREE.BufferGeometry | null = null;
+/**
+ * Selfie Mode's phone, in the same mesh (its geometry swapped in while the phone is out, so it has no draw call of its own). Upright, about
+ * 7.5 x 15.5 cm; its screen (+Z) faces the hero, the lens and the camera bump face out
+ */
+export function heldPhoneGeometry(): THREE.BufferGeometry {
+  if (!phone) {
+    const b = new RigBuilder();
+    b.box(0, '#1d2024', 0, 0, 0, 0.062, 0.13, 0.009);
+    b.box(0, '#3d4552', 0, 0, -0.0048, 0.056, 0.124, 0.0012);
+    b.box(0, '#101214', 0.015, 0.042, -0.0062, 0.02, 0.03, 0.003);
+    b.box(0, '#5f86b0', 0, 0.002, 0.0048, 0.055, 0.118, 0.0012);
+    phone = b.build();
+    phone.deleteAttribute('part');
+    phone.deleteAttribute('glow');
+    phone.computeBoundingSphere();
+  }
+  return phone;
+}
+
 export const isDrink = (id: SnackId): boolean => id === 'tea' || id === 'fresh-lime' || id === 'rose-milk' || id === 'sugarcane';
 
 /** The player's hand mesh. Hidden until something is held */

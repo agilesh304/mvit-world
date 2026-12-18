@@ -236,6 +236,13 @@ class Sfx {
     this.burst(2600, 3, 0.03, 0.22, 0.07);
   }
 
+  /** A phone camera's shutter (Selfie Mode): a quick click and the second leaf */
+  shutter(): void {
+    this.burst(5200, 2.5, 0.03, 0.45);
+    this.ping(1750, 0.025, 0.12, 0, 'triangle');
+    this.burst(3100, 2, 0.05, 0.32, 0.07);
+  }
+
   /** Rummaging through a bag */
   rummage(): void {
     for (let i = 0; i < 5; i++) this.burst(900 + Math.random() * 900, 1.4, 0.12, 0.12, i * 0.22 + Math.random() * 0.08);

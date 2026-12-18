@@ -3231,3 +3231,199 @@
     animation: none;
   }
 }
+
+/* ---- Selfie Mode (ui/selfie): the controls over the live picture, the flash and the preview. Nothing here is in the photo */
+.selfie-exit {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: max(0.75rem, env(safe-area-inset-left));
+}
+.selfie-hint {
+  position: absolute;
+  top: max(0.85rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(78vw, 520px);
+  padding: 0.45rem 0.9rem;
+  border-radius: 9px;
+  background: rgb(20 25 29 / 0.78);
+  color: var(--color-steel);
+  font-size: 13px;
+  text-align: center;
+  animation: selfie-hint 5.5s ease forwards;
+}
+@keyframes selfie-hint {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.selfie-kit {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1.1rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+.selfie-poses {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.selfie-pill,
+.selfie-seg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(20 25 29 / 0.78);
+  color: var(--color-steel);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.selfie-pill[aria-pressed='true'],
+.selfie-seg-item[aria-checked='true'] {
+  background: var(--color-canary);
+  border-color: var(--color-canary);
+  color: #14191d;
+}
+.selfie-pill[aria-pressed='true'] .key {
+  color: #14191d;
+  border-color: rgb(20 25 29 / 0.4);
+}
+.selfie-shutter {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: 0 4px 18px rgb(12 16 19 / 0.35);
+}
+.selfie-shutter > span {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.08s ease;
+}
+.selfie-shutter:active > span {
+  transform: scale(0.86);
+}
+.selfie-flash {
+  background: #fff;
+  animation: selfie-flash 0.5s ease-out forwards;
+}
+@keyframes selfie-flash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.selfie-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgb(10 12 14 / 0.82);
+  overflow-y: auto;
+}
+.selfie-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: min(980px, 100%);
+}
+.selfie-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 58dvh;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+  user-select: none;
+}
+.selfie-photo-wait {
+  width: min(80vw, 640px);
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  background: rgb(36 45 51 / 0.9);
+}
+.selfie-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.selfie-seg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.selfie-seg-label {
+  width: 3.6rem;
+  color: var(--color-steel-dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.selfie-seg-item {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 12px;
+}
+.selfie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.selfie-act {
+  padding: 0 16px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.selfie-actions button:disabled {
+  opacity: 0.5;
+}
+.selfie-note {
+  min-height: 1.2em;
+  color: var(--color-steel-dim);
+  font-size: 12px;
+}
+/* sideways (a phone in landscape, a desktop): the photo on the left, the choices beside it */
+@media (orientation: landscape) {
+  .selfie-sheet {
+    flex-direction: row;
+    align-items: center;
+  }
+  .selfie-photo img {
+    max-width: min(64vw, 720px);
+    max-height: 84dvh;
+  }
+  .selfie-side {
+    width: 250px;
+  }
+}

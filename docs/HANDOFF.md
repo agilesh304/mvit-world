@@ -3,6 +3,62 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
+- **Selfie Mode and Sheru Bhai's VIP corner: the plan, approved by the user 2026-12-18.** Build order: Phases 1-3 (Selfie Mode) first, the
+  user tests on a phone (`npm run dev -- --host`), then Phases 4-7 (the VIP corner). The user's decisions:
+  - **Capture** without `preserveDrawingBuffer` (a full-screen copy every frame, and changing it means a new canvas and every program again):
+    on the shutter, `gl.render()` then `drawImage(gl.domElement)` in the same task (the drawing buffer is still there until the browser
+    composites; the reel recorder reads frames the same way). The buffer is small on Smooth (950 x 426 x 0.85), so the shutter's one frame is
+    drawn at a raised pixel ratio (long edge up to 1920) and set back, under the flash. AdaptiveResolution pauses while Selfie Mode is on.
+    Never through a render target: three tone-maps and converts to sRGB only on the screen's framebuffer, the colours would be wrong.
+  - **Share** in two taps (iOS asks for a fresh gesture: the JPEG is ready before the Share tap); in-app browsers (WhatsApp, Instagram)
+    get the picture as an `<img>` with "long-press to save". Frames: Wide, Square and Story (9:16, the photo as a card), for Status and
+    Stories, since phone players hold the phone sideways; looks: Clean, Stamp (a subtle MVIT World corner) and Polaroid.
+  - **Camera**: its own `selfie` rig in Player (not in the V cycle): arm's length in front of the face, to the hero's left (the P arm holds
+    the phone), the hero turned to the lens, the background what the player was looking at; drag orbits and tilts, Arm / Stick reach.
+    P on a keyboard, 1-3 poses (Chill, Wave, Flex), Space or Enter the shutter, Esc out. Not in Ground League, on a seat, in a cut-scene
+    or a PT Sir chase.
+  - **Sheru Bhai (Phases 4-7)**: procedural on the guard rig, approved: Sheru and two bodyguards in one rig mesh with the guard's 15 parts
+    and material name (whistle, torch and the marks' parts become the bodyguards), so one draw call and no new program. A lighter Smooth
+    build (Fast is at about 89% of Full against verify's 90%). Car on the plaza paving by the kerb, not on the gate road; carpet,
+    stanchions (`ctx.thin`) and the locked Petition Box at the gazebo garden's entrance gap (about -26.9, 29.8); the garden and its walls
+    unchanged. Runs **alongside Christmas** (not a season that replaces it). Make It Rain is cosmetic (never coins, attendance or conduct),
+    one instanced draw call, 3D so it is in the selfie. Sheru turns and poses when a selfie is taken near him. Reference pictures:
+    `tmp_hero/` (the user's Sheru turnaround and the gazebo corner screenshot).
+  - **Phase 8**: `npm run og` stays the campus picture (crimson golden hour or blue-hour Nightfall), not a Sheru selfie.
+- **Selfie Mode (Phases 1-3), 2026-12-18: commit `SELFIE_COMMIT`**, on `main`; not pushed, not deployed. **Next: the user's phone test**
+  (`npm run dev -- --host`), then Phases 4-7.
+  - **Where**: the HUD's camera chip beside the view chip (icon only on a phone held sideways), or P. App's `selfieAllowed`: roaming, not in
+    Ground League, on a seat, in Holiday Snap, a cut-scene or a PT Sir chase; any of those starting puts the phone away. While it is on the
+    HUD, the touch controls, toasts, cards and banners step aside, E / Q / K / jump / run do nothing, a tap on a student is ignored, and a
+    Drone view drops to Follow first.
+  - **Camera** (`core/selfie/selfie.ts`, Player.tsx): the lens starts on the follow camera's side (the hero turns round, the place they
+    were looking at behind them), 0.95 from the face (Stick 1.75, the wheel in between), 0.2 rad above, 0.4 rad to the hero's left; the
+    view turned 0.36 rad past the face on a wide screen (0.06 upright), so the hero stands left of centre. Drag: sideways walks the lens
+    round (all the way), up and down 0.1 to 0.55. Walls and leaves pull it in (never closer than 0.45). Blends in and out over 0.45 s on
+    top of the player's own view (`ownCamera`, like a shot). AdaptiveResolution holds still meanwhile (`hold`).
+  - **Hero**: the left (P) arm out, nearly straight and level, a phone in the hand (`heldPhoneGeometry()`, swapped into the held-snack mesh,
+    no draw call of its own; the snack waits out of sight); the right arm Chill (hand on the hip), Wave or Flex; the head turned to the
+    lens. `selfie`, `selfiePose`, `selfiePitch` in `HeroPose` only override arms and head. The old body (`?hero=0`) only waves.
+  - **Shutter** (`core/selfie/capture.ts`): waits until the camera is fully in (up to 1 s), draws the frame again at a raised pixel ratio
+    (long edge 1920, at most 2.3 MP, ratio 3) and `drawImage`s it in the same task, then sets the ratio back; flash 0.5 s, the
+    synthesised `sfx.shutter()`. Measured headless: a 950 x 426 phone gives a 1920 x 861 frame, 1280 x 800 desktop 1918 x 1198.
+  - **Preview** (`ui/selfie/SelfiePreview.tsx`, `selfieCard.ts`): Wide (the frame), Square (1080, cropped between the face and the middle),
+    Story (1080 x 1920: a 4:5 crop on a card over a blurred copy, MVIT WORLD above, the place and hour, "Walk the campus with me" and the
+    address below); Clean / Stamp (a dark pill bottom right: MVIT WORLD, place · hour) / Polaroid (paper border, the place written under).
+    Choices kept on the device (`mvit_world_selfie_frame`, `_look`). JPEG 0.9, made before any button; Share where the browser shares
+    files (`shareFile`, split out of `shareImage`), Save (download), Retake, Done; on touch "press and hold the photo to save it" for the
+    in-app browsers. Copy in both voices (`selfie` in the dictionary).
+  - **Checks**: `tsc`; `npm run verify` all pass, with two new: the face stays in the picture at every bearing, height, reach and
+    screen shape (left of centre when wide: worst x -0.24), and the phone hand is out, forward and up in
+    every pose. Shots `npm run shots -- selfie` (7, all pass, no console or shader errors, no HUD overlaps): live framing on a sideways
+    Smooth phone, an upright phone, a desktop with the stick; Story, Square and Wide previews with the finished photos
+    (`tmp_shots/selfie-preview-*-photo.jpg`); the HUD chip in the sideways layout. **Not checked**: a real phone (iOS share sheet, an
+    in-app browser's long press, the frame time of the raised-ratio shutter frame on a phone GPU), and `?ultra=1` (its post-processing is
+    not in the photo: the shutter draws the scene directly).
+  - **Cost**: verify unchanged by it, worst view 44 calls Full, 41 Smooth, Smooth at 89.3% of Full's triangles. No new mesh, material or program; the phone is the held-snack mesh (one call while it is out, as a snack in the hand). The
+    HUD and the preview are HTML. The only extra GPU work is the one raised-ratio frame per shutter press.
+  - First headless run caught a real bug: the shutter fired while the camera was still on its way in (the shot's timer), so the photo
+    was the follow view. Fixed by the wait above; the shots' `&snap=1` waits for the selfie to be fully on for 1.5 s.
 - **Smooth's GPU pass, 2026-12-18: commit `c807853`**, on `main`; **pushed and deployed** 2026-12-18 (Pages deployment 3c9052ae; the live bundle `index-DDeyMVv1.js` checked against `dist/`). The user's phone test of `c8d5462` (Smooth, 950 x 426, dpr 1,
   18:59): freezes gone (programs flat at 28, no long tasks, no hitch), CPU tiny (js 0.6-0.9, render 1.7-2.0 ms); left: 35-44 ms spikes
   every 1-2 s at a run, and 38-46 fps in wide views by the avenue and the Main Gate with dpr stuck at 1.00.

@@ -67,7 +67,15 @@ export async function shareImage(fileName: string, text: string, isTouchDevice: 
   draw(ctx);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
   if (!blob) throw new Error('The image is empty');
-  const file = new File([blob], fileName, { type: 'image/png' });
+  return shareFile(blob, fileName, text, isTouchDevice, link);
+}
+
+/**
+ * A picture that is ready (Selfie Mode makes it before the tap, so the tap that shares is still fresh for iOS): the share sheet on phones,
+ * a download everywhere else
+ */
+export async function shareFile(blob: Blob, fileName: string, text: string, isTouchDevice: boolean, link?: string): Promise<ShareOutcome> {
+  const file = new File([blob], fileName, { type: blob.type || 'image/png' });
 
   if (isTouchDevice && navigator.canShare?.({ files: [file] })) {
     try {
@@ -81,13 +89,18 @@ export async function shareImage(fileName: string, text: string, isTouchDevice: 
     }
   }
   if (link) await navigator.clipboard?.writeText(`${text} ${link}`).catch(() => undefined);
+  downloadBlob(blob, file.name);
+  return 'saved';
+}
+
+/** Saves the picture as a file (on a phone the browser asks where) */
+export function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = file.name;
+  a.download = fileName;
   document.body.append(a);
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return 'saved';
 }

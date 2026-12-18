@@ -15,6 +15,8 @@ interface AdaptiveResolutionProps {
    * trigger (24 ms) never fired on a phone holding 38-46 fps; a gentle floor keeps the picture from going soft
    */
   smooth?: boolean;
+  /** Selfie Mode: the resolution holds still (the shutter raises it for one frame and sets it back, which must not count as a slow frame) */
+  hold?: boolean;
 }
 const SMOOTH = { slowMs: 20, step: 0.075, minDpr: 0.85 };
 
@@ -22,7 +24,7 @@ const SMOOTH = { slowMs: 20, step: 0.075, minDpr: 0.85 };
  * Trades resolution for a steady frame rate on weak GPUs. Steps down quickly, and back up at most twice so that a machine on
  * the edge settles instead of oscillating.
  */
-export const AdaptiveResolution: React.FC<AdaptiveResolutionProps> = ({ maxDpr, smooth = false }) => {
+export const AdaptiveResolution: React.FC<AdaptiveResolutionProps> = ({ maxDpr, smooth = false, hold = false }) => {
   const slowMs = smooth ? SMOOTH.slowMs : SLOW_MS;
   const step = smooth ? SMOOTH.step : STEP;
   const minDpr = smooth ? SMOOTH.minDpr : MIN_DPR;
@@ -32,6 +34,13 @@ export const AdaptiveResolution: React.FC<AdaptiveResolutionProps> = ({ maxDpr, 
   useFrame((_, delta) => {
     const s = state.current;
     if (delta > 0.25) return; // tab switch or shader compile
+    if (hold) {
+      // start a fresh window afterwards, with a moment to settle
+      s.time = 0;
+      s.frames = 0;
+      s.warmup = 1;
+      return;
+    }
     if (s.warmup > 0) {
       s.warmup -= delta;
       return;

@@ -56,6 +56,8 @@ interface CampusHUDProps {
   onWave: () => void;
   /** opens the card of the live player next to you (T) */
   onChat: () => void;
+  /** Selfie Mode (P), where it may start; absent where it may not */
+  onSelfie?: () => void;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
   onTeleport: (district: DistrictZone) => void;
@@ -115,6 +117,7 @@ const VIEW_ICONS: Record<CameraMode, React.ReactNode> = {
 export const CampusHUD: React.FC<CampusHUDProps> = ({
   cameraMode,
   onCycleCamera,
+  onSelfie,
   visible,
   district,
   headingDeg,
@@ -173,11 +176,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.code === 'KeyR') toggleRun();
       if (e.code === 'KeyF' && wave) onWave();
       if (e.code === 'KeyT' && wave?.kind === 'live') onChat();
+      if (e.code === 'KeyP' && onSelfie) onSelfie();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, onCycleCamera, wave, onWave, onChat]);
+  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie]);
 
   // The controls reminder leaves once the visitor has had time to read it, and does not come back
   useEffect(() => {
@@ -283,6 +287,26 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <span className="font-display font-extrabold uppercase">{copy.views[cameraMode].label}</span>
               <span className="hud-keytag hidden sm:inline">[V]</span>
             </button>
+            {onSelfie && (
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={(e) => {
+                  e.currentTarget.blur(); // or Space would press it again instead of jumping
+                  onSelfie();
+                }}
+                aria-label={copy.selfie.buttonHint}
+                title={copy.selfie.buttonHint}
+                className="hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]"
+              >
+                <svg width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 7.5h3.4l1.6-2.5h6l1.6 2.5H19v10.5H3z" />
+                  <circle cx="11" cy="12.6" r="3.2" />
+                </svg>
+                <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.selfie.button}</span>
+                {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[P]</span>}
+              </button>
+            )}
             {!isTouchDevice && (
               <button
                 type="button"

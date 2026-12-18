@@ -2,6 +2,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { HERO_KICK_CONTACT, HERO_KICK_SECONDS, createHeroRig, getHeroGeometry, heroHand, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
 import { HERO_REMOTES, HeroCrowd } from '../src/core/characters/heroCrowd';
+import { SELFIE, SELFIE_POSES, selfieFacing, selfieFov, selfieLens } from '../src/core/selfie/selfie';
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
@@ -4499,6 +4500,62 @@ console.log('\n== MVIT Ground League ==');
   const plugin = getActivity(ORU_KAL_ID);
   check('Oru Kal: two draw calls near the stone (the stone, the chalk and its ring), small, one material each', stoneBudget.userData.zone === STONE_ZONE && stoneMarks.userData.zone === STONE_ZONE && !Array.isArray(stoneBudget.material) && !Array.isArray(stoneMarks.material) && stoneTris < 200 && marksTris < 700, `${stoneTris} + ${marksTris} triangles`);
   check("Oru Kal: on the board, started in person with no Start button, pays like an errand, and is one of Today on Campus's big tasks", !!plugin && plugin.status === 'open' && !!plugin.startsAt && !plugin.lobby && !plugin.immersive && (plugin.reward?.coins ?? 0) > 0 && BIG_TASKS.includes('stone') && TASK_FOR_ACTIVITY[ORU_KAL_ID] === 'stone');
+}
+
+// ================================================================ Selfie Mode
+console.log('\n== Selfie Mode ==');
+{
+  // The framing (selfie.ts), on a phone held sideways, an upright one and a desktop: at every bearing, height and reach the face is in the
+  // picture with room round it, left of centre when the screen is wide (the place fills the rest), and the lens is in front of the face
+  const faults: string[] = [];
+  const head = new THREE.Vector3(3, 1.3, -2);
+  const pos = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  const lens = new THREE.PerspectiveCamera();
+  const p = new THREE.Vector3();
+  let worstX = -1;
+  for (const aspect of [950 / 426, 844 / 390, 1280 / 800, 390 / 844]) {
+    for (let yaw = -Math.PI; yaw < Math.PI; yaw += Math.PI / 6) {
+      for (const pitch of [SELFIE.pitch.min, SELFIE.pitch.start, SELFIE.pitch.max]) {
+        for (const reach of [SELFIE.minReach, SELFIE.reach.arm, SELFIE.reach.stick]) {
+          selfieLens(pos, look, head, yaw, pitch, reach, aspect);
+          lens.fov = selfieFov(aspect);
+          lens.aspect = aspect;
+          lens.near = 0.06;
+          lens.position.copy(pos);
+          lens.lookAt(look);
+          lens.updateMatrixWorld();
+          lens.updateProjectionMatrix();
+          p.copy(head).project(lens);
+          const at = `aspect ${aspect.toFixed(2)}, yaw ${yaw.toFixed(2)}, pitch ${pitch}, reach ${reach}`;
+          if (![p.x, p.y, p.z, pos.x, pos.y, pos.z].every(Number.isFinite)) faults.push(`not finite at ${at}`);
+          else if (Math.abs(p.x) > 0.75 || Math.abs(p.y) > 0.75 || p.z > 1) faults.push(`face at (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) at ${at}`);
+          else if (aspect > 1 && p.x > -0.05) faults.push(`face not left of centre (${p.x.toFixed(2)}) at ${at}`);
+          if (Math.abs(pos.distanceTo(head) - reach) > 1e-6) faults.push(`lens ${pos.distanceTo(head).toFixed(2)} from the face at ${at}`);
+          // the hero faces the lens over the left shoulder: the lens is `side` round from straight ahead, toward +X (the P hand)
+          const face = selfieFacing(yaw);
+          const fwd = new THREE.Vector3(Math.sin(face), 0, Math.cos(face));
+          const toLens = new THREE.Vector3(pos.x - head.x, 0, pos.z - head.z).normalize();
+          if (fwd.dot(toLens) < Math.cos(SELFIE.side) - 1e-6 || fwd.dot(toLens) < 0.5) faults.push(`hero turned away at ${at}`);
+          if (aspect > 1) worstX = Math.max(worstX, p.x);
+        }
+      }
+    }
+  }
+  check('Selfie Mode: the face stays in the picture at every bearing, height and reach, left of centre on a wide screen', faults.length === 0, faults.slice(0, 3).join('; ') || `face at most x ${worstX.toFixed(2)} on wide screens`);
+
+  // The hero's pose: the phone in the left (P) hand reaches forward and up towards the lens, every pose of the other arm keeps it there
+  const rig = createHeroRig();
+  const base: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 1.3, idle: 0.6, steady: false };
+  poseHero(rig, base);
+  const rest = heroHand(rig, new THREE.Vector3()).clone();
+  const hands = SELFIE_POSES.map((_, i) => {
+    poseHero(rig, { ...base, selfie: 1, selfiePose: i, selfiePitch: SELFIE.pitch.start });
+    return heroHand(rig, new THREE.Vector3()).clone();
+  });
+  rig.dispose();
+  const raised = hands.every((h) => h.z > 0.3 && h.y > rest.y + 0.45 && h.x > 0 && [h.x, h.y, h.z].every(Number.isFinite));
+  check('Selfie Mode: the phone hand reaches forward and up on the left, whatever the other arm does', raised, hands.map((h) => `(${h.x.toFixed(2)}, ${h.y.toFixed(2)}, ${h.z.toFixed(2)})`).join(' ') + ` from (${rest.x.toFixed(2)}, ${rest.y.toFixed(2)}, ${rest.z.toFixed(2)})`);
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);

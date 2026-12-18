@@ -12,6 +12,8 @@ import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
 import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
+import type { SelfiePose, SelfieReach } from '../selfie/selfie';
+import type { SelfieFrame, SelfieLook } from '../../ui/selfie/selfieCard';
 
 /**
  * Every word the app says, in both of its voices. Components read it through useCopy() and never branch on the mode.
@@ -283,6 +285,32 @@ export interface Copy {
   sound: { on: string; off: string; music: string; musicVolume: string; muted: string };
   /** The full-screen switch, and the phone's sideways prompt */
   screen: { full: string; exit: string; rotate: string };
+  /** Selfie Mode (core/selfie, ui/selfie): the HUD chip, the selfie controls, and the preview with its frames, looks and the way out */
+  selfie: {
+    button: string;
+    /** the chip's tooltip, and the hint over the picture while framing */
+    buttonHint: string;
+    hint(touch: boolean): string;
+    exit: string;
+    shutter: string;
+    poses: Record<SelfiePose, string>;
+    reach: Record<SelfieReach, string>;
+    frames: Record<SelfieFrame, string>;
+    looks: Record<SelfieLook, string>;
+    frameLabel: string;
+    lookLabel: string;
+    share: string;
+    save: string;
+    retake: string;
+    done: string;
+    /** after a share or a download, and the in-app browsers' way to keep it */
+    shared: string;
+    saved: string;
+    longPress: string;
+    /** the story's line above the address */
+    invite: string;
+    shareText(place: string): string;
+  };
   /** Sitting on a bench (world/seats.ts). `any` fits every hour. The place of a line is also the name of its voice clip (audio/voiceClips.ts) */
   scenic: {
     standUp: string;
@@ -881,6 +909,28 @@ const GENERAL: Copy = {
   freshness: { label: 'Freshness', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired hand. A juice from the canteen helps' },
   sound: { on: 'Turn sound on', off: 'Turn sound off', music: 'Music', musicVolume: 'Music volume', muted: 'Sound is off' },
   screen: { full: 'Full screen', exit: 'Leave full screen', rotate: 'Rotate & Fullscreen' },
+  selfie: {
+    button: 'Selfie',
+    buttonHint: 'Selfie Mode: take a photo of yourself anywhere on campus (P)',
+    hint: (touch) => (touch ? 'Drag to frame · pick a pose · tap the shutter' : 'Drag to frame · 1-3 poses · Space to snap · Esc to leave'),
+    exit: 'Leave Selfie Mode',
+    shutter: 'Take the photo',
+    poses: { chill: 'Chill', wave: 'Wave', flex: 'Flex' },
+    reach: { arm: 'Arm', stick: 'Stick' },
+    frames: { wide: 'Wide', square: 'Square', story: 'Story' },
+    looks: { clean: 'Clean', stamp: 'Stamp', polaroid: 'Polaroid' },
+    frameLabel: 'Frame',
+    lookLabel: 'Look',
+    share: 'Share',
+    save: 'Save',
+    retake: 'Retake',
+    done: 'Done',
+    shared: 'Shared!',
+    saved: 'Photo saved',
+    longPress: 'Or press and hold the photo to save it',
+    invite: 'Walk the campus with me',
+    shareText: (place) => `A selfie at ${place}, MVIT World. Come walk the campus:`,
+  },
   scenic: {
     standUp: 'Stand up',
     hideHud: 'Hide the buttons',
@@ -1700,6 +1750,28 @@ const LOCAL: Copy = {
   freshness: { label: 'Energy', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired ah irukka. Canteen juice oru glass podhum' },
   sound: { on: 'Sound on pannu', off: 'Sound off pannu', music: 'Paattu', musicVolume: 'Paattu volume', muted: 'Sound off la irukku' },
   screen: { full: 'Full screen', exit: 'Full screen off', rotate: 'Thiruppi Full screen pannu' },
+  selfie: {
+    button: 'Selfie',
+    buttonHint: 'Selfie Mode: campus la enga venaalum oru selfie (P)',
+    hint: (touch) => (touch ? 'Drag panni frame set pannu · pose select pannu · shutter amukku' : 'Drag panni frame · 1-3 pose · Space la click · Esc la exit'),
+    exit: 'Selfie podhum',
+    shutter: 'Click pannu',
+    poses: { chill: 'Chill', wave: 'Hi', flex: 'Mass' },
+    reach: { arm: 'Kai', stick: 'Stick' },
+    frames: { wide: 'Wide', square: 'Square', story: 'Story' },
+    looks: { clean: 'Plain', stamp: 'Stamp', polaroid: 'Polaroid' },
+    frameLabel: 'Frame',
+    lookLabel: 'Look',
+    share: 'Share pannu',
+    save: 'Save pannu',
+    retake: 'Innoru click',
+    done: 'Mudinjiduchu',
+    shared: 'Share aachu!',
+    saved: 'Photo save aachu',
+    longPress: 'Illa na photo mela long-press panni save pannu',
+    invite: 'Vaa, campus suthi paakalaam',
+    shareText: (place) => `${place} la oru selfie, MVIT World la! Nee um vaa:`,
+  },
   scenic: {
     standUp: 'Ezhundhuko',
     hideHud: 'Button ellam maraikka',

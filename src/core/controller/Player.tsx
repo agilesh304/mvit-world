@@ -30,6 +30,7 @@ import { leagueAim, leagueBody, leagueMove, lookBy } from '../league/leagueLive'
 import { TITLE_POSE, titleStage } from '../scenic/titleShot';
 import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
+import { SELFIE, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
 
 export interface TeleportCommand {
   position: [number, number, number];
@@ -122,6 +123,12 @@ const SHOT_ORBIT = (() => {
   return Number.isFinite(n) ? n : 0;
 })();
 const _tpsLocal = new THREE.Ray();
+/** Selfie Mode: the face, the lens and where it looks, and the blend's own camera */
+const _selfieHead = new THREE.Vector3();
+const _selfiePos = new THREE.Vector3();
+const _selfieLook = new THREE.Vector3();
+const _selfieQuat = new THREE.Quaternion();
+const _selfieCam = new THREE.PerspectiveCamera();
 const _tpsInverse = new THREE.Matrix4();
 const _tpsHit = new THREE.Vector3();
 type BvhFirst = { raycastFirst: (ray: THREE.Ray, side: THREE.Side, near: number, far: number) => { point: THREE.Vector3 } | null };
@@ -236,6 +243,9 @@ export const Player: React.FC<PlayerProps> = ({
   const aimLeft = useRef({ yaw: 0, pitch: 0 });
   const wasCombat = useRef(false);
   const wasTitle = useRef(false);
+  /** Selfie Mode: on last frame, and the lens's distance as it eases to the goal (walls shorten it at once) */
+  const wasSelfie = useRef(false);
+  const selfieReachNow = useRef<number>(SELFIE.reach.arm);
 
   // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
   useEffect(() => {
@@ -256,6 +266,11 @@ export const Player: React.FC<PlayerProps> = ({
       const dx = e.clientX - lastPointer.current.x;
       const dy = e.clientY - lastPointer.current.y;
       lastPointer.current = { x: e.clientX, y: e.clientY };
+      // Selfie Mode: the drag frames the picture (selfie.ts)
+      if (selfieOn.get()) {
+        selfieDrag(dx, dy, e.pointerType === 'touch');
+        return;
+      }
       // Ground League aims through the shooter camera; a locked mouse aims by its own movement (MatchScene), never by a drag
       if (leagueAim.on) {
         if (document.pointerLockElement !== dom) lookBy(dx, dy, e.pointerType === 'touch' ? 'touch' : 'drag');
@@ -273,8 +288,9 @@ export const Player: React.FC<PlayerProps> = ({
       isDragging.current = false;
     };
     const onWheel = (e: WheelEvent) => {
-      // in a match the wheel picks the gear (MatchScene)
-      if (!cameraShot.current && !leagueAim.on) rig.addZoom(e.deltaY * 0.02);
+      // in a match the wheel picks the gear (MatchScene); in Selfie Mode it stretches the arm out to the stick
+      if (selfieOn.get()) selfieZoom(e.deltaY * 0.0025);
+      else if (!cameraShot.current && !leagueAim.on) rig.addZoom(e.deltaY * 0.02);
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
@@ -378,7 +394,7 @@ export const Player: React.FC<PlayerProps> = ({
     // One camera for every view, with BVH wall collision when in street-level range
     // (one NaN would otherwise stick in these lerped values forever and blank the view)
     if (!Number.isFinite(camYaw.current)) camYaw.current = PLAYER_SPAWN.yaw;
-    if (shot.amount > 0 && isFiniteVec3(ownCamera.current)) camera.position.copy(ownCamera.current);
+    if ((shot.amount > 0 || selfieRig.shown > 0) && isFiniteVec3(ownCamera.current)) camera.position.copy(ownCamera.current);
 
     // Keys and thumb stick, length 0..1
     const keys = getKeys();
@@ -386,7 +402,9 @@ export const Player: React.FC<PlayerProps> = ({
     if (steersByKey && thumbStick.locked) thumbStick.release();
     let moveX = thumbStick.x + (keys.rightward ? 1 : 0) - (keys.leftward ? 1 : 0);
     let moveY = thumbStick.y + (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
-    if (league.frozen) moveX = moveY = 0;
+    // Selfie Mode holds the player still: the stick and the keys are off, the drag frames the picture
+    const selfieMode = selfieOn.get() && !leagueBody.on;
+    if (league.frozen || selfieMode) moveX = moveY = 0;
     const push = Math.hypot(moveX, moveY);
     if (push > 1) {
       moveX /= push;
@@ -731,6 +749,48 @@ export const Player: React.FC<PlayerProps> = ({
       camera.rotateX(-felt.pitch * w);
       camera.rotateZ(-felt.roll * w);
     }
+    // ---- Selfie Mode (selfie.ts): the phone at arm's length in front of the face, blended in over the player's own view and back out
+    if (selfieMode && !wasSelfie.current) {
+      // the lens starts on the follow camera's side: the hero turns round, and the place they were looking at is behind them
+      selfieRig.yaw = camYaw.current;
+      selfieRig.pitch = SELFIE.pitch.start;
+      selfieReachNow.current = selfieRig.reach;
+    }
+    wasSelfie.current = selfieMode;
+    selfieRig.shown = THREE.MathUtils.clamp(selfieRig.shown + ((selfieMode ? 1 : -1) * dt) / SELFIE.blend, 0, 1);
+    if (!Number.isFinite(selfieRig.shown)) selfieRig.shown = 0;
+    if (selfieRig.shown > 0 && isFiniteVec3(pos)) {
+      const k = selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
+      _selfieHead.set(target.x, target.y + SELFIE.head, target.z);
+      selfieReachNow.current += (selfieRig.reach - selfieReachNow.current) * (1 - Math.exp(-6 * dt));
+      if (!Number.isFinite(selfieReachNow.current)) selfieReachNow.current = SELFIE.reach.arm;
+      if (!Number.isFinite(selfieRig.yaw)) selfieRig.yaw = camYaw.current;
+      // a wall or the leaves behind the lens: it comes in towards the face, never closer than `minReach`
+      selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, selfieReachNow.current, size.width / Math.max(1, size.height));
+      _rayDir.subVectors(_selfiePos, _selfieHead);
+      const len = _rayDir.length();
+      if (len > 1e-3) {
+        _rayDir.divideScalar(len);
+        const free = Math.min(wallDistance(_selfieHead, _rayDir, len + SELFIE.wallGap) - SELFIE.wallGap, clampToCanopies(_selfieHead, _rayDir, len, liveCanopies, true));
+        if (free < len) selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, Math.max(SELFIE.minReach, free), size.width / Math.max(1, size.height));
+      }
+      if (isFiniteVec3(_selfiePos) && isFiniteVec3(_selfieLook)) {
+        _selfieCam.position.copy(_selfiePos);
+        _selfieCam.lookAt(_selfieLook);
+        _selfieQuat.copy(_selfieCam.quaternion);
+        camera.position.lerp(_selfiePos, k);
+        camera.quaternion.slerp(_selfieQuat, k);
+        bobApplied.current.multiplyScalar(1 - k);
+        const lens = camera as THREE.PerspectiveCamera;
+        if (lens.isPerspectiveCamera) {
+          lens.fov += (selfieFov(size.width / Math.max(1, size.height)) - lens.fov) * k;
+          lens.near = k > 0.5 ? 0.06 : lens.near;
+          lens.updateProjectionMatrix();
+        }
+        // the body stays solid this close: it is the picture
+        bodyFade.current += (1 - bodyFade.current) * k;
+      }
+    }
     shot.apply(camera as THREE.PerspectiveCamera, dt);
     if (shot.showsPlayer) bodyFade.current = bodyFadeAt(Math.hypot(camera.position.x - target.x, camera.position.y - target.y - 0.45, camera.position.z - target.z), 0);
     else if (shot.amount > 0) bodyFade.current = shot.amount > 0.5 ? -1 : Math.min(bodyFade.current, 1 - shot.amount * 2);
@@ -748,8 +808,8 @@ export const Player: React.FC<PlayerProps> = ({
     const sprintAllowed = !combat || moveY > 0.5;
     ecctrlRef.current?.setMovement({
       joystick: _move,
-      run: !league.crouch && sprintAllowed && (thumbStick.run || runsByKey(Boolean(keys.run))),
-      jump: !league.frozen && !league.crouch && (mobileControlState.jump || Boolean(keys.jump)),
+      run: !league.crouch && !selfieMode && sprintAllowed && (thumbStick.run || runsByKey(Boolean(keys.run))),
+      jump: !league.frozen && !league.crouch && !selfieMode && (mobileControlState.jump || Boolean(keys.jump)),
     });
 
     // Standing still in front view, turn to the camera; from the eyes, the body follows the gaze
@@ -764,6 +824,9 @@ export const Player: React.FC<PlayerProps> = ({
       model.quaternion.setFromAxisAngle(_up, camYaw.current + Math.PI);
     } else if (model && combat) {
       if (!leagueBody.down) model.quaternion.setFromAxisAngle(_up, camYaw.current + Math.PI);
+    } else if (model && !s.seat && !combat && selfieRig.shown > 0 && selfieMode) {
+      // Selfie Mode: face the lens, which is over the left hand
+      model.quaternion.slerp(_turn.setFromAxisAngle(_up, selfieFacing(selfieRig.yaw)), 1 - Math.exp(-10 * dt));
     } else if (model && !s.seat && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
       // by quaternion: the controller's own turns come back as flipped Euler angles past 90 degrees
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, camYaw.current + Math.PI), 1 - Math.exp(-8 * dt));

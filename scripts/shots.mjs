@@ -10,7 +10,7 @@
  */
 import { createServer } from 'node:http';
 import { readFile, mkdir, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -286,6 +286,15 @@ const SHOTS = [
   { name: 'hud-360-patrol', device: PHONE_360_TALL, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=10:00', wait: 12, overlap: true, storage: LOW_CONDUCT },
   { name: 'hud-390-night', device: PHONE, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=22:30', wait: 12, overlap: true, storage: LOW_CONDUCT },
   { name: 'hud-360-chase', device: PHONE_360_TALL, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=16:00&pt=chase&ptfreeze=1', wait: 12, overlap: true, storage: LOW_CONDUCT },
+  // Selfie Mode: the live framing on a phone held sideways (Smooth), upright, and on a desktop with the stick; the preview's Story and Wide
+  // (`photo: true` also writes the finished picture as <name>-photo.jpg); the HUD's selfie chip in the sideways phone layout
+  { name: 'selfie-phone-wave', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:40&selfie=1&pose=wave', wait: 11, overlap: true },
+  { name: 'selfie-phone-up', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=10:30&selfie=1&pose=flex', wait: 11, overlap: true },
+  { name: 'selfie-desk-stick', device: DESKTOP, query: 'autospawn&time=17:50&selfie=1&pose=chill&reach=stick&syaw=0.5', wait: 11 },
+  { name: 'selfie-preview-story', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=18:40&selfie=1&pose=wave&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'story', mvit_world_selfie_look: 'polaroid' } },
+  { name: 'selfie-preview-square', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=12:10&selfie=1&pose=chill&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'square', mvit_world_selfie_look: 'clean' } },
+  { name: 'selfie-preview-wide', device: DESKTOP, query: 'autospawn&time=11:00&selfie=1&pose=flex&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'stamp' } },
+  { name: 'selfie-hud-chip', device: LANDSCAPE, query: 'autospawn&touch=1&time=10:00', wait: 9, overlap: true },
   ...GPU_SHOTS,
 ];
 
@@ -394,9 +403,26 @@ try {
     await page.screenshot({ path: file });
     for (const key of shot.hold ?? []) await page.keyboard.up(key);
     let note = '';
+    if (shot.photo) {
+      // the finished picture the preview made (a blob URL), as it would be shared
+      const data = await page.evaluate(async () => {
+        const img = document.querySelector('.selfie-photo img');
+        if (!img) return null;
+        const blob = await (await fetch(img.src)).blob();
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return { b64: btoa(bin), w: img.naturalWidth, h: img.naturalHeight };
+      });
+      if (!data) said.push('no selfie photo in the preview');
+      else {
+        writeFileSync(path.join(out, `${shot.name}-photo.jpg`), Buffer.from(data.b64, 'base64'));
+        note += `  photo ${data.w} x ${data.h}`;
+      }
+    }
     if (shot.overlap) {
       const o = await overlaps(page);
-      note = `  ${o.count} controls, ${o.bad.length} overlapping`;
+      note += `  ${o.count} controls, ${o.bad.length} overlapping`;
       for (const b of o.bad) said.push(`overlap: ${b}`);
     }
     await context.close();

@@ -5,7 +5,7 @@ import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlo
 import { useStore } from '../activities/store';
 import { liveBody, playerWear, santaHat, waveNow } from '../presence/flair';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
-import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
+import { createHeldSnackMesh, heldPhoneGeometry, heldSnackGeometry } from '../canteen/heldSnack';
 import { livePlayer, liveView } from '../controller/livePlayer';
 import type { SnackId } from '../canteen/snacks';
 import { leagueAim, leagueBody } from '../league/leagueLive';
@@ -13,6 +13,7 @@ import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatri
 import { SPLASH } from '../league/leagueRules';
 import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroEnabled, heroHand, poseHero, type HeroPose } from './heroRig';
 import { WEAR_MASK } from '../data/wardrobe';
+import { SELFIE_POSES, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -43,6 +44,10 @@ const CROUCH_DROP = 0.3;
  * - a drop of more than `landFrom` units a second lands with a knee bend for `landSeconds`
  */
 export const LOCOMOTION = { armUp: 22, armDown: 7, hipTurn: 0.72, aimLean: 0.28, sprintLean: 0.14, landFrom: 3.2, landSeconds: 0.32, landDrop: 0.085, landBend: 0.34 } as const;
+/** Selfie Mode: the phone shows once the arm is this far up, its screen turned this way (radians about the upright, in the hero's own frame:
+ *  from the outstretched left hand back towards the face) */
+const PHONE_OUT = 0.35;
+const PHONE_FACING = -2.15;
 /** Past this share of a kick (the foot is through the ball), a new press starts the next kick */
 const KICK_AGAIN = 0.6;
 const _fwd = new THREE.Vector3();
@@ -105,6 +110,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       if (e.code !== 'KeyK' || e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (selfieOn.get()) return; // posing for a selfie
       heroActions.kick++;
     };
     window.addEventListener('keydown', down);
@@ -117,7 +123,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
 
   // The snack in the hand (canteen/carry.ts): placed on the palm every frame from the same numbers that pose the arm, so it never lags
   const held = useMemo(createHeldSnackMesh, []);
-  const heldId = useRef<SnackId | null>(null);
+  const heldId = useRef<SnackId | 'phone' | null>(null);
   useEffect(() => () => (held.material as THREE.Material).dispose(), [held]);
   // From the eyes the body is gone, but the snack peeks into the lower right corner: placed against the camera at draw time, when the
   // camera has its final place for the frame (no lag, no extra draw call: it is the same mesh)
@@ -248,7 +254,11 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     const leagueArm = leagueBody.down ? 2 : league.crouch > 0.5 ? Math.min(arm, 3.5) : arm;
     // a wave (presence/flair.ts) borrows the arm, and the snack in it, for two seconds
     const wave = lg ? 0 : waveNow();
-    if (wave > 0) setAvatarWave(body, 0, wave);
+    // Selfie Mode (core/selfie): the hero raises the phone and poses; the old body only has the wave to offer
+    const selfie = lg ? 0 : selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
+    const pose = SELFIE_POSES.indexOf(selfiePose.get());
+    if (!hero && selfie > 0.5 && pose === 1) setAvatarWave(body, 0, selfie);
+    else if (wave > 0) setAvatarWave(body, 0, wave);
     else setAvatarCarry(body, 0, lg ? leagueArm : hand.arm);
     liveBody.sit = sitRef.current;
     if (body3.current?.parent) {
@@ -312,6 +322,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         kick: kick.hold ?? Math.max(0, kick.t),
         time: frame.clock.elapsedTime,
         steady: lg,
+        selfie,
+        selfiePose: pose,
+        selfiePitch: selfieRig.pitch,
       });
       if (SHOT_GAIT) Object.assign(heroPose, SHOT_GAIT);
       poseHero(hero, heroPose);
@@ -337,19 +350,31 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         gear.scale.setScalar(GEAR_HAND_SCALE);
       } else gear.scale.setScalar(1);
     }
-    if (carry.id && carry.id !== heldId.current) {
+    if (carry.id && carry.id !== heldId.current && selfie <= PHONE_OUT) {
       heldId.current = carry.id;
       held.geometry = heldSnackGeometry(carry.id);
     }
     // out of the eyes (body gone, not a scene's shot): in the corner of the picture instead of the hand
     peek.on = !lg && hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     peek.arm = hand.arm;
-    held.visible = !lg && hand.shown && carry.id !== null && (peek.on || (fadeRef.current > 0.1 && wave === 0));
+    // the snack waits out of sight while that hand holds the phone
+    held.visible = !lg && hand.shown && carry.id !== null && selfie < 0.05 && (peek.on || (fadeRef.current > 0.1 && wave === 0));
     if (held.visible && !peek.on) {
       if (hero) heroHand(hero, held.position);
       else carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
       held.position.z += 0.012; // in the fingers, not inside the palm
       held.rotation.set(-0.9 * carryArm(hand.arm).mouth, 0, 0); // tipped to the lips
+    }
+    // Selfie Mode: the phone in that hand instead of the snack, its screen turned to the face (the same mesh: no draw call of its own)
+    if (hero && selfie > PHONE_OUT) {
+      if (heldId.current !== 'phone') {
+        heldId.current = 'phone';
+        held.geometry = heldPhoneGeometry();
+      }
+      heroHand(hero, held.position);
+      held.position.y += 0.05;
+      held.rotation.set(0, PHONE_FACING, 0);
+      held.visible = fadeRef.current > 0.1;
     }
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
     setAvatarSit(body, 0, ducked);

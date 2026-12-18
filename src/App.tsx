@@ -63,7 +63,13 @@ import { StoneLayer } from './core/activities/oruKal/StoneLayer';
 import { beginRun, stoneNear } from './core/activities/oruKal/live';
 import { steadiness } from './core/data/freshness';
 import { playReaction } from './core/audio/voiceClips';
-import { useVibe } from './core/copy/VibeContext';
+import { placeLabel, useVibe } from './core/copy/VibeContext';
+import { SELFIE_POSES, selfieCamera, selfieOn, selfiePose, selfieRig, setSelfieReach, type SelfiePose, type SelfieShot } from './core/selfie/selfie';
+import { SelfieShutter } from './core/selfie/capture';
+import { SelfieFlash, SelfieHUD } from './ui/selfie/SelfieHUD';
+import { SelfiePreview } from './ui/selfie/SelfiePreview';
+import type { SelfieCaption } from './ui/selfie/selfieCard';
+import { SITE_URL } from './core/siteUrl';
 import { Newspaper } from './ui/daily/Newspaper';
 import { Toasts, useToasts } from './ui/Toasts';
 import { CampusHUD } from './ui/CampusHUD';
@@ -306,6 +312,7 @@ export function App() {
   const shownSpotRef = useRef<SpotAction | null>(null);
   const closeWindow = useCallback(() => setOpenWindow(null), []);
   const selectNpc = useCallback((npc: CampusNPC) => {
+    if (selfieOn.get()) return; // a tap while framing a selfie is part of the drag
     if (npc.opens) open(npc.opens);
     else if (!onStage.current) setSelectedNpc(npc);
   }, [open]);
@@ -850,6 +857,104 @@ export function App() {
     : pickMusic({ title: titleOn, quiet: arenaOn || cutOn, chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID, watch: ptWarning === 'patrol' || ptWarning === 'night', hour });
   useSoundtrack(musicMode, seat !== null);
   ptInput.current.lapOn = session?.plugin.id === PT_LAP_ID;
+
+  // ---- Selfie Mode (core/selfie, ui/selfie): anywhere on the open campus. Not in Ground League, on a seat, in Holiday Snap, a cut-scene or
+  // a PT Sir chase: any of those starting puts the phone away. The HUD and the touch controls step aside while it is on
+  const selfieMode = useStore(selfieOn);
+  const selfieAllowed = roaming && hasArrived && !titleOn && !arenaOn && !seat && !snapping && !ptChasing && !cutOn;
+  const [selfieShot, setSelfieShot] = useState<SelfieShot | null>(null);
+  const [flash, setFlash] = useState(0);
+  const shutterBusy = useRef(false);
+  useEffect(() => {
+    if (selfieMode && !selfieAllowed) selfieOn.set(false);
+  }, [selfieMode, selfieAllowed]);
+  useEffect(() => {
+    if (!selfieMode) {
+      setSelfieShot(null);
+      return;
+    }
+    // a locked sprint must not run on behind it, and a student's card closes
+    thumbStick.release();
+    setSelectedNpc(null);
+  }, [selfieMode]);
+  const startSelfie = useCallback(() => {
+    sfx.unlock();
+    // Drone view draws the campus for the overview (detailZones): a selfie is taken at street level
+    setCameraMode((m) => (m === 'drone' ? 'third' : m));
+    selfieOn.set(true);
+  }, []);
+  const endSelfie = useCallback(() => selfieOn.set(false), []);
+  const retakeSelfie = useCallback(() => setSelfieShot(null), []);
+  /**
+   * The shutter: the frame is copied (capture.ts) as soon as the camera has come all the way into the selfie (a press while it is still on
+   * its way waits up to a second for it), the flash plays, and the preview opens once the flash has faded
+   */
+  const takeSelfie = useCallback(() => {
+    if (shutterBusy.current || !selfieOn.get()) return;
+    shutterBusy.current = true;
+    const started = performance.now();
+    const fire = () => {
+      if (!selfieOn.get()) {
+        shutterBusy.current = false;
+        return;
+      }
+      if (selfieRig.shown < 0.999 && performance.now() - started < 1000) {
+        requestAnimationFrame(fire);
+        return;
+      }
+      shoot();
+    };
+    fire();
+  }, []);
+  const shoot = () => {
+    const shot = selfieCamera.capture?.() ?? null;
+    sfx.unlock();
+    sfx.shutter();
+    setFlash((n) => n + 1);
+    selfieRig.shots++;
+    window.setTimeout(() => {
+      shutterBusy.current = false;
+      if (shot && selfieOn.get()) setSelfieShot(shot);
+    }, 420);
+  };
+  const selfieCaption = useMemo<SelfieCaption>(
+    () => ({ place: placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
+    [vibe, district, palette.timeLabel]
+  );
+  // For shots: `?selfie=1` raises the phone after arrival, with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
+  // `&spitch=N`; `&snap=1` presses the shutter too (the frame and the look come from the saved choice, see the shots' `storage`)
+  const selfieShotParams = useRef(searchParams.has('selfie'));
+  useEffect(() => {
+    if (!hasArrived || !selfieShotParams.current) return;
+    selfieShotParams.current = false;
+    const pose = searchParams.get('pose') as SelfiePose | null;
+    if (pose && SELFIE_POSES.includes(pose)) selfiePose.set(pose);
+    if (searchParams.get('reach') === 'stick') setSelfieReach('stick');
+    const timers = [
+      window.setTimeout(() => selfieOn.set(true), 2500),
+      window.setTimeout(() => {
+        const yaw = Number(searchParams.get('syaw'));
+        const pitch = Number(searchParams.get('spitch'));
+        if (Number.isFinite(yaw)) selfieRig.yaw += yaw;
+        if (searchParams.has('spitch') && Number.isFinite(pitch)) selfieRig.pitch = pitch;
+      }, 2700),
+    ];
+    // the shutter once the selfie has been fully on for a moment (a headless boot can take several seconds)
+    let held = 0;
+    const poll = searchParams.has('snap')
+      ? window.setInterval(() => {
+          held = selfieRig.shown >= 1 ? held + 1 : 0;
+          if (held >= 6) {
+            window.clearInterval(poll);
+            takeSelfie();
+          }
+        }, 250)
+      : 0;
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      window.clearInterval(poll);
+    };
+  }, [hasArrived, searchParams, takeSelfie]);
   const ptMood = (act: PtLayerInput['mood']['act']) => {
     ptInput.current.mood = { act, at: performance.now() / 1000 };
   };
@@ -1235,7 +1340,7 @@ export function App() {
   // 'E': get up, open what you stand at, otherwise talk to the nearest student
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey || selfieOn.get()) return;
       if (e.code === 'KeyQ') return arenaRef.current ? undefined : eatNow(); // in the arena Q is the next splash gear
       if (e.code !== 'KeyE') return;
       if (seat) standUp();
@@ -1383,11 +1488,12 @@ export function App() {
             onPlayerMove={handlePlayerMove}
           />
 
-          {!CINE && !ADAPT_OFF && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} smooth={lowSpec} />}
+          {!CINE && !ADAPT_OFF && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} smooth={lowSpec} hold={selfieMode} />}
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
           {FRAME_METER && <FrameMeter />}
           <BootCompile />
+          <SelfieShutter />
           <BootProbe />
         </Canvas>
       </KeyboardControls>
@@ -1395,7 +1501,8 @@ export function App() {
       <CampusHUD
         cameraMode={cameraMode}
         onCycleCamera={cycleCameraMode}
-        visible={roaming && !hudHidden && !arenaOn}
+        visible={roaming && !hudHidden && !arenaOn && !selfieMode}
+        onSelfie={selfieAllowed ? startSelfie : undefined}
         playerPosRef={playerPosRef}
         district={district}
         headingDeg={headingDeg}
@@ -1440,7 +1547,7 @@ export function App() {
       <MobileControls
         arena={arenaOn}
         seated={seat !== null}
-        visible={roaming && !hudHidden && !lobbyOn && (quality.isTouchDevice || forceTouch)}
+        visible={roaming && !hudHidden && !lobbyOn && !selfieMode && (quality.isTouchDevice || forceTouch)}
         nearestNpc={arenaOn ? null : nearestNpc}
         onInteractNpc={setSelectedNpc}
         spot={shownSpot}
@@ -1481,7 +1588,7 @@ export function App() {
 
       <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onWave={(npc) => waveAt({ kind: 'npc', id: npc.id, name: npc.name.split(' ')[0] })} onClose={() => setSelectedNpc(null)} />
 
-      {livePeer && roaming && !hudHidden && <LiveCard id={livePeer} onAct={actAt} onWave={waveAtLive} onClose={closeLive} />}
+      {livePeer && roaming && !hudHidden && !selfieMode && <LiveCard id={livePeer} onAct={actAt} onWave={waveAtLive} onClose={closeLive} />}
 
       {openWindow === 'paper' && (
         <Newspaper
@@ -1503,13 +1610,18 @@ export function App() {
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
-      {!snapping && (
+      {!snapping && !selfieMode && (
         <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !arenaOn}>
           <ConductBanner shot={banner} onDone={dropBanner} />
         </Toasts>
       )}
       {snapping && <SnapOverlay isTouchDevice={quality.isTouchDevice || forceTouch} onDone={endSnap} />}
-      {roaming && !arenaOn && !seat && !hudHidden && !selectedNpc && !livePeer &&
+      {selfieMode && !selfieShot && <SelfieHUD isTouchDevice={quality.isTouchDevice || forceTouch} onShutter={takeSelfie} onExit={endSelfie} />}
+      {flash > 0 && <SelfieFlash key={flash} />}
+      {selfieMode && selfieShot && (
+        <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
+      )}
+      {roaming && !arenaOn && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />
         ) : (
