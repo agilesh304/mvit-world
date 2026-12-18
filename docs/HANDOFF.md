@@ -3,8 +3,8 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
-- **Today on Campus (daily tasks) + hero wardrobe, 2026-12-18: commit `7324400`**, on `main` on top of the unpushed hero commits,
-  **not pushed, not deployed**.
+- **Today on Campus (daily tasks) + hero wardrobe, 2026-12-18: commit `7324400`**, on `main`; **pushed and deployed to production**
+  2026-12-18 (`04988e7`, Pages deployment fade894d; the live bundle checked against `dist/`).
   1. **The streak no longer waits on `editions.json`** (it had one edition, 11 December). `data/dailyTasks.ts` picks 3 tasks a day, seeded by
      the press day (the same for everyone): one errand or match (`tea-run`, `kutty`, `pen-win`, `league`) and two quick ones (`gate-id`,
      `dog`, `snack`, `sit`). The paper (`paper`) is one of the quick ones **only on a day with a fresh edition** (`paper.isToday`). App picks
