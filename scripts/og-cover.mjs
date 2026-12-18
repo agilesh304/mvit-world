@@ -2,13 +2,13 @@
  * The link preview picture (`public/og-cover.png`, 1200 x 630) that WhatsApp, X, Discord and LinkedIn show for https://mvit-world.pages.dev.
  * `npm run og` (builds first). Headless, no window opens; the same Edge, clock and `?cine=1` hooks as the trailer (scripts/trailer.mjs).
  *
- * 1. Render: one page of the real game at golden hour with the camera on the hero axis (x = 0): the Main Gate's portal in front, the Buddha
- *    courtyard through it, the Red Glass Tower on the rotunda behind and the academic blocks either side. Only the canvas is read, so no HUD,
+ * 1. Render: one page of the real game at blue hour (19:20) from high over the gate: the Red Glass Tower lit on the crimson rotunda, right
+ *    of the title, the wings' windows awake either side and the Buddha courtyard below (the reel's Nightfall frame). Only the canvas is read, so no HUD,
  *    title or toast can get in. The raw picture goes to tmp_shots/og-render.jpg.
  * 2. Compose: the picture under a soft scrim with the title and the line, set in the game's own fonts, screenshotted at exactly 1200 x 630.
  *
  *   npm run og
- *   node scripts/og-cover.mjs --time=16:50 --cam=3,3.2,31:-14,5.2,-12:48     (from x,y,z : look x,y,z : vertical fov)
+ *   node scripts/og-cover.mjs --time=19:20 --cam=3,17.5,25:-8,7.2,-14:52     (from x,y,z : look x,y,z : vertical fov)
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -26,8 +26,10 @@ const W = 1200;
 const H = 630;
 
 const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1']));
-const time = args.get('time') ?? '16:50';
-const [from, at, [fov]] = (args.get('cam') ?? '3,3.2,31:-14,5.2,-12:48').split(':').map((s) => s.split(',').map(Number));
+// blue hour from the drone's frame (the reel's Nightfall): the lit tower right of the title, the wings' windows awake, the Buddha below.
+// Was the gate at 16:50: --time=16:50 --cam=3,3.2,31:-14,5.2,-12:48
+const time = args.get('time') ?? '19:20';
+const [from, at, [fov]] = (args.get('cam') ?? '3,17.5,25:-8,7.2,-14:52').split(':').map((s) => s.split(',').map(Number));
 
 if (!existsSync(path.join(dist, 'index.html'))) {
   console.error('No dist/ build. Run `npm run og` (it builds first) or `npx vite build`.');
@@ -121,6 +123,8 @@ try {
   const fonts = await sheet.evaluate(() => ['800 100px "Bricolage Grotesque"', '600 20px "DM Sans"'].map((f) => document.fonts.check(f)));
   if (!fonts.every(Boolean)) console.warn('web fonts did not load (offline?): the system font was used');
   await sheet.screenshot({ path: target, type: 'png', clip: { x: 0, y: 0, width: W, height: H } });
+  // the tags in index.html point at the JPEG (a tenth of the size, which the crawlers fetch faster)
+  await sheet.screenshot({ path: target.replace(/\.png$/, '.jpg'), type: 'jpeg', quality: 88, clip: { x: 0, y: 0, width: W, height: H } });
   console.log(`og-cover: ${path.relative(root, target)} (render: tmp_shots/og-render.jpg, time ${time}, cam ${from} -> ${at}, fov ${fov})`);
 } finally {
   await browser.close();

@@ -225,7 +225,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 npm run verify   # headless geometry, layout, camera, lighting checks (no browser)
 npx tsc --noEmit && npm run build
 npm run shots    # headless Edge, about 46 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
-npm run og       # the link preview picture public/og-cover.png (1200 x 630, headless): the gate at golden hour plus the title. Read it
+npm run og       # the link preview public/og-cover.jpg (the tags' picture) and .png (1200 x 630, headless): blue hour from over the gate plus the title. Read it
 npx wrangler pages deploy dist --project-name=mvit-world --branch=main
 ```
 Live: https://mvit-world.pages.dev

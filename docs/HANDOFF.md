@@ -39,7 +39,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
   easing to the shared 46; tan courtyard bricks had popped in at the bottom); the climb ends at z 23.5 (the gate pillar's top had cut
   into the 16:9 corner); the clock fades in 0.35 s after the cut over 0.8 s, and the hour runs from 1.8 s to 7.8 s, half linear and half
   smoothstep (it had raced through the middle).
-  **Later**: the link preview (`og-cover`) and the teaser still show the old brick crimson.
+  **Later**: the teaser still shows the old brick crimson (the link preview was refreshed later the same day).
   **Third pass: commit `680ddab`** (not pushed, not deployed): the user's list after the polish.
   - Films hide the newsstands' "NEW EDITION" flags (`NewsStandLayer unread={!CINE && ...}`).
   - **Windows wake one by one, in the game too**: `WorldPalette.windowWake` (0 by day, smoothstep 17:45 -> 19:36 in the evening, off
@@ -87,7 +87,13 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
     Cuts on a 100 bpm grid from the flash, in whole frames; 16:9 about 43 s, 9:16 about 35 s. The card: the last frame blurred, "MVIT
     World" and the address. Sound: `reel-cues-*.wav` (whoosh into the flash, a boom, a thump per cut, a swell into night, bells, a chime
     on the card), quiet, muxed in; swap it for music by the cut times in `reel-beats-*.txt`.
-  **Next**: the user to watch `reel-edit-*`; then a fresh frame for the og-cover.
+  **Locked** by the user as posted ("ready to post as-is"; rendering done). `d4064fd` pushed and deployed (Pages c03e3404, the live
+  bundle `index-DJdBucYl.js` checked against `dist/`): Biscuit's ground fix is live.
+  - **Link preview refreshed** (the commit after `61acc91`): `npm run og` now renders blue hour at 19:20 from the reel's Nightfall frame,
+    aimed left so the lit tower stands right of the title (`--cam=3,17.5,25:-8,7.2,-14:52`), and writes `og-cover.jpg` too: the tags in
+    index.html point at the JPEG, which the script never wrote (it was converted by hand on 2026-12-16). The old picture's camera is
+    in the script's comment. Crawlers cache previews for days: WhatsApp / X / LinkedIn may show the old one until they refetch (LinkedIn's
+    Post Inspector and Facebook's Sharing Debugger force it).
 - **Milestone wardrobe: Press Badge and Gold Lanyard, 2026-12-18: commit `9ed5f72`**, on `main`; **pushed and deployed to production**
   2026-12-18 (Pages deployment 92e6a3c5; the live bundle `index-BD9kBIWN.js` checked against `dist/`).
   Picked by me after the user said "pick whichever next thing makes MVIT World better": the milestone toast promised "You can wear it in a
