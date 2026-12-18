@@ -29,6 +29,9 @@ interface MobileControlsProps {
    * the ring walks and strafes, past its upper edge sprints); the right side aims. Jump moves into the match HUD's thumb arc
    */
   arena?: boolean;
+  /** Oru Kal: by the stone or in a run, a Kick button beside Jump. It answers on pointer-down (a thumb at a run has no time for a click) */
+  kick?: boolean;
+  onKick?: () => void;
 }
 
 /** How far the knob follows the thumb: inside the ring at a walk, over its edge at a run */
@@ -47,12 +50,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onChat,
   seated,
   arena = false,
+  kick = false,
+  onKick,
 }) => {
   const copy = useCopy();
   const phase = useStore(thumbStick.phase);
   const jumpPointerIdRef = useRef<number | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [jumpPressed, setJumpPressed] = useState(false);
+  const [kickPressed, setKickPressed] = useState(false);
   /** where the floating stick's ring stands: under the thumb while it is down, null at rest */
   const [floatAt, setFloatAt] = useState<{ x: number; y: number } | null>(null);
   const floatOrigin = useRef({ x: 0, y: 0 });
@@ -295,6 +301,26 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </span>
       </button>}
 
+      {!seated && kick && (
+        <button
+          type="button"
+          data-ui-control="true"
+          aria-label={copy.hud.kickHint}
+          style={{ touchAction: 'none', userSelect: 'none' }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            onKick?.();
+            setKickPressed(true);
+          }}
+          onPointerUp={() => setKickPressed(false)}
+          onPointerCancel={() => setKickPressed(false)}
+          onPointerLeave={() => setKickPressed(false)}
+          className={`hud-jump hud-kick pointer-events-auto fixed flex h-[66px] w-[66px] items-center justify-center rounded-full transition ${kickPressed ? 'scale-90' : ''}`}
+        >
+          <span className="hud-jump-core hud-kick-core">{copy.hud.kick}</span>
+        </button>
+      )}
+
       {!seated && wave && (
         <div className="touch-wave">
           {/* next to another player both chips share the row, so the wave drops the name: the chat says it */}
@@ -315,7 +341,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           data-ui-control="true"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => (spot ? onSpot() : nearestNpc && onInteractNpc(nearestNpc))}
-          className="touch-action hud-action pointer-events-auto active:scale-95"
+          className={`touch-action hud-action pointer-events-auto active:scale-95 ${kick ? 'touch-action-kick' : ''}`}
         >
           {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
         </button>

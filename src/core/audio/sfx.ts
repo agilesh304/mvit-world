@@ -129,6 +129,26 @@ class Sfx {
     });
   }
 
+  /** Oru Kal: a shoe meets the stone. `power` 0..1 */
+  stoneKick(power: number): void {
+    const p = Math.min(1, Math.max(0.1, power));
+    this.burst(700 + 500 * p, 1.6, 0.06, 0.55 + 0.35 * p);
+    this.ping(220 + 90 * p, 0.07, 0.3 * p, 0, 'sine', 120);
+    this.burst(2400, 2.5, 0.05 + 0.08 * p, 0.12 * p, 0.03, 'highpass');
+  }
+
+  /** The stone lands after a hop and clatters on the concrete. `force` 0..1 */
+  stoneTap(force: number): void {
+    const f = Math.min(1, Math.max(0.05, force));
+    this.burst(1900 + Math.random() * 500, 3, 0.04, 0.45 * f);
+    this.ping(1250 + Math.random() * 300, 0.035, 0.14 * f, 0, 'triangle');
+  }
+
+  /** A kick at nothing */
+  whiff(): void {
+    this.burst(1100, 0.7, 0.16, 0.09, 0, 'bandpass');
+  }
+
   /** Short tune: up for a win, two soft notes for a loss */
   result(won: boolean): void {
     const notes = won ? [523, 659, 784, 1047] : [392, 330];

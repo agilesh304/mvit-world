@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { heroEnabled } from './core/characters/heroRig';
+import { heroEnabled, heroKick } from './core/characters/heroRig';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { KeyboardControls, type KeyboardControlsEntry } from '@react-three/drei';
@@ -55,6 +55,10 @@ import { PattaniLayer } from './core/world/PattaniLayer';
 import { PATTANI_LINES } from './core/world/pattani';
 import { cuePattani } from './core/world/pattaniCues';
 import { lostElephant } from './core/activities/lostElephant';
+import { oruKal } from './core/activities/oruKal';
+import { StoneLayer } from './core/activities/oruKal/StoneLayer';
+import { beginRun, stoneNear } from './core/activities/oruKal/live';
+import { steadiness } from './core/data/freshness';
 import { playReaction } from './core/audio/voiceClips';
 import { useVibe } from './core/copy/VibeContext';
 import { Newspaper } from './ui/daily/Newspaper';
@@ -346,6 +350,19 @@ export function App() {
     else if (result.outcome === 'lost') pushToasts([{ type: 'activity-lost', reason: result.reason }]);
   });
   const immersive = session?.plugin.immersive === true;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  // Oru Kal (activities/oruKal): the first kick off the chalk cross starts it, if nothing else is running. Kick on a phone is a button
+  const nearStone = useStore(stoneNear);
+  const kickOff = useCallback(() => {
+    if (sessionRef.current || onStage.current) return false;
+    start(oruKal);
+    return true;
+  }, [start]);
+  const kickNow = useCallback(() => {
+    sfx.unlock(); // inside a tap
+    heroKick();
+  }, []);
   /** Ground League runs: the campus sleeps (only its skyline stays), its people and props step out, the arena has the ground */
   const arenaOn = session?.plugin.hibernate === true;
   const arenaRef = useRef(arenaOn);
@@ -1086,6 +1103,15 @@ export function App() {
     }
     if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
     if (searchParams.get('play') === 'kutty') later(1500, () => pattani.current.talk());
+    // `?play=stone`: a run of Oru Kal under way (with `&stone=x,z` to put the stone somewhere along the avenue)
+    if (searchParams.get('play') === 'stone') {
+      const go = () => {
+        start(oruKal);
+        beginRun(3);
+      };
+      // only once the staged move has landed, or the run ends at once with the player far from the stone
+      later(1500, () => (at && at.length >= 2 && at.every(Number.isFinite) ? whenAt(at[0], at[1], go) : go()));
+    }
     // `?arena=1` or `?play=league`: straight onto the floodlit Sports Ground (MVIT Ground League)
     // (with `at`, the player stands there on the ground instead of at Blue's spawn)
     if (searchParams.get('arena') === '1' || searchParams.get('play') === 'league')
@@ -1292,6 +1318,14 @@ export function App() {
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
+          <StoneLayer
+            running={session?.plugin.id === oruKal.id}
+            paused={busy}
+            steady={steadiness(vitals)}
+            liveNpcPositionsRef={liveNpcPositionsRef}
+            onKickOff={kickOff}
+            say={say}
+          />
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
           <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onCut={onPtCut} cutView={cutView} />
@@ -1358,6 +1392,7 @@ export function App() {
         idWorn={idWorn}
         onToggleId={toggleId}
         ptWarning={ptWarning}
+        kickHint={nearStone && roaming && !seat}
         perks={perks.active}
         held={held}
         onEat={eatNow}
@@ -1395,6 +1430,8 @@ export function App() {
         wave={arenaOn ? null : waveTarget}
         onWave={onWave}
         onChat={onChat}
+        kick={nearStone && !arenaOn}
+        onKick={kickNow}
       />
 
       {seat && (

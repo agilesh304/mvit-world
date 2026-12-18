@@ -66,6 +66,8 @@ interface CampusHUDProps {
   onToggleId: () => void;
   /** PT Sir on patrol for a meter below 50, on Night Duty, or chasing */
   ptWarning: PtWarning;
+  /** Oru Kal: by the stone, a reminder that K kicks it (keyboard only; a phone has the Kick button) */
+  kickHint?: boolean;
 }
 
 const HINT_KEY = 'mvit_world_controls_seen';
@@ -142,6 +144,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   idWorn,
   onToggleId,
   ptWarning,
+  kickHint = false,
 }) => {
   const copy = useCopy();
   const [mapOpen, setMapOpen] = useState(false);
@@ -330,6 +333,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 <kbd className="key">T</kbd>
               </button>
             )}
+            </div>
+          )}
+          {kickHint && !isTouchDevice && (
+            <div className="hud-chip pointer-events-none px-3.5">
+              <kbd className="key">K</kbd>
+              {copy.hud.kickHint}
             </div>
           )}
           {(spot || nearestNpc) && !isTouchDevice && (

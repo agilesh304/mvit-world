@@ -3,6 +3,55 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
+- **Oru Kal (General: One Stone Home), 2026-12-18: not committed yet** (working tree on `main`; not pushed, not deployed). The user
+  approved the sketch with these defaults: Local name "Oru Kal" (never "kallu", which reads as toddy; now on verify's word list), the
+  forgiving +1 drop, and `stone` in `BIG_TASKS`.
+  1. **The game** (`src/core/activities/oruKal/`): kick one stone down the avenue's concrete from a chalk cross (`START`, -16, -61.4) to a
+     chalk ring at the hostel end (`HOME`, 45.5, r 1.5), par 8. The first kick off the cross starts the run (App `kickOff`, only when no
+     other activity runs). Power comes from your speed (standing taps 1.4 units, walking about 5.7, running 13.6, max 16). The aim is the
+     body's facing, with a gentle pull (30% of a near miss within 0.5 rad, `ASSIST`) and half the freshness sway (`SWAY_SHARE`, 3.5 degrees
+     at most). Off the road: dropped back with +1 kick. Home = **at rest** inside the ring. Ends: 25 s untouched (`cold`), 30 units away
+     (`left`), map travel. A student's feet stop it ("Sorry!", at most every 10 s). Pays 25 coins (2 a day), books the `stone` task, best
+     kicks on the device (`mvit-oru-kal-best`). Dribbles (a kick while it still rolls) are counted on the result line.
+  2. **Whiffs** (the user's concern): a press opens a 0.45 s **strike window** (`KICK` in `rules.ts`). The stone is struck on the first
+     frame it is in a zone that grows with speed (reach 1 + 0.09 v ahead, 0.3 + 0.06 v behind, 0.8 + 0.03 v wide), at the foot's moment
+     (0.27 s, checked against `HERO_KICK_CONTACT`) or at once when a runner (over 2.5 u/s) is about to reach it. A press in a kick's
+     follow-through (past 0.6) restarts the leg, for dribbling (`KICK_AGAIN` in AvatarKit). Verify presses at 30 and 60 fps from 0 to 4
+     ahead at a run, 0.5 behind, 0.7 wide, walking and standing, and fails on a whiff; a chase-and-dribble and a whole run are played.
+  3. **Seeing the stone** (the user's other concern): red-orange laterite (flat-shaded, a little emissive), a soft ground shadow, a
+     pulsing yellow ring round it, and a **yellow chevron at 1.3 over it** while you are by it or in a run, because in Follow a stone 1-4
+     units ahead is behind the player's hips. Two draw calls (`oru-kal-stone`, `oru-kal-marks`; chevron, ring, shadow and chalk are one
+     mesh, the moving parts placed in its shader), drawn near the stone only (`stoneZone`, moved with it). Verify counts them at the course
+     point nearest every stop: Full worst view 44 (was 43), with 7 remote heroes 51, shadow frame 55; Fast 41 unchanged.
+  4. **Controls**: K for every look (the K listener left the hero-only branch; the old body dips and leans through a kick). Touch: a
+     laterite **Kick** button left of Jump (`.hud-kick`), pointer-down, shown by the stone or in a run (`stoneNear`); on a phone held
+     sideways "Talk to..." steps one button further left while Kick shows (`.touch-action-kick`). Keyboard: a "K Kick the stone" chip by
+     the stone (CampusHUD `kickHint`).
+  Checks: `tsc`, `npm run verify` (all pass, 331; 11 new Oru Kal checks), the build (through shots).
+  **Seen** (headless, `npm run shots -- stone`): the hero mid-kick on the stone (`stone-kick`), the phone kit with Kick and Jump upright
+  and sideways, a run under way on a phone (card "4/8 · 50 m"), the chevron over a stone hidden behind the body, dusk and night (ring and
+  chevron read; the stone itself is behind the body in those frames), the home ring. New shot params `?stone=x,z` (stone placed and
+  pinned), `?play=stone` (a run at 3 kicks once the player has landed at `at=`).
+  **Not played**: a real run with thumbs or keys (shots are stills): the strike window's feel, the power curve, par 8 (a tidy bot needs 5,
+  so par may be generous), the drop and cold timings, the sounds (`stoneKick`, `stoneTap`, `whiff` in sfx.ts). Other players do not see
+  your stone (not synced). The ActivityCard's ✕ still says "start it again at the campus board" (generic errand copy, as for Kutty).
+  **Fix pass after the user's first play (same day)**:
+  - *The stone followed the player round campus* (past West Parking, Kick prompt stuck). Nothing moves the stone but a strike, but out of
+    a run any press kicked it, a loose stone had no rules (no drop, no reset; it only went home once the player was 15 away, never
+    while it sat at the feet), and a running kick left at about 1.05x the runner's speed while the strike zone reached 0.9 behind, so
+    each press re-struck it at the ankles. Now: only a stone on the cross or in a run answers (`kickable`); a press from the cross that
+    cannot start a run (another errand on) leaves it there; out of a run a stone away from the cross goes home after `RETURN_SECONDS`
+    (4) at rest, and straight away after a run that went cold, was left or ended by travel (what the cold line says); the zone reaches
+    behind only in the first `KICK.late` (0.12 s) of a press; concrete friction 4.2 -> 10, so a running kick leaves at about 1.6x the
+    runner and pulls 2.3 units clear; Kick and the K hint show only in a run or by the stone on its cross; K elsewhere is silent.
+  - *Too big and round*: now a flat chip (radius 0.16 -> 0.085, 1.3 long, 0.42 flat), brighter laterite; its ring 0.19-0.3.
+  - *Chevron too high on a portrait phone*: now 0.42 over the stone and drawn on the near plane (in the shader), so it shows through
+    the legs that hide the stone instead of floating up the road. Seen: on the player's back when the stone is behind him.
+  - *Card clipped*: the objective is "Kick it into the ring" / "Ring kulla udhai" (the card already shows 4/8); the sprint hint line is
+    gone; the pitch now says a run-up kicks further.
+  - Verify: 334 checks, 3 new (standing with the stone behind: no kick; only the cross or a run answers; a running kick pulls clear).
+  **Next**: play it again (the dribble rhythm with the new friction, the chevron on the back); tune `KICK`, `ASSIST`, `PAR`, `STONE.friction`;
+  then commit (and update this entry's hash).
 - **Today on Campus (daily tasks) + hero wardrobe, 2026-12-18: commit `7324400`**, on `main`; **pushed and deployed to production**
   2026-12-18 (`04988e7`, Pages deployment fade894d; the live bundle checked against `dist/`).
   1. **The streak no longer waits on `editions.json`** (it had one edition, 11 December). `data/dailyTasks.ts` picks 3 tasks a day, seeded by

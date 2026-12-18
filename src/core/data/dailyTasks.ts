@@ -5,11 +5,11 @@ import type { PressDay } from './types';
  * daily streak and the attendance going (progressRules.ts `completeTask`), so the streak no longer waits on a new edition of the paper.
  * Pure: no storage, no scene. Every player gets the same three on the same day (a seeded pick), which gives them something to talk about.
  */
-export type TaskId = 'paper' | 'gate-id' | 'dog' | 'snack' | 'sit' | 'tea-run' | 'kutty' | 'pen-win' | 'league';
+export type TaskId = 'paper' | 'gate-id' | 'dog' | 'snack' | 'sit' | 'tea-run' | 'kutty' | 'pen-win' | 'league' | 'stone';
 
-export const TASK_IDS: readonly TaskId[] = ['paper', 'gate-id', 'dog', 'snack', 'sit', 'tea-run', 'kutty', 'pen-win', 'league'];
+export const TASK_IDS: readonly TaskId[] = ['paper', 'gate-id', 'dog', 'snack', 'sit', 'tea-run', 'kutty', 'pen-win', 'league', 'stone'];
 /** One errand or match a day (a few minutes), the rest are quick things on the way */
-export const BIG_TASKS: readonly TaskId[] = ['tea-run', 'kutty', 'pen-win', 'league'];
+export const BIG_TASKS: readonly TaskId[] = ['tea-run', 'kutty', 'pen-win', 'league', 'stone'];
 export const SMALL_TASKS: readonly TaskId[] = ['gate-id', 'dog', 'snack', 'sit'];
 export const TASKS_PER_DAY = 3;
 /** Canteen Coins for each task, and for the whole set on top */
@@ -17,7 +17,7 @@ export const TASK_COINS = 10;
 export const DAILY_BONUS = 40;
 
 /** Activity id (activities/registry.ts) -> the task its win completes. Verify checks the ids exist */
-export const TASK_FOR_ACTIVITY: Readonly<Record<string, TaskId>> = { 'tea-run': 'tea-run', 'lost-elephant': 'kutty' };
+export const TASK_FOR_ACTIVITY: Readonly<Record<string, TaskId>> = { 'tea-run': 'tea-run', 'lost-elephant': 'kutty', 'oru-kal': 'stone' };
 
 export const isTaskId = (v: unknown): v is TaskId => TASK_IDS.includes(v as TaskId);
 

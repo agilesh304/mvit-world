@@ -2575,6 +2575,23 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* Oru Kal's Kick: Jump's ring, left of it, in the stone's laterite so the two never get mixed up under a thumb */
+.hud-kick {
+  right: calc(max(1.5rem, env(safe-area-inset-right)) + 80px);
+  bottom: 1.75rem;
+  border-color: rgb(255 210 58 / 0.7);
+}
+.hud-kick-core {
+  border-color: rgb(255 226 150 / 0.9);
+  background: linear-gradient(180deg, rgb(208 99 47 / 0.92), rgb(150 56 22 / 0.92));
+}
+/* a phone on its side moves "Talk to..." beside Jump: with Kick there too, it steps one button further left */
+@media (max-height: 480px) {
+  .touch-action.touch-action-kick {
+    right: calc(186px + env(safe-area-inset-right));
+    max-width: calc(100vw - 350px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+}
 /* the toast as a golden dialogue strip */
 .toast-compact {
   border-radius: 4px;

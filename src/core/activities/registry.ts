@@ -1,5 +1,6 @@
 import { groundLeague } from '../league/groundLeague';
 import { lostElephant } from './lostElephant';
+import { oruKal } from './oruKal';
 import { penFight } from './penFight';
 import { teaRun } from './teaRun';
 import type { ActivityPlugin } from './types';
@@ -15,6 +16,7 @@ const ACTIVITIES: ActivityPlugin[] = [
   penFight,
   teaRun,
   lostElephant,
+  oruKal,
   groundLeague,
   {
     id: 'campus-tasks',

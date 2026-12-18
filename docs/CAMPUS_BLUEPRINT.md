@@ -54,6 +54,7 @@ Stands are in `src/core/world/newsStands.ts`, all interactive places in `spots.t
 | Canteen corridor | `x 3.1..5.2, z -84..-64`, between shed and auditorium. Keep it open: it leads from the avenue to the bus yard, and steps at `x 5.2..6.1` join it to the veranda |
 | Campus board | `(8.3, -74)`, on the veranda wall in its westernmost bay (`CAMPUS_ANCHORS.CAMPUS_BOARD`) |
 | Dining hall end of the veranda | Kept bare, as in the photos |
+| Oru Kal course | The avenue's concrete road, `x -21..50.5`, `z -61.4 +/- 2.3`: chalk cross at `(-16, -61.4)`, home ring `r 1.5` at `(45.5, -61.4)` (`activities/oruKal/rules.ts`). Keep the road clear of posts and props; verify walks it |
 | **Reserved: Clash Squad** | Clay court `(22, -95)`, 18 x 8 (`CAMPUS_ANCHORS.CLASH_ARENA`). Keep it open |
 | December star | `(-10.5, 1.9)`, 1 to 26 December, until the Christmas plugin exists |
 

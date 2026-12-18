@@ -59,6 +59,9 @@ export interface Copy {
     /** the desktop Walk / Run switch (R): its label in each state, and its tooltip */
     pace: { walk: string; run: string; hint: string };
     jump: string;
+    /** Oru Kal: the touch button, and the keyboard hint by the stone (K) */
+    kick: string;
+    kickHint: string;
     nextView(now: string, next: string): string;
     viewKey(hint: string): string;
   };
@@ -544,6 +547,8 @@ const GENERAL: Copy = {
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
+    kick: 'Kick',
+    kickHint: 'Kick the stone',
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
     viewKey: (hint) => `${hint}. Press V for the next view`,
   },
@@ -1129,6 +1134,7 @@ const GENERAL: Copy = {
         kutty: 'Find Kutty for Prof. Bora',
         'pen-win': 'Win a Pen Fight at APJ Space',
         league: 'Play a Ground League match to the end',
+        stone: 'Kick a stone home along the avenue',
       },
       bonus: (coins) => `All three: +${coins} coins and a day on your streak`,
       allDone: 'All done for today. New tasks at 7:00 AM.',
@@ -1407,6 +1413,8 @@ const LOCAL: Copy = {
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
+    kick: 'Kick',
+    kickHint: 'Kal ah udhai',
     nextView: (now, next) => `Camera ippo ${now}. ${next} ku maathu`,
     viewKey: (hint) => `${hint}. Adutha view ku V`,
   },
@@ -1941,6 +1949,7 @@ const LOCAL: Copy = {
         kutty: 'Bora Sir oda Kutty ya kandupidi',
         'pen-win': 'APJ Space la Pen Fight jeyi',
         league: 'Ground League match full ah aadu',
+        stone: 'Avenue la oru kal ah hostel varaikkum udhai',
       },
       bonus: (coins) => `Moonum mudicha +${coins} coins, attendance um yerum`,
       allDone: 'Innaiku velai over. Naalaiku kaalaila 7 manikku pudhusu.',

@@ -67,6 +67,15 @@ const SHOTS = [
   { name: 'panel-profile', device: DESKTOP, query: 'autospawn&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'panel-profile-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=profile&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   // a task booked in play: seated on a bench with 'sit' still open, then the board must show it ticked
+  // Oru Kal: the stone on its chalk cross from behind (K hint), on a phone (Kick beside Jump), sideways, mid-run, at dusk, the ring, a kick
+  { name: 'stone-start', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=10:00', wait: 7 },
+  { name: 'stone-phone', device: PHONE, query: 'autospawn&touch=1&id=1&at=-19.5,-61.4,-1.5708&time=10:00', wait: 7 },
+  { name: 'stone-land', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&at=-19.5,-61.4,-1.5708&time=10:00', wait: 7 },
+  { name: 'stone-run', device: PHONE, query: 'autospawn&touch=1&id=1&play=stone&stone=8,-60.6&at=3.5,-61.2,-1.5708&time=16:00', wait: 8 },
+  { name: 'stone-dusk', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=18:40', wait: 7 },
+  { name: 'stone-night', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=21:30', wait: 7 },
+  { name: 'stone-home', device: DESKTOP, query: 'autospawn&id=1&stone=45.9,-61.9&at=39.5,-61.4,-1.5708&time=10:00', wait: 7 },
+  { name: 'stone-kick', device: DESKTOP, query: 'autospawn&id=1&stone=-15.3,-61.4&at=-16,-61.4,-1.5708&view=front&orbit=1.25&kick=0.44&time=10:00', wait: 7 },
   { name: 'task-sit', device: DESKTOP, query: 'autospawn&id=1&seat=canteen-shed&open=board&day=2026-12-18&time=10:00', wait: 10, storage: SIT_OPEN },
   { name: 'panel-board-today', device: PHONE, query: 'autospawn&touch=1&id=1&open=board&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'hero-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00', wait: 7 },

@@ -42,6 +42,8 @@ const CROUCH_DROP = 0.3;
  * - a drop of more than `landFrom` units a second lands with a knee bend for `landSeconds`
  */
 export const LOCOMOTION = { armUp: 22, armDown: 7, hipTurn: 0.72, aimLean: 0.28, sprintLean: 0.14, landFrom: 3.2, landSeconds: 0.32, landDrop: 0.085, landBend: 0.34 } as const;
+/** Past this share of a kick (the foot is through the ball), a new press starts the next kick */
+const KICK_AGAIN = 0.6;
 const _fwd = new THREE.Vector3();
 /** In the hand, seen over the shoulder, the gear reads a little larger than life (the corner view from the eyes keeps its own size) */
 const GEAR_HAND_SCALE = 1.25;
@@ -96,8 +98,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   useEffect(() => () => hero?.dispose(), [hero]);
   const heroPose = useMemo<HeroPose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0.6, steady: false }), []);
   const kick = useMemo(() => ({ t: -1, seen: heroActions.kick, hold: heldKick(), speed: 0 }), []);
+  // K kicks with every look (Oru Kal's stone listens to the same count); only the hero swings a leg, the old body lunges
   useEffect(() => {
-    if (!hero) return;
     const down = (e: KeyboardEvent) => {
       if (e.code !== 'KeyK' || e.repeat) return;
       const t = e.target as HTMLElement | null;
@@ -106,7 +108,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
-  }, [hero]);
+  }, []);
 
   // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
   const hat = useStore(santaHat) || SHOT_HAT;
@@ -279,16 +281,23 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       league.tinted = false;
       setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
     }
+    // a kick: asked for (K, heroKick()) when free to (not in a match, not on a seat), or held still for a shot (`?kick=`). A press in the
+    // kick's follow-through starts the next one, so a dribble never waits for the leg to come down
+    if (heroActions.kick !== kick.seen) {
+      kick.seen = heroActions.kick;
+      if (!lg && sitRef.current < 0.1 && (kick.t < 0 || kick.t > KICK_AGAIN)) kick.t = 0;
+    }
+    if (kick.t >= 0) {
+      kick.t += dt / HERO_KICK_SECONDS;
+      if (kick.t >= 1) kick.t = -1;
+    }
+    if (!hero && body3.current && kick.t >= 0) {
+      // the old body has no legs to swing: a little dip and lean back through the kick
+      const k = Math.sin(Math.PI * kick.t);
+      body3.current.position.y -= 0.05 * k;
+      body3.current.rotation.x -= 0.1 * k;
+    }
     if (hero) {
-      // a kick: asked for (K, heroKick()) when free to (not in a match, not on a seat), or held still for a shot (`?kick=`)
-      if (heroActions.kick !== kick.seen) {
-        kick.seen = heroActions.kick;
-        if (!lg && sitRef.current < 0.1 && kick.t < 0) kick.t = 0;
-      }
-      if (kick.t >= 0) {
-        kick.t += dt / HERO_KICK_SECONDS;
-        if (kick.t >= 1) kick.t = -1;
-      }
       Object.assign(heroPose, {
         phase: state.phase,
         amount: state.amount,

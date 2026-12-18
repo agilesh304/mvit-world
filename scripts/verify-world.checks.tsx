@@ -1,6 +1,6 @@
 // Run through scripts/verify-world.mjs
 import { readFileSync, statSync } from 'node:fs';
-import { createHeroRig, getHeroGeometry, heroHand, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
+import { HERO_KICK_CONTACT, HERO_KICK_SECONDS, createHeroRig, getHeroGeometry, heroHand, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
 import { HERO_REMOTES, HeroCrowd } from '../src/core/characters/heroCrowd';
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
@@ -42,6 +42,12 @@ import {
   tasksOn, votePoll, weekProgress, winActivity,
   type ProgressEvent,
 } from '../src/core/data/progressRules';
+import { ORU_KAL_LINES } from '../src/core/activities/oruKal';
+import {
+  ASSIST, COLD_SECONDS, COURSE, HOME, KICK, LEAVE_DISTANCE, ORU_KAL_ID, PAR, START, STONE, atRest, countKick, kick as kickStone, kickable, kickDistance, kickYaw, newRun as newStoneRun,
+  newStone, onRoad as stoneOnRoad, speedOf, stepRun, stepStone, strikes, type Stone, type StoneRun,
+} from '../src/core/activities/oruKal/rules';
+import { createStoneMarks, createStoneMesh, stoneZone } from '../src/core/activities/oruKal/stoneMesh';
 import { BIG_TASKS, DAILY_BONUS, SMALL_TASKS, TASK_COINS, TASK_FOR_ACTIVITY, TASK_IDS, pickTasks } from '../src/core/data/dailyTasks';
 import { WEARABLES, WEAR_MASK, buyWear, ownsWear, toggleWear, wearBits } from '../src/core/data/wardrobe';
 import { LocalProgressRepository } from '../src/core/data/progressStore';
@@ -308,10 +314,16 @@ const christmas = createChristmasMeshes(CAMPUS_ANCHORS);
 const dogBudget = createDogMesh().mesh;
 // PT Sir can be anywhere the player is (a chase, the start line): one rig call, counted in every view
 const ptBudget = createPtMesh().mesh;
+// Oru Kal's stone and its chalk marks: two calls near the stone (activities/oruKal/stoneMesh.ts). The stone can be anywhere on the avenue,
+// so at every stop below it is counted where it costs most: at the point of the course nearest the stop
+const STONE_ZONE = stoneZone();
+const stoneBudget = tagZone(createStoneMesh(), STONE_ZONE);
+const stoneMarks = tagZone(createStoneMarks().mesh, STONE_ZONE);
+const stoneAtWorst = (x: number) => (STONE_ZONE.x = Math.min(COURSE.maxX, Math.max(COURSE.minX, x)));
 const heldBudget = createHeldSnackMesh();
 heldBudget.geometry = heldSnackGeometry('fresh-lime');
 heldBudget.visible = true;
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget);
+extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const sun = new THREE.DirectionalLight();
@@ -325,6 +337,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   const refresh = { calls: 0, tris: 0 };
   const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
   for (const { name, p: [x, , z] } of stops) {
+    stoneAtWorst(x);
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
     let shadow = { calls: 0, tris: 0 };
@@ -1826,19 +1839,20 @@ console.log('\n== Pen Fight ==');
   const copyFaults: string[] = [];
   for (const [voiceName, c] of Object.entries(COPY)) {
     if (c.hud.jump !== 'Jump') copyFaults.push(`${voiceName}: the jump button says ${c.hud.jump}`);
+    if (c.hud.kick !== 'Kick') copyFaults.push(`${voiceName}: the kick button says ${c.hud.kick}`);
     for (const lines of [...Object.values(c.penFight.callouts), ...Object.values(c.penFight.cheer)]) if (!lines.length || lines.some((l) => !l.trim() || l.length > 90)) copyFaults.push(`${voiceName}: a shout is empty or too long`);
     if (Object.values(c.penFight.callouts).flat().some((l) => l.length > 32)) copyFaults.push(`${voiceName}: a shout does not fit a phone`);
   }
   for (const x of [...PENS.flatMap((y) => [y.name, y.feel]), ...BENCH_RANKS.map((y) => y.title), ...BOT_TIERS.flatMap((y) => [y.name, y.pitch])]) if (!x.general.trim() || !x.local.trim()) copyFaults.push(`${x.general} needs two voices`);
   // Words that once slipped in, or that read as something else in Pondicherry
-  const MISHAPS = /\b(kudh|kudi|moonji|mooji|ottai|thanni|sooth|kunj|naaye|loosu|poda\b|mayir|koodhi|punda|sunni|oombu|otha\b|baadu|thevdi|sarakku|porukki|badava|kazhudha)\w*/i;
+  const MISHAPS = /\b(kudh|kudi|moonji|mooji|ottai|thanni|kallu|sooth|kunj|naaye|loosu|poda\b|mayir|koodhi|punda|sunni|oombu|otha\b|baadu|thevdi|sarakku|porukki|badava|kazhudha)\w*/i;
   const said: string[] = [];
   const listen = (v: unknown) => {
     if (typeof v === 'string' || typeof v === 'function') said.push(String(v));
     else if (Array.isArray(v)) v.forEach(listen);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
   };
-  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
+  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, ORU_KAL_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
   for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
   check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
 }
@@ -4288,6 +4302,167 @@ console.log('\n== MVIT Ground League ==');
   Object.assign(me0, { state: 'down', timer: 5, clean: 0 });
   stepMatch(gm, 1 / 30, { x: me0.x, y: me0.y, z: me0.z, heading: 0, aim: [0, 0, 1], fire: false, gear: 'balloon', desk: false, crouch: false, highFive: false, assist: 0 });
   check('a gear slot tapped while kneeling (or in the countdown) is the gear in hand, never dropped', me0.gear === 'balloon', me0.gear);
+}
+
+// ---- Oru Kal (activities/oruKal): the course, the strike window a phone thumb needs, a whole run, the endings and the stone's draw calls
+{
+  // The course: the avenue's concrete is clear from the chalk cross to the ring (nothing standing on it at a stone's height), and both are walkable
+  const courseFaults: string[] = [];
+  for (let x = COURSE.minX; x <= COURSE.maxX; x += 0.5)
+    for (const dz of [-(COURSE.half - 0.2), 0, COURSE.half - 0.2]) {
+      const hit = hitAt(x, COURSE.z + dz, STONE.radius, 0, 0.2);
+      if (hit) courseFaults.push(`${hit} at (${x}, ${(COURSE.z + dz).toFixed(1)})`);
+    }
+  const walkTo = (x: number, z: number) => reached.has(`${key(Math.round(x / STEP), Math.round(z / STEP))},0`) && inWalkable(x, z, 1);
+  const ends: Array<[number, number]> = [[START.x, START.z], [START.x - 1.2, START.z], [HOME.x, HOME.z], [HOME.x - HOME.r - 1, HOME.z]];
+  const unreached = ends.filter(([x, z]) => !walkTo(x, z) || hitAt(x, z, 0.6) !== null);
+  check('Oru Kal: the avenue is clear concrete from the chalk cross to the hostel ring, and a player can walk to both', courseFaults.length === 0 && unreached.length === 0 && stoneOnRoad(START.x, START.z, 1) && stoneOnRoad(HOME.x, HOME.z, 0.5), courseFaults.slice(0, 4).join('; ') || unreached.map((p) => p.join(',')).join('; ') || `${(HOME.x - START.x).toFixed(1)} units, par ${PAR}`);
+  check("Oru Kal: the strike waits for the hero's foot (the kick's furthest-forward key)", Math.abs(KICK.contact - HERO_KICK_CONTACT * HERO_KICK_SECONDS) < 0.01, `${KICK.contact} s, the foot at ${(HERO_KICK_CONTACT * HERO_KICK_SECONDS).toFixed(3)} s`);
+
+  // The strike window, frame by frame as StoneLayer runs it: the player moves along +x, then the window is checked, then the stone rolls
+  const EAST = Math.PI / 2;
+  const press = (ahead: number, speed: number, fps: number, side = 0, stoneSpeed = 0): number | null => {
+    const stone: Stone = { ...newStone(), x: ahead, z: COURSE.z + side, vx: stoneSpeed };
+    const w = { t: 0 };
+    const dt = 1 / fps;
+    let px = 0;
+    for (;;) {
+      w.t += dt;
+      px += speed * dt;
+      if (strikes(w, stone, px, COURSE.z, EAST, speed)) return w.t;
+      if (w.t >= KICK.window) return null;
+      stepStone(stone, dt);
+    }
+  };
+  const whiffs: string[] = [];
+  for (const fps of [30, 60]) {
+    // at a run, Kick pressed with the stone anywhere from under the feet to four units ahead: struck as the feet arrive
+    for (let a = 0; a <= 4; a += 0.25) if (press(a, PLAYER_MOTION.run, fps) === null) whiffs.push(`run, ${a} ahead at ${fps} fps`);
+    // a touch late: already past it by half a unit
+    if (press(-0.5, PLAYER_MOTION.run, fps) === null) whiffs.push(`run, just past at ${fps} fps`);
+    // running by a little to the side
+    for (const side of [-0.7, 0.7]) if (press(1.2, PLAYER_MOTION.run, fps, side) === null) whiffs.push(`run, ${side} to the side at ${fps} fps`);
+    // walking up, and standing at it
+    for (let a = 0; a <= 1.6; a += 0.2) if (press(a, PLAYER_MOTION.walk, fps) === null) whiffs.push(`walk, ${a.toFixed(1)} ahead at ${fps} fps`);
+    if (press(0.6, 0, fps) === null) whiffs.push(`standing at ${fps} fps`);
+  }
+  const standing = press(0.6, 0, 60);
+  const tooFar = press(7, PLAYER_MOTION.run, 60) === null && press(2.2, 0, 60) === null;
+  check('Oru Kal: no frustrating whiffs: a press at a run with the stone up to 4 units ahead, half a unit behind or 0.7 to the side strikes, at 30 and 60 fps; standing, the stone waits for the foot', whiffs.length === 0 && standing !== null && standing >= KICK.contact - 1e-6 && tooFar, whiffs.slice(0, 4).join('; ') || `standing strikes at ${standing?.toFixed(2)} s; far stones still miss`);
+
+  // A stone behind you answers only a press made as you pass it: standing with it at your heels, Kick does nothing
+  check('Oru Kal: a stone behind a standing player is not struck (only a press made just as a runner passes it reaches back)', press(-0.4, 0, 60) === null && press(-0.4, 0, 30) === null, '');
+  // Only the stone on the cross or in a run answers a kick: a stone left anywhere else is never a toy that follows you round campus
+  {
+    const loose: Stone = { ...newStone(), x: 3 };
+    const won = newStoneRun(5);
+    won.phase = 'won';
+    check('Oru Kal: only a stone on the chalk cross or in a run answers a kick (none after a run, none knocked loose)', kickable(null, newStone()) && !kickable(null, loose) && kickable(newStoneRun(2), loose) && !kickable(won, loose), '');
+  }
+  // A running kick pulls clear of the runner (no stone riding at the ankles): two units ahead within 0.6 s with nobody pressing again
+  {
+    const stone: Stone = { ...newStone(), x: 0.3 };
+    kickStone(stone, EAST, PLAYER_MOTION.run);
+    let px = 0;
+    let gap = 0;
+    for (let t = 0; t < 0.6; t += 1 / 60) {
+      px += PLAYER_MOTION.run / 60;
+      stepStone(stone, 1 / 60);
+      gap = Math.max(gap, stone.x - px);
+    }
+    check('Oru Kal: a running kick pulls clear of the runner, never riding at the ankles', gap >= 2, `${gap.toFixed(1)} units clear`);
+  }
+  // Dribbling: kick at a run, keep running and press again once the stone is within 3 ahead: the second touch comes, at 30 fps
+  const dribble = (() => {
+    const stone: Stone = { ...newStone(), x: 0.4, z: COURSE.z };
+    kickStone(stone, EAST, PLAYER_MOTION.run);
+    let px = 0;
+    let w: { t: number } | null = null;
+    for (let t = 0; t < 5; t += 1 / 30) {
+      px += PLAYER_MOTION.run / 30;
+      if (!w && t > 0.6 && stone.x - px < 3) w = { t: 0 };
+      if (w) {
+        w.t += 1 / 30;
+        if (strikes(w, stone, px, COURSE.z, EAST, PLAYER_MOTION.run)) return { t, rolling: speedOf(stone) > KICK.rolling };
+        if (w.t >= KICK.window) w = null;
+      }
+      stepStone(stone, 1 / 30);
+    }
+    return null;
+  })();
+  check('Oru Kal: a runner who kicks and chases catches the stone again while it still rolls (a dribble)', dribble !== null && dribble.rolling, dribble ? `second touch ${dribble.t.toFixed(2)} s after the kick` : 'never caught it');
+
+  // A whole run by a tidy player: run-up kicks home, a measured last one; then the same with the worst sway a tired player gets
+  const play = (sway: number) => {
+    const stone = newStone();
+    const run: StoneRun = newStoneRun(0);
+    for (let k = 0; k < 20 && run.phase === 'running'; k++) {
+      const d = Math.hypot(HOME.x - stone.x, HOME.z - stone.z);
+      const yaw = Math.atan2(HOME.x - stone.x, HOME.z - stone.z);
+      const speed = Math.max(0, Math.min(PLAYER_MOTION.run, (d - KICK.base) / KICK.perSpeed));
+      countKick(run, stone);
+      kickStone(stone, kickYaw(yaw, stone, k % 2 ? sway : -sway), speed);
+      for (let t = 0; t < 12 && run.phase === 'running'; t += 1 / 60) {
+        stepStone(stone, 1 / 60);
+        const e = stepRun(run, stone, 1 / 60, 2);
+        if (atRest(stone) && e === null && run.offFor === 0) break;
+      }
+    }
+    return run;
+  };
+  const tidy = play(0);
+  const tired = play(0.06);
+  check(`Oru Kal: a tidy run gets home well inside par ${PAR}, and a tired one still makes it`, tidy.phase === 'won' && tidy.kicks <= PAR - 2 && tired.phase === 'won' && tired.kicks <= PAR + 2, `tidy ${tidy.kicks} kicks, tired ${tired.kicks} (${tired.drops} dropped back)`);
+
+  // Off the road: dropped back onto the concrete with a kick added. Through the ring at a run: not home. At rest in it: home
+  const off = { ...newStone(), x: 10 };
+  const offRun = newStoneRun(1);
+  kickStone(off, 0, 6); // across the road, onto the palm lawn
+  let wentOff = false;
+  for (let t = 0; t < 6; t += 1 / 60) {
+    stepStone(off, 1 / 60);
+    if (!stoneOnRoad(off.x, off.z)) wentOff = true;
+    stepRun(offRun, off, 1 / 60, 2);
+  }
+  const through = { ...newStone(), x: HOME.x - 4 };
+  const throughRun = newStoneRun(1);
+  kickStone(through, EAST, PLAYER_MOTION.run);
+  for (let t = 0; t < 8; t += 1 / 60) {
+    stepStone(through, 1 / 60);
+    stepRun(throughRun, through, 1 / 60, 2);
+  }
+  const home = newStoneRun(4);
+  const inRing = { ...newStone(), x: HOME.x + 0.8, z: HOME.z - 0.6 };
+  check('Oru Kal: a stone off the road comes back onto it with one kick added; a stone rolling through the ring is not home, one resting in it is', wentOff && offRun.drops === 1 && offRun.kicks === 2 && stoneOnRoad(off.x, off.z, 0.4) && atRest(off) && throughRun.phase === 'running' && stepRun(home, inRing, 1 / 60, 1) === 'won', `dropped at (${off.x.toFixed(1)}, ${off.z.toFixed(1)}), through-kick rests ${(through.x - HOME.x).toFixed(1)} past the middle`);
+
+  // The aim: a gentle pull near the way home, none for a kick pointed elsewhere; the sway is at most half the freshness sway
+  const along: Stone = { ...newStone(), x: 0 };
+  const near = kickYaw(EAST + 0.3, along) - EAST;
+  const wide = kickYaw(EAST + 0.9, along) - EAST;
+  check('Oru Kal: the aim help is gentle (a third of a near miss straightened, a kick the other way left alone)', Math.abs(near - 0.3 * (1 - ASSIST.pull)) < 0.02 && Math.abs(wide - 0.9) < 1e-6, `0.30 rad off kicks at ${near.toFixed(2)}, 0.90 at ${wide.toFixed(2)}`);
+
+  // Endings: left lying, walked away from; and students' feet stop it
+  const cold = newStoneRun(2);
+  const lying = { ...newStone(), x: 5 };
+  let coldAt = 0;
+  for (let t = 0; t < COLD_SECONDS + 2 && cold.phase === 'running'; t += 0.05) {
+    stepRun(cold, lying, 0.05, 3);
+    coldAt = t;
+  }
+  const away = newStoneRun(2);
+  const feetStone: Stone = { ...newStone(), x: 0 };
+  kickStone(feetStone, EAST, PLAYER_MOTION.run);
+  let bumped = false;
+  for (let t = 0; t < 3 && !bumped; t += 1 / 60) bumped = stepStone(feetStone, 1 / 60, [{ x: 5, z: COURSE.z }]).bumped;
+  check('Oru Kal: a stone left lying goes cold, walking off with it ends the run, and a student in the way stops it at their feet', cold.phase === 'cold' && coldAt >= COLD_SECONDS - 0.1 && stepRun(away, lying, 0.05, LEAVE_DISTANCE + 1) === 'left' && bumped && feetStone.x < 5, `cold after ${coldAt.toFixed(1)} s; stopped at x ${feetStone.x.toFixed(2)}`);
+  check('Oru Kal: a run-up kick goes far, a standing one is a tap that fits the ring', kickDistance(PLAYER_MOTION.run) > 12 && kickDistance(0) < HOME.r * 2 && kickDistance(99) === KICK.maxDistance, `${kickDistance(0).toFixed(1)} standing, ${kickDistance(PLAYER_MOTION.walk).toFixed(1)} walking, ${kickDistance(PLAYER_MOTION.run).toFixed(1)} running`);
+
+  // Draw calls: the stone and the marks, one material each, near the avenue only (both are in the budget's extras above)
+  const stoneTris = trisOf(stoneBudget);
+  const marksTris = trisOf(stoneMarks);
+  const plugin = getActivity(ORU_KAL_ID);
+  check('Oru Kal: two draw calls near the stone (the stone, the chalk and its ring), small, one material each', stoneBudget.userData.zone === STONE_ZONE && stoneMarks.userData.zone === STONE_ZONE && !Array.isArray(stoneBudget.material) && !Array.isArray(stoneMarks.material) && stoneTris < 200 && marksTris < 700, `${stoneTris} + ${marksTris} triangles`);
+  check("Oru Kal: on the board, started in person with no Start button, pays like an errand, and is one of Today on Campus's big tasks", !!plugin && plugin.status === 'open' && !!plugin.startsAt && !plugin.lobby && !plugin.immersive && (plugin.reward?.coins ?? 0) > 0 && BIG_TASKS.includes('stone') && TASK_FOR_ACTIVITY[ORU_KAL_ID] === 'stone');
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);

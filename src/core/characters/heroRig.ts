@@ -638,6 +638,8 @@ const KICK_KEYS: ReadonlyArray<readonly [number, number, number, number, number]
   [0.78, -0.4, 0.5, -0.05, 0.3],
   [1, 0, 0, 0, 0],
 ];
+/** Where in its 0..1 the kick's foot is furthest forward: Oru Kal's strike timing (`KICK.contact` in seconds) follows it, verify checks */
+export const HERO_KICK_CONTACT = KICK_KEYS[2][0];
 function kickAt(k: number): [number, number, number, number] {
   for (let i = 1; i < KICK_KEYS.length; i++) {
     const [t1, ...b] = KICK_KEYS[i];
@@ -776,7 +778,7 @@ export function heroEnabled(): boolean {
   }
 }
 
-/** Ask the player's hero for a kick (K on a keyboard; Stone Run can call it too). Picked up on the next frame */
+/** Ask the player's hero for a kick (K on a keyboard, the Kick button on a phone; Oru Kal's stone listens to the same count). Picked up on the next frame */
 export const heroActions = { kick: 0 };
 export function heroKick(): void {
   heroActions.kick++;
