@@ -73,6 +73,21 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
   **Next**: the user to watch `reel-flare-*`, `reel-sundial-*` and the blue-hour stills. Then Central Park (earlier/warmer), the
   windows-waking shot (a held night-fall frame across the wings), APJ Christmas, the canteen, the avenue with Oru Kal, and the edit that
   joins them; the og-cover / teaser refresh for the new crimson.
+- **The reel's edit, 2026-12-18** (the user watched the seven shots; two bugs, then "put the full cinematic edit together"):
+  - **Biscuit floated** lying down (in the game too): the lying body dropped 0.2 but its belly is 0.265 up, so from a low camera it hung
+    over its shadow. `poseDog` now drops 0.25 and the head only 0.06 (it rests on its paws). The canteen shot is re-staged at 17:50: the
+    hero holds a samosa (`hold=samosa`, `player: true` on the camera, or the player is hidden) and Biscuit gets up and sits for it, seen
+    over its shoulder with the lit counter beyond (`warm` 2.5 s lets it walk over first).
+  - **Oru Kal kicked air** (the walker outran the stone): now one clean kick, released after it, 3.2 s, from low behind the chalk cross
+    with a long lens down the avenue (a runner's kick sent the stone out of sight).
+  - Christmas: more headroom for the star at the start, the end tilted off the red newsstand.
+  - **The edit** (`EDIT` in reel.ts, `npm run reel -- --edit [--share]`): Flare -> Sundial -> Park -> Oru Kal -> Canteen -> (dissolve)
+    Nightfall -> Christmas -> card. The clock shows in the flare (11:30 -> 17:40), hides over the golden-hour montage (it would run back),
+    returns in Nightfall (18:10 -> 19:50) and Christmas (20:20). Nightfall is the flare's own last frame half an hour later: the callback.
+    Cuts on a 100 bpm grid from the flash, in whole frames; 16:9 about 43 s, 9:16 about 35 s. The card: the last frame blurred, "MVIT
+    World" and the address. Sound: `reel-cues-*.wav` (whoosh into the flash, a boom, a thump per cut, a swell into night, bells, a chime
+    on the card), quiet, muxed in; swap it for music by the cut times in `reel-beats-*.txt`.
+  **Next**: the user to watch `reel-edit-*`; then a fresh frame for the og-cover.
 - **Milestone wardrobe: Press Badge and Gold Lanyard, 2026-12-18: commit `9ed5f72`**, on `main`; **pushed and deployed to production**
   2026-12-18 (Pages deployment 92e6a3c5; the live bundle `index-BD9kBIWN.js` checked against `dist/`).
   Picked by me after the user said "pick whichever next thing makes MVIT World better": the milestone toast promised "You can wear it in a

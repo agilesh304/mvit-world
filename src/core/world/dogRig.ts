@@ -159,7 +159,7 @@ export function poseDog(M: THREE.Matrix4[], p: { x: number; y: number; z: number
   const rock = Math.sin(a.gait) * 0.07 * a.run * a.stride;
   const [hx, hy, hz] = DOG_JOINT.hip;
   _body.copy(_root)
-    .multiply(T(0, a.hop + bob - 0.06 * a.crouch - 0.2 * lie - 0.19 * sit, 0))
+    .multiply(T(0, a.hop + bob - 0.06 * a.crouch - 0.25 * lie - 0.19 * sit, 0)) // lying: the belly (0.265 up standing) on the ground
     .multiply(T(hx, hy, hz))
     .multiply(_m.makeRotationX(-0.62 * sit + rock))
     .multiply(T(-hx, -hy, -hz));
@@ -183,7 +183,7 @@ export function poseDog(M: THREE.Matrix4[], p: { x: number; y: number; z: number
   // Head: looks about, tips up at you when you stand over it; lying, it rests low
   const [nx, ny, nz] = DOG_JOINT.neck;
   _head.copy(_body)
-    .multiply(T(nx, ny - 0.11 * lie, nz + 0.04 * lie))
+    .multiply(T(nx, ny - 0.06 * lie, nz + 0.04 * lie))
     .multiply(_m.makeRotationY(a.headYaw))
     .multiply(_m.makeRotationX(a.headPitch + 0.5 * sit + 0.15 * lie))
     .multiply(_m.makeRotationZ(a.headTilt));

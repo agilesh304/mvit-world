@@ -142,36 +142,48 @@ export const SHOTS: ReelShot[] = [
     hours: { at: [16 + 40 / 60, 17], from: 0, to: 6 },
   },
   {
-    // THE CANTEEN AND BISCUIT: lunch at the Small Canteen, the dog lying at home in front of it; a slow push in at its eye level
+    // THE CANTEEN AND BISCUIT: the Small Canteen near golden hour, the dog lying at home in front of it; a slow push in at its eye level,
+    // the hero comes out of the stall with a samosa (`hold=`, yaw pi faces +z) and Biscuit gets up and sits for it, very politely: over its
+    // shoulder, the hero and the lit counter beyond. A warm-up of 2.5 s lets it walk over and sit before the picture starts
     id: 'canteen',
     len: 5,
-    q: 'id=1&at=22,-76,-1.57&time=13:10',
+    q: 'id=1&hold=samosa&at=4.6,-67.8,3.14&time=17:50',
+    warm: 2.5,
     cam: {
       kind: 'path',
       ease: 'inout',
+      player: true,
       keys: [
-        { pos: [7.9, 0.85, -62.0], look: [4.4, 0.75, -68.5], fov: 42 },
-        { pos: [6.9, 0.6, -63.0], look: [4.5, 0.6, -68.5], fov: 42 },
+        { pos: [5.9, 0.6, -63.6], look: [4.5, 0.85, -69.5], fov: 42 },
+        { pos: [5.6, 0.5, -64.1], look: [4.5, 0.9, -69.5], fov: 42 },
       ],
     },
-    portKeys: [{ pos: [8.6, 1.1, -61.0], look: [4.9, 0.6, -67.2], fov: 58 }, { pos: [7.6, 0.85, -62.0], look: [4.9, 0.5, -67.2], fov: 58 }],
+    portKeys: [{ pos: [5.5, 0.7, -63.2], look: [4.6, 0.85, -69.5], fov: 60 }, { pos: [5.3, 0.6, -63.7], look: [4.6, 0.9, -69.5], fov: 60 }],
   },
   {
     // ORU KAL on the palm avenue at golden hour: the hero walks up to the stone on its chalk cross and kicks it home, the camera riding
     // alongside from the road's south edge (the palms behind). Films hide the yellow ring and the chevron
     id: 'orukal',
-    len: 6,
+    // one clean kick, then the hero stops and watches it run on (walking on, a walker outran the stone and kicked air at 5 s)
+    len: 3.2,
     q: 'id=1&at=-18.6,-61.4,-1.5708&time=17:05', // yaw -pi/2 faces +x, down the avenue
     warm: 0.4,
     keys: [
-      { code: 'KeyW', from: -0.2, to: 6 },
+      { code: 'KeyW', from: -0.2, to: 1.0 },
       { code: 'KeyK', from: 0.35 },
-      { code: 'KeyK', from: 2.75 },
-      { code: 'KeyK', from: 5.1 },
     ],
-    // off the verge's trees: low at the road's edge, ahead of the hero so the stone running on stays in the picture
-    cam: { kind: 'track', offset: [[3.2, -0.15, -3.0], [2.8, -0.1, -2.8]], lookY: 0.15, fov: 52 },
-    portFov: 1.3,
+    // low behind the chalk cross looking down the avenue, a long lens: the hero walks in, kicks, and the stone rolls on ahead (a runner's
+    // kick sent it out of sight and the runner after it)
+    cam: {
+      kind: 'path',
+      ease: 'out',
+      player: true,
+      keys: [
+        { pos: [-21.0, 0.5, -62.5], look: [-13.5, 0.4, -61.3], fov: 32 },
+        { pos: [-20.4, 0.45, -62.4], look: [-12.5, 0.35, -61.3], fov: 30 },
+      ],
+    },
+    portKeys: [{ pos: [-21.6, 0.7, -62.3], look: [-13.5, 0.6, -61.3], fov: 50 }, { pos: [-21.0, 0.65, -62.2], look: [-12.5, 0.55, -61.3], fov: 48 }],
   },
   {
     // NIGHTFALL: the drone's own frame (the pull-back's last), held and creeping in, while the sky goes from peach to blue hour and the
@@ -202,11 +214,11 @@ export const SHOTS: ReelShot[] = [
       ease: 'inout',
       player: true,
       keys: [
-        { pos: [28.4, 1.3, -11.6], look: [33.8, 2.4, -6.9], fov: 44 },
-        { pos: [26.6, 3.6, -14.2], look: [33.8, 3.4, -6.9], fov: 46 },
+        { pos: [28.4, 1.3, -11.6], look: [33.8, 3.0, -6.9], fov: 47 },
+        { pos: [26.6, 3.6, -14.2], look: [34.3, 3.8, -7.4], fov: 46 },
       ],
     },
-    portKeys: [{ pos: [27.6, 1.5, -12.6], look: [33.8, 2.8, -6.9], fov: 60 }, { pos: [26.6, 3.4, -14.2], look: [33.8, 3.4, -6.9], fov: 62 }],
+    portKeys: [{ pos: [27.6, 1.5, -12.6], look: [33.8, 2.8, -6.9], fov: 60 }, { pos: [26.6, 3.4, -14.2], look: [34.3, 3.8, -7.4], fov: 62 }],
   },
 ];
 
@@ -251,3 +263,63 @@ export function istLabel(h: number): string {
   const m = Math.round(h * 60);
   return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')} IST`;
 }
+
+/**
+ * THE EDIT, in each format: pieces of the shots (seconds of their own time, `in` to `out`), joined by a cut or a dissolve (`into`, seconds),
+ * then the end card. The flare piece is the real clip plus the pull-back, its `out` counted in the game's seconds.
+ *
+ * Its logic: day to night in one pass. The flare cut opens (the real campus becomes ours, 11:30 to 17:40 on the clock); a golden-hour
+ * montage with no clock (the clock would run back: the sundial, the park, Oru Kal, Biscuit), matched on the Buddha from the flare's last
+ * frame into the sundial; then the callback: Nightfall is the flare's own last frame again, half an hour later, dissolving in as the clock
+ * comes back at 18:10 and runs to 19:50; APJ Space at 20:20 closes the night; the card. Cuts fall on a 100 bpm grid (`BEAT`) counted from
+ * the flash, so music laid under can lock to it (`tmp_reel/reel-beats-*.txt` lists them). 9:16 runs tighter (about 35 s, a Reel's
+ * length) than 16:9 (about 43 s).
+ */
+export interface EditPiece {
+  shot: string;
+  in: number;
+  out: number;
+  /** a dissolve into this piece, seconds (a beat); 0 or absent: a cut */
+  into?: number;
+  /** the IST clock over it: the shot's own hours, or a fixed time */
+  clock?: true | number;
+}
+export interface Edit {
+  pieces: EditPiece[];
+  /** the end card, seconds, and the dissolve into it */
+  card: number;
+  cardInto: number;
+}
+/** 100 bpm */
+export const BEAT = 0.6;
+export const EDIT: Record<Fmt, Edit> = {
+  land: {
+    pieces: [
+      { shot: 'pullback', in: 0, out: 13 * BEAT, clock: true },
+      { shot: 'sundial', in: 2.1, out: 2.1 + 6 * BEAT },
+      { shot: 'park', in: 0.6, out: 0.6 + 7 * BEAT },
+      { shot: 'orukal', in: 0.05, out: 0.05 + 5 * BEAT },
+      { shot: 'canteen', in: 0.8, out: 0.8 + 6 * BEAT },
+      { shot: 'nightfall', in: 0.2, out: 0.2 + 11 * BEAT, into: BEAT, clock: true },
+      { shot: 'christmas', in: 0.2, out: 0.2 + 9 * BEAT, clock: 20 + 20 / 60 },
+    ],
+    card: 6 * BEAT,
+    cardInto: BEAT,
+  },
+  port: {
+    pieces: [
+      { shot: 'pullback', in: 0, out: 12 * BEAT, clock: true },
+      { shot: 'sundial', in: 2.4, out: 2.4 + 5 * BEAT },
+      { shot: 'park', in: 1.2, out: 1.2 + 5 * BEAT },
+      { shot: 'orukal', in: 0.05, out: 0.05 + 4 * BEAT },
+      { shot: 'canteen', in: 1.0, out: 1.0 + 5 * BEAT },
+      { shot: 'nightfall', in: 0.6, out: 0.6 + 10 * BEAT, into: BEAT, clock: true },
+      { shot: 'christmas', in: 0.6, out: 0.6 + 7 * BEAT, clock: 20 + 20 / 60 },
+    ],
+    card: 5 * BEAT,
+    cardInto: BEAT,
+  },
+};
+
+/** The end card's words */
+export const CARD = { title: 'MVIT World', url: 'mvit-world.pages.dev' };
