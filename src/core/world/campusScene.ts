@@ -280,7 +280,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   rails.receiveShadow = shadows;
 
   // ---- Vegetation
-  const leaf = createFoliageMaterials();
+  const leaf = createFoliageMaterials(highDetail);
   own(leaf.material);
   own(leaf.depth);
   const plan = buildFoliagePlan(campus.context, treeDensity);
@@ -291,13 +291,14 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const farTree = createFarTreeGeometry();
   const nearTree = createNearTreeGeometry();
   const palm = createPalmGeometry();
+  const farPalm = createFarPalmGeometry();
   const trees = [...plan.near, ...plan.far];
   const plants: Array<[string, THREE.BufferGeometry, PlantPlacement[]]> = [
     ['trees-near', nearTree, plan.near],
     ['trees-far-south', farTree, trees.filter(south)],
     ['trees-far-north', farTree, trees.filter(north)],
     ['palms-near', palm, plan.palms],
-    ['palms-far', createFarPalmGeometry(), plan.palms],
+    ['palms-far', farPalm, plan.palms],
     ['shrubs', createShrubGeometry(), shrubs],
   ];
   const planted: Record<string, THREE.InstancedMesh> = {};
@@ -307,10 +308,12 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     mesh.receiveShadow = shadows;
     add(mesh, 1);
   }
-  // Shadow casters for the plants: the full model for every tree the sun's square covers, whatever the camera's level of detail, refilled
-  // only when the map is redrawn. Two calls in place of five, and a far tree's shadow no longer changes shape when it turns near
+  // Shadow casters for the plants: one model for every tree the sun's square covers, whatever the camera's level of detail, refilled
+  // only when the map is redrawn. Two calls in place of five, and a far tree's shadow no longer changes shape when it turns near.
+  // High casts the full model; Smooth the far one (12 crown cards, not 27), which is what it draws past 22 units anyway: on a phone the
+  // redraw is the frame's spike
   const shadowPlants: Array<[THREE.InstancedMesh, PlantPlacement[], { y: number; r: number }]> = (
-    [['shadow-trees', nearTree, trees, BROADLEAF_CANOPY], ['shadow-palms', palm, plan.palms, PALM_CANOPY]] as const
+    [['shadow-trees', highDetail ? nearTree : farTree, trees, BROADLEAF_CANOPY], ['shadow-palms', highDetail ? palm : farPalm, plan.palms, PALM_CANOPY]] as const
   ).map(([name, geometry, list, canopy]) => {
     const mesh = own(instance(name, geometry, leaf.material, list));
     mesh.layers.set(SHADOW_LAYER);

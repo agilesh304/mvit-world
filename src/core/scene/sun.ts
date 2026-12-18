@@ -5,11 +5,16 @@ import { SHADOW_LAYER } from './shadowCasters';
 export const SHADOW_HALF = 52;
 /** Distance the player walks before the shadow map is drawn again */
 export const SHADOW_STEP = 6;
+/**
+ * Smooth's step: a redraw costs a phone a frame of 35-45 ms, every 0.6 s at a run with the 6-unit step. The square's centre snaps to
+ * the nearest point of an 18-unit grid, so it is never more than 9 units off the player: 43 of the 52-unit half square still lie ahead
+ */
+export const SHADOW_STEP_SMOOTH = 18;
 
 /** Aims the sun at the player's neighbourhood. The snapped position keeps shadow edges from crawling */
-export function aimSun(light: THREE.DirectionalLight, palette: WorldPalette, px: number, pz: number): void {
-  const x = Math.round(px / SHADOW_STEP) * SHADOW_STEP;
-  const z = Math.round(pz / SHADOW_STEP) * SHADOW_STEP;
+export function aimSun(light: THREE.DirectionalLight, palette: WorldPalette, px: number, pz: number, step = SHADOW_STEP): void {
+  const x = Math.round(px / step) * step;
+  const z = Math.round(pz / step) * step;
   const dir = new THREE.Vector3(...palette.sunPosition).normalize();
   light.position.set(x, 0, z).addScaledVector(dir, 110);
   light.target.position.set(x, 0, z);

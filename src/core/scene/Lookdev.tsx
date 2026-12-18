@@ -6,7 +6,7 @@ import { ToneMappingMode } from 'postprocessing';
 import type { WorldPalette } from '../world/palette';
 import type { QualitySettings } from '../perf/quality';
 import { refreshShadowCasters, takeShadowRequest } from './shadowCasters';
-import { SHADOW_STEP, aimSun, configureSunShadow } from './sun';
+import { SHADOW_STEP, SHADOW_STEP_SMOOTH, aimSun, configureSunShadow } from './sun';
 
 interface LookdevProps {
   palette: WorldPalette;
@@ -38,10 +38,12 @@ export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef
   useFrame(() => {
     const { x, z } = pin ?? playerPosRef.current;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    const next = `${Math.round(x / SHADOW_STEP)},${Math.round(z / SHADOW_STEP)}`;
+    // a pinned square (Ground League) never moves; Smooth redraws less often (sun.ts SHADOW_STEP_SMOOTH)
+    const step = quality.lowSpec && !pin ? SHADOW_STEP_SMOOTH : SHADOW_STEP;
+    const next = `${Math.round(x / step)},${Math.round(z / step)}`;
     if (!takeShadowRequest() && next === cell.current) return;
     cell.current = next;
-    aimSun(sun, palette, x, z);
+    aimSun(sun, palette, x, z, step);
     sun.shadow.updateMatrices(sun);
     refreshShadowCasters(sun.shadow.camera); // trees inside the sun's square, before the map is drawn
     sun.shadow.needsUpdate = true;

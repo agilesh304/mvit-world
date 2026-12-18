@@ -60,6 +60,27 @@ export function setWindowWake(wake: number): void {
   sharedUniforms.uWindowWake.value = wake;
 }
 
+/**
+ * Smooth's shadow lookup: four hardware-filtered taps (each a 2 x 2 bilinear compare) on a fixed square half the shadow radius out, in
+ * place of three's five Vogel-disk taps, each with its own sqrt, sin and cos, plus a per-pixel noise rotation, on every shadowed pixel.
+ * The trigonometry is what a phone pays for; one tap alone showed the texels' staircase on the far road. `null` when three's chunk no
+ * longer has the five taps (verify fails then): the stock lookup stays
+ */
+export const SMOOTH_SHADOW: string | null = (() => {
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const five = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0[\s\S]*?\) \* 0\.2;/;
+  const four = `vec2 q = radius * 0.5;
+				shadow = (
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( -q.x, -q.y ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( q.x, -q.y ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( -q.x, q.y ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( q.x, q.y ), shadowCoord.z ) )
+				) * 0.25;`;
+  return five.test(chunk) ? chunk.replace(five, four) : null;
+})();
+const smoothShadow = (fragmentShader: string): string =>
+  SMOOTH_SHADOW ? fragmentShader.replace('#include <shadowmap_pars_fragment>', SMOOTH_SHADOW) : fragmentShader;
+
 const COMMON_GLSL = /* glsl */ `
   uniform float uTime;
   uniform float uNight;
@@ -579,6 +600,7 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
       reflectedLight.directDiffuse *= mix(1.0, sOcc, 0.35);`
     )
     .replace('#include <fog_fragment>', FOG_GLSL);
+  if (!high) shader.fragmentShader = smoothShadow(shader.fragmentShader);
 }
 
 /**
@@ -633,7 +655,8 @@ function foliageVertex(source: string, depth: boolean): string {
     );
 }
 
-export function createFoliageMaterials(): { material: THREE.Material; depth: THREE.Material } {
+/** `high`: false on Smooth, which reads the shadow map with four plain taps (SMOOTH_SHADOW) */
+export function createFoliageMaterials(high = true): { material: THREE.Material; depth: THREE.Material } {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5 });
   material.alphaToCoverage = true;
   material.name = 'campus-foliage';
@@ -685,8 +708,9 @@ export function createFoliageMaterials(): { material: THREE.Material; depth: THR
         }`
       )
       .replace('#include <fog_fragment>', FOG_GLSL);
+    if (!high) shader.fragmentShader = smoothShadow(shader.fragmentShader);
   };
-  material.customProgramCacheKey = () => 'campus-foliage';
+  material.customProgramCacheKey = () => `campus-foliage-${high}`;
 
   const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
   depth.onBeforeCompile = (shader) => {

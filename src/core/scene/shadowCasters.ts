@@ -23,7 +23,11 @@ export function onShadowRefresh(f: Refresh): () => void {
   };
 }
 
+/** Counts the map's redraws, for the frame meter (`?fps=1`) to mark the frames that drew it */
+export const shadowStats = { redraws: 0 };
+
 export function refreshShadowCasters(camera: THREE.OrthographicCamera): void {
+  shadowStats.redraws++;
   for (const f of listeners) f(camera);
 }
 

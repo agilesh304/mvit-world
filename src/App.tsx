@@ -21,7 +21,7 @@ import {
   persistLowSpecPreference,
 } from './core/perf/quality';
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
-import { FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
+import { ADAPT_OFF, FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
 import { BootCompile } from './core/perf/BootCompile';
 import { BASE_EXPOSURE, CINE, cineStage, clockText, installCine } from './teaser/cine';
 import { resolveActiveSeason } from './seasons/registry';
@@ -1383,7 +1383,7 @@ export function App() {
             onPlayerMove={handlePlayerMove}
           />
 
-          {!CINE && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} />}
+          {!CINE && !ADAPT_OFF && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} smooth={lowSpec} />}
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
           {FRAME_METER && <FrameMeter />}

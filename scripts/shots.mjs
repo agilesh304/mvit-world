@@ -5,6 +5,7 @@
  *
  *   npm run shots                 all shots
  *   npm run shots -- gate seat    only these (by name)
+ *   npm run shots -- =gpu-gate    exactly this one
  *   SHOTS_CHANNEL=chrome npm run shots   use Chrome instead of Edge
  */
 import { createServer } from 'node:http';
@@ -43,6 +44,30 @@ const WARDROBE_DAY = {
 const LANDSCAPE_360 = { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
 /** name, device, URL query, seconds to let the scene settle (camera glides, arena shot) */
+/** The phone the user measured on, held sideways: Smooth caps it at dpr 1, a 950 x 426 canvas */
+const PHONE_950 = { viewport: { width: 950, height: 426 }, deviceScaleFactor: 2.6, isMobile: true, hasTouch: true };
+/**
+ * `npm run shots -- gpu-`: where Smooth's GPU time goes, read off the frame meter (`?fps=1`, GPU time by timer queries where the browser
+ * has them): the gate on arrival and down the avenue at 18:59, whole and with one kind of thing cut at a time (`&cut=`), one resolution
+ */
+const GPU_VIEWS = { gate: '', avenue: '&at=-19.5,-61.4,-1.5708' };
+const GPU_CUTS = ['', 'foliage', 'buildings', 'ground', 'shade', 'pools', 'sky'];
+const GPU_SHOTS = Object.entries(GPU_VIEWS).flatMap(([view, at]) =>
+  GPU_CUTS.map((cut) => ({
+    name: `gpu-${view}${cut ? `-no-${cut}` : ''}`,
+    device: PHONE_950,
+    query: `autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59${at}${cut ? `&cut=${cut}` : ''}`,
+    wait: 10,
+  }))
+);
+// shadows at noon on the avenue, Smooth (one tap, far trees casting) beside High (five taps, full trees): they should read alike
+GPU_SHOTS.push(
+  { name: 'shadows-smooth-noon', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=12:30&at=-8,-61.4,-1.5708', wait: 8 },
+  { name: 'shadows-high-noon', device: PHONE_950, query: 'autospawn&touch=1&lowspec=0&time=12:30&at=-8,-61.4,-1.5708', wait: 8 }
+);
+/** running down the avenue (Shift + W held 4 s): the shadow map is redrawn as the player crosses its cells; the meter shows the last one */
+GPU_SHOTS.push({ name: 'gpu-run', device: PHONE_950, query: 'autospawn&lowspec=1&fps=1&adapt=0&time=18:59&at=-19.5,-61.4,-1.5708', wait: 12, hold: ['ShiftLeft', 'KeyW'], holdFor: 4 });
+
 const SHOTS = [
   { name: 'gate-front', device: PHONE, query: 'autospawn&touch=1&view=front&time=10:00', wait: 6 },
   // `?fps=1`, the frame meter (perf/FrameMeter.tsx) on Smooth at the hour the phone stuttered: it reads, and stays clear of the HUD
@@ -261,6 +286,7 @@ const SHOTS = [
   { name: 'hud-360-patrol', device: PHONE_360_TALL, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=10:00', wait: 12, overlap: true, storage: LOW_CONDUCT },
   { name: 'hud-390-night', device: PHONE, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=22:30', wait: 12, overlap: true, storage: LOW_CONDUCT },
   { name: 'hud-360-chase', device: PHONE_360_TALL, query: 'autospawn&touch=1&id=1&at=25.9,-8.3,-1.746&time=16:00&pt=chase&ptfreeze=1', wait: 12, overlap: true, storage: LOW_CONDUCT },
+  ...GPU_SHOTS,
 ];
 
 /**
@@ -315,7 +341,8 @@ function serve() {
 const BAD = /error|shader|WebGLProgram|GL_INVALID|CONTEXT_LOST|NaN/i;
 
 const wanted = process.argv.slice(2);
-const shots = wanted.length ? SHOTS.filter((s) => wanted.some((w) => s.name.includes(w))) : SHOTS;
+// a name matches by part, or exactly with a leading `=` (`=gpu-gate` without its `-no-...` variants)
+const shots = wanted.length ? SHOTS.filter((s) => wanted.some((w) => (w.startsWith('=') ? s.name === w.slice(1) : s.name.includes(w)))) : SHOTS;
 if (!existsSync(path.join(dist, 'index.html'))) {
   console.error('No dist/ build. Run `npm run shots` (it builds first) or `npx vite build`.');
   process.exit(1);
@@ -361,6 +388,8 @@ try {
       return { lost: ctx ? ctx.isContextLost() : true, renderer: info ? ctx.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown' };
     });
     if (gl.lost) said.push('WebGL context lost or missing');
+    // the frame meter (`?fps=1`), read before the keys are let go: printed with the shot's line
+    const meter = await page.evaluate(() => document.getElementById('frame-meter')?.textContent ?? '');
     const file = path.join(out, `${shot.name}.png`);
     await page.screenshot({ path: file });
     for (const key of shot.hold ?? []) await page.keyboard.up(key);
@@ -373,6 +402,7 @@ try {
     await context.close();
     const ok = said.length === 0;
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${shot.name.padEnd(15)} ${((Date.now() - started) / 1000).toFixed(1)} s  ${path.relative(root, file)}${note}${shot === shots[0] ? `  (${gl.renderer})` : ''}`);
+    if (meter) console.log(meter.replace(/^/gm, '      | '));
     for (const s of said) console.log(`      ${s}`);
     if (!ok) problems.push(shot.name);
   }

@@ -3,6 +3,29 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
+- **Smooth's GPU pass, 2026-12-18: commit `HASH_PENDING`**, on `main`. The user's phone test of `c8d5462` (Smooth, 950 x 426, dpr 1,
+  18:59): freezes gone (programs flat at 28, no long tasks, no hitch), CPU tiny (js 0.6-0.9, render 1.7-2.0 ms); left: 35-44 ms spikes
+  every 1-2 s at a run, and 38-46 fps in wide views by the avenue and the Main Gate with dpr stuck at 1.00.
+  **Measured** (headless, Intel HD 520 at the phone's 950 x 426, GPU time by timer queries, `npm run shots -- gpu-`): no one thing
+  dominates. Gate 9.8 ms/frame: cutting ground saves 1.9, buildings 1.8, foliage 1.4, sky 0.4, contact shade and lamp pools 0. The avenue
+  10.9: ground 3.2, buildings 2.5, foliage 1.7. So it is per-pixel shading over every surface; and a shadow redraw is only ~1 ms of GPU
+  there. three r187's PCF is five taps each with sqrt / sin / cos plus a noise rotation, on every shadowed pixel.
+  **Shipped for Smooth** (High unchanged):
+  1. `SMOOTH_SHADOW` (materials.ts): four fixed hardware-filtered taps, no trigonometry, for the surface and foliage shaders (foliage
+     material now tiered, `campus-foliage-${high}`). One tap was tried first: the texels' staircase showed on the far road; four read
+     like High (`shadows-smooth-noon` vs `shadows-high-noon`).
+  2. Tree and palm shadows cast from the far models on Smooth (40 triangles a tree, not 96; 12 crown cards, not 27): what Smooth draws
+     past 22 units anyway. The redraw's GPU time 1.0 -> 0.6 ms on the laptop.
+  3. `SHADOW_STEP_SMOOTH` 18 (sun.ts, Lookdev): a redraw a third as often; the square's centre is never more than 9 units off.
+  4. AdaptiveResolution `smooth`: steps below 50 fps (20 ms; the default 24 ms never fired at 38-46 fps), by 0.075, floor 0.85.
+  5. The meter: GPU ms of the scene and of the last shadow redraw (`gpuTimer.ts`, where the browser has
+     `EXT_disjoint_timer_query_webgl2`), spikes over 25 ms and 1.6x the median with their split and whether they drew the shadow map,
+     `&adapt=0`, `&cut=...`; the shots harness prints the meter and takes `=name` for an exact shot.
+  Laptop GPU after 1-2 (a quiet run): gate 9.8 -> 7.7 ms, avenue 10.9 -> 8.9. Later runs were noisy (the user's own Edge and node busy
+  on the machine), so the four-tap numbers are not clean; the phone is the test. Not shipped, the user's call: a 512 shadow map on Smooth,
+  shadows off after sunset (toggling `castShadow` recompiles every program), antialias off (needs a new canvas; jaggies at dpr 1).
+  **Next**: the user tests `?fps=1` on the phone: if a spike line still says `(shadow redraw)`, 512 is the next lever; if frames stay
+  slow with `render` small and no redraw, it is fill (the scaler now steps to 0.85).
 - **Phone lag fix pass and the `?fps=1` frame meter, 2026-12-18: commit `c8d5462`**, on `main`; **pushed and deployed** 2026-12-18 (Pages deployment 96260e6f; the live bundle `index-rB3lIcWV.js` checked against `dist/`). Biscuit's ground fix (`d4064fd`) was already live. The user reported micro-stutters
   and 300-400 ms freezes on a phone on Smooth since the Oru Kal / wardrobe / entrance / blue-hour builds (baseline `7a54db2`, the last
   deploy before them). Found and fixed:

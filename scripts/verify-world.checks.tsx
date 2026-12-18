@@ -27,7 +27,7 @@ import {
   APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
   ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
 } from '../src/core/world/layout';
-import { sharedUniforms } from '../src/core/world/materials';
+import { SMOOTH_SHADOW, sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
 import { getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from '../src/core/world/surfaces';
 import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
@@ -332,6 +332,18 @@ const stops: Array<{ name: string; p: readonly [number, number, number] }> = [{ 
 // and a grid over the whole map, because the dearest view is not always at a destination
 for (let x = WALKABLE_EXTENT.minX + 6; x < WALKABLE_EXTENT.maxX; x += 10) for (let z = WALKABLE_EXTENT.minZ + 6; z < WALKABLE_EXTENT.maxZ; z += 10) if (inWalkable(x, z)) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
 const heaviest: Record<string, number> = {};
+{
+  // Smooth's GPU savings (phone at 950 x 426): one shadow tap, and the far trees as its casters
+  check('Smooth reads the shadow map with four plain taps (three\'s five-tap Vogel PCF block was found and replaced)', SMOOTH_SHADOW !== null && !SMOOTH_SHADOW.includes('vogelDiskSample( 1') && SMOOTH_SHADOW.includes('vec2 q = radius * 0.5;'));
+  // one tree's model (the casters' instance count is 0 until the map is first drawn)
+  const casterTris = (scene: typeof low, name: string) => {
+    const g = (scene.group.children.find((o) => o.name === name) as THREE.Mesh).geometry;
+    return (g.index ? g.index.count : g.attributes.position.count) / 3;
+  };
+  const lowTree = casterTris(low, 'shadow-trees');
+  const fullTree = casterTris(full, 'shadow-trees');
+  check('Smooth casts tree shadows with the far model (lighter than High\'s)', lowTree < fullTree * 0.75, `per tree ${num(lowTree)} vs ${num(fullTree)} triangles`);
+}
 for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const) {
   const worst = { calls: 0, tris: 0, at: '' };
   const refresh = { calls: 0, tris: 0 };
