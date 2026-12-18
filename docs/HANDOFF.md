@@ -25,7 +25,7 @@ _Last updated: 2026-12-19. Update this file at the end of every session._
     one instanced draw call, 3D so it is in the selfie. Sheru turns and poses when a selfie is taken near him. Reference pictures:
     `tmp_hero/` (the user's Sheru turnaround and the gazebo corner screenshot).
   - **Phase 8**: `npm run og` stays the campus picture (crimson golden hour or blue-hour Nightfall), not a Sheru selfie.
-- **Selfie POV upgrade (the user's phone test of `a3dc6db`), 2026-12-19: commit `POVHASH`**, on `main`; not pushed, not deployed. The user:
+- **Selfie POV upgrade (the user's phone test of `a3dc6db`), 2026-12-19: commit `2247e4a`**, on `main`; not pushed, not deployed. The user:
   the preview, Stamp, Polaroid and Story look right; the arm held out to the side with a black phone read as someone else filming, and got
   cut off in Square and Story; Flex's elbow stuck out into the people beside; the guards' cones showed in Polaroids.
   - **The lens is the phone now**: no phone mesh (`heldPhoneGeometry` removed), 0.74 from the face (Stick 1.08, wall pull-in down to 0.4),
