@@ -3,7 +3,7 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
-- **Showcase reel: the flare cut and the rotunda's entrance, 2026-12-18: committed** (see the commit after `8dde885`; not pushed, not deployed). The user picked the
+- **Showcase reel: the flare cut and the rotunda's entrance, 2026-12-18: committed** `20c299b` (not pushed, not deployed). The user picked the
   direction from the brainstorm: the flare cut, auto-exposure recovery, the Buddha sundial, windows waking one by one, the day/night bookend;
   no hook text (a minimal "11:30 IST -> 17:40 IST" clock instead); Central Park earlier or warmer so the Reel runs day -> sunset -> night
   without going back to 16:30; keep the windows / blue-hour upgrade in mind for the game too. Built so far:
@@ -40,7 +40,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
   into the 16:9 corner); the clock fades in 0.35 s after the cut over 0.8 s, and the hour runs from 1.8 s to 7.8 s, half linear and half
   smoothstep (it had raced through the middle).
   **Later**: the link preview (`og-cover`) and the teaser still show the old brick crimson.
-  **Third pass (after `20c299b`, uncommitted until the commit after it)**: the user's list after the polish.
+  **Third pass: commit `680ddab`** (not pushed, not deployed): the user's list after the polish.
   - Films hide the newsstands' "NEW EDITION" flags (`NewsStandLayer unread={!CINE && ...}`).
   - **Windows wake one by one, in the game too**: `WorldPalette.windowWake` (0 by day, smoothstep 17:45 -> 19:36 in the evening, off
     again 5:18 -> 6:42) as `uWindowWake`; every room has its own moment (`wakeLight(id)` in the surface shader: a hash threshold, a few
