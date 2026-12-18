@@ -58,7 +58,7 @@ _Last updated: 2026-12-18. Update this file at the end of every session._
     its ring of shrubs, so it is not yet a dial; a lower, side-on angle from the east lawn or a lower shrub ring would show it.
   - The flare cut re-rendered with the polish; its last frame keeps the gate pillar's top off the corner (it now sits small at the bottom
     edge, right of centre).
-  **Fourth pass (the user's notes on the third)**: windows denser, `e79950b` (about 78% of the wings' rooms and 85% of the neighbours'
+  **Fourth pass (the user's notes on the third)**: reel shots `bf4df38`; windows denser, `e79950b` (about 78% of the wings' rooms and 85% of the neighbours'
   windows can light, were 42% and 38%; closed curtains glow at 80%; the wake runs 17:24 -> 20:12, most rooms early, a tail near eight;
   the lamp x 1.1; measured at 19:45 before the bump: 56% lit, as the hash predicts, it just read sparse). **Push and deploy of it: held**
   (the user okayed it, the session's permission check stopped `git push` / `wrangler pages deploy`; run them by hand, see Verify and deploy
