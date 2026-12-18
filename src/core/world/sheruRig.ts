@@ -33,6 +33,8 @@ const FUR = '#f1e8d6';
 const MANE = '#efe3c8';
 const GOLD = '#d4a935';
 const BLACK = '#121316';
+/** The bodyguards' suits: dark charcoal, not black, so they keep their shape at night */
+const SUIT = '#2b2d33';
 const GUARD_SKIN = '#5e3b28';
 
 /** A chain of small gold links along a U from (-w, top) down to (0, low) and back, on the chest at depth z */
@@ -133,19 +135,19 @@ function sheru(b: RigBuilder, high: boolean): void {
 /** A bodyguard: black suit, white shirt, black tie, arms folded across the chest; his head apart (shades, an earpiece). `beard` for one */
 function bodyguard(b: RigBuilder, body: number, head: number, beard: boolean): void {
   for (const s of [-1, 1]) {
-    b.box(body, BLACK, s * 0.1, 0.455, 0, 0.14, 0.77, 0.16); // legs, a wide stance
+    b.box(body, SUIT, s * 0.1, 0.455, 0, 0.14, 0.77, 0.16); // legs, a wide stance
     b.box(body, '#0a0a0b', s * 0.1, 0.035, 0.035, 0.12, 0.07, 0.28);
   }
-  b.box(body, BLACK, 0, 0.82, 0, 0.42, 0.16, 0.26);
-  b.box(body, BLACK, 0, 1.08, 0, 0.48, 0.5, 0.28);
-  b.box(body, BLACK, 0, 1.31, 0, 0.56, 0.08, 0.27);
+  b.box(body, SUIT, 0, 0.82, 0, 0.42, 0.16, 0.26);
+  b.box(body, SUIT, 0, 1.08, 0, 0.48, 0.5, 0.28);
+  b.box(body, SUIT, 0, 1.31, 0, 0.56, 0.08, 0.27);
   b.box(body, '#f2f2ee', 0, 1.235, 0.141, 0.1, 0.12, 0.006);
   b.box(body, '#07070a', 0, 1.14, 0.145, 0.035, 0.18, 0.008);
   for (const s of [-1, 1]) {
-    b.box(body, BLACK, s * 0.28, 1.12, 0.02, 0.13, 0.32, 0.15); // upper arms
+    b.box(body, SUIT, s * 0.28, 1.12, 0.02, 0.13, 0.32, 0.15); // upper arms
     b.box(body, GUARD_SKIN, s * 0.21, 1.03, 0.205, 0.08, 0.08, 0.08); // hands
   }
-  b.box(body, BLACK, 0, 1.02, 0.175, 0.46, 0.1, 0.13); // the folded forearms
+  b.box(body, SUIT, 0, 1.02, 0.175, 0.46, 0.1, 0.13); // the folded forearms
   b.box(body, GUARD_SKIN, 0, 1.37, 0, 0.1, 0.08, 0.1);
   b.add(new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), body, '#26211c', 0, 0.004, 0, { scale: [0.36, 1, 0.27] });
   // Head
