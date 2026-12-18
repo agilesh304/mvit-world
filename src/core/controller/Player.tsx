@@ -122,6 +122,13 @@ const SHOT_ORBIT = (() => {
   const n = Number(new URLSearchParams(window.location.search).get('orbit'));
   return Number.isFinite(n) ? n : 0;
 })();
+/** `?view=drone&zoom=N&dpitch=N`: for shots from above, the drone's distance and pitch on arrival */
+const SHOT_DRONE = (() => {
+  if (typeof window === 'undefined') return { zoom: 0, pitch: 0 };
+  const q = new URLSearchParams(window.location.search);
+  const [zoom, pitch] = [Number(q.get('zoom')), Number(q.get('dpitch'))];
+  return { zoom: Number.isFinite(zoom) ? zoom : 0, pitch: Number.isFinite(pitch) ? pitch : 0 };
+})();
 const _tpsLocal = new THREE.Ray();
 /** Selfie Mode: the face, the lens and where it looks, and the blend's own camera */
 const _selfieHead = new THREE.Vector3();
@@ -191,7 +198,13 @@ export const Player: React.FC<PlayerProps> = ({
 
   const { camera, gl } = useThree();
   const camYaw = useRef<number>(PLAYER_SPAWN.yaw);
-  const [rig] = useState(() => new ViewRig(cameraMode, SPAWN_CAMERA_DISTANCE));
+  const [rig] = useState(() => {
+    const r = new ViewRig(cameraMode, SPAWN_CAMERA_DISTANCE);
+    // `?view=drone&zoom=N&dpitch=N`: for shots, the drone's distance and pitch (radians, down) to start from
+    if (cameraMode === 'drone' && SHOT_DRONE.zoom) r.addZoom(SHOT_DRONE.zoom - VIEW_MODES.drone.dist);
+    if (cameraMode === 'drone' && SHOT_DRONE.pitch) r.addPitch(SHOT_DRONE.pitch - VIEW_MODES.drone.pitch);
+    return r;
+  });
   const frontSide = useRef({ goal: 0, now: 0 });
   const bodyFade = useRef(1);
   const [, getKeys] = useKeyboardControls();

@@ -307,6 +307,9 @@ const SHOTS = [
   { name: 'vip-corner-night', device: DESKTOP, query: 'autospawn&time=20:30&at=-26.1,32.7,0.17', wait: 11 },
   { name: 'vip-rain-phone', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:30&at=-26.3,32.4,0.17&rain=0.42', wait: 12 },
   { name: 'vip-selfie', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=11:00&at=-27.8,30.1,3.31&selfie=1&pose=flex&syaw=0.5', wait: 12, overlap: true },
+  // the gazebo garden's walks from above (`zoom`, `dpitch`: the drone's distance and pitch): no walk may stop short in the lawn
+  { name: 'gazebo-drone', device: DESKTOP, query: 'autospawn&time=11:30&view=drone&zoom=30&dpitch=1.32&at=-25.6,22.4,0.17', wait: 11 },
+  { name: 'gazebo-drone-wide', device: DESKTOP, query: 'autospawn&time=11:30&view=drone&zoom=48&dpitch=1.35&at=-27,19,0', wait: 11 },
   { name: 'selfie-hud-chip', device: LANDSCAPE, query: 'autospawn&touch=1&time=10:00', wait: 9, overlap: true },
   ...GPU_SHOTS,
 ];

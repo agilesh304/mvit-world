@@ -211,15 +211,88 @@ function gazeboFront(ctx: CampusContext): void {
     // one step down on the garden side, then the lawn
     b.mat(SURF.CONCRETE, '#e3dfd3').box(0, 0, -2.0, W, 0.15, 0.4);
     box('low', 0, -2.0, W, 0.4, 0.15);
-    // the walk to the gazebo
     b.pop();
-    const [gx, , gz] = GAZEBO_SPEC.position;
-    const from = at(0, -2.2);
-    const dist = Math.hypot(gx - from[0], gz - from[1]);
-    const to: P2 = [from[0] + ((gx - from[0]) / dist) * (dist - 5.9), from[1] + ((gz - from[1]) / dist) * (dist - 5.9)];
-    ctx.chunks.ground.mat(SURF.CONCRETE, '#d2cab9').ribbon([from, to], 2.2, 0.056);
-    ctx.pave(circle(...at(0, 0.6), 3.2, 10), [from, to].length ? ribbonOutline2(from, to, 2.4) : []);
+    // The walk to the gazebo. It leaves the step at an angle (the gazebo is not square behind the gap), so its foot flares out to the step's
+    // whole width (no wedge of lawn between them), and it runs on across the ring path to under the gazebo's plinth: no lawn on the way
+    const { from, to } = gazeboWalk();
+    const walk = ctx.chunks.ground.mat(SURF.CONCRETE, WALK);
+    walk.ribbon([from, to], WALK_WIDTH, 0.056);
+    const flare = gazeboWalkFoot();
+    walk.poly(flare, 0.056);
+    ctx.pave(circle(...at(0, 0.6), 3.2, 10), ribbonOutline2(from, to, WALK_WIDTH + 0.2), flare);
   });
+}
+
+/** The gazebo garden's walks: one stone for the ring, the walk in from the gap and the colonnade's walk */
+const WALK = '#d2cab9';
+const WALK_WIDTH = 2.2;
+/** The gazebo's outer plinth (buildGazebo): walks run on under its edge */
+const PLINTH_R = GAZEBO_SPEC.radius + 1.1;
+
+/** The walk from the gap's inner step to the gazebo: its ends, its direction and its right-hand side, world */
+export function gazeboWalk(): { from: P2; to: P2; dir: P2; side: P2 } {
+  const E = GAZEBO_ENTRANCE;
+  const rot = Math.atan2(E.out[0], E.out[1]);
+  const [c, s] = [Math.cos(rot), Math.sin(rot)];
+  const at = (x: number, z: number): P2 => [E.centre[0] + x * c + z * s, E.centre[1] - x * s + z * c];
+  const [gx, , gz] = GAZEBO_SPEC.position;
+  const start = at(0, -2.2);
+  const dist = Math.hypot(gx - start[0], gz - start[1]);
+  const dir: P2 = [(gx - start[0]) / dist, (gz - start[1]) / dist];
+  // from under the step (hidden by it) to under the plinth's edge
+  const from: P2 = [start[0] - dir[0] * 0.6, start[1] - dir[1] * 0.6];
+  const to: P2 = [gx - dir[0] * (PLINTH_R - 0.2), gz - dir[1] * (PLINTH_R - 0.2)];
+  return { from, to, dir, side: [-dir[1], dir[0]] };
+}
+
+/** The walk's foot: from the inner step's whole width in to the walk's own, a short flare */
+function gazeboWalkFoot(): P2[] {
+  const E = GAZEBO_ENTRANCE;
+  const rot = Math.atan2(E.out[0], E.out[1]);
+  const [c, s] = [Math.cos(rot), Math.sin(rot)];
+  const at = (x: number, z: number): P2 => [E.centre[0] + x * c + z * s, E.centre[1] - x * s + z * c];
+  const { dir, side } = gazeboWalk();
+  const start = at(0, -2.2);
+  const k = 1.6;
+  const mid: P2 = [start[0] + dir[0] * k, start[1] + dir[1] * k];
+  const half = WALK_WIDTH / 2;
+  // the step's corners a hair inside its ends (under the step: z -2.1), then the walk's two sides
+  return [at(-E.width / 2 + 0.05, -2.1), at(E.width / 2 - 0.05, -2.1), [mid[0] + side[0] * half, mid[1] + side[1] * half], [mid[0] - side[0] * half, mid[1] - side[1] * half]];
+}
+
+/**
+ * The colonnade's walk: behind the dome the sandstone portals stood each on its own slab in the lawn, which from above read as a curved path
+ * broken into pieces and ending in the grass. Now one band runs under them all, from the ring path's outer edge out past their backs, and
+ * eases back into the ring at both ends (no end in the lawn). Late, so the campus's trees roll as before; a tree on it gives way
+ */
+function colonnadeWalk(ctx: CampusContext): void {
+  const Z = GAZEBO_SPEC;
+  const [gx, , gz] = Z.position;
+  const r0 = 5.9;
+  const r1 = Z.archRadius + 0.55;
+  const [a0, a1] = [Z.archThetas[0] - 0.42, Z.archThetas[Z.archThetas.length - 1] + 0.42];
+  const ease = 0.34;
+  const seg = 40;
+  const outer: P2[] = [];
+  const inner: P2[] = [];
+  const g = ctx.chunks.ground.mat(SURF.CONCRETE, WALK);
+  let last = -1;
+  for (let i = 0; i <= seg; i++) {
+    const a = a0 + ((a1 - a0) * i) / seg;
+    // full width under the portals, easing down to the ring's edge at both ends
+    const e = Math.min(1, (a - a0) / ease, (a1 - a) / ease);
+    const t = e * e * (3 - 2 * e);
+    const r = r0 + (r1 - r0) * t;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    // a hair over the ring's edge, so no seam of lawn shows between them
+    const k = g.vert([gx + c * (r0 - 0.05), 0.05, gz + s * (r0 - 0.05)], [0, 1, 0], a * r1, r0);
+    g.vert([gx + c * Math.max(r, r0 + 0.01), 0.05, gz + s * Math.max(r, r0 + 0.01)], [0, 1, 0], a * r1, r);
+    if (last >= 0) g.tri(last, k, last + 1).tri(last + 1, k, k + 1);
+    last = k;
+    inner.push([gx + c * r0, gz + s * r0]);
+    outer.push([gx + c * (r + 0.1), gz + s * (r + 0.1)]);
+  }
+  ctx.pave([...outer, ...inner.reverse()]);
 }
 
 /** A straight ribbon's outline, for ctx.pave */
@@ -284,7 +357,8 @@ export function buildGazebo(ctx: CampusContext): void {
   }
   // Curved garden path ring, the front with its balustrade and entrance
   const g = ctx.chunks.ground;
-  g.mat(SURF.CONCRETE, '#d2cab9').ring(gx, gz, 4.6, 5.9, 0.05, 36);
+  g.mat(SURF.CONCRETE, WALK).ring(gx, gz, 4.6, 5.9, 0.05, 36);
   ctx.pave(circle(gx, gz, 6.0, 20));
+  ctx.later(() => colonnadeWalk(ctx));
   gazeboFront(ctx);
 }
