@@ -108,7 +108,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
         </Suspense>
       )}
 
-      {!hibernate && PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} />}
+      {!hibernate && PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} highDetail={highDetail} />}
       {!hibernate && VfxLayer && <VfxLayer anchors={CAMPUS_ANCHORS} />}
       {!hibernate && Interactables && <Interactables anchors={CAMPUS_ANCHORS} />}
     </group>

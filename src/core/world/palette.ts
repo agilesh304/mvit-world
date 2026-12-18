@@ -332,6 +332,14 @@ export function parseTimeParam(timeParam?: string | null): { hourFloat: number; 
 }
 
 /**
+ * 0 by day, 1 at night: how far the evening has got switching the campus's windows on (off again in the same order at dawn). The game
+ * drives it from the live clock (App), not the hour the page loaded at, so each room's switch-on finishes instead of blinking forever
+ */
+export function windowWakeAt(hourFloat: number): number {
+  return Math.max(THREE.MathUtils.smoothstep(hourFloat, 17.4, 20.2), 1 - THREE.MathUtils.smoothstep(hourFloat, 5.3, 6.7));
+}
+
+/**
  * `cinematic`: the film's look (`?cine=1`, the reel and the teaser), never the game's: a sun that sinks lower at golden hour for long
  * shadows, and low-lying haze. Kept apart so the game's light only changes on purpose
  */
@@ -415,7 +423,7 @@ export function buildWorldPalette(
     nightFactor,
     haze: 0.1 + goldenHour * 0.32,
     cloudCover: 0.55,
-    windowWake: Math.max(THREE.MathUtils.smoothstep(hourFloat, 17.4, 20.2), 1 - THREE.MathUtils.smoothstep(hourFloat, 5.3, 6.7)),
+    windowWake: windowWakeAt(hourFloat),
     afterglow: `#${new THREE.Color('#f2a24e').multiplyScalar(0.45 * THREE.MathUtils.smoothstep(hourFloat, 18.2, 18.9) * (1 - THREE.MathUtils.smoothstep(hourFloat, 19.45, 20.15))).getHexString()}`,
     lowAir: look.cinematic ? (isNight ? 0.3 : 0.55) : 0,
     timeLabel: label,

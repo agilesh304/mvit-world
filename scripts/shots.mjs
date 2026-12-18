@@ -45,6 +45,8 @@ const LANDSCAPE_360 = { viewport: { width: 800, height: 360 }, deviceScaleFactor
 /** name, device, URL query, seconds to let the scene settle (camera glides, arena shot) */
 const SHOTS = [
   { name: 'gate-front', device: PHONE, query: 'autospawn&touch=1&view=front&time=10:00', wait: 6 },
+  // `?fps=1`, the frame meter (perf/FrameMeter.tsx) on Smooth at the hour the phone stuttered: it reads, and stays clear of the HUD
+  { name: 'fps-meter', device: LANDSCAPE, query: 'autospawn&touch=1&lowspec=1&fps=1&time=17:47', wait: 8 },
   // The hero (characters/heroRig.ts), in the game's Front camera swung round him (`orbit`, radians from his front): front, the four
   // three-quarter views, side and rear; ID off, the Santa hat, the old body behind the switch, tea in hand, a seat, both Ground League
   // jerseys with the other seven as heroes; and frames of the motion (`gait` + `phase`, `kick`) for the strip
@@ -82,6 +84,12 @@ const SHOTS = [
   { name: 'entrance-dusk', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=18:45', wait: 7 },
   { name: 'entrance-night', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
   { name: 'entrance-side', device: DESKTOP, query: 'autospawn&id=1&at=5.5,-7.5,0.6&time=12:00', wait: 7 },
+  // Smooth draws the lobby as one lit tint (no traced room, materials.ts SURF_HIGH): it should still read as a lit lobby behind the doors
+  { name: 'entrance-smooth-noon', device: DESKTOP, query: 'autospawn&id=1&lowspec=1&at=1.6,-3.5,0&time=12:00', wait: 7 },
+  { name: 'entrance-smooth-night', device: DESKTOP, query: 'autospawn&id=1&lowspec=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
+  // BootCompile: the meter's program count is the same at the gate (the stone hidden, far away) and by the stone: nothing compiles on sight
+  { name: 'perf-programs-gate', device: DESKTOP, query: 'autospawn&lowspec=0&fps=1&time=17:47', wait: 8 },
+  { name: 'perf-programs-stone', device: DESKTOP, query: 'autospawn&lowspec=0&fps=1&at=-19.5,-61.4,-1.5708&time=17:47', wait: 8 },
   { name: 'bluehour-1830', device: DESKTOP, query: 'autospawn&id=1&at=0,8,3.14&time=18:30', wait: 7 },
   { name: 'bluehour-1855', device: DESKTOP, query: 'autospawn&id=1&at=0,8,3.14&time=18:55', wait: 7 },
   { name: 'bluehour-1915', device: DESKTOP, query: 'autospawn&id=1&at=0,8,3.14&time=19:15', wait: 7 },

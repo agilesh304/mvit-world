@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { WorldPalette } from './palette';
 import { SURF } from './geo';
 import { ROTUNDA_LOBBY } from './layout';
+import { CINE } from '../../teaser/cine';
 import { SURFACE_TILE_METRES, getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
 
 /**
@@ -54,6 +55,11 @@ export function applyPaletteToUniforms(p: WorldPalette): void {
   u.uLowAir.value = p.lowAir;
 }
 
+/** The windows' wake alone (palette.ts `windowWakeAt`), for the live clock between palette builds */
+export function setWindowWake(wake: number): void {
+  sharedUniforms.uWindowWake.value = wake;
+}
+
 const COMMON_GLSL = /* glsl */ `
   uniform float uTime;
   uniform float uNight;
@@ -81,18 +87,25 @@ const COMMON_GLSL = /* glsl */ `
 
 /** Exponential fog with a warm glow towards the sun; SkyMaterial applies the same factor, so the horizon has no seam */
 const HAZE_GLSL = /* glsl */ `
-  uniform float uLowAir;
+  ${CINE ? 'uniform float uLowAir;' : ''}
   vec3 applyHaze(vec3 fogCol, vec3 dir) {
     float s = pow(max(dot(dir, uSunDir), 0.0), 5.0);
     return fogCol * (1.0 + vec3(1.0, 0.62, 0.28) * s * uHaze);
   }
 `;
+/**
+ * Low air, the films' look only (`?cine=1`): denser near the ground, taken along the ray at its mean height, so far blocks fade from the
+ * feet up and aerials stay clear. The game never compiles it (its `lowAir` is 0): two exp on every fogged pixel for nothing
+ */
+const LOW_AIR_GLSL = CINE
+  ? /* glsl */ `
+    float airY = max(0.5 * (vSWorld.y + cameraPosition.y), 0.0);
+    campusFog = max(campusFog, uLowAir * (1.0 - exp(-vFogDepth * 0.0065 * exp(-airY / 16.0))));`
+  : '';
 const FOG_GLSL = /* glsl */ `
   #ifdef USE_FOG
     float campusFog = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-    // low air: denser near the ground, taken along the ray at its mean height, so far blocks fade from the feet up and aerials stay clear
-    float airY = max(0.5 * (vSWorld.y + cameraPosition.y), 0.0);
-    campusFog = max(campusFog, uLowAir * (1.0 - exp(-vFogDepth * 0.0065 * exp(-airY / 16.0))));
+    ${LOW_AIR_GLSL}
     gl_FragColor.rgb = mix(gl_FragColor.rgb, applyHaze(fogColor, normalize(vSWorld - cameraPosition)), campusFog);
   #endif
 `;
@@ -144,10 +157,14 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   float wakeLight(float id) {
     float at = pow(cHash(vec2(id, 7.31)), 1.7) * 0.95; // most rooms early in the evening, a tail still switching on at eight
     float k = clamp((uWindowWake - at) / 0.012, 0.0, 1.0);
+  #ifdef SURF_HIGH
     if (k >= 1.0) return 1.0;
     if (k <= 0.0) return 0.0;
     float blink = step(0.45, fract(sin(floor(uTime * 14.0) * 12.9898 + id * 78.233) * 43758.5453));
     return blink * (0.45 + 0.55 * k);
+  #else
+    return k; // Smooth: the room fades up over its minute, no blink
+  #endif
   }
 
   /** Recessed sliding window: four-pane slider, curtains, white transom, dark ventilator strip above */
@@ -186,14 +203,14 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
    * From the drone clip: a pale granite floor with black angled stripes from the door and a dark ring, yellow walls with a dark rail, a
    * white wall of pastel squares, the mezzanine's curved peach front overhead, white ceilings with oval cove lights
    */
+  float lbLine(float d, float hw) { return aaLine(abs(d), hw, fwidth(d)); }
+  #ifdef SURF_HIGH
   const vec3 LB_MIN = vec3(${LB.min.map(glf).join(', ')});
   const vec3 LB_MAX = vec3(${LB.max.map(glf).join(', ')});
   const vec4 LB_BAL = vec4(${glf(LB.balcony.z)}, ${glf(LB.balcony.radius)}, ${glf(LB.balcony.y0)}, ${glf(LB.balcony.y1)});
   const vec3 LB_YELLOW = vec3(0.80, 0.53, 0.10);
   const vec3 LB_WHITE = vec3(0.86, 0.85, 0.82);
   const vec3 LB_PEACH = vec3(0.86, 0.38, 0.24);
-
-  float lbLine(float d, float hw) { return aaLine(abs(d), hw, fwidth(d)); }
 
   vec3 lbSquares(vec2 q) {
     vec2 cell = floor(q / 0.55);
@@ -270,9 +287,18 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     return c;
   }
 
+  #endif
+
   void shadeLobby(inout vec3 col) {
+  #ifdef SURF_HIGH
     float dist;
     vec3 room = lobbyRoom(vSWorld, normalize(vSWorld - cameraPosition), dist);
+  #else
+    // Smooth: no room is traced, one lit tint through the glass: the pale floor low, the yellow walls, the cove lights' white high up
+    float dist = 5.0;
+    vec3 room = mix(vec3(0.66, 0.64, 0.6), vec3(0.84, 0.62, 0.3), smoothstep(0.1, 1.4, vSUv.y));
+    room = mix(room, vec3(0.9, 0.86, 0.78), smoothstep(2.6, 4.2, vSUv.y));
+  #endif
     // lit inside, by day a little under the sunlit walls outside, by night warm: it is what you see through the door from the courtyard
     // seen through tinted glass: a little green-grey and darker than the room itself
     vec3 light = mix(vec3(0.5, 0.52, 0.52), vec3(0.95, 0.7, 0.42), uNight) * (1.0 - 0.45 * smoothstep(2.0, 12.0, dist));
@@ -526,7 +552,7 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
       vSNormal = mat3(modelMatrix) * normal;`
     );
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${SURFACE_FRAGMENT_PARS}`)
+    .replace('#include <common>', `#include <common>\n${high ? '#define SURF_HIGH\n' : ''}${SURFACE_FRAGMENT_PARS}`)
     .replace('#include <color_fragment>', SURFACE_COLOR)
     .replace(
       '#include <normal_fragment_maps>',
@@ -558,7 +584,8 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
 /**
  * The one material behind all static architecture and ground: Lambert diffuse plus our own sky reflection and sun glint.
  * Nearly everything here is rough and non-metallic, so full PBR only added frame time on integrated GPUs.
- * `high` adds bump detail and the larger texture array.
+ * `high` adds bump detail, the larger texture array, the lobby's traced room and the windows' blink as they wake (`SURF_HIGH`); Smooth
+ * compiles none of those, so its registers and compile time stay what they were before them.
  */
 export function createSurfaceMaterial(high: boolean): THREE.Material {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });

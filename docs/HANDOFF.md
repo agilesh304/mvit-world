@@ -3,6 +3,29 @@
 _Last updated: 2026-12-18. Update this file at the end of every session._
 
 ## Status
+- **Phone lag fix pass and the `?fps=1` frame meter, 2026-12-18: commit `HASH_PENDING`**, on `main`. The user reported micro-stutters
+  and 300-400 ms freezes on a phone on Smooth since the Oru Kal / wardrobe / entrance / blue-hour builds (baseline `7a54db2`, the last
+  deploy before them). Found and fixed:
+  1. **The surface uber-shader** had grown 174 -> 302 fragment lines (8.5 -> 15 KB), all of it compiled into Smooth too. Now
+     `#define SURF_HIGH` on High only: the lobby's traced room (`lobbyRoom` and its helpers) and the windows' blink are High-only; Smooth
+     draws the lobby as one lit tint (pale floor low, yellow walls, white cove high; the doors' frames kept) and a room fades up over its
+     minute without blinking. Low-air fog is compiled only under `CINE` (`?cine=1`); it ran 2 `exp` on every fogged pixel for nothing.
+  2. **Shaders compiled on first sight** (no precompile existed). `perf/BootCompile.tsx`: `gl.compileAsync(scene)` 3 frames after mount,
+     then every 60 frames any mesh added since. three r187's `compile` walks every mesh, hidden ones included (lights only from visible
+     ones), so nothing is unhidden. Measured headless (High, the gate at 17:47): 19 programs at the gate without it, 29 with it, 29 by the
+     stone: ten shaders that used to compile mid-walk (the stone and its marks among them) now compile at boot.
+  3. **Season props on High** compiled the building shader twice (Christmas decor and the off-season courtyard star used
+     `createSurfaceMaterial(false)`): `PropsLayer` now gets `highDetail` and passes it on.
+  4. **The windows' wake was frozen** at the load hour (a 17:47 load left about 2.6% of rooms blinking forever). `windowWakeAt(hour)` in
+     palette.ts; App sets `uWindowWake` from the live IST clock every 5 s (`setWindowWake`), only on the live palette (not `?time=`, the
+     films, the title's night or the arena). The rest of the palette still keeps the load hour.
+  5. `setHeadingDeg` rounds to whole degrees: App re-rendered up to 10 times a second on any camera turn.
+  - `?fps=1` (`perf/FrameMeter.tsx`): FPS, worst frame in 2 s, our useFrame JS vs `gl.render` CPU ms, dpr and buffer size, calls,
+    programs, long tasks, the last hitch over 100 ms as js / render / other and any program compiled in it.
+  Checks: `tsc`, `npm run verify` (all pass), shots `fps-meter`, `entrance-*` (High's traced lobby unchanged; new `entrance-smooth-noon`,
+  `-night`), `perf-programs-gate`, `-stone`, `bluehour-1945`, `stone-start` seen. Not addressed: the shadow map redraws every 6 units
+  (`SHADOW_STEP`, about every 0.6 s at a run) and AdaptiveResolution resizes the canvas at each step; the meter will show if they hitch.
+  **Next**: the user tests https://mvit-world.pages.dev/?fps=1 on the phone and sends any hitch line left.
 - **Showcase reel: the flare cut and the rotunda's entrance, 2026-12-18: committed** `20c299b` (not pushed, not deployed). The user picked the
   direction from the brainstorm: the flare cut, auto-exposure recovery, the Buddha sundial, windows waking one by one, the day/night bookend;
   no hook text (a minimal "11:30 IST -> 17:40 IST" clock instead); Central Park earlier or warmer so the Reel runs day -> sunset -> night

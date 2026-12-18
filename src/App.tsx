@@ -5,7 +5,8 @@ import { Canvas } from '@react-three/fiber';
 import { KeyboardControls, type KeyboardControlsEntry } from '@react-three/drei';
 import { CampusWorld } from './core/world/CampusWorld';
 import { ContextRecovery } from './core/scene/ContextRecovery';
-import { buildWorldPalette, parseTimeParam } from './core/world/palette';
+import { buildWorldPalette, parseTimeParam, windowWakeAt } from './core/world/palette';
+import { setWindowWake } from './core/world/materials';
 import { PLAYER_SPAWN, detectDistrict, type DistrictZone } from './core/world/layout';
 import { Player, type TeleportCommand } from './core/controller/Player';
 import { nextCameraMode, nextLeagueCameraMode, parseCameraMode, type CameraMode } from './core/controller/viewModes';
@@ -20,6 +21,8 @@ import {
   persistLowSpecPreference,
 } from './core/perf/quality';
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
+import { FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
+import { BootCompile } from './core/perf/BootCompile';
 import { BASE_EXPOSURE, CINE, cineStage, clockText, installCine } from './teaser/cine';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
@@ -380,6 +383,16 @@ export function App() {
   const titleOn = spawnModalOpen && !hasArrived;
   const titlePalette = useMemo(() => buildWorldPalette(timeParam ?? TITLE_HOUR, activeSeason.palettePatch), [timeParam, activeSeason.palettePatch]);
   const worldPalette = arenaOn ? nightPalette : titleOn ? titlePalette : palette;
+  // The windows wake by the live IST clock, not the hour the page loaded at (that froze a few rooms mid-blink for good). Only on the live
+  // palette: `?time=`, the films, the title's night and the arena keep their own hour's wake. A uniform, no React state; every 5 s also
+  // puts it back after a scene rebuild re-applies the palette
+  useEffect(() => {
+    if (timeParam || worldPalette !== palette) return;
+    const tick = () => setWindowWake(windowWakeAt(parseTimeParam(null).hourFloat));
+    tick();
+    const id = window.setInterval(tick, 5000);
+    return () => window.clearInterval(id);
+  }, [timeParam, worldPalette, palette]);
   // the title borrows the camera to frame the avatar at the gate (and turns the body to it); entering gives both back
   useEffect(() => {
     if (!titleOn) return;
@@ -1193,7 +1206,8 @@ export function App() {
   const handlePlayerMove = useCallback(
     (x: number, y: number, z: number, heading: number) => {
       playerPosRef.current = { x, y, z };
-      setHeadingDeg(heading);
+      // whole degrees: the compass needs no finer, and an unchanged value skips App's re-render (it came 10 times a second on any turn)
+      setHeadingDeg(Math.round(heading) % 360);
       setSpot(arenaRef.current ? null : spotNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
@@ -1372,6 +1386,8 @@ export function App() {
           {!CINE && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} />}
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
+          {FRAME_METER && <FrameMeter />}
+          <BootCompile />
           <BootProbe />
         </Canvas>
       </KeyboardControls>

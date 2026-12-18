@@ -9,7 +9,8 @@ export interface SeasonPlugin {
   label: string;
   badgeText?: string;
   palettePatch?: Partial<WorldPalette>;
-  PropsLayer?: React.FC<{ anchors: CampusAnchors }>;
+  /** `highDetail`: the campus's tier. Props drawn with `createSurfaceMaterial` must pass it on, or High compiles the building shader twice */
+  PropsLayer?: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }>;
   VfxLayer?: React.FC<{ anchors: CampusAnchors }>;
   Interactables?: React.FC<{ anchors: CampusAnchors }>;
 }

@@ -35,8 +35,12 @@ const BY_TREE = 8;
 /** The tree drops treasures only with someone this near */
 const DROP_REACH = 12;
 
-export function createChristmasMeshes(anchors: Pick<CampusAnchors, 'MAIN_ROOF_EDGE'>): { decor: THREE.Mesh; lights: THREE.InstancedMesh } {
-  const decor = new THREE.Mesh(createDecorGeometry(), createSurfaceMaterial(false));
+/** `highDetail`: the campus's tier, so the decor shares the campus's compiled building shader instead of compiling the other variant */
+export function createChristmasMeshes(
+  anchors: Pick<CampusAnchors, 'MAIN_ROOF_EDGE'>,
+  highDetail = false
+): { decor: THREE.Mesh; lights: THREE.InstancedMesh } {
+  const decor = new THREE.Mesh(createDecorGeometry(), createSurfaceMaterial(highDetail));
   decor.name = 'christmas-decor';
   decor.matrixAutoUpdate = false;
   decor.castShadow = true;
@@ -64,9 +68,9 @@ const PinnedChit: React.FC = () => {
   );
 };
 
-const ChristmasCampus: React.FC<{ anchors: CampusAnchors }> = ({ anchors }) => {
+const ChristmasCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }> = ({ anchors, highDetail = false }) => {
   const copy = useCopy();
-  const { decor, lights } = useMemo(() => createChristmasMeshes(anchors), [anchors]);
+  const { decor, lights } = useMemo(() => createChristmasMeshes(anchors, highDetail), [anchors, highDetail]);
   const campus = useMemo(() => new DetailZone(CHRISTMAS_ZONE), []);
   const tree = useMemo(() => new DetailZone(TREE_ZONE), []);
   const [near, setNear] = useState(false);

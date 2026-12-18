@@ -9,10 +9,10 @@ import { STAR_SITE, createStarGeometry, isStarUp } from './star';
 const LABEL_DISTANCE = 11;
 
 /** A hint of the Christmas season: one prop, one draw call, no change to the courtyard itself */
-const CourtyardStar: React.FC = () => {
+const CourtyardStar: React.FC<{ highDetail: boolean }> = ({ highDetail }) => {
   const copy = useCopy();
   const geometry = useMemo(createStarGeometry, []);
-  const material = useMemo(() => createSurfaceMaterial(false), []);
+  const material = useMemo(() => createSurfaceMaterial(highDetail), [highDetail]); // the campus's tier: one compiled building shader
   const [near, setNear] = useState(false);
   const wasNear = useRef(false);
 
@@ -50,4 +50,4 @@ const CourtyardStar: React.FC = () => {
   );
 };
 
-export const SeasonTeaser: React.FC = () => (isStarUp() ? <CourtyardStar /> : null);
+export const SeasonTeaser: React.FC<{ highDetail?: boolean }> = ({ highDetail = false }) => (isStarUp() ? <CourtyardStar highDetail={highDetail} /> : null);
