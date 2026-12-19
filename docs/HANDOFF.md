@@ -72,7 +72,7 @@ _Last updated: 2026-12-19 (overnight). Update this file at the end of every sess
     Make It Rain; dusk and night there (`?time=20:30`); listen: the title, the day, 16:15 crossfade (`?time=16:14`), the lounge, a chase
     (`?autospawn&pt=chase`), Ground League; mute and unmute, switch tabs. Then say "deploy" or "push" when happy.
   - **Next**: tune by ear (track gains and cue levels in `musicManifest.ts`; loops re-cut with `python scripts/music-loops.py`); maybe a
-    lamp-shade glow sprite under the dome if night shots want more; the lounge seat on the Christmas tree's lap of the map.
+    lamp-shade glow sprite under the dome if night shots want more; then the deploy, on the user's word.
 - **Selfie Mode and Sheru Bhai's VIP corner: the plan, approved by the user 2026-12-18.** Build order: Phases 1-3 (Selfie Mode) first, the
   user tests on a phone (`npm run dev -- --host`), then Phases 4-7 (the VIP corner). The user's decisions:
   - **Capture** without `preserveDrawingBuffer` (a full-screen copy every frame, and changing it means a new canvas and every program again):
