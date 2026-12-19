@@ -3,6 +3,22 @@
 _Last updated: 2026-12-19 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (late night): live players meet again: TURN relay on Metered, pushed `c5e0991..89e6c6f` and deployed on the user's word.**
+  Cloudflare Pages deployment **`a4cc3896-19e1-4477-96a0-1ecbe66da07b`** (https://a4cc3896.mvit-world.pages.dev, Production, `main`,
+  from `89e6c6f`). Carries `cd281f2` (below) with `/api/turn` switched from Cloudflare TURN (needs a card) to Metered:
+  - **`functions/api/turn.ts`** fetches `https://mvit-world.metered.live/api/v1/turn/credentials?apiKey=…` with the Pages secret
+    `METERED_API_KEY` (Production, encrypted; never returned or logged), passes it through `readRelays` (TURN only, :53 dropped, up to 6
+    URLs an entry) and returns `{ iceServers, ttl: 3600 }`, memoised an hour. Only pages of `https://mvit-world.pages.dev` and
+    `https://*.mvit-world.pages.dev` (Origin, else Referer) get it; anything else is 403 + empty list (protects the 500 MB/month). No key,
+    wrong key, cap reached (402) or Metered down: 200 + empty list, so clients play STUN only. `iceTransportPolicy` stays 'all'.
+    Origin/Referer stop other websites, not a script that fakes the header: the real ceiling is Metered's monthly cap.
+  - **Checks**: verify ALL CHECKS PASSED (relay filter, Metered `/api/turn` incl. strangers/no key/cap/down, client fallback); `tsc` clean.
+    Live: `/api/turn` with no header or another origin is 403; from our page 200 with 4 relays (`turn:global.relay.metered.ca:80`,
+    `:80?transport=tcp`, `:443`, `turns:…:443?transport=tcp`, all with credentials). Relay-only two-tab test
+    (`scratchpad presence/two.mjs <live> relay 8`, tab B forced to `iceTransportPolicy: 'relay'`): ICE connected in 0.7 s, selected
+    path **local relay/udp**, both tabs see each other from ~6 s for the whole run, zero page errors, console errors or failed requests.
+  - **Next**: ask the user to retry the two devices (phone on mobile data + laptop); watch Metered usage in its dashboard for the first
+    week. The `cd281f2` entry's "to finish" (Cloudflare key) no longer applies.
 - **2026-12-19 (late night): live players not meeting, diagnosed; relay fix committed locally as `cd281f2` (not pushed or deployed: waits
   for the user's TURN key and go).** The user's two devices could not see each other.
   - **Root cause**: no working TURN relay since `b4be14e` (2026-12-15). `PEER_OPTIONS` was STUN only, because PeerJS's default relays
