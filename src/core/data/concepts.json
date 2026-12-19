@@ -1,0 +1,501 @@
+{
+  "departments": [
+    {
+      "id": "CSE",
+      "name": { "general": "Computer Science", "local": "CSE" },
+      "concepts": [
+        {
+          "id": "cse-stack",
+          "subject": "Data Structures",
+          "title": { "general": "Stacks: last in, first out", "local": "Stack: last la vandhadhu first ah pogum" },
+          "gist": {
+            "general": "A stack only touches its top. Push puts an item on top, pop takes the top one off, and both take one step however tall the stack is.",
+            "local": "Stack la top mattum thaan. Push na mela vaikkiradhu, pop na mela irukkiradha edukkiradhu. Evlo uyaram irundhaalum oru step thaan."
+          },
+          "example": {
+            "general": "Ctrl+Z: the last thing you typed is the first thing undone.",
+            "local": "Ctrl+Z adichaa kadaisiya type pannadhu thaan first ah poghum."
+          }
+        },
+        {
+          "id": "cse-binary-search",
+          "subject": "Algorithms",
+          "title": { "general": "Binary search halves the work", "local": "Binary search: ovvoru step la paadhi kaali" },
+          "gist": {
+            "general": "On a sorted list, check the middle and throw away the half that cannot hold the answer. A million items take about 20 looks: O(log n).",
+            "local": "Sorted list la naduvula paaru, answer illaadha paadhiya thookki podu. 10 lakh items ku kooda 20 step podhum: O(log n)."
+          },
+          "example": {
+            "general": "Finding a word in a dictionary: you open near the middle, never at page one.",
+            "local": "Dictionary la word thedum bodhu yaarum page 1 la irundhu aarambikka maattaanga."
+          }
+        },
+        {
+          "id": "cse-recursion",
+          "subject": "Programming",
+          "title": { "general": "Recursion needs a base case", "local": "Recursion ku base case kandippa venum" },
+          "gist": {
+            "general": "A recursive function solves a smaller copy of the same problem, and a base case tells it when to stop. Forget the base case and the call stack overflows.",
+            "local": "Recursion na adhe problem ah chinna size la thirumba solve panradhu. Base case marandhaa stack overflow, guarantee."
+          },
+          "example": {
+            "general": "factorial(n) = n × factorial(n − 1), and factorial(0) = 1.",
+            "local": "factorial(n) = n × factorial(n − 1), factorial(0) = 1 nu nikkum."
+          }
+        },
+        {
+          "id": "cse-hashing",
+          "subject": "Data Structures",
+          "title": { "general": "Hash tables: a key straight to its slot", "local": "Hash table: key ah vechu nera slot ku" },
+          "gist": {
+            "general": "A hash function turns a key into an array index, so a lookup takes about one step on average. Two keys landing on one slot is a collision, and the table must handle it.",
+            "local": "Hash function key ah array index ah maathum, so search average la oru step thaan. Rendu key oray slot ku vandhaa adhu collision, adhaiyum handle pannanum."
+          },
+          "example": {
+            "general": "Register number to student record, without scanning the whole class list.",
+            "local": "Register number kuduthaa full list scan pannaama student record kedaikkum."
+          }
+        },
+        {
+          "id": "cse-deadlock",
+          "subject": "Operating Systems",
+          "title": { "general": "Deadlock needs four conditions", "local": "Deadlock ku naalu condition venum" },
+          "gist": {
+            "general": "Mutual exclusion, hold and wait, no preemption and circular wait: deadlock happens only when all four hold at once. Break any one and it cannot happen.",
+            "local": "Mutual exclusion, hold and wait, no preemption, circular wait: naalum serndhaa thaan deadlock. Edhaavadhu onna odachaa deadlock varaadhu."
+          },
+          "example": {
+            "general": "Two people at a narrow door, each waiting for the other to step back.",
+            "local": "Narrow door la rendu peru, rendu perum 'nee mudhalla po' nu nikkiraanga."
+          }
+        }
+      ]
+    },
+    {
+      "id": "IT",
+      "name": { "general": "Information Technology", "local": "IT" },
+      "concepts": [
+        {
+          "id": "it-dns",
+          "subject": "Computer Networks",
+          "title": { "general": "DNS: the internet's contact list", "local": "DNS: internet oda contact list" },
+          "gist": {
+            "general": "Computers find each other by IP address. DNS turns a name you can remember into that address, asking resolvers and caching the answer so the next look is quick.",
+            "local": "Computers IP address vechu thaan pesum. Nyaabagam vechukka easy aana name ah DNS adha address ah maathum, cache um pannum so adutha thadava fast."
+          },
+          "example": {
+            "general": "You tap a friend's name; the phone dials the number behind it.",
+            "local": "Phone la friend name ah thottaa, pinnaadi irukkira number ku call pogum."
+          }
+        },
+        {
+          "id": "it-tcp-udp",
+          "subject": "Computer Networks",
+          "title": { "general": "TCP checks, UDP just sends", "local": "TCP check pannum, UDP summa anuppum" },
+          "gist": {
+            "general": "TCP sets up a connection, numbers every packet and resends the lost ones, so data arrives whole and in order. UDP skips all that for speed.",
+            "local": "TCP connection pottu, ovvoru packet ku number koduthu, miss aanadha thirumba anuppum. UDP speed ku vendi idhellaam skip pannum."
+          },
+          "example": {
+            "general": "A file download uses TCP; a video call uses UDP, since a late frame is useless anyway.",
+            "local": "File download ku TCP; video call ku UDP, late ah vara frame ah vechu enna panna?"
+          }
+        },
+        {
+          "id": "it-http-status",
+          "subject": "Web Technologies",
+          "title": { "general": "HTTP status codes in one line", "local": "HTTP status code, oray line la" },
+          "gist": {
+            "general": "2xx means it worked, 3xx means it moved, 4xx means the request was wrong, 5xx means the server failed. The first digit tells you whose problem it is.",
+            "local": "2xx na success, 3xx na idam maariduchu, 4xx na nee anuppina request thappu, 5xx na server side problem. First digit paathaale yaar mela thappu nu theriyum."
+          },
+          "example": {
+            "general": "404: the page is not there. 500: the server tripped over its own code.",
+            "local": "404: page illa. 500: server thaane thadumaariduchu."
+          }
+        },
+        {
+          "id": "it-sql-join",
+          "subject": "Database Systems",
+          "title": { "general": "INNER JOIN keeps the matches", "local": "INNER JOIN: match aanadhu mattum" },
+          "gist": {
+            "general": "An inner join pairs rows from two tables where the key matches and drops the rest. A left join keeps every row of the left table, with NULLs where nothing matched.",
+            "local": "Inner join rendu table layum key match aana rows ah mattum serkkum. Left join na left table rows ellaam irukkum, match illaadha idathula NULL."
+          },
+          "example": {
+            "general": "Students JOIN Marks: only students who sat the exam appear.",
+            "local": "Students JOIN Marks: exam ezhudhunavanga mattum varuvaanga."
+          }
+        },
+        {
+          "id": "it-normalisation",
+          "subject": "Database Systems",
+          "title": { "general": "Normalisation: every fact once", "local": "Normalisation: oru fact, oray idam" },
+          "gist": {
+            "general": "Store each fact in one place and point to it with a key. Then one update cannot leave two copies that disagree.",
+            "local": "Ovvoru fact um oray idathula vechu, key vechu refer pannu. Appo update pannumbodhu rendu copy rendu vidhamaa irukkaadhu."
+          },
+          "example": {
+            "general": "The HOD's name sits in the Department table, not repeated on every student's row.",
+            "local": "HOD name Department table la mattum, ovvoru student row layum thirumba thirumba illa."
+          }
+        }
+      ]
+    },
+    {
+      "id": "AI&DS",
+      "name": { "general": "AI and Data Science", "local": "AI&DS" },
+      "concepts": [
+        {
+          "id": "aids-overfitting",
+          "subject": "Machine Learning",
+          "title": { "general": "Overfitting: memorised, not learnt", "local": "Overfitting: mugappu, puriyala" },
+          "gist": {
+            "general": "A model that scores perfectly on its training data but badly on new data has memorised the noise. More data, simpler models and regularisation all help.",
+            "local": "Training data la full mark, pudhu data la fail na, model noise ah mugappu pannirukku. Neraya data, simple model, regularisation ellaam help pannum."
+          },
+          "example": {
+            "general": "Learning last year's question paper by heart, then meeting a new question.",
+            "local": "Pona varusham question paper ah mugappu panni, pudhu question paathu muzhikkiradhu."
+          }
+        },
+        {
+          "id": "aids-train-test",
+          "subject": "Machine Learning",
+          "title": { "general": "Keep a test set the model never sees", "local": "Test set ah model kitta kaattaadha" },
+          "gist": {
+            "general": "Split the data before training: learn on one part, measure on the other. A score on data the model has already seen tells you nothing about new data.",
+            "local": "Training ku munnaadiye data ah split pannu: oru part la kathukko, innoru part la test pannu. Already paatha data la vara score namba mudiyaadhu."
+          },
+          "example": {
+            "general": "An 80/20 split: 800 rows to learn from, 200 kept back for the exam.",
+            "local": "80/20 split: 800 rows kathukka, 200 rows exam ku othukki vechudu."
+          }
+        },
+        {
+          "id": "aids-gradient-descent",
+          "subject": "Deep Learning",
+          "title": { "general": "Gradient descent walks downhill", "local": "Gradient descent: keezha irangi po" },
+          "gist": {
+            "general": "The gradient points uphill on the loss, so each step moves the weights the other way. The learning rate is the step size: too big overshoots, too small crawls.",
+            "local": "Gradient loss la mela pora direction kaattum, so weights ah adhukku opposite ah nagarthu. Learning rate na step size: periyadhaa irundhaa thaandidum, chinnadhaa irundhaa nagaraadhu."
+          },
+          "example": {
+            "general": "Walking down a hill in fog by always stepping where the ground falls most.",
+            "local": "Panimootathula malai la irangum bodhu, ovvoru step um adhiga sarivaa irukkira pakkam."
+          }
+        },
+        {
+          "id": "aids-precision-recall",
+          "subject": "Machine Learning",
+          "title": { "general": "Precision vs recall", "local": "Precision vs recall" },
+          "gist": {
+            "general": "Precision: of everything flagged, how much was right. Recall: of everything that should be flagged, how much was found. Raising one usually lowers the other.",
+            "local": "Precision: flag pannadhula evlo correct. Recall: flag aaganum nu irundhadhula evlo kandupidichom. Onna yethinaa innonnu konjam irangum."
+          },
+          "example": {
+            "general": "A spam filter with high precision rarely bins real mail; high recall rarely lets spam through.",
+            "local": "High precision spam filter nalla mail ah thookki podaadhu; high recall spam ah ulla vidaadhu."
+          }
+        },
+        {
+          "id": "aids-mean-median",
+          "subject": "Statistics",
+          "title": { "general": "One outlier moves the mean", "local": "Oru outlier vandhaa mean maarum" },
+          "gist": {
+            "general": "The mean adds everything up, so a single extreme value drags it. The median is the middle value and barely moves, which is why incomes are reported as medians.",
+            "local": "Mean ellaathayum koottum, so oru extreme value adha izhukkum. Median naduvula irukkira value, adhu asaiyaadhu. Adhaan salary ku median solluvaanga."
+          },
+          "example": {
+            "general": "Nine students with 5,000 rupees and one with 5 lakh: the mean says 54,500, the median says 5,000.",
+            "local": "Ombodhu peru kitta 5,000, oruthan kitta 5 lakh: mean 54,500 sollum, median 5,000 sollum."
+          }
+        }
+      ]
+    },
+    {
+      "id": "ECE",
+      "name": { "general": "Electronics and Communication", "local": "ECE" },
+      "concepts": [
+        {
+          "id": "ece-nyquist",
+          "subject": "Signals and Systems",
+          "title": { "general": "Nyquist: sample at twice the top frequency", "local": "Nyquist: top frequency ku rendu madangu sample" },
+          "gist": {
+            "general": "To rebuild a signal from samples, sample faster than twice its highest frequency. Slower, and high tones fold back as false low ones: aliasing.",
+            "local": "Signal ah thirumba kondu vara, adhoda highest frequency ku rendu madangukku mela sample pannanum. Kammiyaa panninaa high tone low tone maadhiri maarum: aliasing."
+          },
+          "example": {
+            "general": "CD audio samples at 44.1 kHz to cover hearing up to about 20 kHz.",
+            "local": "CD audio 44.1 kHz la sample pannum, kaadhu kekkira 20 kHz varaikkum cover aagum."
+          }
+        },
+        {
+          "id": "ece-transistor-switch",
+          "subject": "Electronic Devices",
+          "title": { "general": "A transistor is a switch a small current flips", "local": "Transistor: chinna current la on/off aagura switch" },
+          "gist": {
+            "general": "A small base current lets a much larger current flow from collector to emitter. Driven hard it acts as a switch; in between it amplifies.",
+            "local": "Base la chinna current koduthaa collector-emitter la periya current odum. Full ah koduthaa switch, naduvula vechaa amplifier."
+          },
+          "example": {
+            "general": "A microcontroller pin, through one transistor, switches a motor it could never drive directly.",
+            "local": "Microcontroller pin nera motor ah otta mudiyaadhu, oru transistor vechaa mudiyum."
+          }
+        },
+        {
+          "id": "ece-opamp",
+          "subject": "Analog Circuits",
+          "title": { "general": "The op-amp's two golden rules", "local": "Op-amp oda rendu golden rules" },
+          "gist": {
+            "general": "With negative feedback, an ideal op-amp draws no current into its inputs, and its output does whatever makes the two inputs equal. Every textbook circuit follows from these two.",
+            "local": "Negative feedback irundhaa, ideal op-amp inputs ku current edukkaadhu, rendu input um equal aaga output enna venaalum pannum. Book la irukkira ellaa circuit um idhula irundhu thaan."
+          },
+          "example": {
+            "general": "Inverting amplifier: gain = −Rf / Rin.",
+            "local": "Inverting amplifier: gain = −Rf / Rin."
+          }
+        },
+        {
+          "id": "ece-am-fm",
+          "subject": "Communication Systems",
+          "title": { "general": "AM changes height, FM changes speed", "local": "AM uyaram maathum, FM vegam maathum" },
+          "gist": {
+            "general": "Amplitude modulation varies the carrier's strength with the message; frequency modulation varies its frequency. Noise mostly hits amplitude, so FM sounds cleaner.",
+            "local": "AM la message ku yetha maadhiri carrier oda strength maarum; FM la frequency maarum. Noise perusaa amplitude ah thaan thaakkum, so FM clear ah kekkum."
+          },
+          "example": {
+            "general": "FM radio stays clear under the flyover; AM crackles near a running motor.",
+            "local": "FM radio flyover keezhayum clear, AM motor pakkathula kirr kirr nu."
+          }
+        },
+        {
+          "id": "ece-nand",
+          "subject": "Digital Electronics",
+          "title": { "general": "NAND can build any gate", "local": "NAND vechu ella gate um pannalaam" },
+          "gist": {
+            "general": "NAND is a universal gate: NOT, AND and OR can all be made from NANDs alone, so a chip can be built from one kind of gate.",
+            "local": "NAND universal gate: NOT, AND, OR ellaam NAND mattum vechu pannalaam. Oray type gate vechu full chip ah kattalaam."
+          },
+          "example": {
+            "general": "Tie a NAND's two inputs together and it becomes a NOT gate.",
+            "local": "NAND oda rendu input ah ondraa kattinaa adhu NOT gate."
+          }
+        }
+      ]
+    },
+    {
+      "id": "EEE",
+      "name": { "general": "Electrical and Electronics", "local": "EEE" },
+      "concepts": [
+        {
+          "id": "eee-ohm",
+          "subject": "Circuit Theory",
+          "title": { "general": "Ohm's law: V = IR", "local": "Ohm's law: V = IR" },
+          "gist": {
+            "general": "The voltage across a resistor equals the current through it times its resistance. Know any two and you have the third.",
+            "local": "Resistor mela irukkira voltage = adhu vazhiyaa pora current × resistance. Rendu therinjaa moonaavadhu kedaichidum."
+          },
+          "example": {
+            "general": "12 V across a 6 Ω resistor drives 2 A.",
+            "local": "6 Ω resistor ku 12 V koduthaa 2 A odum."
+          }
+        },
+        {
+          "id": "eee-kcl",
+          "subject": "Circuit Theory",
+          "title": { "general": "Kirchhoff's current law", "local": "Kirchhoff current law" },
+          "gist": {
+            "general": "The current flowing into a node equals the current flowing out. Charge does not pile up anywhere in a circuit.",
+            "local": "Oru node ku ulla vara current = veliya pora current. Circuit la engayum charge saeraadhu."
+          },
+          "example": {
+            "general": "3 A arrives at a junction and splits 1 A and 2 A: in equals out.",
+            "local": "Junction ku 3 A vandhu 1 A, 2 A nu piriyudhu: ulla = veliya."
+          }
+        },
+        {
+          "id": "eee-transformer",
+          "subject": "Electrical Machines",
+          "title": { "general": "A transformer trades voltage for current", "local": "Transformer: voltage ah current ku maathum" },
+          "gist": {
+            "general": "The voltage ratio follows the turns ratio, V1/V2 = N1/N2, while the power stays nearly the same, so stepping voltage up steps current down. It only works on AC.",
+            "local": "V1/V2 = N1/N2, power kitta thatta adhe dhaan, so voltage yethinaa current irangum. AC la mattum thaan velai seiyum."
+          },
+          "example": {
+            "general": "Power lines run at high voltage so the current, and the heat lost in the wires, stays low.",
+            "local": "Power line high voltage la oduradhu current um, wire la poghura heat um kammiyaa irukkanum nu thaan."
+          }
+        },
+        {
+          "id": "eee-power-factor",
+          "subject": "Power Systems",
+          "title": { "general": "Power factor: how much current does real work", "local": "Power factor: evlo current nijamaa velai seiyudhu" },
+          "gist": {
+            "general": "Power factor is real power over apparent power. Motors make current lag the voltage, so more current flows for the same work; capacitors bring it back toward 1.",
+            "local": "Power factor = real power / apparent power. Motor current ah lag panna vaikkum, adhe velaikku adhiga current. Capacitor pottaa 1 ku pakkathula varum."
+          },
+          "example": {
+            "general": "Factories add capacitor banks to avoid low power factor charges on the bill.",
+            "local": "Bill la low power factor penalty varaama irukka factory la capacitor bank poduvaanga."
+          }
+        },
+        {
+          "id": "eee-induction-slip",
+          "subject": "Electrical Machines",
+          "title": { "general": "An induction motor always slips", "local": "Induction motor eppavume slip aagum" },
+          "gist": {
+            "general": "The rotor turns a little slower than the rotating field. That slip is what induces rotor current; at exactly synchronous speed there would be no torque.",
+            "local": "Rotor, rotating field ah vida konjam slow ah thaan sutthum. Andha slip thaan rotor current ah undaakkum; synchronous speed la torque irukkaadhu."
+          },
+          "example": {
+            "general": "A 4-pole 50 Hz motor's field turns at 1500 rpm; the shaft runs near 1440.",
+            "local": "4-pole 50 Hz motor field 1500 rpm, shaft 1440 pakkathula."
+          }
+        }
+      ]
+    },
+    {
+      "id": "MECH",
+      "name": { "general": "Mechanical Engineering", "local": "MECH" },
+      "concepts": [
+        {
+          "id": "mech-stress",
+          "subject": "Strength of Materials",
+          "title": { "general": "Stress is force over area", "local": "Stress = force / area" },
+          "gist": {
+            "general": "The same load spread over a bigger area means lower stress. Parts fail when stress passes what the material can take, not when the load alone is big.",
+            "local": "Adhe load periya area la paravinaa stress kammi. Material thaanga mudiyaadha stress varum bodhu thaan part odayum, load mattum periyadhaa irundhaa illa."
+          },
+          "example": {
+            "general": "A heel concentrates weight on a small spot and marks the floor; a flat shoe does not.",
+            "local": "Heel chappal chinna idathula weight ah kuvikkum, floor la mark varum; flat chappal la varaadhu."
+          }
+        },
+        {
+          "id": "mech-first-law",
+          "subject": "Thermodynamics",
+          "title": { "general": "First law: energy is only moved", "local": "First law: energy idam maarum, azhiyaadhu" },
+          "gist": {
+            "general": "The change in a system's internal energy equals the heat added minus the work it does: ΔU = Q − W. No engine gets work for free.",
+            "local": "Internal energy maatram = kudutha heat − adhu senja work: ΔU = Q − W. Free ah work tharra engine kidaiyaadhu."
+          },
+          "example": {
+            "general": "A bicycle pump warms up: your work goes into the air as heat.",
+            "local": "Cycle pump adikka adikka soodaagum: nee senja work kaathu la heat aagudhu."
+          }
+        },
+        {
+          "id": "mech-carnot",
+          "subject": "Thermodynamics",
+          "title": { "general": "Carnot sets the ceiling", "local": "Carnot thaan max limit" },
+          "gist": {
+            "general": "No heat engine between two temperatures beats 1 − Tc/Th, with temperatures in kelvin. A bigger gap between hot and cold means a higher ceiling.",
+            "local": "Rendu temperature naduvula odura endha engine um 1 − Tc/Th ah thaanda mudiyaadhu, kelvin la. Hot-cold gap adhigamaa irundhaa limit um adhigam."
+          },
+          "example": {
+            "general": "Between 600 K and 300 K, at most 50% of the heat can become work.",
+            "local": "600 K, 300 K naduvula, heat la max 50% thaan work aagum."
+          }
+        },
+        {
+          "id": "mech-gears",
+          "subject": "Kinematics of Machines",
+          "title": { "general": "Gears trade speed for torque", "local": "Gear: speed kuduthu torque vaangum" },
+          "gist": {
+            "general": "A small gear driving a big one turns it slower but with more torque, by the ratio of their teeth. The power, torque times speed, stays nearly the same.",
+            "local": "Chinna gear periya gear ah suthinaa, adhu slow ah aanaa adhiga torque oda suthum, teeth ratio padi. Power = torque × speed, kitta thatta adhe."
+          },
+          "example": {
+            "general": "First gear on a bike: the engine spins fast, the wheel turns slowly and climbs the hill.",
+            "local": "Bike first gear: engine vegamaa, wheel medhuvaa, aanaa medu yerum."
+          }
+        },
+        {
+          "id": "mech-fos",
+          "subject": "Machine Design",
+          "title": { "general": "Factor of safety", "local": "Factor of safety" },
+          "gist": {
+            "general": "Design for more than the expected load: the factor of safety is the failure load over the working load. It covers flaws, wear and loads nobody predicted.",
+            "local": "Edhirpaakkira load ah vida adhigamaa design pannu: FOS = failure load / working load. Material kurai, theimanam, yaarum edhirpaakkaadha load ellaathukkum idhu thaan cover."
+          },
+          "example": {
+            "general": "A lift rated for 8 people is built to hold many times that.",
+            "local": "8 peru lift, adha vida pala madangu thaanga kattuvaanga."
+          }
+        }
+      ]
+    },
+    {
+      "id": "CIVIL",
+      "name": { "general": "Civil Engineering", "local": "CIVIL" },
+      "concepts": [
+        {
+          "id": "civil-rebar",
+          "subject": "Concrete Technology",
+          "title": { "general": "Concrete pushes, steel pulls", "local": "Concrete thallum, steel izhukkum" },
+          "gist": {
+            "general": "Concrete is strong in compression and weak in tension, so steel bars go where a member is pulled: near the bottom of a beam that sags.",
+            "local": "Concrete compression la strong, tension la weak. Adhaan izhupaduthura pakkam steel kambi podurom: valaiyura beam oda keezh pakkam."
+          },
+          "example": {
+            "general": "Look under a slab being cast: the mesh of rods sits low, near the bottom face.",
+            "local": "Slab podum bodhu paaru: kambi mesh keezh pakkam thaan irukkum."
+          }
+        },
+        {
+          "id": "civil-wc-ratio",
+          "subject": "Concrete Technology",
+          "title": { "general": "Water–cement ratio decides strength", "local": "Water-cement ratio thaan strength" },
+          "gist": {
+            "general": "Extra water makes concrete easier to pour but leaves pores when it dries, so strength drops. Workability should come from admixtures, not from a bucket of water.",
+            "local": "Adhiga water pottaa pour panna easy, aanaa kaanjadhum ulla chinna chinna pores irukkum, strength kammi. Workability ku admixture use pannu, extra water illa."
+          },
+          "example": {
+            "general": "A w/c ratio of 0.45 instead of 0.6 can mean far stronger concrete from the same cement.",
+            "local": "Adhe cement la 0.6 ku badhilaa 0.45 w/c ratio na concrete romba strong."
+          }
+        },
+        {
+          "id": "civil-bending",
+          "subject": "Structural Analysis",
+          "title": { "general": "Bending moment peaks mid-span", "local": "Bending moment naduvula thaan max" },
+          "gist": {
+            "general": "For a simply supported beam under a uniform load w over span L, the bending moment is largest at the middle: wL²/8.",
+            "local": "Simply supported beam la uniform load w, span L na, bending moment naduvula max: wL²/8."
+          },
+          "example": {
+            "general": "A long bench sags most in the middle, never at its legs.",
+            "local": "Neelamaana bench naduvula thaan valaiyum, kaal pakkathula illa."
+          }
+        },
+        {
+          "id": "civil-curing",
+          "subject": "Construction Practice",
+          "title": { "general": "Curing: keep new concrete wet", "local": "Curing: pudhu concrete ah eeramaa vei" },
+          "gist": {
+            "general": "Cement gains strength by reacting with water, so fresh concrete is kept moist for days. Standard strength is quoted at 28 days.",
+            "local": "Cement water oda react aagi thaan strength edukkum, so pudhu concrete ah pala naal eeramaa vechukkanum. Standard strength 28 naal la solluvaanga."
+          },
+          "example": {
+            "general": "Wet sacks over a new slab in the Pondicherry sun are not decoration.",
+            "local": "Pondy veyil la pudhu slab mela eera saaku, adhu alangaaram illa."
+          }
+        },
+        {
+          "id": "civil-bearing",
+          "subject": "Geotechnical Engineering",
+          "title": { "general": "Footings spread the load", "local": "Footing load ah parappum" },
+          "gist": {
+            "general": "Soil can carry only so much pressure. A footing widens a column's base so the pressure on the ground stays below the soil's safe bearing capacity.",
+            "local": "Mann ku oru alavu pressure thaan thaangum. Footing column oda base ah akalamaakki, mann mela pressure safe bearing capacity ku keezha vechukkum."
+          },
+          "example": {
+            "general": "Snowshoes and wide tractor tyres follow the same idea.",
+            "local": "Tractor oda akalamaana tyre um adhe idea thaan."
+          }
+        }
+      ]
+    }
+  ]
+}

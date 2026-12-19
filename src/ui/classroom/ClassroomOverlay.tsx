@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import type { ActivityOverlayProps } from '../../core/activities/types';
 import { useStore } from '../../core/activities/store';
-import { useCopy } from '../../core/copy/VibeContext';
+import { useCopy, useVibe } from '../../core/copy/VibeContext';
+import { conceptBoard } from '../../core/data';
+import { CONCEPT_DEPTS, conceptDept, type ConceptBoard, type ConceptDept } from '../../core/data/concepts';
+import { setClassScreen } from '../../core/world/textures';
 import { sfx } from '../../core/audio/sfx';
-import { classActs, classSettled, classView } from '../../core/classroom/classroomState';
+import { classActs, classSettled, classView, type ClassOptions } from '../../core/classroom/classroomState';
 import { boardOnScreen, classShot, screenKind, type ClassView } from '../../core/classroom/framing';
 import { DodgeHud } from './DodgeHud';
 
@@ -48,14 +51,40 @@ const go = (view: ClassView) => {
  * and under the board upright, where `framing.ts` put the board. At the bench: Last Bench Dodge. Keys: 1 the board, 2 the bench, Esc back
  * (and out from the door)
  */
-export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice }) => {
+export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice, session, day }) => {
   const copy = useCopy().classroom;
+  const { vibe } = useVibe();
   const view = useStore(classView);
   // the camera has arrived: the board's card waits for this, so it never floats across the room while the lens glides to the board
   const settled = useStore(classSettled);
   const { w, h } = useViewport();
   const aspect = w / Math.max(1, h);
   const kind = screenKind(aspect, isTouchDevice);
+
+  // the Digital Board: every department's concept for the press day, loaded once; it opens on the player's department
+  const [concepts, setConcepts] = useState<ConceptBoard | null>(null);
+  const [dept, setDept] = useState<ConceptDept>(() => conceptDept((session.memory.options as Partial<ClassOptions> | undefined)?.dept));
+  useEffect(() => {
+    let live = true;
+    conceptBoard
+      .getBoard(day)
+      .then((b) => live && setConcepts(b))
+      .catch(() => {}); // the screen keeps its pills and grey lines
+    return () => {
+      live = false;
+    };
+  }, [day]);
+  // the screen in the room shows the same concept as the card, in the same voice
+  useEffect(() => {
+    if (!concepts) return;
+    const c = concepts[dept].concept;
+    setClassScreen({ depts: CONCEPT_DEPTS, dept, subject: c.subject, title: c.title[vibe], gist: c.gist[vibe] });
+  }, [concepts, dept, vibe]);
+  const pick = (d: ConceptDept) => {
+    sfx.unlock();
+    sfx.tick();
+    setDept(d);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,6 +96,12 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
         else go('door');
       } else if (now === 'door' && (e.code === 'Digit1' || e.code === 'Numpad1')) go('board');
       else if (now === 'door' && (e.code === 'Digit2' || e.code === 'Numpad2')) go('bench');
+      else if (now === 'board' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'KeyA' || e.code === 'KeyD')) {
+        const step = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1;
+        sfx.unlock();
+        sfx.tick();
+        setDept((d) => CONCEPT_DEPTS[(CONCEPT_DEPTS.indexOf(d) + step + CONCEPT_DEPTS.length) % CONCEPT_DEPTS.length]);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -130,10 +165,27 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
         </button>
       )}
       {view === 'board' && settled && card && (
-        <section className={`class-card class-card-in class-board-card ${kind === 'portrait' ? 'class-card-below' : ''}`} style={card} aria-live="polite">
-          <p className="class-card-tag">{copy.door.board}</p>
-          <h2 className="class-card-title">{copy.board.title}</h2>
-          <p className="class-card-body">{copy.board.soon}</p>
+        <section className={`class-card class-card-in class-board-card pointer-events-auto ${kind === 'portrait' ? 'class-card-below' : ''}`} style={card} aria-live="polite">
+          <div className="class-pills" role="tablist" aria-label={copy.board.depts}>
+            {CONCEPT_DEPTS.map((d) => (
+              <button key={d} type="button" role="tab" aria-selected={d === dept} data-ui-control="true" className={`class-pill ${d === dept ? 'class-pill-on' : ''}`} onClick={() => pick(d)}>
+                {d}
+              </button>
+            ))}
+          </div>
+          {concepts ? (
+            <div key={`${dept}-${vibe}`} className="class-concept">
+              <p className="class-card-tag">{`${copy.board.title} · ${concepts[dept].concept.subject}`}</p>
+              <h2 className="class-card-title">{concepts[dept].concept.title[vibe]}</h2>
+              <p className="class-card-body">{concepts[dept].concept.gist[vibe]}</p>
+              <p className="class-concept-example">
+                <span>{copy.board.example}</span> {concepts[dept].concept.example[vibe]}
+              </p>
+              {keys && <p className="class-concept-keys">{copy.board.keys}</p>}
+            </div>
+          ) : (
+            <p className="class-card-body">{copy.board.loading}</p>
+          )}
         </section>
       )}
       {view === 'bench' && <DodgeHud touch={isTouchDevice} kind={kind} />}

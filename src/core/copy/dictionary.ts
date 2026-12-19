@@ -523,7 +523,8 @@ export interface Copy {
     curtain: { sub: string; back: string };
     door: { title: string; hint(touch: boolean): string; board: string; bench: string; leave: string };
     back: string;
-    board: { title: string; soon: string };
+    /** the Digital Board: Concept of the Day (core/data/concepts.ts holds the concepts themselves, in both voices) */
+    board: { title: string; depts: string; example: string; loading: string; keys: string };
     /** Last Bench Dodge (core/classroom/rules.ts): the HUD, the touch kit, the moments, the scorecard */
     dodge: {
       score: string;
@@ -1491,7 +1492,7 @@ const GENERAL: Copy = {
       leave: 'Leave',
     },
     back: 'Back',
-    board: { title: 'Concept of the Day', soon: "Today's concept for every department lands here in the next update." },
+    board: { title: 'Concept of the Day', depts: 'Departments', example: 'For example', loading: "Loading today's concept…", keys: '← → department' },
     dodge: {
       score: 'Score',
       best: 'Best',
@@ -2426,7 +2427,7 @@ const LOCAL: Copy = {
       leave: 'Kelambu',
     },
     back: 'Back',
-    board: { title: 'Indha naal Concept', soon: 'Ella dept kum innaiku concept adutha update la varum.' },
+    board: { title: 'Indha naal Concept', depts: 'Departments', example: 'Udhaaranam', loading: 'Innaiku concept load aagudhu…', keys: '← → dept maathu' },
     dodge: {
       score: 'Score',
       best: 'Best',

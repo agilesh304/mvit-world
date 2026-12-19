@@ -100,7 +100,7 @@ import { isJuice } from '../src/core/canteen/snacks';
 import { FULL_FRESH, MAX_SWAY, STEADY_FROM, aimSway, changeFreshness, freshnessAt, steadiness } from '../src/core/data/freshness';
 import { BENCH_RANKS, PENS, penById, rankOf, type PenId } from '../src/core/data/pens';
 import { PAID_WINS_PER_DAY, PEN_FIGHT_ID, finishMatch, ownsPen, penInHand, takePen, tirePlayer } from '../src/core/data/progressRules';
-import type { MatchReport } from '../src/core/data/types';
+import type { MatchReport, PressDay } from '../src/core/data/types';
 import { AVATAR_HEIGHT } from '../src/core/characters/avatarMesh';
 import { PEN_BENCH, PLAYER_SPOT, RIVAL_SPOT, atBench, floorBelowBench, toBench } from '../src/core/world/penBench';
 import { SEATS, SIT_REACH, seatNear, seatShot, standSpot, type Landmark } from '../src/core/world/seats';
@@ -175,7 +175,9 @@ import * as CL from '../src/core/classroom/classroomLayout';
 import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
 import { createClassroomScene } from '../src/core/classroom/classroomScene';
-import { CLASS_ATLAS } from '../src/core/world/textures';
+import { CLASS_ATLAS, getClassroomTexture, setClassScreen } from '../src/core/world/textures';
+import conceptFile from '../src/core/data/concepts.json';
+import { CONCEPT_DEPTS, conceptDept, selectBoard, type ConceptFile } from '../src/core/data/concepts';
 import * as DR from '../src/core/classroom/rules';
 import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct } from '../src/core/classroom/lecturerRig';
 import { FX_MAX } from '../src/core/classroom/dodgeFx';
@@ -1893,7 +1895,7 @@ console.log('\n== Pen Fight ==');
     else if (Array.isArray(v)) v.forEach(listen);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
   };
-  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, ORU_KAL_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile].forEach(listen);
+  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, ORU_KAL_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile, conceptFile].forEach(listen);
   for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
   check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
 }
@@ -5091,6 +5093,58 @@ console.log('\n== Last Bench Dodge ==');
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);
+
+// ================================================================ The Digital Board: Concept of the Day (core/data/concepts.ts)
+console.log('\n== The Digital Board ==');
+{
+  const file = conceptFile as unknown as ConceptFile;
+  const bad: string[] = [];
+  const ids = new Set<string>();
+  for (const id of CONCEPT_DEPTS) {
+    const dept = file.departments.find((d) => d.id === id);
+    if (!dept) { bad.push(`${id}: missing`); continue; }
+    if (dept.concepts.length < 5) bad.push(`${id}: ${dept.concepts.length} concepts`);
+    if (!dept.name.general.trim() || !dept.name.local.trim()) bad.push(`${id}: its name needs two voices`);
+    for (const c of dept.concepts) {
+      if (ids.has(c.id)) bad.push(`${c.id}: twice`);
+      ids.add(c.id);
+      if (!c.subject.trim()) bad.push(`${c.id}: no subject`);
+      for (const k of ['title', 'gist', 'example'] as const) if (!c[k].general.trim() || !c[k].local.trim()) bad.push(`${c.id}: ${k} needs two voices`);
+      for (const v of ['general', 'local'] as const) {
+        if (c.title[v].length > 60) bad.push(`${c.id}: the ${v} title is ${c.title[v].length} long`);
+        if (c.gist[v].length > 230) bad.push(`${c.id}: the ${v} gist is ${c.gist[v].length} long`);
+        if (c.example[v].length > 140) bad.push(`${c.id}: the ${v} example is ${c.example[v].length} long`);
+      }
+    }
+  }
+  if (file.departments.some((d) => !(CONCEPT_DEPTS as readonly string[]).includes(d.id))) bad.push('a department the pills do not show');
+  check('the Digital Board covers every department (CSE, IT, AI&DS, ECE, EEE, MECH, CIVIL), five concepts or more each, in both voices, short enough for the card',
+    bad.length === 0, bad.slice(0, 4).join('; ') || `${ids.size} concepts`);
+
+  // the board turns over every day (at the press hour), every department on its own step, the same for everyone on a day
+  const days = Array.from({ length: 14 }, (_, i) => new Date(Date.UTC(2026, 11, 14 + i)).toISOString().slice(0, 10) as PressDay);
+  const boards = days.map((d) => selectBoard(file, d));
+  const whole = boards.every((b) => CONCEPT_DEPTS.every((d) => b[d]?.dept === d && !!b[d].concept));
+  const turns = boards.slice(1).every((b, i) => CONCEPT_DEPTS.every((d) => b[d].concept.id !== boards[i][d].concept.id));
+  const same = JSON.stringify(selectBoard(file, days[3])) === JSON.stringify(boards[3]);
+  const seen = CONCEPT_DEPTS.every((d) => new Set(boards.slice(0, 5).map((b) => b[d].concept.id)).size === 5);
+  const whose = conceptDept('Visitor') === 'CSE' && conceptDept(undefined) === 'CSE' && conceptDept('ECE') === 'ECE' && conceptDept('AI&DS') === 'AI&DS';
+  check('the board turns over daily (a new concept for every department each day, all five in five days, the same for everyone on a day) and opens on the player\'s department (a Visitor\'s on CSE)',
+    whole && turns && same && seen && whose, `${days[0]}: ${CONCEPT_DEPTS.map((d) => boards[0][d].concept.id).join(', ')}`);
+
+  // the screen in the room repaints from the same concept (the canvas is a stand-in here: it must simply not throw)
+  let painted = true;
+  try {
+    getClassroomTexture(false);
+    const c = boards[0].ECE.concept;
+    setClassScreen({ depts: CONCEPT_DEPTS, dept: 'ECE', subject: c.subject, title: c.title.local, gist: c.gist.local });
+    setClassScreen(null);
+  } catch (e) {
+    painted = false;
+    console.log(e);
+  }
+  check('the Digital Board\'s screen repaints its pills and the concept in the room\'s atlas (no new texture, no new call)', painted);
+}
 
 Promise.all(pending).then(() => {
   console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);

@@ -10,6 +10,8 @@ export interface ClassOptions {
   /** the player's shirt colour and ID lanyard: the hero at the back bench is dressed as they are */
   shirt?: string;
   lanyard?: boolean;
+  /** the player's department: the Digital Board opens on its Concept of the Day (a Visitor's opens on CSE) */
+  dept?: string;
 }
 
 /** Where the classroom's camera is: the door (two choices and Leave), the Digital Board, or the back bench */

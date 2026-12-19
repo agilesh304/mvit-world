@@ -983,20 +983,68 @@
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  background: linear-gradient(100deg, rgb(14 18 21 / 0.96), rgb(28 35 40 / 0.94));
+  background: linear-gradient(100deg, rgb(14 18 21), rgb(28 35 40));
 }
 .class-board-card.class-card-below {
   display: block;
   max-height: 46vh;
-  overflow-y: auto;
 }
-.class-bench-card {
-  left: 50%;
-  translate: -50% 0;
-  bottom: max(0.9rem, env(safe-area-inset-bottom));
-  width: min(420px, calc(100vw - 1.5rem));
-  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
-  padding-right: 1.6rem;
+.class-board-card {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* the departments: one pill each, the chosen one gold (as on the screen in the room) */
+.class-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 0.45rem;
+}
+.class-pill {
+  min-width: 40px;
+  min-height: 28px;
+  padding: 0 0.5rem;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 0.1);
+  color: var(--color-steel);
+  font: 800 11px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.class-pill:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+.class-pill-on,
+.class-pill-on:hover {
+  background: #f0c51c;
+  color: #14191d;
+}
+.class-concept {
+  animation: class-card-in 0.2s ease-out both;
+}
+.class-concept .class-card-title {
+  text-transform: none;
+}
+.class-concept-example {
+  margin-top: 0.4rem;
+  padding-left: 0.5rem;
+  border-left: 2px solid #e9b949;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-steel);
+}
+.class-concept-example span {
+  font: 800 10px/1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e9b949;
+}
+.class-concept-keys {
+  margin-top: 0.4rem;
+  font: 700 10.5px/1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-steel-dim);
 }
 @media (max-width: 430px) {
   .class-choice {

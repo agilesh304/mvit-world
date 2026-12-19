@@ -394,6 +394,102 @@ export const CLASS_ATLAS = {
   benchFallen: [0.328125, 0.0078125, 0.390625, 0.0546875],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
+/** What the Digital Board's screen shows: the department pills with one lit, and that department's concept of the day */
+export interface ClassScreen {
+  depts: readonly string[];
+  dept: string;
+  subject: string;
+  title: string;
+  gist: string;
+}
+let classScreen: ClassScreen | null = null;
+const SCREEN_DEPTS = ['CSE', 'IT', 'AI&DS', 'ECE', 'EEE', 'MECH', 'CIVIL'];
+
+/**
+ * The Digital Board's screen in MVIT's slate, crimson and gold: the header, the pills, the subject, the concept's title and its first lines
+ * (the card over it in the board view holds the whole of it). Before the concepts load: the pills and grey lines where the words go
+ */
+function paintClassScreen(ctx: CanvasRenderingContext2D, scale: number): void {
+  const [u0, v0, u1, v1] = CLASS_ATLAS.screen;
+  const b = { x: u0 * 1024, y: (1 - v1) * 1024, w: (u1 - u0) * 1024, h: (v1 - v0) * 1024 };
+  const face = '"Segoe UI", Roboto, Arial, sans-serif';
+  const text = (value: string, x: number, y: number, font: string, colour: string, align: CanvasTextAlign = 'left', width?: number) => {
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.font = font;
+    ctx.fillStyle = colour;
+    ctx.fillText(value, x, y, width);
+  };
+  ctx.save();
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.beginPath();
+  ctx.rect(b.x, b.y, b.w, b.h);
+  ctx.clip();
+  const bg = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+  bg.addColorStop(0, '#14191d');
+  bg.addColorStop(1, '#242d33');
+  ctx.fillStyle = bg;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = '#a3173a';
+  ctx.fillRect(b.x, b.y, b.w, 46);
+  ctx.fillStyle = '#e9b949';
+  ctx.fillRect(b.x, b.y + 46, b.w, 4);
+  text('CONCEPT OF THE DAY', b.x + 24, b.y + 24, `800 24px ${face}`, '#ffffff');
+  text('MVIT', b.x + b.w - 20, b.y + 24, `800 20px ${face}`, '#f0c51c', 'right');
+  const s = classScreen;
+  const depts = s?.depts ?? SCREEN_DEPTS;
+  const lit = s ? depts.indexOf(s.dept) : 0;
+  depts.forEach((d, i) => {
+    ctx.fillStyle = i === lit ? '#f0c51c' : 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(b.x + 24 + i * 67, b.y + 66, 61, 30);
+    text(d, b.x + 54.5 + i * 67, b.y + 82, `700 15px ${face}`, i === lit ? '#14191d' : '#eef1f0', 'center', 55);
+  });
+  if (!s) {
+    ctx.fillStyle = 'rgba(238, 241, 240, 0.9)';
+    ctx.fillRect(b.x + 24, b.y + 126, 300, 18);
+    ctx.fillStyle = 'rgba(238, 241, 240, 0.32)';
+    for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 24, b.y + 164 + i * 22, 440 - (i % 2) * 90, 10);
+  } else {
+    const wide = b.w - 48;
+    text(s.subject.toUpperCase(), b.x + 24, b.y + 118, `800 14px ${face}`, '#e9b949', 'left', wide);
+    text(s.title, b.x + 24, b.y + 146, `800 25px ${face}`, '#ffffff', 'left', wide);
+    // the gist, wrapped to the screen and cut after three lines
+    ctx.font = `17px ${face}`;
+    const measure = (t: string) => {
+      const m = ctx.measureText(t) as TextMetrics | undefined;
+      return m && typeof m.width === 'number' ? m.width : t.length * 8;
+    };
+    const lines: string[] = [];
+    let line = '';
+    for (const word of s.gist.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && measure(next) > wide) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    if (line) lines.push(line);
+    const shown = lines.slice(0, 3);
+    if (lines.length > 3) shown[2] = `${shown[2].replace(/[\s.,;:]+$/, '')}…`;
+    shown.forEach((l, i) => text(l, b.x + 24, b.y + 184 + i * 24, `17px ${face}`, 'rgba(238, 241, 240, 0.82)', 'left', wide));
+  }
+  ctx.fillStyle = '#c22349';
+  ctx.fillRect(b.x + 24, b.y + b.h - 26, 120, 6);
+  ctx.restore();
+}
+
+/** Show a department's concept on the Digital Board (the pills in the board view): repaints the screen in every classroom atlas made */
+export function setClassScreen(screen: ClassScreen | null): void {
+  classScreen = screen;
+  for (const [key, size] of [['classroom-atlas-hi', 1024], ['classroom-atlas-lo', 512]] as const) {
+    const made = textureRegistry.get(key);
+    const ctx = made?.canvas.getContext('2d', { willReadFrequently: true });
+    if (!made || !ctx) continue;
+    paintClassScreen(ctx, size / 1024);
+    made.texture.needsUpdate = true;
+  }
+}
+
 export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
   const size = hi ? 1024 : 512;
   const draw: DrawFn = (ctx) => {
@@ -610,32 +706,8 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       ctx.restore();
     }
 
-    // The Digital Board's screen: Concept of the Day in MVIT's slate, crimson and gold (the card over it holds the words in the board view)
-    {
-      const b = box(CLASS_ATLAS.screen);
-      const bg = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
-      bg.addColorStop(0, '#14191d');
-      bg.addColorStop(1, '#242d33');
-      ctx.fillStyle = bg;
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = '#a3173a';
-      ctx.fillRect(b.x, b.y, b.w, 46);
-      ctx.fillStyle = '#e9b949';
-      ctx.fillRect(b.x, b.y + 46, b.w, 4);
-      text('CONCEPT OF THE DAY', b.x + 24, b.y + 24, `800 24px ${face}`, '#ffffff');
-      text('MVIT', b.x + b.w - 20, b.y + 24, `800 20px ${face}`, '#f0c51c', 'right');
-      ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'].forEach((d, i) => {
-        ctx.fillStyle = i === 0 ? '#f0c51c' : 'rgba(255, 255, 255, 0.12)';
-        ctx.fillRect(b.x + 24 + i * 78, b.y + 68, 68, 30);
-        text(d, b.x + 58 + i * 78, b.y + 84, `700 16px ${face}`, i === 0 ? '#14191d' : '#eef1f0', 'center');
-      });
-      ctx.fillStyle = 'rgba(238, 241, 240, 0.9)';
-      ctx.fillRect(b.x + 24, b.y + 126, 300, 18);
-      ctx.fillStyle = 'rgba(238, 241, 240, 0.32)';
-      for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 24, b.y + 164 + i * 22, 440 - (i % 2) * 90, 10);
-      ctx.fillStyle = '#c22349';
-      ctx.fillRect(b.x + 24, b.y + b.h - 30, 120, 6);
-    }
+    // The Digital Board's screen: Concept of the Day (painted on its own, so the board's pills can repaint it)
+    paintClassScreen(ctx, size / 1024);
 
     // The poster: a stylised portrait (no photograph) and the quote, as on the classroom's wall
     {
