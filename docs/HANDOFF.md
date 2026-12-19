@@ -1,8 +1,78 @@
 # Handoff
 
-_Last updated: 2026-12-19. Update this file at the end of every session._
+_Last updated: 2026-12-19 (overnight). Update this file at the end of every session._
 
 ## Status
+- **Overnight, 2026-12-19: the hero's neck, the gazebo walks, Sheru Bhai's VIP lounge and the adaptive soundtrack.** Four commits on `main`:
+  `7ea2025` neck, `f0d5117` walks, `c10e448` lounge, `217940e` soundtrack (and this handoff after them). **Not pushed, not deployed**, as
+  the user asked: test fresh first (`npm run dev -- --host`, or `npx vite build && npx vite preview --host`). Each commit: `tsc`, and
+  `npm run verify` all pass (the last run: Full worst view 45 calls / 81,545 triangles, Smooth 41 / 72,680, Fast at 89.1% of Full).
+  - **Neck (`7ea2025`)**: the dark band at the collar in a close selfie came from the generator: the torso's top ring (row 296) caught the
+    beard in the side view, so its cap made a ledge with a dark pinch under it. `scripts/hero-atlas.py`: the head ends at the chin (row 298),
+    the torso starts below it (302), and the head continues as a neck tucked inside the collar (three rings, inset from the torso's).
+    `hero-atlas.webp` and `heroShape.ts` regenerated (re-running the old generator reproduced the committed files exactly first).
+    Shot: `tmp_shots/selfie-preview-wide-photo.jpg` (clean); also `hero-side`, `hero-135`, `hero-wear-all` viewed.
+  - **Gazebo walks (`f0d5117`, `build/gate.ts`)**: the curved path behind the dome was an island in the lawn, the walk from the corner
+    steps ended square against the angled step (a lawn wedge) and ran short of the plinth, and the arch slabs read as a broken path. Now
+    the walk runs from under the inner step to under the plinth through the ring path, a flare joins it to the step's whole width, and a
+    colonnade walk runs round under the arches and eases back into the ring at both ends (one colour, `WALK`). Trees unchanged. Drone
+    shots: `?zoom=N&dpitch=N` (AGENTS.md); `gazebo-drone`, `gazebo-drone-wide`.
+  - **Sheru Bhai's VIP lounge (`c10e448`)**: he moved into the round gazebo and lounges on a velvet two-seater (gold feet, bolsters,
+    tufted cushions) facing the carpet, a gold-trimmed marble coffee table with two samosas and two chai glasses before it, and a lamp
+    under the dome. The car and the locked Petition Box stay at the corner steps; the red carpet (gold edges) now drapes up the steps,
+    across the walk and the plinth to the table. Bodyguards: one just outside the front column, one at the sofa's end; the carpet is clear.
+    - **The open cushion** is a seat (`vip-sofa`): E / Sit there; seated, the overlay offers **Selfie** and **Make It Rain**, and the
+      selfie works seated (the lens turns with the seat; the other benches still put the phone away). Near him the selfie HUD offers the
+      rain too (E). The rain fans out under the dome and settles on the floor and steps.
+    - **The lamp** is no light (Hemisphere + Directional only still): a lamp-pool instance on the floor and a `uWarm` term in the rig and
+      hero shaders near it (`loungeWarmth()`), so night sofa selfies pop (`vip-sofa-selfie-night-photo.jpg`).
+    - Sheru's seated pose: `SHERU_SEATED` in sheruRig.ts (hips, lean, legs), hands re-solved (`ARM_REST` on the arm, `DRAPE` along the
+      back; every gesture within 2.2 cm, verify allows 6).
+    - Verify: the carpet runs unbroken and walkable from the steps to the table (52 points), the sofa, table, box and guards are solid,
+      the open seat is 0.80 from him and the sofa faces the carpet; the generic seat checks cover the sofa seat (drawn, "Sit", room to
+      stand, a clear camera on 7 screen shapes).
+    - Shots (viewed): `vip-corner-day`/`-night` (the steps from the plaza), `vip-lounge-day`/`-night`, `vip-rain-phone`, `vip-sofa-seat`,
+      `vip-sofa-selfie`, `vip-sofa-selfie-night` and `-rain` (+ `-photo.jpg`). GPU on Smooth 950 x 426 inside the lounge (`gpu-vip`):
+      GPU 8.1 ms/frame, 34 calls (35 with the rain), 29 programs. Today's laptop showed 51-54 fps from OS "other" time spikes, the untouched
+      `gpu-gate` the same (51 fps, GPU 7.4 ms), so not the lounge.
+  - **Adaptive soundtrack (`217940e`)**: the three Suno tracks (raw in `tmp_audio/`, now gitignored with `tmp_hero/`) cut by
+    `scripts/music-loops.py` (re-runnable): tempo by an onset comb, loop ends by self-similarity at whole bars, sample-exact by
+    cross-correlation, a 0.25 s seam crossfade, padded 0.2 s each side with the loop's own ends (so an mp3 decoder's delay changes nothing),
+    two-pass loudnorm to -16 LUFS / -1.5 dBTP, 44.1 kHz stereo mp3:
+
+    | file | from the raw track | tempo | loop | size |
+    |---|---|---|---|---|
+    | `public/audio/day.mp3` | track3-day 65.47-115.94 s | 95.09 BPM | 20 bars, 50.47 s | 597 KB (96 kbps) |
+    | `public/audio/night.mp3` | track2-night 28.81-80.41 s | 93.01 BPM | 20 bars, 51.60 s | 610 KB (96 kbps) |
+    | `public/audio/chase.mp3` | track1-chase 19.90-65.49 s | 126.3 BPM | 24 bars, 45.59 s | 630 KB (112 kbps) |
+
+    1.84 MB in all, fetched only after the first tap or key. The chase track is syncopated (3+3+2 kicks): its tempo came from the 7.56 s
+    phrase repeat, not the beat. Each seam measured: spectral novelty at the seam within the track's own (31st-77th percentile), the
+    sample step there within the raw track's at those points (a drum hit lands on the cut).
+    - **Which plays when** (`musicManifest.ts`, one place for paths, gains, loop points, cues, fades, dips): day by day; night for the
+      title, golden hour/dusk (from 16:15) and night; **inside the gazebo** the night track behind a 1.5 kHz low-pass (new mood `lounge`,
+      any hour); PT Sir's chase and lap on the chase track; on his patrol (Conduct < 50) the chase track low-passed to 650 Hz and low, so a
+      chase opens the filter on the same song; Ground League: the chase track low under its crowd (new mood `league`; it was silent).
+    - **Moves**: 3.5 s equal-power between moods, 0.5 s punch-in to a chase, 2.5 s cool-down, the campus track resuming on the beat it
+      left. **Dips**: a student's card 30% (held while open), Sheru's lines 28% (2.8 s), the Christmas bell 33% (~2.4 s), the shutter 30%
+      (0.9 s) (`musicDuck.ts`). **Breaths** between cycles: supported per track (`breath`), off.
+    - **Safety**: nothing fetched before the first gesture or while muted; decoded on demand (two calm tracks plus the chase, pinned, so a
+      chase never waits on a decode); paused on a hidden tab, mute or volume 0 and resumed in place; the ⚙ music volume and the mute switch
+      as before. The synth (`soundtrack.ts`, unchanged songs) plays a mood if its file fails, after 2.5 s of silence if it is slow, or with
+      `?music=synth`. Levels trimmed to the synth's (both about -29 dBFS at the default volume).
+    - Checked: verify (files and sizes, whole-bar 30-60 s loops, the mapping, the fades, the dips); shots `npm run shots -- music-`
+      (title, day, night on a Smooth phone, lounge, chase, synth, muted: each its loop playing, no console errors); a headless run through
+      every move (`?musicdebug=1`: `window.__music()`, `__musicSet()`, `__musicDuck()`): silence then the day, the chase on the record at
+      once, the day back at its beat, the dusk crossfade, the lounge's filter, a duck, a hidden tab paused and resumed at 8.19 s, and with
+      night.mp3 refused (404) dusk falling back to the synth.
+  - **Not checked**: anything by ear (headless runs muted: the seams, the levels against the sound effects and the mix under Ground
+    League's crowd need listening); a real phone (iOS's audio unlock, memory with two decoded tracks, Safari's mp3 decoder delay, which
+    the padding should absorb); Sheru's seated pose and the sofa up close from every side; night sofa selfies on a phone.
+  - **To test in the morning**: walk to the gazebo from the main gate (left along the road), up the carpet; sit beside him (E), Selfie,
+    Make It Rain; dusk and night there (`?time=20:30`); listen: the title, the day, 16:15 crossfade (`?time=16:14`), the lounge, a chase
+    (`?autospawn&pt=chase`), Ground League; mute and unmute, switch tabs. Then say "deploy" or "push" when happy.
+  - **Next**: tune by ear (track gains and cue levels in `musicManifest.ts`; loops re-cut with `python scripts/music-loops.py`); maybe a
+    lamp-shade glow sprite under the dome if night shots want more; the lounge seat on the Christmas tree's lap of the map.
 - **Selfie Mode and Sheru Bhai's VIP corner: the plan, approved by the user 2026-12-18.** Build order: Phases 1-3 (Selfie Mode) first, the
   user tests on a phone (`npm run dev -- --host`), then Phases 4-7 (the VIP corner). The user's decisions:
   - **Capture** without `preserveDrawingBuffer` (a full-screen copy every frame, and changing it means a new canvas and every program again):
