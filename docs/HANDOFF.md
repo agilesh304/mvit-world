@@ -3,6 +3,31 @@
 _Last updated: 2026-12-19 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (late night): live selfies reach the others, and a grounded jump. Pushed `44fe782..c5b990c`, deployed on the user's
+  word:** Cloudflare Pages deployment **`35fb68fa-4256-43db-9f8c-e6985f84bdde`** (https://35fb68fa.mvit-world.pages.dev, Production,
+  `main`, from `c5b990c`). Found on two real devices:
+  - **Selfie Mode was invisible to others.** Presence never paused (LiveLayer stays mounted, `asleep` is only `shell`); the pose row had no
+    room for it. Now bits 8..256 of a row (`crowd.ts`: `SNAP_ON`, pose x `SNAP_POSE`, `SNAP_STICK`, shutter presses mod 4 x `SNAP_SHOT`, so
+    a press is never lost between rows; `readPose` keeps `& 511`). Remote heroes raise the phone and pose (`CampusNPCs`, the phone arm aimed
+    by `remoteSelfieHand()` in heroCrowd.ts: their lens over the left hand at the opening pitch, as their own game aims it); the old body
+    holds the arm out (carry 4.5) or waves; the name tag shows 📸 and flashes on a press (`.name-plate-snap`, HTML only). No flash for
+    arriving or raising the phone. Clients from before keep the first three bits (and an old tab acting as hub strips the selfie bits for
+    its channel until it reloads).
+  - **The jump went 1.9 m up and 10.8 m from a run** (launch 5.4 against bvhecctrl's 9.81, fall x4). Now `JUMP` in motion.ts: 0.75 units
+    (0.9 m), gravity 16 up, x2.25 down, a run's speed past a walk cut to 55% on take-off (`jumpKeep`, Player via `addLinVel`), air steering
+    0.12. `jumpArc()` models bvhecctrl's own frame step (first frame damped by the float spring, one more before gravity, velocity first)
+    and `jumpFor(hz)` picks the launch speed for the measured frame rate (to 5 Hz, 45..240, with 4 Hz of hysteresis): same height, same
+    distance within 0.6% at 45-240 Hz; 0.53 s in the air, 4.6 m from a run, 2.3 m from a walk. `PLAYER_MOTION.jump` is gone. Remote
+    heights ease at `EASE.height` 16 (ground 9) and never pass the last row: a hop lands 0.17 s after it really did, never floats.
+  - **Checks**: `tsc` clean; verify ALL CHECKS PASSED (5 new: the jump at eight rates against bvhecctrl's source text, the selfie bits,
+    the remote phone arm against the local one in three poses, a remote hop's landing; the fence and treasure checks use the new arc).
+    Headless 2-tab check (`scratchpad selfiejump/sj.mjs <url> full 1.2,18,0`; B reads A's rows off its data channel, PeerJS JSON is
+    UTF-8 bytes on `addEventListener('message')`), local preview then live: B's tag for A shows 📸 (bits 40: on, flex), flashes on A's
+    press (bits 168, shots 1), clears when A leaves (bits 0); B's screenshot shows A's phone arm out and the flex. A's hops top out
+    0.71-0.75 units over the ground (old: 1.58). Zero page errors, console errors or failed requests on live. Headless renders near
+    19 fps, so bvhecctrl's 1/45 s step runs it slow: air times there mean nothing (verify's model covers them).
+  - **Next**: the user retries both on two devices before sharing the link; a third live player (in Ground League) was on the channel
+    during the test, and my test tabs may have shown up for them for a few seconds.
 - **2026-12-19 (late night): live players meet again: TURN relay on Metered, pushed `c5e0991..89e6c6f` and deployed on the user's word.**
   Cloudflare Pages deployment **`a4cc3896-19e1-4477-96a0-1ecbe66da07b`** (https://a4cc3896.mvit-world.pages.dev, Production, `main`,
   from `89e6c6f`). Carries `cd281f2` (below) with `/api/turn` switched from Cloudflare TURN (needs a card) to Metered:
