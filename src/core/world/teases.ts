@@ -16,6 +16,8 @@ export interface TeaseSpot {
   x: number;
   z: number;
   reach: number;
+  /** a bus's middle: a friend's share link stands them at the spot facing it (busArrival) */
+  face?: [number, number];
 }
 
 const door = (id: DoorId): Tease => ({ kind: 'door', id, card: doorCard(id) });
@@ -65,7 +67,8 @@ export const BUS_SPOTS: TeaseSpot[] = (() => {
   // just off each bus's end in the line-up, nearer it than the bus on the sand in front
   const line = Array.from({ length: BUS_YARD.count }, (_, i): [number, number] => [BUS_YARD.x0 + i * BUS_YARD.pitch, BUS_YARD.z + COLLEGE_BUS.length / 2 + 0.9]);
   // the bus on the sand is the first one you meet: it takes the first trip
-  return [sand, ...line].map(([x, z], i) => ({ tease: trip(BUS_TRIPS[i]), x, z, reach: i === 0 ? 2.6 : 1.75 }));
+  const middles: Array<[number, number]> = [[COLLEGE_BUS.position[0], COLLEGE_BUS.position[2]], ...line.map(([x]): [number, number] => [x, BUS_YARD.z])];
+  return [sand, ...line].map(([x, z], i) => ({ tease: trip(BUS_TRIPS[i]), x, z, reach: i === 0 ? 2.6 : 1.75, face: middles[i] }));
 })();
 
 export const TEASE_SPOTS: readonly TeaseSpot[] = [...DOOR_SPOTS, ...BUS_SPOTS];
@@ -84,4 +87,37 @@ export function teaseNear(x: number, z: number): TeaseSpot | null {
     }
   }
   return best;
+}
+
+/** A friend's link to one bus (the card's Share): opens the game and, on arrival, stands them at that bus with its card up */
+export const busLink = (base: string, id: TripId): string => `${base}/?bus=${id}`;
+/** The bus a link asks for: only a trip that has a bus in the yard, anything else is ignored */
+export function readBus(search: string): TeaseSpot | null {
+  const id = new URLSearchParams(search).get('bus');
+  return BUS_SPOTS.find((s) => s.tease.id === id) ?? null;
+}
+/** Where a bus link's friend arrives: on the card's spot, facing the bus (the player's yaw, as `movePlayer` takes it) */
+export function busArrival(spot: TeaseSpot): { position: [number, number, number]; yaw: number } {
+  const [fx, fz] = spot.face ?? [spot.x, spot.z - 1];
+  return { position: [spot.x, 0.9, spot.z], yaw: Math.atan2(-(fx - spot.x), -(fz - spot.z)) };
+}
+
+/**
+ * The once-per-device toast "New: Last Bench Dodge at the Main Block doors" (App): seen, or the classroom already visited. Kept on the device;
+ * where storage is blocked it counts as seen, so it never repeats on every visit
+ */
+const CLASS_NEWS_KEY = 'mvit_world_class_news_v1';
+export function classNewsSeen(): boolean {
+  try {
+    return window.localStorage.getItem(CLASS_NEWS_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+export function markClassNews(): void {
+  try {
+    window.localStorage.setItem(CLASS_NEWS_KEY, '1');
+  } catch {
+    // storage blocked: it was shown once this visit, which is enough
+  }
 }

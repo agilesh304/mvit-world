@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
 import { hype, hypeCount } from '../core/data/hype';
-import { BUS_TRIPS, type Tease } from '../core/world/teases';
+import { BUS_TRIPS, busLink, type Tease, type TripId } from '../core/world/teases';
+import { shareBase } from '../core/siteUrl';
 import { tripCard } from '../core/data/hypeBook';
 import { HypeCount, HypeVote } from './HypeVote';
 
@@ -22,6 +23,52 @@ const Race: React.FC<{ card: string }> = ({ card }) => {
 };
 
 /**
+ * "Get your friends to vote for SMVEC": a link that stands a friend at this bus (`?bus=`). The phone's share sheet where there is one; else
+ * (a laptop, WhatsApp's or Instagram's own browser) the link goes on the clipboard with "Copied!", or into a box to copy by hand
+ */
+const ShareTrip: React.FC<{ id: TripId; name: string }> = ({ id, name }) => {
+  const t = useCopy().teases.share;
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const share = async () => {
+    const url = busLink(shareBase(), id);
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    if (nav.share && window.matchMedia?.('(pointer: coarse)').matches)
+      try {
+        await nav.share({ title: 'MVIT World', text: t.text(name), url });
+        return;
+      } catch (e) {
+        if ((e as Error)?.name === 'AbortError') return; // closed the sheet: nothing more
+      }
+    try {
+      await navigator.clipboard.writeText(`${t.text(name)} ${url}`);
+      setCopied(true);
+    } catch {
+      window.prompt(t.copyPrompt, url);
+    }
+  };
+  return (
+    <button
+      type="button"
+      className="mb-tease-share"
+      onClick={(e) => {
+        e.currentTarget.blur();
+        void share();
+      }}
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M7 9V1.5M4 4.2 7 1.5l3 2.7M2.5 7.5v4h9v-4" />
+      </svg>
+      <span aria-live="polite">{copied ? t.copied : t.button(name)}</span>
+    </button>
+  );
+};
+
+/**
  * A closed door ("Opening soon") or a bus in the yard (a trip to another campus): the Main Block tease's card (MainBlockTease.tsx), the same
  * dark glass and crimson edge, with a vote. HTML only
  */
@@ -38,7 +85,12 @@ export const CampusTease: React.FC<{ tease: Tease }> = ({ tease }) => {
           <HypeCount card={tease.card} />
         </h2>
         <p className="mb-tease-body">{body}</p>
-        {bus && <Race card={tease.card} />}
+        {tease.kind === 'bus' && (
+          <>
+            <Race card={tease.card} />
+            <ShareTrip id={tease.id} name={t.buses[tease.id].name} />
+          </>
+        )}
         <HypeVote card={tease.card} />
       </div>
     </section>

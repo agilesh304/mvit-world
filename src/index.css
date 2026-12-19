@@ -584,6 +584,25 @@
   font-weight: 700;
   color: #e9b949;
 }
+/* a bus card's Share: a compact text action in the card's gold, under the race line */
+.mb-tease-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  margin-top: 0.15rem;
+  padding: 0 0.1rem;
+  color: #ffd75a;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 215 90 / 0.45);
+  text-underline-offset: 3px;
+}
+.mb-tease-share:hover {
+  text-decoration-color: #ffd75a;
+}
 .mb-tease-go {
   flex: 0 0 auto;
   display: flex;
@@ -615,6 +634,16 @@
 @media (pointer: coarse) {
   .mb-tease {
     bottom: 14rem;
+  }
+}
+/*
+ * A phone held upright: the card sits above the hero (whose head is about half way down the picture) instead of across the chest, and
+ * below the ID chip and the right-hand buttons. Every tease shares it: the Main Block, the doors, the buses
+ */
+@media (pointer: coarse) and (orientation: portrait) {
+  .mb-tease {
+    bottom: auto;
+    top: max(13.5rem, calc(51dvh - 10.5rem));
   }
 }
 @media (max-height: 480px) {
@@ -3766,16 +3795,19 @@
   animation: toast-in 200ms ease-out;
 }
 /* Sheru Bhai's lines (SheruLayer): a cream card edged in gold, his name in a gold tab. HTML, so never in a selfie's photo */
+/* Sheru Bhai's line (SheruLayer.tsx): anchored just over his mane, hanging up from its bottom edge with a tail down to him */
 .sheru-say {
+  position: relative;
   display: block;
   width: max-content;
-  max-width: 220px;
-  padding: 7px 12px 8px;
-  border-radius: 14px;
+  max-width: 190px;
+  translate: -50% calc(-100% - 9px);
+  padding: 5px 10px 6px;
+  border-radius: 12px;
   border: 2px solid #d9ab3a;
   background: #fbf6e8;
   color: #1b1d1f;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.22;
   font-weight: 800;
   text-align: center;
@@ -3783,9 +3815,19 @@
   animation: toast-in 200ms ease-out;
   user-select: none;
 }
+.sheru-say::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  translate: -50% 0;
+  border: 7px solid transparent;
+  border-bottom-width: 0;
+  border-top: 8px solid #d9ab3a;
+}
 .sheru-say b {
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   color: #9a6c10;
   font-size: 11px;
   letter-spacing: 0.06em;
@@ -3944,10 +3986,20 @@
 .chai-jar-cta:hover {
   background: rgb(233 185 73 / 0.16);
 }
-@media (max-width: 380px) {
+/* stacked where the row is narrow: always in the ⚙ drawer, and on a phone's Campus Board. The copy runs full width, the button below */
+.settings-drawer .chai-jar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.settings-drawer .chai-jar-cta {
+  justify-content: center;
+}
+@media (max-width: 480px) {
   .chai-jar {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.5rem;
   }
   .chai-jar-cta {
     justify-content: center;

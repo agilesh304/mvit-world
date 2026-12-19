@@ -287,14 +287,18 @@ export const SheruLayer: React.FC<SheruLayerProps> = ({ high }) => {
     });
   });
 
-  const sayY = HIP_Y + 1.22;
+  /**
+   * Just over his mane (its top and the ears are 0.42 above the neck joint): the card hangs up from here by its bottom edge (`.sheru-say`
+   * translates itself up by its own height), so it never covers his face or aviators, near or far
+   */
+  const sayY = HIP_Y + (JOINT.neck[1] - SHERU_HIP[1] + 0.5) * SHERU_SCALE;
   return (
     <>
       <primitive object={rig.mesh} />
       <primitive object={rain} />
       {say && (
         <group position={[SX, sayY, SZ]}>
-          <Html center zIndexRange={[8, 0]} pointerEvents="none">
+          <Html zIndexRange={[8, 0]} pointerEvents="none">
             <span key={say.key} className="sheru-say">
               <b>{copy.name}</b>
               {say.text}

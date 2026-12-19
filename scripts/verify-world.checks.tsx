@@ -184,7 +184,7 @@ import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct } from '
 import { FX_MAX } from '../src/core/classroom/dodgeFx';
 import { buildClassroom, setOwnFloor } from '../src/core/classroom/buildClassroom';
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
-import { BUS_COUNT, BUS_SPOTS, BUS_TRIPS, DOOR_SPOTS, TEASE_CARDS, TEASE_SPOTS, teaseNear } from '../src/core/world/teases';
+import { BUS_COUNT, BUS_SPOTS, BUS_TRIPS, DOOR_SPOTS, TEASE_CARDS, TEASE_SPOTS, busArrival, busLink, readBus, teaseNear } from '../src/core/world/teases';
 import { BUS_YARD, COLLEGE_BUS } from '../src/core/world/layout';
 import { DOOR_IDS, TRIP_ORDER, tripCard } from '../src/core/data/hypeBook';
 import { racePlace } from '../src/ui/CampusTease';
@@ -4862,6 +4862,25 @@ console.log('\n== Campus teases ==');
   check('the race for the next campus ranks the trips by votes (ties share a place), and says nobody has voted before the first vote',
     racePlace({}, tripCard('smvec')) === null && racePlace(book, tripCard('pu')) === 1 && racePlace(book, tripCard('smvec')) === 2 && racePlace(book, tripCard('mec')) === 2 && racePlace(book, tripCard('acet')) === 4);
   check('the tip jar is one plain https link to the maker\'s page', CHAI_URL === 'https://buymeachai.in/bytebreakers04');
+  // a bus card's Share: the link stands the friend at that bus, facing it, its card up
+  const linkFaults: string[] = [];
+  for (const spot of BUS_SPOTS) {
+    const id = spot.tease.id as (typeof BUS_TRIPS)[number];
+    const back = readBus(new URL(busLink('https://mvit-world.pages.dev', id)).search);
+    const { position: [px, , pz], yaw } = busArrival(spot);
+    // the player's forward at this yaw is (-sin, -cos), as movePlayer and the lap's gates use it
+    const [fx, fz] = [spot.face![0] - px, spot.face![1] - pz];
+    if (back !== spot || teaseNear(px, pz) !== spot || -Math.sin(yaw) * fx - Math.cos(yaw) * fz < 0.9 * Math.hypot(fx, fz)) linkFaults.push(id);
+  }
+  check('a bus card\'s share link brings a friend to that bus, facing it with its card up; anything else in the link is ignored',
+    linkFaults.length === 0 && readBus('?bus=ccet') === null && readBus('?bus=%3Cb%3E') === null && readBus('') === null, linkFaults.join(', '));
+  const moreFaults: string[] = [];
+  for (const [voiceName, c] of Object.entries(COPY)) {
+    for (const id of BUS_TRIPS) if (c.teases.share.button(c.teases.buses[id].name).length > 60 || !c.teases.share.text(c.teases.buses[id].name).trim()) moreFaults.push(`${voiceName}: share ${id}`);
+    if (!c.teases.share.copied.trim() || !c.teases.share.copyPrompt.trim()) moreFaults.push(`${voiceName}: copied`);
+    if (!c.classroom.news.includes('Last Bench Dodge') || c.classroom.news.length > 52) moreFaults.push(`${voiceName}: the classroom's news toast`);
+  }
+  check('the share action and the first-visit news toast speak in both voices and fit one line', moreFaults.length === 0, moreFaults.join('; '));
 }
 
 // ================================================================ The Main Block classroom

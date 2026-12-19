@@ -103,7 +103,7 @@ import { classroomPalette } from './core/classroom/classroomPalette';
 import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
 import { MainBlockTease } from './ui/classroom/MainBlockTease';
 import { CampusTease } from './ui/CampusTease';
-import { teaseNear, type TeaseSpot } from './core/world/teases';
+import { busArrival, classNewsSeen, markClassNews, readBus, teaseNear, type TeaseSpot } from './core/world/teases';
 import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
 import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
 import { leaguePalette } from './core/league/leaguePalette';
@@ -493,6 +493,20 @@ export function App() {
   );
   const quitActivity = useCallback(() => finish({ outcome: 'lost', reason: 'quit' }), [finish]);
   const say = useCallback((title: TwoVoices, body: TwoVoices) => pushToasts([{ type: 'say', title, body }]), [pushToasts]);
+  /**
+   * Once per device, a few seconds after arriving on campus: "New: Last Bench Dodge at the Main Block doors", one line. Not in shots or films
+   * (`autospawn` without `news=1`, `?cine=1`), and never once the classroom has been found (enterClass marks it)
+   */
+  const newsAllowed = !CINE && (!searchParams.has('autospawn') || searchParams.get('news') === '1');
+  useEffect(() => {
+    if (!newsAllowed || !hasArrived || titleOn || !roaming || classNewsSeen()) return;
+    const timer = window.setTimeout(() => {
+      if (classNewsSeen()) return;
+      markClassNews();
+      say({ general: COPY.general.classroom.news, local: COPY.local.classroom.news }, { general: '', local: '' });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [newsAllowed, hasArrived, titleOn, roaming, say]);
   finishSnack.current = (id, swapped = false) => {
     const snack = snackById(id);
     if (!snack) return;
@@ -1142,6 +1156,7 @@ export function App() {
   const enterClass = (view: ClassView = 'door') => {
     if (swapping.current || asleepRef.current || onStage.current) return;
     swapping.current = true;
+    markClassNews(); // found the classroom: no need to point them to it
     thumbStick.release();
     sfx.unlock(); // inside a tap or a key press
     setSelectedNpc(null);
@@ -1338,6 +1353,14 @@ export function App() {
           later(700, () => festive.light(true));
           setFriendBanner('lit');
         }, 60000);
+      });
+    // `?bus=smvec` (a bus card's Share): straight to that bus in the yard, facing it, its card up
+    const busSpot = readBus(searchParams.toString());
+    if (busSpot && !at && !bench && !friendWish && searchParams.get('arena') !== '1')
+      later(1000, () => {
+        if (asleepRef.current || swapping.current) return;
+        const { position, yaw } = busArrival(busSpot);
+        movePlayer(position, yaw, true);
       });
     // `?rain=0.4` (Sheru Bhai's corner): a Make It Rain burst held at that point of its flight, from 4 s after arrival
     const rain = Number(searchParams.get('rain'));

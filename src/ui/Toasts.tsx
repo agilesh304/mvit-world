@@ -65,7 +65,8 @@ const ToastItem: React.FC<{ toast: Toast; queued: boolean; onDrop: (key: number)
   }, [toast.key, queued, onDrop]);
   return (
     <div className="panel toast-in toast-compact w-full px-3 py-1.5">
-      <p className="font-display text-canary truncate text-[13px] leading-tight font-bold">{title}</p>
+      {/* a toast with a body keeps its title to one line; a title alone (a one-line notice) may wrap rather than lose its end */}
+      <p className={`font-display text-canary text-[13px] leading-tight font-bold ${body ? 'truncate' : ''}`}>{title}</p>
       {body && <p className="toast-body text-[12px] leading-snug">{body}</p>}
     </div>
   );

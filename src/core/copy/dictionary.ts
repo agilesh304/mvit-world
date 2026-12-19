@@ -112,6 +112,8 @@ export interface Copy {
     buses: Record<TripId, { name: string; line: string }>;
     race(place: number, of: number): string;
     raceNone: string;
+    /** a bus card's Share: the button, the message that goes with the link, and the fallback where there is no share sheet */
+    share: { button(name: string): string; text(name: string): string; copied: string; copyPrompt: string };
   };
   /** Buy Me a Chai: the student maker's tip jar, in the ⚙ drawer and at the foot of the Campus Board. Never pushy */
   chai: { title: string; body: string; cta: string };
@@ -536,6 +538,8 @@ export interface Copy {
   classroom: {
     name: string;
     tease: { tag: string; title: string; body: string; go: string };
+    /** once per device, a one-line toast soon after arriving on campus: the classroom is open */
+    news: string;
     curtain: { sub: string; back: string };
     door: { title: string; hint(touch: boolean): string; board: string; bench: string; leave: string };
     back: string;
@@ -757,6 +761,12 @@ const GENERAL: Copy = {
     },
     race: (place, of) => `#${place} of ${of} in the race for the next campus`,
     raceNone: 'No votes yet. Start the race for the next campus!',
+    share: {
+      button: (name) => `Get your friends to vote for ${name}`,
+      text: (name) => `Help ${name} win the race for the next campus in MVIT World! Walk up to its bus and hype it:`,
+      copied: 'Link copied!',
+      copyPrompt: 'Copy this link',
+    },
   },
   chai: {
     title: 'Made by a student',
@@ -1532,6 +1542,7 @@ const GENERAL: Copy = {
       body: 'Labs, staff rooms and the library are still being mapped. One classroom is open already.',
       go: 'Go to Class',
     },
+    news: 'New: Last Bench Dodge at the Main Block doors 🏫',
     curtain: { sub: 'Main Block · Ground floor', back: 'Back to campus' },
     door: {
       title: 'Classroom',
@@ -1776,6 +1787,12 @@ const LOCAL: Copy = {
     },
     race: (place, of) => `Next campus race la #${place} / ${of}`,
     raceNone: 'Innum yaarum vote podala. Race ah nee start pannu!',
+    share: {
+      button: (name) => `Gang ah ${name} ku vote panna sollu`,
+      text: (name) => `MVIT World la next campus race! ${name} bus kitta vandhu gethu kudu:`,
+      copied: 'Link copy aachu!',
+      copyPrompt: 'Indha link ah copy pannu',
+    },
   },
   chai: {
     title: 'Oru student pannadhu',
@@ -2500,6 +2517,7 @@ const LOCAL: Copy = {
       body: 'Labs, staff room, library ellaam innum map aagudhu. Oru classroom mattum ippo open!',
       go: 'Class ku po',
     },
+    news: 'Pudhusu: Last Bench Dodge, Main Block door la 🏫',
     curtain: { sub: 'Main Block · Ground floor', back: 'Campus ku thirumbi' },
     door: {
       title: 'Classroom',
