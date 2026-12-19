@@ -3,6 +3,26 @@
 _Last updated: 2026-12-19 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (late night): v1 demo live. Pushed `a5a425f..de66ecb` to `origin/main` and deployed on the user's word.** Cloudflare Pages
+  deployment **`24f4a8b4-0f20-44dc-91dc-725d81f3a29d`** (https://24f4a8b4.mvit-world.pages.dev, Production, `main`, from `de66ecb`);
+  https://mvit-world.pages.dev serves the same `index--PFXD5gg.js` as the local build; `/api/votes` still `kept: true`. Shipped: the
+  campus teases, Bus Yard trips and tip jar (`0efee7b`, below) and the polish in `de66ecb`:
+  - **Sheru Bhai's line** (`SheruLayer.tsx`, `.sheru-say`): anchored just over his mane (neck joint + 0.5 x `SHERU_SCALE`) and hung up
+    from its bottom edge with a tail (`translate: -50% calc(-100% - 9px)`, no `center`), 190 px wide, slimmer padding. Checked
+    headless from the red carpet, in the lounge and seated on the sofa: his face and aviators stay clear.
+  - **Chai card** stacks (copy full width, button below) in the ⚙ drawer always and under 480 px on the Campus Board: 2 lines.
+  - **Bus share**: "Get your friends to vote for <campus>" / "Gang ah <campus> ku vote panna sollu" under the race line: `?bus=<trip>`
+    (`busLink`, `readBus`, `busArrival`: stood at that bus, facing it, its card up), the share sheet on touch, else the clipboard with
+    "Link copied!", else a prompt.
+  - **First-visit toast** "New: Last Bench Dodge at the Main Block doors 🏫" (Local "Pudhusu: ..."), once per device 4 s after arriving
+    (`classNewsSeen`/`markClassNews`, key `mvit_world_class_news_v1`; entering the classroom marks it; off with `autospawn` unless
+    `&news=1`, off in films). A title-only toast now wraps instead of truncating.
+  - **Upright phones**: every tease card sits above the hero (`top: max(13.5rem, calc(51dvh - 10.5rem))`) instead of across the chest. A
+    straight 3rem lift would have put it on the face. The bus card (taller, with the share row) ends at the hero's hairline on 390 x 844.
+  - **Checked**: verify ALL CHECKS PASSED (2 new: the share link round trip and arrival, the copy); `tsc` clean; one headless pass on
+    the preview (toast once, `?bus=pu` arrival, Copied, the stacked chai card in ⚙ and on a phone's board, tease placement upright,
+    Sheru x 3) and a short one on live (the same desktop path + the lounge): **zero console errors**.
+  - **Next**: watch the race and the Hype totals; V1.1 ideas below (PT Sir cameo, share card with the impact frame, ceiling fans).
 - **2026-12-19 (late night): the pre-launch UI/spots pass, committed locally as `0efee7b` (not pushed or deployed: waiting for the
   user's go).** HTML only: no geometry, colliders, shaders or draw calls.
   - **Door teases** (`world/teases.ts`, `ui/CampusTease.tsx`, the Main Block card's classes): MVIT Auditorium (middle and east
