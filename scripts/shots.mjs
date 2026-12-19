@@ -87,6 +87,11 @@ const SHOTS = [
   { name: 'hero-315', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=5.498', wait: 7 },
   { name: 'hero-side', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.571', wait: 7 },
   { name: 'hero-rear', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=3.1416', wait: 7 },
+  // the neck close up (`shotfov` a long lens, `shotaim` the aim's height above the capsule centre): front, side and three-quarter rear
+  { name: 'neck-front', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=0&shotfov=5&shotaim=0.43', wait: 10 },
+  { name: 'neck-045', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=0.785&shotfov=5&shotaim=0.43', wait: 10 },
+  { name: 'neck-side', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.571&shotfov=5&shotaim=0.43', wait: 10 },
+  { name: 'neck-rear', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=2.5&shotfov=5&shotaim=0.43', wait: 10 },
   { name: 'hero-noid', device: PHONE, query: 'autospawn&touch=1&id=0&at=-25,37,0&view=front&orbit=0.5&time=16:30', wait: 7 },
   // the wardrobe: cap, backpack and glasses all worn (`wear=7`), round the hero; the Santa hat takes the cap's place
   { name: 'hero-wear-front', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=0&wear=7', wait: 7 },

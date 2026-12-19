@@ -42,6 +42,8 @@ const OLD_HIP_Y = 0.71;
 const ELBOW_ROW = 585;
 const KNEE_ROW = 1150;
 const NECK_ROW = 292;
+/** How far the neck's normals tip up from straight out (rise over run) */
+const NECK_LIFT = 0.4;
 
 const rowY = (py: number) => (S.sole - py) * S.K;
 const HEAD_RINGS = S.head as readonly Ring[];
@@ -392,6 +394,26 @@ export function getHeroGeometry(): THREE.BufferGeometry {
   ig.setIndex(b.index);
   ig.computeVertexNormals();
   const nrm = ig.attributes.normal as THREE.BufferAttribute;
+  // the neck's rings face out from their own axis, tipped a little up (`NECK_LIFT`): averaged with the chin's underside they would tip down
+  // and shade the crease dark. The collar's edge (the torso's top ring) faces straight out, no rim lit round it; and the throat's skin in the
+  // collar's V (the front of the torso's top rings, `S.collar`) faces as the neck does, so neck and V take one light
+  const out = new THREE.Vector3();
+  const was = new THREE.Vector3();
+  for (let i = 0; i < b.ring.length; i++) {
+    const ring = b.ring[i];
+    const neck = b.strip[i] === 'head' && ring >= S.neck;
+    const collar = b.strip[i] === 'torso' && ring >= 0 && ring < S.collar;
+    if (!neck && !collar) continue;
+    const [, cx, hw, cz, hd] = (neck ? HEAD_RINGS : TORSO_RINGS)[ring];
+    out.set((b.src[i * 3] - cx) / (hw * hw), 0, (b.src[i * 3 + 2] - cz) / (hd * hd)).normalize();
+    const front = Math.max(0, out.z);
+    out.y = neck || ring > 0 ? NECK_LIFT : 0;
+    out.normalize();
+    // past the V's edges the torso's top keeps its own normals: the shoulders' slope takes the sun from above
+    const share = neck || ring === 0 ? 1 : smooth(0.35, 0.85, front);
+    was.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).lerp(out, share).normalize();
+    nrm.setXYZ(i, was.x, was.y, was.z);
+  }
 
   const n = b.index.length;
   const POS = new Float32Array(n * 3);

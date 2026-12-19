@@ -13,9 +13,10 @@ How it works:
 - every part (head, torso, each arm, each leg) gets one cylindrical strip, seam on the back's midline: each texel is the point of the lofted
   body it lands on, coloured from the front, side (mirrored for the left) and back views, feather-blended by how squarely each sees it.
   The views share the picture's own scale and soles, so eyes, chin and hairline meet at the same heights. Arms take front and back only
-- the side torso is baked with the near arm painted out, the front torso once more with the ID painted out (`?id=0`), the neck under the
-  jaw painted skin (the chin's shadow and the nape's hair otherwise ring it dark)
-- the head ends at the chin's last row and its neck runs on inside the collar; the torso starts just under the chin (no ledge, no gap)
+- the side torso is baked with the near arm painted out, the front torso once more with the ID painted out (`?id=0`); the neck under the
+  jaw, and the throat in the collar's V, painted one skin (the side view's own neck), so the chin's shadow and the nape's hair never ring it
+- the head is measured down to the jaw's angle; under it the chin slopes back to the throat and a near-round neck drops inside the collar.
+  The torso's top ring hugs the neck (no ledge round it) and the shoulders slope out from there
 - a stylize pass (edge-aware smoothing, eased contrast and saturation, softly stepped tones, matte highlights) so it sits beside the NPCs
 """
 
@@ -127,38 +128,82 @@ def ring_v(py, fx, sz):
     return [round(wy(py), 4), round(((fa + fb) / 2 - FCX) * K, 4), round((fb - fa) / 2 * K, 4), round(((sa + sb) / 2 - SCX) * K, 4), round((sb - sa) / 2 * K, 4)]
 
 
-# ---- head and neck: front width, side depth, down to the chin's last row (the side view's front edge leaves the beard for the throat
-# between rows 298 and 302)
-CHIN_ROW = 298
+# ---- head: front width, side depth, down to the jaw's angle (under it the front view holds the collar's points and the side view the
+# collar's back, so neither measures the head any more)
+JAW_ROW = 272
 head = []
-for py in [TOP + 3, 90, 102, 118, 138, 160, 185, 210, 235, 255, 272, 288, CHIN_ROW]:
+for py in [TOP + 3, 90, 102, 118, 138, 160, 185, 210, 235, 255, JAW_ROW]:
     f = span((FRONT[0] + 300, FRONT[1] - 300), py)
     s = span(SIDE, py)
     head.append(ring_v(py, f, s))
 
-# ---- torso: collar to crotch, from just under the chin. Above the armpits the front run takes the arms in: clamp it to the shoulders.
-# It used to start at row 296, where the side view still held the beard: its top ring (capped) stood out round the neck as a ledge with a
-# dark pinch under it, the black "choker" in a close selfie
+
+def side_edges(py):
+    """The side view's back and front edge at a row, world z"""
+    a, b = span(SIDE, py)
+    return (a - SCX) * K, (b - SCX) * K
+
+
+def ring_z(py, hw, back, front):
+    return [round(wy(py), 4), 0.0, round(hw, 4), round((front + back) / 2, 4), round((front - back) / 2, 4)]
+
+
+# ---- the chin and the neck. The nape is the side view's back edge at the jaw's row (the hair ends there); the throat its front edge under
+# the chin. The chin rounds back to the throat on a slope (no flat shelf under it), then the neck is a near-round tube, a touch wider at its
+# base, that drops inside the collar. It used to be measured from rows that held the collar too: a jaw-sized block standing on a ledge,
+# shaded dark under the chin
+NAPE = side_edges(JAW_ROW)[0]
+CHIN = side_edges(288)[1]
+THROAT = side_edges(306)[1]
+JAW_HW = head[-1][2]
+NECK_HW = 0.045
+for py, hw, front in [(289, NECK_HW + 0.004, CHIN - 0.004), (296, NECK_HW + 0.001, CHIN - 0.024),
+                      (302, NECK_HW, THROAT + 0.007)]:
+    head.append(ring_z(py, hw, NAPE, front))
+NECK_RING = len(head)  # from here down the head's rings are neck: the rig gives them radial normals
+NECK_BASE = [(311, 0.001, THROAT - 0.001), (328, 0.003, THROAT - 0.008)]  # rings cost triangles (the hero's budget): two will do
+for py, grow, front in NECK_BASE:
+    head.append(ring_z(py, NECK_HW + grow, NAPE - grow, front))
+
+# ---- torso: collar to crotch. Its top ring hugs the neck at the sides and back (the collar's edge, no ledge round it) and sits inside the
+# chin in front, where the throat comes out over it; the shoulders slope out from there as the picture's do. Above the armpits the front run
+# takes the arms in: clamp it to the shoulders
 SHOULDER_HALF = 150
-NECK_TOP_ROW = 302
-torso = []
-for py in [NECK_TOP_ROW, 306, 318, 334, 352, 375, 405, 440, 480, 530, 590, 650, 710, 770, 820, 850, 872, 890]:
+COLLAR_GAP = 0.004
+# The front stays inside the throat down to the collar's V (row 320 or so), so the throat shows in it as the picture's does
+torso = [
+    ring_z(296, NECK_HW + COLLAR_GAP, NAPE - COLLAR_GAP, THROAT - 0.016),
+    ring_z(304, NECK_HW + 0.015, NAPE - 0.010, THROAT - 0.012),
+    ring_z(310, NECK_HW + 0.027, NAPE - 0.016, THROAT - 0.008),
+]
+_r = ring_v(318, central(FRONT, 318, int(FCX), SHOULDER_HALF), span(SIDE, 318))
+_back = _r[3] - _r[4]
+torso.append(ring_z(318, _r[2], _back, min(_r[3] + _r[4], THROAT - 0.005)))
+COLLAR_RINGS = len(torso)  # the collar's own rings: the rig turns their front (the throat in the V) as the neck faces
+for py in [334, 352, 375, 405, 440, 480, 530, 590, 650, 710, 770, 820, 850, 872, 890]:
     f = central(FRONT, py, int(FCX), SHOULDER_HALF)
     s = span(SIDE, py)
     if py >= 885:  # the crotch: the legs part in front, keep the hips' width
         f = central(FRONT, 870, int(FCX), SHOULDER_HALF)
     torso.append(ring_v(py, f, s))
 
-# ---- the neck runs on down inside the collar: rings a few millimetres inside the torso's own (never wider than the throat), so head and
-# torso overlap with no gap and no ledge whichever way the head turns; the head's open end is hidden in the torso
-def _torso_ring(py):
-    return ring_v(py, central(FRONT, py, int(FCX), SHOULDER_HALF), span(SIDE, py))
+
+# ---- the neck's base stays inside the torso, a few millimetres in, whichever way the head turns (its open end hidden in the shirt)
+def _torso_at(y):
+    ys = [r[0] for r in torso][::-1]
+    return [float(np.interp(y, ys, [r[i] for r in torso][::-1])) for i in range(5)]
 
 
-_throat = _torso_ring(NECK_TOP_ROW)
-for py, inset in [(NECK_TOP_ROW, 0.003), (312, 0.007), (324, 0.011)]:
-    y, cx, hw, cz, hd = _torso_ring(py)
-    head.append([y, cx, round(min(hw, _throat[2]) - inset, 4), cz, round(min(hd, _throat[4]) - inset, 4)])
+for r in head[NECK_RING:]:
+    t = _torso_at(r[0])
+    if r[0] < torso[0][0]:
+        inset = 0.006
+        back, front = r[3] - r[4], r[3] + r[4]
+        back = max(back, t[3] - t[4] + inset)
+        if r[0] < wy(322):  # in front, under the collar's V (above it the throat stands out of it)
+            front = min(front, t[3] + t[4] - inset)
+        r[2] = round(min(r[2], t[2] - inset), 4)
+        r[3], r[4] = round((front + back) / 2, 4), round((front - back) / 2, 4)
 
 # ---- legs: each run of its own in front, both legs as one in the side view
 leg_rows = [875, 905, 960, 1040, 1110, 1150, 1200, 1280, 1360, 1392, 1410, 1428, 1450, SOLE]
@@ -284,6 +329,10 @@ idm = cv2.dilate((green | card).astype(np.uint8), np.ones((7, 7), np.uint8))
 src_front_noid = src.copy()
 src_front_noid[fy0:fy1, fx0:fx1] = cv2.inpaint(np.clip(src[fy0:fy1, fx0:fx1], 0, 255).astype(np.uint8), idm, 9, cv2.INPAINT_TELEA).astype(np.float32)
 
+# the shirt's own colour: the back view's collar and shoulders
+_sb = img[300:340, int(BCX) - 60:int(BCX) + 60].reshape(-1, 3).astype(np.float32)
+SHIRT = np.median(_sb[_sb[:, 2] > _sb[:, 0] + 15], axis=0)
+
 # ---- the parts, as the rig lofts them (heroRig.ts `loft`): rings, segments, superellipse exponent, caps
 PARTS = {
     'head': {'rings': head, 'seg': 10, 'exp': 2.1, 'caps': [True, False], 'axis': 'y'},
@@ -388,8 +437,19 @@ def bake(part, w, h, front_src=None):
     else:
         p = 3.0
         wf, wb, ws = np.maximum(nz, 0) ** p, np.maximum(-nz, 0) ** p, np.abs(nx) ** p
+        if part == 'torso':
+            # the collar round the neck: the side view has the neck's skin there (its collar stands behind), so front and back only
+            # (the collar's points, the collar's back) above the shoulders' slope
+            top = np.clip((P[..., 1] - wy(322)) / (wy(314) - wy(322)), 0, 1)
+            fb = np.clip((nz + 0.3) / 0.6, 0, 1)
+            fb = fb * fb * (3 - 2 * fb)
+            wf, wb, ws = wf * (1 - top) + fb * top, wb * (1 - top) + (1 - fb) * top, ws * (1 - top)
     tot = wf + wb + ws + 1e-6
     out = (sample(fsrc, *pf) * wf[..., None] + sample(src, *pb) * wb[..., None] + sample(ssrc, *ps) * ws[..., None]) / tot[..., None]
+    if part == 'torso' and c0 > 0:
+        # the cap over the torso's top: only its rim shows round the neck, the collar's edge. Its normals point up, so no view sees it
+        # squarely: the shirt's own colour
+        out[: int(np.ceil(c0 * h)) + 1] = SHIRT[None, None]
     return out, P
 
 
@@ -429,33 +489,59 @@ while True:
         break
     scale *= 0.96
 
+# ---- the neck's one skin: halfway between the side view's lit neck (between the nape's hair and the throat) and the face's own tone in
+# front (round the mouth), a touch under both as a neck sits under the chin: neither a pale band under the face nor a dark one
+_nb = img[278:304, int(SCX) - 12:int(SCX) + 30].reshape(-1, 3).astype(np.float32)
+_fb = img[240:262, int(FCX) - 35:int(FCX) + 35].reshape(-1, 3).astype(np.float32)
+NECK_SKIN = 0.97 * (np.median(_nb[(_nb[:, 0] > _nb[:, 2] + 25) & (_nb.sum(1) > 180)], axis=0) + np.median(_fb[_fb[:, 0] > _fb[:, 2] + 20], axis=0)) / 2
+
+
+def neck_paint(tex, m):
+    """Neck skin where `m` (0..1): one tone, shaded a little by the picture's own light (never into the chin's shadow)"""
+    shade = np.clip(tex.mean(axis=2, keepdims=True) / NECK_SKIN.mean(), 0.94, 1.03)
+    return tex * (1 - m) + NECK_SKIN[None, None] * shade * m
+
+
+def torso_skin(tex, P):
+    """The throat in the collar's V (the torso's own skin): the neck's skin, so neck and V meet in one tone; and where, for the lift"""
+    r, g, b = tex[..., 0], tex[..., 1], tex[..., 2]
+    m = ((r > b + 18) & (r > g + 8) & (P[..., 1] > wy(350)) & (P[..., 2] > 0.01)).astype(np.float32)
+    m = np.clip(cv2.GaussianBlur(m, (0, 0), 1.2) * 1.4, 0, 1)
+    out = neck_paint(tex, m[..., None])
+    return out * (1 + 0.05 * m[..., None]), m
+
+
 atlas = np.zeros((A, A, 3), np.float32)
+lit = np.zeros((A, A), np.float32)  # the head strip and the throat's skin: the gamma lift below (`lit`)
 valid = np.zeros((A, A), np.uint8)
 strips = {}
 for part in PARTS:
     x, y, w, h = pos[part]
     tex, P = bake(part, w, h)
     if part == 'head':
-        # the neck under the jaw: the picture has it in the chin's shadow, and the side view grows hair into it. Paint it neck skin
-        ref_box = img[240:262, int(FCX) - 35:int(FCX) + 35].reshape(-1, 3).astype(np.float32)
-        skin_ref = np.median(ref_box[(ref_box[:, 0] > ref_box[:, 2] + 20)], axis=0)
-        yy = P[..., 1]
-        # below the jaw the head is neck: all of it skin (shaded by the picture's own light), so neither the collar's cyan nor the
-        # chin's shadow rings it where it meets the shirt
-        band = np.clip((wy(266) - yy) / (wy(266) - wy(277)), 0, 1)[..., None]
-        lum = tex.mean(axis=2, keepdims=True)
-        shade = np.clip(lum / skin_ref.mean(), 0.86, 1.04)
-        tex = tex * (1 - band) + (skin_ref[None, None] * shade) * band
+        # under the jaw the head is neck: one skin, gently shaded by the picture's light, so neither the collar's cyan, the nape's hair nor
+        # the chin's shadow rings it. The jaw and the chin keep the picture (the beard along the jaw) down to where they turn under
+        yy, zz = P[..., 1], P[..., 2]
+        # the jaw's line, as the side view draws it: level under the ear and at the nape's hairline (the back view's row 263), then down
+        # along the jaw to the chin's point
+        jaw = wy(np.interp(zz, [-0.03, 0.0, 0.03, 0.112], [263, 263, 263, 297]))
+        band = np.clip((jaw - yy) / (8 * K), 0, 1)
+        tex = neck_paint(tex, band[..., None])
         # the face reads a touch brighter after the stylize pass darkens the highlights
         tex = tex * 1.05
+    if part == 'torso':
+        tex, skin_m = torso_skin(tex, P)
+        lit[y:y + h, x:x + w] = skin_m
     atlas[y:y + h, x:x + w] = tex
     valid[y:y + h, x:x + w] = 1
     t_rings, c0, c1, _, _ = layout(part)
     strips[part] = {'x': x, 'y': y, 'w': w, 'h': h, 't': [round(t, 5) for t in t_rings]}
 # the front half of the torso again, without the ID (uvAlt when the ID is off)
 x, y, w, h = pos['torsoNoId']
-tex, _ = bake('torso', w * 2, h, src_front_noid)
+tex, P = bake('torso', w * 2, h, src_front_noid)
+tex, skin_m = torso_skin(tex, P)
 atlas[y:y + h, x:x + w] = tex[:, w // 2: w // 2 + w]
+lit[y:y + h, x:x + w] = skin_m[:, w // 2: w // 2 + w]
 valid[y:y + h, x:x + w] = 1
 strips['torsoNoId'] = {'x': x - w // 2, 'y': y, 'w': w * 2, 'h': h, 'from': 0.25, 'to': 0.75}
 # the Santa hat's red and white, as flat swatches
@@ -480,9 +566,11 @@ paint = paint * 0.72 + step * 0.28
 highlight = np.clip((paint.mean(axis=2, keepdims=True) - 205) / 50, 0, 1)
 paint = paint - highlight * 14
 atlas = np.clip(paint, 0, 255)
-# the head strip alone: a gamma lift (shadows up most, highlights barely) so the eyes and features still read in shade and indoors
+# the head strip (and the throat in the collar's V, so the two match): a gamma lift (shadows up most, highlights barely) so the eyes and features still read in shade and indoors
 hx, hy, hw, hh = pos['head']
-atlas[hy:hy + hh, hx:hx + hw] = 255 * (atlas[hy:hy + hh, hx:hx + hw] / 255) ** 0.82
+lit[max(0, hy - 2):hy + hh + 2, max(0, hx - 2):hx + hw + 2] = 1  # and its margin: the seam at the back samples half from it
+lit = lit[..., None]
+atlas = atlas * (1 - lit) + 255 * (atlas / 255) ** 0.82 * lit
 
 Image.fromarray(atlas.astype(np.uint8)).save(OUT_TEX, 'WEBP', quality=84, method=6)
 if DEBUG:
@@ -491,7 +579,7 @@ if DEBUG:
 
 shape = {
     'K': round(K, 7), 'sole': SOLE, 'atlas': A,
-    'head': head, 'torso': torso, 'legs': {'right': legs[-1], 'left': legs[1]},
+    'head': head, 'neck': NECK_RING, 'torso': torso, 'collar': COLLAR_RINGS, 'legs': {'right': legs[-1], 'left': legs[1]},
     'arms': {'right': arms[-1], 'left': arms[1]},
     'parts': {k: {'seg': v['seg'], 'exp': v['exp'], 'caps': v['caps']} for k, v in PARTS.items()},
     'strips': strips,

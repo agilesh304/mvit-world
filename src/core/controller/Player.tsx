@@ -129,6 +129,13 @@ const SHOT_DRONE = (() => {
   const [zoom, pitch] = [Number(q.get('zoom')), Number(q.get('dpitch'))];
   return { zoom: Number.isFinite(zoom) ? zoom : 0, pitch: Number.isFinite(pitch) ? pitch : 0 };
 })();
+/** `?shotfov=N&shotaim=N`: for close-up shots (the hero's neck), a narrower lens and the aim's height above the capsule centre */
+const SHOT_LENS = (() => {
+  if (typeof window === 'undefined') return { fov: 0, aim: null as number | null };
+  const q = new URLSearchParams(window.location.search);
+  const [fov, aim] = [Number(q.get('shotfov')), Number(q.get('shotaim'))];
+  return { fov: Number.isFinite(fov) && fov > 1 ? fov : 0, aim: q.has('shotaim') && Number.isFinite(aim) ? aim : null };
+})();
 const _tpsLocal = new THREE.Ray();
 /** Selfie Mode: the face, the lens and where it looks, and the blend's own camera */
 const _selfieHead = new THREE.Vector3();
@@ -556,6 +563,7 @@ export const Player: React.FC<PlayerProps> = ({
     }
     const view = Object.assign(_view, rig.update(dt, size.width / Math.max(1, size.height)));
     view.yawOffset += SHOT_ORBIT;
+    if (SHOT_LENS.fov) view.fov = SHOT_LENS.fov;
     // Sprinting in the follow view: a little further back and a little wider (not with reduced motion, not when zoomed out)
     const sprintGoal = !calm && spawned && !s.seat && cameraMode === 'third' ? THREE.MathUtils.smoothstep(speed.current, 6.5, 9.5) : 0;
     sprintView.current += (sprintGoal - sprintView.current) * (1 - Math.exp(-(sprintGoal > sprintView.current ? 1.8 : 2.5) * dt));
@@ -702,7 +710,9 @@ export const Player: React.FC<PlayerProps> = ({
     }
     // Close behind aim at the shoulders a little ahead, wide views above the head, level when a wall pushed the camera in (aimHeight)
     const reach = Math.hypot(_desiredCamPos.x - target.x, _desiredCamPos.z - target.z);
-    const { y: lookGoal, wide } = aimHeight(cameraMode, view.dist, reach, ducked);
+    const aimed = aimHeight(cameraMode, view.dist, reach, ducked);
+    const { wide } = aimed;
+    const lookGoal = SHOT_LENS.aim ?? aimed.y;
     lookY.current += (lookGoal - lookY.current) * (1 - Math.exp(-6 * dt));
     if (!Number.isFinite(lookY.current)) lookY.current = lookGoal;
     viewAim(_lookDir, target, boomYaw, view, lookY.current, view.ahead * (1 - wide)).sub(camera.position);
