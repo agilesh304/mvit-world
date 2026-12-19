@@ -2027,27 +2027,47 @@ console.log('\n== Live students and votes ==');
     check('the relay list keeps only TURN servers with credentials, never port 53 (browsers stall on it)',
       kept.length === 1 && (kept[0].urls as string[]).length === 5 && !(kept[0].urls as string[]).some((u) => /:53\?/.test(u)) && junk.every((j) => readRelays(j).length === 0) && readRelays({ iceServers: { urls: 'turn:t.example.com:3478', username: 'u', credential: 'c' } }).length === 1);
 
-    let minted = 0;
-    const cloudflare = (async (url: string, init?: RequestInit) => {
-      minted++;
-      const auth = (init?.headers as Record<string, string>)?.authorization;
-      if (!String(url).includes('/v1/turn/keys/key12345abc/credentials/generate-ice-servers') || auth !== 'Bearer secret-token' || init?.method !== 'POST') return new Response('no', { status: 401 });
-      return new Response(JSON.stringify(cf), { headers: { 'content-type': 'application/json' } });
+    // Metered's credentials API answers with the array itself
+    const metered = [
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      { urls: 'turn:global.relay.metered.ca:80', username: 'mu', credential: 'mc' },
+      { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: 'mu', credential: 'mc' },
+      { urls: 'turn:global.relay.metered.ca:443', username: 'mu', credential: 'mc' },
+      { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: 'mu', credential: 'mc' },
+    ];
+    let asks = 0;
+    const meteredApi = (async (url: string) => {
+      asks++;
+      if (!String(url).startsWith('https://mvit-world.metered.live/api/v1/turn/credentials?apiKey=')) return new Response('no', { status: 404 });
+      if (!String(url).endsWith('apiKey=secret-key')) return new Response(JSON.stringify({ error: 'Invalid API key' }), { status: 401 });
+      return new Response(JSON.stringify(metered), { headers: { 'content-type': 'application/json' } });
     }) as typeof fetch;
+    const from = (h: Record<string, string>) => new Request('https://mvit-world.pages.dev/api/turn', { headers: h });
+    const ourSite = from({ referer: 'https://mvit-world.pages.dev/?autospawn' });
+    const KEY = { METERED_API_KEY: 'secret-key' };
+    const json = async (r: Promise<Response>) => { const res = await r; return { status: res.status, body: (await res.json()) as { iceServers: RTCIceServer[]; ttl: number } }; };
     forgetTurn();
-    const bare = (await (await turnReply({})).json()) as { iceServers: unknown[] };
+    const noKey = await json(turnReply(ourSite, {}, meteredApi));
     let t = 1000;
-    const first = (await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'secret-token' }, cloudflare, () => t)).text());
-    t += 3600_000;
-    const again = await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'secret-token' }, cloudflare, () => t)).text();
-    const mintedOnce = minted === 1; // the second ask, an hour on, was answered from memory
+    const firstRes = await turnReply(ourSite, KEY, meteredApi, () => t);
+    const first = await firstRes.text();
+    t += 1800_000;
+    const again = await (await turnReply(from({ origin: 'https://24f4a8b4.mvit-world.pages.dev' }), KEY, meteredApi, () => t)).text();
+    const fetchedOnce = asks === 1; // half an hour on, answered from memory
+    const strangers = await Promise.all(
+      [{ origin: 'https://evil.example' }, { referer: 'https://mvit-world.pages.dev.evil.example/' }, { referer: 'http://mvit-world.pages.dev/' }, { origin: 'null' }, {}].map((h) => json(turnReply(from(h), KEY, meteredApi, () => t)))
+    );
     forgetTurn();
-    const refused = (await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'wrong' }, cloudflare)).json()) as { iceServers: unknown[] };
-    const down = (await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'secret-token' }, (async () => { throw new Error('offline'); }) as typeof fetch)).json()) as { iceServers: unknown[] };
+    const wrongKey = await json(turnReply(ourSite, { METERED_API_KEY: 'nope' }, meteredApi));
+    const capped = await json(turnReply(ourSite, KEY, (async () => new Response('Quota exceeded', { status: 402 })) as typeof fetch));
+    const down = await json(turnReply(ourSite, KEY, (async () => { throw new Error('https://mvit-world.metered.live/...apiKey=secret-key unreachable'); }) as typeof fetch));
     forgetTurn();
     const body = JSON.parse(first) as { iceServers: RTCIceServer[]; ttl: number };
-    check('/api/turn mints relay credentials with the key, keeps them for hours, never shows the token, and answers an empty list without a key or when Cloudflare refuses',
-      bare.iceServers.length === 0 && body.iceServers.length === 1 && body.ttl > 3600 && again === first && mintedOnce && !first.includes('secret-token') && refused.iceServers.length === 0 && down.iceServers.length === 0);
+    check('/api/turn hands this site\'s pages Metered\'s relays (kept an hour, the key never in a reply), refuses other sites, and answers an empty list without a key, with a wrong key, at the monthly cap or with Metered down',
+      firstRes.status === 200 && body.iceServers.length === 4 && body.iceServers.every((x) => x.username === 'mu') && body.ttl > 0 && again === first && fetchedOnce &&
+        !first.includes('secret-key') && strangers.every((x) => x.status === 403 && x.body.iceServers.length === 0) &&
+        [noKey, wrongKey, capped, down].every((x) => x.status === 200 && x.body.iceServers.length === 0) && !JSON.stringify(down).includes('secret-key'),
+      `${body.iceServers.length} relays`);
 
     resetRelays();
     // `vite dev`: no functions, the SPA answers with the page itself

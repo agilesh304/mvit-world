@@ -1,50 +1,67 @@
 import { readRelays } from '../../src/core/net/iceServers';
 
 /**
- * The relay for players who cannot reach each other directly (mobile data, carrier-grade NAT): GET /api/turn -> { iceServers, ttl }, short-lived
- * credentials for Cloudflare's TURN service (src/core/net/iceServers.ts asks once per visit and adds them to every Peer).
+ * The relay for players who cannot reach each other directly (mobile data, carrier-grade NAT): GET /api/turn -> { iceServers, ttl }, TURN
+ * credentials for Metered's relay (src/core/net/iceServers.ts asks once per visit and adds them to every Peer, after STUN: ICE takes a direct
+ * path whenever there is one, `iceTransportPolicy` stays 'all', so the relay carries only the pairs that need it).
  *
- * Needs two secrets on the Pages project (Settings, Variables and Secrets, Production), from Cloudflare's dashboard (Realtime, TURN Server,
- * create a key): `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. Without them the reply is an empty list and the game keeps to STUN, as before.
- * The token never leaves this function; what goes to the browser are credentials that expire by themselves.
+ * Needs one secret on the Pages project (Settings, Variables and Secrets, Production): `METERED_API_KEY`, the app's TURN Credential API key
+ * (dashboard of mvit-world.metered.live). It stays here: never in the reply, never logged. Without it, or when Metered errs or refuses (its
+ * monthly cap), the reply is an empty list and the game keeps to STUN.
+ *
+ * The free plan carries 500 MB a month, so only pages of this site get the credentials: the request's Origin, or else its Referer (a
+ * same-origin GET sends no Origin), must be the main site or one of its preview deploys. Anyone can fake those headers outside a browser;
+ * what this stops is other sites' pages using the relay through their visitors.
  */
 interface Context {
-  env: { TURN_KEY_ID?: string; TURN_KEY_API_TOKEN?: string };
+  request: Request;
+  env: { METERED_API_KEY?: string };
 }
 
-/** How long the minted credentials live; this instance hands the same ones out for half of that */
-export const TURN_TTL = 86400;
+const METERED = 'https://mvit-world.metered.live/api/v1/turn/credentials';
+/** The credentials are the app's own and last until revoked: this instance hands the same ones out for an hour, the browser keeps them as long */
+export const TURN_KEEP_S = 3600;
 let memo: { until: number; body: string } | null = null;
 
-const reply = (body: string, keep: boolean) =>
-  new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': keep ? 'private, max-age=3600' : 'no-store' } });
-const none = () => reply(JSON.stringify({ iceServers: [], ttl: 0 }), false);
-
-/** The reply, with the fetch and the clock from outside so verify can play it */
-export async function turnReply(env: Context['env'], fetcher: typeof fetch = fetch, now: () => number = Date.now): Promise<Response> {
-  const id = env.TURN_KEY_ID?.trim();
-  const token = env.TURN_KEY_API_TOKEN?.trim();
-  if (!id || !token || !/^[A-Za-z0-9_-]{8,128}$/.test(id)) return none();
-  if (memo && now() < memo.until) return reply(memo.body, true);
+/** https://mvit-world.pages.dev and its preview deploys (https://<id>.mvit-world.pages.dev), nothing else */
+export function ourPage(request: Request): boolean {
+  const from = request.headers.get('origin') ?? request.headers.get('referer');
+  if (!from) return false;
   try {
-    const res = await fetcher(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ttl: TURN_TTL }),
-    });
-    if (!res.ok) return none();
-    const iceServers = readRelays(await res.json());
-    if (!iceServers.length) return none();
-    const body = JSON.stringify({ iceServers, ttl: TURN_TTL / 2 });
-    memo = { until: now() + (TURN_TTL / 2) * 1000, body };
-    return reply(body, true);
+    const { protocol, hostname } = new URL(from);
+    return protocol === 'https:' && (hostname === 'mvit-world.pages.dev' || /^[a-z0-9-]+\.mvit-world\.pages\.dev$/.test(hostname));
   } catch {
-    return none();
+    return false;
   }
 }
-/** Verify: forget the minted credentials */
+
+const reply = (body: string, keep: boolean, status = 200) =>
+  new Response(body, { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': keep ? `private, max-age=${TURN_KEEP_S}` : 'no-store' } });
+const none = (status = 200) => reply(JSON.stringify({ iceServers: [], ttl: 0 }), false, status);
+
+/** The reply, with the fetch and the clock from outside so verify can play it */
+export async function turnReply(request: Request, env: Context['env'], fetcher: typeof fetch = fetch, now: () => number = Date.now): Promise<Response> {
+  if (!ourPage(request)) return none(403);
+  const key = env.METERED_API_KEY?.trim();
+  if (!key) return none();
+  if (memo && now() < memo.until) return reply(memo.body, true);
+  try {
+    const res = await fetcher(`${METERED}?apiKey=${encodeURIComponent(key)}`, { headers: { accept: 'application/json' } });
+    if (!res.ok) return none();
+    // Metered answers with the array itself: [{ urls: 'stun:...' }, { urls: 'turn:...', username, credential }, ...]
+    const raw: unknown = await res.json();
+    const iceServers = readRelays(Array.isArray(raw) ? { iceServers: raw } : raw);
+    if (!iceServers.length) return none();
+    const body = JSON.stringify({ iceServers, ttl: TURN_KEEP_S });
+    memo = { until: now() + TURN_KEEP_S * 1000, body };
+    return reply(body, true);
+  } catch {
+    return none(); // never the error itself: it could hold the request's URL, key and all
+  }
+}
+/** Verify: forget the kept credentials */
 export const forgetTurn = (): void => {
   memo = null;
 };
 
-export const onRequestGet = ({ env }: Context): Promise<Response> => turnReply(env);
+export const onRequestGet = ({ request, env }: Context): Promise<Response> => turnReply(request, env);
