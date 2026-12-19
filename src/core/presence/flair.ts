@@ -28,19 +28,33 @@ export function startWave(): boolean {
   playerWave.at = now();
   return true;
 }
-/** The player's own speech bubble: a quick-chat line or a fist bump (an `Act` of crowd.ts) */
+/** The player's own speech bubble: a quick-chat line, a phrase, a greeting (an `Act` of crowd.ts) */
 export const playerSay = createStore<{ act: number } | null>(null);
-let saidAt = -1e9;
+/** The player's own last act and when it was said (seconds of performance.now()): greet.ts reads it as it reads everybody's */
+export const playerAct = { act: -1, at: -1e9 };
 let sayTimer = 0;
-/** false while the last line has only just gone up */
-export function startSay(act: number): boolean {
-  if (now() - saidAt < 1.2) return false;
-  saidAt = now();
+/** false while the last line has only just gone up (`force`: a greeting's answer, which never waits) */
+export function startSay(act: number, force = false): boolean {
+  if (!force && now() - playerAct.at < 1.2) return false;
+  playerAct.act = act;
+  playerAct.at = now();
   playerSay.set({ act });
   window.clearTimeout(sayTimer);
   sayTimer = window.setTimeout(() => playerSay.set(null), SAY_SECONDS * 1000);
   return true;
 }
+/** Seconds since the player's own last act */
+export const playerActAgo = (): number => now() - playerAct.at;
+/** Take the player's greeting back (they walked off): their hand comes down */
+export function dropGreeting(): void {
+  playerAct.act = -1;
+}
+
+/**
+ * Where a move together takes the player's own body (LiveLayer works it out each frame, Player follows it): `walk` to the spot (x, z), or
+ * only turn to `yaw`. `stepping` while the walk is under way (the legs step, AvatarKit); Player sets `left` when the player walks off
+ */
+export const greetMove = { on: false, walk: false, x: 0, z: 0, yaw: 0, stepping: false, left: false };
 /** A student waves back a moment later */
 export function npcWavesBack(id: string): void {
   npcWaves[id] = now() + 0.45;

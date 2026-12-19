@@ -1,9 +1,9 @@
 // Run through scripts/verify-world.mjs
 import { readFileSync, statSync } from 'node:fs';
-import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, createHeroRig, getHeroGeometry, heroArmLength, heroHand, heroShoulderP, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
+import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, PHONE, PHONE_KINDS, createHeroRig, getHeroGeometry, heroArmLength, heroForearm, heroGreetHand, heroHand, heroJoints, heroShoulderP, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
 import { HERO_REMOTES, HeroCrowd, remoteSelfieHand } from '../src/core/characters/heroCrowd';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
-import { PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
+import { PHONE_HIDE, PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
 import * as THREE from 'three';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
@@ -80,7 +80,10 @@ import { EASE, LiveCrowd, MAX_LIVE, SNAP_FLASH, packPose, readCard, readPose, re
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
-import { BUMP, QUICK_LINES, readAct } from '../src/core/presence/crowd';
+import { BELL, BUMP, LAST_ACT, OFFER, PHRASE, PHRASES, QUICK_LINES, YES, readAct } from '../src/core/presence/crowd';
+import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
+import { SAY_COOLDOWN } from '../src/ui/SayBar';
+
 import { giftCoins } from '../src/core/data/progressRules';
 import { LANTERNS, TREE, sagAt, strandEnds } from '../src/seasons/christmas/site';
 import { SHADOW_LAYER } from '../src/core/scene/shadowCasters';
@@ -2073,6 +2076,26 @@ console.log('\n== Live students and votes ==');
     const talked = guestOf.heard.join().startsWith('wave') && hubOf.heard.join().startsWith('1 ');
     check('two devices that open the campus see each other with name and department, and wave and quick chat arrive', met && talked && agi.campus.status.get().others === 1, `${agi.sees()} | ${divya.sees()} | ${agi.heard} | ${divya.heard}`);
     check('their votes add up the moment they meet, and a new vote shows on the other screen at once', joint && live);
+    // a handshake across the channel: the guest holds a hand out to the hub, the hub meets it; a phrase for everyone reaches the other
+    // screen without being for anybody in particular (the hub lets a guest act once in 0.9 s)
+    {
+      const hubId = [...guestOf.campus.crowd.people.keys()][0];
+      const guestId = [...hubOf.campus.crowd.people.keys()][0];
+      guestOf.heard.length = 0;
+      hubOf.heard.length = 0;
+      await w.run(1);
+      guestOf.campus.act(hubId, OFFER.shake);
+      await w.run(0.5);
+      const offered = hubOf.heard.join() === `${OFFER.shake} ${guestOf === agi ? 'Agi' : 'Divya'}` && hubOf.campus.crowd.people.get(guestId)?.said === OFFER.shake;
+      hubOf.campus.act(guestId, YES.shake);
+      await w.run(0.5);
+      const met = guestOf.heard.join() === `${YES.shake} ${hubOf === agi ? 'Agi' : 'Divya'}` && guestOf.campus.crowd.people.get(hubId)?.said === YES.shake;
+      await w.run(1);
+      guestOf.campus.act('', PHRASE + 2);
+      await w.run(0.5);
+      const phrase = hubOf.campus.crowd.people.get(guestId)?.said === PHRASE + 2 && hubOf.heard.length === 1;
+      check('a handshake offer and its yes cross the campus channel to the one they are for; a phrase reaches everyone and is for nobody', offered && met && phrase, `offered ${offered} met ${met} phrase ${phrase} | ${hubOf.heard} | ${guestOf.heard}`);
+    }
 
     // the hub reloads (its page hands the id back), then comes back
     hubOf.campus.sleep();
@@ -2294,7 +2317,52 @@ console.log('\n== Live students and votes ==');
   c.act('p0', BUMP);
   const fist = p.waved === 0;
   c.step(1 / 60);
-  check('quick chat is a number from a short list, in both voices; anything else from a stranger is dropped', heard && fist && p.saidAgo > 0 && c.act('p1', 0) === null && [0, 3, BUMP].every((n) => readAct(n) === n) && [-1, BUMP + 1, 1.5, '2', null, NaN].every((n) => readAct(n) === null) && [COPY.general, COPY.local].every((x) => x.person.lines.length === QUICK_LINES && x.person.lines.every((l) => l.length > 0 && l.length <= 24)));
+  check('quick chat is a number from a short list, in both voices; anything else from a stranger is dropped', heard && fist && p.saidAgo > 0 && c.act('p1', 0) === null && [0, 3, BUMP, PHRASE, PHRASE + PHRASES - 1, OFFER.shake, YES.selfie, BELL, LAST_ACT].every((n) => readAct(n) === n) && [-1, LAST_ACT + 1, 1.5, '2', null, NaN].every((n) => readAct(n) === null) && [COPY.general, COPY.local].every((x) => x.person.lines.length === QUICK_LINES && x.person.lines.every((l) => l.length > 0 && l.length <= 24)));
+  {
+    // the reaction bar: six phrases in each voice, short enough for a pill and a bubble, sent as numbers after the lines; the greetings in
+    // both voices; the act numbers do not overlap
+    const voices = [COPY.general, COPY.local];
+    const phrasesOk = voices.every((x) => x.person.phrases.length === PHRASES && new Set(x.person.phrases).size === PHRASES && x.person.phrases.every((l) => l.length > 3 && [...l].length <= 24));
+    const greetsOk = voices.every((x) => GREET_KINDS.every((k) => { const g = x.person.greet[k]; return [g.button, g.offer, g.yes, g.accept, g.invite('Asha'), g.sent('Asha')].every((t) => t.length > 0 && t.length <= 44) && g.invite('Asha').includes('Asha'); }) && x.person.bell.length > 0 && x.person.tooFar('Asha').includes('Asha'));
+    const numbers = [...Array.from({ length: QUICK_LINES }, (_, i) => i), BUMP, ...Array.from({ length: PHRASES }, (_, i) => PHRASE + i), ...GREET_KINDS.map((k) => OFFER[k]), ...GREET_KINDS.map((k) => YES[k]), BELL];
+    const distinct = new Set(numbers).size === numbers.length && Math.max(...numbers) === LAST_ACT && GREET_KINDS.every((k) => greetOf(OFFER[k])?.kind === k && greetOf(OFFER[k])?.yes === false && greetOf(YES[k])?.yes === true) && greetOf(PHRASE) === null && greetOf(BELL) === null;
+    check('the reaction bar holds six campus phrases in both voices; handshake, fist bump and selfie together have their own offer and yes; every act is its own number', phrasesOk && greetsOk && distinct && SAY_COOLDOWN >= 0.95, `phrases ${phrasesOk}, greetings ${greetsOk}, numbers ${distinct}`);
+    // a handshake played through as every screen sees it: held out, met by the one in front, pumped, then over; a stranger's yes or an old
+    // one meets nothing
+    const show = (): GreetShow => ({ kind: null, amount: 0, together: false, t: 0, partner: null });
+    const a: GreetPerson = { x: 0, z: 0, said: OFFER.shake, saidAgo: 0.6 };
+    const b: GreetPerson = { x: GREET.gap, z: 0, said: 3, saidAgo: 20 };
+    const far: GreetPerson = { x: 6, z: 0, said: YES.shake, saidAgo: 0.2 };
+    const held = greetShow(a, [b, far], show());
+    const heldOk = held.kind === 'shake' && held.amount > 0.99 && !held.together && held.partner === null;
+    b.said = YES.shake;
+    b.saidAgo = 0.3;
+    a.saidAgo = 2;
+    const metA = greetShow(a, [b, far], show());
+    const metB = greetShow(b, [a, far], show());
+    const metOk = metA.together && metA.partner === b && Math.abs(metA.t - 0.3) < 1e-9 && metA.amount > 0.6 && metB.together && metB.partner === a && metB.kind === 'shake';
+    b.saidAgo = GREET.together.shake + 0.1;
+    a.saidAgo = GREET.together.shake + 1;
+    const overOk = greetShow(a, [b], show()).amount === 0 && greetShow(b, [a], show()).amount === 0;
+    // a yes from before the offer, or a fist bump's yes, does not meet a handshake
+    b.saidAgo = 3;
+    a.saidAgo = 1;
+    const oldYes = !greetShow(a, [b], show()).together;
+    b.said = YES.bump;
+    b.saidAgo = 0.2;
+    const otherKind = !greetShow(a, [b], show()).together;
+    a.saidAgo = GREET.offer + 0.1;
+    const lapsed = greetShow(a, [], show()).amount === 0;
+    // a selfie offer holds no hand out; the guest's yes is a wave
+    const host: GreetPerson = { x: 0, z: 0, said: OFFER.selfie, saidAgo: 3 };
+    const guest: GreetPerson = { x: 0.6, z: -0.1, said: YES.selfie, saidAgo: 1 };
+    const selfieOk = greetShow(host, [], show()).amount === 0 && greetShow(guest, [host], show()).amount > 0.99 && greetShow(guest, [host], show()).partner === host;
+    // where the one who meets it stands: the gap in front of the offerer, turned to them; beside a selfie's host on the lens side
+    const spot = meetSpot('shake', { x: 3, z: 0 }, { x: 0, z: 0, yaw: 0 }, 0);
+    const beside = meetSpot('selfie', { x: 3, z: 3 }, { x: 0, z: 0, yaw: 0 }, 0.4);
+    const spotOk = Math.abs(spot.x - GREET.gap) < 1e-9 && Math.abs(spot.z) < 1e-9 && Math.abs(spot.yaw + Math.PI / 2) < 1e-9 && Math.abs(beside.x - GREET.guest.side) < 1e-9 && beside.z < 0 && beside.yaw < 0.4 && beside.yaw > -0.3;
+    check('a handshake plays out the same on every screen: the hand held out, met by the yes in front of it, pumped, then down; old, far or other yeses meet nothing; a selfie guest waves beside the host', heldOk && metOk && overOk && oldYes && otherKind && lapsed && selfieOk && spotOk, `held ${heldOk} met ${metOk} over ${overOk} old ${oldYes} other ${otherKind} lapsed ${lapsed} selfie ${selfieOk} spot ${spotOk}`);
+  }
   const peeks = ['gate-sprint', 'surprise-viva', 'bora-drive', 'dept-turf', 'canteen-rush'];
   check('the board announces five sneak peeks, each in both voices and none of them startable', peeks.every((id) => { const x = getActivity(id); return x?.status === 'soon' && !x.Scene && x.title.general !== x.title.local && x.pitch.general !== x.pitch.local; }));
 }
@@ -2591,8 +2659,8 @@ console.log('\n== Sit and chill ==');
     const atlasBytes = statSync('public/textures/hero-atlas.webp').size;
     const heroRigBytes = statSync('src/core/characters/heroRig.ts').size + statSync('src/core/characters/heroShape.ts').size;
     check(
-      'the hero is one skinned mesh with one material: one draw call, 800 to 2,600 triangles (body, Santa hat and wardrobe, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
-      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 2600 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
+      'the hero is one skinned mesh with one material: one draw call, 800 to 2,800 triangles (body, Santa hat, wardrobe and the selfie phone, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
+      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 2800 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
       `${tris} triangles, ${rig.bones.length} bones`
     );
     check('the hero atlas and its code stay under 300 KB together', atlasBytes + heroRigBytes < 300_000, `atlas ${(atlasBytes / 1024).toFixed(1)} KB + rig and shape ${(heroRigBytes / 1024).toFixed(1)} KB`);
@@ -2673,7 +2741,7 @@ console.log('\n== Sit and chill ==');
       let chestAir = Infinity;
       for (let i = 0; i < kinds.length; i++) {
         const k = Math.round(kinds[i]);
-        if (k < 4) continue;
+        if (k < 4 || k > 8) continue;
         const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
         if (bone[i * 4] !== (k === 4 || k === 6 ? 2 : 1)) faults.push(`a piece ${k} vertex is not on its bone`);
         if (k === 4 && !(y > 1.36 && y < 1.5)) faults.push(`cap at y ${y.toFixed(3)}`);
@@ -2691,6 +2759,66 @@ console.log('\n== Sit and chill ==');
       );
     }
     check('the hero poses as the old avatar does: the hand hangs at the hip, aims at shoulder height, comes to the lips; a sprint and a kick hold together', faults.length === 0, faults.join('; ') || `rest ${at(rest)}, aim ${at(aim)}, lips ${at(mouth)}`);
+    // Selfie Mode's phone: in the same mesh, on the P palm, a slim slab at the hand with a screen and a flash; the stick runs out along the
+    // forearm; all of it folded unless a selfie is on
+    {
+      const pos = heroGeo.attributes.position.array as Float32Array;
+      const bone = heroGeo.attributes.skinIndex.array as Uint16Array;
+      const J = heroJoints();
+      const palm = J.pos[HERO_BONE.palmP];
+      const down = heroForearm();
+      const bad: string[] = [];
+      let stickFar = 0;
+      for (let i = 0; i < kinds.length; i++) {
+        const k = Math.round(kinds[i]);
+        if (k < PHONE_KINDS.phone) continue;
+        const v = new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+        if (bone[i * 4] !== HERO_BONE.palmP) bad.push(`phone part ${k} off the palm bone`);
+        const along = v.clone().sub(palm).dot(down);
+        if (k === PHONE_KINDS.stick) stickFar = Math.max(stickFar, along);
+        else if (!(v.distanceTo(palm) < PHONE.hh + PHONE.along + 0.03)) bad.push(`phone part ${k} ${(v.distanceTo(palm) * 1200).toFixed(0)} mm from the palm`);
+      }
+      const phoneTris = [PHONE_KINDS.phone, PHONE_KINDS.screen, PHONE_KINDS.stick, PHONE_KINDS.flash].map((k) => trisOf(k - 0.5, k + 0.5));
+      const pool = new HeroCrowd(1);
+      pool.begin();
+      const r1 = pool.draw('snapper', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, wear: 0, look: 0, phone: 1, stick: 1, shutter: 0.5 }, 3);
+      const up = r1 ? [r1.uniforms.uPhone.value, r1.uniforms.uStick.value, r1.uniforms.uShutter.value].join() : '';
+      pool.end();
+      pool.begin();
+      const r2 = pool.draw('snapper', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, wear: 0, look: 0 }, 3);
+      const down0 = r2 ? r2.uniforms.uPhone.value + r2.uniforms.uStick.value + r2.uniforms.uShutter.value : -1;
+      pool.end();
+      pool.dispose();
+      const reach = r1 ? r1.uniforms.uStickReach.value.length() : 0;
+      check(
+        'the selfie phone is part of the hero mesh (no draw call of its own): a slim phone, its screen and flash at the left hand, a stick along the forearm, shown only while a selfie is on (and folded on the local lens)',
+        bad.length === 0 && phoneTris.every((n) => n >= 8) && Math.abs(stickFar - (PHONE.along + PHONE.stick + PHONE.deep / 2)) < 0.02 && up === '1,1,0.5' && down0 === 0 && Math.abs(reach - PHONE.stick) < 1e-6 && PHONE_HIDE > 0.5 && PHONE_HIDE < 1 && PHONE.hh * 2 * 1.2 > 0.12 && PHONE.hh * 2 * 1.2 < 0.18,
+        bad.slice(0, 3).join('; ') || `${phoneTris.join(' + ')} triangles, stick ${(stickFar * 1200).toFixed(0)} mm out, phone ${(PHONE.hh * 2 * 1200).toFixed(0)} mm tall`
+      );
+    }
+    // the greeting hand: a handshake's palms meet halfway at the gap, a fist bump's knuckles touch at the tap
+    {
+      const greetRig = createHeroRig();
+      const palmAt = (kind: 'shake' | 'bump', t: number) => {
+        const h = GREET_HAND[kind];
+        const m = greetHandMotion(kind, true, t);
+        poseHero(greetRig, { ...base, greet: 1, greetHand: new THREE.Vector3(h.x, h.y + m.dy, h.z + m.dz) });
+        return heroGreetHand(greetRig, new THREE.Vector3());
+      };
+      poseHero(greetRig, { ...base });
+      const hanging = heroGreetHand(greetRig, new THREE.Vector3());
+      // the partner faces back from the gap: their palm (x, y, z) is (-x, y, gap - z) here
+      const apart = (v: THREE.Vector3) => Math.hypot(2 * v.x, GREET.gap - 2 * v.z);
+      const shake = palmAt('shake', GREET.lead + 0.6);
+      const bump = palmAt('bump', GREET.lead);
+      const away = palmAt('bump', 1.6);
+      greetRig.dispose();
+      check(
+        'a handshake meets halfway: the right palms at the gap within 3 cm, at a handshake height; a fist bump\'s fists touch at the tap and spring back after',
+        apart(shake) < 0.025 && shake.y > 0.78 && shake.y < 0.95 && Math.abs(apart(bump) - 2 * 0.045) < 0.025 && apart(away) > apart(bump) + 0.12 && hanging.distanceTo(shake) > 0.25,
+        `shake ${(apart(shake) * 1200).toFixed(0)} mm apart at y ${shake.y.toFixed(2)}, bump ${(apart(bump) * 1200).toFixed(0)} mm, after ${(apart(away) * 1200).toFixed(0)} mm`
+      );
+    }
   }
 
   // ---- The awning hangs clear of the menu board for everyone who stands in front of the counter

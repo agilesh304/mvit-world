@@ -196,6 +196,10 @@ const SHOTS = [
   { name: 'xmas-apj-day', device: DESKTOP, query: 'autospawn&season=christmas&id=1&at=25.9,-8.3,-1.746&time=11:00', wait: 6 },
   // Living world: Biscuit the canteen dog lying at home south of the stall; a tea in the hand, seen from the front at the counter; Biscuit
   // following (already a friend) with a samosa still in hand, from the front on a phone; and from the eyes, the held chip on the HUD
+  // the reaction bar (ui/SayBar.tsx) open on a desktop and a phone, and a phrase floating over the player's head
+  { name: 'say-bar', device: DESKTOP, query: 'autospawn&id=1&at=9.5,-62,1.25&time=10:00&say=open', wait: 7 },
+  { name: 'say-bar-phone', device: PHONE, query: 'autospawn&touch=1&id=1&at=9.5,-62,1.25&time=10:00&say=open', wait: 7 },
+  { name: 'say-bubble', device: DESKTOP, query: 'autospawn&id=1&view=front&at=9.5,-62,1.25&time=10:00&say=2', wait: 8 },
   { name: 'dog-home', device: DESKTOP, query: 'autospawn&id=1&at=9.5,-62,1.25&time=10:00', wait: 6 },
   { name: 'canteen-hold', device: PHONE, query: 'autospawn&touch=1&id=1&view=front&hold=tea&at=4.4,-71.6,-1.571&time=10:00', wait: 7 },
   { name: 'dog-follow', device: PHONE, query: 'autospawn&touch=1&id=1&view=front&hold=samosa&dog=follow&at=5.5,-60,3.14&time=16:30', wait: 8 },

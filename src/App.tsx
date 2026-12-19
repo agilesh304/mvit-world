@@ -120,8 +120,11 @@ import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway } from './core/presence/campusNet';
-import { BUMP } from './core/presence/crowd';
-import { npcWavesBack, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
+import { BUMP, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { GREET, greetOf, type GreetKind } from './core/presence/greet';
+import { GreetInvite } from './ui/GreetInvite';
+import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
+import { npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
@@ -796,6 +799,14 @@ export function App() {
     if (waveTarget?.kind === 'live') openLive(waveTarget.id);
   };
   const onChat = useCallback(() => chatNowRef.current(), []);
+  /** Acts go out at most one in 0.95 s (the hub drops a guest's quicker ones): a greeting's yes right after an offer waits its turn */
+  const actSentAt = useRef(-1e9);
+  const sendActPaced = (to: string, act: number) => {
+    const wait = Math.max(0, actSentAt.current + 950 - performance.now());
+    actSentAt.current = performance.now() + wait;
+    if (wait > 0) window.setTimeout(() => sendAct(to, act), wait);
+    else sendAct(to, act);
+  };
   /** A quick line or a fist bump: the bubble goes up over the player's own head, here and on every screen of the channel */
   const actAt = (id: string, act: number) => {
     const p = crowd.people.get(id);
@@ -807,14 +818,125 @@ export function App() {
       sfx.buzz(20);
       sayCopy((c) => ({ title: c.person.bumpSent(p.card.name), body: '' }));
     }
-    sendAct(id, act);
+    sendActPaced(id, act);
   };
+  /**
+   * The moves made together (presence/greet.ts). An offer from another player stands as an invite (ui/GreetInvite.tsx) for GREET.offer
+   * seconds; pressing the same move for them meets it (a yes), anything else holds this player's own offer out to them. Two offers that cross
+   * meet each other
+   */
+  const invites = useRef(new Map<string, { kind: GreetKind; at: number }>());
+  const myOffer = useRef<{ id: string; kind: GreetKind; at: number } | null>(null);
+  const [invite, setInvite] = useState<{ id: string; kind: GreetKind } | null>(null);
+  const greetAt = (id: string, kind: GreetKind) => {
+    const p = crowd.people.get(id);
+    if (!p || onStage.current) return;
+    sfx.unlock();
+    if (Math.hypot(p.x - playerPosRef.current.x, p.z - playerPosRef.current.z) > GREET.reach) {
+      sayCopy((c) => ({ title: c.person.tooFar(p.card.name), body: '' }));
+      return;
+    }
+    const theirs = invites.current.get(id);
+    if (theirs?.kind === kind && performance.now() - theirs.at < GREET.offer * 1000) {
+      invites.current.delete(id);
+      setInvite((old) => (old?.id === id ? null : old));
+      myOffer.current = null;
+      startSay(YES[kind], true);
+      sendActPaced(id, YES[kind]);
+      sfx.hello();
+      sfx.buzz(30);
+      setLivePeer(null);
+      if (kind === 'selfie') sayCopy((c) => c.person.selfieGuest(p.card.name));
+      return;
+    }
+    if (!startSay(OFFER[kind])) return;
+    myOffer.current = { id, kind, at: performance.now() };
+    sendActPaced(id, OFFER[kind]);
+    sfx.hello();
+    sayCopy((c) => ({ title: c.person.greet[kind].sent(p.card.name), body: '' }));
+  };
+  const greetRef = useRef(greetAt);
+  greetRef.current = greetAt;
+  const acceptInvite = useCallback(() => {
+    setInvite((old) => {
+      if (old) window.setTimeout(() => greetRef.current(old.id, old.kind), 0);
+      return null;
+    });
+  }, []);
+  const dismissInvite = useCallback(() => setInvite(null), []);
   campusEvents.acted = (p, act) => {
-    if (!once(`acted-${p.id}`, 2) || asleepRef.current) return;
+    if (asleepRef.current) return;
+    const g = greetOf(act);
+    if (g && !g.yes) {
+      invites.current.set(p.id, { kind: g.kind, at: performance.now() });
+      const mine = myOffer.current;
+      // offers that crossed: this player held the same move out to them a moment ago
+      if (mine && mine.id === p.id && mine.kind === g.kind && performance.now() - mine.at < GREET.offer * 1000) {
+        greetRef.current(p.id, g.kind);
+        return;
+      }
+      setInvite({ id: p.id, kind: g.kind });
+      sfx.hello(true);
+      sfx.buzz(20);
+      return;
+    }
+    if (g) {
+      // they met this player's offer
+      const mine = myOffer.current;
+      if (!mine || mine.id !== p.id || mine.kind !== g.kind || playerAct.act !== OFFER[g.kind] || playerActAgo() > GREET.offer + 2) return;
+      myOffer.current = null;
+      sfx.hello(true);
+      sfx.buzz(30);
+      if (g.kind === 'selfie' && selfieAllowedRef.current) {
+        setSelfieReach('stick');
+        startSelfieRef.current();
+        sayCopy((c) => c.person.selfieJoined(p.card.name));
+      }
+      return;
+    }
+    if (act >= PHRASE || !once(`acted-${p.id}`, 2)) return;
     sfx.hello(true);
     sfx.buzz(20);
     sayCopy((c) => (act === BUMP ? c.person.bumped(p.card.name) : { title: p.card.name, body: c.person.lines[act] }));
   };
+  /** The reaction bar (ui/SayBar.tsx): a campus phrase over the player's head for everyone near; the first one waves too */
+  const [sayOpen, setSayOpen] = useState(false);
+  const phraseAt = useRef(-1e9);
+  const toggleSayBar = useCallback(() => setSayOpen((v) => !v), []);
+  const closeSayBar = useCallback(() => setSayOpen(false), []);
+  const sayPhrase = useCallback((i: number) => {
+    if (onStage.current || performance.now() - phraseAt.current < SAY_COOLDOWN * 1000 || !startSay(PHRASE + i)) return false;
+    phraseAt.current = performance.now();
+    sfx.unlock();
+    sfx.hello();
+    sendActPacedRef.current('', PHRASE + i);
+    if (i === 0 && startWave()) sendWave('');
+    return true;
+  }, []);
+  const sendActPacedRef = useRef(sendActPaced);
+  sendActPacedRef.current = sendActPaced;
+  // For shots: `?say=open` opens the reaction bar after arrival, `?say=N` keeps phrase N (0..5) floating over the player's head
+  const sayShot = useRef(searchParams.get('say'));
+  useEffect(() => {
+    const want = sayShot.current;
+    if (!hasArrived || want === null) return;
+    sayShot.current = null;
+    if (want === 'open') {
+      const id = window.setTimeout(() => setSayOpen(true), 2200);
+      return () => window.clearTimeout(id);
+    }
+    if (!/^[0-5]$/.test(want)) return;
+    const again = () => {
+      phraseAt.current = -1e9;
+      sayPhrase(Number(want));
+    };
+    const first = window.setTimeout(again, 1500);
+    const id = window.setInterval(again, (SAY_SECONDS - 0.4) * 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, [hasArrived, sayPhrase]);
   campusEvents.wavedAt = (p) => {
     if (!once(`waved-${p.id}`, 5) || asleepRef.current) return;
     sfx.hello(true);
@@ -977,6 +1099,11 @@ export function App() {
     selfieOn.set(true);
   }, []);
   const endSelfie = useCallback(() => selfieOn.set(false), []);
+  // a selfie together's host raises the phone when the guest steps in (campusEvents.acted, above)
+  const startSelfieRef = useRef(startSelfie);
+  startSelfieRef.current = startSelfie;
+  const selfieAllowedRef = useRef(selfieAllowed);
+  selfieAllowedRef.current = selfieAllowed;
   const retakeSelfie = useCallback(() => setSelfieShot(null), []);
   /**
    * The shutter: the frame is copied (capture.ts) as soon as the camera has come all the way into the selfie (a press while it is still on
@@ -1702,6 +1829,8 @@ export function App() {
         wave={roaming && !seat ? waveTarget : null}
         onWave={onWave}
         onChat={onChat}
+        onSay={!seat ? toggleSayBar : undefined}
+        sayOpen={sayOpen}
         onToggleLowSpec={handleToggleLowSpec}
         onTeleport={handleTeleport}
         onOpenProfileModal={() => setSpawnModalOpen(true)}
@@ -1770,7 +1899,15 @@ export function App() {
 
       <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onWave={(npc) => waveAt({ kind: 'npc', id: npc.id, name: npc.name.split(' ')[0] })} onClose={() => setSelectedNpc(null)} />
 
-      {livePeer && roaming && !hudHidden && !selfieMode && <LiveCard id={livePeer} onAct={actAt} onWave={waveAtLive} onClose={closeLive} />}
+      {livePeer && roaming && !hudHidden && !selfieMode && (
+        <LiveCard id={livePeer} onAct={actAt} onGreet={greetAt} invited={invite?.id === livePeer ? invite.kind : null} onWave={waveAtLive} onClose={closeLive} />
+      )}
+      {invite && roaming && !hudHidden && !asleep && !selfieMode && invite.id !== livePeer && (
+        <GreetInvite id={invite.id} kind={invite.kind} isTouchDevice={quality.isTouchDevice || forceTouch} onAccept={acceptInvite} onDismiss={dismissInvite} />
+      )}
+      {sayOpen && roaming && !hudHidden && !asleep && !selfieMode && !seat && (
+        <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onPick={sayPhrase} onClose={closeSayBar} />
+      )}
 
       {openWindow === 'paper' && (
         <Newspaper

@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { useStore } from '../activities/store';
-import { liveBody, playerWear, santaHat, waveNow } from '../presence/flair';
+import { greetMove, liveBody, playerWear, santaHat, waveNow } from '../presence/flair';
+import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
+import { myGreeting } from '../presence/greetHere';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
 import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { livePlayer, liveView } from '../controller/livePlayer';
@@ -13,7 +15,7 @@ import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatri
 import { SPLASH } from '../league/leagueRules';
 import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroArmLength, heroEnabled, heroHand, heroShoulderP, poseHero, type HeroPose } from './heroRig';
 import { WEAR_MASK } from '../data/wardrobe';
-import { SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
+import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 import { loungeWarmth } from '../world/vipCorner';
 
 /** The capsule's centre floats this far above the ground when standing */
@@ -51,6 +53,13 @@ const _lensQ = new THREE.Quaternion();
 const _bodyQ = new THREE.Quaternion();
 const _shoulder = new THREE.Vector3();
 const _phoneHand = new THREE.Vector3();
+const _greetHand = new THREE.Vector3();
+const _greet: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
+/** Selfie Mode's phone shows in the hand while it comes up and goes down; past this much of the way the lens is the phone, and it folds away
+ *  (it would fill the picture) */
+export const PHONE_HIDE = 0.85;
+/** How long the phone's screen and flash light up after a shutter press, seconds */
+export const SHUTTER_FLASH = 0.4;
 const _toBody = new THREE.Matrix4();
 /** Past this share of a kick (the foot is through the ball), a new press starts the next kick */
 const KICK_AGAIN = 0.6;
@@ -108,6 +117,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   useEffect(() => () => hero?.dispose(), [hero]);
   const heroPose = useMemo<HeroPose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0.6, steady: false }), []);
   const kick = useMemo(() => ({ t: -1, seen: heroActions.kick, hold: heldKick(), speed: 0 }), []);
+  const shutter = useMemo(() => ({ seen: selfieRig.shots, at: -1e9 }), []);
   // K kicks with every look (Oru Kal's stone listens to the same count); only the hero swings a leg, the old body lunges
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -230,7 +240,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     const landing = motion.land < LOCOMOTION.landSeconds ? Math.sin((Math.PI * motion.land) / LOCOMOTION.landSeconds) * motion.hard : 0;
 
     kick.speed += (Math.min(16, Math.hypot(side, ahead)) - kick.speed) * (1 - Math.exp(-8 * dt));
-    const target = isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85 * (0.45 + 0.55 * paceRef.current)) : 0;
+    // stepping in to a partner for a move together (presence/greet.ts) is a walk too
+    const target = isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85 * (0.45 + 0.55 * paceRef.current)) : greetMove.stepping ? 0.85 : 0;
     state.amount += (target - state.amount) * (1 - Math.exp(-11 * dt));
     // in a match the body faces the aim: backing off steps backwards, a strafe turns the legs towards it
     const moving = Math.hypot(side, ahead) > 0.4;
@@ -257,12 +268,17 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // ducked, the arm is held out from the lower `offer` pose: the crouch already lifts it
     const leagueArm = leagueBody.down ? 2 : league.crouch > 0.5 ? Math.min(arm, 3.5) : arm;
     // a wave (presence/flair.ts) borrows the arm, and the snack in it, for two seconds
-    const wave = lg ? 0 : waveNow();
+    // a move together (presence/greet.ts): the right hand out to the partner's; a selfie guest waves
+    const greet = myGreeting(_greet);
+    const greetArm = !lg && (greet.kind === 'shake' || greet.kind === 'bump') ? greet.amount : 0;
+    const wave = lg ? 0 : Math.max(waveNow(), greet.kind === 'selfie' ? greet.amount : 0);
     // Selfie Mode (core/selfie): the hero raises the phone and poses; the old body only has the wave to offer
     const selfie = lg ? 0 : selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
     const pose = SELFIE_POSES.indexOf(selfiePose.get());
     if (!hero && selfie > 0.5 && pose === 1) setAvatarWave(body, 0, selfie);
     else if (wave > 0) setAvatarWave(body, 0, wave);
+    // the old body greets with the arm it has: held out in front
+    else if (!hero && greetArm > 0.05) setAvatarCarry(body, 0, 2.5 + greetArm);
     else setAvatarCarry(body, 0, lg ? leagueArm : hand.arm);
     liveBody.sit = sitRef.current;
     if (body3.current?.parent) {
@@ -330,7 +346,14 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         selfiePose: pose,
         selfiePitch: selfieRig.pitch,
         selfieHand: null,
+        greet: greetArm,
+        greetHand: null,
       });
+      if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
+        const at = GREET_HAND[greet.kind];
+        const m = greetHandMotion(greet.kind, greet.together, greet.t);
+        heroPose.greetHand = _greetHand.set(at.x, at.y + m.dy, at.z + m.dz);
+      }
       // the phone arm runs out of the picture's bottom edge, to the hand that is holding the lens (selfie.ts)
       const group = body3.current;
       if (selfie > 0 && selfieRig.lensOk && group) {
@@ -350,6 +373,15 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       if (lg) u.uShirt.value.copy(_jersey);
       // under the gazebo's lamp after dark (Sheru Bhai's lounge) the hero is lit warm too: the shader scales its night warmth by it
       u.uWarm.value = lg ? 0 : 0.45 * loungeWarmth(livePlayer.x, livePlayer.z);
+      // the selfie's phone in the hand on its way up and down (at the top the lens is the phone), on the stick if it is out, and a flash
+      // of the screen at each shutter press
+      u.uPhone.value = selfie > 0.3 && selfieRig.shown < PHONE_HIDE ? 1 : 0;
+      u.uStick.value = selfieRig.reach > (SELFIE.reach.arm + SELFIE.reach.stick) / 2 ? 1 : 0;
+      if (selfieRig.shots !== shutter.seen) {
+        shutter.seen = selfieRig.shots;
+        shutter.at = frame.clock.elapsedTime;
+      }
+      u.uShutter.value = Math.max(0, 1 - (frame.clock.elapsedTime - shutter.at) / SHUTTER_FLASH);
       hero.mesh.visible = fadeRef.current > 0.1;
     }
     gearPeek.on = lg && !leagueBody.down && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;

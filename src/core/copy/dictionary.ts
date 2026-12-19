@@ -97,7 +97,19 @@ export interface Copy {
   /** `waved`: the toast after your wave; `wavedAt`: after someone else's. `story` is the card of a conversation that is not built yet */
   person: { wave: string; waved(name: string): string; wavedAt(name: string): { title: string; body: string }; close: string; soon: string; story(name: string): { title: string; body: string };
     /** another live player's card: the fist bump, and the quick-chat lines (QUICK_LINES of them, in the order they are sent as numbers) */
-    live: string; bump: string; bumpSent(name: string): string; bumped(name: string): { title: string; body: string }; says: string; lines: string[] };
+    live: string; bump: string; bumpSent(name: string): string; bumped(name: string): { title: string; body: string }; says: string; lines: string[];
+    /** the reaction bar's six campus phrases for everyone near (crowd.ts PHRASES, sent as numbers in this order), its chip and its hint */
+    phrases: string[]; sayBar: string; sayHint: string;
+    /**
+     * The moves made together (presence/greet.ts): the card's button, the bubble over an offer and over the yes, the note that pops up for
+     * the one offered (`invite`), its accept button, and what the one who offered is told. `tooFar`: walk up first
+     */
+    greet: Record<'shake' | 'bump' | 'selfie', { button: string; offer: string; yes: string; invite(name: string): string; accept: string; sent(name: string): string }>;
+    together: string; tooFar(name: string): string; later: string;
+    /** a selfie together: the host is told the guest is in the picture, the guest that they are in it */
+    selfieJoined(name: string): { title: string; body: string }; selfieGuest(name: string): { title: string; body: string };
+    /** a cycle's bell, over the rider's head */
+    bell: string };
   /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
   hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string; /** every student's Support Story together, as one feature on the leaderboard */ stories: string };
   /**
@@ -720,6 +732,20 @@ const GENERAL: Copy = {
     bumped: (name) => ({ title: `${name} sent you a fist bump!`, body: 'Walk up and send the hype back.' }),
     says: 'Say something. It pops up over your head',
     lines: ['Up for a match?', 'Canteen break?', 'You are on fire!', 'Go mark attendance!'],
+    phrases: ['👋 Yo!', '📸 Selfie?', '🏫 Come to class!', '🏏 Ground League?', '🚌 Vote my bus!', '🏃 PT Sir is coming!'],
+    sayBar: 'Say',
+    sayHint: 'Quick reactions: a bubble over your head that everyone near sees',
+    greet: {
+      shake: { button: '🤝 Handshake', offer: '🤝 Handshake?', yes: '🤝', invite: (name) => `${name} is holding out a hand`, accept: 'Shake hands 🤝', sent: (name) => `Hand held out to ${name}` },
+      bump: { button: '🤜 Fist bump', offer: '🤜 Fist bump?', yes: '🤜💥🤛', invite: (name) => `${name} wants a fist bump`, accept: 'Bump it 🤛', sent: (name) => `Fist out for ${name}` },
+      selfie: { button: '📸 Selfie together', offer: '📸 Selfie together?', yes: '📸✌️', invite: (name) => `${name} wants a selfie with you`, accept: 'Jump in 📸', sent: (name) => `Selfie invite sent to ${name}` },
+    },
+    together: 'Together',
+    tooFar: (name) => `Walk up to ${name} first`,
+    later: 'Not now',
+    selfieJoined: (name) => ({ title: `${name} jumped into your selfie!`, body: 'They are beside you. Hit the shutter 📸' }),
+    selfieGuest: (name) => ({ title: `You are in ${name}'s selfie`, body: 'Smile and wave! Walk off when you are done.' }),
+    bell: '🔔 Tring tring!',
   },
   hype: {
     vote: '🔥 Hype',
@@ -1746,6 +1772,20 @@ const LOCAL: Copy = {
     bumped: (name) => ({ title: `${name} unakku fist bump kuduthaanga!`, body: 'Pakkathula poi nee um onnu kudu.' }),
     says: 'Oru line sollu, un thalai mela varum',
     lines: ['Match vaanga!', 'Canteen polama?', 'Mass bro!', 'Attendance podu!'],
+    phrases: ['👋 Yo machi!', '📸 Selfie edukkalaama?', '🏫 Class ku vaa!', '🏏 Ground League vaa?', '🚌 En bus ku vote podu!', '🏃 PT Sir varaaru!'],
+    sayBar: 'Sollu',
+    sayHint: 'Quick reaction: un thalai mela bubble, pakkathula irukkuravanga ellaarum paapaanga',
+    greet: {
+      shake: { button: '🤝 Kai kudu', offer: '🤝 Kai kudu?', yes: '🤝', invite: (name) => `${name} kai neetraanga`, accept: 'Kai kudu 🤝', sent: (name) => `${name} ku kai neetitta` },
+      bump: { button: '🤜 Fist bump', offer: '🤜 Fist bump?', yes: '🤜💥🤛', invite: (name) => `${name} fist bump kekuraanga`, accept: 'Bump pannu 🤛', sent: (name) => `${name} ku fist neetitta` },
+      selfie: { button: '📸 Serndhu selfie', offer: '📸 Serndhu selfie?', yes: '📸✌️', invite: (name) => `${name} unkooda selfie edukka kooppidraanga`, accept: 'Ulla vaa 📸', sent: (name) => `${name} ku selfie invite pochu` },
+    },
+    together: 'Serndhu',
+    tooFar: (name) => `Mudhalla ${name} pakkathula po`,
+    later: 'Apram',
+    selfieJoined: (name) => ({ title: `${name} un selfie la vandhutaanga!`, body: 'Pakkathula nikkuraanga. Shutter amukku 📸' }),
+    selfieGuest: (name) => ({ title: `Nee ${name} oda selfie la irukka`, body: 'Sirichi kai aattu! Mudinjadhum nadandhu po.' }),
+    bell: '🔔 Tring tring!',
   },
   hype: {
     vote: '🔥 Gethu kudu',

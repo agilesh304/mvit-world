@@ -8,9 +8,12 @@ import { useStore } from '../activities/store';
 import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
-import { BUMP, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
-import { SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
-import { liveBody, playerSay, santaHat } from './flair';
+import { BELL, BUMP, LAST_ACT, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
+import { SELFIE, SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
+import { dropGreeting, greetMove, liveBody, playerAct, playerSay, santaHat } from './flair';
+import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
+import { greetingNear, myGreeting } from './greetHere';
+import type { Copy } from '../copy/dictionary';
 
 /** Close enough to wave at: about 4 m (1 unit = 1.2 m) */
 export const WAVE_REACH = 3.4;
@@ -33,11 +36,50 @@ function snapNow(): SnapState | null {
   return mySnap;
 }
 
+/** An act (crowd.ts) in the reader's own voice: a line, a phrase, a greeting's offer or yes, a bell */
+export function actLine(t: Copy['person'], act: number): string {
+  if (act < QUICK_LINES) return t.lines[act] ?? '';
+  if (act === BUMP) return '🤜🤛';
+  if (act < PHRASE + PHRASES) return t.phrases[act - PHRASE] ?? '';
+  if (act === BELL) return t.bell;
+  const g = act <= LAST_ACT ? greetOf(act) : null;
+  return g ? (g.yes ? t.greet[g.kind].yes : t.greet[g.kind].offer) : '';
+}
+
 /** What somebody just said, over their head, in the reader's own voice */
 const SayBubble: React.FC<{ act: number }> = ({ act }) => {
-  const { lines } = useCopy().person;
-  return <span className="say-bubble">{act === BUMP ? '🤜🤛' : lines[act]}</span>;
+  const t = useCopy().person;
+  return <span className="say-bubble">{actLine(t, act)}</span>;
 };
+
+const _mine: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
+/**
+ * The player's own part in a move together (greet.ts), for Player to follow: whoever met the offer steps in to the right spot, whoever made
+ * it turns to them. Two offers that crossed both turned into yeses: each turns to the other where they stand
+ */
+function steerGreeting(): void {
+  if (greetMove.left) {
+    greetMove.left = false;
+    dropGreeting();
+  }
+  const g = myGreeting(_mine);
+  greetMove.on = false;
+  if (!g.together || !g.kind) return;
+  const yes = greetOf(playerAct.act)?.yes === true;
+  const partner = (g.partner as LivePerson | null) ?? (g.kind === 'selfie' ? null : greetingNear(g.kind));
+  if (!partner) return;
+  if (g.kind === 'selfie') {
+    // the host's phone comes up on its own screen; the guest steps in beside them, turned to their lens
+    if (!yes) return;
+    const spot = meetSpot('selfie', livePlayer, partner, SELFIE.side);
+    Object.assign(greetMove, { on: true, walk: true, x: spot.x, z: spot.z, yaw: spot.yaw });
+    return;
+  }
+  if (yes && g.partner) {
+    const spot = meetSpot(g.kind, livePlayer, partner, 0);
+    Object.assign(greetMove, { on: true, walk: true, x: spot.x, z: spot.z, yaw: spot.yaw });
+  } else Object.assign(greetMove, { on: g.t < GREET.together[g.kind], walk: false, yaw: Math.atan2(partner.x - livePlayer.x, partner.z - livePlayer.z) });
+}
 
 interface LiveLayerProps {
   liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
@@ -58,6 +100,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
 
   useFrame((_, delta) => {
     crowd.step(delta);
+    steerGreeting();
     setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow()));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);

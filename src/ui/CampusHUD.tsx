@@ -58,6 +58,9 @@ interface CampusHUDProps {
   onChat: () => void;
   /** Selfie Mode (P), where it may start; absent where it may not */
   onSelfie?: () => void;
+  /** the reaction bar (ui/SayBar.tsx), open or not (B) */
+  onSay?: () => void;
+  sayOpen?: boolean;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
   onTeleport: (district: DistrictZone) => void;
@@ -139,6 +142,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   wave,
   onWave,
   onChat,
+  onSay,
+  sayOpen = false,
   playerPosRef,
   onToggleLowSpec,
   onTeleport,
@@ -177,11 +182,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.code === 'KeyF' && wave) onWave();
       if (e.code === 'KeyT' && wave?.kind === 'live') onChat();
       if (e.code === 'KeyP' && onSelfie) onSelfie();
+      if (e.code === 'KeyB' && onSay) onSay();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie]);
+  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie, onSay]);
 
   // The controls reminder leaves once the visitor has had time to read it, and does not come back
   useEffect(() => {
@@ -305,6 +311,24 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 </svg>
                 <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.selfie.button}</span>
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[P]</span>}
+              </button>
+            )}
+            {onSay && (
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={(e) => {
+                  e.currentTarget.blur(); // or Space would press it again instead of jumping
+                  onSay();
+                }}
+                aria-expanded={sayOpen}
+                aria-label={copy.person.sayHint}
+                title={copy.person.sayHint}
+                className={`hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]${sayOpen ? ' hud-chip-on' : ''}`}
+              >
+                <span className="text-[16px] leading-none" aria-hidden="true">💬</span>
+                <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.person.sayBar}</span>
+                {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[B]</span>}
               </button>
             )}
             {!isTouchDevice && (

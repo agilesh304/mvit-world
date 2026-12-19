@@ -41,6 +41,10 @@ export interface HeroDress {
   wear: number;
   /** HERO_LOOKS index */
   look: number;
+  /** Selfie Mode's phone in the hand (1) or not, on the stick (1), and the shutter's flash (0..1); none when left out */
+  phone?: number;
+  stick?: number;
+  shutter?: number;
 }
 
 /** Remote students drawn as heroes at once on campus, nearest first (one draw call each; the rest keep the instanced body) */
@@ -141,6 +145,9 @@ export class HeroCrowd {
     u.uTint.value = dress.tint;
     u.uNoId.value = dress.id ? 0 : 1;
     dressHero(u, dress.wear, dress.hat, dress.shirt);
+    u.uPhone.value = dress.phone ?? 0;
+    u.uStick.value = dress.stick ?? 0;
+    u.uShutter.value = dress.shutter ?? 0;
     const look = HERO_LOOKS[((dress.look % HERO_LOOKS.length) + HERO_LOOKS.length) % HERO_LOOKS.length];
     u.uSkinTone.value.setRGB(look.skin[0], look.skin[1], look.skin[2]);
     u.uTrouser.value.set(look.trouser);

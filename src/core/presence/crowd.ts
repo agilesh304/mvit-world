@@ -70,12 +70,23 @@ export interface LivePerson {
   saidAgo: number;
 }
 
-/** A quick chat is a number: 0 to 3 is a line of `person.lines`, printed in the reader's own voice; BUMP is a fist bump */
+/**
+ * A quick chat is a number, printed in the reader's own voice: 0 to 3 a line of `person.lines` for one player; BUMP the old one-sided fist
+ * bump (still read, no longer sent); PHRASE.. one of the six campus phrases of the reaction bar (`person.phrases`) for everyone near; then the
+ * moves made together (presence/greet.ts): an OFFER to one player (a hand held out, a phone up) and the YES that meets it; and a cycle's BELL.
+ * Clients from before the phrases read only 0..BUMP: they drop the rest, nothing breaks
+ */
 export const QUICK_LINES = 4;
 export const BUMP = QUICK_LINES;
+export const PHRASE = BUMP + 1;
+export const PHRASES = 6;
+export const OFFER = { shake: 11, bump: 12, selfie: 13 } as const;
+export const YES = { shake: 14, bump: 15, selfie: 16 } as const;
+export const BELL = 17;
+export const LAST_ACT = BELL;
 /** How long a speech bubble stays up */
 export const SAY_SECONDS = 4.5;
-export const readAct = (raw: unknown): number | null => (Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) <= BUMP ? (raw as number) : null);
+export const readAct = (raw: unknown): number | null => (Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) <= LAST_ACT ? (raw as number) : null);
 
 /** Others on one campus channel; the hub sends the next one on to the next channel */
 export const MAX_LIVE = 15;

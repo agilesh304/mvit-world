@@ -53,9 +53,17 @@ const KNEE_Y = rowY(KNEE_ROW);
 const NECK_Y = rowY(NECK_ROW);
 
 // ---- parts
-const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7, badge: 8, lanyard: 9 } as const;
-/** `partKind` in the shader: 0-2 the body, 3 the Santa hat, then the wardrobe (data/wardrobe.ts), each folded away unless worn */
-const KIND_OF: Partial<Record<number, number>> = { [PART.hat]: 3, [PART.cap]: 4, [PART.backpack]: 5, [PART.glasses]: 6, [PART.badge]: 7, [PART.lanyard]: 8 };
+const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7, badge: 8, lanyard: 9, phone: 10, screen: 11, stick: 12, flash: 13 } as const;
+/**
+ * `partKind` in the shader: 0-2 the body, 3 the Santa hat, then the wardrobe (data/wardrobe.ts), each folded away unless worn; 9-12 Selfie
+ * Mode's phone (body, screen, the stick, the flash), folded away unless a selfie is on (the stick: unless it is out)
+ */
+const KIND_OF: Partial<Record<number, number>> = {
+  [PART.hat]: 3, [PART.cap]: 4, [PART.backpack]: 5, [PART.glasses]: 6, [PART.badge]: 7, [PART.lanyard]: 8,
+  [PART.phone]: 9, [PART.screen]: 10, [PART.stick]: 11, [PART.flash]: 12,
+};
+/** The `partKind`s of the selfie's phone and stick */
+export const PHONE_KINDS = { phone: 9, screen: 10, stick: 11, flash: 12 } as const;
 type StripKey = 'head' | 'torso' | 'armR' | 'armL' | 'legR' | 'legL';
 type Strip = { x: number; y: number; w: number; h: number; t?: readonly number[] };
 const STRIPS = S.strips as unknown as Record<StripKey | 'torsoNoId', Strip> & { swatch: { red: readonly number[]; white: readonly number[] } };
@@ -333,6 +341,43 @@ function buildWardrobe(b: Built): void {
   card(PART.lanyard, 0, 0.993, 0.009, 0.011, clipZ, 0.006, 1.25);
 }
 
+/**
+ * Selfie Mode's phone, held in the P hand: a slim slab across the hand (its long side along the hand's forward, which turns upright when
+ * the arm is raised), the screen facing back up the arm to the face, the flash on its back. On the stick it rides `stick` further out along
+ * the forearm (the shader moves it, `uStickReach`), at the end of a thin rod from the fist. Half sizes and lengths in units (1.2 m)
+ */
+export const PHONE = { hw: 0.031, hh: 0.06, deep: 0.009, along: 0.03, stick: 0.36, rod: 0.0065 } as const;
+
+/** The forearm's way down in the bind pose (elbow to palm, P arm): the stick runs along it */
+export function heroForearm(): THREE.Vector3 {
+  const J = heroJoints();
+  return J.pos[HERO_BONE.palmP].clone().sub(J.pos[HERO_BONE.foreP]).normalize();
+}
+
+function buildPhone(b: Built): void {
+  const J = heroJoints();
+  const down = heroForearm();
+  // the phone's long side: the hand's forward, square to the arm; its width across both
+  const long = v3(0, 0, 1).addScaledVector(down, -down.z).normalize();
+  const wide = new THREE.Vector3().crossVectors(down, long).normalize();
+  const mid = J.pos[HERO_BONE.palmP].clone().addScaledVector(down, PHONE.along);
+  const toPalm = (): [number, number, number] => [HERO_BONE.palmP, HERO_BONE.palmP, 0];
+  const same = (p: THREE.Vector3) => p;
+  /** a rounded slab in the plane of `wide` and `long`, from `a` to `b` along the arm */
+  const slab = (part: number, at: THREE.Vector3, a: number, bb: number, hw: number, hh: number, shade: number) =>
+    loft(b, part, null, [a, bb].map((t) => ({ c: at.clone().addScaledVector(down, t), u: wide, v: long, hw, hd: hh })), 10, 7, same, toPalm, [true, true], () => shade);
+  slab(PART.phone, mid, -PHONE.deep / 2, PHONE.deep / 2, PHONE.hw, PHONE.hh, 1);
+  // the screen, a breath proud of the face that looks back up the arm
+  slab(PART.screen, mid, -PHONE.deep / 2 - 0.0016, -PHONE.deep / 2 + 0.001, PHONE.hw - 0.0035, PHONE.hh - 0.006, 1);
+  // the flash and lens on the back, at the top corner
+  const corner = mid.clone().addScaledVector(long, PHONE.hh - 0.014).addScaledVector(wide, PHONE.hw - 0.012);
+  slab(PART.flash, corner, PHONE.deep / 2 - 0.001, PHONE.deep / 2 + 0.0022, 0.0075, 0.0075, 1);
+  // the stick: from inside the fist out to the phone's back on the stick's end
+  const from = J.pos[HERO_BONE.palmP].clone().addScaledVector(down, -0.015);
+  const to = mid.clone().addScaledVector(down, PHONE.stick + PHONE.deep / 2);
+  tube(b, PART.stick, [from, from.clone().lerp(to, 0.5), to], long, PHONE.rod, PHONE.rod, 6, HERO_BONE.palmP, [true, true], 0.9);
+}
+
 let cached: THREE.BufferGeometry | null = null;
 let cachedJoints: HeroJoints | null = null;
 
@@ -387,6 +432,7 @@ export function getHeroGeometry(): THREE.BufferGeometry {
   loft(b, PART.hat, null, HAT_RINGS.map(([r, y]) => hatRing(r, y)), 8, 2, onHead, toHead, [false, true], (i) => HAT_RINGS[i][2]);
   loft(b, PART.hat, null, BOBBLE.map(([r, y]) => hatRing(r, y)), 6, 2, onHead, toHead, [true, true], () => 2);
   buildWardrobe(b);
+  buildPhone(b);
 
   // smooth normals on the shared vertices (bind pose), then each triangle's own UVs
   const ig = new THREE.BufferGeometry();
@@ -536,7 +582,14 @@ export interface HeroUniforms {
   uTrouserMix: { value: number };
   /** a lamp's warmth after dark on top of the night's (the local hero under the gazebo's lamp, vipCorner.ts `loungeWarmth`); 0 elsewhere */
   uWarm: { value: number };
+  /** Selfie Mode's phone in the hand (1) or folded away (0), on the stick (1), and the shutter's flash (0..1, fading) */
+  uPhone: { value: number };
+  uStick: { value: number };
+  uShutter: { value: number };
+  /** how far the phone rides out on the stick, in the bind pose (the same for every hero) */
+  uStickReach: { value: THREE.Vector3 };
 }
+let stickReach: THREE.Vector3 | null = null;
 
 /** One material per hero (its own fade, ID, jersey, hat and look); Lambert, the shared atlas, the avatars' rim and night warmth */
 export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { hero: HeroUniforms } } {
@@ -556,6 +609,10 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     uTrouser: { value: new THREE.Color('#1d2330') },
     uTrouserMix: { value: 0 },
     uWarm: { value: 0 },
+    uPhone: { value: 0 },
+    uStick: { value: 0 },
+    uShutter: { value: 0 },
+    uStickReach: { value: (stickReach ??= heroForearm().multiplyScalar(PHONE.stick)) },
   };
   const m = new THREE.MeshLambertMaterial({ map: getAtlas() });
   m.name = 'hero';
@@ -563,19 +620,22 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sharedUniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nvarying float vShirtPart;\nvarying float vPartKind;`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nuniform float uPhone;\nuniform float uStick;\nuniform vec3 uStickReach;\nvarying float vShirtPart;\nvarying float vPartKind;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;`)
       // the hat and each piece of the wardrobe, unless worn, fold to one point inside the head: no triangle is drawn
       .replace(
         '#include <begin_vertex>',
         `vec3 transformed = vec3(position);
-        float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : partKind < 6.5 ? uWear.z : partKind < 7.5 ? uWear.w : uGoldOn * (1.0 - uNoId);
-        if (partKind > 2.5 && wornPiece < 0.5) transformed = vec3(0.0, 1.32, 0.0);`
+        float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : partKind < 6.5 ? uWear.z : partKind < 7.5 ? uWear.w
+          : partKind < 8.5 ? uGoldOn * (1.0 - uNoId) : partKind > 10.5 && partKind < 11.5 ? uPhone * uStick : uPhone;
+        if (partKind > 2.5 && wornPiece < 0.5) transformed = vec3(0.0, 1.32, 0.0);
+        // the phone rides out to the stick's end when the stick is out
+        else if (partKind > 8.5 && (partKind < 10.5 || partKind > 11.5)) transformed += uStickReach * uStick;`
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;`
+        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;\nuniform float uShutter;`
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -602,7 +662,9 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           c = mix(c, trouser, denim * uTrouserMix);
           c *= mix(vec3(1.0), uSkinTone, skin);
           // the wardrobe: one colour each, shaded by the piece's own value (the cap's peak, the straps); the glasses' frames are near black
-          if (vPartKind > 3.5) c = vPartKind < 4.5 ? uCap * vShirtPart : vPartKind < 5.5 ? uPack * vShirtPart : vPartKind < 6.5 ? vec3(0.045, 0.04, 0.04) : vPartKind < 7.5 ? uBadge * vShirtPart : uGold * vShirtPart;
+          if (vPartKind > 3.5) c = vPartKind < 4.5 ? uCap * vShirtPart : vPartKind < 5.5 ? uPack * vShirtPart : vPartKind < 6.5 ? vec3(0.045, 0.04, 0.04) : vPartKind < 7.5 ? uBadge * vShirtPart : vPartKind < 8.5 ? uGold * vShirtPart
+            // the phone: graphite body, a dark blue screen (lit below), the stick's brushed grey, the flash's white
+            : vPartKind < 9.5 ? vec3(0.075, 0.08, 0.095) : vPartKind < 10.5 ? vec3(0.04, 0.07, 0.13) : vPartKind < 11.5 ? vec3(0.3, 0.31, 0.33) : vec3(0.9, 0.9, 0.86);
           // matte: the picture's studio light is baked in, lifted a touch so the sun's own shading does not darken it twice
           diffuseColor.rgb = c * 1.06;
         }`
@@ -614,6 +676,9 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.3 * rim);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * (0.16 + uWarm);
+          // the phone's screen glows; the shutter flashes it white, and the flash on its back
+          if (vPartKind > 9.5 && vPartKind < 10.5) totalEmissiveRadiance += vec3(0.22, 0.4, 0.7) * 0.55 + vec3(1.0, 0.98, 0.94) * uShutter * 2.6;
+          if (vPartKind > 11.5) totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * (0.08 + uShutter * 4.0);
         }`
       );
   };
@@ -690,6 +755,10 @@ export interface HeroPose {
   selfiePitch?: number;
   /** where the phone hand aims, in the hero's own frame (selfieArmTarget): the arm runs out of the picture's bottom edge to the lens */
   selfieHand?: THREE.Vector3 | null;
+  /** A greeting (presence/greet.ts): 0..1 of the right (N) hand out, and where its palm goes in the hero's own frame (`GREET_HAND` plus the
+   *  move's motion). Selfie Mode's arms win over it */
+  greet?: number;
+  greetHand?: THREE.Vector3 | null;
 }
 
 /**
@@ -714,22 +783,52 @@ export function heroShoulderP(out: THREE.Vector3): THREE.Vector3 {
 
 const _w = new THREE.Vector3();
 const _e = new THREE.Vector3();
-/** Shoulder to palm with the phone arm's elbow (the reach the arm is aimed with) */
-function phoneArm(): THREE.Vector3 {
+/** Shoulder to palm of the P arm with the elbow bent `elbow` (negative: forward) */
+function armReach(elbow: number): THREE.Vector3 {
   const J = heroJoints();
-  _e.subVectors(J.pos[HERO_BONE.palmP], J.pos[HERO_BONE.foreP]).applyAxisAngle(X, SELFIE_ELBOW);
+  _e.subVectors(J.pos[HERO_BONE.palmP], J.pos[HERO_BONE.foreP]).applyAxisAngle(X, elbow);
   return _w.subVectors(J.pos[HERO_BONE.foreP], J.pos[HERO_BONE.armP]).add(_e);
 }
+/** Shoulder to palm with the phone arm's elbow (the reach the arm is aimed with) */
+const phoneArm = (): THREE.Vector3 => armReach(SELFIE_ELBOW);
 /** The phone arm's length, shoulder to palm */
 export const heroArmLength = (): number => phoneArm().length();
 
 const _aim = new THREE.Vector3();
-/**
- * The phone arm aimed at `target` (the hero's frame): the shoulder's swing about X then the twist about the upright (`setRot`'s order, no
- * turn out), in closed form. The swing brings the arm to the target's height, the twist round to its bearing. Null if it cannot be aimed
- */
+const _mirror = new THREE.Vector3();
+/** The phone arm aimed at `target` (the hero's frame): aimArm with the phone's nearly straight elbow */
 function selfieArm(target: THREE.Vector3): readonly [number, number, number, number, number] | null {
-  const w = phoneArm();
+  return aimArm(phoneArm(), SELFIE_ELBOW, target);
+}
+
+/**
+ * The N (right) arm's palm on `target` (the hero's frame): the elbow bent just enough for the shoulder-to-palm reach to be the target's
+ * distance (as straight as the arm goes when it is further), then aimed as the P arm would be at the mirrored point, and mirrored back (the
+ * twist and the turn out change sign). A greeting's hand: a handshake, a fist bump
+ */
+function greetArm(target: THREE.Vector3): readonly [number, number, number, number, number] | null {
+  _mirror.set(-target.x, target.y, target.z);
+  const want = _aim.subVectors(_mirror, heroJoints().pos[HERO_BONE.armP]).length();
+  // the reach shrinks as the elbow bends: bisect the bend for the wanted reach
+  let lo = -2.3;
+  let hi = 0;
+  if (armReach(hi).length() <= want) lo = hi;
+  else
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      if (armReach(mid).length() < want) lo = mid;
+      else hi = mid;
+    }
+  const r = aimArm(armReach(lo), lo, _mirror);
+  return r ? [r[0], -r[1], -r[2], r[3], -r[4]] : null;
+}
+
+/**
+ * The P arm, shoulder-to-palm `w` with the elbow at `elbow`, aimed at `target` (the hero's frame): the shoulder's swing about X then the
+ * twist about the upright (`setRot`'s order, no turn out), in closed form. The swing brings the arm to the target's height, the twist round
+ * to its bearing. Null if it cannot be aimed
+ */
+function aimArm(w: THREE.Vector3, elbow: number, target: THREE.Vector3): readonly [number, number, number, number, number] | null {
   _aim.subVectors(target, heroJoints().pos[HERO_BONE.armP]);
   const len = _aim.length();
   if (!(len > 1e-4)) return null;
@@ -748,7 +847,7 @@ function selfieArm(target: THREE.Vector3): readonly [number, number, number, num
   const sx = w.x;
   const sz = w.y * Math.sin(swing) + w.z * Math.cos(swing);
   const twist = wrap(Math.atan2(_aim.x, _aim.z) - Math.atan2(sx, sz));
-  return Number.isFinite(swing) && Number.isFinite(twist) ? [swing, twist, 0, SELFIE_ELBOW, 0] : null;
+  return Number.isFinite(swing) && Number.isFinite(twist) ? [swing, twist, 0, elbow, 0] : null;
 }
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -858,6 +957,16 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     }
     // the shader's twist turns the hand in across the body about the upright: Y by minus the twist
     twist = -twist;
+    const gr = side > 0 && p.greetHand && Number.isFinite(p.greet) ? Math.min(1, Math.max(0, p.greet as number)) : 0;
+    const meet = gr > 0 ? greetArm(p.greetHand as THREE.Vector3) : null;
+    if (meet) {
+      // a greeting: the right hand out to the partner's
+      shoulder = lerp(shoulder, meet[0], gr);
+      twist = lerp(twist, meet[1], gr);
+      out = lerp(out, meet[2], gr);
+      elbow = lerp(elbow, meet[3], gr);
+      elbowOut = lerp(elbowOut, meet[4], gr);
+    }
     if (sel > 0) {
       // Selfie Mode: the phone in the P hand, the N arm in the chosen pose
       const to = side < 0 ? (p.selfieHand && selfieArm(p.selfieHand)) || SELFIE_PHONE : SELFIE_FREE[selfiePose](p.time);
@@ -894,6 +1003,22 @@ export function heroHand(rig: HeroRig, out: THREE.Vector3): THREE.Vector3 {
     bone = bone.parent;
   }
   return out.setFromMatrixPosition(_m);
+}
+
+const _palmN = new THREE.Vector3();
+/** The right (N) palm in the hero's own frame, after poseHero(): the greeting hand (it has no bone of its own: the forearm carries it) */
+export function heroGreetHand(rig: HeroRig, out: THREE.Vector3): THREE.Vector3 {
+  const J = heroJoints();
+  let bone: THREE.Object3D | null = rig.bones[HERO_BONE.foreN];
+  _m.identity();
+  while (bone && bone !== rig.mesh) {
+    bone.updateMatrix();
+    _m.premultiply(bone.matrix);
+    bone = bone.parent;
+  }
+  // the P palm mirrored, from the N elbow
+  _palmN.set(-J.pos[HERO_BONE.palmP].x, J.pos[HERO_BONE.palmP].y, J.pos[HERO_BONE.palmP].z).sub(J.pos[HERO_BONE.foreN]);
+  return out.copy(_palmN).applyMatrix4(_m);
 }
 
 /** Triangles in the hero's one draw call */

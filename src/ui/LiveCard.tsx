@@ -2,19 +2,26 @@ import React, { useEffect } from 'react';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
 import { campusNet, crowd } from '../core/presence/campusNet';
-import { BUMP } from '../core/presence/crowd';
 import { playerSay } from '../core/presence/flair';
+import { GREET_KINDS, type GreetKind } from '../core/presence/greet';
 
 interface LiveCardProps {
   /** who, on the campus channel (presence/campusNet.ts) */
   id: string;
   onAct: (id: string, act: number) => void;
+  /** a move made together (presence/greet.ts): meets their offer, or holds this player's own out */
+  onGreet: (id: string, kind: GreetKind) => void;
+  /** the move they are holding out to this player, if any */
+  invited: GreetKind | null;
   onWave: (id: string) => void;
   onClose: () => void;
 }
 
-/** Another live player, up close: who they are, a fist bump, and four ready-made lines that pop up over your head. Nothing is typed */
-export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onWave, onClose }) => {
+/**
+ * Another live player, up close: who they are, the moves made together (a handshake, a fist bump, a selfie together), a wave, and four
+ * ready-made lines that pop up over your head. Nothing is typed
+ */
+export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited, onWave, onClose }) => {
   const copy = useCopy();
   const t = copy.person;
   useStore(campusNet); // drawn again when somebody comes or goes
@@ -55,10 +62,12 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onWave, onClose }
         </button>
       </div>
       <div className="person-body">
-        <div className="flex gap-2">
-          <button type="button" onClick={press(() => onAct(id, BUMP))} className="tac-cta live-bump">
-            {t.bump}
-          </button>
+        <div className="live-greets">
+          {GREET_KINDS.map((kind) => (
+            <button key={kind} type="button" onClick={press(() => onGreet(id, kind))} className={`live-greet${invited === kind ? ' is-invited tac-cta' : ''}${kind === 'selfie' ? ' live-greet-wide' : ''}`}>
+              {invited === kind ? t.greet[kind].accept : t.greet[kind].button}
+            </button>
+          ))}
           <button type="button" onClick={press(() => onWave(id))} aria-label={t.wave} title={t.wave} className="live-line live-wave">
             👋
           </button>

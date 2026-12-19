@@ -31,6 +31,8 @@ import { TITLE_POSE, titleStage } from '../scenic/titleShot';
 import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
 import { SELFIE, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
+import { greetMove } from '../presence/flair';
+import { GREET } from '../presence/greet';
 
 export interface TeleportCommand {
   position: [number, number, number];
@@ -447,6 +449,24 @@ export const Player: React.FC<PlayerProps> = ({
     if (wantedPace !== paceRef.current) {
       paceRef.current = wantedPace;
       setPace(wantedPace);
+    }
+
+    // A move together (presence/greet.ts): step in to the partner, at a brisk walk. A push of the stick or a key is the player's own
+    // again: the greeting is dropped
+    greetMove.stepping = false;
+    if (greetMove.on && group && (s.seat || leagueBody.on || push > 0.2 || mobileControlState.jump || keys.jump)) {
+      greetMove.on = false;
+      greetMove.left = push > 0.2 || mobileControlState.jump || Boolean(keys.jump);
+    } else if (greetMove.on && group && greetMove.walk && spawned) {
+      const dx = greetMove.x - pos.x;
+      const dz = greetMove.z - pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.02 && d < GREET.reach + 1) {
+        const step = Math.min(d, GREET.step * dt) / d;
+        pos.x += dx * step;
+        pos.z += dz * step;
+        greetMove.stepping = d > 0.12;
+      }
     }
 
     // On a bench, any step or jump gets you up again
@@ -878,6 +898,9 @@ export const Player: React.FC<PlayerProps> = ({
     } else if (model && !s.seat && !combat && selfieRig.shown > 0 && selfieMode) {
       // Selfie Mode: face the lens, which is over the left hand
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, selfieFacing(selfieRig.yaw)), 1 - Math.exp(-10 * dt));
+    } else if (model && !s.seat && !combat && greetMove.on) {
+      // a move together: turned to the partner (or to the host's lens)
+      model.quaternion.slerp(_turn.setFromAxisAngle(_up, greetMove.yaw), 1 - Math.exp(-10 * dt));
     } else if (model && !s.seat && (cameraMode === 'front' || cameraMode === 'first') && push < 0.05) {
       // by quaternion: the controller's own turns come back as flipped Euler angles past 90 degrees
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, camYaw.current + Math.PI), 1 - Math.exp(-8 * dt));

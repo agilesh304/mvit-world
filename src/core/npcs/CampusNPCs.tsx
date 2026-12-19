@@ -11,6 +11,9 @@ import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
 import { MAX_LIVE } from '../presence/crowd';
 import { npcWaveNow, waveAmount } from '../presence/flair';
+import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
+import { theirGreeting } from '../presence/greetHere';
+import { PHONE_HIDE, SHUTTER_FLASH } from '../characters/AvatarKit';
 import { Greeter, isGreeted } from './greeter';
 import { CHALLENGER_ID, MOCK_NPC_ROSTER, npcInView, npcPose, type CampusNPC, type NpcPose } from './mockRoster';
 
@@ -40,6 +43,8 @@ const _frustum = new THREE.Frustum();
 const _viewProjection = new THREE.Matrix4();
 const _pose: NpcPose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const _phoneHand = new THREE.Vector3();
+const _greetHand = new THREE.Vector3();
+const _greet: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
 /** Another player's selfie on the old body (no phone arm to aim): the wave for the wave pose, else the arm held out at shoulder height */
 const SNAP_ARM = 4.5;
 
@@ -159,9 +164,14 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       setAvatarStride(bodies, slot, p.phase, p.stride);
       // Selfie Mode: the phone comes up as it does on their own screen (eased, crowd.ts), the pose with it
       const snap = p.snap * p.snap * (3 - 2 * p.snap);
+      // a move together (presence/greet.ts), worked out here as on their screen: the right hand out, or a selfie guest's wave
+      const greet = theirGreeting(p, _greet);
+      const greetArm = greet.kind === 'shake' || greet.kind === 'bump' ? greet.amount : 0;
+      const waved = Math.max(waveAmount(p.waved), greet.kind === 'selfie' ? greet.amount : 0);
       if (snap > 0.02 && p.snapPose === 1) setAvatarWave(bodies, slot, snap);
       else if (snap > 0.02) setAvatarCarry(bodies, slot, SNAP_ARM * snap);
-      else setAvatarWave(bodies, slot, waveAmount(p.waved));
+      else if (greetArm > 0.05 && waved === 0) setAvatarCarry(bodies, slot, 2.5 + greetArm);
+      else setAvatarWave(bodies, slot, waved);
       setAvatarSit(bodies, slot, p.sit ? 1 : 0);
       if (heroes && p.card.style === 'boy' && p.card.skin === 0) {
         Object.assign(heroPose, {
@@ -170,16 +180,25 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
           speed: p.stride > 0.35 ? (p.stride - 0.35) / 0.14 : 0,
           sit: p.sit ? 1 : 0,
           seat: p.sit ? 1 : 0,
-          wave: waveAmount(p.waved),
+          wave: waved,
           time: t,
           idle: p.id.length + p.id.charCodeAt(0),
           selfie: snap,
           selfiePose: p.snapPose,
           selfiePitch: SELFIE.pitch.start,
           selfieHand: snap > 0 ? remoteSelfieHand(_phoneHand, p.snapStick, PLAYER_REST_HEIGHT + SELFIE.head) : null,
+          greet: greetArm,
+          greetHand: null,
         });
+        if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
+          const at = GREET_HAND[greet.kind];
+          const m = greetHandMotion(greet.kind, greet.together, greet.t);
+          heroPose.greetHand = _greetHand.set(at.x, at.y + m.dy, at.z + m.dz);
+        }
         // the department colour on the shirt, a look preset of their own: never twelve copies of one student
-        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, wear: p.card.wear, look: heroLookOf(p.id) }, away);
+        // their phone in the hand (the whole selfie long: here it is not the lens), on the stick, flashing at each shutter press
+        const dress = { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, wear: p.card.wear, look: heroLookOf(p.id), phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
+        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, dress, away);
         if (rig) {
           rig.mesh.userData.liveId = p.id;
           bodies.setMatrixAt(slot, HIDDEN); // drawn as the hero: the instance folds away, the blob shadow stays
