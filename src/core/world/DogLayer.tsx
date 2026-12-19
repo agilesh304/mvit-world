@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { characterStatus, useEcctrlStore } from 'bvhecctrl';
@@ -9,6 +9,21 @@ import { sfx } from '../audio/sfx';
 import { DetailZone } from '../perf/detailZones';
 import { DOG_REACH, type DogBrain, type DogEvent } from './dog';
 import { DOG_ZONE_REACH, createDogMesh, poseDog, restingAnim } from './dogRig';
+import { loadDogModel, poseDogModel, type DogModel } from './dogModel';
+
+/**
+ * The model of Biscuit (dogModel.ts; its loader and decoder come in a chunk of their own), loaded once and kept for the visit: a remount
+ * (back from Ground League) takes the same one. Until it is in, and if it never comes (offline, an old browser), the built rig of dogRig.ts
+ * stands in: one draw call either way
+ */
+let dogModel: Promise<DogModel> | null = null;
+function loadBiscuit(): Promise<DogModel> {
+  dogModel ??= loadDogModel();
+  dogModel.catch(() => {
+    dogModel = null; // tried again on the next visit
+  });
+  return dogModel;
+}
 
 const TAP_DISTANCE = 16;
 /** Sounds carry this far from the camera; panting only close by */
@@ -40,6 +55,19 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  */
 export const DogLayer: React.FC<DogLayerProps> = ({ brain, roaming, onNear, onNews, onTap }) => {
   const rig = useMemo(createDogMesh, []);
+  const [model, setModel] = useState<DogModel | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadBiscuit().then(
+      (m) => live && setModel(m),
+      () => {} // the built rig stays
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const modelRef = useRef<DogModel | null>(null);
+  modelRef.current = model;
   const zone = useMemo(() => new DetailZone({ x: brain.pose.x, y: 0.4, z: brain.pose.z, radius: 0.8, reach: DOG_ZONE_REACH }), [brain]);
   const anim = useMemo(restingAnim, []);
   const still = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
@@ -122,9 +150,12 @@ export const DogLayer: React.FC<DogLayerProps> = ({ brain, roaming, onNear, onNe
       cb.current.onNear(close);
     }
 
-    rig.mesh.visible = zone.drawn && zone.onScreen;
+    const shown = zone.drawn && zone.onScreen;
+    const m = modelRef.current;
+    rig.mesh.visible = shown && !m;
+    if (m) m.root.visible = shown;
     if (tapRef.current) tapRef.current.position.set(d.x, d.y + 0.35, d.z);
-    if (!rig.mesh.visible) return;
+    if (!shown) return;
     const step = zone.tick(dt);
     if (!step) return;
 
@@ -236,7 +267,8 @@ export const DogLayer: React.FC<DogLayerProps> = ({ brain, roaming, onNear, onNe
     anim.hop = hop;
     anim.heart = brain.heart;
     anim.faceYaw = Math.atan2(camera.position.x - d.x, camera.position.z - d.z);
-    poseDog(rig.uniforms.uParts.value, d, anim);
+    if (m) poseDogModel(m, d, anim, dogMoved, step);
+    else poseDog(rig.uniforms.uParts.value, d, anim);
   });
 
   const tap = (e: ThreeEvent<MouseEvent>) => {
@@ -248,6 +280,7 @@ export const DogLayer: React.FC<DogLayerProps> = ({ brain, roaming, onNear, onNe
   return (
     <>
       <primitive object={rig.mesh} />
+      {model && <primitive object={model.root} />}
       <mesh ref={tapRef} visible={false} position={[brain.pose.x, 0.35, brain.pose.z]} onClick={tap}>
         <boxGeometry args={[0.5, 0.7, 0.8]} />
       </mesh>

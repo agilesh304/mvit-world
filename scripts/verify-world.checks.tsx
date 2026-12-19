@@ -136,6 +136,7 @@ import { EAT_SECONDS as EAT_ARM_SECONDS, GIVE_GONE, GIVE_SECONDS, TAKE_SECONDS, 
 import { createHeldSnackMesh, heldSnackGeometry } from '../src/core/canteen/heldSnack';
 import { DOG_HEEL, DOG_HOME, DOG_LOST_GAP, DOG_REACH, DOG_SPRINT, DOG_STAMINA_SECONDS, DOG_YARD, DogBrain, EAT_SECONDS as DOG_EAT_SECONDS, WINDED_SECONDS, type DogEvent } from '../src/core/world/dog';
 import { DOG_PART_COUNT, createDogMesh, getDogGeometry, poseDog, restingAnim } from '../src/core/world/dogRig';
+import { parseDogModel, poseDogModel, type DogModel } from '../src/core/world/dogModel';
 import { drinkJuice, buySnack as buySnackRule } from '../src/core/data/progressRules';
 import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
 import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_ALERT, PT_ALERT_CONDUCT, PT_CONDUCT, PT_COOLDOWN, PT_DISPATCH, PT_HOURS, PT_NIGHT, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, ptNightDuty, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
@@ -3288,6 +3289,78 @@ console.log('\n== Walking feel, snack in hand, Biscuit ==');
   const fedOnce = changeConduct(emptyProgress(), tday, 'dog-fed');
   const fedTwice = changeConduct(fedOnce.next, tday, 'dog-fed');
   check('Biscuit and the hand-off speak both voices, and sharing a snack is +2 conduct once a day', dogCopyOk && fedOnce.next.conduct.score === CONDUCT_START + CONDUCT_RULES['dog-fed'].delta && CONDUCT_RULES['dog-fed'].delta > 0 && fedTwice.next === fedOnce.next);
+
+  // Biscuit's model (public/models/dog.glb, dogModel.ts): meshopt + quantized, fitted, painted, one draw call, its clips and moods
+  pending.push((async () => {
+    const file = readFileSync('public/models/dog.glb');
+    const head = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as { extensionsRequired?: string[]; animations?: Array<{ name: string }> };
+    const packed = ['EXT_meshopt_compression', 'KHR_mesh_quantization'].every((e) => head.extensionsRequired?.includes(e));
+    let model: DogModel;
+    try {
+      model = await parseDogModel(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+    } catch (e) {
+      check("Biscuit's model loads (GLTFLoader with the meshopt decoder)", false, String(e));
+      return;
+    }
+    check("Biscuit's model loads through GLTFLoader with the meshopt decoder (EXT_meshopt_compression, KHR_mesh_quantization) and has Idle and Walking", packed && !!head.animations?.some((a) => a.name.endsWith('Idle')) && !!head.animations?.some((a) => a.name.endsWith('Walking')));
+    const { mesh, root, size } = model;
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.visible) meshes.push(o as THREE.Mesh);
+    });
+    const tris = (mesh.geometry.index?.count ?? 0) / 3;
+    const finite = (mesh.geometry.attributes.position.array as Float32Array).every(Number.isFinite);
+    check("Biscuit's model is ONE skinned mesh with one material (eyes, nose, collar and tag, shadow and heart included), lean enough for a phone",
+      meshes.length === 1 && meshes[0] === mesh && (mesh as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(mesh.material) && tris > 602 && tris < 1600 && finite && mesh.skeleton.bones.length <= 32,
+      `${meshes.length} mesh, ${num(tris)} triangles, ${mesh.skeleton.bones.length} bones`);
+    // pose it as DogLayer does, and measure where the skin really is
+    const skinned = () => {
+      root.updateMatrixWorld(true);
+      const pos = mesh.geometry.attributes.position;
+      const v = new THREE.Vector3();
+      const box = new THREE.Box3();
+      // the model's own vertices only (the extras are the eyes, nose, collar, tag, shadow and heart, appended after them)
+      for (let i = 0; i < 1206; i++) box.expandByPoint(mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld));
+      return box;
+    };
+    const pose = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, sit: 0, lie: 0, lookX: 0, lookZ: 1 };
+    const an = restingAnim();
+    for (let i = 0; i < 30; i++) poseDogModel(model, pose, an, 0, 1 / 60);
+    const stand = skinned();
+    check("Biscuit stands about the old dog's size, paws on the ground, facing +Z (0.6 units to the top of the head; 1 unit = 1.2 m)",
+      Math.abs(size.height - 0.6) < 0.01 && stand.max.y > 0.55 && stand.max.y < 0.65 && Math.abs(stand.min.y) < 0.03 && size.withers > 0.3 && size.withers < 0.5 && stand.max.z > -stand.min.z * 0.7,
+      `head ${stand.max.y.toFixed(3)}, paws ${stand.min.y.toFixed(3)}, withers ${size.withers.toFixed(3)}, nose to tail ${size.length.toFixed(2)}`);
+    // the walk: the paws move and stay on the ground; quicker ground, quicker cadence
+    const walkAnim = { ...restingAnim(), stride: 1 };
+    let lowest = 1;
+    let highest = -1;
+    const paw = (mesh.skeleton.bones.find((b) => b.name === 'Bone016') ?? mesh.skeleton.bones[0]) as THREE.Bone;
+    const pawAt = new THREE.Vector3();
+    const zs: number[] = [];
+    for (let i = 0; i < 100; i++) {
+      poseDogModel(model, pose, walkAnim, 1.2 / 60, 1 / 60);
+      const box = skinned();
+      lowest = Math.min(lowest, box.min.y);
+      highest = Math.max(highest, box.min.y);
+      zs.push(paw.getWorldPosition(pawAt).z);
+    }
+    const swing = Math.max(...zs) - Math.min(...zs);
+    check("Biscuit's walk is the model's Walking clip: the paws swing and never sink into the ground or float off it", swing > 0.1 && lowest > -0.03 && highest < 0.06, `paw swing ${swing.toFixed(2)}, lowest ${lowest.toFixed(3)}, highest ${highest.toFixed(3)}`);
+    // the moods laid over the clips: sitting tips the head up and the rump down; lying puts the belly on the ground
+    for (let i = 0; i < 30; i++) poseDogModel(model, { ...pose, sit: 1 }, restingAnim(), 0, 1 / 60);
+    const sitting = skinned();
+    for (let i = 0; i < 30; i++) poseDogModel(model, { ...pose, lie: 1 }, restingAnim(), 0, 1 / 60);
+    const lying = skinned();
+    check('Biscuit sits up and lies down on the model (bones turned over the clips), never under the ground',
+      sitting.max.y > 0.58 && lying.max.y < stand.max.y - 0.12 && sitting.min.y > -0.04 && lying.min.y > -0.04,
+      `sitting ${sitting.min.y.toFixed(2)}..${sitting.max.y.toFixed(2)}, lying ${lying.min.y.toFixed(2)}..${lying.max.y.toFixed(2)}`);
+    // the heart: folded away at 0, over the head when happy
+    const heartBone = mesh.skeleton.bones.find((b) => b.name === 'dog-heart')!;
+    poseDogModel(model, pose, { ...restingAnim(), heart: 0 }, 0, 1 / 60);
+    const hidden = heartBone.scale.x === 0;
+    poseDogModel(model, pose, { ...restingAnim(), heart: 0.5 }, 0, 1 / 60);
+    check("Biscuit's heart is folded away until it is happy, then pops up over its head", hidden && heartBone.scale.x > 0.5 && heartBone.position.y > stand.max.y, `heart at ${heartBone.position.y.toFixed(2)}`);
+  })());
 }
 
 // ================================================================ PT Sir: the chase, the cut-scene, the redemption lap
