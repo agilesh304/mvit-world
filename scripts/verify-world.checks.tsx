@@ -176,6 +176,7 @@ import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
 import { createClassroomScene } from '../src/core/classroom/classroomScene';
 import { CLASS_ATLAS } from '../src/core/world/textures';
+import * as DR from '../src/core/classroom/rules';
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
@@ -4925,6 +4926,99 @@ console.log('\n== The Main Block classroom ==');
   const rects = Object.entries(CLASS_ATLAS);
   const clash = rects.flatMap(([a, r], i) => rects.slice(i + 1).filter(([, q]) => r[0] < q[2] - 1e-6 && q[0] < r[2] - 1e-6 && r[1] < q[3] - 1e-6 && q[1] < r[3] - 1e-6).map(([b]) => `${a}/${b}`));
   check('the classroom atlas: every picture inside the canvas and apart from the others', clash.length === 0 && rects.every(([, r]) => r[0] >= 0 && r[1] >= 0 && r[2] <= 1 && r[3] <= 1 && r[0] < r[2] && r[1] < r[3]), clash.join(', '));
+}
+
+// ================================================================ Last Bench Dodge: the rules (core/classroom/rules.ts)
+console.log('\n== Last Bench Dodge ==');
+{
+  const src = readFileSync('src/core/classroom/rules.ts', 'utf8');
+  check('Last Bench Dodge\'s rules are pure: no three.js, no React, no clock of their own', !/from 'three'|from 'react'|Date\.now|performance\.now|Math\.random/.test(src));
+  // every throw kind catches what it says, and some pose always gets out of any one throw
+  const kinds: Array<[DR.ThrowKind, DR.Lane]> = [['lob', 'centre'], ['straight', 'left'], ['straight', 'centre'], ['straight', 'right'], ['duster', 'centre']];
+  check('three ways out: a lob is beaten by a lean, a straight by any other pose (ducking always), the duster only by ducking',
+    DR.safePoses([{ kind: 'lob', lane: 'centre' }]).join() === 'left,right' && DR.safePoses([{ kind: 'duster', lane: 'centre' }]).join() === 'duck' &&
+    (['left', 'centre', 'right'] as const).every((lane) => DR.safePoses([{ kind: 'straight', lane }]).includes('duck')) && kinds.every(([kind, lane]) => DR.safePoses([{ kind, lane }]).length > 0));
+
+  // The perfect bot: knows only what the screen shows (a throw from its wind-up on), plays generated runs at 30 and 60 fps and on an uneven
+  // clock; never hit, never needs the notebook; every landing in the record has a safe pose, reachable in time from any pose safe before it
+  type Run = { label: string; hit: boolean; score: number; waves: number[]; unlock: number; charges: number; seconds: number; bad: string[] };
+  const play = (seed: number, label: string, dtAt: (i: number) => number, seconds = 150): Run => {
+    const s = DR.newDodge(seed);
+    const seen = new Map<number, DR.Throw>();
+    const run: Run = { label, hit: false, score: 0, waves: [], unlock: -1, charges: 0, seconds: 0, bad: [] };
+    for (let i = 0; s.time < seconds && s.phase !== 'out'; i++)
+      for (const e of DR.stepDodge(s, { want: DR.perfectWant(s), cover: false }, dtAt(i))) {
+        if (e.type === 'warn') seen.set(e.throw.id, e.throw);
+        if (e.type === 'hit') run.hit = true;
+        if (e.type === 'wave') run.waves.push(e.wave);
+        if (e.type === 'unlock') {
+          run.unlock = s.score;
+          run.charges = s.cover.charges;
+        }
+      }
+    run.score = s.score;
+    run.seconds = s.time;
+    // the record: landings grouped, each with a way out, far enough apart, shown long enough before
+    const groups = new Map<number, DR.Throw[]>();
+    for (const t of seen.values()) groups.set(t.impact, [...(groups.get(t.impact) ?? []), t]);
+    const at = [...groups.keys()].sort((a, b) => a - b);
+    for (let g = 0; g < at.length; g++) {
+      const ts = groups.get(at[g])!;
+      if (!DR.safePoses(ts).length) run.bad.push(`no way out at ${at[g].toFixed(2)}`);
+      if (g > 0 && at[g] - at[g - 1] < DR.MOVE.across + DR.DODGE.margin) run.bad.push(`landings ${(at[g] - at[g - 1]).toFixed(2)} s apart at ${at[g].toFixed(2)}`);
+      for (const t of ts) if (t.impact - t.warn < DR.DODGE.react + DR.MOVE.across) run.bad.push(`shown ${(t.impact - t.warn).toFixed(2)} s ahead`);
+      if (new Set(ts.map((t) => t.lecturer)).size !== ts.length) run.bad.push('one lecturer, two throws at once');
+    }
+    return run;
+  };
+  const runs: Run[] = [];
+  for (let k = 0; k < 6; k++) {
+    const seed = 1000 + k * 7717;
+    runs.push(play(seed, `seed ${seed} 30 fps`, () => 1 / 30));
+    runs.push(play(seed, `seed ${seed} 60 fps`, () => 1 / 60));
+    runs.push(play(seed, `seed ${seed} uneven`, (i) => [1 / 24, 1 / 90, 1 / 45, 1 / 60, 1 / 30][i % 5]));
+  }
+  const lost = runs.filter((r) => r.hit || r.bad.length);
+  check('Last Bench Dodge is always solvable: a perfect bot plays 18 generated runs (6 seeds at 30 fps, 60 fps and an uneven clock, 150 s each) and is never hit, without the notebook',
+    lost.length === 0, lost.length ? `${lost[0].label}: ${lost[0].hit ? `hit at ${lost[0].seconds.toFixed(1)} s, score ${lost[0].score}` : ''} ${lost[0].bad.slice(0, 3).join('; ')}` : `scores ${Math.min(...runs.map((r) => r.score))}-${Math.max(...runs.map((r) => r.score))}`);
+  check('the waves go one, two, three lecturers (at 10 and 25), and the Notebook Cover unlocks at 15 with 2 charges, in every run',
+    runs.every((r) => r.waves.join() === '1,2' && r.unlock >= DR.COVER.unlockAt && r.unlock <= DR.COVER.unlockAt + 2 && r.charges === DR.COVER.charges) && DR.WAVES.map((w) => w.lecturers).join() === '1,2,3',
+    runs.map((r) => `${r.waves.join('>')}/${r.unlock}`).slice(0, 3).join(' '));
+  // the game is not free: sitting still is caught within the first few landings, on every seed
+  const lazy = [3, 17, 99, 2024].map((seed) => {
+    const s = DR.newDodge(seed);
+    while (s.phase !== 'out' && s.time < 60) DR.stepDodge(s, { want: 'up', cover: false }, 1 / 30);
+    return s.score;
+  });
+  check('sitting still loses: a player who never moves is hit within the first six throws', lazy.every((n) => n < 6), `scores ${lazy.join(', ')}`);
+
+  // the Notebook Cover: blocks what lands while it is up, two charges, then nothing; it only works once unlocked
+  const s = DR.newDodge(5150);
+  while (s.score < DR.COVER.unlockAt && s.phase !== 'out') DR.stepDodge(s, { want: DR.perfectWant(s), cover: false }, 1 / 60);
+  const locked = DR.newDodge(1);
+  DR.stepDodge(locked, { want: 'up', cover: true }, 1 / 60);
+  let presses = 0;
+  let blocks = 0;
+  while (s.phase !== 'out' && s.time < 400) {
+    // sit up, and raise the notebook just before anything that would catch you
+    const soon = s.throws.find((t) => t.state === 'coming' && t.impact - s.time < 0.2 && DR.hitPoses(t.kind, t.lane).includes(s.body.to));
+    const ev = DR.stepDodge(s, { want: 'up', cover: !!soon }, 1 / 60);
+    presses += ev.filter((e) => e.type === 'cover').length;
+    blocks += ev.filter((e) => e.type === 'block').length;
+  }
+  check('the Notebook Cover blocks what lands while it is up: two charges a run, then the next throw lands; it never rises before it unlocks',
+    presses === DR.COVER.charges && blocks >= 2 && s.phase === 'out' && locked.cover.until < 0 && locked.cover.charges === 0, `${presses} raised, ${blocks} blocked, then out at ${s.score}`);
+
+  // every flight stays inside the room, from the hand over the podium to the bench
+  const p: [number, number, number] = [0, 0, 0];
+  const outside: string[] = [];
+  for (const [kind, lane] of kinds)
+    for (const from of [CL.LECTURER_WALK.x0, 0, CL.LECTURER_WALK.x1])
+      for (let u = 0; u <= 1.0001; u += 0.05) {
+        DR.throwAt({ kind, lane, from }, u, p);
+        if (!CL.inRoom(p, 0.1)) outside.push(`${kind} ${lane} from ${from} at ${u.toFixed(2)}`);
+      }
+  check('every throw\'s flight stays inside the room (under the ceiling, between the walls)', outside.length === 0, outside[0]);
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);
