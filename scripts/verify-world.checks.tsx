@@ -117,6 +117,8 @@ import { syncVotes, type Ask } from '../src/core/data/voteSync';
 import { VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
 import { onRequestGet, onRequestPost } from '../functions/api/votes';
+import { forgetTurn, turnReply } from '../functions/api/turn';
+import { STUN, peerOptions, readRelays, relays, resetRelays } from '../src/core/net/iceServers';
 import { FakeWorld } from './fake-broker';
 import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
 import { SHARE_SIZE } from '../src/ui/shareImage';
@@ -2010,6 +2012,56 @@ console.log('\n== Live students and votes ==');
     crowdOf.forEach((d) => d.enter());
     await many.run(60);
     check('a full channel sends the next ones to another one, where they stay', crowdOf.every((d) => d.campus.crowd.people.size > 0) && crowdOf.filter((d) => d.campus.where().channel === 0).length === MAX_LIVE + 1, crowdOf.map((d) => d.campus.where().channel).join(''));
+  }
+
+  // ---- the TURN relay (functions/api/turn.ts, net/iceServers.ts): players who cannot reach each other directly meet through it
+  {
+    const cf = {
+      iceServers: [
+        { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] },
+        { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp', 'turns:turn.cloudflare.com:5349?transport=tcp', 'turn:turn.cloudflare.com:80?transport=tcp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' },
+      ],
+    };
+    const kept = readRelays(cf);
+    const junk = [null, 'x', { iceServers: [{ urls: 'turn:a.b:3478' }] }, { iceServers: [{ urls: 'javascript:alert(1)', username: 'u', credential: 'c' }] }, { iceServers: [{ urls: ['stun:x.y:3478'], username: 'u', credential: 'c' }] }];
+    check('the relay list keeps only TURN servers with credentials, never port 53 (browsers stall on it)',
+      kept.length === 1 && (kept[0].urls as string[]).length === 5 && !(kept[0].urls as string[]).some((u) => /:53\?/.test(u)) && junk.every((j) => readRelays(j).length === 0) && readRelays({ iceServers: { urls: 'turn:t.example.com:3478', username: 'u', credential: 'c' } }).length === 1);
+
+    let minted = 0;
+    const cloudflare = (async (url: string, init?: RequestInit) => {
+      minted++;
+      const auth = (init?.headers as Record<string, string>)?.authorization;
+      if (!String(url).includes('/v1/turn/keys/key12345abc/credentials/generate-ice-servers') || auth !== 'Bearer secret-token' || init?.method !== 'POST') return new Response('no', { status: 401 });
+      return new Response(JSON.stringify(cf), { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    forgetTurn();
+    const bare = (await (await turnReply({})).json()) as { iceServers: unknown[] };
+    let t = 1000;
+    const first = (await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'secret-token' }, cloudflare, () => t)).text());
+    t += 3600_000;
+    const again = await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'secret-token' }, cloudflare, () => t)).text();
+    const mintedOnce = minted === 1; // the second ask, an hour on, was answered from memory
+    forgetTurn();
+    const refused = (await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'wrong' }, cloudflare)).json()) as { iceServers: unknown[] };
+    const down = (await (await turnReply({ TURN_KEY_ID: 'key12345abc', TURN_KEY_API_TOKEN: 'secret-token' }, (async () => { throw new Error('offline'); }) as typeof fetch)).json()) as { iceServers: unknown[] };
+    forgetTurn();
+    const body = JSON.parse(first) as { iceServers: RTCIceServer[]; ttl: number };
+    check('/api/turn mints relay credentials with the key, keeps them for hours, never shows the token, and answers an empty list without a key or when Cloudflare refuses',
+      bare.iceServers.length === 0 && body.iceServers.length === 1 && body.ttl > 3600 && again === first && mintedOnce && !first.includes('secret-token') && refused.iceServers.length === 0 && down.iceServers.length === 0);
+
+    resetRelays();
+    // `vite dev`: no functions, the SPA answers with the page itself
+    const devPage = (async () => new Response('<!DOCTYPE html><html></html>', { headers: { 'content-type': 'text/html' } })) as typeof fetch;
+    const inDev = await relays(devPage, () => 0);
+    let asked = 0;
+    const site = (async () => (asked++, new Response(JSON.stringify({ iceServers: kept, ttl: 43200 })))) as typeof fetch;
+    const soon = await relays(site, () => 30_000); // still inside the pause after a failed ask: not asked again
+    const later = await relays(site, () => 120_000);
+    const kept2 = await relays(site, () => 3600_000);
+    resetRelays();
+    check('the game adds the relay to STUN when the site has one, keeps it for hours, and goes on with STUN alone in vite dev or offline',
+      inDev.length === 0 && soon.length === 0 && later.length === 1 && kept2 === later && asked === 1 && (await peerOptions()).config.iceServers![0] === STUN);
+    resetRelays();
   }
 
   // ---- the vote server (functions/api/votes.ts), with and without its KV

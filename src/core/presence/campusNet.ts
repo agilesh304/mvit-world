@@ -1,6 +1,7 @@
 import { createStore, type Store } from '../activities/store';
 import { hype, hypeChunks, hypeLink, learnHype, type HypeBook } from '../data/hype';
-import { PEER_OPTIONS, loadPeer } from '../league/squad';
+import { loadPeer } from '../league/squad';
+import { peerOptions } from '../net/iceServers';
 import { readChit, treeChit, type Chit } from './chit';
 import { AWAY, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
 
@@ -77,6 +78,8 @@ export interface CampusEvents {
 }
 export interface CampusIO {
   peer(): Promise<PeerCtor>;
+  /** What each Peer is made with: STUN and the TURN relay (net/iceServers.ts). Left out by verify's fake broker */
+  options?(): Promise<object>;
   now(): number;
   after(ms: number, f: () => void): number;
   every(ms: number, f: () => void): number;
@@ -290,14 +293,16 @@ export function createCampus(io: CampusIO) {
   async function claim(): Promise<void> {
     const run = ++net.run;
     let Ctor: PeerCtor;
+    let options: object;
     try {
       Ctor = await io.peer();
+      options = (await io.options?.()) ?? { debug: 0 };
     } catch {
       if (run === net.run) offline();
       return;
     }
     if (run !== net.run || !net.wanted) return;
-    const peer = new Ctor(hubId(net.channel), PEER_OPTIONS);
+    const peer = new Ctor(hubId(net.channel), options);
     net.peer = peer;
     let taken = false;
     io.after(BROKER_MS, () => {
@@ -326,7 +331,7 @@ export function createCampus(io: CampusIO) {
       if (err.type === 'unavailable-id') {
         taken = true;
         peer.destroy();
-        visit(Ctor, run);
+        visit(Ctor, run, options);
       } else offline();
     });
     peer.on('disconnected', () => {
@@ -337,8 +342,8 @@ export function createCampus(io: CampusIO) {
     });
   }
 
-  function visit(Ctor: PeerCtor, run: number): void {
-    const peer = new Ctor(PEER_OPTIONS);
+  function visit(Ctor: PeerCtor, run: number, options: object): void {
+    const peer = new Ctor(options);
     net.peer = peer;
     const live = () => run === net.run;
     io.after(BROKER_MS, () => {
@@ -506,6 +511,7 @@ export function createCampus(io: CampusIO) {
 // ---------------------------------------------------------------- this device's own place on campus
 const here = createCampus({
   peer: async () => (await loadPeer()).Peer,
+  options: peerOptions,
   now: () => Date.now(),
   after: (ms, f) => window.setTimeout(f, ms),
   every: (ms, f) => window.setInterval(f, ms),
