@@ -33,6 +33,8 @@ import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type Ra
 import { SELFIE, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
 import { greetMove } from '../presence/flair';
 import { GREET } from '../presence/greet';
+import { crowd } from '../presence/campusNet';
+import { personalSpace } from '../presence/personalSpace';
 
 export interface TeleportCommand {
   position: [number, number, number];
@@ -101,6 +103,9 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _seatPos = new THREE.Vector3();
 const _sightBlockers: THREE.Mesh[] = [];
 const _posts: THREE.Mesh[] = [];
+const _space = { x: 0, z: 0 };
+/** Two players on the very same spot (both just arrived at the gate) part along this screen's own bearing: the other's differs */
+const SPACE_TIE = Math.random() * Math.PI * 2;
 const _view: ViewParams = { yawOffset: 0, pitch: 0, dist: 0, lift: 0, eyes: 0, fov: 46, shoulder: 0, ahead: 0 };
 const _right = new THREE.Vector3();
 const _lowTarget = new THREE.Vector3();
@@ -466,6 +471,16 @@ export const Player: React.FC<PlayerProps> = ({
         pos.x += dx * step;
         pos.z += dz * step;
         greetMove.stepping = d > 0.12;
+      }
+    }
+
+    // Others are solid, softly (presence/personalSpace.ts): standing in another player eases this one out, gentler than a walk, so nobody is
+    // ever pinned or kept out of a door. Not seated, not in a match, not while stepping in for a move together
+    if (group && spawned && !s.seat && sitAmount.current < 0.1 && !leagueBody.on && !greetMove.on && crowd.people.size) {
+      personalSpace(pos.x, pos.z, crowd.people.values(), SPACE_TIE, _space);
+      if (_space.x || _space.z) {
+        pos.x += _space.x * dt;
+        pos.z += _space.z * dt;
       }
     }
 

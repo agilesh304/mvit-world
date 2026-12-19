@@ -13,6 +13,8 @@ export const playerWave = { at: -1e9 };
 const npcWaves: Record<string, number> = {};
 /** Which way the drawn body faces (AvatarKit writes it), and whether it sits */
 export const liveBody = { yaw: 0, sit: 0 };
+/** The bench the player sits on (its SEATS index, -1 none) and the place on it (App writes it): the others leave that place free */
+export const liveSeat = { bench: -1, slot: -1 };
 
 export const WAVE = { up: 0.28, hold: 1.9, down: 0.4 } as const;
 /** 0..1 of the raised, waving hand, `t` seconds after it began: eased up, held, eased down */

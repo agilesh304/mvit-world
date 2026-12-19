@@ -360,6 +360,8 @@ export interface Copy {
   /** Sitting on a bench (world/seats.ts). `any` fits every hour. The place of a line is also the name of its voice clip (audio/voiceClips.ts) */
   scenic: {
     standUp: string;
+    /** every place on the bench is taken (world/seats.ts: three to a bench) */
+    full: string;
     hideHud: string;
     hidden: { tap: string; key: string };
     nextLine: string;
@@ -1099,6 +1101,7 @@ const GENERAL: Copy = {
   },
   scenic: {
     standUp: 'Stand up',
+    full: 'This bench is full. Try the next one!',
     hideHud: 'Hide the buttons',
     hidden: { tap: 'Tap anywhere to bring the buttons back', key: 'Press H or click to bring the buttons back' },
     nextLine: 'Next line',
@@ -2088,6 +2091,7 @@ const LOCAL: Copy = {
   },
   scenic: {
     standUp: 'Ezhundhuko',
+    full: 'Bench full ah irukku. Adutha bench paaru!',
     hideHud: 'Button ellam maraikka',
     hidden: { tap: 'Enga venaalum tap pannu, button ellam thirumba varum', key: 'H illana click, button ellam thirumba varum' },
     nextLine: 'Adutha line',

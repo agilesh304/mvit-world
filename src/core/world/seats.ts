@@ -31,12 +31,23 @@ export interface Seat {
   /** The picture: where the camera is and what it looks at */
   camera: FromSeat;
   look: FromSeat;
+  /**
+   * Places side by side on it: 3 (left, middle, right, `spacing` apart along the bench) or 1 (the sofa). A seat in SEATS is the middle one;
+   * `seatSlot()` moves to another. The others on the campus channel are told which bench and which place (crowd.ts `SEAT_BENCH`)
+   */
+  slots: number;
+  slot: number;
+  spacing: number;
 }
 
 export const SIT_REACH = 1.6;
+/** Hip to hip on a bench, at most, units (0.67 m): two students side by side, never in each other's lap */
+export const SLOT_SPACING = 0.56;
 
-const seat = (id: string, landmark: Landmark, [x, z, yaw, floor, height]: readonly [number, number, number, number, number], camera: FromSeat, look: FromSeat, step = 0.95): Seat => ({
+/** `span`: the bench's length, units. Benches have three places, a sofa's free seat one */
+const seat = (id: string, landmark: Landmark, [x, z, yaw, floor, height]: readonly [number, number, number, number, number], camera: FromSeat, look: FromSeat, step = 0.95, span = 1.8): Seat => ({
   id, landmark, x, z, yaw, floor, top: floor + height, step, camera, look,
+  slots: span > 1.2 ? 3 : 1, slot: span > 1.2 ? 1 : 0, spacing: Math.min(SLOT_SPACING, (span - 0.5) / 2),
 });
 
 /** Concrete and teak, with a back rest: seat 0.52 up */
@@ -63,9 +74,9 @@ const plank = (i: number, yaw: number, forward = 0): [number, number, number, nu
 };
 
 export const SEATS: Seat[] = [
-  seat('apj-east', 'apj', stone(0), [1.5, 1.75, -2.4], [-1.4, 1.5, 8]),
-  seat('apj-middle', 'apj', stone(1), [1.5, 1.75, -2.4], [-1.4, 1.5, 8]),
-  seat('apj-west', 'apj', stone(2), [-1.5, 1.75, -2.4], [1.4, 1.5, 8]),
+  seat('apj-east', 'apj', stone(0), [1.5, 1.75, -2.4], [-1.4, 1.5, 8], 0.95, 1.6),
+  seat('apj-middle', 'apj', stone(1), [1.5, 1.75, -2.4], [-1.4, 1.5, 8], 0.95, 1.6),
+  seat('apj-west', 'apj', stone(2), [-1.5, 1.75, -2.4], [1.4, 1.5, 8], 0.95, 1.6),
 
   seat('courtyard-nw', 'courtyard', teak(0), [1.5, 1.7, -2.5], [-0.6, 1.5, 8]),
   seat('courtyard-sw', 'courtyard', teak(1), [1.5, 1.7, -2.5], [-0.6, 1.5, 8]),
@@ -89,14 +100,60 @@ export const SEATS: Seat[] = [
   seat('steps-west', 'steps', stepSeat(BLACK_STEPS.seatDeg[0]), [1.5, 1.62, -2.4], [-0.5, 1.6, 12]),
   seat('steps-east', 'steps', stepSeat(BLACK_STEPS.seatDeg[1]), [-1.5, 1.62, -2.4], [0.5, 1.6, 12]),
 
-  seat('canteen-shed', 'canteen', plank(0, Math.PI / 2), [1.5, 1.6, 2.5], [-2.4, 1.2, 0.6]),
-  seat('canteen-veranda', 'canteen', plank(1, 0, 0.1), [1.3, 1.7, -2.0], [-0.8, 1.1, 6], -0.95),
-  seat('canteen-hall', 'canteen', plank(2, -Math.PI / 2), [2.6, 1.6, 1.5], [-2.6, 1.2, 0.5]),
+  seat('canteen-shed', 'canteen', plank(0, Math.PI / 2), [1.5, 1.6, 2.5], [-2.4, 1.2, 0.6], 0.95, CANTEEN_SEATS[0][3]),
+  seat('canteen-veranda', 'canteen', plank(1, 0, 0.1), [1.3, 1.7, -2.0], [-0.8, 1.1, 6], -0.95, CANTEEN_SEATS[1][3]),
+  seat('canteen-hall', 'canteen', plank(2, -Math.PI / 2), [2.6, 1.6, 1.5], [-2.6, 1.2, 0.5], 0.95, CANTEEN_SEATS[2][3]),
 
   // Sheru Bhai's sofa under the dome: the open seat on his right. The picture from in front and to his side: the two of them, the table,
   // the lamp; standing up steps clear of the table
-  ...(VIP_ON ? [seat(VIP_SEAT_ID, 'vip', [...loungeAt(...VIP_FREE_SEAT), LOUNGE_YAW, LOUNGE_FLOOR, VIP_SOFA.seat], [-0.85, 1.45, 2.1], [-0.45, 0.85, 0], 0.95)] : []),
+  ...(VIP_ON ? [seat(VIP_SEAT_ID, 'vip', [...loungeAt(...VIP_FREE_SEAT), LOUNGE_YAW, LOUNGE_FLOOR, VIP_SOFA.seat], [-0.85, 1.45, 2.1], [-0.45, 0.85, 0], 0.95, 0.6)] : []),
 ];
+
+/** The same bench, at place `slot` (0 left, 1 middle, 2 right, as the sitter sees it): the hips, the picture and the step up move with it */
+export function seatSlot(s: Seat, slot: number): Seat {
+  const k = Math.min(s.slots - 1, Math.max(0, Math.round(slot)));
+  const base = SEATS.find((b) => b.id === s.id) ?? s;
+  if (base.slots === 1) return base;
+  const [x, , z] = fromSeat(base, [(k - 1) * base.spacing, 0, 0]);
+  return { ...base, x, z, slot: k };
+}
+
+/**
+ * Where to sit on bench `s`, from (x, z), with the places in `taken` used by others: the middle of an empty bench; on a used one the free
+ * place nearest, beside them. Null when the bench is full
+ */
+export function freeSlot(s: Seat, taken: ReadonlySet<number>, x: number, z: number): Seat | null {
+  const base = SEATS.find((b) => b.id === s.id) ?? s;
+  if (!taken.size) return seatSlot(base, base.slot);
+  let best: Seat | null = null;
+  let nearest = Infinity;
+  for (let k = 0; k < base.slots; k++) {
+    if (taken.has(k)) continue;
+    const at = seatSlot(base, k);
+    const d = Math.hypot(at.x - x, at.z - z);
+    if (d < nearest) {
+      nearest = d;
+      best = at;
+    }
+  }
+  return best;
+}
+
+/** Which place on bench `s` a body at (x, z) sits in: for a sitter whose screen did not say (an older client) */
+export function slotAt(s: Seat, x: number, z: number): number {
+  const base = SEATS.find((b) => b.id === s.id) ?? s;
+  let best = base.slot;
+  let nearest = Infinity;
+  for (let k = 0; k < base.slots; k++) {
+    const at = seatSlot(base, k);
+    const d = Math.hypot(at.x - x, at.z - z);
+    if (d < nearest) {
+      nearest = d;
+      best = k;
+    }
+  }
+  return best;
+}
 
 /** The nearest bench within reach */
 export function seatNear(x: number, z: number): Seat | null {
@@ -129,13 +186,15 @@ const TALL = { fov: 62, side: 0.5 };
 /** The player stays this far inside the picture, sideways (0 = middle, 1 = edge) */
 const KEEP = 0.56;
 
-/** The curated view of a bench: the place in the middle of the picture, the player to one side of it */
+/** The curated view of a bench: the place in the middle of the picture, the player to one side of it. From any place on the bench the camera
+ *  is the bench's own (its middle's): only the player moves in the picture */
 export function seatShot(s: Seat, aspect: number): CameraShot {
   const tall = !(aspect >= 1);
   const fov = tall ? TALL.fov : 46;
-  const [right, up, forward] = s.camera;
-  const position = new THREE.Vector3(...fromSeat(s, [tall && forward < 0 ? right * TALL.side : right, up, forward]));
-  const target = new THREE.Vector3(...fromSeat(s, s.look));
+  const bench = SEATS.find((b) => b.id === s.id) ?? s;
+  const [right, up, forward] = bench.camera;
+  const position = new THREE.Vector3(...fromSeat(bench, [tall && forward < 0 ? right * TALL.side : right, up, forward]));
+  const target = new THREE.Vector3(...fromSeat(bench, bench.look));
   // Turn towards the player as far as it takes to keep them in the picture
   const [vx, vz] = [target.x - position.x, target.z - position.z];
   const player = Math.atan2(s.x - position.x, s.z - position.z);

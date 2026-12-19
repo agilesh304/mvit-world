@@ -10,7 +10,7 @@ import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
 import { BELL, BUMP, LAST_ACT, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
 import { SELFIE, SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
-import { dropGreeting, greetMove, liveBody, playerAct, playerSay, santaHat } from './flair';
+import { dropGreeting, greetMove, liveBody, liveSeat, playerAct, playerSay, santaHat } from './flair';
 import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
 import { greetingNear, myGreeting } from './greetHere';
 import type { Copy } from '../copy/dictionary';
@@ -101,7 +101,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
   useFrame((_, delta) => {
     crowd.step(delta);
     steerGreeting();
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow()));
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);

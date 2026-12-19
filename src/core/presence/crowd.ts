@@ -26,9 +26,20 @@ export const SNAP_ON = 8;
 export const SNAP_POSE = 16;
 export const SNAP_STICK = 64;
 export const SNAP_SHOT = 128;
-const BITS = 511;
-/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie) */
+/**
+ * A bench in a place's bits: which place on it (SEAT_SLOT's two bits: 1 left, 2 middle, 3 right) and which bench (SEAT_BENCH's five bits: its
+ * index in world/seats.ts SEATS plus one). 0 is none, or a client from before benches had places (it is placed by where it sits)
+ */
+export const SEAT_SLOT = 512;
+export const SEAT_BENCH = 2048;
+const BITS = 65535;
+/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it) */
 export type PoseRow = [number, number, number, number, number];
+/** The bench a body sits on, as it travels: its index in SEATS and the place (0 left, 1 middle, 2 right) */
+export interface SeatState {
+  bench: number;
+  slot: number;
+}
 /** The selfie as it travels: none, or the pose (SELFIE_POSES index), the stick and the shutter presses so far */
 export interface SnapState {
   pose: number;
@@ -68,6 +79,9 @@ export interface LivePerson {
   /** their last quick-chat line or fist bump (an `Act`), and the seconds since */
   said: number;
   saidAgo: number;
+  /** seated: the bench (SEATS index) and the place on it they said, or -1 (standing, or a client that does not say) */
+  bench: number;
+  slot: number;
 }
 
 /**
@@ -113,13 +127,21 @@ export function readPose(raw: unknown): PoseRow | null {
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
   return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
   const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
   const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
   const selfie = snap ? SNAP_ON + pose * SNAP_POSE + (snap.stick ? SNAP_STICK : 0) + shots * SNAP_SHOT : 0;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie];
+  const benched = sit && seat && Number.isInteger(seat.bench) && seat.bench >= 0 && seat.bench < 31 && Number.isInteger(seat.slot) && seat.slot >= 0 && seat.slot < 3;
+  const bench = benched ? (seat.slot + 1) * SEAT_SLOT + (seat.bench + 1) * SEAT_BENCH : 0;
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + bench];
 };
+/** The bench in a place's bits, or null */
+export function readSeat(bits: number): SeatState | null {
+  const slot = ((bits >> 9) & 3) - 1;
+  const bench = ((bits >> 11) & 31) - 1;
+  return (bits & 2) && slot >= 0 && bench >= 0 ? { bench, slot } : null;
+}
 /** The selfie in a place's bits, or null */
 export function readSnap(bits: number): SnapState | null {
   if (!(bits & SNAP_ON)) return null;
@@ -141,7 +163,7 @@ export class LiveCrowd {
     for (const { id, card } of list) {
       const old = this.people.get(id);
       if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9 });
+      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1 });
     }
   }
 
@@ -169,6 +191,9 @@ export class LiveCrowd {
     p.to = row;
     p.hat = (row[4] & 1) === 1;
     p.sit = (row[4] & 2) === 2;
+    const seat = readSeat(row[4]);
+    p.bench = seat ? seat.bench : -1;
+    p.slot = seat ? seat.slot : -1;
   }
 
   wave(id: string): LivePerson | null {

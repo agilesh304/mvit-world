@@ -135,6 +135,9 @@ const SHOTS = [
   { name: 'stone-night', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=21:30', wait: 7 },
   { name: 'stone-home', device: DESKTOP, query: 'autospawn&id=1&stone=45.9,-61.9&at=39.5,-61.4,-1.5708&time=10:00', wait: 7 },
   { name: 'stone-kick', device: DESKTOP, query: 'autospawn&id=1&stone=-15.3,-61.4&at=-16,-61.4,-1.5708&view=front&orbit=1.25&kick=0.44&time=10:00', wait: 7 },
+  // a bench's three places: the left and the right one of a courtyard bench (the camera is the bench's own, the player moves in it)
+  { name: 'bench-left', device: DESKTOP, query: 'autospawn&id=1&seat=courtyard-nw&slot=0&time=10:00', wait: 10 },
+  { name: 'bench-right', device: PHONE, query: 'autospawn&touch=1&id=1&seat=courtyard-nw&slot=2&time=10:00', wait: 10 },
   { name: 'task-sit', device: DESKTOP, query: 'autospawn&id=1&seat=canteen-shed&open=board&day=2026-12-18&time=10:00', wait: 10, storage: SIT_OPEN },
   { name: 'panel-board-today', device: PHONE, query: 'autospawn&touch=1&id=1&open=board&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'hero-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00', wait: 7 },

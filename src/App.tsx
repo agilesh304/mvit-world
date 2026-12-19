@@ -29,7 +29,7 @@ import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModa
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
 import { briefingDoneOn, paidRunsLeft, penInHand } from './core/data/progressRules';
 import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
-import { SEATS, VIP_SEAT_ID, seatNear, standSpot, type Seat } from './core/world/seats';
+import { SEATS, VIP_SEAT_ID, freeSlot, seatNear, seatSlot, slotAt, standSpot, type Seat } from './core/world/seats';
 import { dayPartOf } from './core/scenic/dayPart';
 import { SeatScene } from './core/scenic/SeatScene';
 import { sfx } from './core/audio/sfx';
@@ -124,7 +124,7 @@ import { BUMP, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
 import { GREET, greetOf, type GreetKind } from './core/presence/greet';
 import { GreetInvite } from './ui/GreetInvite';
 import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
-import { npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
+import { liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
@@ -265,6 +265,11 @@ export function App() {
   const [openWindow, setOpenWindow] = useState<WindowId | null>(null);
   /** The bench the player sits on, and whether they cleared the screen for a picture */
   const [seat, setSeat] = useState<Seat | null>(null);
+  // the others on the channel are told which bench and which place on it (crowd.ts SEAT_BENCH), so they sit down beside, not on, the player
+  useEffect(() => {
+    liveSeat.bench = seat ? SEATS.findIndex((b) => b.id === seat.id) : -1;
+    liveSeat.slot = seat ? seat.slot : -1;
+  }, [seat]);
   useEffect(() => {
     if (seat) task(day, 'sit');
   }, [seat, task, day]);
@@ -313,8 +318,22 @@ export function App() {
       const bench = seatNear(x, z);
       if (!bench || onStage.current) return;
       sfx.unlock(); // this runs inside a tap or a key press, which is when a browser allows sound
+      // a place of its own on the bench: the middle of an empty one, beside whoever sits there already (they told us where, or they sit where
+      // their body is)
+      const index = SEATS.findIndex((b) => b.id === bench.id);
+      const taken = new Set<number>();
+      for (const p of crowd.people.values())
+        if (p.placed && p.sit && !p.away) {
+          if (p.bench === index && p.slot >= 0) taken.add(p.slot);
+          else if (p.bench < 0 && Math.hypot(p.x - bench.x, p.z - bench.z) < bench.spacing * (bench.slots - 1) / 2 + 0.45) taken.add(slotAt(bench, p.x, p.z));
+        }
+      const place = freeSlot(bench, taken, x, z);
+      if (!place) {
+        sayCopy((c) => ({ title: c.scenic.full, body: '' }));
+        return;
+      }
       setSelectedNpc(null);
-      setSeat(bench);
+      setSeat(place);
     },
     [open, honkPattani, talkToPattani]
   );
@@ -1465,7 +1484,9 @@ export function App() {
     if (staged.current || !hasArrived) return;
     staged.current = true;
     const at = searchParams.get('at')?.split(',').map(Number);
-    const bench = SEATS.find((b) => b.id === searchParams.get('seat'));
+    const seatAsked = SEATS.find((b) => b.id === searchParams.get('seat'));
+    // `&slot=0|1|2`: the left, middle or right place on it
+    const bench = seatAsked && searchParams.has('slot') ? seatSlot(seatAsked, Number(searchParams.get('slot'))) : seatAsked;
     // No cleanup: this runs once, and a later render (progress, StrictMode) must not cancel the sitting down or the match.
     // The player's controller mounts only once the colliders are built: a move sent before that is lost, so everything waits a moment
     const later = (ms: number, f: () => void) => window.setTimeout(f, ms);

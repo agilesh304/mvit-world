@@ -76,7 +76,7 @@ import { CHRISTMAS_ZONE, createChristmasMeshes } from '../src/seasons/christmas'
 import { SPARKS, fairyBulbs } from '../src/seasons/christmas/lights';
 import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treasure';
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
-import { EASE, LiveCrowd, MAX_LIVE, SNAP_FLASH, packPose, readCard, readPose, readSnap } from '../src/core/presence/crowd';
+import { EASE, LiveCrowd, MAX_LIVE, SNAP_FLASH, packPose, readCard, readPose, readSeat, readSnap } from '../src/core/presence/crowd';
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
@@ -106,7 +106,8 @@ import { PAID_WINS_PER_DAY, PEN_FIGHT_ID, finishMatch, ownsPen, penInHand, takeP
 import type { MatchReport, PressDay } from '../src/core/data/types';
 import { AVATAR_HEIGHT } from '../src/core/characters/avatarMesh';
 import { PEN_BENCH, PLAYER_SPOT, RIVAL_SPOT, atBench, floorBelowBench, toBench } from '../src/core/world/penBench';
-import { SEATS, SIT_REACH, seatNear, seatShot, standSpot, type Landmark } from '../src/core/world/seats';
+import { SEATS, SIT_REACH, SLOT_SPACING, freeSlot, seatNear, seatShot, seatSlot, slotAt, standSpot, type Landmark } from '../src/core/world/seats';
+import { SPACE, personalSpace } from '../src/core/presence/personalSpace';
 import { CANTEEN_AWNING, CANTEEN_MENU } from '../src/core/world/build/canteen';
 import { SEATED_LIFT, STRAP_AIR, TORSO_DEPTH, TORSO, setAvatarSit, setAvatarWave } from '../src/core/characters/avatarMesh';
 import { CHALLENGER_ID } from '../src/core/npcs/mockRoster';
@@ -1939,7 +1940,7 @@ function plateOf(id: string) {
 console.log('\n== Live students and votes ==');
 {
   const card = readCard({ name: '  <b>Divya</b>\n S  ', dept: 'AI&DS', colour: 'red;', style: 'robot' });
-  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 4095])![4] === 511 && readCard(null).name === 'Student');
+  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 2 ** 20 + 255])![4] === 255 && readCard(null).name === 'Student');
   const c = new LiveCrowd();
   c.roster(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, card })));
   const full = c.people.size;
@@ -2535,21 +2536,63 @@ console.log('\n== Sit and chill ==');
   const LANDMARKS: Landmark[] = ['apj', 'pond', 'courtyard', 'canteen', 'park', 'ground'];
   const PARTS: DayPart[] = ['morning', 'day', 'golden', 'night'];
   const faults: string[] = [];
-  for (const seat of SEATS) {
-    if (!drawnAround(seat.x, seat.z, 0.16, seat.top - 0.05, seat.top + 0.05).length) faults.push(`${seat.id}: no bench at ${seat.top.toFixed(2)}`);
+  // every place on every bench: left, middle and right (the sofa has one)
+  const PLACES = SEATS.flatMap((b) => Array.from({ length: b.slots }, (_, k) => seatSlot(b, k)));
+  for (const seat of PLACES) {
+    const name = `${seat.id}#${seat.slot}`;
+    if (!drawnAround(seat.x, seat.z, 0.16, seat.top - 0.05, seat.top + 0.05).length) faults.push(`${name}: no bench at ${seat.top.toFixed(2)}`);
     const [sx, sy, sz] = standSpot(seat);
-    if (hitAt(sx, sz, BODY, sy) || !walkable.some(([x, z, y]) => Math.hypot(x - sx, z - sz) < 0.5 && Math.abs(y - sy) < 0.15)) faults.push(`${seat.id}: no room to stand up (${hitAt(sx, sz, BODY, sy) ?? 'not reachable'})`);
-    if (!walkable.some(([x, z]) => Math.hypot(x - seat.x, z - seat.z) < SIT_REACH && spotNear(x, z) === 'sit' && seatNear(x, z) === seat)) faults.push(`${seat.id}: never offers "Sit"`);
+    if (hitAt(sx, sz, BODY, sy) || !walkable.some(([x, z, y]) => Math.hypot(x - sx, z - sz) < 0.5 && Math.abs(y - sy) < 0.15)) faults.push(`${name}: no room to stand up (${hitAt(sx, sz, BODY, sy) ?? 'not reachable'})`);
+    const middle = SEATS.find((b) => b.id === seat.id)!;
+    if (seat.slot === middle.slot && !walkable.some(([x, z]) => Math.hypot(x - seat.x, z - seat.z) < SIT_REACH && spotNear(x, z) === 'sit' && seatNear(x, z) === middle)) faults.push(`${seat.id}: never offers "Sit"`);
   }
-  check('every bench is there, offers "Sit" and leaves room to stand up', faults.length === 0 && LANDMARKS.every((l) => SEATS.filter((s) => s.landmark === l).length >= 2) && seatNear(0, 15.4) === null, faults.slice(0, 5).join('; ') || `${SEATS.length} seats at ${LANDMARKS.length} landmarks`);
+  check('every bench is there, offers "Sit" and leaves room to stand up, at each of its places (left, middle, right)', faults.length === 0 && LANDMARKS.every((l) => SEATS.filter((s) => s.landmark === l).length >= 2) && seatNear(0, 15.4) === null, faults.slice(0, 5).join('; ') || `${SEATS.length} seats, ${PLACES.length} places at ${LANDMARKS.length} landmarks`);
+  {
+    // three places to a bench, the middle the seat itself, side by side along it; the sofa one; an empty bench seats you in the middle, a used
+    // one beside the others, a full one not at all; a body's place is found from where it sits
+    const bench = SEATS.find((b) => b.id === 'courtyard-nw')!;
+    const [l, m, r] = [0, 1, 2].map((k) => seatSlot(bench, k));
+    const along = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+    const facing = Math.abs((r.x - l.x) * Math.sin(bench.yaw) + (r.z - l.z) * Math.cos(bench.yaw)) < 1e-6;
+    const sideBySide = m.x === bench.x && m.z === bench.z && Math.abs(along(l, m) - bench.spacing) < 1e-9 && Math.abs(along(r, m) - bench.spacing) < 1e-9 && facing && l.top === bench.top && standSpot(l)[0] !== standSpot(r)[0];
+    const sizes = SEATS.every((b) => (b.landmark === 'vip' ? b.slots === 1 : b.slots === 3 && b.spacing >= 0.45 && b.spacing <= SLOT_SPACING));
+    const empty = freeSlot(bench, new Set(), l.x, l.z)?.slot === 1;
+    const beside = freeSlot(bench, new Set([1]), l.x + 0.1, l.z)?.slot === 0 && freeSlot(bench, new Set([1]), r.x, r.z)?.slot === 2 && freeSlot(bench, new Set([0, 1]), l.x, l.z)?.slot === 2;
+    const full = freeSlot(bench, new Set([0, 1, 2]), m.x, m.z) === null;
+    const found = [l, m, r].every((p, k) => slotAt(bench, p.x + 0.1, p.z - 0.1) === k);
+    // the place travels in the bits of a place: back the same, and a client before benches had places still sees a student sitting
+    const row = readPose(packPose(m.x, 0, m.z, 0, false, true, null, { bench: SEATS.indexOf(bench), slot: 2 }))!;
+    const seatBack = readSeat(row[4]);
+    const travels = seatBack?.bench === SEATS.indexOf(bench) && seatBack.slot === 2 && (row[4] & 511 & 2) === 2 && readSeat(packPose(0, 0, 0, 0, false, false, null, { bench: 3, slot: 1 })[4]) === null && SEATS.length <= 30;
+    const c = new LiveCrowd();
+    c.roster([{ id: 'p0', card: readCard({ name: 'Asha' }) }]);
+    c.place('p0', row);
+    const heard = c.people.get('p0')!.bench === SEATS.indexOf(bench) && c.people.get('p0')!.slot === 2;
+    check('a bench seats three side by side: the middle when it is empty, the free place beside whoever is on it, nobody when it is full; the place travels with the pose', sideBySide && sizes && empty && beside && full && found && travels && heard, `side ${sideBySide} sizes ${sizes} empty ${empty} beside ${beside} full ${full} found ${found} travels ${travels} heard ${heard}`);
+  }
+  {
+    // players are solid, softly: an overlap eases apart along the line between them, deeper is harder, never more than SPACE.speed (well
+    // under a walk), seated players and the far away push nobody, two on one spot part along the tie; walking into someone still gets through
+    const body = (x: number, z: number, sit = false) => ({ x, z, placed: true, sit, away: false });
+    const v = { x: 0, z: 0 };
+    const near = { ...personalSpace(0, 0, [body(0.3, 0)], 0, v) };
+    const deep = { ...personalSpace(0, 0, [body(0.05, 0)], 0, v) };
+    const apart = near.x < 0 && Math.abs(near.z) < 1e-9 && deep.x < near.x && Math.hypot(deep.x, deep.z) <= SPACE.speed + 1e-9;
+    const none = Math.hypot(...Object.values(personalSpace(0, 0, [body(0.3, 0, true), body(2, 0)], 0, v))) === 0;
+    const tie = personalSpace(0, 0, [body(0, 0)], Math.PI / 2, v).x > 0;
+    // walking at PLAYER_MOTION.walk into somebody standing still: through and past them in under two seconds
+    let x = -1;
+    for (let t = 0; t < 2 && x < 1; t += 1 / 60) x += (PLAYER_MOTION.walk + personalSpace(x, 0.02, [body(0, 0)], 0, v).x) / 60;
+    check('players are solid, softly: an overlap eases them apart, harder the deeper, never faster than SPACE.speed (under half a walk); seated or far players push nobody; walking on always gets through', apart && none && tie && x >= 1 && SPACE.speed < PLAYER_MOTION.walk / 2 && SPACE.gap > 0.4, `apart ${apart} none ${none} tie ${tie} walked to ${x.toFixed(2)}`);
+  }
 
   const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   const at = new THREE.Vector3();
   const shots: string[] = [];
-  for (const seat of SEATS) for (const aspect of [0.45, 0.56, 0.75, 1, 1.33, 1.78, 2.2]) {
+  for (const seat of PLACES) for (const aspect of [0.45, 0.56, 0.75, 1, 1.33, 1.78, 2.2]) {
     const shot = seatShot(seat, aspect);
     const { position: p } = shot;
-    const name = `${seat.id} at ${aspect}`;
+    const name = `${seat.id}#${seat.slot} at ${aspect}`;
     const cam = new THREE.PerspectiveCamera(shot.fov, aspect, 0.12, 900);
     cam.position.copy(p);
     cam.quaternion.copy(shot.quaternion);
@@ -2564,7 +2607,7 @@ console.log('\n== Sit and chill ==');
     if (Math.abs(seen.x) > 0.72 || seen.y > 0.5 || seen.y < -0.75) shots.push(`${name}: player at ${seen.x.toFixed(2)}, ${seen.y.toFixed(2)}`);
     for (const npc of MOCK_NPC_ROSTER) if (Math.hypot(npc.homeAnchor[0] - p.x, npc.homeAnchor[2] - p.z) - npc.roamRadius < 1.1) shots.push(`${name}: ${npc.name} stands in front of the camera`);
   }
-  check('every seat has a clear picture with the player in it, on phones and wide screens', shots.length === 0, [...new Set(shots)].slice(0, 12).join('; ') || `${SEATS.length} views on 7 screens`);
+  check('every seat has a clear picture with the player in it, from every place on it, on phones and wide screens', shots.length === 0, [...new Set(shots)].slice(0, 12).join('; ') || `${PLACES.length} places on 7 screens`);
 
   const lines: string[] = [];
   for (const [name, c] of Object.entries(COPY)) for (const landmark of LANDMARKS) for (const part of PARTS) {
