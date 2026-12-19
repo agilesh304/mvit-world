@@ -3,6 +3,15 @@
 _Last updated: 2026-12-19 (night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (late night): the classroom is live. Pushed `696b108..cdabb1e` to `origin/main` and deployed on the user's word.**
+  Cloudflare Pages deployment **`87fc113f-419a-4e5a-bc3a-823f3955df33`** (https://87fc113f.mvit-world.pages.dev, Production, branch
+  `main`, from `cdabb1e`); https://mvit-world.pages.dev serves the same `index-BDtGcVsH.js`, and the `ClassroomWorld` and `concepts`
+  chunks match the local build byte for byte. Before: the side branches (`feat/ground-league`, `feat/trailer`, `feat/ux-polish`) hold
+  nothing that main lacks, so nothing was merged; `tmp_refs/`, `tmp_hero/`, `tmp_audio/`, `tmp_shots/` are gitignored, untracked and
+  not in `dist` (`dist/trailer.mp4` is the tracked teaser from `public/`). `tsc` clean; verify had passed on `219e702`, and only this
+  file changed since. Live, headless (Edge): the tease at the Main Block doors -> Go to Class -> the hub -> the Digital Board (CSE,
+  then MECH by its pill) -> the back bench -> caught -> the scorecard -> R retries; a phone upright (touch kit, bot) and sideways (the
+  board in Local, the two-thumb kit): **zero console errors, page errors or failed requests**.
 - **2026-12-19 (night): Last Bench Dodge playable end to end, the Digital Board live: Steps 4-7 committed locally (`41d7562` rules,
   `6940566` scene, `8bdf349` board, `219e702` HUD/touch/audio/shots; not pushed or deployed: the user tests on a phone via
   `npm run dev -- --host`).** Before them, `18fb121`: the entry cuts inside the closed room (dark `INDOOR_CLEAR`, the skin box,
