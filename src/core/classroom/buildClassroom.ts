@@ -149,7 +149,13 @@ function shell(k: RoomKit): void {
   s.box(HW - 0.006, 0, d / 2, 0.012, sk, d, { top: true, left: true, front: false, back: false, right: false });
   // the podium: a clean concrete step along the front
   s.mat(SURF.PAINT, ROOM_COLOURS.podium, 8).box(0, 0, PODIUM.z1 / 2, w, PODIUM.h, PODIUM.z1, { back: true, front: false, left: false, right: false });
+  // the building round the room: a closed dark box facing out, past the daylight behind the windows. From inside every face is turned away
+  // (culled, never drawn); from anywhere outside the room reads as solid, never as a cut-away box in the void (12 triangles)
+  s.mat(SURF.PAINT, SKIN, 9).box(0, -SKIN_GAP, d / 2, w + 2 * SKIN_GAP, h + 2 * SKIN_GAP, d + 2 * SKIN_GAP, { bottom: true });
 }
+/** The outer skin's colour (the room's dark clear colour) and its gap round the walls */
+export const SKIN = '#15191c';
+const SKIN_GAP = 1.2;
 
 /** A frame of four bars round a rectangle on a wall, `bar` wide and `depth` proud */
 function wallFrame(k: RoomKit, wall: Wall, a0: number, a1: number, y0: number, y1: number, bar: number, depth: number): void {

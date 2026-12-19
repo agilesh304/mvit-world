@@ -724,6 +724,16 @@
   box-shadow: 0 6px 22px rgb(12 16 19 / 0.3);
   overflow: hidden;
 }
+/* a card over the room arrives with the camera: mounted once the glide has settled (classSettled), then a short fade and lift */
+.class-card-in {
+  animation: class-card-in 0.24s ease-out both;
+}
+@keyframes class-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
 .class-card-tag {
   display: inline-block;
   margin-bottom: 0.3rem;

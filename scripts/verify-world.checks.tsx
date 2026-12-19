@@ -4896,6 +4896,23 @@ console.log('\n== The Main Block classroom ==');
           if (c.calls > worst.calls || (c.calls === worst.calls && c.tris > worst.tris)) worst = { ...c, at: `${name} ${view}` };
         }
     roomTris[tier] = meshes.reduce((n, m) => n + trisOf(m), 0);
+    // the closed skin round the room: from outside, above and below, any line to the middle of the room meets the skin's outer face first
+    // (never the inside of a wall through a culled face, the "cut-away box" a lens outside would see)
+    if (hd) {
+      const solid = meshes.find((m) => m.name === 'class-solid')!;
+      const mid = new THREE.Vector3(...CL.toWorld([0, CL.ROOM.h / 2, CL.ROOM.d / 2]));
+      const ray = new THREE.Raycaster();
+      const leaks: string[] = [];
+      for (const [dx, dy, dz] of [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0.6, 0.3, 0.74], [-0.5, 0.2, 0.84]]) {
+        const from = mid.clone().add(new THREE.Vector3(dx, dy, dz).normalize().multiplyScalar(14));
+        ray.set(from, mid.clone().sub(from).normalize());
+        const hit = ray.intersectObject(solid, false)[0];
+        const local = hit && hit.point.clone().sub(new THREE.Vector3(...CL.CLASS_ORIGIN));
+        const onSkin = !!local && (Math.abs(local.x) > CL.ROOM.w / 2 + 1 || local.y < -1 || local.y > CL.ROOM.h + 1 || local.z < -1 || local.z > CL.ROOM.d + 1);
+        if (!onSkin) leaks.push(`from ${[dx, dy, dz].join(',')}`);
+      }
+      check('the classroom is closed: from outside it, any line to the middle meets the dark skin first, never the inside of a wall', leaks.length === 0, leaks.join('; ') || '8 directions');
+    }
     // the seated hero's clone and the lecturers (Step 5) come on top: a dozen calls at most, so the room keeps well under half the budget
     check(`${tier}: the classroom is ${meshes.length} draw calls from any shot (${worst.calls} at most, ${MAX_CALLS} allowed with the players), no lights, no shadows cast or taken, every mesh finite`,
       meshes.length <= 6 && worst.calls <= 6 && worst.calls + 12 <= MAX_CALLS && lights === 0 && meshes.every((m) => !m.castShadow && !m.receiveShadow) && meshes.every((m) => { m.geometry.computeBoundingSphere(); return Number.isFinite(m.geometry.boundingSphere!.radius); }),

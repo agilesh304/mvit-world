@@ -3,7 +3,7 @@ import type { ActivityOverlayProps } from '../../core/activities/types';
 import { useStore } from '../../core/activities/store';
 import { useCopy } from '../../core/copy/VibeContext';
 import { sfx } from '../../core/audio/sfx';
-import { classActs, classView } from '../../core/classroom/classroomState';
+import { classActs, classSettled, classView } from '../../core/classroom/classroomState';
 import { boardOnScreen, classShot, screenKind, type ClassView } from '../../core/classroom/framing';
 
 /** The window's size, live (a phone turning round re-lays the buttons and the board's card) */
@@ -50,6 +50,8 @@ const go = (view: ClassView) => {
 export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice }) => {
   const copy = useCopy().classroom;
   const view = useStore(classView);
+  // the camera has arrived: the board's card waits for this, so it never floats across the room while the lens glides to the board
+  const settled = useStore(classSettled);
   const { w, h } = useViewport();
   const aspect = w / Math.max(1, h);
   const kind = screenKind(aspect, isTouchDevice);
@@ -126,8 +128,8 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
           {keys && <span className="hud-keytag">[Esc]</span>}
         </button>
       )}
-      {view === 'board' && card && (
-        <section className={`class-card class-board-card ${kind === 'portrait' ? 'class-card-below' : ''}`} style={card} aria-live="polite">
+      {view === 'board' && settled && card && (
+        <section className={`class-card class-card-in class-board-card ${kind === 'portrait' ? 'class-card-below' : ''}`} style={card} aria-live="polite">
           <p className="class-card-tag">{copy.door.board}</p>
           <h2 className="class-card-title">{copy.board.title}</h2>
           <p className="class-card-body">{copy.board.soon}</p>

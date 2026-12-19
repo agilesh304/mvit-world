@@ -15,6 +15,8 @@ export const classView = createStore<ClassView>('door');
 export const classPose = createStore<Pose>('up');
 /** True once the room is mounted and the camera stands in it: the curtain opens only then */
 export const classReady = createStore(false);
+/** The camera has (nearly) arrived at the view's shot: a card over the room fades in only then, never mid-glide */
+export const classSettled = createStore(false);
 
 /** What the overlay asks of App: leaving goes through the curtain (set up by App) */
 export const classActs: { leave: () => void } = { leave: () => {} };

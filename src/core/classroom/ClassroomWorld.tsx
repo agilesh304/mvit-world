@@ -6,12 +6,22 @@ import { useStore } from '../activities/store';
 import { cameraShot } from '../controller/cameraShot';
 import { sfx } from '../audio/sfx';
 import { createClassroomScene } from './classroomScene';
-import { BACK_ROW, BENCH, BOARD_SCREEN, DIGITAL_BOARD, deskZ, seatZ, toWorld } from './classroomLayout';
-import { classPose, classReady, classView, type ClassOptions } from './classroomState';
+import { SKIN } from './buildClassroom';
+import { BACK_ROW, BENCH, BOARD_SCREEN, CLASS_ORIGIN, DIGITAL_BOARD, deskZ, inRoom, seatZ, toWorld } from './classroomLayout';
+import { classPose, classReady, classSettled, classView, type ClassOptions } from './classroomState';
 import { classShot } from './framing';
 
 /** Tap targets in the door's view: never drawn (their material is off), only hit */
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
+/** Behind everything while the room is up: the building's dark, never the page's pale sky */
+const INDOOR_CLEAR = new THREE.Color(SKIN);
+/** A glide counts as arrived (the Concept card may fade in) this close to its shot: metres, and radians of turn */
+export const SETTLED = { metres: 0.08, radians: 0.035 } as const;
+/** Frames drawn from inside the walls before the curtain may open */
+const READY_FRAMES = 3;
+
+const _local = new THREE.Vector3();
+const _origin = new THREE.Vector3(...CLASS_ORIGIN);
 
 /**
  * The classroom, mounted inside the Canvas while its session runs (loaded on demand: React.lazy in classroom.tsx). The campus sleeps with
@@ -22,14 +32,24 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   const { highDetail = true, touch = false } = (session.memory.options ?? {}) as Partial<ClassOptions>;
   const scene = useMemo(() => createClassroomScene({ highDetail }), [highDetail]);
   const size = useThree((s) => s.size);
+  const three = useThree((s) => s.scene);
   const view = useStore(classView);
   const pose = useStore(classPose);
-  const first = useRef(true);
   const frames = useRef(0);
+  const target = useRef<{ position: THREE.Vector3; quaternion: THREE.Quaternion } | null>(null);
+
+  // the building's dark behind the room (R3F's canvas is see-through: without this the page's colour shows past any gap)
+  useEffect(() => {
+    const was = three.background;
+    three.background = INDOOR_CLEAR;
+    return () => void (three.background = was);
+  }, [three]);
 
   useEffect(
     () => () => {
       classReady.set(false);
+      classSettled.set(false);
+      frames.current = 0;
       cameraShot.cutOut = true;
       cameraShot.current = null;
       classView.set('door');
@@ -39,23 +59,30 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
     [scene]
   );
 
-  // the camera for this view, pose and screen; a phone turning round re-frames at once
+  // the camera for this view, pose and screen; a phone turning round re-frames at once. Until the curtain may open every shot is a cut
+  // (`cut` + `snap`): the lens never glides in from the campus, whatever order React runs this in (StrictMode runs it twice in dev)
   useEffect(() => {
     const aspect = size.width / Math.max(1, size.height);
     const shot = classShot(view, aspect, touch, pose);
-    cameraShot.current = {
-      position: new THREE.Vector3(...toWorld(shot.position.toArray() as [number, number, number])),
-      quaternion: shot.quaternion.clone(),
-      fov: shot.fov,
-      showsPlayer: false,
-      snap: first.current,
-    };
-    first.current = false;
+    const behind = !classReady.get();
+    const position = new THREE.Vector3(...toWorld(shot.position.toArray() as [number, number, number]));
+    cameraShot.current = { position, quaternion: shot.quaternion.clone(), fov: shot.fov, showsPlayer: false, cut: behind, snap: behind };
+    target.current = { position, quaternion: shot.quaternion.clone() };
+    classSettled.set(behind);
   }, [view, pose, size.width, size.height, touch]);
 
-  // ready once the room has been drawn from the camera a couple of times: the curtain may open
-  useFrame(() => {
-    if (frames.current < 3 && ++frames.current === 3) classReady.set(true);
+  useFrame(({ camera }) => {
+    const local = _local.copy(camera.position).sub(_origin);
+    const inside = inRoom([local.x, local.y, local.z], 0.05);
+    // ready once the room has been drawn a few times from inside its walls: only then may the curtain open
+    if (!classReady.get()) {
+      frames.current = inside ? frames.current + 1 : 0;
+      if (frames.current >= READY_FRAMES) classReady.set(true);
+    }
+    // the glide has (nearly) arrived: the overlay's cards wait for this, so nothing floats across the room mid-glide
+    const t = target.current;
+    if (t && !classSettled.get() && camera.position.distanceTo(t.position) < SETTLED.metres && camera.quaternion.angleTo(t.quaternion) < SETTLED.radians)
+      classSettled.set(true);
   });
 
   const pick = (to: 'board' | 'bench') => (e: ThreeEvent<PointerEvent>) => {
