@@ -171,6 +171,10 @@ import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
 import { SKYLINE_SHELL } from '../src/core/world/campusScene';
+import * as CL from '../src/core/classroom/classroomLayout';
+import * as CF from '../src/core/classroom/framing';
+import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
+import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 
@@ -4780,6 +4784,94 @@ console.log('\n== Selfie Mode ==');
   rig.dispose();
   const out = Math.abs(elbow.x) - Math.abs(shoulderN.x);
   check('Selfie Mode: Flex keeps the elbow by the body', out < 0.15 && elbow.y < shoulderN.y - 0.08, `elbow ${out.toFixed(2)} out from the shoulder, ${(shoulderN.y - elbow.y).toFixed(2)} below it`);
+}
+
+// ================================================================ The Main Block classroom
+console.log('\n== The Main Block classroom ==');
+{
+  const plugin = getActivity(CLASSROOM_ID);
+  check('the classroom is on the board: open, started at the Main Block doors, immersive, the campus asleep with nothing kept, a lazy room and its overlay, no coins',
+    !!plugin && plugin === classroom && plugin.status === 'open' && plugin.hibernate === 'indoor' && plugin.immersive === true && !!plugin.Scene && !!plugin.Overlay && !!plugin.startsAt && !plugin.reward && !plugin.lobby);
+  const { x: dx, z: dz } = CL.CLASS_DOOR_SPOT;
+  check('Go to Class answers at the Main Block\'s glass doors, and the tease there takes a vote the server knows',
+    spotNear(dx, dz) === 'classroom' && spotNear(dx, dz + 1.2) === 'classroom' && VOTE_CARDS.includes(MAIN_BLOCK_CARD) && inWalkable(dx, dz));
+
+  // ---- The framing: every view and pose on every screen, checked by projecting with a real camera (not the solver's own sums)
+  const SCREENS: Array<[string, number, number, boolean]> = [
+    ['phone upright 390x844', 390, 844, true], ['phone upright 360x780', 360, 780, true], ['phone sideways 844x390', 844, 390, true],
+    ['phone sideways 800x360', 800, 360, true], ['tablet 4:3', 1024, 768, true], ['laptop 1280x800', 1280, 800, false], ['laptop 16:9', 1920, 1080, false],
+  ];
+  const boxes = CL.furnitureBoxes();
+  const insideBox = (p: THREE.Vector3, pad = 0.06) => boxes.some(([x0, y0, z0, x1, y1, z1]) => p.x > x0 - pad && p.x < x1 + pad && p.y > y0 - pad && p.y < y1 + pad && p.z > z0 - pad && p.z < z1 + pad);
+  /** a segment's first entry into a box (slab test), as a share of its length; Infinity if it misses */
+  const hitsBox = (a: THREE.Vector3, b: THREE.Vector3, [x0, y0, z0, x1, y1, z1]: number[]) => {
+    let t0 = 0, t1 = 1;
+    for (const [o, d, lo, hi] of [[a.x, b.x - a.x, x0, x1], [a.y, b.y - a.y, y0, y1], [a.z, b.z - a.z, z0, z1]]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return Infinity; continue; }
+      let u = (lo - o) / d, v = (hi - o) / d;
+      if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+      if (t0 > t1) return Infinity;
+    }
+    return t0;
+  };
+  const faults: string[] = [];
+  const fovs: string[] = [];
+  for (const [name, w, h, touch] of SCREENS) {
+    const aspect = w / h;
+    const kind = CF.screenKind(aspect, touch);
+    const benchFov = new Set<string>();
+    for (const view of ['door', 'board', 'bench'] as const)
+      for (const pose of view === 'bench' ? CL.POSES : (['up'] as const)) {
+        const shot = CF.classShot(view, aspect, touch, pose);
+        const rect = CF.SAFE[kind][view];
+        const spec = view === 'door' ? CF.doorSpec() : view === 'board' ? CF.boardSpec(aspect, rect, CF.BOARD_LENS[kind]) : CF.benchSpec(pose);
+        const at = `${name} ${view}${view === 'bench' ? ` ${pose}` : ''}`;
+        const cam = new THREE.PerspectiveCamera(shot.fov, aspect, 0.12, 50);
+        cam.position.copy(shot.position);
+        cam.quaternion.copy(shot.quaternion);
+        cam.updateMatrixWorld();
+        const hfov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2) * aspect));
+        const lo = Math.max(CF.FOV[kind].min, CF.VIEW_MIN_FOV[view][kind]) - 0.01;
+        if (!shot.ok) faults.push(`${at}: the solver could not fit it (worst ${shot.worst.toFixed(3)})`);
+        if (shot.fov < lo || shot.fov > CF.FOV[kind].max + 0.01 || hfov > CF.MAX_HFOV) faults.push(`${at}: lens ${shot.fov.toFixed(1)} deg tall, ${hfov.toFixed(1)} across`);
+        if (!CL.inRoom(shot.position.toArray() as CL.V3, 0.15)) faults.push(`${at}: the lens is outside the room or in a wall`);
+        if (insideBox(shot.position)) faults.push(`${at}: the lens is inside the furniture`);
+        for (const p of spec.points) {
+          const v = new THREE.Vector3(...p).project(cam);
+          if (v.z > 1 || v.x < rect.x0 - 0.025 || v.x > rect.x1 + 0.025 || v.y < rect.y0 - 0.025 || v.y > rect.y1 + 0.025) faults.push(`${at}: (${p.map((n) => n.toFixed(2)).join(', ')}) lands at (${v.x.toFixed(2)}, ${v.y.toFixed(2)}), outside the free part of the picture`);
+        }
+        if (view === 'bench') benchFov.add(shot.fov.toFixed(3));
+        else fovs.push(`${at} ${shot.fov.toFixed(0)}`);
+        if (view === 'bench' && pose === 'up') fovs.push(`${name} bench ${shot.fov.toFixed(0)}`);
+        // what the door's view offers is in plain sight: nothing of the room stands between the lens and the Digital Board or the back bench
+        if (view === 'door') {
+          const own = [CL.BENCH.columns[1] - CL.BENCH.width / 2, 0, CL.deskZ(CL.BACK_ROW) - 0.3, CL.BENCH.columns[1] + CL.BENCH.width / 2, 1, CL.seatZ(CL.BACK_ROW) + 0.3];
+          const mine = (b: number[]) => b[0] >= own[0] - 0.01 && b[3] <= own[3] + 0.01 && b[2] >= own[2] && b[5] <= own[5];
+          // what a standing eye can see over the rows in front: the board, the back bench's backrest (not its feet or the desk behind it)
+          for (const p of spec.points.filter((q) => q[1] >= 0.85)) {
+            const end = new THREE.Vector3(...p);
+            const blocked = boxes.filter((b) => !mine(b)).find((b) => hitsBox(shot.position, end, b) < 0.97);
+            if (blocked) faults.push(`${at}: furniture stands between the door's view and (${p.map((n) => n.toFixed(2)).join(', ')})`);
+          }
+        }
+        // the board's Concept card: over the screen on a wide picture, under it upright with room to read
+        if (view === 'board') {
+          const r = CF.boardOnScreen(shot, aspect);
+          if (r.x0 < rect.x0 - 0.03 || r.x1 > rect.x1 + 0.03 || r.y0 < rect.y0 - 0.03 || r.y1 > rect.y1 + 0.03) faults.push(`${at}: the screen spills out of its place (${[r.x0, r.x1, r.y0, r.y1].map((n) => n.toFixed(2)).join(', ')})`);
+          if (kind === 'portrait' && r.y0 < 0.2) faults.push(`${at}: the board comes down to ${r.y0.toFixed(2)}, leaving the card too little room`);
+          if (kind !== 'portrait' && (r.x1 - r.x0) * w < 300) faults.push(`${at}: the screen is only ${((r.x1 - r.x0) * w / 2).toFixed(0)} px wide for the card`);
+        }
+      }
+    if (benchFov.size !== 1) faults.push(`${name}: the bench's lens zooms between poses (${[...benchFov].join(', ')})`);
+  }
+  check('the classroom\'s framing: door, board and bench (up, left, right, duck) fit the free part of the picture on 7 screens, the lens in the room and clear of the furniture, the door\'s two choices in plain sight, one lens per screen at the bench',
+    faults.length === 0, faults.slice(0, 4).join('; ') || fovs.join(', '));
+
+  // the poses are where the rules and the camera expect them: apart, at a seated height, and the duck down on the player's own desk
+  const H = CL.HEAD;
+  check('Last Bench Dodge\'s poses: the leans a head\'s width and more to either side, the duck down on the desk',
+    H.left[0] < H.up[0] - 2 * CL.HEAD_RADIUS - 0.1 && H.right[0] > H.up[0] + 2 * CL.HEAD_RADIUS + 0.1 && H.duck[1] < H.up[1] - 0.25 && H.duck[1] > CL.BENCH.desk.top + CL.HEAD_RADIUS * 0.9 && Math.abs(H.duck[2] - CL.deskZ(CL.BACK_ROW)) < CL.BENCH.desk.d / 2 + 0.05 && H.up[2] < CL.ROOM.d - 0.8);
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);

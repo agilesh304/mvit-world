@@ -81,10 +81,13 @@ export const REACTIONS = [
   { id: 'controls', card: 'game-like-controls', icon: '🎮' },
 ] as const;
 
+/** The Main Block's interiors, "Opening soon": the tease at its glass doors takes this vote (ui/classroom/MainBlockTease.tsx) */
+export const MAIN_BLOCK_CARD = 'main-block-interiors';
 /** Everything on campus that takes a vote: the server keeps no others (verify holds this against the board and the students) */
 export const VOTE_CARDS: readonly string[] = [
   UPVOTE,
   ...REACTIONS.map((r) => r.card),
   ...['campus-tasks', 'gate-sprint', 'surprise-viva', 'bora-drive', 'dept-turf', 'canteen-rush'],
   STORY_CARD,
+  MAIN_BLOCK_CARD,
 ];

@@ -1,4 +1,5 @@
 import { groundLeague } from '../league/groundLeague';
+import { classroom } from '../classroom/classroom';
 import { lostElephant } from './lostElephant';
 import { oruKal } from './oruKal';
 import { penFight } from './penFight';
@@ -18,6 +19,7 @@ const ACTIVITIES: ActivityPlugin[] = [
   lostElephant,
   oruKal,
   groundLeague,
+  classroom,
   {
     id: 'campus-tasks',
     kind: 'errand',

@@ -513,6 +513,19 @@ export interface Copy {
     horn: { title: string; body: string };
     whistle: { title: string; body: string };
   };
+  /**
+   * The Main Block classroom (core/classroom): the tease at the Main Block's doors, the curtain, the door view's two choices and Leave, the
+   * Digital Board and the back bench (Last Bench Dodge)
+   */
+  classroom: {
+    name: string;
+    tease: { tag: string; title: string; body: string; go: string };
+    curtain: { sub: string; back: string };
+    door: { title: string; hint(touch: boolean): string; board: string; bench: string; leave: string };
+    back: string;
+    board: { title: string; soon: string };
+    bench: { title: string; soon: string };
+  };
   /** PT Sir (world/ptSir.ts): the chase, the cut-scene and the redemption lap (activities/ptLap.ts) */
   pt: {
     name: string;
@@ -587,7 +600,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -1428,6 +1441,26 @@ const GENERAL: Copy = {
     horn: { title: 'Biscuit answers the horn', body: 'Two proud barks back at Prof. Bora\'s car.' },
     whistle: { title: 'Biscuit hides behind you', body: 'A whistle! Ears flat, Biscuit tucks in behind your legs.' },
   },
+  classroom: {
+    name: 'Main Block Classroom',
+    tease: {
+      tag: 'Opening soon',
+      title: 'Main Block',
+      body: 'Labs, staff rooms and the library are still being mapped. One classroom is open already.',
+      go: 'Go to Class',
+    },
+    curtain: { sub: 'Main Block · Ground floor', back: 'Back to campus' },
+    door: {
+      title: 'Classroom',
+      hint: (touch) => (touch ? 'Tap the Digital Board or the back bench' : 'Click the Digital Board or the back bench · 1 or 2 · Esc to leave'),
+      board: 'Digital Board',
+      bench: 'Back Bench',
+      leave: 'Leave',
+    },
+    back: 'Back',
+    board: { title: 'Concept of the Day', soon: "Today's concept for every department lands here in the next update." },
+    bench: { title: 'Last Bench Dodge', soon: 'The lecturers are still in the staff room. The chalk starts flying in the next update.' },
+  },
   pt: {
     name: 'PT Sir',
     role: 'Physical Education',
@@ -1519,7 +1552,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2308,6 +2341,26 @@ const LOCAL: Copy = {
     home: { title: 'Biscuit canteen ku poiduchu', body: 'Innoru snack vaangi kudutha thirumbi varum.' },
     horn: { title: 'Biscuit um horn ku reply!', body: 'Bora Sir car ku rendu bark. Full competition.' },
     whistle: { title: 'Whistle sound ku Biscuit bayandhuduchu', body: 'Kaadhu keezha, un kaal pinnaadi olinjukkuchu.' },
+  },
+  classroom: {
+    name: 'Main Block Classroom',
+    tease: {
+      tag: 'Seekiram varudhu',
+      title: 'Main Block',
+      body: 'Labs, staff room, library ellaam innum map aagudhu. Oru classroom mattum ippo open!',
+      go: 'Class ku po',
+    },
+    curtain: { sub: 'Main Block · Ground floor', back: 'Campus ku thirumbi' },
+    door: {
+      title: 'Classroom',
+      hint: (touch) => (touch ? 'Digital Board illa last bench ah tap pannu' : 'Digital Board illa last bench ah click pannu · 1 illa 2 · Esc veliya'),
+      board: 'Digital Board',
+      bench: 'Last Bench',
+      leave: 'Kelambu',
+    },
+    back: 'Back',
+    board: { title: 'Indha naal Concept', soon: 'Ella dept kum innaiku concept adutha update la varum.' },
+    bench: { title: 'Last Bench Dodge', soon: 'Sir ellaam innum staff room la. Chalk adutha update la parakkum.' },
   },
   pt: {
     name: 'PT Sir',

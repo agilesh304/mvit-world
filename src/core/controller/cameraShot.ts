@@ -15,9 +15,10 @@ export interface CameraShot {
 
 /**
  * Set `current` to glide the camera into a shot, and to null to glide back into whichever view the player had. Player.tsx keeps working out
- * that view underneath, so there is always somewhere to return to. `shake` is in world units and dies away by itself.
+ * that view underneath, so there is always somewhere to return to. `shake` is in world units and dies away by itself. `cutOut`, set with
+ * `current = null`, gives the view back at once instead (a scene of its own leaving behind its curtain: no glide through the walls)
  */
-export const cameraShot: { current: CameraShot | null; shake: number } = { current: null, shake: 0 };
+export const cameraShot: { current: CameraShot | null; shake: number; cutOut: boolean } = { current: null, shake: 0, cutOut: false };
 
 export const SHOT_SECONDS = 1.15;
 
@@ -39,6 +40,8 @@ export class ShotBlend {
   /** Moves `camera` from the player's view towards the shot. Changes nothing when no shot is on */
   apply(camera: THREE.PerspectiveCamera, dt: number): void {
     const shot = cameraShot.current;
+    if (!shot && cameraShot.cutOut) this.t = 0;
+    cameraShot.cutOut = false;
     if (shot && shot.position.toArray().every(Number.isFinite) && Number.isFinite(shot.fov)) {
       // a shot that changes while it is on (a phone that turns) is followed, not jumped to
       const k = this.t === 0 || shot.cut ? 1 : 1 - Math.exp(-5.5 * dt);

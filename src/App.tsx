@@ -95,6 +95,12 @@ import { createStore } from './core/activities/store';
 import type { ActivityResult } from './core/activities/types';
 import { Cutscene } from './ui/cutscene/Cutscene';
 import { groundLeague, GROUND_LEAGUE_ID } from './core/league/groundLeague';
+import { classroom, CLASSROOM_ID } from './core/classroom/classroom';
+import { classActs, classReady, classView, type ClassOptions } from './core/classroom/classroomState';
+import type { ClassView } from './core/classroom/framing';
+import { classroomPalette } from './core/classroom/classroomPalette';
+import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
+import { MainBlockTease } from './ui/classroom/MainBlockTease';
 import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
 import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
 import { leaguePalette } from './core/league/leaguePalette';
@@ -290,6 +296,7 @@ export function App() {
       if (which === 'rain') return sheruActs.current.rain();
       if (which === 'petition') return sheruActs.current.petition();
       if (which === 'canteen') return openCanteen();
+      if (which === 'classroom') return classroomRef.current.enter();
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
         sfx.unlock();
@@ -330,6 +337,8 @@ export function App() {
   /** The curtain between campus and Ground League's arena (core/league): closing, held while the worlds swap, opening */
   const [curtain, setCurtain] = useState<CurtainPhase>('off');
   const [curtainBack, setCurtainBack] = useState(false);
+  /** Whose card the curtain shows: Ground League's or the classroom's */
+  const [curtainScene, setCurtainScene] = useState<'league' | 'class'>('league');
   /** A window, the cut-scene or the curtain covers the campus: the player waits and the HUD steps aside */
   const busy = spawnModalOpen || openWindow !== null || cutOn || curtain !== 'off';
   // Windows, matches and benches let go of the thumb stick in MobileControls, the map in CampusHUD. A student's card does it here
@@ -394,6 +403,8 @@ export function App() {
   const leagueOn = session?.plugin.id === GROUND_LEAGUE_ID;
   const leagueRef = useRef(leagueOn);
   leagueRef.current = leagueOn;
+  /** The Main Block classroom has the screen (core/classroom): its morning light, its overlay, the curtain's class card */
+  const classOn = session?.plugin.id === CLASSROOM_ID;
   /** Ground League's Squad Lobby is up on the pitch (before a match, or back from one) */
   const room = useStore(squad);
   const lobbyOn = leagueOn && room.phase === 'lobby';
@@ -403,10 +414,11 @@ export function App() {
     if (!leagueOn) hudEditing.set(false);
   }, [leagueOn]);
   const nightPalette = useMemo(() => leaguePalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
+  const classPalette = useMemo(() => classroomPalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   /** The live title screen at the gate, before the first arrival: at night unless the URL names an hour */
   const titleOn = spawnModalOpen && !hasArrived;
   const titlePalette = useMemo(() => buildWorldPalette(timeParam ?? TITLE_HOUR, activeSeason.palettePatch), [timeParam, activeSeason.palettePatch]);
-  const worldPalette = leagueOn ? nightPalette : titleOn ? titlePalette : palette;
+  const worldPalette = leagueOn ? nightPalette : classOn ? classPalette : titleOn ? titlePalette : palette;
   // The windows wake by the live IST clock, not the hour the page loaded at (that froze a few rooms mid-blink for good). Only on the live
   // palette: `?time=`, the films, the title's night and the arena keep their own hour's wake. A uniform, no React state; every 5 s also
   // puts it back after a scene rebuild re-applies the palette
@@ -1077,6 +1089,7 @@ export function App() {
     setSelectedNpc(null);
     setOpenWindow(null);
     standUp();
+    setCurtainScene('league');
     setCurtainBack(false);
     setCurtain('closing');
     curtainAfter(CURTAIN.close, () => {
@@ -1104,6 +1117,7 @@ export function App() {
     if (swapping.current || !leagueRef.current) return;
     swapping.current = true;
     thumbStick.release();
+    setCurtainScene('league');
     setCurtainBack(true);
     setCurtain('closing');
     curtainAfter(CURTAIN.close, () => {
@@ -1116,6 +1130,53 @@ export function App() {
   };
   const league = useRef({ enter: enterLeague, leave: leaveLeague });
   league.current = { enter: enterLeague, leave: leaveLeague };
+  // ---- The Main Block classroom (core/classroom): the same curtain, but the player never moves. They wait at the glass doors while the
+  // campus sleeps with nothing kept and the room borrows the camera; leaving cuts the camera back to them, standing where they were
+  const enterClass = (view: ClassView = 'door') => {
+    if (swapping.current || asleepRef.current || onStage.current) return;
+    swapping.current = true;
+    thumbStick.release();
+    sfx.unlock(); // inside a tap or a key press
+    setSelectedNpc(null);
+    setOpenWindow(null);
+    standUp();
+    setCurtainScene('class');
+    setCurtainBack(false);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      if (sessionRef.current && sessionRef.current.plugin.id !== CLASSROOM_ID) finish({ outcome: 'lost', reason: 'travel' }); // an errand does not come along
+      if (dog.following) dog.sendHome(); // Biscuit waits outside
+      liveNpcPositionsRef.current = [];
+      setNearestNpc(null);
+      setDogNear(false);
+      setWatched(false);
+      setSpot(null);
+      classView.set(view);
+      const options: ClassOptions = { highDetail: quality.highDetail, touch: quality.isTouchDevice || forceTouch };
+      start(classroom, options);
+      openCurtainWhen(() => classReady.get());
+    });
+  };
+  const leaveClass = () => {
+    if (swapping.current || sessionRef.current?.plugin.id !== CLASSROOM_ID) return;
+    swapping.current = true;
+    thumbStick.release();
+    setCurtainScene('class');
+    setCurtainBack(true);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      finish({ outcome: 'left' });
+      openCurtainWhen(() => !classReady.get());
+    });
+  };
+  const classroomRef = useRef({ enter: enterClass, leave: leaveClass });
+  classroomRef.current = { enter: enterClass, leave: leaveClass };
+  classActs.leave = () => classroomRef.current.leave();
+  const goToClass = useCallback(() => classroomRef.current.enter(), []);
+  /** Near the Main Block's glass doors: the "Opening soon" tease and Go to Class */
+  const [atMainBlock, setAtMainBlock] = useState(false);
   const onLeaveLeague = useCallback(() => league.current.leave(), []);
   const startFromLobby = useCallback(() => {
     sfx.unlock();
@@ -1295,6 +1356,14 @@ export function App() {
     }
     // `?arena=1` or `?play=league`: straight onto the floodlit Sports Ground (MVIT Ground League)
     // (with `at`, the player stands there on the ground instead of at Blue's spawn)
+    // `?play=class` (with `&class=board|bench`): straight into the Main Block classroom, from its glass doors
+    if (searchParams.get('play') === 'class') {
+      const want = searchParams.get('class');
+      const view: ClassView = want === 'board' || want === 'bench' ? want : 'door';
+      const { x, z } = CLASS_DOOR_SPOT;
+      if (!at) later(1000, () => movePlayer([x, 1.1, z], 0, true));
+      later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => classroomRef.current.enter(view)));
+    }
     if (searchParams.get('arena') === '1' || searchParams.get('play') === 'league')
       later(1200, () => league.current.enter(at && at.length >= 2 && at.every(Number.isFinite) ? { position: [at[0], at[3] ?? 1.2, at[1]], yaw: at[2] ?? 0 } : undefined));
     // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
@@ -1377,6 +1446,7 @@ export function App() {
       // whole degrees: the compass needs no finer, and an unchanged value skips App's re-render (it came 10 times a second on any turn)
       setHeadingDeg(Math.round(heading) % 360);
       setSpot(asleepRef.current ? null : spotNear(x, z));
+      setAtMainBlock(!asleepRef.current && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -1695,13 +1765,14 @@ export function App() {
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
+      {roaming && atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <MainBlockTease onGo={goToClass} />}
       {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />
         ) : (
           festiveCard && <FestiveCard name={profile.name} dept={profile.dept} isTouchDevice={quality.isTouchDevice || forceTouch} onPull={pullChit} onRing={() => festive.light()} onSnap={() => setHudHidden(true)} onClose={() => setFestiveCard(false)} />
         ))}
-      <LeagueCurtain phase={curtain} leaving={curtainBack} />
+      <LeagueCurtain phase={curtain} leaving={curtainBack} scene={curtainScene} />
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
       {titleOn && (

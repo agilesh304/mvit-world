@@ -467,6 +467,222 @@
 @keyframes curtain-right-out { from { transform: translateX(0); } to { transform: translateX(105%); } }
 @keyframes curtain-card-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
 @keyframes curtain-card-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* ---- The Main Block classroom (core/classroom, ui/classroom) */
+/* its curtain: chalkboard green from the left, the peach wall from the right */
+.class-curtain .league-curtain-blue {
+  background: linear-gradient(135deg, #24483a, #2f6150);
+  border-right-color: #f3efe2;
+}
+.class-curtain .league-curtain-orange {
+  background: linear-gradient(135deg, #f2c7a6, #d99d76);
+}
+/* the tease at the Main Block's glass doors: the card, and Go to Class beside it */
+.mb-tease {
+  position: fixed;
+  z-index: 35;
+  left: 50%;
+  translate: -50% 0;
+  bottom: 9.5rem;
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  width: min(420px, calc(100vw - 1.5rem));
+}
+.mb-tease-card {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.55rem 0.75rem 0.65rem;
+}
+.mb-tease-tag {
+  display: inline-block;
+  margin-bottom: 0.2rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+  background: rgb(233 185 73 / 0.16);
+  color: #ffd75a;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.mb-tease-body {
+  margin-top: 0.2rem;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: rgb(255 255 255 / 0.82);
+}
+.mb-tease .hype-vote {
+  min-height: 40px;
+}
+.mb-tease-go {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 96px;
+  padding: 0.5rem 0.4rem;
+  border-radius: 10px;
+  border: 2px solid #c9d8c2;
+  background: linear-gradient(180deg, #2f6150, #23473a);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  box-shadow: 0 6px 18px rgb(12 16 19 / 0.35);
+  transition: filter 120ms, transform 120ms;
+}
+.mb-tease-go:hover {
+  filter: brightness(1.12);
+}
+.mb-tease-go:active {
+  transform: scale(0.97);
+}
+@media (pointer: coarse) {
+  .mb-tease {
+    bottom: 14rem;
+  }
+}
+@media (max-height: 480px) {
+  /* a phone on its side: between the stick and the action buttons */
+  .mb-tease {
+    left: calc(156px + env(safe-area-inset-left));
+    translate: none;
+    bottom: 10px;
+    /* ends before the HUD's own action banner (Go to Class) and Jump on the right */
+    width: min(360px, calc(100vw - 156px - 290px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  }
+  .mb-tease-body {
+    display: none;
+  }
+  .mb-tease-go {
+    width: 84px;
+    font-size: 13px;
+  }
+}
+/* the classroom's HUD: the door's title and its three choices, the way back, the board's and the bench's cards */
+.class-title {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: max(0.75rem, env(safe-area-inset-left));
+  max-width: calc(100vw - 1.5rem);
+  flex-wrap: wrap;
+  padding: 0.35rem 0.75rem;
+}
+.class-hint {
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.72);
+}
+.class-choices {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: max(0.9rem, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 0.5rem;
+  width: min(560px, calc(100vw - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+}
+.class-choice {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(20 25 29 / 0.88);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+  box-shadow: 0 6px 18px rgb(12 16 19 / 0.3);
+  transition: filter 120ms, transform 120ms;
+}
+.class-choice span {
+  font-size: 19px;
+  line-height: 1;
+}
+.class-choice:hover {
+  filter: brightness(1.15);
+}
+.class-choice:active {
+  transform: scale(0.97);
+}
+.class-choice-board {
+  border-color: #8fb3c9;
+  background: linear-gradient(180deg, #1f3f5c, #172d42);
+}
+.class-choice-bench {
+  border-color: #c9d8c2;
+  background: linear-gradient(180deg, #2f6150, #23473a);
+}
+.class-choice-leave {
+  flex: 0.75 1 0;
+  color: rgb(255 255 255 / 0.85);
+}
+.class-back {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: max(0.75rem, env(safe-area-inset-left));
+}
+.class-card {
+  position: absolute;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  background: rgb(14 22 28 / 0.9);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  color: #fff;
+  overflow: hidden;
+}
+.class-card-body {
+  margin-top: 0.3rem;
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgb(255 255 255 / 0.85);
+}
+/* over the Digital Board's screen on a wide picture: the card is the screen */
+.class-board-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: rgb(10 20 34 / 0.94);
+  border-color: #3a5f80;
+}
+.class-board-card.class-card-below {
+  display: block;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.class-bench-card {
+  left: 50%;
+  translate: -50% 0;
+  bottom: max(0.9rem, env(safe-area-inset-bottom));
+  width: min(420px, calc(100vw - 1.5rem));
+}
+@media (max-height: 480px) {
+  .class-choices {
+    width: min(480px, calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .class-choice {
+    min-height: 48px;
+    flex-direction: row;
+    gap: 0.4rem;
+    font-size: 13px;
+  }
+  .class-title {
+    max-width: 60vw;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .league-curtain-blue,
   .league-curtain-orange,

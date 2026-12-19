@@ -48,7 +48,7 @@ export interface ActivityPlugin {
 
 export interface ArenaSpec {
   site: ArenaSiteAnchor;
-  /** Players per side: [1, 4] is 1v1 and 4v4 */
+  /** Players per side: [1, 4] is 1v1 and 4v4; empty for a place of its own with no sides (the classroom) */
   teamSizes: number[];
 }
 

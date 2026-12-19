@@ -43,7 +43,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
                 {!open && <span className="tac-soon">{text.soon}</span>}
               </div>
               <p className="tac-card-text">{voice(a.pitch, vibe)}</p>
-              {a.arena && <p className="tac-card-text mt-1 font-semibold">{text.teams(a.arena.teamSizes)}</p>}
+              {a.arena && a.arena.teamSizes.length > 0 && <p className="tac-card-text mt-1 font-semibold">{text.teams(a.arena.teamSizes)}</p>}
               {!open && <HypeVote card={a.id} />}
               {open && (
                 <div className="mt-2.5 flex items-end justify-between gap-3">

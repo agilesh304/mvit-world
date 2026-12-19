@@ -309,6 +309,19 @@ const SHOTS = [
   { name: 'selfie-gate-follow', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13', wait: 11 },
   // Sheru Bhai's VIP corner: the car, the box and the carpet up the steps from the plaza by day and night (Full); in the gazebo, his lounge
   // from the walk by day and night, the rain on a phone (Smooth), the open seat beside him, and a selfie from it (live and the photo)
+  // The Main Block classroom (core/classroom): the tease at the glass doors, then the room's three views on a phone upright, on its side and a laptop
+  { name: 'class-tease', device: DESKTOP, query: 'autospawn&time=10:30&at=0,-11.4,0', wait: 9 },
+  { name: 'class-tease-phone', device: PHONE, query: 'autospawn&touch=1&time=10:30&at=0,-11.4,0', wait: 9, overlap: true },
+  { name: 'class-tease-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&time=10:30&at=0,-11.4,0', wait: 9, overlap: true },
+  { name: 'class-door-phone', device: PHONE, query: 'autospawn&touch=1&play=class', wait: 12, overlap: true },
+  { name: 'class-door-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class', wait: 12, overlap: true },
+  { name: 'class-door-desktop', device: DESKTOP, query: 'autospawn&play=class', wait: 12, overlap: true },
+  { name: 'class-board-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=board', wait: 12 },
+  { name: 'class-board-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=board', wait: 12 },
+  { name: 'class-board-desktop', device: DESKTOP, query: 'autospawn&play=class&class=board', wait: 12 },
+  { name: 'class-bench-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=bench', wait: 12 },
+  { name: 'class-bench-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=bench', wait: 12 },
+  { name: 'class-bench-desktop', device: DESKTOP, query: 'autospawn&play=class&class=bench', wait: 12 },
   { name: 'vip-corner-day', device: DESKTOP, query: 'autospawn&time=10:30&at=-26.1,32.7,0.17', wait: 11 },
   { name: 'vip-corner-night', device: DESKTOP, query: 'autospawn&time=20:30&at=-26.1,32.7,0.17', wait: 11 },
   { name: 'vip-lounge-day', device: DESKTOP, query: 'autospawn&time=11:00&at=-25.34,19.96,-0.247', wait: 11 },
