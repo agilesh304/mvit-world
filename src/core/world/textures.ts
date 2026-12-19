@@ -368,3 +368,245 @@ export function getLeagueTexture(): THREE.CanvasTexture {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
+
+/**
+ * The Main Block classroom's prints and lit faces in one atlas (core/classroom): the chalkboard with the day's chalk, the daylight outside the
+ * grilled windows, the Digital Board's screen, the poster, the notice board, the whiteboard, a tube light, the timetable and the door's glass.
+ * Rects are [u0, v0, u1, v1]; the canvas is laid out on a 1024 grid and drawn at half size for Fast
+ */
+export const CLASS_ATLAS = {
+  chalk: [0, 0.6875, 1, 1],
+  outside: [0, 0.4375, 0.5, 0.6875],
+  screen: [0.5, 0.4375, 1, 0.6875],
+  poster: [0, 0.125, 0.25, 0.4375],
+  notice: [0.25, 0.1875, 0.5, 0.4375],
+  white: [0.5, 0.1875, 0.75, 0.4375],
+  tube: [0.75, 0.375, 1, 0.4375],
+  timetable: [0.75, 0.1875, 1, 0.375],
+  doorGlass: [0, 0, 0.25, 0.125],
+} as const satisfies Record<string, readonly [number, number, number, number]>;
+
+export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
+  const size = hi ? 1024 : 512;
+  const draw: DrawFn = (ctx) => {
+    ctx.scale(size / 1024, size / 1024);
+    const face = '"Segoe UI", Roboto, Arial, sans-serif';
+    const chalkFace = '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
+    // a fixed little sequence, so the smudges and the felt never move between a draw and a redraw
+    let seed = 2026;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const box = ([u0, v0, u1, v1]: readonly number[]) => ({ x: u0 * 1024, y: (1 - v1) * 1024, w: (u1 - u0) * 1024, h: (v1 - v0) * 1024 });
+    const text = (value: string, x: number, y: number, font: string, colour: string, align: CanvasTextAlign = 'left', width?: number) => {
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      ctx.font = font;
+      ctx.fillStyle = colour;
+      ctx.fillText(value, x, y, width);
+    };
+
+    // The chalkboard: green slate, old smudges, today's lesson in chalk (left to the lecturers' writing in the game)
+    {
+      const b = box(CLASS_ATLAS.chalk);
+      ctx.fillStyle = '#2d5646';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      for (let i = 0; i < 70; i++) {
+        ctx.fillStyle = `rgba(230, 240, 232, ${0.015 + rand() * 0.035})`;
+        ctx.beginPath();
+        ctx.ellipse(b.x + rand() * b.w, b.y + rand() * b.h, 30 + rand() * 90, 8 + rand() * 26, (rand() - 0.5) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const chalk = 'rgba(244, 246, 238, 0.86)';
+      text('Unit 3 · Stacks & Queues', b.x + 60, b.y + 58, `600 42px ${chalkFace}`, chalk);
+      ctx.strokeStyle = chalk;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(b.x + 60, b.y + 88);
+      ctx.lineTo(b.x + 520, b.y + 84);
+      ctx.stroke();
+      text('push(x)  →  top = top + 1', b.x + 70, b.y + 140, `30px ${chalkFace}`, chalk);
+      text('pop( )   →  top = top − 1', b.x + 70, b.y + 186, `30px ${chalkFace}`, chalk);
+      text('LIFO: last in, first out', b.x + 70, b.y + 244, `30px ${chalkFace}`, 'rgba(255, 226, 140, 0.85)');
+      // a stack of four boxes, the arrow at its top
+      for (let i = 0; i < 4; i++) ctx.strokeRect(b.x + 700, b.y + 250 - i * 48, 140, 44);
+      text('top', b.x + 880, b.y + 110, `28px ${chalkFace}`, chalk);
+      ctx.beginPath();
+      ctx.moveTo(b.x + 870, b.y + 112);
+      ctx.lineTo(b.x + 848, b.y + 120);
+      ctx.stroke();
+      text('19/12', b.x + 975, b.y + 36, `26px ${chalkFace}`, chalk, 'right');
+    }
+
+    // Daylight outside the windows: a bright sky, the next block and the campus trees, soft (seen through grilles and curtains)
+    {
+      const b = box(CLASS_ATLAS.outside);
+      const sky = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+      sky.addColorStop(0, '#bcdcf2');
+      sky.addColorStop(0.55, '#e9f3f6');
+      sky.addColorStop(1, '#f4f1e6');
+      ctx.fillStyle = sky;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = '#efe2cc';
+      ctx.fillRect(b.x + 250, b.y + 96, 230, 120);
+      ctx.fillStyle = 'rgba(120, 140, 150, 0.45)';
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) ctx.fillRect(b.x + 266 + i * 42, b.y + 116 + j * 46, 26, 26);
+      for (let i = 0; i < 26; i++) {
+        const g = 110 + Math.floor(rand() * 60);
+        ctx.fillStyle = `rgb(${60 + Math.floor(rand() * 40)}, ${g}, ${50 + Math.floor(rand() * 30)})`;
+        ctx.beginPath();
+        ctx.arc(b.x + rand() * b.w, b.y + 150 + rand() * 90, 28 + rand() * 40, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // The Digital Board's screen: Concept of the Day (the card over it holds the words; this is what it looks like from the room)
+    {
+      const b = box(CLASS_ATLAS.screen);
+      const bg = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+      bg.addColorStop(0, '#10223d');
+      bg.addColorStop(1, '#1b3a63');
+      ctx.fillStyle = bg;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = '#2f6fd0';
+      ctx.fillRect(b.x, b.y, b.w, 44);
+      text('CONCEPT OF THE DAY', b.x + 24, b.y + 23, `800 24px ${face}`, '#ffffff');
+      text('MVIT', b.x + b.w - 20, b.y + 23, `700 20px ${face}`, '#ffd75a', 'right');
+      const depts = ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'];
+      depts.forEach((d, i) => {
+        ctx.fillStyle = i === 0 ? '#ffd75a' : 'rgba(255, 255, 255, 0.16)';
+        ctx.fillRect(b.x + 24 + i * 78, b.y + 62, 68, 30);
+        text(d, b.x + 58 + i * 78, b.y + 78, `700 16px ${face}`, i === 0 ? '#10223d' : '#ffffff', 'center');
+      });
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.fillRect(b.x + 24, b.y + 120, 300, 18);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 24, b.y + 158 + i * 22, 440 - (i % 2) * 90, 10);
+    }
+
+    // The poster: a stylised portrait (no photograph) and the quote, as on the classroom's wall
+    {
+      const b = box(CLASS_ATLAS.poster);
+      ctx.fillStyle = '#13244a';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = '#1d3566';
+      ctx.fillRect(b.x + 14, b.y + 14, b.w - 28, 150);
+      const cx = b.x + b.w / 2;
+      ctx.fillStyle = '#2a2f3a'; // suit
+      ctx.beginPath();
+      ctx.ellipse(cx, b.y + 168, 70, 46, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#f1f1ee'; // collar
+      ctx.beginPath();
+      ctx.moveTo(cx - 16, b.y + 124);
+      ctx.lineTo(cx + 16, b.y + 124);
+      ctx.lineTo(cx, b.y + 150);
+      ctx.fill();
+      ctx.fillStyle = '#c99a7c'; // face
+      ctx.beginPath();
+      ctx.ellipse(cx, b.y + 92, 30, 37, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e4e4e0'; // white hair
+      ctx.beginPath();
+      ctx.ellipse(cx, b.y + 66, 31, 15, 0, Math.PI, 0);
+      ctx.fill();
+      text('RATAN TATA', cx, b.y + 186, `800 17px ${face}`, '#ffd75a', 'center');
+      const lines = ['"If you want to walk fast,', 'walk alone. But if you', 'want to walk far,', 'walk together."'];
+      lines.forEach((l, i) => text(l, cx, b.y + 220 + i * 22, `italic 600 15px ${face}`, '#ffffff', 'center', b.w - 24));
+    }
+
+    // The notice board: navy felt, three papers pinned up
+    {
+      const b = box(CLASS_ATLAS.notice);
+      ctx.fillStyle = '#1e2c62';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      for (let i = 0; i < 400; i++) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${rand() * 0.05})`;
+        ctx.fillRect(b.x + rand() * b.w, b.y + rand() * b.h, 2, 2);
+      }
+      const papers: Array<[number, number, number, number, number, string]> = [[24, 26, 96, 120, -0.05, '#ff6b5b'], [134, 40, 92, 104, 0.04, '#ffd75a'], [60, 160, 130, 70, 0.02, '#6bd18b']];
+      for (const [x, y, w, h, a, pin] of papers) {
+        ctx.save();
+        ctx.translate(b.x + x + w / 2, b.y + y + h / 2);
+        ctx.rotate(a);
+        ctx.fillStyle = '#f7f5ee';
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.fillStyle = 'rgba(40, 40, 40, 0.45)';
+        for (let k = 0; k < Math.floor(h / 16) - 1; k++) ctx.fillRect(-w / 2 + 10, -h / 2 + 18 + k * 14, w - 20 - (k % 3) * 12, 4);
+        ctx.fillStyle = pin;
+        ctx.beginPath();
+        ctx.arc(0, -h / 2 + 8, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // The whiteboard: wiped, a ghost of last week's marker
+    {
+      const b = box(CLASS_ATLAS.white);
+      ctx.fillStyle = '#f3f4f1';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      for (let i = 0; i < 12; i++) {
+        ctx.fillStyle = `rgba(120, 130, 150, ${0.03 + rand() * 0.05})`;
+        ctx.beginPath();
+        ctx.ellipse(b.x + rand() * b.w, b.y + rand() * b.h, 20 + rand() * 50, 6 + rand() * 10, rand() - 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      text('Assignment 2', b.x + 24, b.y + 60, `26px ${chalkFace}`, 'rgba(40, 70, 160, 0.55)');
+      text('due Friday', b.x + 24, b.y + 98, `24px ${chalkFace}`, 'rgba(40, 70, 160, 0.45)');
+    }
+
+    // A tube light, lit: white in the middle, soft at the edges
+    {
+      const b = box(CLASS_ATLAS.tube);
+      const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+      g.addColorStop(0, '#e9eef0');
+      g.addColorStop(0.5, '#ffffff');
+      g.addColorStop(1, '#e9eef0');
+      ctx.fillStyle = g;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+
+    // The timetable on the back wall: a cream board with a grid
+    {
+      const b = box(CLASS_ATLAS.timetable);
+      ctx.fillStyle = '#f1e6cf';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = '#a3173a';
+      ctx.fillRect(b.x, b.y, b.w, 34);
+      text('TIME TABLE', b.x + b.w / 2, b.y + 18, `800 20px ${face}`, '#ffffff', 'center');
+      ctx.strokeStyle = 'rgba(60, 50, 40, 0.55)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 6; i++) {
+        ctx.beginPath();
+        ctx.moveTo(b.x + 12 + i * 38.6, b.y + 46);
+        ctx.lineTo(b.x + 12 + i * 38.6, b.y + b.h - 12);
+        ctx.stroke();
+      }
+      for (let j = 0; j <= 5; j++) {
+        ctx.beginPath();
+        ctx.moveTo(b.x + 12, b.y + 46 + j * 26.8);
+        ctx.lineTo(b.x + b.w - 12, b.y + 46 + j * 26.8);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) if (rand() > 0.3) {
+        ctx.fillStyle = 'rgba(60, 50, 40, 0.5)';
+        ctx.fillRect(b.x + 20 + i * 38.6, b.y + 56 + j * 26.8, 18 + rand() * 10, 5);
+      }
+    }
+
+    // The door's glass: the corridor outside, pale and soft
+    {
+      const b = box(CLASS_ATLAS.doorGlass);
+      const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+      g.addColorStop(0, '#d7dfe2');
+      g.addColorStop(0.7, '#b9c5c9');
+      g.addColorStop(1, '#8f9a9c');
+      ctx.fillStyle = g;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(b.x + 30, b.y + 10, 18, b.h - 20);
+    }
+  };
+  const t = proceduralTexture(hi ? 'classroom-atlas-hi' : 'classroom-atlas-lo', size, size, draw);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}

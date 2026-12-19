@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSurfaceMaterial } from '../world/materials';
+import { getClassroomTexture } from '../world/textures';
 import { buildClassroom, type ClassroomGeometry } from './buildClassroom';
 import { CLASS_ORIGIN } from './classroomLayout';
 
@@ -38,7 +39,17 @@ export function createClassroomScene({ highDetail }: ClassroomSceneOptions): Cla
     group.add(mesh);
     return mesh;
   };
+  const atlas = getClassroomTexture(highDetail);
   add('class-solid', new THREE.Mesh(geometry.solid, own(createSurfaceMaterial(highDetail))));
+  // the prints take the room's light, with a little of their own so a board never sinks into the wall's shade
+  const print = own(new THREE.MeshLambertMaterial({ map: atlas, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: 0.22 }));
+  add('class-print', new THREE.Mesh(geometry.print, print), 1);
+  // what gives light is drawn unlit and unfogged: the tubes, the daylight beyond the grilles, the Digital Board's screen
+  add('class-glow', new THREE.Mesh(geometry.glow, own(new THREE.MeshBasicMaterial({ map: atlas, fog: false }))), 1);
+  // the player's own bench, in its own frame so the game can tumble it; it shares the solid material's program
+  const bench = add('class-bench-own', new THREE.Mesh(geometry.own, own(createSurfaceMaterial(highDetail))));
+  bench.position.set(...geometry.ownAt);
+  bench.updateMatrix();
   group.updateMatrixWorld(true);
   return {
     group,
@@ -47,6 +58,9 @@ export function createClassroomScene({ highDetail }: ClassroomSceneOptions): Cla
       owned.forEach((o) => o.dispose());
       // GPU copies only: the cached buffers upload again on the next visit
       geometry.solid.dispose();
+      geometry.print.dispose();
+      geometry.glow.dispose();
+      geometry.own.dispose();
     },
   };
 }

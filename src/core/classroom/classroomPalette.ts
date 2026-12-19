@@ -12,10 +12,10 @@ export function classroomPalette(seasonPatch?: Partial<WorldPalette>): WorldPale
     // from the window side (+x), above the sill: the light comes in across the room
     sunPosition: [70, 46, -12],
     sunColor: '#fff0d8',
-    sunIntensity: 1.05,
+    sunIntensity: 0.95,
     hemiSky: '#fff3e6',
-    hemiGround: '#a8917c',
-    hemiIntensity: 1.3,
+    hemiGround: '#e8d8c8',
+    hemiIntensity: 1.35,
     fogDensity: 0.0008,
     timeLabel: 'Class in session',
   };

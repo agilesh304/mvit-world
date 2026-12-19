@@ -174,6 +174,8 @@ import { SKYLINE_SHELL } from '../src/core/world/campusScene';
 import * as CL from '../src/core/classroom/classroomLayout';
 import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
+import { createClassroomScene } from '../src/core/classroom/classroomScene';
+import { CLASS_ATLAS } from '../src/core/world/textures';
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
@@ -4872,6 +4874,40 @@ console.log('\n== The Main Block classroom ==');
   const H = CL.HEAD;
   check('Last Bench Dodge\'s poses: the leans a head\'s width and more to either side, the duck down on the desk',
     H.left[0] < H.up[0] - 2 * CL.HEAD_RADIUS - 0.1 && H.right[0] > H.up[0] + 2 * CL.HEAD_RADIUS + 0.1 && H.duck[1] < H.up[1] - 0.25 && H.duck[1] > CL.BENCH.desk.top + CL.HEAD_RADIUS * 0.9 && Math.abs(H.duck[2] - CL.deskZ(CL.BACK_ROW)) < CL.BENCH.desk.d / 2 + 0.05 && H.up[2] < CL.ROOM.d - 0.8);
+
+  // ---- The room's cost: both tiers, from every shot the framing can take, with the campus asleep (its indoor shell draws nothing, above)
+  const roomTris: Record<string, number> = {};
+  for (const hd of [true, false]) {
+    const tier = hd ? 'Full' : 'Fast';
+    const room = createClassroomScene({ highDetail: hd });
+    const meshes = meshesOf(room.group);
+    let lights = 0;
+    room.group.traverse((o) => { if ((o as THREE.Light).isLight) lights++; });
+    let worst = { calls: 0, tris: 0, at: '' };
+    for (const [name, w, h, touch] of SCREENS)
+      for (const view of ['door', 'board', 'bench'] as const)
+        for (const pose of view === 'bench' ? CL.POSES : (['up'] as const)) {
+          const shot = CF.classShot(view, w / h, touch, pose);
+          const cam = new THREE.PerspectiveCamera(shot.fov, w / h, 0.12, 50);
+          cam.position.set(...CL.toWorld(shot.position.toArray() as CL.V3));
+          cam.quaternion.copy(shot.quaternion);
+          cam.updateMatrixWorld();
+          const c = cost(room.group, cam);
+          if (c.calls > worst.calls || (c.calls === worst.calls && c.tris > worst.tris)) worst = { ...c, at: `${name} ${view}` };
+        }
+    roomTris[tier] = meshes.reduce((n, m) => n + trisOf(m), 0);
+    // the seated hero's clone and the lecturers (Step 5) come on top: a dozen calls at most, so the room keeps well under half the budget
+    check(`${tier}: the classroom is ${meshes.length} draw calls from any shot (${worst.calls} at most, ${MAX_CALLS} allowed with the players), no lights, no shadows cast or taken, every mesh finite`,
+      meshes.length <= 6 && worst.calls <= 6 && worst.calls + 12 <= MAX_CALLS && lights === 0 && meshes.every((m) => !m.castShadow && !m.receiveShadow) && meshes.every((m) => { m.geometry.computeBoundingSphere(); return Number.isFinite(m.geometry.boundingSphere!.radius); }),
+      `${meshes.map((m) => `${m.name} ${num(trisOf(m))}`).join(', ')}; worst ${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
+    room.dispose();
+  }
+  check('Fast\'s classroom is clearly lighter than Full\'s (<= 90% of its triangles), and both are small next to the campus they stand in for',
+    roomTris.Fast <= roomTris.Full * 0.9 && roomTris.Full < 20000, `Full ${num(roomTris.Full)}, Fast ${num(roomTris.Fast)} (${((100 * roomTris.Fast) / roomTris.Full).toFixed(1)}%)`);
+  // the atlas's pictures never bleed into each other: every rect inside the canvas, none overlapping
+  const rects = Object.entries(CLASS_ATLAS);
+  const clash = rects.flatMap(([a, r], i) => rects.slice(i + 1).filter(([, q]) => r[0] < q[2] - 1e-6 && q[0] < r[2] - 1e-6 && r[1] < q[3] - 1e-6 && q[1] < r[3] - 1e-6).map(([b]) => `${a}/${b}`));
+  check('the classroom atlas: every picture inside the canvas and apart from the others', clash.length === 0 && rects.every(([, r]) => r[0] >= 0 && r[1] >= 0 && r[2] <= 1 && r[3] <= 1 && r[0] < r[2] && r[1] < r[3]), clash.join(', '));
 }
 
 check('nothing logged an error', errors.length === 0, errors[0]);
