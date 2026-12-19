@@ -17,8 +17,28 @@ export interface LiveCard {
 }
 /** This bit of a place: in Ground League, so not to be seen on campus */
 export const AWAY = 4;
-/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away) */
+/**
+ * Selfie Mode in a place's bits: SNAP_ON while the phone is up, the pose (0 chill, 1 wave, 2 flex) times SNAP_POSE, SNAP_STICK for the
+ * selfie stick, and the shutter presses counted round 0..3 in SNAP_SHOT's two bits (a press changes the row, so it is never lost between
+ * two messages). Clients from before it keep only the first three bits: they see no selfie, nothing breaks
+ */
+export const SNAP_ON = 8;
+export const SNAP_POSE = 16;
+export const SNAP_STICK = 64;
+export const SNAP_SHOT = 128;
+const BITS = 511;
+/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie) */
 export type PoseRow = [number, number, number, number, number];
+/** The selfie as it travels: none, or the pose (SELFIE_POSES index), the stick and the shutter presses so far */
+export interface SnapState {
+  pose: number;
+  stick: boolean;
+  shots: number;
+}
+/** How fast a remote phone comes up and goes down: SELFIE.blend, the local one's */
+const SNAP_BLEND = 0.45;
+/** How long a remote shutter flashes over the name tag */
+export const SNAP_FLASH = 0.7;
 
 export interface LivePerson {
   id: string;
@@ -37,6 +57,14 @@ export interface LivePerson {
   phase: number;
   /** seconds since their last wave began */
   waved: number;
+  /** Selfie Mode: 0..1 of the phone up (eased, as SELFIE.blend), the pose, the stick, the shot count last heard and the seconds since a
+   *  shutter press */
+  snap: number;
+  snapOn: boolean;
+  snapPose: number;
+  snapStick: boolean;
+  snapShots: number;
+  snapAgo: number;
   /** their last quick-chat line or fist bump (an `Act`), and the seconds since */
   said: number;
   saidAgo: number;
@@ -72,15 +100,25 @@ export function readPose(raw: unknown): PoseRow | null {
   if (!Array.isArray(raw) || raw.length < 5 || !raw.slice(0, 5).every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
   const [x, y, z, yaw, bits] = raw as number[];
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
-  return [x, y, z, yaw, bits & 7];
+  return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0)];
+  const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
+  const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
+  const selfie = snap ? SNAP_ON + pose * SNAP_POSE + (snap.stick ? SNAP_STICK : 0) + shots * SNAP_SHOT : 0;
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie];
 };
+/** The selfie in a place's bits, or null */
+export function readSnap(bits: number): SnapState | null {
+  if (!(bits & SNAP_ON)) return null;
+  return { pose: Math.min(2, (bits >> 4) & 3), stick: (bits & SNAP_STICK) !== 0, shots: (bits >> 7) & 3 };
+}
 
 /** Farther than this in one message is a teleport, not a walk */
 const JUMP = 7;
+/** How fast others are eased to their last place a second: across the ground, and up and down (quicker, so a hop lands when it lands) */
+export const EASE = { ground: 9, height: 16 };
 
 export class LiveCrowd {
   readonly people = new Map<string, LivePerson>();
@@ -92,7 +130,7 @@ export class LiveCrowd {
     for (const { id, card } of list) {
       const old = this.people.get(id);
       if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, said: -1, saidAgo: 1e9 });
+      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9 });
     }
   }
 
@@ -102,10 +140,21 @@ export class LiveCrowd {
     p.away = (row[4] & AWAY) !== 0;
     if (p.away) {
       p.placed = false;
+      p.snapOn = false;
       return;
     }
-    if (!p.placed || Math.hypot(row[0] - p.x, row[2] - p.z) > JUMP) [p.x, p.y, p.z, p.yaw] = row;
+    const first = !p.placed;
+    if (first || Math.hypot(row[0] - p.x, row[2] - p.z) > JUMP) [p.x, p.y, p.z, p.yaw] = row;
     p.placed = true;
+    const snap = readSnap(row[4]);
+    // a shutter press flashes; the count heard first (a newcomer, the phone just raised) is only where it stands
+    if (snap && !first && p.snapOn && snap.shots !== p.snapShots) p.snapAgo = 0;
+    p.snapOn = snap !== null;
+    if (snap) {
+      p.snapPose = snap.pose;
+      p.snapStick = snap.stick;
+      p.snapShots = snap.shots;
+    }
     p.to = row;
     p.hat = (row[4] & 1) === 1;
     p.sit = (row[4] & 2) === 2;
@@ -135,13 +184,17 @@ export class LiveCrowd {
   step(delta: number): void {
     const dt = Math.min(delta, 0.1);
     if (!(dt > 0)) return;
-    const k = 1 - Math.exp(-9 * dt);
+    const k = 1 - Math.exp(-EASE.ground * dt);
+    const ky = 1 - Math.exp(-EASE.height * dt);
     for (const p of this.people.values()) {
       p.waved += dt;
       p.saidAgo += dt;
+      p.snapAgo += dt;
+      p.snap = Math.min(1, Math.max(0, p.snap + ((p.snapOn ? 1 : -1) * dt) / SNAP_BLEND));
       const [px, pz] = [p.x, p.z];
       p.x += (p.to[0] - p.x) * k;
-      p.y += (p.to[1] - p.y) * k;
+      // never past the place they were last at: a hop eases up and down and lands, it never floats over or sinks under
+      p.y += (p.to[1] - p.y) * ky;
       p.z += (p.to[2] - p.z) * k;
       p.yaw += Math.atan2(Math.sin(p.to[3] - p.yaw), Math.cos(p.to[3] - p.yaw)) * k;
       // the legs follow the ground that really went by: a walk, then a run

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { KeyboardControls, useKeyboardControls } from '@react-three/drei';
@@ -14,7 +14,7 @@ import { SEATED_LIFT } from '../characters/avatarMesh';
 import { mobileControlState } from './MobileControls';
 import { thumbStick, walkPace } from './sprintStick';
 import { runsByKey } from './runToggle';
-import { PLAYER_MOTION } from './motion';
+import { JUMP, PLAYER_MOTION, jumpFor, jumpKeep, jumpRate } from './motion';
 import { WalkFeel } from './walkFeel';
 import { sfx } from '../audio/sfx';
 import { PLAYER_SPAWN, clampWalkable, inWalkable } from '../world/layout';
@@ -94,6 +94,7 @@ const _eyeDir = new THREE.Vector3();
 const _lookDir = new THREE.Vector3();
 const _move = { x: 0, y: 0 };
 const _turn = new THREE.Quaternion();
+const _hopTrim = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _seatPos = new THREE.Vector3();
 const _sightBlockers: THREE.Mesh[] = [];
@@ -201,6 +202,10 @@ export const Player: React.FC<PlayerProps> = ({
   const isRunningRef = useRef(false);
   /** Share of the walking speed the thumb asks for */
   const [pace, setPace] = useState(1);
+  // The jump is worked out for this screen's frame rate (motion.ts): measured as it plays, to the nearest 5 Hz, then left alone
+  const [jumpHz, setJumpHz] = useState(60);
+  const jumpTune = useMemo(() => jumpFor(jumpHz), [jumpHz]);
+  const hop = useRef({ fps: 60, since: 0, grounded: true });
   const paceRef = useRef(1);
 
   const { camera, gl } = useThree();
@@ -372,6 +377,14 @@ export const Player: React.FC<PlayerProps> = ({
 
   useFrame(({ size }, delta) => {
     const dt = Math.min(delta, 0.05);
+    const h = hop.current;
+    if (delta > 1e-3 && delta < 0.25) h.fps += (1 / delta - h.fps) * 0.05;
+    h.since += delta;
+    if (h.since > 1) {
+      h.since = 0;
+      const hz = jumpRate(h.fps);
+      if (hz !== jumpHz && Math.abs(h.fps - jumpHz) > 4) setJumpHz(hz); // a little either side is the same screen
+    }
     const group = ecctrlRef.current?.group;
     const pos = group ? group.position : smoothTarget.current;
     // Last frame's step bob came on top of the camera: take it off before anything reads the camera
@@ -837,6 +850,18 @@ export const Player: React.FC<PlayerProps> = ({
       run: !league.crouch && !selfieMode && sprintAllowed && (thumbStick.run || runsByKey(Boolean(keys.run))),
       jump: !league.frozen && !league.crouch && !selfieMode && (mobileControlState.jump || Boolean(keys.jump)),
     });
+    // Off the ground on a jump: a run's speed is cut back to a hop's (jumpKeep), the same distance at any frame rate. Walking off a step
+    // (going down, not up) keeps its speed
+    const grounded = characterStatus.isOnGround !== false;
+    if (h.grounded && !grounded && characterStatus.linvel.y > 1 && (mobileControlState.jump || Boolean(keys.jump))) {
+      const { x: vx, z: vz } = characterStatus.linvel;
+      const speed = Math.hypot(vx, vz);
+      if (speed > 1e-3) {
+        const k = (jumpKeep(speed) * jumpTune.stretch) / speed - 1;
+        ecctrlRef.current?.addLinVel(_hopTrim.set(vx * k, 0, vz * k));
+      }
+    }
+    h.grounded = grounded;
 
     // Standing still in front view, turn to the camera; from the eyes, the body follows the gaze
     const model = ecctrlRef.current?.model;
@@ -902,7 +927,10 @@ export const Player: React.FC<PlayerProps> = ({
       floatHeight={0.18}
       maxWalkSpeed={PLAYER_MOTION.walk * speedBoost * pace * league.walk}
       maxRunSpeed={PLAYER_MOTION.run * speedBoost * league.run}
-      jumpVel={PLAYER_MOTION.jump * jumpBoost}
+      jumpVel={jumpTune.vel * jumpBoost}
+      gravity={JUMP.gravity}
+      fallGravityFactor={JUMP.fall}
+      airDragFactor={JUMP.airSteer}
       turnSpeed={14}
     >
       <StudentAvatar

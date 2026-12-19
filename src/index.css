@@ -101,6 +101,29 @@
     background: color-mix(in srgb, var(--color-slate-deep) 92%, transparent);
     box-shadow: 0 3px 10px rgb(12 16 19 / 0.3);
   }
+  /* another player has the phone up in Selfie Mode (LiveLayer); a shutter press flashes it */
+  .name-plate-snap {
+    font-size: 12px;
+    line-height: 1;
+  }
+  .name-plate-snap.is-flash {
+    animation: snap-flash 0.7s ease-out;
+  }
+  @keyframes snap-flash {
+    0% {
+      transform: scale(1.5);
+      filter: drop-shadow(0 0 6px #fff) brightness(1.8);
+    }
+    100% {
+      transform: none;
+      filter: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .name-plate-snap.is-flash {
+      animation: none;
+    }
+  }
   .name-plate-dot {
     width: 9px;
     height: 9px;

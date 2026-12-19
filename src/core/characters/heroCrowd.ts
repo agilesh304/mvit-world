@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { createHeroMaterial, createHeroRig, dressHero, heroHand, poseHero, type HeroPose, type HeroRig } from './heroRig';
+import { createHeroMaterial, createHeroRig, dressHero, heroArmLength, heroHand, heroShoulderP, poseHero, type HeroPose, type HeroRig } from './heroRig';
+import { SELFIE, selfieArmTarget, selfieLens } from '../selfie/selfie';
 
 /**
  * Other people drawn as the hero: remote students on campus, and the other athletes of a Ground League match.
@@ -46,6 +47,27 @@ export interface HeroDress {
 export const HERO_REMOTES = 7;
 /** Beyond this many units from the camera a clone is posed every third frame */
 export const HERO_FAR = 18;
+
+/** The picture shape a remote selfie is framed for (only the arm's aim depends on it): a landscape screen */
+const REMOTE_ASPECT = 16 / 9;
+const remoteHands = new Map<boolean, THREE.Vector3>();
+/**
+ * Where another player's phone hand aims in Selfie Mode, in the hero's own frame (soles at 0, facing +Z), their face `faceY` over the
+ * soles. Their lens is where their own game puts it: over the left hand (`SELFIE.side`, the hero turned to it), at the opening pitch, the
+ * arm's or the stick's reach; and the arm is aimed as their own hero's is (selfieArmTarget). Worked out once for each reach
+ */
+export function remoteSelfieHand(out: THREE.Vector3, stick: boolean, faceY: number): THREE.Vector3 {
+  let hand = remoteHands.get(stick);
+  if (!hand) {
+    const head = new THREE.Vector3(0, faceY, 0);
+    const lens = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    selfieLens(lens, new THREE.Vector3(), head, SELFIE.side, SELFIE.pitch.start, stick ? SELFIE.reach.stick : SELFIE.reach.arm, REMOTE_ASPECT, quat);
+    hand = selfieArmTarget(new THREE.Vector3(), lens, quat, REMOTE_ASPECT, heroShoulderP(new THREE.Vector3()), heroArmLength());
+    remoteHands.set(stick, hand);
+  }
+  return out.copy(hand);
+}
 
 let base: HeroRig | null = null;
 function baseRig(): HeroRig {

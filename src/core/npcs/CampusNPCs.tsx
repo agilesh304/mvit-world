@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { createAvatarMesh, createBlobMesh, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
-import { playerLook } from '../characters/AvatarKit';
-import { HERO_REMOTES, HeroCrowd, heroLookOf } from '../characters/heroCrowd';
+import { createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
+import { PLAYER_REST_HEIGHT, playerLook } from '../characters/AvatarKit';
+import { HERO_REMOTES, HeroCrowd, heroLookOf, remoteSelfieHand } from '../characters/heroCrowd';
+import { SELFIE } from '../selfie/selfie';
 import { heroEnabled, type HeroPose } from '../characters/heroRig';
 import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
@@ -38,6 +39,9 @@ const _dummy = new THREE.Object3D();
 const _frustum = new THREE.Frustum();
 const _viewProjection = new THREE.Matrix4();
 const _pose: NpcPose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
+const _phoneHand = new THREE.Vector3();
+/** Another player's selfie on the old body (no phone arm to aim): the wave for the wave pose, else the arm held out at shoulder height */
+const SNAP_ARM = 4.5;
 
 export const CampusNPCs: React.FC<CampusNPCsProps> = ({
   talkNpcId,
@@ -153,7 +157,11 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       _dummy.updateMatrix();
       bodies.setMatrixAt(slot, _dummy.matrix);
       setAvatarStride(bodies, slot, p.phase, p.stride);
-      setAvatarWave(bodies, slot, waveAmount(p.waved));
+      // Selfie Mode: the phone comes up as it does on their own screen (eased, crowd.ts), the pose with it
+      const snap = p.snap * p.snap * (3 - 2 * p.snap);
+      if (snap > 0.02 && p.snapPose === 1) setAvatarWave(bodies, slot, snap);
+      else if (snap > 0.02) setAvatarCarry(bodies, slot, SNAP_ARM * snap);
+      else setAvatarWave(bodies, slot, waveAmount(p.waved));
       setAvatarSit(bodies, slot, p.sit ? 1 : 0);
       if (heroes && p.card.style === 'boy' && p.card.skin === 0) {
         Object.assign(heroPose, {
@@ -165,6 +173,10 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
           wave: waveAmount(p.waved),
           time: t,
           idle: p.id.length + p.id.charCodeAt(0),
+          selfie: snap,
+          selfiePose: p.snapPose,
+          selfiePitch: SELFIE.pitch.start,
+          selfieHand: snap > 0 ? remoteSelfieHand(_phoneHand, p.snapStick, PLAYER_REST_HEIGHT + SELFIE.head) : null,
         });
         // the department colour on the shirt, a look preset of their own: never twelve copies of one student
         const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, wear: p.card.wear, look: heroLookOf(p.id) }, away);

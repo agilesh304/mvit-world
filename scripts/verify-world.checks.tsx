@@ -1,7 +1,7 @@
 // Run through scripts/verify-world.mjs
 import { readFileSync, statSync } from 'node:fs';
 import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, createHeroRig, getHeroGeometry, heroArmLength, heroHand, heroShoulderP, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
-import { HERO_REMOTES, HeroCrowd } from '../src/core/characters/heroCrowd';
+import { HERO_REMOTES, HeroCrowd, remoteSelfieHand } from '../src/core/characters/heroCrowd';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
 import { PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
 import * as THREE from 'three';
@@ -58,7 +58,7 @@ import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen } from '../src/
 import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, SPOTS, spotNear } from '../src/core/world/spots';
 import { createSteam } from '../src/core/world/CanteenLayer';
 import { FLAG_SIZE } from '../src/core/world/NewsStandLayer';
-import { PLAYER_MOTION } from '../src/core/controller/motion';
+import { JUMP, JUMP_MAX_STEP, PLAYER_MOTION, jumpArc, jumpFor, jumpKeep } from '../src/core/controller/motion';
 import { createBeacon } from '../src/core/activities/MissionScene';
 import { MAX_FRAME, advanceRun, newRun } from '../src/core/activities/mission';
 import { getActivity, listActivities, registerActivity } from '../src/core/activities/registry';
@@ -76,7 +76,7 @@ import { CHRISTMAS_ZONE, createChristmasMeshes } from '../src/seasons/christmas'
 import { SPARKS, fairyBulbs } from '../src/seasons/christmas/lights';
 import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treasure';
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
-import { LiveCrowd, MAX_LIVE, packPose, readCard, readPose } from '../src/core/presence/crowd';
+import { EASE, LiveCrowd, MAX_LIVE, SNAP_FLASH, packPose, readCard, readPose, readSnap } from '../src/core/presence/crowd';
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
@@ -1365,9 +1365,29 @@ console.log('\n== The MVIT Daily ==');
 // ================================================================ Canteen and activities
 console.log('\n== Canteen and activities ==');
 {
-  const apex = (PLAYER_MOTION.jump * MAX_JUMP_BOOST) ** 2 / (2 * 9.81);
+  const apex = Math.max(...[45, 60, 120, 240].map((hz) => jumpArc(1 / hz, jumpFor(hz).vel * MAX_JUMP_BOOST).apex));
   const lowestFence = Math.min(...solids.filter((s) => s.tag === 'water' || s.tag === 'fence' || s.tag === 'bounds').map((s) => s.y1));
   const stride = PLAYER_MOTION.run * MAX_SPEED_BOOST * MAX_FRAME;
+  // the jump: a grounded hop, the same height and the same distance at every frame rate (motion.ts models bvhecctrl's step: keep it true)
+  {
+    const lib = readFileSync('node_modules/bvhecctrl/dist/index.js', 'utf8');
+    const modelled = lib.includes('currentLinVel.current.y = jumpVel;') && lib.includes('floatDampingC = 28,') && lib.includes('Math.min(1 / 45, delta)') && Math.abs(JUMP_MAX_STEP - 1 / 45) < 1e-12 && /gravity \* \(isFalling\.current \? fallGravityFactor : 1\) \* delta/.test(lib);
+    const player = readFileSync('src/core/controller/Player.tsx', 'utf8');
+    const wired = ['jumpVel={jumpTune.vel * jumpBoost}', 'gravity={JUMP.gravity}', 'fallGravityFactor={JUMP.fall}', 'airDragFactor={JUMP.airSteer}'].every((p) => player.includes(p)) && !/floatDampingC=/.test(player);
+    const rates = [45, 60, 75, 90, 120, 144, 165, 240];
+    const hops = rates.map((hz) => {
+      const { vel, stretch } = jumpFor(hz);
+      const a = jumpArc(1 / hz, vel);
+      return { hz, apex: a.apex, run: jumpKeep(PLAYER_MOTION.run) * stretch * a.air, walk: Math.min(PLAYER_MOTION.walk, jumpKeep(PLAYER_MOTION.walk)) * stretch * a.air, air: a.air };
+    });
+    const base = hops[1];
+    const metres = (u: number) => u * 1.2;
+    const same = hops.every((h) => Math.abs(h.apex - JUMP.height) < 0.002 && Math.abs(h.run / base.run - 1) < 0.02 && Math.abs(h.walk / base.walk - 1) < 0.02);
+    const human = metres(JUMP.height) >= 0.8 && metres(JUMP.height) <= 1.0 && JUMP.fall > 1 && base.air < 0.6 && metres(base.run) < 5 && metres(base.walk) < 2.5;
+    const old = jumpArc(1 / 60, 5.4, 9.81, 4);
+    check('a jump is a grounded hop of 0.8-1.0 m, as high and as far at 45 to 240 Hz, and bvhecctrl still steps it as motion.ts models', modelled && wired && same && human,
+      `${metres(JUMP.height).toFixed(2)} m up, ${base.air.toFixed(2)} s in the air, ${metres(base.run).toFixed(1)} m from a run and ${metres(base.walk).toFixed(1)} m from a walk (was ${metres(old.apex).toFixed(2)} m and ${metres(10.2 * old.air).toFixed(1)} m); widest spread ${(Math.max(...hops.map((h) => Math.abs(h.run / base.run - 1))) * 100).toFixed(1)}%`);
+  }
   check('the strongest snack neither tunnels through walls nor clears a fence', stride < PLAYER_MOTION.radius && apex < lowestFence && SNACKS.every((s) => s.speed <= MAX_SPEED_BOOST && s.jump <= MAX_JUMP_BOOST && s.seconds > 0 && s.price > 0), `${stride.toFixed(2)} per step against a ${PLAYER_MOTION.radius} body, jump ${apex.toFixed(2)} against ${lowestFence}`);
 
   const today = '2026-12-11';
@@ -1915,7 +1935,7 @@ function plateOf(id: string) {
 console.log('\n== Live students and votes ==');
 {
   const card = readCard({ name: '  <b>Divya</b>\n S  ', dept: 'AI&DS', colour: 'red;', style: 'robot' });
-  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 7 && readCard(null).name === 'Student');
+  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 4095])![4] === 511 && readCard(null).name === 'Student');
   const c = new LiveCrowd();
   c.roster(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, card })));
   const full = c.people.size;
@@ -1938,6 +1958,96 @@ console.log('\n== Live students and votes ==');
   check('other students walk smoothly between messages, stop when they stop, and a teleport does not slide', full === MAX_LIVE && c.people.size === 2 && jump < 0.14 && late < 0.8 && walked > 0.5 && stood < 0.05 && p.x === 60 && p.hat === false && c.wave('p1') === null && c.wave('p0') === p, `${jump.toFixed(3)} a frame at most, ${late.toFixed(2)} behind`);
   const wave = Array.from({ length: 200 }, (_, i) => waveAmount(i / 60));
   check('a wave goes up, holds and comes down without a jump', waveAmount(-1) === 0 && Math.max(...wave) === 1 && waveAmount(WAVE.up + WAVE.hold + WAVE.down + 0.01) === 0 && wave.every((w, i) => !i || Math.abs(w - wave[i - 1]) < 0.15));
+
+  // Selfie Mode travels in a place's bits: the phone up, the pose, the stick and the shutter presses; older clients see none of it
+  {
+    const snapRow = (pose: number, stick: boolean, shots: number) => packPose(5, 0, 5, 1, false, false, { pose, stick, shots });
+    const trips = [0, 1, 2].flatMap((pose) => [false, true].flatMap((stick) => [0, 1, 2, 3, 4, 7].map((shots) => ({ pose, stick, shots, back: readSnap(readPose(snapRow(pose, stick, shots))![4]) }))));
+    const roundTrip = trips.every((t) => t.back && t.back.pose === t.pose && t.back.stick === t.stick && t.back.shots === t.shots % 4);
+    const plain = readSnap(packPose(5, 0, 5, 1, true, true)[4]) === null && (snapRow(2, true, 3)[4] & 7) === 0 && readSnap(snapRow(9, false, -1)[4])!.pose === 2 && readSnap(snapRow(9, false, -1)[4])!.shots === 3;
+    const sc = new LiveCrowd();
+    sc.roster([{ id: 's', card }]);
+    const q = sc.people.get('s')!;
+    sc.place('s', snapRow(2, false, 3)); // arrives with the phone up and three shots taken: no flash
+    const quietArrival = q.snapOn && q.snapAgo > 1e8 && q.snapPose === 2;
+    let rise = 0;
+    while (q.snap < 1 && rise < 120) {
+      sc.step(1 / 60);
+      rise++;
+    }
+    sc.place('s', snapRow(2, false, 3));
+    sc.step(1 / 60);
+    const still = q.snapAgo > 1e8;
+    sc.place('s', snapRow(2, false, 0)); // a press (3 round to 0)
+    const flashed = q.snapAgo === 0;
+    for (let f = 0; f < 60; f++) sc.step(1 / 60);
+    const over = q.snapAgo > SNAP_FLASH;
+    sc.place('s', packPose(5, 0, 5, 1, false, false));
+    for (let f = 0; f < 30; f++) sc.step(1 / 60);
+    const down = q.snap === 0 && !q.snapOn;
+    sc.place('s', snapRow(0, true, 2)); // up again, the count moved on meanwhile: no flash for raising it
+    const raisedQuiet = q.snapAgo > SNAP_FLASH;
+    sc.place('s', [5, 0, 5, 1, 4 + 8]);
+    const awayOff = !q.snapOn;
+    check(
+      'a selfie reaches the others: phone up, pose, stick and every shutter press, never a flash for arriving or raising the phone, and not for old clients',
+      roundTrip && plain && quietArrival && Math.abs(rise / 60 - 0.45) < 0.04 && still && flashed && over && down && raisedQuiet && awayOff,
+      `${trips.length} rows, the phone up in ${(rise / 60).toFixed(2)} s`
+    );
+    // their hero's phone arm: aimed as their own game aims it, the lens over the left hand at the opening pitch
+    const faceY = PLAYER_REST_HEIGHT + SELFIE.head;
+    const bad: string[] = [];
+    for (const stick of [false, true]) {
+      const lensYaw = 0.9;
+      const facing = selfieFacing(lensYaw);
+      const lens = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      selfieLens(lens, new THREE.Vector3(), new THREE.Vector3(0, faceY, 0), lensYaw, SELFIE.pitch.start, stick ? SELFIE.reach.stick : SELFIE.reach.arm, 16 / 9, quat);
+      const toBody = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -facing);
+      lens.applyQuaternion(toBody);
+      quat.premultiply(toBody);
+      const local = selfieArmTarget(new THREE.Vector3(), lens, quat, 16 / 9, heroShoulderP(new THREE.Vector3()), heroArmLength());
+      const remote = remoteSelfieHand(new THREE.Vector3(), stick, faceY);
+      if (local.distanceTo(remote) > 1e-6) bad.push(`${stick ? 'stick' : 'arm'} off by ${local.distanceTo(remote).toFixed(4)}`);
+      const rig = createHeroRig();
+      for (const pose of [0, 1, 2]) {
+        poseHero(rig, { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 1.3, idle: 2, steady: false, selfie: 1, selfiePose: pose, selfiePitch: SELFIE.pitch.start, selfieHand: remote });
+        const hand = heroHand(rig, new THREE.Vector3());
+        if (!rig.bones.every((b) => Number.isFinite(b.quaternion.w)) || hand.distanceTo(remote) > 0.12 || hand.z < 0.1) bad.push(`${stick ? 'stick' : 'arm'} ${SELFIE_POSES[pose]}: hand ${hand.distanceTo(remote).toFixed(2)} from its aim`);
+      }
+      rig.dispose();
+    }
+    check('another player\'s selfie poses their hero as on their own screen: the phone arm out to the lens over the left hand', bad.length === 0, bad.join('; ') || 'arm and stick, three poses');
+    // a hop seen from another device: the height eases up and down, never over the top or under the ground, and lands promptly
+    const hc = new LiveCrowd();
+    hc.roster([{ id: 'h', card }]);
+    const hp = hc.people.get('h')!;
+    hc.place('h', packPose(0, 0, 0, 0, false, false));
+    const v60 = jumpFor(60).vel;
+    const arc = jumpArc(1 / 60, v60);
+    let y = 0;
+    let vel = v60;
+    let overTop = 0;
+    let under = 0;
+    let landedAt = -1;
+    let sentTop = 0;
+    for (let f = 0; f < 120; f++) {
+      const t = f / 60;
+      if (t < arc.air) {
+        vel -= JUMP.gravity * (vel < 0 ? JUMP.fall : 1) / 60;
+        y = Math.max(0, y + vel / 60);
+      } else y = 0;
+      if (f % 7 === 0) {
+        hc.place('h', packPose(0, y, 0, 0, false, false));
+        sentTop = Math.max(sentTop, y);
+      }
+      hc.step(1 / 60);
+      overTop = Math.max(overTop, hp.y - sentTop);
+      under = Math.min(under, hp.y);
+      if (t > arc.air && landedAt < 0 && hp.y < 0.01) landedAt = t - arc.air;
+    }
+    check('another player\'s hop eases up and lands, never floating over its top or sinking under the ground', overTop <= 1e-9 && under >= 0 && landedAt >= 0 && landedAt < 0.35 && EASE.height > EASE.ground, `down ${landedAt.toFixed(2)} s after they landed`);
+  }
 
   pending.push((async () => {
   // ---- the campus channel itself: the real code on a made-up broker (scripts/fake-broker.ts)
@@ -2712,11 +2822,16 @@ console.log('\n== Pondicherry Christmas ==');
       const hit = hitAt(x, z, 0.3);
       if (hit) faults.push(`${hit} stands under the catch at ${Math.round((a * 180) / Math.PI)} degrees`);
     }
+    // a plain hop at 60 Hz, over time: up at JUMP.gravity, down at JUMP.fall times it
+    const v = jumpFor(60).vel;
+    const top = v / JUMP.gravity;
+    const H = (v * v) / (2 * JUMP.gravity);
+    const hopAt = (j: number) => (j < top ? v * j - (JUMP.gravity * j * j) / 2 : Math.max(0, H - (JUMP.gravity * JUMP.fall * (j - top) ** 2) / 2));
     const wait = (jumps: boolean) => {
       const t = newTreasure('star', TREE.x + 3, TREE.z);
       for (let s = 0; s < 60; s += 1 / 60) {
         const j = s % 1.6;
-        const y = 0.9 + (jumps ? Math.max(0, PLAYER_MOTION.jump * j - (9.81 * j * j) / 2) : 0);
+        const y = 0.9 + (jumps ? hopAt(j) : 0);
         const end = stepTreasure(t, 1 / 60, { x: t.x, y, z: t.z });
         if (end) return { end, s };
       }

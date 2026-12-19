@@ -8,7 +8,8 @@ import { useStore } from '../activities/store';
 import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
-import { BUMP, SAY_SECONDS, packPose, type LivePerson } from './crowd';
+import { BUMP, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
+import { SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
 import { liveBody, playerSay, santaHat } from './flair';
 
 /** Close enough to wave at: about 4 m (1 unit = 1.2 m) */
@@ -20,6 +21,16 @@ export interface WaveTarget {
   kind: 'live' | 'npc';
   id: string;
   name: string;
+}
+
+/** Selfie Mode as the others see it: the phone up, the pose and the stick, and every shutter press (selfieRig.shots) */
+const mySnap: SnapState = { pose: 0, stick: false, shots: 0 };
+function snapNow(): SnapState | null {
+  if (!selfieOn.get()) return null;
+  mySnap.pose = Math.max(0, SELFIE_POSES.indexOf(selfiePose.get()));
+  mySnap.stick = selfieReach.get() === 'stick';
+  mySnap.shots = selfieRig.shots;
+  return mySnap;
 }
 
 /** What somebody just said, over their head, in the reader's own voice */
@@ -47,7 +58,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
 
   useFrame((_, delta) => {
     crowd.step(delta);
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5));
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow()));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);
@@ -58,7 +69,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
     s.current.clock = 0;
     const away = (p: { x: number; z: number }) => Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z);
     const around = [...crowd.people.values()].filter((p) => p.placed && away(p) < TAG_REACH).sort((a, b) => away(a) - away(b)).slice(0, MOST_TAGS);
-    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}${p.saidAgo < SAY_SECONDS ? p.said : ''}`).sort().join();
+    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}${p.saidAgo < SAY_SECONDS ? p.said : ''}${p.snapOn ? 's' : ''}${p.snapAgo < SNAP_FLASH ? `f${p.snapShots}` : ''}`).sort().join();
     if (key !== s.current.key) {
       s.current.key = key;
       setTags(around);
@@ -95,6 +106,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
           <Html center zIndexRange={[8, 0]} pointerEvents="none">
             <span className="name-plate relative">
               {p.saidAgo < SAY_SECONDS && <SayBubble act={p.said} />}
+              {p.snapOn && <span key={p.snapAgo < SNAP_FLASH ? `flash${p.snapShots}` : 'up'} className={`name-plate-snap${p.snapAgo < SNAP_FLASH ? ' is-flash' : ''}`} aria-hidden>📸</span>}
               <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
               <span className="font-semibold">{p.card.name}</span>
               <span className="opacity-65">· {p.card.dept}</span>
