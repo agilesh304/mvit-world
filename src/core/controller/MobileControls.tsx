@@ -24,6 +24,8 @@ interface MobileControlsProps {
   onChat?: () => void;
   /** On a bench only the stick stays, out of sight until touched: pushing it gets you up, and the bench brings its own buttons */
   seated: boolean;
+  /** On a cycle there is no jump: the bell and Get Off take the thumb */
+  riding?: boolean;
   /**
    * Ground League: a floating stick, as in a mobile shooter. A thumb anywhere on the left 45% of the screen puts the ring under it (inside
    * the ring walks and strafes, past its upper edge sprints); the right side aims. Jump moves into the match HUD's thumb arc
@@ -49,6 +51,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onWave,
   onChat,
   seated,
+  riding = false,
   arena = false,
   kick = false,
   onKick,
@@ -58,6 +61,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const jumpPointerIdRef = useRef<number | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [jumpPressed, setJumpPressed] = useState(false);
+  // getting on a cycle with a thumb on Jump: the button goes, and the hop it held must not wait for the dismount
+  useEffect(() => {
+    if (!riding) return;
+    jumpPointerIdRef.current = null;
+    mobileControlState.jump = false;
+    setJumpPressed(false);
+  }, [riding]);
   const [kickPressed, setKickPressed] = useState(false);
   /** where the floating stick's ring stands: under the thumb while it is down, null at rest */
   const [floatAt, setFloatAt] = useState<{ x: number; y: number } | null>(null);
@@ -261,7 +271,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       </div>
 
       {/* Pointer-Captured JUMP Button */}
-      {!seated && <button
+      {!seated && !riding && <button
         type="button"
         data-ui-control="true"
         style={{ touchAction: 'none', userSelect: 'none' }}

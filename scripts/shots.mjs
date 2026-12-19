@@ -138,6 +138,13 @@ const SHOTS = [
   // a bench's three places: the left and the right one of a courtyard bench (the camera is the bench's own, the player moves in it)
   { name: 'bench-left', device: DESKTOP, query: 'autospawn&id=1&seat=courtyard-nw&slot=0&time=10:00', wait: 10 },
   { name: 'bench-right', device: PHONE, query: 'autospawn&touch=1&id=1&seat=courtyard-nw&slot=2&time=10:00', wait: 10 },
+  // the West Parking cycles: the stand, a rider (the hero and the classic body, by keys and on a phone), and the motorbikes' "Coming soon"
+  { name: 'bike-stand', device: DESKTOP, query: 'autospawn&id=1&at=-41,-27.2,3.1416&time=10:00', wait: 7 },
+  { name: 'bike-ride', device: DESKTOP, query: 'autospawn&id=1&ride=1&at=-38,-31,3.1416&view=front&orbit=1.15&time=10:00', wait: 9 },
+  { name: 'bike-ride-back', device: DESKTOP, query: 'autospawn&id=1&ride=0&at=-38,-31,3.1416&time=10:00', wait: 9 },
+  { name: 'bike-ride-old', device: DESKTOP, query: 'autospawn&id=1&hero=0&ride=2&at=-38,-31,3.1416&view=front&orbit=1.15&time=10:00', wait: 9 },
+  { name: 'bike-ride-phone', device: PHONE, query: 'autospawn&touch=1&id=1&ride=1&time=10:00', wait: 10 },
+  { name: 'ride-tease', device: DESKTOP, query: 'autospawn&id=1&at=-36.6,-22.4,3.1416&time=10:00', wait: 7 },
   { name: 'task-sit', device: DESKTOP, query: 'autospawn&id=1&seat=canteen-shed&open=board&day=2026-12-18&time=10:00', wait: 10, storage: SIT_OPEN },
   { name: 'panel-board-today', device: PHONE, query: 'autospawn&touch=1&id=1&open=board&day=2026-12-18&time=10:00', wait: 8, storage: WARDROBE_DAY },
   { name: 'hero-hat', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&orbit=0.6&hat=1&season=christmas&time=10:00', wait: 7 },

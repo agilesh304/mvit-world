@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
+import { SEATED_LIFT, carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { useStore } from '../activities/store';
 import { greetMove, liveBody, playerWear, santaHat, waveNow } from '../presence/flair';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
@@ -17,6 +17,7 @@ import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, her
 import { WEAR_MASK } from '../data/wardrobe';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 import { loungeWarmth } from '../world/vipCorner';
+import { BIKE, bikeLive } from '../world/bicycle';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -240,8 +241,11 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     const landing = motion.land < LOCOMOTION.landSeconds ? Math.sin((Math.PI * motion.land) / LOCOMOTION.landSeconds) * motion.hard : 0;
 
     kick.speed += (Math.min(16, Math.hypot(side, ahead)) - kick.speed) * (1 - Math.exp(-8 * dt));
+    // on a cycle (world/bicycle.ts): up onto the saddle and down off it in about a third of a second; the legs pedal instead of striding
+    bikeLive.amount += ((bikeLive.on && !lg ? 1 : 0) - bikeLive.amount) * (1 - Math.exp(-11 * dt));
+    const ride = bikeLive.amount < 0.005 ? 0 : bikeLive.amount;
     // stepping in to a partner for a move together (presence/greet.ts) is a walk too
-    const target = isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85 * (0.45 + 0.55 * paceRef.current)) : greetMove.stepping ? 0.85 : 0;
+    const target = ride > 0.5 ? 0 : isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85 * (0.45 + 0.55 * paceRef.current)) : greetMove.stepping ? 0.85 : 0;
     state.amount += (target - state.amount) * (1 - Math.exp(-11 * dt));
     // in a match the body faces the aim: backing off steps backwards, a strafe turns the legs towards it
     const moving = Math.hypot(side, ahead) > 0.4;
@@ -261,6 +265,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     league.crouch += ((lg ? (leagueBody.down ? 1 : leagueBody.crouch) : 0) - league.crouch) * (1 - Math.exp(-14 * dt));
     league.down += ((lg && leagueBody.down ? 1 : 0) - league.down) * (1 - Math.exp(-8 * dt));
     const ducked = Math.max(sitRef.current, league.crouch, LOCOMOTION.landBend * landing);
+    // the old body has no pedals to reach: it sits, lifted to the saddle as onto a bench
+    const oldRide = hero ? 0 : ride;
     // the aiming arm: up quickly, down gently (MatchScene keeps it up a moment after the last splash)
     const raiseGoal = lg && leagueBody.arm > 3 && !leagueBody.down ? 1 : 0;
     league.raise += (raiseGoal - league.raise) * (1 - Math.exp(-(raiseGoal > league.raise ? LOCOMOTION.armUp : LOCOMOTION.armDown) * dt));
@@ -300,8 +306,10 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     leagueBody.crouchShown = drop / CROUCH_DROP;
     const dip = LOCOMOTION.landDrop * landing;
     if (body3.current) {
-      body3.current.position.y = -PLAYER_REST_HEIGHT - drop - dip;
+      body3.current.position.y = -PLAYER_REST_HEIGHT - drop - dip + (BIKE.saddle[1] + SEATED_LIFT) * oldRide;
       body3.current.rotation.x = 0.38 * league.down;
+      // and leans with the bike into a turn, about the line where its wheels meet the ground
+      body3.current.rotation.z = -bikeLive.roll * ride;
     }
     blob.position.y = 0.02 + drop + dip; // the shadow stays on the ground
     if (lg) {
@@ -348,6 +356,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         selfieHand: null,
         greet: greetArm,
         greetHand: null,
+        ride,
+        rideCrank: bikeLive.ride.crank,
+        rideSteer: bikeLive.ride.steer,
       });
       if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
         const at = GREET_HAND[greet.kind];
@@ -414,7 +425,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       held.rotation.set(-0.9 * carryArm(hand.arm).mouth, 0, 0); // tipped to the lips
     }
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
-    setAvatarSit(body, 0, ducked);
+    setAvatarSit(body, 0, Math.max(ducked, 0.85 * oldRide));
     blob.visible = fadeRef.current >= 0 && sitRef.current < 0.5; // a bench has a shadow of its own
     body.visible = fadeRef.current > 0.1; // the screen-door pattern only in passing, never as a lasting look
   });

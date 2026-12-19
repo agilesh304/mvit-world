@@ -14,6 +14,8 @@ import { dropGreeting, greetMove, liveBody, liveSeat, playerAct, playerSay, sant
 import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
 import { greetingNear, myGreeting } from './greetHere';
 import type { Copy } from '../copy/dictionary';
+import { bikeLive } from '../world/bicycle';
+import { sfx } from '../audio/sfx';
 
 /** Close enough to wave at: about 4 m (1 unit = 1.2 m) */
 export const WAVE_REACH = 3.4;
@@ -81,6 +83,9 @@ function steerGreeting(): void {
   } else Object.assign(greetMove, { on: g.t < GREET.together[g.kind], walk: false, yaw: Math.atan2(partner.x - livePlayer.x, partner.z - livePlayer.z) });
 }
 
+/** Another player's cycle bell carries this far */
+const BELL_HEARD = 24;
+
 interface LiveLayerProps {
   liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
   onNear: (target: WaveTarget | null) => void;
@@ -100,8 +105,11 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
 
   useFrame((_, delta) => {
     crowd.step(delta);
+    // a cycle's bell rung near you (crowd.act has just put it in): heard, a little softer than your own
+    for (const p of crowd.people.values())
+      if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) sfx.cycleBell(true);
     steerGreeting();
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat));
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);

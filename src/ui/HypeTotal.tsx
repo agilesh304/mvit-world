@@ -3,7 +3,7 @@ import { listActivities } from '../core/activities/registry';
 import { useStore } from '../core/activities/store';
 import { voice, type Copy, type Vibe } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
-import { DOOR_IDS, MAIN_BLOCK_CARD, STORY_CARD, doorCard, hype, rankHype, tripCard } from '../core/data/hype';
+import { DOOR_IDS, MAIN_BLOCK_CARD, RIDE_IDS, STORY_CARD, doorCard, hype, rankHype, rideCard, tripCard } from '../core/data/hype';
 import { BUS_TRIPS } from '../core/world/teases';
 
 const SHOWN = 3;
@@ -19,6 +19,7 @@ function hypeCards(copy: Copy, vibe: Vibe): Map<string, string> {
     [MAIN_BLOCK_CARD, copy.classroom.tease.title],
     ...DOOR_IDS.map((id): [string, string] => [doorCard(id), copy.teases.doors[id].title]),
     ...BUS_TRIPS.map((id): [string, string] => [tripCard(id), copy.teases.busTitle(copy.teases.buses[id].name)]),
+    ...RIDE_IDS.map((id): [string, string] => [rideCard(id), copy.teases.rides[id].title]),
   ]);
 }
 

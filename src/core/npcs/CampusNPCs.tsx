@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
+import { SEATED_LIFT, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
+import { BIKE } from '../world/bicycle';
 import { PLAYER_REST_HEIGHT, playerLook } from '../characters/AvatarKit';
 import { HERO_REMOTES, HeroCrowd, heroLookOf, remoteSelfieHand } from '../characters/heroCrowd';
 import { SELFIE } from '../selfie/selfie';
@@ -157,10 +158,12 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
         liveIds[slot] = p.id;
         setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, p.hat), p.id.length + p.id.charCodeAt(0));
       }
-      _dummy.position.set(p.x, p.y, p.z);
+      // on a cycle (world/bicycle.ts) the old body sits up on the saddle as on a bench; the hero's own pose lifts it (heroRig.ts `ride`)
+      _dummy.position.set(p.x, p.y + (BIKE.saddle[1] + SEATED_LIFT) * p.rideOn, p.z);
       _dummy.rotation.set(0, p.yaw, 0);
       _dummy.updateMatrix();
       bodies.setMatrixAt(slot, _dummy.matrix);
+      _dummy.position.y = p.y;
       setAvatarStride(bodies, slot, p.phase, p.stride);
       // Selfie Mode: the phone comes up as it does on their own screen (eased, crowd.ts), the pose with it
       const snap = p.snap * p.snap * (3 - 2 * p.snap);
@@ -172,7 +175,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       else if (snap > 0.02) setAvatarCarry(bodies, slot, SNAP_ARM * snap);
       else if (greetArm > 0.05 && waved === 0) setAvatarCarry(bodies, slot, 2.5 + greetArm);
       else setAvatarWave(bodies, slot, waved);
-      setAvatarSit(bodies, slot, p.sit ? 1 : 0);
+      setAvatarSit(bodies, slot, Math.max(p.sit ? 1 : 0, 0.85 * p.rideOn));
       if (heroes && p.card.style === 'boy' && p.card.skin === 0) {
         Object.assign(heroPose, {
           phase: p.phase,
@@ -189,6 +192,9 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
           selfieHand: snap > 0 ? remoteSelfieHand(_phoneHand, p.snapStick, PLAYER_REST_HEIGHT + SELFIE.head) : null,
           greet: greetArm,
           greetHand: null,
+          ride: p.rideOn,
+          rideCrank: p.rideParts.crank,
+          rideSteer: p.rideParts.steer,
         });
         if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
           const at = GREET_HAND[greet.kind];

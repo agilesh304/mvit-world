@@ -47,6 +47,8 @@ import { snackById, type Snack, type SnackId } from './core/canteen/snacks';
 import { GIVE_GONE, GIVE_SECONDS, dropHeld, eatHeld, giveHeld, takeSnack } from './core/canteen/carry';
 import { isDrink } from './core/canteen/heldSnack';
 import { DogLayer, type DogNews } from './core/world/DogLayer';
+import { BikeLayer } from './core/world/BikeLayer';
+import { RIDER, bikeLive, bikeNear, standBike, type RideStop } from './core/world/bicycle';
 import { DogBrain } from './core/world/dog';
 import { HORN_SPOT } from './core/world/pattani';
 import type { MatchReport, TwoVoices } from './core/data/types';
@@ -120,7 +122,7 @@ import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway } from './core/presence/campusNet';
-import { BUMP, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { BELL, BUMP, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
 import { GREET, greetOf, type GreetKind } from './core/presence/greet';
 import { GreetInvite } from './ui/GreetInvite';
 import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
@@ -262,6 +264,9 @@ export function App() {
 
   /** Where E opens something: a news stand, the canteen counter, the campus board */
   const [spot, setSpot] = useState<SpotAction | null>(null);
+  /** On a West Parking cycle, and next to one that can be taken (world/bicycle.ts) */
+  const [riding, setRiding] = useState(false);
+  const [bikeHere, setBikeHere] = useState(false);
   const [openWindow, setOpenWindow] = useState<WindowId | null>(null);
   /** The bench the player sits on, and whether they cleared the screen for a picture */
   const [seat, setSeat] = useState<Seat | null>(null);
@@ -308,6 +313,8 @@ export function App() {
       if (which === 'petition') return sheruActs.current.petition();
       if (which === 'canteen') return openCanteen();
       if (which === 'classroom') return classroomRef.current.enter();
+      if (which === 'ride') return cycleActs.current.mount();
+      if (which === 'get-off') return cycleActs.current.end('off');
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
         sfx.unlock();
@@ -347,6 +354,8 @@ export function App() {
     open('canteen');
   }, [open]);
   const standAtCounter = useRef(() => {});
+  /** The West Parking cycles (below): on and off, for the action button and E */
+  const cycleActs = useRef<{ mount: () => void; end: (stop: RideStop) => void }>({ mount: () => {}, end: () => {} });
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
@@ -614,7 +623,11 @@ export function App() {
       }
     },
   };
-  const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => setTeleportCmd({ position, yaw, snap, nonce: Date.now() }), []);
+  const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => {
+    // a trip by the map leaves the cycle behind: it goes back to its stand
+    if (bikeLive.on) cycleActs.current.end('travel');
+    setTeleportCmd({ position, yaw, snap, nonce: Date.now() });
+  }, []);
   standAtCounter.current = () => movePlayer(CANTEEN_STAND.position, CANTEEN_STAND.yaw, true);
 
   // ---- Campus security (core/world/guards.ts, guardWatch.ts): the gate check, the parking and ground guards, the ID lanyard
@@ -851,6 +864,7 @@ export function App() {
     const p = crowd.people.get(id);
     if (!p || onStage.current) return;
     sfx.unlock();
+    cycleActs.current.end('off'); // a move together is made on foot
     if (Math.hypot(p.x - playerPosRef.current.x, p.z - playerPosRef.current.z) > GREET.reach) {
       sayCopy((c) => ({ title: c.person.tooFar(p.card.name), body: '' }));
       return;
@@ -975,7 +989,8 @@ export function App() {
   wearIdRef.current = wearIdNow;
   guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
   /** While a guard asks, the action button is his question */
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
+  // on a cycle the action button is Get off; next to one it is Ride Cycle
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : dogNear && held ? 'feed' : bikeHere && !seat ? 'ride' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1041,6 +1056,46 @@ export function App() {
   const pt = useMemo(() => new PtChase(), []);
   /** Hints name the thumb stick on a touch screen, Shift and R on a keyboard */
   const touchHints = quality.isTouchDevice || forceTouch;
+
+  // ---- The West Parking cycles (world/bicycle.ts, BikeLayer.tsx): Ride Cycle next to one, Get off (E) anywhere outdoors, and it stands where
+  // it was left until you ride it again or go far from it. A scene of its own (a match, the classroom, an errand), a seat, a selfie, a
+  // move together or a trip by the map takes the player off it first: nobody rides indoors
+  const mountBike = () => {
+    const { x, z } = playerPosRef.current;
+    const b = bikeNear(x, z);
+    if (!b || onStage.current || bikeLive.on || seat) return;
+    sfx.unlock();
+    sfx.cycleOn();
+    if (bikeLive.bike !== b.bike) bikeLive.pose.y = 0; // off the stand, on the ground
+    bikeLive.bike = b.bike;
+    Object.assign(bikeLive.pose, { x: b.x, z: b.z, yaw: b.yaw });
+    bikeLive.on = true;
+    setRiding(true);
+    setBikeHere(false);
+    setSelectedNpc(null);
+    if (once('cycle-on', 600)) sayCopy((c) => (touchHints ? c.cycle.touchOn : c.cycle.on));
+  };
+  const endRide = (stop: RideStop) => {
+    if (!bikeLive.on) return;
+    bikeLive.on = false;
+    setRiding(false);
+    // across the map it goes back to the stand; for a scene it waits right here, and says so
+    if (stop === 'travel') bikeLive.bike = -1;
+    else if (stop !== 'off' && stop !== 'selfie' && once('cycle-parked', 120)) sayCopy((c) => ({ title: c.cycle.parked, body: '' }));
+  };
+  cycleActs.current = { mount: mountBike, end: endRide };
+  const ringBell = useCallback(() => {
+    if (!bikeLive.on) return;
+    sfx.unlock();
+    sfx.cycleBell();
+    // the others hear it and see it over your head; a bubble already up (or the pace) only lets it ring here
+    if (startSay(BELL)) sendActPacedRef.current('', BELL);
+  }, []);
+  const onBikeBack = useCallback(() => {
+    if (once('cycle-back', 60)) sayCopy((c) => ({ title: c.cycle.back, body: '' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sayCopy]);
+
   const cutView = useMemo(() => createStore<CutView | null>(null), []);
   const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, alert: false, night: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
   const ptUntil = useRef(cooldownUntil());
@@ -1091,6 +1146,13 @@ export function App() {
   // ---- Selfie Mode (core/selfie, ui/selfie): anywhere on the open campus. Not in Ground League, on a seat (except Sheru Bhai's sofa), in
   // Holiday Snap, a cut-scene or a PT Sir chase: any of those starting puts the phone away. The HUD and the touch controls step aside while it is on
   const selfieMode = useStore(selfieOn);
+  // nobody rides indoors, on a bench or into a scene: off the cycle first (it waits there)
+  useEffect(() => {
+    if (!riding) return;
+    if (seat) cycleActs.current.end('seat');
+    else if (session || immersive || asleep || cutOn) cycleActs.current.end(leagueOn ? 'league' : 'indoors');
+    else if (selfieMode) cycleActs.current.end('selfie');
+  }, [riding, seat, session, immersive, asleep, cutOn, leagueOn, selfieMode]);
   const onVipSofa = seat?.id === VIP_SEAT_ID;
   const selfieAllowed = roaming && hasArrived && !titleOn && !asleep && (!seat || onVipSofa) && !snapping && !ptChasing && !cutOn;
   /** Make It Rain from his sofa or from a selfie beside him (he is in the picture): the same act as the spot by him */
@@ -1113,6 +1175,7 @@ export function App() {
   }, [selfieMode]);
   const startSelfie = useCallback(() => {
     sfx.unlock();
+    cycleActs.current.end('selfie');
     // Drone view draws the campus for the overview (detailZones): a selfie is taken at street level
     setCameraMode((m) => (m === 'drone' ? 'third' : m));
     selfieOn.set(true);
@@ -1502,6 +1565,25 @@ export function App() {
           setFriendBanner('lit');
         }, 60000);
       });
+    // `?ride=0|1|2`: on that West Parking stand cycle; with `?at=x,z,yaw` it is ridden from there instead (shots of a ride round the campus)
+    const rideAsked = searchParams.has('ride') ? Math.max(0, Math.min(2, Math.floor(Number(searchParams.get('ride')) || 0))) : -1;
+    if (rideAsked >= 0 && !bench)
+      later(1100, () => {
+        if (asleepRef.current) return;
+        const stand = standBike(rideAsked);
+        const yaw = at && at.length >= 3 ? at[2] + Math.PI : stand.yaw; // the body faces the camera's yaw plus a half turn
+        const [rx, rz] = at ? [at[0], at[1]] : [stand.x - Math.sin(yaw) * RIDER.back, stand.z - Math.cos(yaw) * RIDER.back];
+        if (!at) movePlayer([rx, 1.2, rz], yaw - Math.PI, true);
+        whenAt(rx, rz, () =>
+          later(300, () => {
+            // set down under the player only once they are there (left far from them, a cycle goes back to its stand)
+            if (at) {
+              bikeLive.bike = rideAsked;
+              Object.assign(bikeLive.pose, { x: rx + Math.sin(yaw) * RIDER.back, y: 0, z: rz + Math.cos(yaw) * RIDER.back, yaw });
+            }
+            cycleActs.current.mount();
+          }), 30000);
+      });
     // `?bus=smvec` (a bus card's Share): straight to that bus in the yard, facing it, its card up
     const busSpot = readBus(searchParams.toString());
     if (busSpot && !at && !bench && !friendWish && searchParams.get('arena') !== '1')
@@ -1633,6 +1715,7 @@ export function App() {
       // whole degrees: the compass needs no finer, and an unchanged value skips App's re-render (it came 10 times a second on any turn)
       setHeadingDeg(Math.round(heading) % 360);
       setSpot(asleepRef.current ? null : spotNear(x, z));
+      setBikeHere(!asleepRef.current && !bikeLive.on && bikeNear(x, z) !== null);
       setAtMainBlock(!asleepRef.current && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
       setTeaseSpot(asleepRef.current ? null : teaseNear(x, z));
       const nextDistrict = detectDistrict(x, z);
@@ -1770,6 +1853,7 @@ export function App() {
           />
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
+          <BikeLayer high={quality.highDetail} onBack={onBikeBack} />
           <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onCut={onPtCut} cutView={cutView} />
           {VIP_ON && <SheruLayer high={quality.highDetail} />}
           </>
@@ -1803,6 +1887,7 @@ export function App() {
             spawned={roaming}
             teleportCmd={teleportCmd}
             seat={seat}
+            riding={riding}
             onStandUp={standUp}
             resumePositionRef={playerPosRef}
             liveNpcPositionsRef={liveNpcPositionsRef}
@@ -1824,7 +1909,8 @@ export function App() {
         cameraMode={cameraMode}
         onCycleCamera={cycleCameraMode}
         visible={roaming && !hudHidden && !asleep && !selfieMode}
-        onSelfie={selfieAllowed ? startSelfie : undefined}
+        onSelfie={selfieAllowed && !riding ? startSelfie : undefined}
+        onBell={riding && roaming ? ringBell : undefined}
         playerPosRef={playerPosRef}
         district={district}
         headingDeg={headingDeg}
@@ -1871,6 +1957,7 @@ export function App() {
       <MobileControls
         arena={leagueOn}
         seated={seat !== null}
+        riding={riding}
         visible={roaming && !hudHidden && !lobbyOn && !selfieMode && (quality.isTouchDevice || forceTouch)}
         nearestNpc={asleep ? null : nearestNpc}
         onInteractNpc={setSelectedNpc}

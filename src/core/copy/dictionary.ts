@@ -10,7 +10,7 @@ import type { SpotAction } from '../world/spots';
 import type { AvatarStyle } from '../characters/avatarMesh';
 import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
-import type { DoorId, TripId } from '../data/hypeBook';
+import type { DoorId, RideId, TripId } from '../data/hypeBook';
 import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
@@ -126,7 +126,12 @@ export interface Copy {
     raceNone: string;
     /** a bus card's Share: the button, the message that goes with the link, and the fallback where there is no share sheet */
     share: { button(name: string): string; text(name: string): string; copied: string; copyPrompt: string };
+    /** West Parking's parked two-wheelers and cars (world/teases.ts RIDE_SPOTS) */
+    rideTag: string;
+    rides: Record<RideId, { title: string; body: string }>;
   };
+  /** The West Parking cycles (world/bicycle.ts): the first ride's hint, by keys and by touch, the bell's chip, parked for a scene, back on the stand */
+  cycle: { on: { title: string; body: string }; touchOn: { title: string; body: string }; bell: string; parked: string; back: string };
   /** Buy Me a Chai: the student maker's tip jar, in the ⚙ drawer and at the foot of the Campus Board. Never pushy */
   chai: { title: string; body: string; cta: string };
   npcs: Record<string, { quote: string; bio: string }>;
@@ -668,7 +673,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', ride: 'Ride Cycle', 'get-off': 'Get off' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -795,6 +800,18 @@ const GENERAL: Copy = {
       copied: 'Link copied!',
       copyPrompt: 'Copy this link',
     },
+    rideTag: 'Coming soon. Hype it!',
+    rides: {
+      bikes: { title: 'Bikes & Scooters Coming Soon', body: 'A kick-start, a lap of the campus road and a parking slot of your own. Hype it and the keys come sooner.' },
+      cars: { title: 'Cars Coming Soon', body: 'Driving lessons round the campus, Prof. Bora approved. Hype it to get behind the wheel first.' },
+    },
+  },
+  cycle: {
+    on: { title: 'Cycle out!', body: 'W to pedal, Shift to sprint, H for the bell, E to get off.' },
+    touchOn: { title: 'Cycle out!', body: 'Push the stick to pedal. 🔔 for the bell, Get off when you are done.' },
+    bell: 'Bell',
+    parked: 'Your cycle is parked right here.',
+    back: 'Your cycle went back to the West Parking stand.',
   },
   chai: {
     title: 'Made by a student',
@@ -1709,7 +1726,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -1836,6 +1853,18 @@ const LOCAL: Copy = {
       copied: 'Link copy aachu!',
       copyPrompt: 'Indha link ah copy pannu',
     },
+    rideTag: 'Seekiram varudhu. Gethu kudu!',
+    rides: {
+      bikes: { title: 'Bike & Scooty seekiram varudhu', body: 'Oru kick, campus road la oru round, unakkunu oru parking slot. Gethu kudu, saavi seekiram varum.' },
+      cars: { title: 'Car seekiram varudhu', body: 'Campus round la driving class, Bora Sir approval oda. Gethu kudu, steering unakku dhaan first.' },
+    },
+  },
+  cycle: {
+    on: { title: 'Cycle ready, machi!', body: 'W adichu pedal pannu, Shift la speed, H bell, E la irangu.' },
+    touchOn: { title: 'Cycle ready, machi!', body: 'Stick thallu, pedal aagum. 🔔 bell, mudinjadhum Irangu.' },
+    bell: 'Bell',
+    parked: 'Cycle inga park aagiduchu.',
+    back: 'Un cycle West Parking stand ku thirumbi pochu.',
   },
   chai: {
     title: 'Oru student pannadhu',

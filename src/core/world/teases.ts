@@ -1,15 +1,15 @@
-import { AUDITORIUM_SPEC, BUS_YARD, COLLEGE_BUS, RIGHT_FRONT, RIGHT_FRONT_SEGMENTS, STAIR_TOWERS } from './layout';
+import { AUDITORIUM_SPEC, BUS_YARD, COLLEGE_BUS, PARKING_LOT, RIGHT_FRONT, RIGHT_FRONT_SEGMENTS, STAIR_TOWERS } from './layout';
 import { AUD, DINING } from './build/auditorium';
-import { TRIP_ORDER, doorCard, tripCard, type DoorId, type TripId } from '../data/hypeBook';
+import { TRIP_ORDER, doorCard, rideCard, tripCard, type DoorId, type RideId, type TripId } from '../data/hypeBook';
 
-export type { DoorId, TripId };
+export type { DoorId, RideId, TripId };
 
 /**
  * "Opening soon" at closed doors, and a trip to another campus at every bus in the Bus Yard: the Main Block tease's pattern
  * (ui/classroom/MainBlockTease.tsx) at more places. Walk up and a card says what is coming and takes a vote (data/hype.ts). HTML only:
  * nothing is added to the campus's geometry, colliders or draw calls. Pure: verify checks every point.
  */
-export type Tease = { kind: 'door'; id: DoorId; card: string } | { kind: 'bus'; id: TripId; card: string };
+export type Tease = { kind: 'door'; id: DoorId; card: string } | { kind: 'bus'; id: TripId; card: string } | { kind: 'ride'; id: RideId; card: string };
 export interface TeaseSpot {
   tease: Tease;
   /** where the card shows: the nearest spot within `reach` */
@@ -71,7 +71,32 @@ export const BUS_SPOTS: TeaseSpot[] = (() => {
   return [sand, ...line].map(([x, z], i) => ({ tease: trip(BUS_TRIPS[i]), x, z, reach: i === 0 ? 2.6 : 1.75, face: middles[i] }));
 })();
 
-export const TEASE_SPOTS: readonly TeaseSpot[] = [...DOOR_SPOTS, ...BUS_SPOTS];
+/**
+ * West Parking's own rides, "Coming soon": in front of the two rows of two-wheelers (their middles) and behind two of the cars, out in the
+ * lot. The cycle stand beside the first row (bicycle.ts) is the ride that is already here
+ */
+export const RIDE_SPOTS: TeaseSpot[] = (() => {
+  const ride = (id: RideId): Tease => ({ kind: 'ride', id, card: rideCard(id) });
+  // `along` 0 at the row's first bike, 1 at its last; along the row (cos rot, -sin rot), `out` in front of it towards the lot
+  const row = (i: number, along: number, out: number): [number, number] => {
+    const [x, z, rot, count] = PARKING_LOT.bikes[i];
+    const at = (count - 1) * 0.72 * along;
+    return [x + Math.cos(rot) * at + Math.sin(rot) * out, z - Math.sin(rot) * at + Math.cos(rot) * out];
+  };
+  const car = (i: number, back: number): [number, number] => {
+    const [x, z, rot] = PARKING_LOT.cars[i];
+    return [x - Math.sin(rot) * back, z - Math.cos(rot) * back];
+  };
+  return [
+    // the first row's far end from the cycle stand, and the middle of the row by the south fence
+    { tease: ride('bikes'), x: row(0, 0.8, -1.25)[0], z: row(0, 0.8, -1.25)[1], reach: 1.5 },
+    { tease: ride('bikes'), x: row(1, 0.5, 1.25)[0], z: row(1, 0.5, 1.25)[1], reach: 1.5 },
+    { tease: ride('cars'), x: car(2, 2.45)[0], z: car(2, 2.45)[1], reach: 1.6 },
+    { tease: ride('cars'), x: car(5, -2.45)[0], z: car(5, -2.45)[1], reach: 1.6 },
+  ];
+})();
+
+export const TEASE_SPOTS: readonly TeaseSpot[] = [...DOOR_SPOTS, ...BUS_SPOTS, ...RIDE_SPOTS];
 /** Every card a tease takes a vote for: the server must know them all (hypeBook.ts VOTE_CARDS) */
 export const TEASE_CARDS: readonly string[] = [...new Set(TEASE_SPOTS.map((s) => s.tease.card))];
 

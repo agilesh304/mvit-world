@@ -69,17 +69,17 @@ const ShareTrip: React.FC<{ id: TripId; name: string }> = ({ id, name }) => {
 };
 
 /**
- * A closed door ("Opening soon") or a bus in the yard (a trip to another campus): the Main Block tease's card (MainBlockTease.tsx), the same
+ * A closed door ("Opening soon"), a bus in the yard (a trip to another campus) or West Parking's motorbikes and cars ("Coming soon"): the Main Block tease's card (MainBlockTease.tsx), the same
  * dark glass and crimson edge, with a vote. HTML only
  */
 export const CampusTease: React.FC<{ tease: Tease }> = ({ tease }) => {
   const t = useCopy().teases;
   const bus = tease.kind === 'bus';
-  const { title, body } = tease.kind === 'bus' ? { title: t.busTitle(t.buses[tease.id].name), body: t.buses[tease.id].line } : t.doors[tease.id];
+  const { title, body } = tease.kind === 'bus' ? { title: t.busTitle(t.buses[tease.id].name), body: t.buses[tease.id].line } : tease.kind === 'ride' ? t.rides[tease.id] : t.doors[tease.id];
   return (
     <section data-ui-control="true" aria-label={title} className="mb-tease toast-in pointer-events-auto">
       <div className="mb-tease-card" key={tease.card}>
-        <p className="mb-tease-tag">{bus ? t.busTag : t.doorTag}</p>
+        <p className="mb-tease-tag">{bus ? t.busTag : tease.kind === 'ride' ? t.rideTag : t.doorTag}</p>
         <h2 className="mb-tease-title">
           {title}
           <HypeCount card={tease.card} />

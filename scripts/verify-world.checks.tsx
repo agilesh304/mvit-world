@@ -1,6 +1,6 @@
 // Run through scripts/verify-world.mjs
 import { readFileSync, statSync } from 'node:fs';
-import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, PHONE, PHONE_KINDS, createHeroRig, getHeroGeometry, heroArmLength, heroForearm, heroGreetHand, heroHand, heroJoints, heroShoulderP, heroTriangles, poseHero, type HeroPose } from '../src/core/characters/heroRig';
+import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, PHONE, PHONE_KINDS, createHeroRig, getHeroGeometry, heroArmLength, heroForearm, heroGreetHand, heroHand, heroJoints, heroShoulderP, heroTriangles, poseHero, rideFoot, rideGrip, rideLeg, type HeroPose } from '../src/core/characters/heroRig';
 import { HERO_REMOTES, HeroCrowd, remoteSelfieHand } from '../src/core/characters/heroCrowd';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
 import { PHONE_HIDE, PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
@@ -76,7 +76,9 @@ import { CHRISTMAS_ZONE, createChristmasMeshes } from '../src/seasons/christmas'
 import { SPARKS, fairyBulbs } from '../src/seasons/christmas/lights';
 import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treasure';
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
-import { EASE, LiveCrowd, MAX_LIVE, SNAP_FLASH, packPose, readCard, readPose, readSeat, readSnap } from '../src/core/presence/crowd';
+import { EASE, LiveCrowd, MAX_LIVE, RIDE, RIDE_BLEND, SNAP_FLASH, packPose, readCard, readPose, readSeat, readSnap } from '../src/core/presence/crowd';
+import { BIKE, BIKE_REACH, BIKE_RETURN, BIKE_STAND, RIDER, bikeLive, bikeNear, bikeRoll, driveBike, newRide, paintOf, pedalAt, standBike, stepRide, type BikeDrive } from '../src/core/world/bicycle';
+import { BIKE_MAX, BIKE_PART, bikeGeometry, createBikeMesh } from '../src/core/world/bikeMesh';
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
@@ -191,9 +193,9 @@ import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct } from '
 import { FX_MAX } from '../src/core/classroom/dodgeFx';
 import { buildClassroom, setOwnFloor } from '../src/core/classroom/buildClassroom';
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
-import { BUS_COUNT, BUS_SPOTS, BUS_TRIPS, DOOR_SPOTS, TEASE_CARDS, TEASE_SPOTS, busArrival, busLink, readBus, teaseNear } from '../src/core/world/teases';
+import { BUS_COUNT, BUS_SPOTS, BUS_TRIPS, DOOR_SPOTS, RIDE_SPOTS, TEASE_CARDS, TEASE_SPOTS, busArrival, busLink, readBus, teaseNear } from '../src/core/world/teases';
 import { BUS_YARD, COLLEGE_BUS } from '../src/core/world/layout';
-import { DOOR_IDS, TRIP_ORDER, tripCard } from '../src/core/data/hypeBook';
+import { DOOR_IDS, RIDE_IDS, TRIP_ORDER, rideCard, tripCard } from '../src/core/data/hypeBook';
 import { racePlace } from '../src/ui/CampusTease';
 import { CHAI_URL } from '../src/ui/ChaiJar';
 import type { Solid } from '../src/core/world/geo';
@@ -364,7 +366,10 @@ const sheruTiers = { full: createSheruMesh(true, SHERU_BOUNDS).mesh, fast: creat
 for (const m of Object.values(sheruTiers)) tagZone(m, sheruZone(...LOUNGE_MIDDLE));
 const rainBudget = tagZone(createRainMesh(), sheruZone(...LOUNGE_MIDDLE));
 rainBudget.visible = VIP_ON;
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks, rainBudget);
+// The cycles (world/bikeMesh.ts): one instanced call in every view, each tier its own build; counted with the stand's three and one ridden
+const bikeTiers = { full: createBikeMesh(true).mesh, fast: createBikeMesh(false).mesh };
+for (const m of Object.values(bikeTiers)) m.count = BIKE_STAND.count + 1;
+extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
@@ -392,6 +397,8 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
   sheruTiers.full.visible = scene === full;
   sheruTiers.fast.visible = scene === low;
+  bikeTiers.full.visible = scene === full;
+  bikeTiers.fast.visible = scene === low;
   for (const { name, p: [x, , z] } of stops) {
     stoneAtWorst(x);
     aimSun(sun, day, x, z);
@@ -5278,7 +5285,7 @@ console.log('\n== Campus teases ==');
   }
   check('every tease stands on free ground anyone can walk to, clear of every other spot and the Main Block tease', placeFaults.length === 0, [...new Set(placeFaults)].slice(0, 5).join('; ') || `${TEASE_SPOTS.length} spots`);
   check('every closed door has its tease, and every tease card is one the vote server keeps',
-    DOOR_IDS.every((id) => DOOR_SPOTS.some((s) => s.tease.kind === 'door' && s.tease.id === id)) && TEASE_CARDS.every((c) => VOTE_CARDS.includes(c)) && TEASE_CARDS.length === DOOR_IDS.length + BUS_COUNT,
+    DOOR_IDS.every((id) => DOOR_SPOTS.some((s) => s.tease.kind === 'door' && s.tease.id === id)) && TEASE_CARDS.every((c) => VOTE_CARDS.includes(c)) && TEASE_CARDS.length === DOOR_IDS.length + BUS_COUNT + RIDE_IDS.length,
     `${TEASE_CARDS.length} cards`);
 
   const copyFaults: string[] = [];
@@ -5286,6 +5293,7 @@ console.log('\n== Campus teases ==');
     for (const id of DOOR_IDS) if (!c.teases.doors[id].title.trim() || c.teases.doors[id].body.length > 130) copyFaults.push(`${voiceName}: the ${id} door`);
     for (const id of TRIP_ORDER) if (!c.teases.buses[id].name.trim() || !c.teases.buses[id].line.trim() || c.teases.busTitle(c.teases.buses[id].name).length > 34 || c.teases.buses[id].line.length > 90) copyFaults.push(`${voiceName}: the ${id} bus`);
     if (!c.chai.title.trim() || c.chai.body.length > 130 || !c.chai.cta.includes('☕')) copyFaults.push(`${voiceName}: the tip jar`);
+    for (const id of RIDE_IDS) if (!c.teases.rides[id].title.trim() || c.teases.rides[id].title.length > 34 || c.teases.rides[id].body.length > 130 || !c.teases.rideTag.trim()) copyFaults.push(`${voiceName}: the ${id} ride`);
   }
   check('the teases and the tip jar speak in both voices and fit their cards', copyFaults.length === 0, copyFaults.join('; '));
 
@@ -5312,6 +5320,192 @@ console.log('\n== Campus teases ==');
     if (!c.classroom.news.includes('Last Bench Dodge') || c.classroom.news.length > 52) moreFaults.push(`${voiceName}: the classroom's news toast`);
   }
   check('the share action and the first-visit news toast speak in both voices and fit one line', moreFaults.length === 0, moreFaults.join('; '));
+}
+
+// ================================================================ West Parking: the cycles, and the rides coming soon
+console.log('\n== West Parking: the cycles ==');
+{
+  // the stand: three cycles on free ground anyone can walk up to, Ride Cycle offered beside each, clear of every other spot and tease
+  const standFaults: string[] = [];
+  for (let i = 0; i < BIKE_STAND.count; i++) {
+    const b = standBike(i);
+    const name = `stand cycle ${i}`;
+    for (const t of [BIKE.rear - BIKE.wheel, BIKE.rear, 0, BIKE.front, BIKE.front + BIKE.wheel]) {
+      const [x, z] = [b.x + Math.sin(b.yaw) * t, b.z + Math.cos(b.yaw) * t];
+      const hit = hitAt(x, z, 0.1);
+      if (hit) standFaults.push(`${name} stands in ${hit}`);
+      if (!inWalkable(x, z)) standFaults.push(`${name} is off the walkable area`);
+    }
+    const [rx, rz] = [b.x - Math.sin(b.yaw) * RIDER.back, b.z - Math.cos(b.yaw) * RIDER.back];
+    if (!walkable.some(([x, z]) => Math.hypot(x - rx, z - rz) < BIKE_REACH * 0.8)) standFaults.push(`${name} cannot be walked to`);
+    if (bikeNear(rx, rz)?.bike !== i || bikeNear(b.x + Math.cos(b.yaw) * 0.9, b.z - Math.sin(b.yaw) * 0.9) === null) standFaults.push(`${name} is not the one offered beside it`);
+    for (const p of SPOTS) if (Math.hypot(p.x - b.x, p.z - b.z) < p.reach + BIKE_REACH) standFaults.push(`${name} overlaps the ${p.action} spot`);
+    for (const t of TEASE_SPOTS) if (Math.hypot(t.x - b.x, t.z - b.z) < t.reach + BIKE_REACH) standFaults.push(`${name} overlaps the ${t.tease.card} tease`);
+  }
+  const farOff = bikeNear(BIKE_STAND.x + 3, BIKE_STAND.z + 3) === null && bikeNear(0, 0) === null;
+  check('three cycles stand at West Parking on free ground anyone can walk to, Ride Cycle beside each and nowhere else, clear of every spot and tease',
+    standFaults.length === 0 && farOff, standFaults.slice(0, 5).join('; ') || `${BIKE_STAND.count} cycles at (${BIKE_STAND.x}, ${BIKE_STAND.z})`);
+
+  // one cycle: one mesh in eight parts, the wheels on the ground, the saddle where the rider sits; Fast's lighter, and every shader piece took
+  const hi = bikeGeometry(true);
+  const lo = bikeGeometry(false);
+  const tris = (g: THREE.BufferGeometry) => g.attributes.position.count / 3;
+  const pos = hi.attributes.position;
+  const part = hi.attributes.part;
+  const parts = new Set<number>();
+  let wheelLow = Infinity;
+  let saddleTop = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const k = part.getX(i);
+    parts.add(k);
+    if (k === BIKE_PART.front || k === BIKE_PART.rear) wheelLow = Math.min(wheelLow, pos.getY(i));
+    if (k === BIKE_PART.frame && Math.abs(pos.getX(i)) < 0.07 && Math.abs(pos.getZ(i) - BIKE.saddle[2]) < 0.1) saddleTop = Math.max(saddleTop, pos.getY(i));
+  }
+  const made = createBikeMesh(true);
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+  (made.mesh.material as THREE.Material).onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer);
+  const shaderTook = ['bikeRotX', 'vColor.rgb = mix(vColor.rgb, aPaint, glow)', 'vec3 transformed = bikePos;', 'objectNormal = spin * objectNormal', 'vec3(0.0, -cos(aRide.z), -sin(aRide.z))'].every((t) => shader.vertexShader.includes(t)) && shader.fragmentShader.includes('uSkyLight');
+  check('a cycle is one mesh in eight parts (frame, bars, two wheels, crank, two pedals, side stand), its wheels on the ground and its saddle at the rider\'s seat; Fast builds it lighter, and every piece of its shader takes',
+    // (a tyre of 18 sides stands on a corner or a flat as it turns: the flat is R(1 - cos(pi/18)) up, ~4 mm)
+    parts.size === 8 && wheelLow > -0.004 && wheelLow < BIKE.wheel * (1 - Math.cos(Math.PI / 18)) + 0.001 && Math.abs(saddleTop - BIKE.saddle[1]) < 0.02 && tris(lo) <= tris(hi) * 0.75 && tris(hi) < 1400 && shaderTook && made.mesh.count === 0 && !made.mesh.castShadow && BIKE_MAX >= BIKE_STAND.count + 1 + MAX_LIVE,
+    `${num(tris(hi))} triangles (Fast ${num(tris(lo))}), wheels down to ${wheelLow.toFixed(3)}, saddle ${saddleTop.toFixed(3)}, shader ${shaderTook}`);
+
+  // the crank: a forward turn carries the upper pedal forward (as the wheels turn: the shader's turn about +X), the two half a turn apart
+  const top = pedalAt(Math.PI, 1);
+  const pedalsOk = top.y > BIKE.bb[1] && pedalAt(Math.PI + 0.05, 1).z > top.z && Math.abs(pedalAt(0.7, 1).y + pedalAt(0.7, -1).y - 2 * BIKE.bb[1]) < 1e-9 && Math.abs(pedalAt(0.7, 1).z + pedalAt(0.7, -1).z - 2 * BIKE.bb[2]) < 1e-9 &&
+    Math.abs(pedalAt(0.7, 1).y - (BIKE.bb[1] - Math.cos(0.7) * BIKE.crank)) < 1e-9 && Math.abs(pedalAt(0.7, 1).z - (BIKE.bb[2] - Math.sin(0.7) * BIKE.crank)) < 1e-9;
+  // the rider: the ball of each foot on its pedal all the way round, the leg never locked straight nor folded up; the hips over the saddle
+  const J = heroJoints();
+  const hipY = J.pos[HERO_BONE.hips].y + RIDER.lift;
+  const restFoot = rideFoot(J.pos[HERO_BONE.hips].y, 0, 0);
+  const legLength = Math.hypot(J.pos[HERO_BONE.hips].y - restFoot.y, J.pos[HERO_BONE.thighP].z - restFoot.z);
+  let footMiss = 0;
+  let reachLo = Infinity;
+  let reachHi = 0;
+  for (let k = 0; k < 48; k++)
+    for (const side of [1, -1] as const) {
+      const p = pedalAt((k / 48) * Math.PI * 2, side);
+      const [ty, tz] = [p.y + 0.012, p.z + RIDER.back];
+      const [thigh, knee] = rideLeg(hipY, ty, tz);
+      const f = rideFoot(hipY, thigh, knee);
+      footMiss = Math.max(footMiss, Math.hypot(f.y - ty, f.z - tz));
+      const reach = Math.hypot(ty - hipY, tz - J.pos[HERO_BONE.thighP].z) / legLength;
+      reachLo = Math.min(reachLo, reach);
+      reachHi = Math.max(reachHi, reach);
+    }
+  const overSaddle = hipY - BIKE.saddle[1] > 0.0 && hipY - BIKE.saddle[1] < 0.1 && Math.abs(BIKE.saddle[2] + RIDER.back) < 0.05;
+  // the hands on the grips as the bars turn, both of them (the left the hero's P hand, the right its greeting hand)
+  const rig = createHeroRig();
+  let handMiss = 0;
+  const palm = new THREE.Vector3();
+  const grip = new THREE.Vector3();
+  for (const steer of [-BIKE.maxSteer, -0.2, 0, 0.3, BIKE.maxSteer]) {
+    const ridePose: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false, ride: 1, rideCrank: 1.1, rideSteer: steer };
+    poseHero(rig, ridePose);
+    rig.mesh.updateMatrixWorld(true);
+    rig.bones[HERO_BONE.palmP].getWorldPosition(palm);
+    handMiss = Math.max(handMiss, palm.distanceTo(rideGrip(1, steer, grip)));
+    heroGreetHand(rig, palm);
+    handMiss = Math.max(handMiss, palm.distanceTo(rideGrip(-1, steer, grip)));
+  }
+  rig.dispose();
+  check('a rider pedals with the ball of each foot on its pedal the whole way round (the leg never locked straight nor folded up), sits on the saddle and holds both grips as the bars turn',
+    pedalsOk && footMiss < 0.003 && reachHi < 0.97 && reachLo > 0.5 && overSaddle && handMiss < 0.03,
+    `feet ${(footMiss * 1000).toFixed(1)} mm off, the leg ${(reachLo * 100).toFixed(0)}-${(reachHi * 100).toFixed(0)}% of its length, hands ${(handMiss * 1000).toFixed(0)} mm off, hips ${((hipY - BIKE.saddle[1]) * 100).toFixed(1)} cm over the saddle`);
+
+  // riding: up to the cruise in about a second; a turn no tighter than a bike's at speed (never on the spot); coasting and braking; the
+  // wheels roll the ground covered and the crank turns only while pedalling; nothing a broken stick sends makes it NaN
+  const dt = 1 / 60;
+  const d: BikeDrive = { heading: 0, speed: 0, turn: 0, pedalling: false };
+  let up = 0;
+  while (d.speed < BIKE.speed - 1e-6 && up < 5) {
+    driveBike(d, dt, 0, 1, false);
+    up += dt;
+  }
+  let sprintUp = 0;
+  while (d.speed < BIKE.sprint - 1e-6 && sprintUp < 5) {
+    driveBike(d, dt, 0, 1, true);
+    sprintUp += dt;
+  }
+  let maxRate = 0;
+  let tightest = Infinity;
+  for (let i = 0; i < 240; i++) {
+    driveBike(d, dt, d.heading + Math.PI / 2, 1, true);
+    maxRate = Math.max(maxRate, Math.abs(d.turn));
+    if (d.speed > BIKE.minTurn * BIKE.radius && Math.abs(d.turn) > 1e-3) tightest = Math.min(tightest, d.speed / Math.abs(d.turn));
+  }
+  const still: BikeDrive = { heading: 1, speed: 0, turn: 0, pedalling: false };
+  driveBike(still, dt, -1, 1, false);
+  const neverOnTheSpot = Math.abs(still.heading - 1) <= BIKE.minTurn * dt + 1e-9;
+  Object.assign(d, { heading: 0, speed: 5 });
+  for (let i = 0; i < 60; i++) driveBike(d, dt, NaN, 0, false);
+  const coasted = 5 - d.speed;
+  Object.assign(d, { heading: 0, speed: 5 });
+  let braking = 0;
+  while (d.speed > 0 && braking < 3) {
+    driveBike(d, dt, Math.PI, 1, false);
+    braking += dt;
+  }
+  const brakedStraight = Math.abs(d.heading) < 0.2;
+  const junk: BikeDrive = { heading: 0.5, speed: 2, turn: 0, pedalling: false };
+  driveBike(junk, dt, NaN, NaN, false);
+  driveBike(junk, dt, Infinity, 1, true);
+  driveBike(junk, 0, 0, 1, false);
+  const sane = [junk.heading, junk.speed, junk.turn].every(Number.isFinite);
+  const r = newRide();
+  for (let i = 0; i < 30; i++) stepRide(r, 0.01, 2, 0, true);
+  const rolled = Math.abs(r.wheel - (0.6 / BIKE.wheel) % (Math.PI * 2)) < 1e-6 && Math.abs(r.crank - (0.6 / BIKE.wheel) * BIKE.gearing) < 1e-6;
+  const crankAt = r.crank;
+  for (let i = 0; i < 30; i++) stepRide(r, 0.01, 2, 1.2, false);
+  const coasting = r.crank === crankAt && r.steer > 0 && r.steer <= BIKE.maxSteer && bikeRoll(2, 6) > 0 && bikeRoll(-50, 9) >= -0.16;
+  check('a cycle rides like one: up to its cruise in about a second, the sprint a little more; its turns no tighter than a bike\'s at speed, and never on the spot; it coasts, it brakes; its wheels roll the ground and the crank turns only while pedalling',
+    up > 0.8 && up < 1.3 && sprintUp < 0.6 && maxRate <= BIKE.maxTurn + 1e-9 && tightest >= BIKE.radius - 1e-6 && neverOnTheSpot && Math.abs(coasted - BIKE.coast) < 0.02 && braking < 0.75 && brakedStraight && sane && rolled && coasting,
+    `cruise in ${up.toFixed(2)} s, sprint ${sprintUp.toFixed(2)} s more, turns at most ${maxRate.toFixed(2)} rad/s, tightest ${tightest.toFixed(2)}, coasts ${coasted.toFixed(2)}/s, stops in ${braking.toFixed(2)} s`);
+
+  // the ride travels in a place's bits: the others see the rider on it, pedalling as they go; off it, the cycle stands where they got off
+  // (a bike's length ahead of the hips) until they ride again or are far from it; a sitter is never riding; old clients drop the bit
+  const c = new LiveCrowd();
+  c.roster([{ id: 'r1', card: readCard({ name: 'Ravi' }) }]);
+  const yaw = 0.6;
+  const rideRow = readPose(packPose(10, 0, 20, yaw, false, false, null, null, true))!;
+  c.place('r1', rideRow);
+  for (let i = 0; i < 30; i++) c.step(1 / 60);
+  const p = c.people.get('r1')!;
+  const onIt = p.ride && p.rideOn === 1 && p.stride === 0 && (rideRow[4] & RIDE) !== 0 && RIDE_BLEND < 0.5;
+  for (let i = 1; i <= 30; i++) {
+    c.place('r1', readPose(packPose(10 + Math.sin(yaw) * i * 0.09, 0, 20 + Math.cos(yaw) * i * 0.09, yaw, false, false, null, null, true))!);
+    c.step(1 / 60);
+  }
+  const pedalled = p.rideParts.wheel > 0.5 && p.rideParts.crank > 0.1 && p.stride === 0 && p.rideSpeed > 2;
+  const [ox, oz] = [p.to[0], p.to[2]];
+  c.place('r1', readPose(packPose(ox, 0, oz, yaw, false, false))!);
+  const parked = !p.ride && p.parked !== null && Math.abs(p.parked.x - (ox + Math.sin(yaw) * RIDER.back)) < 1e-6 && Math.abs(p.parked.z - (oz + Math.cos(yaw) * RIDER.back)) < 1e-6 && p.parked.yaw === yaw;
+  for (let i = 0; i < 40; i++) c.step(1 / 60);
+  const gotOff = p.rideOn === 0;
+  c.place('r1', readPose(packPose(ox + BIKE_RETURN + 5, 0, oz, yaw, false, false))!);
+  c.step(1 / 60);
+  const returned = p.parked === null;
+  const neverSeated = (packPose(0, 0, 0, 0, false, true, null, null, true)[4] & RIDE) === 0 && (packPose(0, 0, 0, 0, false, false, null, null, true)[4] & 65535 & RIDE) === 0;
+  const paints = new Set(['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc', 'dddddddddd', 'eeeeeeeeee', 'ffffffffff'].map(paintOf)).size >= 2 && paintOf('x') === paintOf('x');
+  check('a ride reaches the others: on the cycle, pedalling as they go; off it, the cycle stands where they left it until they ride again or go far; a seat is never a ride, and clients from before simply see a walker',
+    onIt && pedalled && parked && gotOff && returned && neverSeated && paints, `on ${onIt} pedalled ${pedalled} parked ${parked} off ${gotOff} returned ${returned} seat ${neverSeated} paints ${paints}`);
+
+  // the player's own: taken from the stand (the stand shows one fewer), left where they got off and offered again there, back on the stand
+  // once they are far away (BikeLayer)
+  bikeLive.bike = 1;
+  bikeLive.on = false;
+  Object.assign(bikeLive.pose, { x: 5, y: 0, z: 5, yaw: 0 });
+  const left = bikeNear(5, 4.8)?.bike === 1 && bikeNear(standBike(1).x, standBike(1).z - 0.2)?.bike !== 1;
+  bikeLive.on = true;
+  const ridden = bikeNear(5, 4.8) === null;
+  Object.assign(bikeLive, { on: false, bike: -1 });
+  check('your own cycle waits where you got off it and is offered there again; while it is out, its place on the stand is empty', left && ridden);
+
+  // the rides coming soon: motorbikes and cars, each a vote the server keeps, on free ground in the lot, clear of the cycle stand
+  const rideFaults = RIDE_SPOTS.filter((t) => !inWalkable(t.x, t.z) || hitAt(t.x, t.z) || [0, 1, 2].some((i) => Math.hypot(standBike(i).x - t.x, standBike(i).z - t.z) < BIKE_REACH + t.reach) || !VOTE_CARDS.includes(t.tease.card)).map((t) => t.tease.card);
+  check('West Parking\'s motorbikes and cars tease "Coming soon" with a vote the server keeps, in the lot and clear of the cycle stand',
+    rideFaults.length === 0 && RIDE_IDS.every((id) => RIDE_SPOTS.some((t) => t.tease.card === rideCard(id))) && RIDE_SPOTS.every((t) => detectDistrict(t.x, t.z).id === 'parking'),
+    rideFaults.join(', ') || `${RIDE_SPOTS.length} spots`);
 }
 
 // ================================================================ The Main Block classroom

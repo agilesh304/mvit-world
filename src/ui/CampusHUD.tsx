@@ -61,6 +61,8 @@ interface CampusHUDProps {
   /** the reaction bar (ui/SayBar.tsx), open or not (B) */
   onSay?: () => void;
   sayOpen?: boolean;
+  /** a cycle's bell (H), while riding one (it takes the Selfie chip's place: no selfies on a cycle) */
+  onBell?: () => void;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
   onTeleport: (district: DistrictZone) => void;
@@ -144,6 +146,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onChat,
   onSay,
   sayOpen = false,
+  onBell,
   playerPosRef,
   onToggleLowSpec,
   onTeleport,
@@ -183,11 +186,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.code === 'KeyT' && wave?.kind === 'live') onChat();
       if (e.code === 'KeyP' && onSelfie) onSelfie();
       if (e.code === 'KeyB' && onSay) onSay();
+      if (e.code === 'KeyH' && onBell) onBell();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie, onSay]);
+  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie, onSay, onBell]);
 
   // The controls reminder leaves once the visitor has had time to read it, and does not come back
   useEffect(() => {
@@ -311,6 +315,23 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 </svg>
                 <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.selfie.button}</span>
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[P]</span>}
+              </button>
+            )}
+            {onBell && (
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onBell();
+                }}
+                aria-label={copy.cycle.bell}
+                title={copy.cycle.bell}
+                className="hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]"
+              >
+                <span className="text-[16px] leading-none" aria-hidden="true">🔔</span>
+                <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.cycle.bell}</span>
+                {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[H]</span>}
               </button>
             )}
             {onSay && (

@@ -3,6 +3,7 @@ import { HERO_SHAPE } from './heroShape';
 import { CARRY, carryArm } from './avatarMesh';
 import { sharedUniforms } from '../world/materials';
 import { registerDataTexture } from '../world/textures';
+import { BIKE, RIDER, pedalAt } from '../world/bicycle';
 
 /**
  * The playable hero: one low-poly body lofted from the turnaround's silhouette (scripts/hero-atlas.py writes the rings and the atlas),
@@ -759,6 +760,11 @@ export interface HeroPose {
    *  move's motion). Selfie Mode's arms win over it */
   greet?: number;
   greetHand?: THREE.Vector3 | null;
+  /** On a cycle (world/bicycle.ts): 0..1 of the body on the saddle, the crank's turn and the bars' steer. The hips go up onto the saddle,
+   *  the feet stay on the pedals (`rideLeg()`), the hands on the grips and the back leans to the bars; a wave takes the left hand off */
+  ride?: number;
+  rideCrank?: number;
+  rideSteer?: number;
 }
 
 /**
@@ -807,7 +813,11 @@ function selfieArm(target: THREE.Vector3): readonly [number, number, number, num
  * twist and the turn out change sign). A greeting's hand: a handshake, a fist bump
  */
 function greetArm(target: THREE.Vector3): readonly [number, number, number, number, number] | null {
-  _mirror.set(-target.x, target.y, target.z);
+  return reachArm(target, true);
+}
+/** A palm on `target` (the hero's frame, arms in their rest frame): the P arm, or with `mirrored` the N arm (greetArm()'s way) */
+function reachArm(target: THREE.Vector3, mirrored: boolean): readonly [number, number, number, number, number] | null {
+  _mirror.set(mirrored ? -target.x : target.x, target.y, target.z);
   const want = _aim.subVectors(_mirror, heroJoints().pos[HERO_BONE.armP]).length();
   // the reach shrinks as the elbow bends: bisect the bend for the wanted reach
   let lo = -2.3;
@@ -820,7 +830,63 @@ function greetArm(target: THREE.Vector3): readonly [number, number, number, numb
       else hi = mid;
     }
   const r = aimArm(armReach(lo), lo, _mirror);
-  return r ? [r[0], -r[1], -r[2], r[3], -r[4]] : null;
+  return r && mirrored ? [r[0], -r[1], -r[2], r[3], -r[4]] : r;
+}
+
+/** The sole under the ball of the foot, standing (a point of the shin's frame): it goes on the pedal */
+const FOOT_BALL = { y: 0.0, z: 0.06 } as const;
+/**
+ * A leg's thigh and knee (setRot's angles: the thigh negative forward, the knee positive bent) for the ball of the foot on `ty, tz` (the
+ * hero's frame, y up and z forward), the hip joint `hipY` high: two bones in the leg's own plane, the knee forward. The rest pose's own small
+ * angles are allowed for; out of reach, the leg points straight at it
+ */
+export function rideLeg(hipY: number, ty: number, tz: number): [number, number] {
+  const J = heroJoints();
+  const hip = J.pos[HERO_BONE.thighP];
+  const knee = J.pos[HERO_BONE.shinP];
+  const v1y = knee.y - hip.y;
+  const v1z = knee.z - hip.z;
+  const v2y = FOOT_BALL.y - knee.y;
+  const v2z = FOOT_BALL.z - knee.z;
+  const L1 = Math.hypot(v1y, v1z);
+  const L2 = Math.hypot(v2y, v2z);
+  // a direction's angle: 0 straight down, negative forward (as a turn about X by a adds a)
+  const ang = (y: number, z: number) => Math.atan2(-z, -y);
+  const dy = ty - hipY;
+  const dz = tz - hip.z;
+  const d = Math.min(L1 + L2 - 1e-4, Math.max(Math.abs(L1 - L2) + 1e-4, Math.hypot(dy, dz)));
+  const alpha = Math.acos(Math.min(1, Math.max(-1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
+  const thighAng = ang(dy, dz) - alpha;
+  const ky = hipY - Math.cos(thighAng) * L1;
+  const kz = hip.z - Math.sin(thighAng) * L1;
+  const shinAng = ang(ty - ky, tz - kz);
+  const thigh = thighAng - ang(v1y, v1z);
+  return [thigh, shinAng - ang(v2y, v2z) - thigh];
+}
+
+/** The ball of a foot after rideLeg() (the hero's frame): verify holds it on the pedal */
+export function rideFoot(hipY: number, thigh: number, knee: number): { y: number; z: number } {
+  const J = heroJoints();
+  const hip = J.pos[HERO_BONE.thighP];
+  const k = J.pos[HERO_BONE.shinP];
+  const turn = (y: number, z: number, a: number): [number, number] => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+  const [ay, az] = turn(k.y - hip.y, k.z - hip.z, thigh);
+  const [by, bz] = turn(FOOT_BALL.y - k.y, FOOT_BALL.z - k.z, thigh + knee);
+  return { y: hipY + ay + by, z: hip.z + az + bz };
+}
+
+const _bikeAxis = new THREE.Vector3();
+const _bikeHead = new THREE.Vector3();
+/**
+ * A grip of the bars (side +1 the left, P; -1 the right, N), turned `steer` about the head tube, in the hero's frame (the bike stands
+ * RIDER.back ahead of the body)
+ */
+export function rideGrip(side: 1 | -1, steer: number, out: THREE.Vector3): THREE.Vector3 {
+  _bikeHead.set(...BIKE.head.bottom);
+  _bikeAxis.set(...BIKE.head.top).sub(_bikeHead).normalize();
+  out.set(side * BIKE.grips[0], BIKE.grips[1], BIKE.grips[2]).sub(_bikeHead).applyAxisAngle(_bikeAxis, steer).add(_bikeHead);
+  out.z += RIDER.back;
+  return out;
 }
 
 /**
@@ -885,6 +951,24 @@ function setRot(bone: THREE.Bone, x: number, y = 0, z = 0): void {
   bone.quaternion.setFromAxisAngle(Z, z).multiply(qy.setFromAxisAngle(Y, y)).multiply(qx.setFromAxisAngle(X, x));
 }
 
+/** The sole sits this far over the pedal's axle (the pedal's own thickness) */
+const RIDE_SOLE = 0.012;
+const _bar = new THREE.Vector3();
+/**
+ * An arm on its grip (side +1 the left, P; -1 the right, N): the grip taken into the arms' rest frame (the hips `hipsY` high, the back bent
+ * `forward` about them), then reached as a greeting's hand is
+ */
+function rideArm(side: 1 | -1, steer: number, hipsY: number, forward: number): readonly [number, number, number, number, number] | null {
+  rideGrip(side, steer, _bar);
+  const rest = heroJoints().pos[HERO_BONE.spine].y;
+  const y = _bar.y - hipsY;
+  const z = _bar.z;
+  const c = Math.cos(-forward);
+  const s = Math.sin(-forward);
+  _bar.set(_bar.x, rest + y * c - z * s, y * s + z * c);
+  return reachArm(_bar, side < 0);
+}
+
 /** Pose the hero's bones for one frame */
 export function poseHero(rig: HeroRig, p: HeroPose): void {
   const B = rig.bones;
@@ -900,6 +984,13 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
   const sit = p.sit;
   const sel = Math.min(1, Math.max(0, Number.isFinite(p.selfie) ? (p.selfie as number) : 0));
   const selfiePose = Math.min(SELFIE_FREE.length - 1, Math.max(0, Math.round(p.selfiePose ?? 0)));
+  // on a cycle: the hips up on the saddle and the back bent to the bars (the head kept up), legs and arms aimed below
+  const rd = Math.min(1, Math.max(0, Number.isFinite(p.ride) ? (p.ride as number) : 0));
+  const crank = Number.isFinite(p.rideCrank) ? (p.rideCrank as number) : 0;
+  const steer = Number.isFinite(p.rideSteer) ? (p.rideSteer as number) : 0;
+  const bob = Math.abs(Math.cos(p.phase)) * (0.035 + 0.025 * run) * amt - 0.025 * run - 0.03 * kw;
+  const hipsY = J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat + RIDER.lift * rd;
+  const forward = 0.07 * Math.min(1, amt) + 0.12 * run + 0.14 * sprint + p.lean + kLean * kw + 0.012 * breath * (1 - Math.min(1, amt)) + RIDER.lean * rd;
 
   // legs, as the old shader: side +1 is N (-X), -1 is P
   for (const side of [1, -1] as const) {
@@ -907,6 +998,13 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     const ct = Math.cos(p.phase) * side;
     let thigh = -(0.62 + 0.22 * run + 0.16 * sprint) * st * amt - 1.36 * sit;
     let knee = (0.12 + 0.12 * run + (1.05 + 0.55 * run + 0.35 * sprint) * Math.max(0, ct)) * amt + 1.36 * sit;
+    if (rd > 0) {
+      // the ball of the foot on its pedal: the left (P) leg on the left pedal, the right on the one half a turn on
+      const pedal = pedalAt(crank, side > 0 ? -1 : 1);
+      const [t, k] = rideLeg(hipsY, pedal.y + RIDE_SOLE, pedal.z + RIDER.back);
+      thigh = lerp(thigh, t, rd);
+      knee = lerp(knee, k, rd);
+    }
     if (kw) {
       // the N leg (the hero's right) kicks; the other one bends under the weight
       if (side > 0) {
@@ -957,6 +1055,16 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     }
     // the shader's twist turns the hand in across the body about the upright: Y by minus the twist
     twist = -twist;
+    const onBars = rd > 0 ? rideArm(side > 0 ? -1 : 1, steer, hipsY, forward) : null;
+    if (onBars) {
+      // the hands on the grips; a wave lets go of the left one
+      const k = rd * (side < 0 ? 1 - Math.min(1, wave) : 1);
+      shoulder = lerp(shoulder, onBars[0], k);
+      twist = lerp(twist, onBars[1], k);
+      out = lerp(out, onBars[2], k);
+      elbow = lerp(elbow, onBars[3], k);
+      elbowOut = lerp(elbowOut, onBars[4], k);
+    }
     const gr = side > 0 && p.greetHand && Number.isFinite(p.greet) ? Math.min(1, Math.max(0, p.greet as number)) : 0;
     const meet = gr > 0 ? greetArm(p.greetHand as THREE.Vector3) : null;
     if (meet) {
@@ -980,16 +1088,14 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     setRot(B[side > 0 ? HERO_BONE.foreN : HERO_BONE.foreP], elbow, 0, elbowOut);
   }
 
-  // body: the stride's lean and bob, the match's lean and hip turn, the kick's lean back
-  const forward = 0.07 * Math.min(1, amt) + 0.12 * run + 0.14 * sprint + p.lean + kLean * kw + 0.012 * breath * (1 - Math.min(1, amt));
+  // body: the stride's lean and bob, the match's lean and hip turn, the kick's lean back, a rider's lean to the bars
   setRot(B[HERO_BONE.hips], 0, p.hip, 0);
   setRot(B[HERO_BONE.spine], forward, -p.hip, 0);
   const look = p.steady ? 0 : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * (1 - Math.min(1, amt)) * (1 - Math.min(1, wave)) * (1 - kw);
   // the head keeps the eyes level through a sprint's lean; in a selfie it turns to the lens over the left shoulder and tips up to it
   const lensPitch = Number.isFinite(p.selfiePitch) ? (p.selfiePitch as number) : 0;
-  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel), lerp(look, 0.3, sel), lerp(0, 0.06, sel));
-  const bob = Math.abs(Math.cos(p.phase)) * (0.035 + 0.025 * run) * amt - 0.025 * run - 0.03 * kw;
-  B[HERO_BONE.hips].position.set(0, J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat, 0);
+  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel) - 0.75 * RIDER.lean * rd, lerp(look, 0.3, sel), lerp(0, 0.06, sel));
+  B[HERO_BONE.hips].position.set(0, hipsY, 0);
 }
 
 const _m = new THREE.Matrix4();

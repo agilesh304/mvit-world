@@ -1,5 +1,6 @@
 import type { AvatarStyle } from '../characters/avatarMesh';
 import { WEAR_MASK } from '../data/wardrobe';
+import { BIKE_RETURN, RIDER, newRide, stepRide, type RideState } from '../world/bicycle';
 
 /**
  * The other live students on campus, without three.js or a network: what a message may hold, and how everyone is eased between messages.
@@ -32,8 +33,10 @@ export const SNAP_SHOT = 128;
  */
 export const SEAT_SLOT = 512;
 export const SEAT_BENCH = 2048;
-const BITS = 65535;
-/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it) */
+/** On a cycle (world/bicycle.ts): the others draw the bike under them and the rider's pose. Clients from before it see a quick walker */
+export const RIDE = 65536;
+const BITS = 131071;
+/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it, 65536 riding) */
 export type PoseRow = [number, number, number, number, number];
 /** The bench a body sits on, as it travels: its index in SEATS and the place (0 left, 1 middle, 2 right) */
 export interface SeatState {
@@ -46,6 +49,8 @@ export interface SnapState {
   stick: boolean;
   shots: number;
 }
+/** Seconds for a remote rider to get on or off the saddle */
+export const RIDE_BLEND = 0.35;
 /** How fast a remote phone comes up and goes down: SELFIE.blend, the local one's */
 const SNAP_BLEND = 0.45;
 /** How long a remote shutter flashes over the name tag */
@@ -82,6 +87,14 @@ export interface LivePerson {
   /** seated: the bench (SEATS index) and the place on it they said, or -1 (standing, or a client that does not say) */
   bench: number;
   slot: number;
+  /** on a cycle: 0..1 of the rider on it (eased), its speed and turn as seen (eased), the wheels', crank's and bars' turn; and where they
+   *  left it when they got off (it stands there until they ride again, or are BIKE_RETURN away) */
+  ride: boolean;
+  rideOn: number;
+  rideSpeed: number;
+  rideTurn: number;
+  rideParts: RideState;
+  parked: { x: number; z: number; yaw: number } | null;
 }
 
 /**
@@ -127,14 +140,14 @@ export function readPose(raw: unknown): PoseRow | null {
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
   return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
   const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
   const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
   const selfie = snap ? SNAP_ON + pose * SNAP_POSE + (snap.stick ? SNAP_STICK : 0) + shots * SNAP_SHOT : 0;
   const benched = sit && seat && Number.isInteger(seat.bench) && seat.bench >= 0 && seat.bench < 31 && Number.isInteger(seat.slot) && seat.slot >= 0 && seat.slot < 3;
   const bench = benched ? (seat.slot + 1) * SEAT_SLOT + (seat.bench + 1) * SEAT_BENCH : 0;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + bench];
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + bench + (ride && !sit ? RIDE : 0)];
 };
 /** The bench in a place's bits, or null */
 export function readSeat(bits: number): SeatState | null {
@@ -163,7 +176,7 @@ export class LiveCrowd {
     for (const { id, card } of list) {
       const old = this.people.get(id);
       if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1 });
+      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null });
     }
   }
 
@@ -194,6 +207,11 @@ export class LiveCrowd {
     const seat = readSeat(row[4]);
     p.bench = seat ? seat.bench : -1;
     p.slot = seat ? seat.slot : -1;
+    // off the cycle: it stays where they got off it (under them, a bike's length ahead of the hips), until they ride again
+    const riding = (row[4] & RIDE) !== 0 && !p.sit;
+    if (p.ride && !riding && !first) p.parked = { x: row[0] + Math.sin(row[3]) * RIDER.back, z: row[2] + Math.cos(row[3]) * RIDER.back, yaw: row[3] };
+    if (riding) p.parked = null;
+    p.ride = riding;
   }
 
   wave(id: string): LivePerson | null {
@@ -232,10 +250,16 @@ export class LiveCrowd {
       // never past the place they were last at: a hop eases up and down and lands, it never floats over or sinks under
       p.y += (p.to[1] - p.y) * ky;
       p.z += (p.to[2] - p.z) * k;
-      p.yaw += Math.atan2(Math.sin(p.to[3] - p.yaw), Math.cos(p.to[3] - p.yaw)) * k;
-      // the legs follow the ground that really went by: a walk, then a run
+      const turned = Math.atan2(Math.sin(p.to[3] - p.yaw), Math.cos(p.to[3] - p.yaw)) * k;
+      p.yaw += turned;
+      // the legs follow the ground that really went by: a walk, then a run; on a cycle they pedal instead, and the wheels roll with it
       const speed = Math.hypot(p.x - px, p.z - pz) / dt;
-      const goal = speed < 0.25 || p.sit ? 0 : Math.min(1.25, 0.35 + speed * 0.14);
+      p.rideOn = Math.min(1, Math.max(0, p.rideOn + ((p.ride ? 1 : -1) * dt) / RIDE_BLEND));
+      p.rideSpeed += ((p.ride ? Math.min(12, speed) : 0) - p.rideSpeed) * (1 - Math.exp(-6 * dt));
+      p.rideTurn += (turned / dt - p.rideTurn) * (1 - Math.exp(-6 * dt));
+      if (p.ride) stepRide(p.rideParts, dt, p.rideSpeed, p.rideTurn, p.rideSpeed > 0.4);
+      if (p.parked && Math.hypot(p.parked.x - p.x, p.parked.z - p.z) > BIKE_RETURN) p.parked = null;
+      const goal = speed < 0.25 || p.sit || p.ride ? 0 : Math.min(1.25, 0.35 + speed * 0.14);
       p.stride += (goal - p.stride) * (1 - Math.exp(-10 * dt));
       p.phase += dt * Math.min(11.5, 3.5 + speed);
     }
