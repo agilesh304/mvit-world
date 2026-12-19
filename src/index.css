@@ -740,6 +740,12 @@
   clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
   box-shadow: 0 6px 22px rgb(12 16 19 / 0.3);
 }
+/* on its side the lecturers' "!" rises into the top middle: the score goes to the top-right corner, over the windows */
+.dodge-score.dodge-landscape {
+  left: auto;
+  right: calc(env(safe-area-inset-right) + 14px);
+  transform: none;
+}
 .dodge-score-main {
   display: flex;
   flex-direction: column;
@@ -824,6 +830,184 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+/* the touch kit (phones): held buttons in the HUD's dark glass; crimson while held; the notebook gold once it unlocks */
+.dodge-touch {
+  position: absolute;
+  display: flex;
+  gap: 10px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.dodge-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 68px;
+  min-height: 68px;
+  padding: 0.3rem 0.5rem;
+  border-radius: 14px;
+  color: var(--color-steel);
+  background: rgb(20 25 29 / 0.72);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  box-shadow: 0 4px 16px rgb(12 16 19 / 0.25);
+  font: 800 11px/1.1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.06s ease-out, background-color 0.06s ease-out;
+}
+.dodge-pad-held {
+  background: #c22349;
+  border-color: #f0c51c;
+  color: #fff;
+  transform: scale(0.96);
+}
+.dodge-pad-cover {
+  flex-direction: row;
+  gap: 0.4rem;
+  min-height: 46px;
+  padding: 0 0.85rem;
+  border-color: rgb(233 185 73 / 0.7);
+  color: #f0c51c;
+}
+.dodge-pad-cover.dodge-pad-held {
+  background: #e9b949;
+  color: #14191d;
+}
+.dodge-pad-off {
+  opacity: 0.55;
+  border-color: rgb(255 255 255 / 0.16);
+  color: var(--color-steel-dim);
+}
+/* upright: a bar along the bottom (lean, duck, lean), the notebook over its middle */
+.dodge-touch-portrait {
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  flex-direction: column;
+  align-items: center;
+}
+.dodge-touch-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+.dodge-touch-row .dodge-pad {
+  flex: 1;
+  min-height: 74px;
+}
+.dodge-touch-row .dodge-pad-duck {
+  flex: 1.2;
+}
+/* on its side: the leans under the left thumb, duck and the notebook under the right */
+.dodge-touch-lthumb {
+  left: calc(env(safe-area-inset-left) + 14px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+}
+.dodge-touch-rthumb {
+  right: calc(env(safe-area-inset-right) + 14px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  flex-direction: column;
+  align-items: flex-end;
+}
+.dodge-touch-rthumb .dodge-pad-duck {
+  min-width: 84px;
+}
+/* a moment over the room: a near miss, a save, a new wave, the notebook ready; the knockout bigger, mid-screen */
+.dodge-toast {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.3rem 0.8rem;
+  border-radius: 8px;
+  background: rgb(20 25 29 / 0.82);
+  color: #f0c51c;
+  font: 900 15px/1.15 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  animation: dodge-toast 1.3s ease-out both;
+}
+.dodge-toast-block {
+  color: #ffffff;
+  border-left: 3px solid #e9b949;
+}
+.dodge-toast-wave {
+  color: #ffffff;
+  background: rgb(163 23 58 / 0.9);
+}
+.dodge-toast-unlock {
+  color: #14191d;
+  background: rgb(240 197 28 / 0.94);
+}
+.dodge-toast-out {
+  top: 38%;
+  padding: 0.4rem 1.1rem;
+  font-size: clamp(26px, 6vw, 44px);
+  color: #fff;
+  background: rgb(163 23 58 / 0.92);
+  animation-duration: 2s;
+}
+@keyframes dodge-toast {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.25);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px);
+  }
+}
+.dodge-hint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.3rem 0.7rem;
+  border-radius: 9px;
+  background: rgb(20 25 29 / 0.72);
+  color: var(--color-steel);
+  font: 700 11px/1.25 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: class-card-in 0.24s ease-out both;
+}
+.dodge-hint-portrait {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 140px);
+}
+.dodge-hint-landscape,
+.dodge-hint-desktop {
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+}
+@media (max-height: 480px) {
+  .dodge-toast {
+    top: 54px;
+    font-size: 13px;
+  }
+  .dodge-touch-lthumb .dodge-pad,
+  .dodge-touch-rthumb .dodge-pad-duck {
+    min-height: 64px;
+  }
 }
 /* the scorecard leaves the tumble in sight: at the right on a wide picture (the knockout camera keeps the bench left of centre), along the
    bottom upright */

@@ -285,6 +285,8 @@ export function knockoutSpec(): ShotSpec {
   const [h, d] = [HEAD.up[1], HEAD.up[2] - pz];
   const [c, s] = [Math.cos(TUMBLE.angle), Math.sin(TUMBLE.angle)];
   points.push([HEAD.up[0], h * c - d * s + HEAD_RADIUS, pz + h * s + d * c + HEAD_RADIUS]);
+  // and the hand flung up over it, which lands toward the back wall
+  points.push([HEAD.up[0] - 0.3, 0.3, ROOM.d - 0.05]);
   return { eye: KNOCK_EYE, aim: [x, 0.55, z + 0.4], points };
 }
 export function knockoutShot(aspect: number, touch: boolean): Framed {

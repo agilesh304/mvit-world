@@ -17,17 +17,18 @@ import { muted, sfx } from './sfx';
  *   dusk   golden hour: warm electric-piano chords, brushed and slow
  *   night  late: an ambient pad with a few bell notes, no drums
  *   watch  Conduct under 50, PT Sir on patrol: a ticking stopwatch pulse, low and light
- *   chase  PT Sir chasing, or his lap: a driving pulse
+ *   chase  PT Sir chasing, or his lap: a driving pulse; Last Bench Dodge at a high streak
+ *   class  the Main Block classroom: the day track behind the room's walls, a warm low-pass (the synth: day's song)
  *   lounge Sheru Bhai's lounge under the gazebo's dome: the night track behind a warm low-pass (the synth: dusk's song)
  *   league Ground League: the chase track low under its own crowd and drum (no synth)
  *   off    the cut-scene
  *
  * Nothing runs while the mode is `off`, the switch is muted or the tab hidden: no notes are scheduled, no loop plays.
  */
-export type MusicMode = 'title' | 'day' | 'dusk' | 'night' | 'lounge' | 'watch' | 'chase' | 'league' | 'off';
+export type MusicMode = 'title' | 'day' | 'dusk' | 'night' | 'lounge' | 'watch' | 'chase' | 'league' | 'class' | 'off';
 /** The moods the synth knows: Sheru Bhai's lounge borrows dusk's; Ground League has none (its own crowd and drum) */
 type SynthMode = 'title' | 'day' | 'dusk' | 'night' | 'watch' | 'chase';
-const SYNTH_FOR: Record<MusicMode, SynthMode | null> = { title: 'title', day: 'day', dusk: 'dusk', night: 'night', lounge: 'dusk', watch: 'watch', chase: 'chase', league: null, off: null };
+const SYNTH_FOR: Record<MusicMode, SynthMode | null> = { title: 'title', day: 'day', dusk: 'dusk', night: 'night', lounge: 'dusk', watch: 'watch', chase: 'chase', league: null, class: 'day', off: null };
 
 // ---------------------------------------------------------------- Volume, kept on the device
 const VOL_KEY = 'mvit_world_music_volume';
@@ -68,6 +69,8 @@ export interface MusicMoment {
   league?: boolean;
   /** inside Sheru Bhai's gazebo lounge */
   lounge?: boolean;
+  /** in the Main Block classroom: `calm`, or `rush` once Last Bench Dodge's streak runs high (classroomMusic) */
+  classroom?: 'calm' | 'rush';
   /** the hour, IST */
   hour: number;
 }
@@ -84,6 +87,7 @@ export function pickMusic(m: MusicMoment): MusicMode {
   if (m.title) return 'title';
   if (m.quiet) return 'off';
   if (m.league) return 'league';
+  if (m.classroom) return m.classroom === 'rush' ? 'chase' : 'class';
   if (m.chase) return 'chase';
   if (m.watch) return 'watch';
   if (m.lounge) return 'lounge';

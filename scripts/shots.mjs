@@ -71,6 +71,8 @@ GPU_SHOTS.push(
   { name: 'gpu-vip-rain', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59&at=-25.34,19.96,-0.247&rain=0.42', wait: 10 }
 );
 /** running down the avenue (Shift + W held 4 s): the shadow map is redrawn as the player crosses its cells; the meter shows the last one */
+/** The classroom on Smooth, the dodge mid-run (three lecturers by then, chalk in the air): against gpu-gate */
+GPU_SHOTS.push({ name: 'gpu-classroom', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&play=class&class=bench&dodge=bot', wait: 16 });
 GPU_SHOTS.push({ name: 'gpu-run', device: PHONE_950, query: 'autospawn&lowspec=1&fps=1&adapt=0&time=18:59&at=-19.5,-61.4,-1.5708', wait: 12, hold: ['ShiftLeft', 'KeyW'], holdFor: 4 });
 
 const SHOTS = [
@@ -319,12 +321,19 @@ const SHOTS = [
   { name: 'class-door-phone', device: PHONE, query: 'autospawn&touch=1&play=class', wait: 12, overlap: true },
   { name: 'class-door-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class', wait: 12, overlap: true },
   { name: 'class-door-desktop', device: DESKTOP, query: 'autospawn&play=class', wait: 12, overlap: true },
-  { name: 'class-board-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=board', wait: 12 },
-  { name: 'class-board-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=board', wait: 12 },
-  { name: 'class-board-desktop', device: DESKTOP, query: 'autospawn&play=class&class=board', wait: 12 },
-  { name: 'class-bench-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=bench', wait: 12 },
-  { name: 'class-bench-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=bench', wait: 12 },
-  { name: 'class-bench-desktop', device: DESKTOP, query: 'autospawn&play=class&class=bench', wait: 12 },
+  // the Digital Board: the day's concept for the player's department (a saved ECE student's on the phone), the pills to switch
+  { name: 'class-board-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=board', wait: 12, overlap: true, storage: { mvit_world_profile: JSON.stringify({ name: 'Kavya', dept: 'ECE', color: '#d47f2a', style: 'girl' }) } },
+  { name: 'class-board-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=board', wait: 12, overlap: true },
+  { name: 'class-board-desktop', device: DESKTOP, query: 'autospawn&play=class&class=board', wait: 12, overlap: true },
+  { name: 'class-board-local', device: DESKTOP, query: 'autospawn&play=class&class=board&vibe=local', wait: 12 },
+  // Last Bench Dodge: the perfect bot mid-run (the touch kit both ways up, the keys on a laptop), and a player who never moves, caught:
+  // the knockout's camera with the scorecard beside the fall
+  { name: 'class-bench-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=bench&dodge=bot', wait: 16, overlap: true },
+  { name: 'class-bench-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=bench&dodge=bot', wait: 16, overlap: true },
+  { name: 'class-bench-desktop', device: DESKTOP, query: 'autospawn&play=class&class=bench&dodge=bot', wait: 16, overlap: true },
+  { name: 'class-ko-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=bench', wait: 20, overlap: true },
+  { name: 'class-ko-landscape', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=bench', wait: 20, overlap: true },
+  { name: 'class-ko-desktop', device: DESKTOP, query: 'autospawn&play=class&class=bench', wait: 20, overlap: true },
   { name: 'vip-corner-day', device: DESKTOP, query: 'autospawn&time=10:30&at=-26.1,32.7,0.17', wait: 11 },
   { name: 'vip-corner-night', device: DESKTOP, query: 'autospawn&time=20:30&at=-26.1,32.7,0.17', wait: 11 },
   { name: 'vip-lounge-day', device: DESKTOP, query: 'autospawn&time=11:00&at=-25.34,19.96,-0.247', wait: 11 },
@@ -341,6 +350,9 @@ const SHOTS = [
   { name: 'music-night', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=21:30&musicdebug=1', wait: 16, music: { mode: 'night', track: 'night', playing: true } },
   { name: 'music-lounge', device: DESKTOP, query: 'autospawn&time=11:00&at=-25.34,19.96,-0.247&musicdebug=1', wait: 18, music: { mode: 'lounge', track: 'night', playing: true, filter: 1500 } },
   { name: 'music-chase', device: DESKTOP, query: 'autospawn&time=10:30&pt=chase&ptfreeze=1&musicdebug=1', wait: 18, music: { mode: 'chase', track: 'chase', playing: true } },
+  // the classroom: the day track through its walls (low-passed), then the chase loop punched in once the bot's streak runs high
+  { name: 'music-class', device: DESKTOP, query: 'autospawn&play=class&musicdebug=1', wait: 16, music: { mode: 'class', track: 'day', playing: true, filter: 1100 } },
+  { name: 'music-class-rush', device: DESKTOP, query: 'autospawn&play=class&class=bench&dodge=bot&musicdebug=1', wait: 44, music: { mode: 'chase', track: 'chase', playing: true } },
   { name: 'music-synth', device: DESKTOP, query: 'autospawn&time=10:30&music=synth&musicdebug=1', wait: 14, music: { mode: 'day', synth: 'day', track: null } },
   { name: 'music-muted', device: DESKTOP, query: 'autospawn&time=10:30&musicdebug=1', wait: 14, storage: { mvit_world_muted: '1' }, music: { mode: 'day', track: null, playing: false } },
   // the gazebo garden's walks from above (`zoom`, `dpitch`: the drone's distance and pitch): no walk may stop short in the lawn

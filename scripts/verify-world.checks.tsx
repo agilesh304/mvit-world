@@ -179,6 +179,7 @@ import { CLASS_ATLAS, getClassroomTexture, setClassScreen } from '../src/core/wo
 import conceptFile from '../src/core/data/concepts.json';
 import { CONCEPT_DEPTS, conceptDept, selectBoard, type ConceptFile } from '../src/core/data/concepts';
 import * as DR from '../src/core/classroom/rules';
+import { RUSH, classroomMusic } from '../src/core/classroom/classMusic';
 import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct } from '../src/core/classroom/lecturerRig';
 import { FX_MAX } from '../src/core/classroom/dodgeFx';
 import { buildClassroom, setOwnFloor } from '../src/core/classroom/buildClassroom';
@@ -3478,6 +3479,14 @@ console.log('\n== Music ==');
       musicForHour(-1) === 'night' && musicForHour(36) === 'day',
     hours.join(', '));
 
+  // ---- The classroom: calm through the walls, the chase loop punched in at a high streak (score or wave), calm again once the run ends
+  const hud = (o: Partial<Parameters<typeof classroomMusic>[0]>) => classroomMusic({ phase: 'play', score: 0, wave: 0, ...o });
+  check('the classroom has its own music: the day track behind its walls, the chase loop punched in once Last Bench Dodge\'s streak runs high (a score of ' + RUSH.score + ' or the third lecturer), calm again after the knockout',
+    at({ classroom: 'calm', hour: 22 }) === 'class' && at({ classroom: 'rush' }) === 'chase' && at({ classroom: 'calm', league: true }) === 'league' &&
+      hud({}) === 'calm' && hud({ score: RUSH.score - 1 }) === 'calm' && hud({ score: RUSH.score }) === 'rush' && hud({ wave: RUSH.wave }) === 'rush' &&
+      hud({ phase: 'out', score: 99 }) === 'calm' && hud({ phase: 'card', score: 99 }) === 'calm' && musicFade('class', 'chase') === MUSIC_FADES.punchIn && musicFade('chase', 'class') === MUSIC_FADES.coolDown,
+    `rush at ${RUSH.score} or wave ${RUSH.wave + 1}`);
+
   // ---- The recorded loops: each file shipped, light, a whole number of bars long and 30 to 60 s; the moments mapped as briefed
   const tracks = Object.entries(MUSIC_TRACKS) as Array<[TrackId, (typeof MUSIC_TRACKS)[TrackId]]>;
   const fileFaults = tracks.flatMap(([id, t]) => {
@@ -3503,10 +3512,10 @@ console.log('\n== Music ==');
     fileFaults.length === 0 && totalBytes < 2_000_000,
     fileFaults.join('; ') || tracks.map(([id, t]) => `${id} ${(t.loopEnd - t.loopStart).toFixed(1)} s / ${t.bars} bars / ${Math.round(t.bytes / 1024)} KB`).join(', '));
 
-  const modes: MusicMode[] = ['title', 'day', 'dusk', 'night', 'lounge', 'watch', 'chase', 'league'];
+  const modes: MusicMode[] = ['title', 'day', 'dusk', 'night', 'lounge', 'watch', 'chase', 'league', 'class'];
   const trackOf = (m: MusicMode) => (m === 'off' ? null : MUSIC_CUES[m]?.track);
-  check('the moments map to the tracks: day by day; night for the title, dusk, night and the lounge (low-passed); chase for PT Sir (low-passed on patrol) and Ground League',
-    modes.every((m) => MUSIC_CUES[m as Exclude<MusicMode, 'off'>]) && trackOf('day') === 'day' && ['title', 'dusk', 'night', 'lounge'].every((m) => trackOf(m as MusicMode) === 'night') &&
+  check('the moments map to the tracks: day by day and in the classroom (low-passed through its walls); night for the title, dusk, night and the lounge (low-passed); chase for PT Sir (low-passed on patrol) and Ground League',
+    modes.every((m) => MUSIC_CUES[m as Exclude<MusicMode, 'off'>]) && trackOf('day') === 'day' && trackOf('class') === 'day' && !!MUSIC_CUES.class?.lowpass && ['title', 'dusk', 'night', 'lounge'].every((m) => trackOf(m as MusicMode) === 'night') &&
       ['watch', 'chase', 'league'].every((m) => trackOf(m as MusicMode) === 'chase') && !!MUSIC_CUES.lounge?.lowpass && !!MUSIC_CUES.watch?.lowpass && !MUSIC_CUES.chase?.lowpass,
     modes.map((m) => `${m} ${trackOf(m)}`).join(', '));
 

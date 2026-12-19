@@ -25,6 +25,8 @@ import { loadDodgeBest, saveDodgeBest } from './dodgeBest';
  * goes bare, then shows the fallen bench's shadow: setOwnFloor), the camera cuts to the aisle (`classKnock`), and the scorecard follows.
  */
 export const SLOW = { scale: 0.3, seconds: 1.5, card: 2.1 } as const;
+/** The telegraph's dots fade out this close to the lens, metres (the arc's end is on the player, right in front of it) */
+const NEAR_DOTS = 0.9;
 /** The hero's lean and duck, radians: the roll out to a side (the head lands on HEAD.left/right) and the bend onto the desk */
 const LEAN = { side: 0.52, duck: 0.82 } as const;
 
@@ -277,8 +279,13 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry
             if (du < u) continue;
             throwAt(t, du, _p);
             const lit = du <= wind;
-            const big = d === N ? 2.1 : 1;
-            fx.add(_v.set(...toWorld(_p)), [0.046 * big, 0.046 * big, 0.046 * big], colour, lit ? 0.95 : 0.32, [time * 3, time * 2, 0]);
+            // the arc ends on the player, a metre from the lens: its dots shrink away as they come near it and are gone inside NEAR_DOTS
+            // (the piece itself still flies at the face)
+            _v.set(...toWorld(_p));
+            const near = (_v.distanceTo(camera.position) - NEAR_DOTS) / NEAR_DOTS;
+            if (near <= 0) continue;
+            const size = 0.046 * (d === N ? 2.1 : 1) * Math.min(1, near);
+            fx.add(_v, [size, size, size], colour, lit ? 0.95 : 0.32, [time * 3, time * 2, 0]);
           }
           if (time >= t.release) drawPiece(fx, t, u, time);
         } else if (t.state !== 'coming') {

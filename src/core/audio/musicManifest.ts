@@ -9,7 +9,8 @@ import type { MusicMode } from './soundtrack';
  *   night  the title screen, golden hour, dusk and night (crossfades in from day at a quarter past four), and Sheru Bhai's lounge
  *          under a warm low-pass (any hour)
  *   chase  PT Sir chasing, or his lap; low-passed and low under his patrol (so a chase opens the filter: the same song, punched in);
- *          Ground League, under its crowd
+ *          Ground League, under its crowd; Last Bench Dodge at a high streak (punched in, as a chase)
+ *   (day)  also the Main Block classroom: the day track through the room's walls, behind a warm low-pass
  *
  * No pure function here touches Web Audio: verify checks them.
  */
@@ -64,6 +65,7 @@ export const MUSIC_CUES: Record<CueMode, MusicCue | null> = {
   watch: { track: 'chase', gain: 0.55, lowpass: 650 },
   chase: { track: 'chase', gain: 1, fromTop: true },
   league: { track: 'chase', gain: 0.5, fromTop: true },
+  class: { track: 'day', gain: 0.8, lowpass: 1100 },
 };
 
 /** Seconds: an equal-power crossfade between moods; a chase punches in; after it, a cool-down back to the campus */

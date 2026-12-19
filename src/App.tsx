@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { heroEnabled, heroKick } from './core/characters/heroRig';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
@@ -96,7 +96,8 @@ import type { ActivityResult } from './core/activities/types';
 import { Cutscene } from './ui/cutscene/Cutscene';
 import { groundLeague, GROUND_LEAGUE_ID } from './core/league/groundLeague';
 import { classroom, CLASSROOM_ID } from './core/classroom/classroom';
-import { classActs, classReady, classView, type ClassOptions } from './core/classroom/classroomState';
+import { classActs, classReady, classView, dodgeHud, type ClassOptions } from './core/classroom/classroomState';
+import { classroomMusic } from './core/classroom/classMusic';
 import type { ClassView } from './core/classroom/framing';
 import { classroomPalette } from './core/classroom/classroomPalette';
 import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
@@ -909,6 +910,9 @@ export function App() {
     }, 400);
     return () => window.clearInterval(id);
   }, []);
+  // the classroom: the day track through its walls, the chase loop punched in once Last Bench Dodge's streak runs high (App re-renders
+  // only when that answer flips, never on each point)
+  const classMood = useSyncExternalStore(dodgeHud.subscribe, () => classroomMusic(dodgeHud.get()));
   const musicMode = CINE
     ? 'off'
     : pickMusic({
@@ -918,6 +922,7 @@ export function App() {
         chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID,
         watch: ptWarning === 'patrol' || ptWarning === 'night',
         lounge: inLounge && roaming,
+        classroom: classOn ? classMood : undefined,
         hour,
       });
   // lower on a bench, which plays its own soundscape (not on Sheru Bhai's sofa: the lounge's music is the point)
