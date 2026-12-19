@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { cameraShot, type CameraShot } from '../controller/cameraShot';
 import { seatShot, type Seat } from '../world/seats';
+import { selfieOn } from '../selfie/selfie';
 
 /** How far you can look around from the curated view, in radians */
 const ROOM = { yaw: 0.5, pitch: 0.22 };
@@ -68,7 +69,8 @@ export const SeatScene: React.FC<{ seat: Seat }> = ({ seat }) => {
     _yaw.setFromAxisAngle(UP, l.yaw + Math.sin(l.time * 0.23) * DRIFT.yaw);
     _pitch.setFromAxisAngle(RIGHT, l.pitch + Math.sin(l.time * 0.31) * DRIFT.pitch);
     live.quaternion.copy(base.quaternion).premultiply(_yaw).multiply(_pitch);
-    cameraShot.current = live;
+    // a selfie from the seat (Sheru Bhai's sofa) has the camera while the phone is out; the bench's picture comes back after
+    cameraShot.current = selfieOn.get() ? null : live;
   });
 
   return null;

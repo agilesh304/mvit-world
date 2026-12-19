@@ -31,6 +31,8 @@ const AT: Record<Landmark, Mix> = {
   steps: { breeze: 0.6, leaves: 0.8, water: 0, crickets: 0.85, birds: 0.85, murmur: 0.15 },
   // open sky over the earth, the shade trees rustling behind, a game somewhere far off
   ground: { breeze: 1, leaves: 0.6, water: 0, crickets: 0.8, birds: 0.7, murmur: 0.2 },
+  // under the dome in the garden: leaves round it, a little company, the road beyond the balustrade
+  vip: { breeze: 0.5, leaves: 0.55, water: 0, crickets: 0.75, birds: 0.6, murmur: 0.4 },
 };
 const DURING: Record<DayPart, Partial<Mix>> = {
   morning: { birds: 1, crickets: 0, breeze: 0.8, murmur: 0.8 },

@@ -3335,6 +3335,12 @@
   color: #14191d;
   border-color: rgb(20 25 29 / 0.4);
 }
+/* Make It Rain beside Sheru Bhai: his gold */
+.selfie-pill-rain {
+  border-color: #d9ab3a;
+  background: rgb(58 40 8 / 0.82);
+  color: #f4d27a;
+}
 .selfie-shutter {
   display: grid;
   place-items: center;

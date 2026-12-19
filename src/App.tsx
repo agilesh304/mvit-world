@@ -29,7 +29,7 @@ import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModa
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
 import { briefingDoneOn, paidRunsLeft, penInHand } from './core/data/progressRules';
 import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
-import { SEATS, seatNear, standSpot, type Seat } from './core/world/seats';
+import { SEATS, VIP_SEAT_ID, seatNear, standSpot, type Seat } from './core/world/seats';
 import { dayPartOf } from './core/scenic/dayPart';
 import { SeatScene } from './core/scenic/SeatScene';
 import { sfx } from './core/audio/sfx';
@@ -84,7 +84,7 @@ import { ConductBanner, type BannerShot } from './ui/conduct/ConductBanner';
 import type { GameEvent } from './ui/Toasts';
 import { PtSirLayer, type CutView, type PtLayerInput } from './core/world/PtSirLayer';
 import { SheruLayer } from './core/world/SheruLayer';
-import { VIP_ON } from './core/world/vipCorner';
+import { SHERU_AT, SHERU_SELFIE_RANGE, VIP_ON } from './core/world/vipCorner';
 import { askRain, holdRain } from './core/world/sheru';
 import type { PtWarning } from './ui/conduct/PtWarningChip';
 import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownSince, cooldownUntil, newCut, ptAlert, ptEligible, ptNightDuty, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
@@ -883,10 +883,14 @@ export function App() {
   useSoundtrack(musicMode, seat !== null);
   ptInput.current.lapOn = session?.plugin.id === PT_LAP_ID;
 
-  // ---- Selfie Mode (core/selfie, ui/selfie): anywhere on the open campus. Not in Ground League, on a seat, in Holiday Snap, a cut-scene or
-  // a PT Sir chase: any of those starting puts the phone away. The HUD and the touch controls step aside while it is on
+  // ---- Selfie Mode (core/selfie, ui/selfie): anywhere on the open campus. Not in Ground League, on a seat (except Sheru Bhai's sofa), in
+  // Holiday Snap, a cut-scene or a PT Sir chase: any of those starting puts the phone away. The HUD and the touch controls step aside while it is on
   const selfieMode = useStore(selfieOn);
-  const selfieAllowed = roaming && hasArrived && !titleOn && !arenaOn && !seat && !snapping && !ptChasing && !cutOn;
+  const onVipSofa = seat?.id === VIP_SEAT_ID;
+  const selfieAllowed = roaming && hasArrived && !titleOn && !arenaOn && (!seat || onVipSofa) && !snapping && !ptChasing && !cutOn;
+  /** Make It Rain from his sofa or from a selfie beside him (he is in the picture): the same act as the spot by him */
+  const rainNow = useCallback(() => sheruActs.current.rain(), []);
+  const nearSheru = VIP_ON && Math.hypot(playerPosRef.current.x - SHERU_AT[0], playerPosRef.current.z - SHERU_AT[1]) < SHERU_SELFIE_RANGE;
   const [selfieShot, setSelfieShot] = useState<SelfieShot | null>(null);
   const [flash, setFlash] = useState(0);
   const shutterBusy = useRef(false);
@@ -1593,11 +1597,19 @@ export function App() {
           key={seat.id}
           seat={seat}
           part={dayPart}
-          visible={roaming}
+          visible={roaming && !selfieMode}
           hudHidden={hudHidden}
           onHideHud={setHudHidden}
           onStandUp={standUp}
           isTouchDevice={quality.isTouchDevice || forceTouch}
+          extras={
+            onVipSofa
+              ? [
+                  { id: 'selfie', label: COPY[vibe].selfie.button, onPress: startSelfie, key: 'P' },
+                  { id: 'rain', label: COPY[vibe].sheru.rainButton, onPress: rainNow },
+                ]
+              : undefined
+          }
         />
       )}
 
@@ -1645,7 +1657,9 @@ export function App() {
         </Toasts>
       )}
       {snapping && <SnapOverlay isTouchDevice={quality.isTouchDevice || forceTouch} onDone={endSnap} />}
-      {selfieMode && !selfieShot && <SelfieHUD isTouchDevice={quality.isTouchDevice || forceTouch} onShutter={takeSelfie} onExit={endSelfie} />}
+      {selfieMode && !selfieShot && (
+        <SelfieHUD isTouchDevice={quality.isTouchDevice || forceTouch} onShutter={takeSelfie} onExit={endSelfie} onRain={nearSheru ? rainNow : undefined} />
+      )}
       {flash > 0 && <SelfieFlash key={flash} />}
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />

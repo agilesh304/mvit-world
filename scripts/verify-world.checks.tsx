@@ -142,7 +142,8 @@ import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } fr
 import { SHERU_HANDS, SHERU_PART_COUNT, SHERU_POSES, buildSheruGeometry, createSheruMesh, sheruGestures, sheruZone } from '../src/core/world/sheruRig';
 import { RAIN, askRain, rainProgress, sheruState } from '../src/core/world/sheru';
 import { createRainMesh } from '../src/core/world/rainMesh';
-import { SHERU_SELFIE_RANGE, VIP_BOX, VIP_CAR, VIP_GUARDS, VIP_ON, VIP_POSTS, VIP_SHERU, vipAt, vipWorld } from '../src/core/world/vipCorner';
+import { LOUNGE_FLOOR, LOUNGE_MIDDLE, SHERU_AT, SHERU_SELFIE_RANGE, VIP_BOX, VIP_CAR, VIP_CARPET_END, VIP_FREE_SEAT, VIP_GUARDS, VIP_ON, VIP_POSTS, VIP_SOFA, VIP_TABLE, loungeAt, loungeLocal, vipAt, vipGroundAt, vipWorld } from '../src/core/world/vipCorner';
+import { vipCarpetPath } from '../src/core/world/build/vipCorner';
 import { PT_LAP_ID, PT_LAP_SPEC, ptLap } from '../src/core/activities/ptLap';
 import { runLock, runsByKey, toggleRun } from '../src/core/controller/runToggle';
 import { buildArena } from '../src/core/league/buildArena';
@@ -331,11 +332,10 @@ heldBudget.geometry = heldSnackGeometry('fresh-lime');
 heldBudget.visible = true;
 // Sheru Bhai and his bodyguards (one rig call near the gazebo steps, each tier its own build) and Make It Rain (one more, counted as if
 // always playing)
-const SHERU_AT = vipWorld(VIP_SHERU);
-const SHERU_BOUNDS = new THREE.Sphere(new THREE.Vector3(SHERU_AT[0], 1.2, SHERU_AT[1]), 2.6);
+const SHERU_BOUNDS = new THREE.Sphere(new THREE.Vector3(LOUNGE_MIDDLE[0], 1.4, LOUNGE_MIDDLE[1]), 4.4);
 const sheruTiers = { full: createSheruMesh(true, SHERU_BOUNDS).mesh, fast: createSheruMesh(false, SHERU_BOUNDS).mesh };
-for (const m of Object.values(sheruTiers)) tagZone(m, sheruZone(...SHERU_AT));
-const rainBudget = tagZone(createRainMesh(), sheruZone(...SHERU_AT));
+for (const m of Object.values(sheruTiers)) tagZone(m, sheruZone(...LOUNGE_MIDDLE));
+const rainBudget = tagZone(createRainMesh(), sheruZone(...LOUNGE_MIDDLE));
 rainBudget.visible = VIP_ON;
 extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks, rainBudget);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
@@ -3407,7 +3407,7 @@ console.log('\n== Sheru Bhai ==');
     rain.count === RAIN.count && !rain.visible && !rain.castShadow && first && !tooSoon && Math.abs(mid - 0.5) < 1e-6 && over === -1 && again && RAIN.cooldown > RAIN.seconds,
     `${RAIN.count} passes for ${RAIN.seconds} s, every ${RAIN.cooldown} s at most`);
 
-  // ---- The corner: the car on the paving, off the road and clear of the wall; the posts, box and people solid; a selfie at his side counts
+  // ---- The corner: the car on the paving, off the road and clear of the wall; the posts, box, sofa and people solid
   const carCorners = [-1, 1].flatMap((a) => [-1, 1].map((b) => {
     const [s, c] = [Math.sin(VIP_CAR.yaw), Math.cos(VIP_CAR.yaw)];
     return [VIP_CAR.x + s * VIP_CAR.halfLength * a + c * VIP_CAR.halfWidth * b, VIP_CAR.z + c * VIP_CAR.halfLength * a - s * VIP_CAR.halfWidth * b] as const;
@@ -3416,14 +3416,40 @@ console.log('\n== Sheru Bhai ==');
   const solidAt = (x: number, z: number) => !!hitAt(x, z, 0.05, 0, 0.5);
   const missing = [
     ...VIP_POSTS.filter(([x, z]) => !solidAt(...vipAt(x, z))).map(([x, z]) => `post ${x},${z}`),
-    ...[VIP_SHERU, ...VIP_GUARDS, VIP_BOX].filter((p) => !solidAt(...vipWorld(p))).map((p) => `${p.x},${p.z}`),
+    ...VIP_GUARDS.filter((g) => !solidAt(g.x, g.z)).map((g) => `guard ${g.x.toFixed(1)},${g.z.toFixed(1)}`),
+    ...(solidAt(...vipWorld(VIP_BOX)) ? [] : ['the Petition Box']),
+    ...(solidAt(...SHERU_AT) ? [] : ['Sheru on the sofa']),
+    ...(solidAt(...loungeAt(VIP_TABLE.x, VIP_TABLE.z)) ? [] : ['the coffee table']),
   ];
-  const [sx, sz] = SHERU_AT;
-  const [lx, lz] = vipAt(-1.2, -0.4);
-  const stepsBeside = Math.hypot(lx - sx, lz - sz);
-  check('the VIP corner: the car parks on the paving off the road, the stanchions, Petition Box, Sheru and his bodyguards are solid, and the steps\' lane passes him within selfie range',
-    !VIP_ON || (carRoad > 0.3 && carCorners.every(([x, z]) => inWalkable(x, z)) && missing.length === 0 && stepsBeside < SHERU_SELFIE_RANGE),
-    `car ${carRoad.toFixed(2)} off the road; ${missing.join(', ') || 'all solid'}; the lane ${stepsBeside.toFixed(1)} from him`);
+  check('the VIP corner: the car parks on the paving off the road, and the stanchions, Petition Box, sofa, table and bodyguards are solid',
+    !VIP_ON || (carRoad > 0.3 && carCorners.every(([x, z]) => inWalkable(x, z)) && missing.length === 0),
+    `car ${carRoad.toFixed(2)} off the road; ${missing.join(', ') || 'all solid'}`);
+
+  // ---- The red carpet: one unbroken run from the curb's step up into the dome, walkable all along, laid on what it crosses
+  const path = vipCarpetPath();
+  const along: Array<readonly [number, number]> = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [a, b] = [path[i], path[i + 1]];
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.25);
+    for (let k = 0; k < n; k++) along.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  }
+  // up to the coffee table, which stands on its end in front of the sofa
+  const lane = along.filter(([x, z]) => loungeLocal(x, z)[1] > VIP_TABLE.z + VIP_TABLE.radius + BODY);
+  const blocked = lane.filter(([x, z]) => hitAt(x, z, BODY, vipGroundAt(x, z)));
+  const stranded = lane.filter(([x, z]) => !walkable.some(([wx, wz, wy]) => Math.hypot(wx - x, wz - z) < 0.6 && Math.abs(wy - vipGroundAt(x, z)) < 0.2));
+  const carpetTop = drawnAround(...path[path.length - 1], 0.2, LOUNGE_FLOOR, LOUNGE_FLOOR + 0.06).length > 0;
+  check('the red carpet runs unbroken from the corner steps across the walk into the gazebo, clear and walkable all the way',
+    !VIP_ON || (blocked.length === 0 && stranded.length === 0 && carpetTop),
+    `${lane.length} of ${along.length} points to the table: ${blocked.length} blocked (${blocked.slice(0, 2).map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)} ${hitAt(x, z, BODY, vipGroundAt(x, z))}`).join('; ')}), ${stranded.length} unreachable${carpetTop ? '' : ', no carpet on the gazebo floor'}`);
+
+  // ---- The lounge: the open seat beside him, close enough for selfies and for the rain, his sofa facing the carpet
+  const [fx, fz] = loungeAt(...VIP_FREE_SEAT);
+  const sofaSeat = SEATS.find((b) => b.landmark === 'vip');
+  const [ex, ez] = loungeAt(0, VIP_CARPET_END);
+  const faces = Math.hypot(...loungeAt(VIP_SOFA.x, VIP_SOFA.z + 1).map((v, i) => v - [ex, ez][i])) < Math.hypot(...loungeAt(VIP_SOFA.x, VIP_SOFA.z - 1).map((v, i) => v - [ex, ez][i]));
+  check('the open seat on Sheru Bhai\'s sofa sits beside him, in selfie and rain range, and the sofa faces the carpet',
+    !VIP_ON || (!!sofaSeat && Math.hypot(sofaSeat.x - fx, sofaSeat.z - fz) < 0.05 && Math.hypot(fx - SHERU_AT[0], fz - SHERU_AT[1]) < Math.min(1.2, SHERU_SELFIE_RANGE) && faces),
+    `seat ${sofaSeat?.id ?? 'missing'}, ${Math.hypot(fx - SHERU_AT[0], fz - SHERU_AT[1]).toFixed(2)} m from him`);
 }
 
 // ================================================================ The music (audio/soundtrack.ts)

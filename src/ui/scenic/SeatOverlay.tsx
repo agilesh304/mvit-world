@@ -16,6 +16,8 @@ interface SeatOverlayProps {
   onHideHud: (hidden: boolean) => void;
   onStandUp: () => void;
   isTouchDevice: boolean;
+  /** buttons this seat adds above Stand up (Sheru Bhai's sofa: a selfie, Make It Rain); `key` is shown beside the label on a keyboard */
+  extras?: ReadonlyArray<{ id: string; label: string; onPress: () => void; key?: string }>;
 }
 
 const ICON_BUTTON = 'panel pointer-events-auto grid h-11 w-11 shrink-0 place-items-center rounded-full';
@@ -23,7 +25,7 @@ const ICON_BUTTON = 'panel pointer-events-auto grid h-11 w-11 shrink-0 place-ite
 const TAP_PX = 8;
 
 /** Sitting on a bench: subtitles, the sounds of the place, and the few buttons that are needed there */
-export const SeatOverlay: React.FC<SeatOverlayProps> = ({ seat, part, visible, hudHidden, onHideHud, onStandUp, isTouchDevice }) => {
+export const SeatOverlay: React.FC<SeatOverlayProps> = ({ seat, part, visible, hudHidden, onHideHud, onStandUp, isTouchDevice, extras }) => {
   const { vibe, copy } = useVibe();
   const text = copy.scenic;
   const lines = useMemo(() => linesFor(copy, seat.landmark, part), [copy, seat.landmark, part]);
@@ -112,6 +114,21 @@ export const SeatOverlay: React.FC<SeatOverlayProps> = ({ seat, part, visible, h
               </svg>
             </button>
           </div>
+          {extras?.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              data-ui-control="true"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                x.onPress();
+              }}
+              className="panel pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full px-4 text-[14px] font-semibold"
+            >
+              {!isTouchDevice && x.key && <kbd className="key">{x.key}</kbd>}
+              {x.label}
+            </button>
+          ))}
           <button type="button" data-ui-control="true" onClick={onStandUp} className="action-button pointer-events-auto inline-flex items-center gap-2 px-4 text-[14px] shadow-lg">
             {!isTouchDevice && <kbd className="key">E</kbd>}
             {text.standUp}

@@ -11,6 +11,7 @@ import {
 } from './foliage';
 import { GeoBuilder, SURF } from './geo';
 import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
+import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
   createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
@@ -364,7 +365,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   sky.name = 'sky';
   sky.frustumCulled = false;
 
-  const pools = own(new THREE.InstancedMesh(own(new THREE.CircleGeometry(1, 10)), own(createLampPoolMaterial()), LAMP_POST_POSITIONS.length + 1));
+  const pools = own(new THREE.InstancedMesh(own(new THREE.CircleGeometry(1, 10)), own(createLampPoolMaterial()), LAMP_POST_POSITIONS.length + (VIP_ON ? 2 : 1)));
   LAMP_POST_POSITIONS.forEach(([x, , z], i) => {
     _m.compose(_p.set(x, 0.11, z), _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _s.set(5.6, 5.6, 1));
     pools.setMatrixAt(i, _m);
@@ -373,6 +374,12 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const [cx, cz] = atCanteen(0, 1.35);
   _m.compose(_p.set(cx, 0.11, cz), _q, _s.set(1.4, 3.4, 1));
   pools.setMatrixAt(LAMP_POST_POSITIONS.length, _m);
+  // The lamp under the gazebo's dome (Sheru Bhai's lounge): a warm pool on its floor, the sofa and the carpet's end inside it
+  if (VIP_ON) {
+    const [px, pz] = loungeAt(VIP_LAMP.x, VIP_LAMP.z);
+    _m.compose(_p.set(px, LOUNGE_FLOOR + 0.012, pz), _q, _s.set(2.5, 2.5, 1));
+    pools.setMatrixAt(LAMP_POST_POSITIONS.length + 1, _m);
+  }
   pools.computeBoundingSphere();
   pools.name = 'lamp-pools';
   add(pools, 6);

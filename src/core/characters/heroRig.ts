@@ -512,6 +512,8 @@ export interface HeroUniforms {
   uSkinTone: { value: THREE.Color };
   uTrouser: { value: THREE.Color };
   uTrouserMix: { value: number };
+  /** a lamp's warmth after dark on top of the night's (the local hero under the gazebo's lamp, vipCorner.ts `loungeWarmth`); 0 elsewhere */
+  uWarm: { value: number };
 }
 
 /** One material per hero (its own fade, ID, jersey, hat and look); Lambert, the shared atlas, the avatars' rim and night warmth */
@@ -531,6 +533,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     uSkinTone: { value: new THREE.Color(1, 1, 1) },
     uTrouser: { value: new THREE.Color('#1d2330') },
     uTrouserMix: { value: 0 },
+    uWarm: { value: 0 },
   };
   const m = new THREE.MeshLambertMaterial({ map: getAtlas() });
   m.name = 'hero';
@@ -550,7 +553,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;`
+        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;`
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -588,7 +591,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
         {
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.3 * rim);
-          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * 0.16;
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * (0.16 + uWarm);
         }`
       );
   };

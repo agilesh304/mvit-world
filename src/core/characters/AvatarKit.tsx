@@ -14,6 +14,7 @@ import { SPLASH } from '../league/leagueRules';
 import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroArmLength, heroEnabled, heroHand, heroShoulderP, poseHero, type HeroPose } from './heroRig';
 import { WEAR_MASK } from '../data/wardrobe';
 import { SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
+import { loungeWarmth } from '../world/vipCorner';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -347,6 +348,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       u.uNoId.value = lanyard ? 0 : 1;
       u.uTint.value = lg ? 1 : 0;
       if (lg) u.uShirt.value.copy(_jersey);
+      // under the gazebo's lamp after dark (Sheru Bhai's lounge) the hero is lit warm too: the shader scales its night warmth by it
+      u.uWarm.value = lg ? 0 : 0.45 * loungeWarmth(livePlayer.x, livePlayer.z);
       hero.mesh.visible = fadeRef.current > 0.1;
     }
     gearPeek.on = lg && !leagueBody.down && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;

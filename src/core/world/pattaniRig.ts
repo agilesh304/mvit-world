@@ -160,6 +160,8 @@ export interface RigUniforms {
   uFlash: { value: number };
   /** lights vertices with glow 2 (the sparkle over Kutty, the marks over a guard) */
   uGlint: { value: number };
+  /** a lamp's warmth over them after dark, on top of the night's (Sheru Bhai under the gazebo's lamp); left out it is 0 */
+  uWarm?: { value: number };
 }
 
 /** The rig shader: every vertex follows the matrix of its part, with the students' rim and night light. Shared by Prof. Bora and the guards */
@@ -196,7 +198,8 @@ export function createRigMaterial(name: string, uniforms: RigUniforms, partCount
         uniform vec3 uSkyLight;
         uniform float uNight;
         uniform float uFlash;
-        uniform float uGlint;`
+        uniform float uGlint;
+        uniform float uWarm;`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -204,7 +207,7 @@ export function createRigMaterial(name: string, uniforms: RigUniforms, partCount
         {
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.45 * rim);
-          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * 0.16;
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * (0.16 + uWarm);
           float lamp = step(0.5, vGlow) * step(vGlow, 1.5);
           float spark = step(1.5, vGlow);
           totalEmissiveRadiance += diffuseColor.rgb * (lamp * uFlash * 2.6 + spark * uGlint * 3.2);

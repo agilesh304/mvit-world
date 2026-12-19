@@ -763,8 +763,9 @@ export const Player: React.FC<PlayerProps> = ({
     }
     // ---- Selfie Mode (selfie.ts): the lens is the phone in the hero's hand, blended in over the player's own view and back out
     if (selfieMode && !wasSelfie.current) {
-      // the lens starts on the follow camera's side: the hero turns round, and the place they were looking at is behind them
-      selfieRig.yaw = camYaw.current;
+      // the lens starts on the follow camera's side: the hero turns round, and the place they were looking at is behind them. Seated (Sheru
+      // Bhai's sofa) the hero cannot turn: the lens starts in front, round to the left hand, where whoever sits on that side is in the picture
+      selfieRig.yaw = s.seat ? s.seat.yaw + SELFIE.side : camYaw.current;
       selfieRig.pitch = SELFIE.pitch.start;
       selfieReachNow.current = selfieRig.reach;
     }

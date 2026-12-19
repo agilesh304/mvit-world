@@ -324,6 +324,8 @@ export interface Copy {
     petition: { title: string; body: string };
     /** a second Make It Rain inside the cooldown */
     rainWait: string;
+    /** the button for it on his sofa and in a selfie beside him */
+    rainButton: string;
   };
   /** Sitting on a bench (world/seats.ts). `any` fits every hour. The place of a line is also the name of its voice clip (audio/voiceClips.ts) */
   scenic: {
@@ -961,6 +963,7 @@ const GENERAL: Copy = {
     selfie: ['Left side, my best side.', 'Flash on. Mass on.', 'Tag me in your heart.', 'Another one. The lion is warmed up.'],
     petition: { title: 'Petition Box: locked', body: 'A brass padlock the size of a samosa. Sheru Bhai reads petitions next semester.' },
     rainWait: 'Sheru Bhai is reloading the gold. One moment.',
+    rainButton: 'Make It Rain',
   },
   scenic: {
     standUp: 'Stand up',
@@ -1120,6 +1123,28 @@ const GENERAL: Copy = {
         any: [
           'Sit on the top step. Watch the road do nothing important.',
           'Some of the best talks happen with a road in front of you.',
+        ],
+      },
+      vip: {
+        morning: [
+          'Velvet before breakfast. Sheru Bhai calls this an early start.',
+          'Morning light through the columns, and the chai is still hot.',
+        ],
+        day: [
+          'Best seat in the garden. The lion saved it for you.',
+          'The red carpet runs all the way to this sofa. Of course it does.',
+        ],
+        golden: [
+          'Gold light on gold trim. Sheru Bhai planned this, apparently.',
+          'The dome keeps the last warm light. So does the samosa.',
+        ],
+        night: [
+          'One warm lamp under the dome, and the garden gone dark around it.',
+          'Night selfies on a velvet sofa. The campus will hear about this.',
+        ],
+        any: [
+          'Sit back. Sheru Bhai does the talking for both of you.',
+          'Two seats, one lion, zero reasons to get up.',
         ],
       },
     },
@@ -1819,6 +1844,7 @@ const LOCAL: Copy = {
     selfie: ['Left side dhaan en best side.', 'Flash on. Mass on.', 'Heart la tag pannu, machi.', 'Innoru click. Singam ready.'],
     petition: { title: 'Petition Box: poottu', body: 'Samosa size brass poottu. Sheru Bhai next semester la padippaaru.' },
     rainWait: 'Sheru Bhai gold reload panraaru. Oru nimisham.',
+    rainButton: 'Gold Mazhai',
   },
   scenic: {
     standUp: 'Ezhundhuko',
@@ -1978,6 +2004,28 @@ const LOCAL: Copy = {
         any: [
           'Mela padi la okkaru. Road onnum mukkiyama seyyala, paaru.',
           'Nalla pechu ellam road munnaadi thaan nadakkum.',
+        ],
+      },
+      vip: {
+        morning: [
+          'Kaalaila velvet sofa. Sheru Bhai ku idhu dhaan early start.',
+          'Thoon vazhiya kaalai veyil, chai innum soodaa irukku.',
+        ],
+        day: [
+          'Garden la best seat. Singam unakkaaga vechirukku.',
+          'Red carpet nera indha sofa varaikkum. Vera eppadi irukkum?',
+        ],
+        golden: [
+          'Gold trim mela gold veyil. Ellam Sheru Bhai plan thaan.',
+          'Dome la last veyil. Samosa la kooda.',
+        ],
+        night: [
+          'Dome kulla oru soodaana lamp. Sutthi garden full ah iruttu.',
+          'Velvet sofa la night selfie. Campus full ah pesum.',
+        ],
+        any: [
+          'Chill ah saanjukko. Pechu ellam Sheru Bhai paathukkuvaaru.',
+          'Rendu seat, oru singam, ezhundhirukka reason illa.',
         ],
       },
     },

@@ -7,14 +7,17 @@ interface SelfieHUDProps {
   isTouchDevice: boolean;
   onShutter: () => void;
   onExit: () => void;
+  /** Make It Rain, offered while Sheru Bhai is in reach of the picture (E, or the gold pill above the poses) */
+  onRain?: () => void;
 }
 
 /**
  * Selfie Mode's controls, made for one thumb on a phone held sideways: the shutter low on the right, the poses and the reach above it, the way
- * out top left. A drag anywhere else frames the picture (Player.tsx). Keys: Space or Enter shoots, 1-3 pose, X arm or stick, Esc or P leaves.
+ * out top left. A drag anywhere else frames the picture (Player.tsx). Keys: Space or Enter shoots, 1-3 pose, X arm or stick, Esc or P leaves,
+ * E Make It Rain beside Sheru Bhai.
  * None of this is in the photo: the shutter copies the 3D canvas only
  */
-export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, onExit }) => {
+export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, onExit, onRain }) => {
   const copy = useCopy();
   const pose = useStore(selfiePose);
   const reach = useStore(selfieReach);
@@ -35,6 +38,7 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
       }
       if (e.repeat) return;
       if (e.key === 'Escape' || e.code === 'KeyP') onExit();
+      else if (e.code === 'KeyE' && onRain) onRain();
       else if (e.code === 'KeyX') setSelfieReach(selfieReach.get() === 'arm' ? 'stick' : 'arm');
       else {
         const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
@@ -43,7 +47,7 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onShutter, onExit]);
+  }, [onShutter, onExit, onRain]);
 
   return (
     <div className="selfie-hud pointer-events-none fixed inset-0 z-20">
@@ -67,6 +71,18 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
 
       <div className="selfie-kit" data-ui-control="true">
         <div className="selfie-poses">
+          {onRain && (
+            <button
+              type="button"
+              data-ui-control="true"
+              className="selfie-pill selfie-pill-rain pointer-events-auto"
+              onPointerDown={onRain}
+              onClick={(e) => e.currentTarget.blur()}
+            >
+              {copy.sheru.rainButton}
+              {!isTouchDevice && <kbd className="key">E</kbd>}
+            </button>
+          )}
           {SELFIE_POSES.map((p, i) => (
             <button
               key={p}

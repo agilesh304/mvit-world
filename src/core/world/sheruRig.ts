@@ -182,15 +182,16 @@ export function buildSheruGeometry(high: boolean): THREE.BufferGeometry {
 
 export interface SheruRig {
   mesh: THREE.Mesh;
-  uniforms: RigUniforms;
+  uniforms: RigUniforms & { uWarm: { value: number } };
 }
 
 /** The mesh: `bounds` holds all three where they stand */
 export function createSheruMesh(high: boolean, bounds: THREE.Sphere): SheruRig {
-  const uniforms: RigUniforms = {
+  const uniforms: SheruRig['uniforms'] = {
     uParts: { value: Array.from({ length: SHERU_PART_COUNT }, () => new THREE.Matrix4()) },
     uFlash: { value: 0 },
     uGlint: { value: 0 },
+    uWarm: { value: 0 },
   };
   const g = buildSheruGeometry(high).clone();
   g.boundingSphere = bounds.clone();
@@ -205,24 +206,37 @@ export function createSheruMesh(high: boolean, bounds: THREE.Sphere): SheruRig {
 /** The zone the three are drawn by: verify counts them as the app draws them */
 export const sheruZone = (x: number, z: number): ZoneSpec => ({ x, y: 1.2, z, radius: 1.8, reach: SHERU_REACH });
 
-// ---------------------------------------------------------------- Gestures
-/** Hands for every gesture, in the body frame: [left, right]; null leaves that arm as it was */
+// ---------------------------------------------------------------- Seated, and his gestures
+/**
+ * He lounges on the VIP sofa (vipCorner.ts): hips on the cushion, the body leaned back `lean` radians about the hips, legs stretched out
+ * towards the carpet `legs` radians from straight down (a little apart, `spread`). `hipLift`: the hips above the floor, so the trousers' seat
+ * (0.75 to 0.89 in his frame) rests on the cushion
+ */
+export const SHERU_SEATED = { lean: 0.2, legs: [0.98, 1.08] as const, spread: 0.12, hipLift: 0.52 } as const;
+
+/**
+ * Hands for every gesture, in the body frame as it leans back on the sofa: [left, right]. His left paw rests on the sofa's arm; his right is
+ * out at shoulder height over the open seat's back cushion (`DRAPE`: an arm round whoever sits there; the bolster itself is out of the arm's
+ * reach), unless a gesture needs it
+ */
+const ARM_REST: readonly [number, number, number] = [0.5, 0.95, 0.04];
+const DRAPE: readonly [number, number, number] = [-0.54, 1.36, -0.05];
 const HANDS = {
-  /** the boss's stance: left paw in the trouser pocket, right holding his lapel */
-  boss: [[0.2, 0.9, 0.05], [-0.08, 1.2, 0.17]],
+  /** the boss at his ease: left paw on the sofa's arm, right along the backrest behind the open seat */
+  lounge: [ARM_REST, DRAPE],
   /** adjusting the aviators */
-  shades: [[0.2, 0.9, 0.05], [-0.07, 1.6, 0.2]],
-  /** a thumbs up for the lens, the other paw on the hip */
-  thumbs: [[0.22, 0.93, 0.1], [-0.2, 1.3, 0.42]],
+  shades: [[0.07, 1.6, 0.2], DRAPE],
+  /** a thumbs up for the lens, the other arm still round the seat beside him */
+  thumbs: [[0.2, 1.3, 0.42], DRAPE],
   /** arms folded, chin up */
   cross: [[-0.08, 1.1, 0.19], [0.08, 1.06, 0.21]],
   /** pointing at the lens: "you, my friend" */
-  point: [[0.22, 0.93, 0.1], [-0.17, 1.4, 0.6]],
+  point: [[0.17, 1.4, 0.6], DRAPE],
   /** Make It Rain: the right paw flung high, the left at the chest */
   rain: [[0.05, 1.15, 0.24], [-0.3, 1.78, 0.32]],
   /** a royal wave */
-  wave: [[0.2, 0.9, 0.05], [-0.46, 1.3, 0.28]],
-} as const satisfies Record<string, readonly [readonly [number, number, number] | null, readonly [number, number, number] | null]>;
+  wave: [ARM_REST, [-0.46, 1.3, 0.28]],
+} as const satisfies Record<string, readonly [readonly [number, number, number], readonly [number, number, number]]>;
 export type SheruGesture = keyof typeof HANDS;
 export const SHERU_HANDS = HANDS;
 /** The poses he strikes for a selfie, in turn */

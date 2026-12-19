@@ -2,9 +2,15 @@ import * as THREE from 'three';
 import type { CameraShot } from '../controller/cameraShot';
 import { BENCHES, BLACK_STEPS, STONE_BENCHES, stepsPoint } from './layout';
 import { CANTEEN_SEATS } from './newsStands';
+import { LOUNGE_FLOOR, LOUNGE_YAW, VIP_FREE_SEAT, VIP_ON, VIP_SOFA, loungeAt } from './vipCorner';
 
-/** Seven places worth sitting down at. What is said and heard there hangs on this name (copy/dictionary.ts, audio/ambience.ts) */
-export type Landmark = 'apj' | 'pond' | 'courtyard' | 'canteen' | 'park' | 'ground' | 'steps';
+/**
+ * Eight places worth sitting down at. What is said and heard there hangs on this name (copy/dictionary.ts, audio/ambience.ts). `vip` is the
+ * open seat on Sheru Bhai's sofa in the gazebo (vipCorner.ts): one seat, and the only one a selfie may be taken from (App `selfieAllowed`)
+ */
+export type Landmark = 'apj' | 'pond' | 'courtyard' | 'canteen' | 'park' | 'ground' | 'steps' | 'vip';
+/** The seat beside Sheru Bhai */
+export const VIP_SEAT_ID = 'vip-sofa';
 
 /** A point seen from the bench: to the right, up from the floor, forward, in world units */
 type FromSeat = readonly [number, number, number];
@@ -86,6 +92,10 @@ export const SEATS: Seat[] = [
   seat('canteen-shed', 'canteen', plank(0, Math.PI / 2), [1.5, 1.6, 2.5], [-2.4, 1.2, 0.6]),
   seat('canteen-veranda', 'canteen', plank(1, 0, 0.1), [1.3, 1.7, -2.0], [-0.8, 1.1, 6], -0.95),
   seat('canteen-hall', 'canteen', plank(2, -Math.PI / 2), [2.6, 1.6, 1.5], [-2.6, 1.2, 0.5]),
+
+  // Sheru Bhai's sofa under the dome: the open seat on his right. The picture from in front and to his side: the two of them, the table,
+  // the lamp; standing up steps clear of the table
+  ...(VIP_ON ? [seat(VIP_SEAT_ID, 'vip', [...loungeAt(...VIP_FREE_SEAT), LOUNGE_YAW, LOUNGE_FLOOR, VIP_SOFA.seat], [-0.85, 1.45, 2.1], [-0.45, 0.85, 0], 0.95)] : []),
 ];
 
 /** The nearest bench within reach */

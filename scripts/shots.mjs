@@ -67,8 +67,8 @@ GPU_SHOTS.push(
 );
 /** Sheru Bhai's VIP corner from the plaza on Smooth, still and with Make It Rain held mid-flight: against gpu-gate */
 GPU_SHOTS.push(
-  { name: 'gpu-vip', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59&at=-26.3,32.4,0.17', wait: 10 },
-  { name: 'gpu-vip-rain', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59&at=-26.3,32.4,0.17&rain=0.42', wait: 10 }
+  { name: 'gpu-vip', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59&at=-25.34,19.96,-0.247', wait: 10 },
+  { name: 'gpu-vip-rain', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&fps=1&adapt=0&time=18:59&at=-25.34,19.96,-0.247&rain=0.42', wait: 10 }
 );
 /** running down the avenue (Shift + W held 4 s): the shadow map is redrawn as the player crosses its cells; the meter shows the last one */
 GPU_SHOTS.push({ name: 'gpu-run', device: PHONE_950, query: 'autospawn&lowspec=1&fps=1&adapt=0&time=18:59&at=-19.5,-61.4,-1.5708', wait: 12, hold: ['ShiftLeft', 'KeyW'], holdFor: 4 });
@@ -302,11 +302,17 @@ const SHOTS = [
   // the gate guard behind the hero: his vision cone (and every game mark) steps out of a selfie
   { name: 'selfie-gate-cones', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13&selfie=1&pose=flex&syaw=2.0', wait: 11 },
   { name: 'selfie-gate-follow', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13', wait: 11 },
-  // Sheru Bhai's VIP corner at the gazebo steps: from the plaza by day and night (Full), the rain on a phone (Smooth), a selfie at his side
+  // Sheru Bhai's VIP corner: the car, the box and the carpet up the steps from the plaza by day and night (Full); in the gazebo, his lounge
+  // from the walk by day and night, the rain on a phone (Smooth), the open seat beside him, and a selfie from it (live and the photo)
   { name: 'vip-corner-day', device: DESKTOP, query: 'autospawn&time=10:30&at=-26.1,32.7,0.17', wait: 11 },
   { name: 'vip-corner-night', device: DESKTOP, query: 'autospawn&time=20:30&at=-26.1,32.7,0.17', wait: 11 },
-  { name: 'vip-rain-phone', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:30&at=-26.3,32.4,0.17&rain=0.42', wait: 12 },
-  { name: 'vip-selfie', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=11:00&at=-27.8,30.1,3.31&selfie=1&pose=flex&syaw=0.5', wait: 12, overlap: true },
+  { name: 'vip-lounge-day', device: DESKTOP, query: 'autospawn&time=11:00&at=-25.34,19.96,-0.247', wait: 11 },
+  { name: 'vip-lounge-night', device: DESKTOP, query: 'autospawn&time=20:30&at=-25.34,19.96,-0.247', wait: 11 },
+  { name: 'vip-rain-phone', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:30&at=-25.34,19.96,-0.247&rain=0.42', wait: 12 },
+  { name: 'vip-sofa-seat', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=17:00&seat=vip-sofa', wait: 13, overlap: true },
+  { name: 'vip-sofa-selfie', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=11:00&seat=vip-sofa&selfie=1&pose=wave', wait: 14, overlap: true },
+  { name: 'vip-sofa-selfie-night', device: DESKTOP, query: 'autospawn&time=20:40&seat=vip-sofa&selfie=1&pose=flex&snap=1', wait: 19, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'clean' } },
+  { name: 'vip-sofa-selfie-rain', device: DESKTOP, query: 'autospawn&time=16:40&seat=vip-sofa&selfie=1&pose=chill&rain=0.5&snap=1', wait: 19, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'stamp' } },
   // the gazebo garden's walks from above (`zoom`, `dpitch`: the drone's distance and pitch): no walk may stop short in the lawn
   { name: 'gazebo-drone', device: DESKTOP, query: 'autospawn&time=11:30&view=drone&zoom=30&dpitch=1.32&at=-25.6,22.4,0.17', wait: 11 },
   { name: 'gazebo-drone-wide', device: DESKTOP, query: 'autospawn&time=11:30&view=drone&zoom=48&dpitch=1.35&at=-27,19,0', wait: 11 },
