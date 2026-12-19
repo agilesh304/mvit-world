@@ -1,8 +1,32 @@
 # Handoff
 
-_Last updated: 2026-12-19 (overnight). Update this file at the end of every session._
+_Last updated: 2026-12-19 (morning). Update this file at the end of every session._
 
 ## Status
+- **Morning, 2026-12-19: the hero's neck, redone (`f92f641`), and the overnight batch pushed.** The user's reference
+  (`tmp_hero/neck_ref.jpg`, gitignored) showed the overnight neck still wrong: a jaw-sized block on a flat ledge above the collar, a dark
+  triangle in front, a severed pinch from the side. Cause: the head's lowest rings were measured from rows where the side view holds the
+  collar's back and the front view the collar's points.
+  - `scripts/hero-atlas.py`: the head is measured to the jaw's angle (row 272); the chin slopes back to the throat (rows 289-302); a
+    near-round neck (half-width 4.5 cm, a touch wider at its base) drops inside the collar. The torso's top ring hugs the neck (4 mm) at
+    the sides and back and sits inside the throat in front, so the throat shows in the collar's V; the shoulders slope out from it.
+    Neck and V painted one skin tone (between the side view's neck and the face's), following the jaw's line; the collar's top coloured
+    from front and back only (shirt, not the side view's neck); the torso's cap shirt-coloured; the head's gamma lift covers its 2 px
+    margin (it left a dark seam at the nape). `heroShape.ts` gains `neck` and `collar` (ring indices).
+  - `heroRig.ts`: the neck's rings and the V's front get outward normals tipped up 0.4 (`NECK_LIFT`), the collar ring straight out: the
+    smoothed normals had tipped the crease down (dark) and lit a rim round the cap. Measured on the front close-up: neck 60 / V 62 (was 57
+    against 90).
+  - Same budget: 2,588 hero triangles (cap 2,600; a first try at 2,648 failed verify, so two rings went). Verify: ALL CHECKS PASSED (350);
+    worst view 45 calls Full, 41 Smooth; Fast 89.1% of Full.
+  - Shots (viewed, zero console errors): new close-ups `neck-front`, `neck-045`, `neck-side`, `neck-rear` (`?shotfov=5&shotaim=0.43`,
+    Player.tsx `SHOT_LENS`), `selfie-preview-wide` (+photo), `selfie-desk-stick`, `vip-sofa-selfie-night`, `hero-front`, `-side`, `-noid`,
+    `-wear-front`, `-hat`, `-seat`, `-walk-1`, `-kick-1`. `tmp_shots/neck-compare.jpg`: the reference's expected front and side beside ours.
+  - Pushed `0e9e3c5..f92f641` to `origin/main` (the six overnight commits and this one), on the user's word. Deploy (`npx wrangler pages
+    deploy dist --project-name=mvit-world --branch=main`): held by the auto-mode check for the user's own approval when this was written;
+    `dist/` is built from `f92f641`. If https://mvit-world.pages.dev has no `/audio/day.mp3`, the deploy is still to run.
+  - **Next**: if the user sends an audio volume or loop tweak after listening, it's all in `src/core/audio/musicManifest.ts` (gains,
+    cues, fades, dips) or `scripts/music-loops.py` (re-cut). The first shot in a `shots` batch sometimes catches the loading screen: run
+    it again, or put another shot first.
 - **Overnight, 2026-12-19: the hero's neck, the gazebo walks, Sheru Bhai's VIP lounge and the adaptive soundtrack.** Four commits on `main`:
   `7ea2025` neck, `f0d5117` walks, `c10e448` lounge, `217940e` soundtrack (and this handoff after them). **Not pushed, not deployed**, as
   the user asked: test fresh first (`npm run dev -- --host`, or `npx vite build && npx vite preview --host`). Each commit: `tsc`, and
