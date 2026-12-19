@@ -3,15 +3,22 @@ import { listActivities } from '../core/activities/registry';
 import { useStore } from '../core/activities/store';
 import { voice, type Copy, type Vibe } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
-import { STORY_CARD, hype, rankHype } from '../core/data/hype';
+import { DOOR_IDS, MAIN_BLOCK_CARD, STORY_CARD, doorCard, hype, rankHype, tripCard } from '../core/data/hype';
+import { BUS_TRIPS } from '../core/world/teases';
 
 const SHOWN = 3;
 
-/** Everything that takes votes: the board's sneak peeks and the students' stories (all one feature), with the name to print. Votes for anything else don't count */
+/**
+ * Everything that takes votes: the board's sneak peeks, the students' stories (all one feature), the closed doors on campus and the trips
+ * the Bus Yard's buses tease (world/teases.ts), with the name to print. Votes for anything else (the ⚙ drawer's upvotes) don't count
+ */
 function hypeCards(copy: Copy, vibe: Vibe): Map<string, string> {
   return new Map([
     ...listActivities().filter((a) => a.status !== 'open' || !a.Scene).map((a): [string, string] => [a.id, voice(a.title, vibe)]),
     [STORY_CARD, copy.hype.stories],
+    [MAIN_BLOCK_CARD, copy.classroom.tease.title],
+    ...DOOR_IDS.map((id): [string, string] => [doorCard(id), copy.teases.doors[id].title]),
+    ...BUS_TRIPS.map((id): [string, string] => [tripCard(id), copy.teases.busTitle(copy.teases.buses[id].name)]),
   ]);
 }
 

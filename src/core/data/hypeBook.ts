@@ -83,11 +83,25 @@ export const REACTIONS = [
 
 /** The Main Block's interiors, "Opening soon": the tease at its glass doors takes this vote (ui/classroom/MainBlockTease.tsx) */
 export const MAIN_BLOCK_CARD = 'main-block-interiors';
-/** Everything on campus that takes a vote: the server keeps no others (verify holds this against the board and the students) */
+/** Closed doors with an "Opening soon" tease (world/teases.ts places them): each takes a vote as `open-<id>` */
+export const DOOR_IDS = ['auditorium', 'dining', 'labs', 'library', 'hostel'] as const;
+export type DoorId = (typeof DOOR_IDS)[number];
+/**
+ * Every trip a bus in the Bus Yard could tease, most wanted first: the SMV / Mailam group's own campuses, then the well-known colleges round
+ * Puducherry. The yard has fewer buses than this: the first ones get a bus (world/teases.ts BUS_TRIPS), the server knows them all
+ */
+export const TRIP_ORDER = ['smvec', 'mec', 'takshashila', 'smvmch', 'ptu', 'pu', 'nitpy', 'svcet', 'rgcet', 'acet', 'ccet', 'smvas'] as const;
+export type TripId = (typeof TRIP_ORDER)[number];
+export const doorCard = (id: DoorId): string => `open-${id}`;
+export const tripCard = (id: TripId): string => `bus-${id}`;
+
+/** Everything on campus that takes a vote: the server keeps no others (verify holds this against the board, the students and the teases) */
 export const VOTE_CARDS: readonly string[] = [
   UPVOTE,
   ...REACTIONS.map((r) => r.card),
   ...['campus-tasks', 'gate-sprint', 'surprise-viva', 'bora-drive', 'dept-turf', 'canteen-rush'],
   STORY_CARD,
   MAIN_BLOCK_CARD,
+  ...DOOR_IDS.map(doorCard),
+  ...TRIP_ORDER.map(tripCard),
 ];

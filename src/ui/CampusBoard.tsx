@@ -6,6 +6,7 @@ import { useVibe } from '../core/copy/VibeContext';
 import { paidRunsLeft } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import { CoinIcon } from './ProgressCard';
+import { ChaiJar } from './ChaiJar';
 import { HypeTotal } from './HypeTotal';
 import { TodayOnCampus } from './TodayOnCampus';
 import { HypeCount, HypeVote } from './HypeVote';
@@ -70,6 +71,8 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
           );
         })}
       </ul>
+      {/* under the sneak peeks and their votes: the maker's tip jar, last and quiet */}
+      <ChaiJar className="mt-2.5" />
     </Sheet>
   );
 };

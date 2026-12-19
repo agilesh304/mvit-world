@@ -184,6 +184,11 @@ import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct } from '
 import { FX_MAX } from '../src/core/classroom/dodgeFx';
 import { buildClassroom, setOwnFloor } from '../src/core/classroom/buildClassroom';
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
+import { BUS_COUNT, BUS_SPOTS, BUS_TRIPS, DOOR_SPOTS, TEASE_CARDS, TEASE_SPOTS, teaseNear } from '../src/core/world/teases';
+import { BUS_YARD, COLLEGE_BUS } from '../src/core/world/layout';
+import { DOOR_IDS, TRIP_ORDER, tripCard } from '../src/core/data/hypeBook';
+import { racePlace } from '../src/ui/CampusTease';
+import { CHAI_URL } from '../src/ui/ChaiJar';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 
@@ -4801,6 +4806,62 @@ console.log('\n== Selfie Mode ==');
   rig.dispose();
   const out = Math.abs(elbow.x) - Math.abs(shoulderN.x);
   check('Selfie Mode: Flex keeps the elbow by the body', out < 0.15 && elbow.y < shoulderN.y - 0.08, `elbow ${out.toFixed(2)} out from the shoulder, ${(shoulderN.y - elbow.y).toFixed(2)} below it`);
+}
+
+// ================================================================ Campus teases: closed doors, the Bus Yard's trips, the tip jar
+console.log('\n== Campus teases ==');
+{
+  // the yard's buses as build/props.ts places them: the line-up in its bays, and the one on the sand
+  const buses = [
+    { x: COLLEGE_BUS.position[0], z: COLLEGE_BUS.position[2], rot: COLLEGE_BUS.rotationY },
+    ...Array.from({ length: BUS_YARD.count }, (_, i) => ({ x: BUS_YARD.x0 + i * BUS_YARD.pitch, z: BUS_YARD.z, rot: BUS_YARD.rotY })),
+  ];
+  /** From a point to a bus's footprint (three's Y turn: local u along the bus, v across) */
+  const toBus = (x: number, z: number, b: (typeof buses)[number]) => {
+    const [dx, dz] = [x - b.x, z - b.z];
+    const u = dx * Math.cos(b.rot) - dz * Math.sin(b.rot);
+    const v = dx * Math.sin(b.rot) + dz * Math.cos(b.rot);
+    return Math.hypot(Math.max(Math.abs(u) - COLLEGE_BUS.length / 2, 0), Math.max(Math.abs(v) - COLLEGE_BUS.width / 2, 0));
+  };
+  const busFaults: string[] = [];
+  BUS_SPOTS.forEach((s, i) => {
+    const own = toBus(s.x, s.z, buses[i]);
+    const other = Math.min(...buses.filter((_, k) => k !== i).map((b) => toBus(s.x, s.z, b)));
+    if (own > 1.6 || other <= own) busFaults.push(`${s.tease.card} is ${own.toFixed(1)} from its bus, ${other.toFixed(1)} from another`);
+  });
+  check('every bus in the yard teases one trip, the SMV / Mailam group first, each card at its own bus',
+    BUS_COUNT === buses.length && BUS_SPOTS.length === BUS_COUNT && BUS_TRIPS.join() === TRIP_ORDER.slice(0, BUS_COUNT).join() &&
+      TRIP_ORDER.slice(0, 4).join() === 'smvec,mec,takshashila,smvmch' && busFaults.length === 0,
+    busFaults.join('; ') || `${BUS_COUNT} buses: ${BUS_TRIPS.join(', ')}`);
+
+  const placeFaults: string[] = [];
+  for (const s of TEASE_SPOTS) {
+    const name = s.tease.card;
+    if (!inWalkable(s.x, s.z)) placeFaults.push(`${name} is off the walkable area`);
+    const hit = hitAt(s.x, s.z, BODY);
+    if (hit) placeFaults.push(`${name} stands in ${hit}`);
+    if (!walkable.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < 0.8)) placeFaults.push(`${name} cannot be walked to from the gate`);
+    if (teaseNear(s.x, s.z) !== s) placeFaults.push(`${name} is not the card shown at its own spot`);
+    for (const p of SPOTS) if (Math.hypot(p.x - s.x, p.z - s.z) < p.reach + s.reach) placeFaults.push(`${name} overlaps the ${p.action} spot`);
+    if (Math.hypot(CL.CLASS_DOOR_SPOT.x - s.x, CL.CLASS_DOOR_SPOT.z - s.z) < 4.5 + s.reach) placeFaults.push(`${name} overlaps the Main Block tease`);
+  }
+  check('every tease stands on free ground anyone can walk to, clear of every other spot and the Main Block tease', placeFaults.length === 0, [...new Set(placeFaults)].slice(0, 5).join('; ') || `${TEASE_SPOTS.length} spots`);
+  check('every closed door has its tease, and every tease card is one the vote server keeps',
+    DOOR_IDS.every((id) => DOOR_SPOTS.some((s) => s.tease.kind === 'door' && s.tease.id === id)) && TEASE_CARDS.every((c) => VOTE_CARDS.includes(c)) && TEASE_CARDS.length === DOOR_IDS.length + BUS_COUNT,
+    `${TEASE_CARDS.length} cards`);
+
+  const copyFaults: string[] = [];
+  for (const [voiceName, c] of Object.entries(COPY)) {
+    for (const id of DOOR_IDS) if (!c.teases.doors[id].title.trim() || c.teases.doors[id].body.length > 130) copyFaults.push(`${voiceName}: the ${id} door`);
+    for (const id of TRIP_ORDER) if (!c.teases.buses[id].name.trim() || !c.teases.buses[id].line.trim() || c.teases.busTitle(c.teases.buses[id].name).length > 34 || c.teases.buses[id].line.length > 90) copyFaults.push(`${voiceName}: the ${id} bus`);
+    if (!c.chai.title.trim() || c.chai.body.length > 130 || !c.chai.cta.includes('☕')) copyFaults.push(`${voiceName}: the tip jar`);
+  }
+  check('the teases and the tip jar speak in both voices and fit their cards', copyFaults.length === 0, copyFaults.join('; '));
+
+  const book = { [tripCard('pu')]: ['aaaaaaaaaa', 'bbbbbbbbbb'], [tripCard('smvec')]: ['aaaaaaaaaa'], [tripCard('mec')]: ['cccccccccc'] };
+  check('the race for the next campus ranks the trips by votes (ties share a place), and says nobody has voted before the first vote',
+    racePlace({}, tripCard('smvec')) === null && racePlace(book, tripCard('pu')) === 1 && racePlace(book, tripCard('smvec')) === 2 && racePlace(book, tripCard('mec')) === 2 && racePlace(book, tripCard('acet')) === 4);
+  check('the tip jar is one plain https link to the maker\'s page', CHAI_URL === 'https://buymeachai.in/bytebreakers04');
 }
 
 // ================================================================ The Main Block classroom

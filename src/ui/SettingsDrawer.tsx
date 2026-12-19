@@ -3,6 +3,7 @@ import { sfx } from '../core/audio/sfx';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
 import { REACTIONS, UPVOTE, castHype, hasHyped, hype, hypeCount } from '../core/data/hype';
+import { ChaiJar } from './ChaiJar';
 import { VibeToggle } from './VibeToggle';
 import { MusicSlider } from './MusicSlider';
 
@@ -103,6 +104,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ lowSpec, onToggl
           <MusicSlider />
         </div>
         <UpvoteGame />
+        <ChaiJar className="mt-2.5" />
       </section>
     </div>
   );

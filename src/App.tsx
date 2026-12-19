@@ -102,6 +102,8 @@ import type { ClassView } from './core/classroom/framing';
 import { classroomPalette } from './core/classroom/classroomPalette';
 import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
 import { MainBlockTease } from './ui/classroom/MainBlockTease';
+import { CampusTease } from './ui/CampusTease';
+import { teaseNear, type TeaseSpot } from './core/world/teases';
 import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
 import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
 import { leaguePalette } from './core/league/leaguePalette';
@@ -1182,6 +1184,8 @@ export function App() {
   const goToClass = useCallback(() => classroomRef.current.enter(), []);
   /** Near the Main Block's glass doors: the "Opening soon" tease and Go to Class */
   const [atMainBlock, setAtMainBlock] = useState(false);
+  /** At a closed door or a bus in the yard: its "Opening soon" or trip card (world/teases.ts). The same object while it stays, so no re-render */
+  const [teaseSpot, setTeaseSpot] = useState<TeaseSpot | null>(null);
   const onLeaveLeague = useCallback(() => league.current.leave(), []);
   const startFromLobby = useCallback(() => {
     sfx.unlock();
@@ -1459,6 +1463,7 @@ export function App() {
       setHeadingDeg(Math.round(heading) % 360);
       setSpot(asleepRef.current ? null : spotNear(x, z));
       setAtMainBlock(!asleepRef.current && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
+      setTeaseSpot(asleepRef.current ? null : teaseNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -1778,6 +1783,7 @@ export function App() {
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
       {roaming && atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <MainBlockTease onGo={shownSpot === 'classroom' ? undefined : goToClass} />}
+      {roaming && teaseSpot && !atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <CampusTease tease={teaseSpot.tease} />}
       {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />

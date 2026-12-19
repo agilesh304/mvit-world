@@ -10,6 +10,7 @@ import type { SpotAction } from '../world/spots';
 import type { AvatarStyle } from '../characters/avatarMesh';
 import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
+import type { DoorId, TripId } from '../data/hypeBook';
 import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
@@ -99,6 +100,21 @@ export interface Copy {
     live: string; bump: string; bumpSent(name: string): string; bumped(name: string): { title: string; body: string }; says: string; lines: string[] };
   /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
   hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string; /** every student's Support Story together, as one feature on the leaderboard */ stories: string };
+  /**
+   * The Main Block tease's pattern at more places (world/teases.ts): closed doors ("Opening soon") and a trip to another campus at every bus in
+   * the Bus Yard. `race`: where this campus stands among the trips (1 = most hyped); `raceNone`: nobody voted for any trip yet
+   */
+  teases: {
+    doorTag: string;
+    doors: Record<DoorId, { title: string; body: string }>;
+    busTag: string;
+    busTitle(name: string): string;
+    buses: Record<TripId, { name: string; line: string }>;
+    race(place: number, of: number): string;
+    raceNone: string;
+  };
+  /** Buy Me a Chai: the student maker's tip jar, in the ⚙ drawer and at the foot of the Campus Board. Never pushy */
+  chai: { title: string; body: string; cta: string };
   npcs: Record<string, { quote: string; bio: string }>;
   daily: {
     dateline(date: string, number: number): string;
@@ -713,6 +729,39 @@ const GENERAL: Copy = {
     top: 'Top hyped features',
     none: 'No hype yet. Cast the first vote below.',
     stories: 'NPC Stories & Quests',
+  },
+  teases: {
+    doorTag: 'Opening soon',
+    doors: {
+      auditorium: { title: 'MVIT Auditorium', body: 'Culturals, symposiums and the farewell stage are being set up inside. Hype it to open these doors first.' },
+      dining: { title: 'Hostel Dining Hall', body: 'Long tables, hot meals and the dinner rush are still cooking. Vote if you want a seat.' },
+      labs: { title: 'Department Labs', body: 'Workstations, circuit benches and workshops behind this door. Your hype decides what opens next.' },
+      library: { title: 'Central Library', body: 'A quiet reading hall, reference shelves and old question papers. Coming soon.' },
+      hostel: { title: 'Hostel Block', body: 'Rooms, the terrace and late-night stories. The warden says not yet.' },
+    },
+    busTag: 'Coming soon? Hype it!',
+    busTitle: (name) => `Bus to ${name}`,
+    buses: {
+      smvec: { name: 'SMVEC', line: 'Our sister campus at Madagadipet, one bus ride away.' },
+      mec: { name: 'Mailam Engineering College', line: 'Out to Mailam near Villupuram, a sister campus of the group.' },
+      takshashila: { name: 'Takshashila', line: 'Road trip to Takshashila University at Ongur, near Tindivanam.' },
+      smvmch: { name: 'SMVMCH', line: 'The medical college and hospital, right next door.' },
+      ptu: { name: 'PTU (PEC)', line: 'Puducherry Technological University at Kalapet, the old PEC.' },
+      pu: { name: 'Pondicherry University', line: 'The big green campus at Kalapet.' },
+      nitpy: { name: 'NIT Puducherry', line: 'All the way down to Karaikal.' },
+      svcet: { name: 'SVCET', line: 'Sri Venkateshwaraa College of Engineering & Technology.' },
+      rgcet: { name: 'RGCET', line: 'Rajiv Gandhi College of Engineering & Technology.' },
+      acet: { name: 'Achariya (ACET)', line: 'Achariya College of Engineering Technology.' },
+      ccet: { name: 'Christ College (CCET)', line: 'Christ College of Engineering and Technology.' },
+      smvas: { name: 'SMV Arts, Pharmacy & Poly', line: "The group's arts, pharmacy and polytechnic campuses." },
+    },
+    race: (place, of) => `#${place} of ${of} in the race for the next campus`,
+    raceNone: 'No votes yet. Start the race for the next campus!',
+  },
+  chai: {
+    title: 'Made by a student',
+    body: 'MVIT World is free and built after classes. If it made you smile, a chai keeps the next update brewing.',
+    cta: '☕ Buy me a chai',
   },
   npcs: {
     'npc-aarav': {
@@ -1699,6 +1748,39 @@ const LOCAL: Copy = {
     top: 'Top la irukkura features',
     none: 'Innum vote illa. Mudhal vote nee podu!',
     stories: 'Campus Kadhaigal & Quests',
+  },
+  teases: {
+    doorTag: 'Seekiram varudhu',
+    doors: {
+      auditorium: { title: 'MVIT Auditorium', body: 'Culturals, symposium, farewell stage ellaam ulla ready aagudhu. Gethu kudu, indha door dhaan first open aagum!' },
+      dining: { title: 'Hostel Dining Hall', body: 'Saapadu, long table, night rush ellaam innum samaikudhu. Pasi irundha vote podu!' },
+      labs: { title: 'Department Labs', body: 'System lab, circuit bench, workshop ellaam indha door pinnaadi. Un vote dhaan next enna open nu decide pannum.' },
+      library: { title: 'Central Library', body: 'Silent hall, reference books, old question papers... seekiram varudhu. Shhh, vote podu.' },
+      hostel: { title: 'Hostel Block', body: 'Room, terrace, night kadhaigal ellaam inga dhaan. Warden innum "wait pannu" nu solraaru!' },
+    },
+    busTag: 'Varuma? Gethu kudu!',
+    busTitle: (name) => `${name} bus`,
+    buses: {
+      smvec: { name: 'SMVEC', line: 'Namma sister campus, Madagadipet. Oru bus ride dhaan!' },
+      mec: { name: 'Mailam Engineering College', line: 'Mailam varaikkum long ride. Window seat ah ippove book pannu!' },
+      takshashila: { name: 'Takshashila', line: 'Tindivanam pakkam Ongur ku road trip! Snacks eduthuko, dhooram konjam jaasthi.' },
+      smvmch: { name: 'SMVMCH', line: 'Pakkathula dhaan medical college. White coat friends ah paaka polaama?' },
+      ptu: { name: 'PTU (PEC)', line: 'Kalapet PEC, ippo PTU. ECR breeze oda oru ride!' },
+      pu: { name: 'Pondicherry University', line: 'Kalapet la periya green campus. Cycle illaama suthi paaka mudiyaadhu!' },
+      nitpy: { name: 'NIT Puducherry', line: 'Karaikal varaikkum! Idhu bus illa, full tour.' },
+      svcet: { name: 'SVCET', line: 'SVCET ku oru visit. Anga friends irundha hi sollu!' },
+      rgcet: { name: 'RGCET', line: 'RGCET pakkam oru round. Symposium season la semma crowd!' },
+      acet: { name: 'Achariya (ACET)', line: 'Achariya campus ku oru ride. Vote pottu route ah confirm pannu!' },
+      ccet: { name: 'Christ College (CCET)', line: 'CCET ku oru trip. Gethu kudu, bus kelambum!' },
+      smvas: { name: 'SMV Arts, Pharmacy & Poly', line: 'Arts, pharmacy, poly, ellaarukkum oru bus!' },
+    },
+    race: (place, of) => `Next campus race la #${place} / ${of}`,
+    raceNone: 'Innum yaarum vote podala. Race ah nee start pannu!',
+  },
+  chai: {
+    title: 'Oru student pannadhu',
+    body: 'MVIT World free dhaan, class mudinjadhum build pannadhu. Pidichirundha, oru chai vaangi kudu, next update ku fuel!',
+    cta: '☕ Oru chai vaangi kudu',
   },
   npcs: {
     'npc-aarav': say('npc-aarav', 'Oru bug fix panna vandhen, ippo maintainer aagitten. 4 manikku courtyard steps ku vaa, pudhu build kaatren.'),
