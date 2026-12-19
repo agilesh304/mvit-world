@@ -3,6 +3,26 @@
 _Last updated: 2026-12-19 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (late night): live players not meeting, diagnosed; relay fix committed locally as `cd281f2` (not pushed or deployed: waits
+  for the user's TURN key and go).** The user's two devices could not see each other.
+  - **Root cause**: no working TURN relay since `b4be14e` (2026-12-15). `PEER_OPTIONS` was STUN only, because PeerJS's default relays
+    (`eu-0` / `us-0.turn.peerjs.com`) have no DNS record (rechecked 2026-12-19: SOA only). Devices with no direct path (mobile data,
+    carrier-grade NAT: the user's ISP hands one device different public IPv4s) never open a data channel. The guest then calls the hub
+    `silent()` after 8 s, hops to the next channel and becomes a hub alone, and its probes back fail the same way. Both play alone,
+    with no error shown. **Not** the classroom work: `setCampusAway(asleep)` is a straight rename of `arenaOn`, `asleep` is false
+    outdoors, `LiveLayer` mounts, and the presence files are unchanged since `7324400`.
+  - **Evidence** (headless Edge on live, `RTCPeerConnection` instrumented): two tabs on this laptop meet and render (name plates and
+    bodies); the user's device on the same Wi-Fi (192.168.1.5, "Agilesh") connects within 0.3 s; a ghost hub-0 (registered, offers
+    `EXPIRE`) spread players over channels 0-2 until probes regrouped them; a tab forced to relay-only ICE (a strict NAT) sees nobody
+    for the whole run, and its probes die (it had no relay candidates at all).
+  - **Fix** (`cd281f2`): `core/net/iceServers.ts` (STUN + relays from `/api/turn`, checked, port 53 dropped, cached near expiry, STUN
+    only on any failure or in `vite dev`), `functions/api/turn.ts` (Cloudflare TURN `generate-ice-servers`, 24 h credentials,
+    memoised 12 h, empty list without secrets; the token never reaches the browser). Campus channel and league rooms both use it.
+    Verify ALL CHECKS PASSED (3 new); `tsc` clean; on a preview build with a stand-in relay, every game `RTCPeerConnection` carries
+    STUN + the relay, and two tabs meet, zero errors.
+  - **To finish (user)**: Cloudflare dashboard, Realtime, TURN Server, create a key; on the Pages project `mvit-world`, Settings,
+    Variables and Secrets (Production), add `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` (encrypted). Then push + deploy, and rerun the
+    relay-only two-tab check (`scratchpad presence/two.mjs <live> relay`) on live: tab B should see tab A.
 - **2026-12-19 (late night): v1 demo live. Pushed `a5a425f..de66ecb` to `origin/main` and deployed on the user's word.** Cloudflare Pages
   deployment **`24f4a8b4-0f20-44dc-91dc-725d81f3a29d`** (https://24f4a8b4.mvit-world.pages.dev, Production, `main`, from `de66ecb`);
   https://mvit-world.pages.dev serves the same `index--PFXD5gg.js` as the local build; `/api/votes` still `kept: true`. Shipped: the
