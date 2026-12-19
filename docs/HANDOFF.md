@@ -3,6 +3,16 @@
 _Last updated: 2026-12-19 (afternoon). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (late): tones, light and contact shadows matched to the clip (`c571fa5`, local; not pushed or deployed). Step 4 waits for
+  the user's green light.** The user found the pass below washed out. Tones were sampled from the clip's frames (median colours per
+  surface; script idea: crop regions of `ffmpeg` stills and of `tmp_shots`, compare) and matched within ~10%: walls ~147-164 lum
+  (clip 155-165), desk tops ~155-170, under the desks ~35 (clip 35). How: `classroomPalette` (warm sun `[62, 58, -10]` 1.4, fill
+  `#f3ede5`/`#a69f96` 2.6); `bakeDaylight` in `buildClassroom.ts` multiplies the solid and own meshes' vertex colours (window-side
+  falloff, front corner, the window wall against the light, contact near the floor, warm shade); the floor print (atlas `floor`,
+  `textures.ts` now imports `BENCH`/`PODIUM`/`ROOM` from the layout) is slate cement with a pool under every desk and bench and dark
+  wall/podium edges; colours in `ROOM_COLOURS`; print emissive 0.1. Poster `POSTER` z 3.95, 0.9 x 1.125 m from 1.42 m. Short landscape
+  hides the hub badge's hint. Note for Step 5: the player's bench's pool is painted on the floor, so it stays put when the bench tumbles.
+  Verify ALL CHECKS PASSED, `tsc` clean, `npm run shots -- class` 15 / 15 PASS, 0 overlaps, compared side by side with the clip.
 - **2026-12-19 (evening): the classroom's visual and HUD pass (`3764d83`, local; not pushed or deployed). Step 4 is on hold until the
   user has looked.** The user's phone test of Step 3: the UI and the room felt like another game. Fixed against the clip's frames:
   - **Room**: cream walls (`#f5e4d0`), ceiling 3.75 m, polished grey cement floor as a print (atlas `floor`, the windows' daylight painted
