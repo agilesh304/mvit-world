@@ -1,8 +1,35 @@
 # Handoff
 
-_Last updated: 2026-12-19 (afternoon). Update this file at the end of every session._
+_Last updated: 2026-12-19 (night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (night): Last Bench Dodge playable end to end, the Digital Board live: Steps 4-7 committed locally (`41d7562` rules,
+  `6940566` scene, `8bdf349` board, `219e702` HUD/touch/audio/shots; not pushed or deployed: the user tests on a phone via
+  `npm run dev -- --host`).** Before them, `18fb121`: the entry cuts inside the closed room (dark `INDOOR_CLEAR`, the skin box,
+  `classReady` only once the lens stands inside) and the board's card waits for `classSettled`.
+  - **Step 5 (scene)**: `lecturerRig.ts` (three original lecturers on the guards' `guard-rig-15` program: senior in pale blue with
+    spectacles, a maroon saree with jasmine, a young lecturer with a lanyard; chalk in the whistle slot, duster in the torch slot, a "!"
+    mark), `dodgeFx.ts` (one instanced mesh, 96 max: telegraph dots, chalk, dusters, puffs, shadows, the notebook), `DodgeLayer.tsx` (the
+    run in `session.memory.dodge`, keys, sounds, slow-mo knockout: the bench tips on its back legs, `setOwnFloor` up -> bare -> fallen,
+    `knockoutShot` from behind the right-hand pair's back bench, `KNOCK_SAFE` keeps the fall clear of the scorecard). Telegraph dots
+    fade out within 0.9 m of the lens (the arc ends on the player). Floor copies are padded 3 px against atlas bleed; the fallen
+    shadow is soft (`FALLEN_SOFT`) and verify proves it fades inside the patch. 9 calls max for the dodge on top of the room's 4.
+  - **Step 6 (board)**: `core/data/concepts.json` (CSE, IT, AI&DS, ECE, EEE, MECH, CIVIL; 5 each, General + Local) behind
+    `ConceptRepository` (`conceptBoard` in `data/index.ts`: swap one line for an API). Daily turnover at the press hour, the player's
+    department first (Visitor -> CSE), pills + arrow keys; `setClassScreen` repaints the in-room screen (pills, subject, title, gist)
+    in the same voice, kept through texture refreshes.
+  - **Step 7 (HUD, touch, audio)**: `DodgeHud.tsx` touch kit (upright: lean | duck | lean bar with the notebook above; sideways:
+    leans under the left thumb, duck + notebook under the right; pointer capture, released on up/cancel/unmount), toasts (close one,
+    blocked, wave, notebook ready, the knockout), touch hint, score panel (top-right when sideways, so the "!" stays clear), scorecard
+    with close calls / saves / wave reached, PB (`dodgeBest.ts`) and instant Retry (R / Enter). Music: `class` mode (day track,
+    1100 Hz low-pass) punched into `chase` by `classroomMusic()` at score 20 or the third lecturer; App subscribes to that answer only.
+  - **Measured**: verify ALL CHECKS PASSED on each commit (Step 6 checked from an exported snapshot of the index). `npm run shots --
+    class`: tease, curtain, door, board (+ Local), bench (bot) and knockout on phone / landscape / desktop, 0 overlaps;
+    `gpu-classroom` (Smooth, 950 x 426, bot mid-run): 60 fps, GPU 3.1 ms/frame, 7 calls. `music-class` (low-pass 1100) and
+    `music-class-rush` (chase).
+  - **Tuning knobs** if the phone test says too hard / too easy: `rules.ts` `DODGE` (`gap` 1.55 -> 0.62 s between throws, `windup`
+    0.95 -> 0.5, `fullAt` 60 s to full pace), `WAVES` (10 / 25), `COVER` (15, 2 charges); `classMusic.ts` `RUSH`.
+  - **Next**: the user's phone test; then V1.1 (PT Sir cameo, share card with the impact frame, ceiling fans turning).
 - **2026-12-19 (late): tones, light and contact shadows matched to the clip (`c571fa5`, local; not pushed or deployed). Step 4 waits for
   the user's green light.** The user found the pass below washed out. Tones were sampled from the clip's frames (median colours per
   surface; script idea: crop regions of `ffmpeg` stills and of `tmp_shots`, compare) and matched within ~10%: walls ~147-164 lum
