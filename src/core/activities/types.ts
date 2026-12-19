@@ -4,6 +4,7 @@ import type { ActivityReward, MatchPayout } from '../data/progressRules';
 import type { MatchReport, PlayerProgress, PressDay, TwoVoices } from '../data/types';
 import type { CampusNPC } from '../npcs/mockRoster';
 import type { ArenaSiteAnchor } from '../world/anchors';
+import type { CampusShell } from '../world/campusScene';
 import type { WindowId } from '../world/spots';
 import type { Store } from './store';
 
@@ -38,10 +39,11 @@ export interface ActivityPlugin {
   /** For kind 'arena' */
   arena?: ArenaSpec;
   /**
-   * A scene of its own (Ground League): while it runs the campus sleeps. Its people, guards, dog and seasonal decor unmount, its chunks hide
-   * but for the skyline round the Sports Ground, and App swaps the two worlds behind a curtain
+   * A scene of its own: while it runs the campus sleeps. Its people, guards, dog and seasonal decor unmount, its chunks hide but for the
+   * shell named (`skyline`: Ground League, the terrain, trees and sky round the Sports Ground; `indoor`: a room, nothing of the campus at
+   * all), and App swaps the two worlds behind a curtain
    */
-  hibernate?: boolean;
+  hibernate?: CampusShell;
 }
 
 export interface ArenaSpec {

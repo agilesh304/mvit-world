@@ -37,15 +37,19 @@ export interface CampusScene {
   /** Refill the shadow-only tree meshes for the square the sun's shadow camera covers (Lookdev calls it before each redraw) */
   refreshShadows(camera: THREE.OrthographicCamera): void;
   /**
-   * Ground League's scene swap (core/league): asleep, only the skyline round the Sports Ground stays drawn (`SKYLINE_SHELL`: the terrain, the
-   * east blocks and sheds, trees and palms, their contact shade, the sky). Waking puts back exactly what was drawn before
+   * A scene of its own has the screen: the campus sleeps, and only the shell named stays drawn (`CAMPUS_SHELLS`). `skyline` (Ground League)
+   * keeps the terrain, the east blocks and sheds, trees and palms, their contact shade and the sky round the Sports Ground; `indoor` (a
+   * room) keeps nothing. null wakes it, putting back exactly what was drawn before
    */
-  setHibernate(asleep: boolean): void;
+  setHibernate(shell: CampusShell | null): void;
   dispose(): void;
 }
 
 /** What the campus keeps drawn while Ground League has the screen: the shell of MVIT round the arena */
-export const SKYLINE_SHELL = new Set(['chunk-ground', 'chunk-neighboursEast', 'trees-near', 'trees-far-south', 'trees-far-north', 'palms-near', 'palms-far', 'shadow-trees', 'shadow-palms', 'contact-shade', 'sky']);
+export const SKYLINE_SHELL: ReadonlySet<string> = new Set(['chunk-ground', 'chunk-neighboursEast', 'trees-near', 'trees-far-south', 'trees-far-north', 'palms-near', 'palms-far', 'shadow-trees', 'shadow-palms', 'contact-shade', 'sky']);
+/** How much of the campus a sleeping scene keeps: `skyline` round an outdoor arena, `indoor` none at all (a closed room, no sky) */
+export type CampusShell = 'skyline' | 'indoor';
+export const CAMPUS_SHELLS: Readonly<Record<CampusShell, ReadonlySet<string>>> = { skyline: SKYLINE_SHELL, indoor: new Set() };
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -399,7 +403,8 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   ];
   for (const [mesh, spec] of zoned) tagZone(mesh, spec);
   const view = { camera: new THREE.Vector3(), focus: detailView.focus, drone: false, fast: !highDetail };
-  let asleep = false;
+  /** The shell kept while asleep; null when awake */
+  let keep: ReadonlySet<string> | null = null;
   let lampsOn = false;
   const awake = new Map<THREE.Object3D, boolean>();
   const isNear = new Array<boolean>(plan.near.length).fill(true);
@@ -410,7 +415,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const updateDetail = (camera: THREE.Vector3) => {
     view.camera.copy(camera);
     view.drone = detailView.drone;
-    for (const [mesh, spec] of zoned) mesh.visible = !asleep && zoneDrawn(spec, view);
+    for (const [mesh, spec] of zoned) mesh.visible = !keep && zoneDrawn(spec, view);
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
@@ -432,7 +437,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       const mesh = planted[name];
       list.forEach((p, i) => placePlant(mesh, i, p));
       mesh.count = list.length;
-      mesh.visible = list.length > 0 && !(asleep && !SKYLINE_SHELL.has(name));
+      mesh.visible = list.length > 0 && (!keep || keep.has(name));
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -459,17 +464,20 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     }
   };
 
-  const setHibernate = (on: boolean) => {
-    if (on === asleep) return;
-    asleep = on;
-    if (on) {
-      awake.clear();
-      for (const o of group.children) {
-        awake.set(o, o.visible);
-        if (!SKYLINE_SHELL.has(o.name)) o.visible = false;
+  const setHibernate = (shell: CampusShell | null) => {
+    const next = shell ? CAMPUS_SHELLS[shell] : null;
+    if (next === keep) return;
+    if (next) {
+      // the picture is saved once, on falling asleep: a change of shell while asleep hides from that same picture
+      if (!keep) {
+        awake.clear();
+        for (const o of group.children) awake.set(o, o.visible);
       }
+      keep = next;
+      for (const [o, v] of awake) o.visible = v && next.has(o.name);
       return;
     }
+    keep = null;
     for (const [o, v] of awake) o.visible = v;
     awake.clear();
     pools.visible = lampsOn;
@@ -492,7 +500,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       canteenMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.6;
       roadMaterial.emissiveIntensity = 0.08 + palette.nightFactor * 0.2; // reflective sheeting catching a lamp
       lampsOn = palette.lampBulbIntensity > 0.2;
-      pools.visible = lampsOn && !asleep;
+      pools.visible = lampsOn && !keep;
     },
     dispose() {
       owned.forEach((o) => o.dispose());

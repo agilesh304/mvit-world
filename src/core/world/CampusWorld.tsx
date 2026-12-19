@@ -11,7 +11,7 @@ import { THIN_COLLIDER } from '../controller/viewModes';
 import { Lookdev } from '../scene/Lookdev';
 import { CAMPUS_ANCHORS } from './anchors';
 import { buildCampus } from './build';
-import { createCampusScene } from './campusScene';
+import { createCampusScene, type CampusShell } from './campusScene';
 import { createTrunkCollider } from './foliage';
 import { SATELLITE_CALIBRATION } from './layout';
 import { sharedUniforms } from './materials';
@@ -28,10 +28,11 @@ interface CampusWorldProps {
   /** Drone view: skyline zones stay drawn however far (perf/detailZones.ts) */
   drone?: boolean;
   /**
-   * Ground League has the screen (core/league): the campus sleeps. Only the skyline shell stays drawn (campusScene.ts `SKYLINE_SHELL`),
-   * the season's layers unmount, and the sun's shadow square is pinned to `shadowPin` instead of following the player
+   * A scene of its own has the screen (Ground League, a classroom): the campus sleeps. Only the shell named stays drawn (campusScene.ts
+   * `CAMPUS_SHELLS`: `skyline` round the Sports Ground, `indoor` nothing), the season's layers unmount, and the sun's shadow square is
+   * pinned to `shadowPin` (when given) instead of following the player
    */
-  hibernate?: boolean;
+  hibernate?: CampusShell | null;
   shadowPin?: { x: number; z: number; half: number } | null;
 }
 
@@ -54,7 +55,7 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   envVersion = 0,
   showSatelliteOverlay = false,
   drone = false,
-  hibernate = false,
+  hibernate = null,
   shadowPin = null,
 }) => {
   const { PropsLayer, VfxLayer, Interactables } = season;
@@ -108,9 +109,9 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
         </Suspense>
       )}
 
-      {!hibernate && PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} highDetail={highDetail} />}
-      {!hibernate && VfxLayer && <VfxLayer anchors={CAMPUS_ANCHORS} />}
-      {!hibernate && Interactables && <Interactables anchors={CAMPUS_ANCHORS} />}
+      {hibernate === null && PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} highDetail={highDetail} />}
+      {hibernate === null && VfxLayer && <VfxLayer anchors={CAMPUS_ANCHORS} />}
+      {hibernate === null && Interactables && <Interactables anchors={CAMPUS_ANCHORS} />}
     </group>
   );
 };

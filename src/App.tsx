@@ -184,7 +184,7 @@ export function App() {
   const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>(() => parseCameraMode(searchParams.get('view')));
   /** In a Ground League match only Shoulder and Eyes: the view key and button toggle the two */
-  const cycleCameraMode = useCallback(() => setCameraMode((m) => (arenaRef.current ? nextLeagueCameraMode(m) : nextCameraMode(m))), []);
+  const cycleCameraMode = useCallback(() => setCameraMode((m) => (leagueRef.current ? nextLeagueCameraMode(m) : nextCameraMode(m))), []);
   const [teleportCmd, setTeleportCmd] = useState<TeleportCommand | null>(null);
   const [telemetry, setTelemetry] = useState<DebugTelemetry>({
     fps: 60,
@@ -382,23 +382,31 @@ export function App() {
     sfx.unlock(); // inside a tap
     heroKick();
   }, []);
-  /** Ground League runs: the campus sleeps (only its skyline stays), its people and props step out, the arena has the ground */
-  const arenaOn = session?.plugin.hibernate === true;
-  const arenaRef = useRef(arenaOn);
-  arenaRef.current = arenaOn;
+  /**
+   * A scene of its own has the screen (Ground League, the classroom): the campus sleeps but for the plugin's shell (`skyline` or `indoor`),
+   * its people, stands, guards, dog, PT Sir and seasonal layers step out, no spot answers and nobody on the channel sees the player
+   */
+  const shell = session?.plugin.hibernate ?? null;
+  const asleep = shell !== null;
+  const asleepRef = useRef(asleep);
+  asleepRef.current = asleep;
+  /** Ground League runs: the arena has the ground, with its night palette, shadow square, HUD, camera modes and music */
+  const leagueOn = session?.plugin.id === GROUND_LEAGUE_ID;
+  const leagueRef = useRef(leagueOn);
+  leagueRef.current = leagueOn;
   /** Ground League's Squad Lobby is up on the pitch (before a match, or back from one) */
   const room = useStore(squad);
-  const lobbyOn = arenaOn && room.phase === 'lobby';
+  const lobbyOn = leagueOn && room.phase === 'lobby';
   /** Ground League's Custom HUD editor is open (from the lobby or the match menu); it closes with the arena */
   const hudEditOn = useStore(hudEditing);
   useEffect(() => {
-    if (!arenaOn) hudEditing.set(false);
-  }, [arenaOn]);
+    if (!leagueOn) hudEditing.set(false);
+  }, [leagueOn]);
   const nightPalette = useMemo(() => leaguePalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   /** The live title screen at the gate, before the first arrival: at night unless the URL names an hour */
   const titleOn = spawnModalOpen && !hasArrived;
   const titlePalette = useMemo(() => buildWorldPalette(timeParam ?? TITLE_HOUR, activeSeason.palettePatch), [timeParam, activeSeason.palettePatch]);
-  const worldPalette = arenaOn ? nightPalette : titleOn ? titlePalette : palette;
+  const worldPalette = leagueOn ? nightPalette : titleOn ? titlePalette : palette;
   // The windows wake by the live IST clock, not the hour the page loaded at (that froze a few rooms mid-blink for good). Only on the live
   // palette: `?time=`, the films, the title's night and the arena keep their own hour's wake. A uniform, no React state; every 5 s also
   // puts it back after a scene rebuild re-applies the palette
@@ -674,7 +682,7 @@ export function App() {
   // The world's soundscape (audio/worldAmbience.ts): breeze and birds by day, crickets after dusk with chimes at APJ Space at Christmas, the
   // crowd and the drum in Ground League. A bench and the cut-scene have their own
   const partNow = dayPartOf(hour);
-  const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : arenaOn ? 'arena' : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
+  const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : leagueOn ? 'arena' : asleep ? null : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
   useWorldAmbience(worldScene);
   useEffect(() => setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0), [district.id, activeSeason.id, worldScene]);
   // ---- Christmas at APJ Space (seasons/christmas, through seasons/festive.ts): the wish star, the instant catch, a friend's wish link
@@ -722,7 +730,7 @@ export function App() {
     if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear });
     else leaveCampus();
   }, [onCampus, profile, wear]);
-  useEffect(() => setCampusAway(arenaOn), [arenaOn]);
+  useEffect(() => setCampusAway(asleep), [asleep]);
   useEffect(() => () => leaveCampus(), []);
   useEffect(() => startVoteSync(), []);
   /** Another player, or a student of the campus, close enough to wave at */
@@ -752,8 +760,8 @@ export function App() {
   };
   const closeLive = useCallback(() => setLivePeer(null), []);
   useEffect(() => {
-    if (selectedNpc || busy || seat || arenaOn) setLivePeer(null);
-  }, [selectedNpc, busy, seat, arenaOn]);
+    if (selectedNpc || busy || seat || asleep) setLivePeer(null);
+  }, [selectedNpc, busy, seat, asleep]);
   const chatNowRef = useRef(() => {});
   chatNowRef.current = () => {
     if (waveTarget?.kind === 'live') openLive(waveTarget.id);
@@ -773,13 +781,13 @@ export function App() {
     sendAct(id, act);
   };
   campusEvents.acted = (p, act) => {
-    if (!once(`acted-${p.id}`, 2) || arenaRef.current) return;
+    if (!once(`acted-${p.id}`, 2) || asleepRef.current) return;
     sfx.hello(true);
     sfx.buzz(20);
     sayCopy((c) => (act === BUMP ? c.person.bumped(p.card.name) : { title: p.card.name, body: c.person.lines[act] }));
   };
   campusEvents.wavedAt = (p) => {
-    if (!once(`waved-${p.id}`, 5) || arenaRef.current) return;
+    if (!once(`waved-${p.id}`, 5) || asleepRef.current) return;
     sfx.hello(true);
     sfx.buzz(20);
     sayCopy((c) => c.person.wavedAt(p.card.name));
@@ -797,7 +805,7 @@ export function App() {
   wearIdRef.current = wearIdNow;
   guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
   /** While a guard asks, the action button is his question */
-  const shownSpot: SpotAction | null = arenaOn ? null : watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : dogNear && held ? 'feed' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -876,7 +884,7 @@ export function App() {
   /** He is out after you right now (whistle or run): the HUD's warning and the music's chase pulse follow it */
   const [ptChasing, setPtChasing] = useState(false);
   /** The HUD's PT Sir warning: chasing; on patrol for a meter below 50 (day or Night Duty); nothing once he is rested off or the meter is back */
-  const ptWarning: PtWarning = arenaOn ? null : ptChasing ? 'chase' : ptInput.current.eligible ? (ptInput.current.night ? 'night' : 'patrol') : null;
+  const ptWarning: PtWarning = asleep ? null : ptChasing ? 'chase' : ptInput.current.eligible ? (ptInput.current.night ? 'night' : 'patrol') : null;
   // The music (audio/soundtrack.ts, musicManifest.ts): the title's theme, then the campus by the IST hour, PT Sir's pulse under his patrol
   // and his chase, the chase track low under Ground League's crowd, quiet in the cut-scene
   // Sheru Bhai's lounge: inside the gazebo the night track plays behind a warm low-pass (in at 3.8 m from its middle, out past 4.6)
@@ -894,7 +902,7 @@ export function App() {
     : pickMusic({
         title: titleOn,
         quiet: cutOn,
-        league: arenaOn,
+        league: leagueOn,
         chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID,
         watch: ptWarning === 'patrol' || ptWarning === 'night',
         lounge: inLounge && roaming,
@@ -910,7 +918,7 @@ export function App() {
   // Holiday Snap, a cut-scene or a PT Sir chase: any of those starting puts the phone away. The HUD and the touch controls step aside while it is on
   const selfieMode = useStore(selfieOn);
   const onVipSofa = seat?.id === VIP_SEAT_ID;
-  const selfieAllowed = roaming && hasArrived && !titleOn && !arenaOn && (!seat || onVipSofa) && !snapping && !ptChasing && !cutOn;
+  const selfieAllowed = roaming && hasArrived && !titleOn && !asleep && (!seat || onVipSofa) && !snapping && !ptChasing && !cutOn;
   /** Make It Rain from his sofa or from a selfie beside him (he is in the picture): the same act as the spot by him */
   const rainNow = useCallback(() => sheruActs.current.rain(), []);
   const nearSheru = VIP_ON && Math.hypot(playerPosRef.current.x - SHERU_AT[0], playerPosRef.current.z - SHERU_AT[1]) < SHERU_SELFIE_RANGE;
@@ -1051,7 +1059,7 @@ export function App() {
   const near = (x: number, z: number) => Math.hypot(playerPosRef.current.x - x, playerPosRef.current.z - z) < 1.5;
   /** `where`: stand somewhere else on the ground than Blue's first spawn (`?arena=1&at=...`, for the shots) */
   const enterLeague = (where?: { position: [number, number, number]; yaw: number }) => {
-    if (swapping.current || arenaRef.current) return;
+    if (swapping.current || asleepRef.current) return;
     swapping.current = true;
     thumbStick.release();
     sfx.unlock(); // inside a tap or a key press
@@ -1093,7 +1101,7 @@ export function App() {
     });
   };
   const leaveLeague = () => {
-    if (swapping.current || !arenaRef.current) return;
+    if (swapping.current || !leagueRef.current) return;
     swapping.current = true;
     thumbStick.release();
     setCurtainBack(true);
@@ -1253,7 +1261,7 @@ export function App() {
     // `?xmas=1&from=Name&dept=CSE` (a friend's wish link): straight to the tree, their star lit and waiting
     if (friendWish && !at && !bench && searchParams.get('arena') !== '1')
       later(1000, () => {
-        if (arenaRef.current || swapping.current) return;
+        if (asleepRef.current || swapping.current) return;
         const { position, yaw } = WISH_ARRIVAL;
         movePlayer(position, yaw, true);
         whenAt(position[0], position[2], () => {
@@ -1368,7 +1376,7 @@ export function App() {
       playerPosRef.current = { x, y, z };
       // whole degrees: the compass needs no finer, and an unchanged value skips App's re-render (it came 10 times a second on any turn)
       setHeadingDeg(Math.round(heading) % 360);
-      setSpot(arenaRef.current ? null : spotNear(x, z));
+      setSpot(asleepRef.current ? null : spotNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -1396,7 +1404,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!roaming || e.repeat || e.ctrlKey || e.metaKey || e.altKey || selfieOn.get()) return;
-      if (e.code === 'KeyQ') return arenaRef.current ? undefined : eatNow(); // in the arena Q is the next splash gear
+      if (e.code === 'KeyQ') return asleepRef.current ? undefined : eatNow(); // in the arena Q is the next splash gear
       if (e.code !== 'KeyE') return;
       if (seat) standUp();
       else if (shownSpot) answer(shownSpot);
@@ -1469,12 +1477,12 @@ export function App() {
             envVersion={envVersion}
             showSatelliteOverlay={showSatelliteOverlay}
             drone={cameraMode === 'drone'}
-            hibernate={arenaOn}
-            shadowPin={arenaOn ? ARENA_SHADOW : null}
+            hibernate={shell}
+            shadowPin={leagueOn ? ARENA_SHADOW : null}
           />
 
-          {!arenaOn && <LiveLayer liveNpcPositionsRef={liveNpcPositionsRef} onNear={setWaveTarget} />}
-          {!arenaOn && (
+          {!asleep && <LiveLayer liveNpcPositionsRef={liveNpcPositionsRef} onNear={setWaveTarget} />}
+          {!asleep && (
           <CampusNPCs
             talkNpcId={!roaming || spot || seat ? null : (nearestNpc?.id ?? null)}
             selectedNpcId={selectedNpc?.id ?? null}
@@ -1486,7 +1494,7 @@ export function App() {
             challenger={atBench ? (mode === 'duo' ? 'idle' : 'away') : !roaming ? 'idle' : spot === 'pens' || seat ? 'quiet' : 'invite'}
           />
           )}
-          {!arenaOn && (
+          {!asleep && (
           <>
 
           {/* the films (`?cine=1`) show the stands without their NEW EDITION flags: a game prompt, not part of the campus */}
@@ -1529,7 +1537,7 @@ export function App() {
 
           <Player
             cameraMode={cameraMode}
-            accentColor={arenaOn ? TEAM_COLOURS.blue.jersey : profile.color}
+            accentColor={leagueOn ? TEAM_COLOURS.blue.jersey : profile.color}
             avatarStyle={profile.style}
             lanyard={idWorn}
             speedBoost={perks.speed}
@@ -1557,7 +1565,7 @@ export function App() {
       <CampusHUD
         cameraMode={cameraMode}
         onCycleCamera={cycleCameraMode}
-        visible={roaming && !hudHidden && !arenaOn && !selfieMode}
+        visible={roaming && !hudHidden && !asleep && !selfieMode}
         onSelfie={selfieAllowed ? startSelfie : undefined}
         playerPosRef={playerPosRef}
         district={district}
@@ -1591,7 +1599,7 @@ export function App() {
       />
 
       <LeagueHUD
-        visible={roaming && arenaOn && !lobbyOn}
+        visible={roaming && leagueOn && !lobbyOn}
         playerPosRef={playerPosRef}
         headingDeg={headingDeg}
         cameraMode={cameraMode}
@@ -1601,17 +1609,17 @@ export function App() {
       />
 
       <MobileControls
-        arena={arenaOn}
+        arena={leagueOn}
         seated={seat !== null}
         visible={roaming && !hudHidden && !lobbyOn && !selfieMode && (quality.isTouchDevice || forceTouch)}
-        nearestNpc={arenaOn ? null : nearestNpc}
+        nearestNpc={asleep ? null : nearestNpc}
         onInteractNpc={setSelectedNpc}
         spot={shownSpot}
         onSpot={openSpot}
-        wave={arenaOn ? null : waveTarget}
+        wave={asleep ? null : waveTarget}
         onWave={onWave}
         onChat={onChat}
-        kick={nearStone && !arenaOn}
+        kick={nearStone && !asleep}
         onKick={kickNow}
       />
 
@@ -1636,7 +1644,7 @@ export function App() {
         />
       )}
 
-      {session?.plugin.Overlay && !busy && !arenaOn && (
+      {session?.plugin.Overlay && !busy && !leagueOn && (
         <session.plugin.Overlay
           key={session.nonce}
           session={session}
@@ -1670,12 +1678,12 @@ export function App() {
       )}
       {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
       {lobbyOn && curtain === 'off' && <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />}
-      {arenaOn && curtain === 'off' && hudEditOn && <HudEditor />}
+      {leagueOn && curtain === 'off' && hudEditOn && <HudEditor />}
       {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
       {!snapping && !selfieMode && (
-        <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !arenaOn}>
+        <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !leagueOn}>
           <ConductBanner shot={banner} onDone={dropBanner} />
         </Toasts>
       )}
@@ -1687,7 +1695,7 @@ export function App() {
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
-      {roaming && !arenaOn && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
+      {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />
         ) : (

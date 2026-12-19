@@ -28,7 +28,7 @@ export const groundLeague: ActivityPlugin = {
     local: 'Floodlight Sports Ground la 4v4, 2v2 illa 1v1: room code anuppi friends ah koopdu, kaali seat la bots varum. Paper Shot, Bisleri la ink squirt, water balloon; cover pinnaadi kuninju, 15 splash first ah eduthavanga win.',
   },
   lobby: 'league',
-  hibernate: true,
+  hibernate: 'skyline',
   Scene: LeagueScene,
   arena: {
     site: { position: [ARENA.centre.x, 0, ARENA.centre.z], rotationY: ARENA.yaw, width: ARENA.wall.u * 2, depth: ARENA.wall.v * 2 },

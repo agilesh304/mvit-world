@@ -3542,7 +3542,7 @@ console.log('\n== MVIT Ground League ==');
   const arenaLow = buildArena(false);
   const plugin = getActivity(GROUND_LEAGUE_ID);
   check('Ground League is on the board: open, with a lobby, a lazy arena Scene and the campus asleep while it runs',
-    !!plugin && plugin === groundLeague && plugin.status === 'open' && plugin.kind === 'arena' && plugin.lobby === 'league' && plugin.hibernate === true && !!plugin.Scene && !plugin.reward);
+    !!plugin && plugin === groundLeague && plugin.status === 'open' && plugin.kind === 'arena' && plugin.lobby === 'league' && plugin.hibernate === 'skyline' && !!plugin.Scene && !plugin.reward);
 
   // ---- The arena's own geometry
   const leagueBad: string[] = [];
@@ -3700,7 +3700,7 @@ console.log('\n== MVIT Ground League ==');
     // the swap: a snapshot of what is drawn, sleep, and later the same picture again
     scene.updateDetail(new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z));
     const snapshot = meshesOf(scene.group).map((m) => m.visible);
-    scene.setHibernate(true);
+    scene.setHibernate('skyline');
     scene.updateDetail(new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z));
     const awakeNames = meshesOf(scene.group).filter((m) => m.visible && !SKYLINE_SHELL.has(m.name)).map((m) => m.name);
     check(`${tier}: asleep, the campus draws only its skyline shell (ground, the east blocks, trees, sky)`, awakeNames.length === 0, awakeNames.join(', ') || `${meshesOf(scene.group).filter((m) => m.visible).length} meshes left`);
@@ -3730,11 +3730,34 @@ console.log('\n== MVIT Ground League ==');
     asleep[tier] = worst.tris;
     console.log(`INFO  ${tier} Ground League: busiest view ${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}: ${tally(worst.view)}; shadow pass ${shadowCalls} calls (${tally([...sc.names, ...sa.names])}); the open world on the same ground ${before.calls} calls, ${num(before.tris)} triangles`);
     check(`${tier}: Ground League stays within ${MAX_CALLS} draw calls, also on the frame that redraws the shadow map`, worst.calls + shadowCalls <= MAX_CALLS && worst.calls <= before.calls, `${worst.calls} + ${shadowCalls} shadow calls`);
-    scene.setHibernate(false);
+    scene.setHibernate(null);
     scene.updateDetail(new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z));
     const restored = meshesOf(scene.group).map((m) => m.visible);
     const changed = restored.flatMap((v, i) => (v === snapshot[i] ? [] : [meshesOf(scene.group)[i].name]));
     check(`${tier}: waking up restores the campus exactly as it was drawn`, changed.length === 0, changed.join(', '));
+    // The indoor shell (a room of its own: the classroom): nothing of the campus is drawn at all, sky and shadow casters included, whatever
+    // the detail pass, the palette or a change of shell while asleep do meanwhile; waking gives back the same picture
+    {
+      const drawn = () => meshesOf(scene.group).filter((m) => { for (let o: THREE.Object3D | null = m; o && o !== scene.group; o = o.parent) if (!o.visible) return false; return true; });
+      const awakePicture = meshesOf(scene.group).map((m) => m.visible);
+      scene.setHibernate('indoor');
+      const inRoom = new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z);
+      scene.updateDetail(inRoom);
+      scene.updateDetail(new THREE.Vector3(0, 1.6, 0)); // far enough to re-sort every plant list
+      scene.applyPalette(buildWorldPalette('20:30')); // lamps on: the pools must stay dark too
+      const leftIndoor = drawn().map((m) => m.name);
+      scene.setHibernate('skyline');
+      scene.updateDetail(inRoom);
+      const skylineAfter = drawn().filter((m) => !SKYLINE_SHELL.has(m.name)).map((m) => m.name);
+      scene.setHibernate('indoor');
+      const leftAgain = drawn().map((m) => m.name);
+      scene.setHibernate(null);
+      scene.applyPalette(night);
+      scene.updateDetail(new THREE.Vector3(ARENA.centre.x, 2, ARENA.centre.z));
+      const back = meshesOf(scene.group).flatMap((m, i) => (m.visible === awakePicture[i] ? [] : [m.name]));
+      check(`${tier}: the indoor shell draws nothing of the campus (view and shadow pass), also after a detail pass, a palette and a change of shell`, leftIndoor.length === 0 && leftAgain.length === 0 && skylineAfter.length === 0, [...new Set([...leftIndoor, ...leftAgain, ...skylineAfter])].join(', '));
+      check(`${tier}: waking from the indoor shell restores the campus exactly as it was drawn`, back.length === 0, back.join(', '));
+    }
     scene.applyPalette(buildWorldPalette('00:30'));
     arena.dispose();
   }

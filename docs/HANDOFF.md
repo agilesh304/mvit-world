@@ -3,6 +3,53 @@
 _Last updated: 2026-12-19 (morning). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19: Last Bench Dodge + the classroom, plan approved by the user; Step 1 in progress (uncommitted, on HEAD `696b108`).** A
+  chalk-dodge mini-game in a stylized MVIT classroom (refs: `tmp_refs/Mvit_classroomV.mp4`, `tmp_refs/last_bench_dodge_idea.mp4`; we take
+  only the mechanic from the second, never its look or characters).
+  - **Swap**: a `hibernate` plugin like Ground League, but with the **indoor shell** (`hibernate: 'indoor'`: the campus hides completely,
+    sky included, 0 calls) and the player **never moves**: the capsule waits at the Main Block door (`immersive: true`), `cameraShot`
+    (cut, under the curtain) takes the camera into a lazy-loaded room, and a seated `heroCrowd` clone plays the part. Leave = curtain,
+    `cameraShot` null, the campus wakes exactly as it was. App's `arenaOn` is split into `asleep` (any scene of its own) and `leagueOn`.
+  - **The user's five additions (2026-12-19), designed in from the start**:
+    1. **3-way dodge**: Left / Right / **Duck** onto the desk (S / Down; swipe down or the centre-down button). `rules.ts` poses L, C, R,
+       D; throw kinds: low lobs (land on the desk: hit C and D, lean out), high straight throws across lanes (hit the upright poses, duck
+       under). Verify plays generated waves with a perfect bot at 30 and 60 fps: one safe, reachable pose for every throw, always.
+    2. **Notebook Cover**: unlocks at score 15, 2 charges a run, Space / a thumb button; a short block window with a chalk-puff
+       deflection. Solvability never relies on it. The notebook is one more instance in the chalk mesh (0 calls); the hero raises it on the
+       carry arm.
+    3. **Digital Board ("Concept of the Day", by department)** on a side wall. Entering class lands on a **hub shot** (from the door):
+       tap the board (or its chip) for a `cameraShot` glide onto it, or the back bench for Last Bench Dodge. The text is a DOM card laid
+       over the board (crisp, 0 calls) with department pills; the 3D screen shows the same title in a region of the room's print atlas
+       (`proceduralTexture`, 0 calls). Data: a local mock JSON in `core/data` behind a repository interface (an API can replace it later),
+       `{ general, local }`, seeded by the day, every department covered (verify).
+    4. **Main Block entrance**: no "Opening Soon" tease exists in the code yet (checked): build it as HTML only (a tease card with a
+       `HypeVote` on a new vote card, added to `VOTE_CARDS`) plus a **"Go to Class"** chip beside it, from a new spot at the door. No
+       campus geometry, so the campus Fast share (89.1%) doesn't move.
+    5. **Portrait + landscape + laptop**: no orientation lock for the classroom (the league's landscape lock stays league-only). One pure
+       `classroomFraming(state, aspect)` (hub, board, dodge upright / lean / duck, knockout), shared with verify, which projects the
+       chalkboard, the lecturers' walk, the player's head in every pose, the throws' warnings and the board onto 9:19.5, 19.5:9, 16:9 and 4:3
+       and fails if any leaves the picture or sits under a control. Touch: landscape two thumbs (left: lean; right: duck and notebook),
+       portrait one thumb (a bottom bar of lean, duck, lean, with the notebook above); drag to lean and swipe down to duck anywhere;
+       pointer-down; `npm run shots -- class` checks overlaps in both orientations.
+  - **Budget** (estimate): about 13-16 calls at peak, 0 shadow calls, 0 campus calls, roughly 22-28k triangles Full. The five additions
+    add no draw calls. The campus Fast/Full check doesn't change (the room is not in the campus scene); the room gets its own 90% check.
+    Smooth at 60 fps is to be measured with `gpu-classroom` shots, not assumed.
+  - **Build order**: (1) `arenaOn` split + indoor shell; (2) entrance tease, "Go to Class", plugin stub, curtain swap into an empty room
+    box, `classroomFraming` with the hub, board and dodge shots per aspect; (3) the room 1:1 from the clip (desk height for the duck, the
+    digital board, print atlas), budgets in verify; (4) `rules.ts` (L/R/D, throw kinds, cover, waves) and the perfect-bot check;
+    (5) the dodge scene (lecturers, chalk, hero poses, tumble, camera); (6) the Digital Board (concepts JSON, repository, DOM card, pills,
+    zoom); (7) HUD and touch for both orientations, copy, audio (`class` mood into `chase`), scorecard and best score, shots.
+    V1.1: duster, PT Sir cameo, share card with the impact frame, fans.
+  - **Step 1 done (uncommitted)**: `ActivityPlugin.hibernate` is now a `CampusShell` (`'skyline' | 'indoor'`, `campusScene.ts`
+    `CAMPUS_SHELLS`); Ground League says `'skyline'`. `setHibernate(shell | null)` saves the picture once on falling asleep, can change
+    shell while asleep, and keeps zoned props hidden as before. `CampusWorld.hibernate` takes the shell. App: `shell` / `asleep` /
+    `asleepRef` (campus asleep: people and layers unmounted, no spots, PT Sir, selfie, live cards or wish arrival, `setCampusAway`, the
+    campus HUD hidden) and `leagueOn` / `leagueRef` (night palette, `ARENA_SHADOW`, LeagueHUD, the arena's touch kit, team colour, Shoulder /
+    Eyes, league music and crowd, HUD editor, the lobby; the plugin `Overlay` is hidden only for the league now). An indoor scene gets no
+    world ambience (`worldScene` null) until the classroom brings its own. Verify: 4 new checks (per tier, the indoor shell draws no
+    campus mesh, view or shadow, after a detail pass, a lamp-lit palette and a shell change; waking restores the exact picture); ALL CHECKS
+    PASSED (354); campus unchanged (45 / 41 calls, Fast 89.1% of Full); `tsc` clean. **Not checked**: shots (Ground League in and out by
+    hand or `npm run shots -- league` on request). Next: Step 2.
 - **Morning, 2026-12-19: the hero's neck, redone (`f92f641`); the overnight batch pushed and deployed.** The user's reference
   (`tmp_hero/neck_ref.jpg`, gitignored) showed the overnight neck still wrong: a jaw-sized block on a flat ledge above the collar, a dark
   triangle in front, a severed pinch from the side. Cause: the head's lowest rings were measured from rows where the side view holds the
