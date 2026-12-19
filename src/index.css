@@ -3583,6 +3583,15 @@
   font-weight: 800;
   color: #fff6dc;
 }
+/* MVIT World's upvotes, the ⚙ drawer's number, under the total */
+.hype-total-upvotes {
+  margin-top: 0.3rem;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fff6dc;
+  opacity: 0.85;
+  white-space: nowrap;
+}
 .hype-total-number {
   font-family: var(--font-display);
   font-size: 34px;

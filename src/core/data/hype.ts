@@ -1,5 +1,5 @@
 import { createStore } from '../activities/store';
-import { STORY_CARD, VOTER, legacyStory, mergeHype, type HypeBook } from './hypeBook';
+import { STORY_CARD, UPVOTE, VOTER, cardOf, legacyStory, mergeHype, withUpvote, type HypeBook } from './hypeBook';
 
 export * from './hypeBook';
 
@@ -34,7 +34,8 @@ export function readHype(raw: unknown, fresh: () => string = newVoter): HypeStat
   const old = r.book && typeof r.book === 'object' && !Array.isArray(r.book) ? (r.book as Record<string, unknown>) : {};
   const backed = Object.entries(old).filter(([card, ids]) => legacyStory(card) && Array.isArray(ids) && ids.includes(me)).map(([card]) => card);
   const kept = Array.isArray(r.stories) ? r.stories.filter((n): n is string => typeof n === 'string' && legacyStory(n)) : [];
-  return { me, book: mergeHype({}, r.book).book, stories: [...new Set([...kept, ...backed])].slice(0, MAX_STORIES) };
+  // a hype from before every hype was an upvote: its upvote goes in now (this device's own; the sync sends it on, only ever added)
+  return { me, book: withUpvote(mergeHype({}, r.book).book, me), stories: [...new Set([...kept, ...backed])].slice(0, MAX_STORIES) };
 }
 function save(): void {
   try {
@@ -68,14 +69,18 @@ export function learnHype(raw: unknown): HypeBook | null {
   save();
   return added;
 }
-/** This device's vote, once per card */
+/**
+ * This device's vote, once per card. Every hype is an upvote for the game too (UPVOTE, once per device): it goes out with it. True if this
+ * card's vote was new
+ */
 export function castHype(card: string): boolean {
-  const added = learnHype({ [card]: [hype.get().me] });
+  const { me } = hype.get();
+  const added = learnHype(cardOf(card) === UPVOTE ? { [card]: [me] } : { [card]: [me], [UPVOTE]: [me] });
   if (added) {
     hypeLink.send(added);
     hypeLink.keep();
   }
-  return added !== null;
+  return added?.[cardOf(card)] !== undefined;
 }
 
 /**

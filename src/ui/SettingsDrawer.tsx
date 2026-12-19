@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { sfx } from '../core/audio/sfx';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
-import { REACTIONS, UPVOTE, castHype, hasHyped, hype, hypeCount } from '../core/data/hype';
+import { REACTIONS, UPVOTE, castHype, hasHyped, hype, hypeCount, upvoteCount, upvotedBy } from '../core/data/hype';
 import { ChaiJar } from './ChaiJar';
 import { VibeToggle } from './VibeToggle';
 import { MusicSlider } from './MusicSlider';
@@ -46,13 +46,14 @@ const UpvoteGame: React.FC = () => {
     sfx.tagged();
     sfx.buzz(15);
   };
-  const done = hasHyped(votes, UPVOTE);
+  // the game's upvotes: everyone who voted for anything, once each (hypeBook.ts upvoters); a device that hyped a bus has upvoted already
+  const done = upvotedBy(votes.book, votes.me);
   return (
     <section className="upvote" aria-label={t.title}>
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-[13.5px] font-bold">👍 {t.title}</h3>
         <span className="text-[12.5px] font-bold text-[#ffd75a] tabular-nums" aria-live="polite">
-          {t.count(hypeCount(votes.book, UPVOTE))}
+          {t.count(upvoteCount(votes.book))}
         </span>
       </div>
       <button type="button" data-upvote="true" disabled={done} onClick={() => vote(UPVOTE)} className="upvote-button">

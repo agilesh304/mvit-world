@@ -80,7 +80,7 @@ import { EASE, LiveCrowd, MAX_LIVE, RIDE, RIDE_BLEND, SNAP_FLASH, packPose, read
 import { BIKE, BIKE_REACH, BIKE_RETURN, BIKE_STAND, RIDER, bikeLive, bikeNear, bikeRoll, driveBike, newRide, paintOf, pedalAt, standBike, stepRide, type BikeDrive } from '../src/core/world/bicycle';
 import { BIKE_MAX, BIKE_PART, bikeGeometry, createBikeMesh } from '../src/core/world/bikeMesh';
 import { WAVE, waveAmount } from '../src/core/presence/flair';
-import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory } from '../src/core/data/hype';
+import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory, upvoteCount, upvotedBy, upvoters, withUpvote } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
 import { BELL, BUMP, LAST_ACT, OFFER, PHRASE, PHRASES, QUICK_LINES, YES, readAct } from '../src/core/presence/crowd';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
@@ -195,7 +195,7 @@ import { buildClassroom, setOwnFloor } from '../src/core/classroom/buildClassroo
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
 import { BUS_COUNT, BUS_SPOTS, BUS_TRIPS, DOOR_SPOTS, RIDE_SPOTS, TEASE_CARDS, TEASE_SPOTS, busArrival, busLink, readBus, teaseNear } from '../src/core/world/teases';
 import { BUS_YARD, COLLEGE_BUS } from '../src/core/world/layout';
-import { DOOR_IDS, RIDE_IDS, TRIP_ORDER, rideCard, tripCard } from '../src/core/data/hypeBook';
+import { DOOR_IDS, RIDE_IDS, TRIP_ORDER, doorCard, rideCard, tripCard } from '../src/core/data/hypeBook';
 import { racePlace } from '../src/ui/CampusTease';
 import { CHAI_URL } from '../src/ui/ChaiJar';
 import type { Solid } from '../src/core/world/geo';
@@ -2309,7 +2309,7 @@ console.log('\n== Live students and votes ==');
     const again = supportStory('npc-divya');
     const second = supportStory('npc-rohit');
     const now = hype.get();
-    const supportOk = first && !again && second && backedStory(now, 'npc-divya') && backedStory(now, 'npc-rohit') && !backedStory(now, 'npc-meera') && hypeCount(now.book, STORY_CARD) === 1 && out.join() === STORY_CARD && !supportStory(STORY_CARD);
+    const supportOk = first && !again && second && backedStory(now, 'npc-divya') && backedStory(now, 'npc-rohit') && !backedStory(now, 'npc-meera') && hypeCount(now.book, STORY_CARD) === 1 && out.join() === [STORY_CARD, UPVOTE].join() && !supportStory(STORY_CARD);
     hypeLink.send = send;
     hype.set(kept);
     const roster = MOCK_NPC_ROSTER.filter((n) => !n.opens);
@@ -2317,6 +2317,43 @@ console.log('\n== Live students and votes ==');
     check('every student story counts in one feature, NPC Stories & Quests: each card remembers its own Support, a device counts once, old per-student votes fold in', foldOk && migrateOk && junkOk && supportOk && idsOk && COPY.general.hype.stories === 'NPC Stories & Quests' && COPY.local.hype.stories.length > 0, `fold ${foldOk} migrate ${migrateOk} junk ${junkOk} support ${supportOk} ids ${idsOk}`);
   }
   check('vote messages stay under the 16 KB a data channel takes', chunks.every((x) => JSON.stringify({ t: 'hype', book: x }).length < 15000), `${chunks.length} messages`);
+  {
+    // MVIT World's upvotes, the one global number: everyone who voted for anything, once each (three buses are one upvote; an upvote and a
+    // hype still one), worked out from the book, so nobody's vote is rewritten. The live book before this change (2026-12-20: 16 people, 4 of
+    // them through the drawer) reads 16, not 4. A device that hyped before puts its own upvote in on loading, only its own, only added; a
+    // new hype carries one (once); the drawer and the Campus Board print the same number in the same words
+    const ids = Array.from({ length: 16 }, (_, i) => `live${String(i).padStart(6, '0')}`);
+    const live = {
+      [UPVOTE]: ids.slice(0, 4),
+      [MAIN_BLOCK_CARD]: ids.slice(0, 11),
+      [STORY_CARD]: [...ids.slice(2, 8), ids[12], ids[13]],
+      [tripCard('smvec')]: [ids[14]],
+      [tripCard('smvmch')]: [ids[14]],
+      [doorCard('auditorium')]: [ids[15]],
+      'game-like-campus': [ids[3], ids[11]],
+    };
+    const before = JSON.stringify(live);
+    const derived = upvoteCount(live) === 16 && upvoters(live).size === 16 && JSON.stringify(live) === before && upvoteCount({ ...live, 'not-a-card': ['zzzzzzzzzz'] }) === 16;
+    const busesOnce = upvoteCount({ [tripCard('smvec')]: ['aaaaaaaaaa'], [tripCard('mec')]: ['aaaaaaaaaa'], [tripCard('pu')]: ['aaaaaaaaaa'] }) === 1 && upvoteCount({ [UPVOTE]: ['aaaaaaaaaa'], [tripCard('pu')]: ['aaaaaaaaaa'] }) === 1;
+    const healed = readHype({ me: ids[14], book: live });
+    const healOk = healed.book[UPVOTE].length === 5 && healed.book[UPVOTE].includes(ids[14]) && Object.entries(live).every(([card, voters]) => voters.every((v) => healed.book[card].includes(v))) && upvoteCount(healed.book) === 16 &&
+      readHype({ me: 'zzzzzzzzzz', book: live }).book[UPVOTE].length === 4 && withUpvote(live, ids[0]) === live && upvotedBy(live, ids[15]) && !upvotedBy(live, 'zzzzzzzzzz');
+    const keptState = hype.get();
+    const sendWas = hypeLink.send;
+    const went: string[][] = [];
+    hype.set({ me: 'newnewnew0', book: live, stories: [] });
+    hypeLink.send = (added) => void went.push(Object.keys(added));
+    const firstHype = castHype(tripCard('pu'));
+    const secondHype = castHype(tripCard('mec'));
+    const againHype = castHype(tripCard('mec'));
+    const after = hype.get().book;
+    hypeLink.send = sendWas;
+    hype.set(keptState);
+    const carries = firstHype && secondHype && !againHype && went.length === 2 && went[0].join() === [tripCard('pu'), UPVOTE].join() && went[1].join() === tripCard('mec') && upvoteCount(after) === 17 && hypeCount(after, UPVOTE) === 5;
+    const words = Object.values(COPY).every((c) => c.hype.upvotes(16).includes('16') && c.hype.upvotes(16).length <= 40) && COPY.general.hype.upvotes(16).includes(COPY.general.hud.settings.upvote.count(16));
+    check('MVIT World\'s upvotes are everyone who voted for anything, once each, read off the book without rewriting a vote; an old hype adds only its own upvote, a new one carries one; the drawer and the Campus Board agree',
+      derived && busesOnce && healOk && carries && words, `derived ${derived} once ${busesOnce} healed ${healOk} carries ${carries} words ${words}`);
+  }
   const ranked = rankHype(ab, ['campus-tasks', STORY_CARD, 'gate-sprint']);
   const oneMore = rankHype(mergeHype(ab, { 'campus-tasks': ['voter00000'] }).book, ['campus-tasks', STORY_CARD, 'gate-sprint']);
   check('the total counts every vote from the first one on, leaders first, and only for real cards', ranked.total === 104 && ranked.top.map((x) => x.card).join() === `gate-sprint,${STORY_CARD}` && oneMore.total === 105 && oneMore.top.length === 3 && rankHype(ab, [STORY_CARD]).total === 3 && rankHype({}, ['gate-sprint']).total === 0 && COPY.general.hype.count(12) === '12 🔥' && COPY.local.hype.count(0) === '0 🔥');

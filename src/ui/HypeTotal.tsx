@@ -3,7 +3,7 @@ import { listActivities } from '../core/activities/registry';
 import { useStore } from '../core/activities/store';
 import { voice, type Copy, type Vibe } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
-import { DOOR_IDS, MAIN_BLOCK_CARD, RIDE_IDS, STORY_CARD, doorCard, hype, rankHype, rideCard, tripCard } from '../core/data/hype';
+import { DOOR_IDS, MAIN_BLOCK_CARD, RIDE_IDS, STORY_CARD, doorCard, hype, rankHype, rideCard, tripCard, upvoteCount } from '../core/data/hype';
 import { BUS_TRIPS } from '../core/world/teases';
 
 const SHOWN = 3;
@@ -23,12 +23,17 @@ function hypeCards(copy: Copy, vibe: Vibe): Map<string, string> {
   ]);
 }
 
-/** On top of the Campus Board: every vote on campus together, and which features lead */
+/**
+ * On top of the Campus Board: every vote on campus together, which features lead, and MVIT World's upvotes, the same number the ⚙ drawer
+ * shows (everyone who voted for anything, once each: hypeBook.ts upvoters)
+ */
 export const HypeTotal: React.FC = () => {
   const { vibe, copy } = useVibe();
   const t = copy.hype;
   const names = hypeCards(copy, vibe);
-  const { total, top } = rankHype(useStore(hype).book, [...names.keys()]);
+  const { book } = useStore(hype);
+  const { total, top } = rankHype(book, [...names.keys()]);
+  const upvotes = upvoteCount(book);
   return (
     <section className="hype-total" aria-label={t.total}>
       <div className="hype-total-sum">
@@ -37,6 +42,9 @@ export const HypeTotal: React.FC = () => {
         <strong key={total} className="hype-total-number">
           {total}
         </strong>
+        <span className="hype-total-upvotes" aria-live="polite">
+          {t.upvotes(upvotes)}
+        </span>
       </div>
       <div className="min-w-0 flex-1">
         <h3 className="hype-top-title">{t.top}</h3>

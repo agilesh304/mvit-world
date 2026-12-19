@@ -111,7 +111,9 @@ export interface Copy {
     /** a cycle's bell, over the rider's head */
     bell: string };
   /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
-  hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string; /** every student's Support Story together, as one feature on the leaderboard */ stories: string };
+  hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string;
+    /** MVIT World's upvotes under the total: the ⚙ drawer's number (everyone who voted for anything, once each) */
+    upvotes(n: number): string; /** every student's Support Story together, as one feature on the leaderboard */ stories: string };
   /**
    * The Main Block tease's pattern at more places (world/teases.ts): closed doors ("Opening soon") and a trip to another campus at every bus in
    * the Bus Yard. `race`: where this campus stands among the trips (1 = most hyped); `raceNone`: nobody voted for any trip yet
@@ -763,6 +765,7 @@ const GENERAL: Copy = {
     counted: 'Your vote is in',
     count: (n) => `${n} 🔥`,
     total: 'Total Campus Hype',
+    upvotes: (n) => `👍 ${n === 1 ? '1 upvote' : `${n} upvotes`} for MVIT World`,
     top: 'Top hyped features',
     none: 'No hype yet. Cast the first vote below.',
     stories: 'NPC Stories & Quests',
@@ -1816,6 +1819,7 @@ const LOCAL: Copy = {
     counted: 'Un vote vandhaachu',
     count: (n) => `${n} 🔥`,
     total: 'Motha Campus Gethu',
+    upvotes: (n) => `👍 MVIT World ku ${n} upvote`,
     top: 'Top la irukkura features',
     none: 'Innum vote illa. Mudhal vote nee podu!',
     stories: 'Campus Kadhaigal & Quests',

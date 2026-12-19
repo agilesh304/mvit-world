@@ -99,6 +99,28 @@ export type RideId = (typeof RIDE_IDS)[number];
 export const rideCard = (id: RideId): string => `ride-${id}`;
 export const tripCard = (id: TripId): string => `bus-${id}`;
 
+/**
+ * MVIT World's upvotes, the one global number (the ⚙ drawer's and the Campus Board's): everyone who voted for anything at all, each once
+ * however many cards they hyped (three buses are one upvote, and an upvote with a hype is still one). Worked out from the book as it stands,
+ * so nobody's vote is rewritten anywhere: a hype cast before every hype was an upvote counts the same way. Known cards only, as the server
+ */
+export function upvoters(book: HypeBook): Set<string> {
+  const all = new Set<string>();
+  for (const card of VOTE_CARDS) for (const id of book[card] ?? []) all.add(id);
+  return all;
+}
+export const upvoteCount = (book: HypeBook): number => upvoters(book).size;
+/** This voter is among them */
+export const upvotedBy = (book: HypeBook, me: string): boolean => VOTE_CARDS.some((card) => book[card]?.includes(me) ?? false);
+/**
+ * A device's own upvote added where it has hyped something but never pressed Upvote (it already counts: this only puts that in its UPVOTE
+ * entry too, so the server's count catches up as each device comes back). Its own id only, only ever added
+ */
+export function withUpvote(book: HypeBook, me: string): HypeBook {
+  if (book[UPVOTE]?.includes(me) || !upvotedBy(book, me)) return book;
+  return mergeHype(book, { [UPVOTE]: [me] }).book;
+}
+
 /** Everything on campus that takes a vote: the server keeps no others (verify holds this against the board, the students and the teases) */
 export const VOTE_CARDS: readonly string[] = [
   UPVOTE,
