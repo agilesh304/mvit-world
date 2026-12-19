@@ -1,8 +1,29 @@
 # Handoff
 
-_Last updated: 2026-12-19 (night). Update this file at the end of every session._
+_Last updated: 2026-12-19 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (late night): the pre-launch UI/spots pass, committed locally as `0efee7b` (not pushed or deployed: waiting for the
+  user's go).** HTML only: no geometry, colliders, shaders or draw calls.
+  - **Door teases** (`world/teases.ts`, `ui/CampusTease.tsx`, the Main Block card's classes): MVIT Auditorium (middle and east
+    doorways), Hostel Dining Hall (its door at the veranda's east end), Department Labs (the grey door under the crimson stair),
+    Central Library (the rear stair tower on the avenue), Hostel Block (across the east road from the avenue's end, facing
+    hostel-1). Cards `open-<id>`.
+  - **Bus Yard**: 10 buses (9 in the bays + 1 on the sand), so 10 trips in `TRIP_ORDER`: SMVEC (the bus on the sand, the first you
+    meet), Mailam, Takshashila, SMVMCH, PTU (PEC), Pondicherry University, NIT Puducherry, SVCET, RGCET, ACET. CCET and SMV
+    Arts/Pharmacy/Poly have copy and server cards and get a bus if the yard grows. Each card shows its place in the race
+    (`racePlace`). Cards `bus-<id>`.
+  - All 17 new cards are in `VOTE_CARDS` (29 cards, 421 of KV's 1000 metadata bytes), and the Campus Board's total and leaders now
+    count the teases and the Main Block too.
+  - **Buy Me a Chai** (`ui/ChaiJar.tsx`, `CHAI_URL`): "Made by a student", a new-tab link at the foot of the Campus Board (under the
+    sneak peeks' votes) and in the ⚙ drawer (under the upvotes). Both voices.
+  - **Checked**: verify ALL CHECKS PASSED (new section "Campus teases": free ground, walkable from the gate, no overlap with `SPOTS`
+    or the Main Block tease, each card at its own bus, copy in both voices, the race, the link); `tsc` clean; `npm run build`. One
+    headless pass on `vite preview` (no screenshot suite, at the user's request): the SMVEC bus card -> Hype -> 1 and "#1 of 10",
+    the board's leaders show it, the chai link on the board and in ⚙ (`target=_blank`, `rel=noopener noreferrer`), the Local
+    auditorium card on a phone: **zero console errors**. Not checked: a phone held sideways (the card uses the Main Block tease's
+    short-landscape rules).
+  - **Next**: the user's go to push and deploy.
 - **2026-12-19 (late night): the classroom is live. Pushed `696b108..cdabb1e` to `origin/main` and deployed on the user's word.**
   Cloudflare Pages deployment **`87fc113f-419a-4e5a-bc3a-823f3955df33`** (https://87fc113f.mvit-world.pages.dev, Production, branch
   `main`, from `cdabb1e`); https://mvit-world.pages.dev serves the same `index-BDtGcVsH.js`, and the `ClassroomWorld` and `concepts`
