@@ -3,7 +3,7 @@
 _Last updated: 2026-12-19 (morning). Update this file at the end of every session._
 
 ## Status
-- **Morning, 2026-12-19: the hero's neck, redone (`f92f641`), and the overnight batch pushed.** The user's reference
+- **Morning, 2026-12-19: the hero's neck, redone (`f92f641`); the overnight batch pushed and deployed.** The user's reference
   (`tmp_hero/neck_ref.jpg`, gitignored) showed the overnight neck still wrong: a jaw-sized block on a flat ledge above the collar, a dark
   triangle in front, a severed pinch from the side. Cause: the head's lowest rings were measured from rows where the side view holds the
   collar's back and the front view the collar's points.
@@ -22,8 +22,8 @@ _Last updated: 2026-12-19 (morning). Update this file at the end of every sessio
     Player.tsx `SHOT_LENS`), `selfie-preview-wide` (+photo), `selfie-desk-stick`, `vip-sofa-selfie-night`, `hero-front`, `-side`, `-noid`,
     `-wear-front`, `-hat`, `-seat`, `-walk-1`, `-kick-1`. `tmp_shots/neck-compare.jpg`: the reference's expected front and side beside ours.
   - Pushed `0e9e3c5..f92f641` to `origin/main` (the six overnight commits and this one), on the user's word. Deploy (`npx wrangler pages
-    deploy dist --project-name=mvit-world --branch=main`): held by the auto-mode check for the user's own approval when this was written;
-    `dist/` is built from `f92f641`. If https://mvit-world.pages.dev has no `/audio/day.mp3`, the deploy is still to run.
+    deploy dist --project-name=mvit-world --branch=main`): **deployed** from `f92f641` (deployment
+    https://1a0b17a6.mvit-world.pages.dev); live https://mvit-world.pages.dev serves the three loops and the new atlas (byte sizes match).
   - **Next**: if the user sends an audio volume or loop tweak after listening, it's all in `src/core/audio/musicManifest.ts` (gains,
     cues, fades, dips) or `scripts/music-loops.py` (re-cut). The first shot in a `shots` batch sometimes catches the loading screen: run
     it again, or put another shot first.
