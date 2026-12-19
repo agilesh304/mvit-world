@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { livePlayer } from '../controller/livePlayer';
+import { duckMusic } from '../audio/musicDuck';
+import { MUSIC_DUCKS } from '../audio/musicManifest';
 import { DetailZone, tagZone } from '../perf/detailZones';
 import { useCopy } from '../copy/VibeContext';
 import { selfieRig } from '../selfie/selfie';
@@ -176,6 +178,7 @@ export const SheruLayer: React.FC<SheruLayerProps> = ({ high }) => {
     if (text !== shown.current) {
       shown.current = text;
       setSay(text ? { text, key: time } : null);
+      if (text) duckMusic(MUSIC_DUCKS.sheru.depth, MUSIC_DUCKS.sheru.seconds); // the music steps back for his line
     }
 
     // ---- Drawn?

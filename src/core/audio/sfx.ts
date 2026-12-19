@@ -1,4 +1,6 @@
 import { createStore } from '../activities/store';
+import { duckMusic } from './musicDuck';
+import { MUSIC_DUCKS } from './musicManifest';
 
 const KEY = 'mvit_world_muted';
 const readMuted = () => {
@@ -182,6 +184,7 @@ class Sfx {
    * `notes` 1 for the passing chime, 5 for a tap that lights the canopy
    */
   chime(notes = 5): void {
+    duckMusic(MUSIC_DUCKS.bell.depth, MUSIC_DUCKS.bell.seconds + notes * 0.13); // the bell rings clear of the music
     const scale = [784, 880, 1047, 1175, 1319, 1568];
     for (let i = 0; i < notes; i++) {
       const f = scale[(i * 2 + (notes === 1 ? 3 : 0)) % scale.length];
@@ -238,6 +241,7 @@ class Sfx {
 
   /** A phone camera's shutter (Selfie Mode): a quick click and the second leaf */
   shutter(): void {
+    duckMusic(MUSIC_DUCKS.shutter.depth, MUSIC_DUCKS.shutter.seconds);
     this.burst(5200, 2.5, 0.03, 0.45);
     this.ping(1750, 0.025, 0.12, 0, 'triangle');
     this.burst(3100, 2, 0.05, 0.32, 0.07);

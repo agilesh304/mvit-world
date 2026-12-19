@@ -313,6 +313,15 @@ const SHOTS = [
   { name: 'vip-sofa-selfie', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=11:00&seat=vip-sofa&selfie=1&pose=wave', wait: 14, overlap: true },
   { name: 'vip-sofa-selfie-night', device: DESKTOP, query: 'autospawn&time=20:40&seat=vip-sofa&selfie=1&pose=flex&snap=1', wait: 19, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'clean' } },
   { name: 'vip-sofa-selfie-rain', device: DESKTOP, query: 'autospawn&time=16:40&seat=vip-sofa&selfie=1&pose=chill&rain=0.5&snap=1', wait: 19, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'stamp' } },
+  // The soundtrack (musicManifest.ts): unlocked by a key, each moment's recorded loop playing (the title and night on the night track, the
+  // day on the day's, the lounge low-passed, PT Sir's chase on the chase track), the synth with `?music=synth`, nothing fetched when muted
+  { name: 'music-title', device: DESKTOP, query: 'time=20:40&musicdebug=1', wait: 16, music: { mode: 'title', track: 'night', playing: true } },
+  { name: 'music-day', device: DESKTOP, query: 'autospawn&time=10:30&musicdebug=1', wait: 16, music: { mode: 'day', track: 'day', playing: true } },
+  { name: 'music-night', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=21:30&musicdebug=1', wait: 16, music: { mode: 'night', track: 'night', playing: true } },
+  { name: 'music-lounge', device: DESKTOP, query: 'autospawn&time=11:00&at=-25.34,19.96,-0.247&musicdebug=1', wait: 18, music: { mode: 'lounge', track: 'night', playing: true, filter: 1500 } },
+  { name: 'music-chase', device: DESKTOP, query: 'autospawn&time=10:30&pt=chase&ptfreeze=1&musicdebug=1', wait: 18, music: { mode: 'chase', track: 'chase', playing: true } },
+  { name: 'music-synth', device: DESKTOP, query: 'autospawn&time=10:30&music=synth&musicdebug=1', wait: 14, music: { mode: 'day', synth: 'day', track: null } },
+  { name: 'music-muted', device: DESKTOP, query: 'autospawn&time=10:30&musicdebug=1', wait: 14, storage: { mvit_world_muted: '1' }, music: { mode: 'day', track: null, playing: false } },
   // the gazebo garden's walks from above (`zoom`, `dpitch`: the drone's distance and pitch): no walk may stop short in the lawn
   { name: 'gazebo-drone', device: DESKTOP, query: 'autospawn&time=11:30&view=drone&zoom=30&dpitch=1.32&at=-25.6,22.4,0.17', wait: 11 },
   { name: 'gazebo-drone-wide', device: DESKTOP, query: 'autospawn&time=11:30&view=drone&zoom=48&dpitch=1.35&at=-27,19,0', wait: 11 },
@@ -400,6 +409,7 @@ try {
     const page = await context.newPage();
     if (insets) await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
     const said = [];
+    let note = '';
     page.on('pageerror', (e) => said.push(`page error: ${e.message}`));
     page.on('console', (m) => {
       if (m.type() === 'error' || (m.type() === 'warning' && BAD.test(m.text()))) said.push(`${m.type()}: ${m.text().slice(0, 300)}`);
@@ -416,6 +426,32 @@ try {
       for (const s of said) console.log(`      ${s}`);
       problems.push(shot.name);
       continue;
+    }
+    // `music`: a key press unlocks the sound (as a player's first key would), then the soundtrack's state (`?musicdebug=1`) is sampled
+    // through the wait and checked against what the shot expects: the moment, the recorded track (or the synth), playing, no file failed
+    if (shot.music) {
+      await page.waitForTimeout(2500);
+      await page.keyboard.press('Shift');
+      await page.waitForTimeout((shot.wait - 6) * 1000);
+      const seen = await page.evaluate(async () => {
+        const read = window.__music;
+        if (!read) return null;
+        const levels = [];
+        let last = read();
+        for (let i = 0; i < 12; i++) {
+          await new Promise((r) => setTimeout(r, 250));
+          last = read();
+          if (last.rms !== null && last.rms > -100) levels.push(last.rms);
+        }
+        return { ...last, level: levels.length ? +(levels.reduce((a, b) => a + b, 0) / levels.length).toFixed(1) : null };
+      });
+      if (!seen) said.push('no soundtrack (window.__music missing)');
+      else {
+        const want = shot.music;
+        for (const [k, v] of Object.entries(want)) if (JSON.stringify(seen[k]) !== JSON.stringify(v)) said.push(`music: ${k} ${JSON.stringify(seen[k])}, wanted ${JSON.stringify(v)}`);
+        if (seen.failed?.length) said.push(`music: failed to load ${seen.failed.join(', ')}`);
+        note += `  music ${seen.mode} / ${seen.track ?? `synth ${seen.synth}`} at ${seen.position ?? '-'} s, ${seen.level ?? '-'} dBFS${seen.filter && seen.filter < 20000 ? `, low-pass ${seen.filter} Hz` : ''}`;
+      }
     }
     // keys held through the last part of the wait (A/D strafe), let go after the picture
     const holdFor = shot.hold ? (shot.holdFor ?? 1) : 0;
@@ -434,7 +470,6 @@ try {
     const file = path.join(out, `${shot.name}.png`);
     await page.screenshot({ path: file });
     for (const key of shot.hold ?? []) await page.keyboard.up(key);
-    let note = '';
     if (shot.photo) {
       // the finished picture the preview made (a blob URL), as it would be shared
       const data = await page.evaluate(async () => {

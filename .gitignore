@@ -10,6 +10,9 @@ reference/
 !.env.example
 
 tmp_shots/
+# the raw tracks the music loops are cut from (scripts/music-loops.py), and hero-atlas sources: never committed
+tmp_audio/
+tmp_hero/
 tmp_teaser/
 tmp_trailer/
 tmp_reel/

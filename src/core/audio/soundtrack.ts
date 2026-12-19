@@ -1,11 +1,16 @@
 import { useEffect } from 'react';
 import { createStore } from '../activities/store';
+import { duckMusic, musicDuckLevel, onMusicDuck } from './musicDuck';
+import { OPEN_HZ, TrackStore, TrackVoice, rampFilter, rampParam } from './musicFiles';
+import { MUSIC_CUES, MUSIC_FADES, MUSIC_FILES_ON, MUSIC_TRACKS, musicFade, type MusicCue, type TrackId } from './musicManifest';
 import { muted, sfx } from './sfx';
 
 /**
- * The music, synthesised as it plays (no files): a soft electric piano, plucks, a warm pad, a round bass and a few quiet drums, scheduled a
- * fifth of a second ahead on the one AudioContext sfx.ts opens on the first tap or key. It follows the mute switch, its own volume (⚙),
- * a hidden tab (silent and idle), and crossfades between moods:
+ * The music: three recorded loops (musicManifest.ts: day, night, chase), and a synthesised song per mood that stands in while a file
+ * loads, if one fails, or with `?music=synth`: a soft electric piano, plucks, a warm pad, a round bass and a few quiet drums, scheduled a
+ * fifth of a second ahead. All on the one AudioContext sfx.ts opens on the first tap or key (nothing is fetched before it). It follows
+ * the mute switch, its own volume (⚙), a hidden tab (paused, and resumed on the beat it left), dips under voices (musicDuck.ts), and
+ * crossfades between moods (equal-power; a chase punches in, a cool-down after it):
  *
  *   title  the title screen: warm synthwave lo-fi in D, a veena-like pluck sliding into its notes (a Kollywood touch)
  *   day    morning and day on campus: a bright plucked groove
@@ -13,11 +18,16 @@ import { muted, sfx } from './sfx';
  *   night  late: an ambient pad with a few bell notes, no drums
  *   watch  Conduct under 50, PT Sir on patrol: a ticking stopwatch pulse, low and light
  *   chase  PT Sir chasing, or his lap: a driving pulse
- *   off    Ground League (its own crowd and drum) and the cut-scene
+ *   lounge Sheru Bhai's lounge under the gazebo's dome: the night track behind a warm low-pass (the synth: dusk's song)
+ *   league Ground League: the chase track low under its own crowd and drum (no synth)
+ *   off    the cut-scene
  *
- * Nothing runs while the mode is `off`, the switch is muted or the tab hidden: no notes are scheduled at all.
+ * Nothing runs while the mode is `off`, the switch is muted or the tab hidden: no notes are scheduled, no loop plays.
  */
-export type MusicMode = 'title' | 'day' | 'dusk' | 'night' | 'watch' | 'chase' | 'off';
+export type MusicMode = 'title' | 'day' | 'dusk' | 'night' | 'lounge' | 'watch' | 'chase' | 'league' | 'off';
+/** The moods the synth knows: Sheru Bhai's lounge borrows dusk's; Ground League has none (its own crowd and drum) */
+type SynthMode = 'title' | 'day' | 'dusk' | 'night' | 'watch' | 'chase';
+const SYNTH_FOR: Record<MusicMode, SynthMode | null> = { title: 'title', day: 'day', dusk: 'dusk', night: 'night', lounge: 'dusk', watch: 'watch', chase: 'chase', league: null, off: null };
 
 // ---------------------------------------------------------------- Volume, kept on the device
 const VOL_KEY = 'mvit_world_music_volume';
@@ -54,6 +64,10 @@ export interface MusicMoment {
   chase: boolean;
   /** Conduct under 50 with PT Sir on patrol (ptEligible) */
   watch: boolean;
+  /** Ground League on */
+  league?: boolean;
+  /** inside Sheru Bhai's gazebo lounge */
+  lounge?: boolean;
   /** the hour, IST */
   hour: number;
 }
@@ -69,8 +83,10 @@ export function musicForHour(hour: number): 'day' | 'dusk' | 'night' {
 export function pickMusic(m: MusicMoment): MusicMode {
   if (m.title) return 'title';
   if (m.quiet) return 'off';
+  if (m.league) return 'league';
   if (m.chase) return 'chase';
   if (m.watch) return 'watch';
+  if (m.lounge) return 'lounge';
   return musicForHour(m.hour);
 }
 
@@ -125,7 +141,7 @@ const D_MINOR: Chord[] = [
   { bass: 45, tones: [49, 52, 57, 61] },
 ];
 
-const SONGS: Record<Exclude<MusicMode, 'off'>, Song> = {
+const SONGS: Record<SynthMode, Song> = {
   title: {
     bpm: 82,
     swing: 0.12,
@@ -273,7 +289,23 @@ class Soundtrack implements Voices {
   private echoIn: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private mode: MusicMode = 'off';
+  /** the synth's song playing (null: none) */
+  private synth: SynthMode | null = null;
   private wanted: MusicMode = 'off';
+  /** the dips under voices (musicDuck.ts), after the master */
+  private duck: GainNode | null = null;
+  private store: TrackStore | null = null;
+  /** the recorded track playing now, and the ones fading out behind it */
+  private voice: TrackVoice | null = null;
+  private leaving: Array<{ voice: TrackVoice; until: number }> = [];
+  /** where each track was left, to come back to it on the same beat (the campus after a chase) */
+  private readonly resumeAt: Partial<Record<TrackId, number>> = {};
+  private prefetched = false;
+  /** the synth stands in for a file still decoding after this long (nothing playing before it: silence, not a flash of another song) */
+  private standIn = 0;
+  /** `?musicdebug=1`: the music's level after the glue, for headless checks */
+  private meter: AnalyserNode | null = null;
+  private readonly filesOn = MUSIC_FILES_ON && !(typeof window !== 'undefined' && /[?&]music=synth\b/.test(window.location.search));
   private ducked = false;
   private next = 0;
   private step = 0;
@@ -304,7 +336,13 @@ class Soundtrack implements Voices {
       glue.ratio.value = 3;
       glue.attack.value = 0.01;
       glue.release.value = 0.25;
-      master.connect(glue).connect(bus.out);
+      const duck = ctx.createGain();
+      master.connect(duck).connect(glue).connect(bus.out);
+      if (/[?&]musicdebug=1\b/.test(window.location.search)) {
+        this.meter = ctx.createAnalyser();
+        this.meter.fftSize = 2048;
+        glue.connect(this.meter);
+      }
       // the echo: a dotted-eighth-ish tape delay, darkened on every repeat
       const echoIn = ctx.createGain();
       const delay = ctx.createDelay(1.5);
@@ -322,7 +360,10 @@ class Soundtrack implements Voices {
       for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
       this.ctx = ctx;
       this.master = master;
+      this.duck = duck;
       this.echoIn = echoIn;
+      if (this.filesOn)
+        this.store = new TrackStore(ctx, (t) => this.trackReady(t), () => [this.voice, ...this.leaving.map((l) => l.voice)].filter((v): v is TrackVoice => !!v).map((v) => v.track));
     } catch {
       this.ctx = null; // a browser without one of these nodes: no music, and no harm done
       return;
@@ -335,6 +376,8 @@ class Soundtrack implements Voices {
     // one soundtrack for the page's whole life: these are never taken down
     muted.subscribe(() => this.level());
     musicVolume.subscribe(() => this.level());
+    onMusicDuck(() => this.applyDuck());
+    if (typeof window !== 'undefined' && /[?&]musicdebug=1\b/.test(window.location.search)) Object.assign(window, { __music: () => this.state(), __musicSet: (m: MusicMode) => this.setMode(m), __musicDuck: duckMusic });
     window.setInterval(() => this.tick(), 60);
     this.switchTo(this.wanted);
     this.level();
@@ -357,20 +400,157 @@ class Soundtrack implements Voices {
     const target = this.silent ? 0 : musicVolume.get() * 1.1 * (this.ducked ? 0.45 : 1);
     this.master.gain.cancelScheduledValues(this.ctx.currentTime);
     this.master.gain.setTargetAtTime(target, this.ctx.currentTime, target ? 0.4 : 0.08);
+    // the loops pause while silent (muted, hidden, volume at zero) and go on from the same beat
+    const silent = this.silent;
+    for (const v of [this.voice, ...this.leaving.map((l) => l.voice)]) if (v) (silent ? v.pause() : v.resume());
+    const cue = this.cueFor(this.mode);
+    if (!silent && cue && this.store && !this.store.buffer(cue.track)) this.store.want(cue.track);
   }
 
-  private switchTo(mode: MusicMode): void {
+  private applyDuck(): void {
+    if (!this.ctx || !this.duck) return;
+    const level = musicDuckLevel();
+    const g = this.duck.gain;
+    const now = this.ctx.currentTime;
+    const down = level < g.value;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.setTargetAtTime(level, now, down ? 0.06 : 0.35);
+  }
+
+  private cueFor(mode: MusicMode): MusicCue | null {
+    return mode === 'off' || !this.store ? null : MUSIC_CUES[mode];
+  }
+
+  /** A loop has decoded: if this moment wants it, the record takes over (from the last record: a full crossfade; from the synth or silence: quicker) */
+  private trackReady(track: TrackId): void {
+    if (this.store?.hasFailed(track)) {
+      if (this.cueFor(this.mode)?.track === track) this.switchTo(this.mode, MUSIC_FADES.mood); // the synth takes this moment
+      return;
+    }
+    if (this.cueFor(this.mode)?.track === track && this.voice?.track !== track) this.switchTo(this.mode, this.voice ? MUSIC_FADES.mood : MUSIC_FADES.mood * 0.6);
+    if (!this.prefetched && this.store) {
+      this.prefetched = true;
+      // the rest in the background once the first plays: the chase decoded (it punches in), the other calm track fetched
+      window.setTimeout(() => {
+        if (this.silent) {
+          this.prefetched = false; // muted meanwhile: on the next track
+          return;
+        }
+        this.store?.want('chase');
+        this.store?.prefetch((Object.keys(MUSIC_TRACKS) as TrackId[]).filter((t) => t !== track && t !== 'chase'));
+      }, 4000);
+    }
+  }
+
+  /** For headless checks (`?musicdebug=1`) */
+  state(): object {
+    return {
+      mode: this.mode,
+      synth: this.synth,
+      track: this.voice?.track ?? null,
+      playing: this.voice?.playing ?? false,
+      position: this.voice ? +this.voice.position().toFixed(2) : null,
+      leaving: this.leaving.length,
+      duck: this.duck ? +this.duck.gain.value.toFixed(2) : null,
+      context: this.ctx?.state ?? null,
+      failed: (Object.keys(MUSIC_TRACKS) as TrackId[]).filter((t) => this.store?.hasFailed(t)),
+      files: this.filesOn,
+      filter: this.voice ? Math.round(this.voice.filter.frequency.value) : null,
+      rms: this.rms(),
+    };
+  }
+
+  private rms(): number | null {
+    if (!this.meter) return null;
+    const data = new Float32Array(this.meter.fftSize);
+    this.meter.getFloatTimeDomainData(data);
+    let sum = 0;
+    for (const v of data) sum += v * v;
+    return +(20 * Math.log10(Math.sqrt(sum / data.length) + 1e-9)).toFixed(1);
+  }
+
+  /**
+   * To a new moment: a recorded track if it is decoded (the same track: only its level and filter move; another: an equal-power crossfade),
+   * otherwise the synth's song for it, while the file loads. `fade` overrides how long the move takes
+   */
+  private switchTo(mode: MusicMode, fade?: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
+    const from = this.mode;
+    this.mode = mode;
+    const seconds = fade ?? (from === mode ? MUSIC_FADES.filter : musicFade(from, mode));
+    const cue = this.cueFor(mode);
+    const buffer = cue && this.store ? this.store.buffer(cue.track) : null;
+    if (cue && !buffer && this.store && !this.silent) this.store.want(cue.track);
+    window.clearTimeout(this.standIn);
+    if (cue && !buffer && this.store && !this.store.hasFailed(cue.track) && mode !== 'chase') {
+      // its file is on its way (trackReady crossfades to it): a record playing goes on meanwhile; from nothing, a moment's silence,
+      // then the synth if the file is slow
+      if (this.voice) return;
+      this.endSynth(Math.min(seconds, 1));
+      this.standIn = window.setTimeout(() => {
+        const late = this.cueFor(this.mode);
+        if (!this.voice && late && !this.store?.buffer(late.track)) this.startSynth(SYNTH_FOR[this.mode], false);
+      }, 2500);
+      return;
+    }
+    if (cue && buffer) {
+      this.endSynth(seconds);
+      const level = cue.gain * MUSIC_TRACKS[cue.track].gain;
+      if (this.voice?.track === cue.track) {
+        rampParam(ctx, this.voice.out.gain, level, seconds);
+        rampFilter(ctx, this.voice.filter, cue.lowpass ?? OPEN_HZ, Math.max(seconds, MUSIC_FADES.filter));
+        return;
+      }
+      this.retire(seconds);
+      // a track that was fading out comes back from where it is
+      const back = this.leaving.findIndex((l) => l.voice.track === cue.track);
+      const voice = back >= 0 ? this.leaving.splice(back, 1)[0].voice : new TrackVoice(ctx, cue.track, buffer, this.master, cue.fromTop ? 0 : (this.resumeAt[cue.track] ?? 0));
+      if (back < 0) {
+        voice.filter.frequency.value = cue.lowpass ?? OPEN_HZ;
+        if (!this.silent) voice.resume();
+      } else rampFilter(ctx, voice.filter, cue.lowpass ?? OPEN_HZ, seconds);
+      rampParam(ctx, voice.out.gain, level, seconds, 'in');
+      this.voice = voice;
+      return;
+    }
+    this.retire(seconds);
+    this.startSynth(SYNTH_FOR[mode], mode === 'chase');
+  }
+
+  /** The recorded track fades out (equal-power) and stops after */
+  private retire(seconds: number): void {
+    const v = this.voice;
+    if (!v || !this.ctx) return;
+    this.voice = null;
+    this.resumeAt[v.track] = v.position();
+    rampParam(this.ctx, v.out.gain, 0, seconds, 'out');
+    this.leaving.push({ voice: v, until: this.ctx.currentTime + seconds + 0.1 });
+  }
+
+  private endSynth(seconds: number): void {
     const was = this.bus;
-    const song = mode === 'off' ? null : SONGS[mode];
+    if (!was || !this.ctx) return;
+    rampParam(this.ctx, was.gain, 0, seconds, 'out');
+    window.setTimeout(() => was.disconnect(), seconds * 1000 + 1500);
+    this.bus = null;
+    this.synth = null;
+  }
+
+  private startSynth(name: SynthMode | null, punch: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (name && name === this.synth && this.bus) return; // the same song goes on (dusk into the lounge)
+    const was = this.bus;
+    const song = name ? SONGS[name] : null;
     if (was) {
       was.gain.cancelScheduledValues(ctx.currentTime);
-      was.gain.setTargetAtTime(0, ctx.currentTime, song && mode === 'chase' ? 0.12 : 0.6);
+      was.gain.setTargetAtTime(0, ctx.currentTime, song && punch ? 0.12 : 0.6);
       window.setTimeout(() => was.disconnect(), 5000);
     }
     this.bus = null;
-    this.mode = mode;
+    this.synth = name;
     if (!song) return;
     const bus = ctx.createGain();
     bus.gain.value = 0;
@@ -388,8 +568,18 @@ class Soundtrack implements Voices {
   /** Schedules every sixteenth that falls within the next fifth of a second */
   private tick(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.bus || this.mode === 'off' || ctx.state !== 'running' || this.silent) return;
-    const song = SONGS[this.mode as Exclude<MusicMode, 'off'>];
+    if (!ctx) return;
+    if (ctx.state === 'running' && !this.silent) {
+      this.voice?.schedule();
+      for (const l of this.leaving) l.voice.schedule();
+    }
+    this.leaving = this.leaving.filter((l) => {
+      if (ctx.currentTime < l.until) return true;
+      l.voice.stop();
+      return false;
+    });
+    if (!this.bus || !this.synth || ctx.state !== 'running' || this.silent) return;
+    const song = SONGS[this.synth];
     const s = 60 / song.bpm / 4;
     if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05;
     while (this.next < ctx.currentTime + 0.2) {

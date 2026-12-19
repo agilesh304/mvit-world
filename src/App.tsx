@@ -84,7 +84,9 @@ import { ConductBanner, type BannerShot } from './ui/conduct/ConductBanner';
 import type { GameEvent } from './ui/Toasts';
 import { PtSirLayer, type CutView, type PtLayerInput } from './core/world/PtSirLayer';
 import { SheruLayer } from './core/world/SheruLayer';
-import { SHERU_AT, SHERU_SELFIE_RANGE, VIP_ON } from './core/world/vipCorner';
+import { LOUNGE_MIDDLE, SHERU_AT, SHERU_SELFIE_RANGE, VIP_ON } from './core/world/vipCorner';
+import { holdMusicDuck } from './core/audio/musicDuck';
+import { MUSIC_DUCKS } from './core/audio/musicManifest';
 import { askRain, holdRain } from './core/world/sheru';
 import type { PtWarning } from './ui/conduct/PtWarningChip';
 import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownSince, cooldownUntil, newCut, ptAlert, ptEligible, ptNightDuty, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
@@ -875,12 +877,33 @@ export function App() {
   const [ptChasing, setPtChasing] = useState(false);
   /** The HUD's PT Sir warning: chasing; on patrol for a meter below 50 (day or Night Duty); nothing once he is rested off or the meter is back */
   const ptWarning: PtWarning = arenaOn ? null : ptChasing ? 'chase' : ptInput.current.eligible ? (ptInput.current.night ? 'night' : 'patrol') : null;
-  // The music (audio/soundtrack.ts): the title's theme, then the campus by the IST hour, PT Sir's pulse while he is after you, quiet in
-  // Ground League and the cut-scene; lower on a bench, which plays its own soundscape
+  // The music (audio/soundtrack.ts, musicManifest.ts): the title's theme, then the campus by the IST hour, PT Sir's pulse under his patrol
+  // and his chase, the chase track low under Ground League's crowd, quiet in the cut-scene
+  // Sheru Bhai's lounge: inside the gazebo the night track plays behind a warm low-pass (in at 3.8 m from its middle, out past 4.6)
+  const [inLounge, setInLounge] = useState(false);
+  useEffect(() => {
+    if (!VIP_ON) return;
+    const id = window.setInterval(() => {
+      const d = Math.hypot(playerPosRef.current.x - LOUNGE_MIDDLE[0], playerPosRef.current.z - LOUNGE_MIDDLE[1]);
+      setInLounge((was) => (was ? d < 4.6 : d < 3.8));
+    }, 400);
+    return () => window.clearInterval(id);
+  }, []);
   const musicMode = CINE
     ? 'off'
-    : pickMusic({ title: titleOn, quiet: arenaOn || cutOn, chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID, watch: ptWarning === 'patrol' || ptWarning === 'night', hour });
-  useSoundtrack(musicMode, seat !== null);
+    : pickMusic({
+        title: titleOn,
+        quiet: cutOn,
+        league: arenaOn,
+        chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID,
+        watch: ptWarning === 'patrol' || ptWarning === 'night',
+        lounge: inLounge && roaming,
+        hour,
+      });
+  // lower on a bench, which plays its own soundscape (not on Sheru Bhai's sofa: the lounge's music is the point)
+  useSoundtrack(musicMode, seat !== null && seat.id !== VIP_SEAT_ID);
+  // a student's card open: the music steps back while they talk
+  useEffect(() => holdMusicDuck('dialogue', selectedNpc ? MUSIC_DUCKS.dialogue : null), [selectedNpc]);
   ptInput.current.lapOn = session?.plugin.id === PT_LAP_ID;
 
   // ---- Selfie Mode (core/selfie, ui/selfie): anywhere on the open campus. Not in Ground League, on a seat (except Sheru Bhai's sofa), in

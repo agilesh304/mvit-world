@@ -137,7 +137,9 @@ import { DOG_PART_COUNT, createDogMesh, getDogGeometry, poseDog, restingAnim } f
 import { drinkJuice, buySnack as buySnackRule } from '../src/core/data/progressRules';
 import { COPY as DOG_COPY } from '../src/core/copy/dictionary';
 import { CUT_BEATS, CUT_FADE, CUT_SECONDS, LAP, LAP_COACH, LAP_GATES, LAP_START, PT, PT_ALERT, PT_ALERT_CONDUCT, PT_CONDUCT, PT_COOLDOWN, PT_DISPATCH, PT_HOURS, PT_NIGHT, PtChase, advanceCut, cutBeat, cutBlack, lapLength, newCut, ptEligible, ptNightDuty, type PtEvent, type PtFreedom } from '../src/core/world/ptSir';
-import { musicForHour, pickMusic } from '../src/core/audio/soundtrack';
+import { musicForHour, pickMusic, type MusicMode } from '../src/core/audio/soundtrack';
+import { MUSIC_CUES, MUSIC_DUCKS, MUSIC_FADES, MUSIC_TRACKS, equalPower, musicFade, type TrackId } from '../src/core/audio/musicManifest';
+import { duckMusic, holdMusicDuck, musicDuckLevel } from '../src/core/audio/musicDuck';
 import { PT_HANDS, PT_PART_COUNT, buildPtGeometry, createPtMesh, ptGestures } from '../src/core/world/ptRig';
 import { SHERU_HANDS, SHERU_PART_COUNT, SHERU_POSES, buildSheruGeometry, createSheruMesh, sheruGestures, sheruZone } from '../src/core/world/sheruRig';
 import { RAIN, askRain, rainProgress, sheruState } from '../src/core/world/sheru';
@@ -3457,11 +3459,67 @@ console.log('\n== Music ==');
 {
   const at = (o: Partial<Parameters<typeof pickMusic>[0]>) => pickMusic({ title: false, quiet: false, chase: false, watch: false, hour: 10, ...o });
   const hours = [6, 12, 16, 16.5, 18.4, 19.4, 19.6, 23, 2, 4.9].map(musicForHour);
-  check('the music follows the moment: the title, the IST hour (day, dusk, night), PT Sir on patrol below 50 and his chase, silent in Ground League and the cut-scene',
-    at({ title: true, chase: true }) === 'title' && at({ quiet: true, chase: true }) === 'off' && at({ chase: true, watch: true }) === 'chase' && at({ watch: true, hour: 23 }) === 'watch' &&
+  check('the music follows the moment: the title, the IST hour (day, dusk, night), Sheru Bhai\'s lounge, PT Sir on patrol below 50 and his chase, Ground League, silent in the cut-scene',
+    at({ title: true, chase: true }) === 'title' && at({ quiet: true, chase: true, league: true }) === 'off' && at({ league: true, chase: true }) === 'league' && at({ chase: true, watch: true, lounge: true }) === 'chase' && at({ watch: true, hour: 23, lounge: true }) === 'watch' &&
+      at({ lounge: true, hour: 11 }) === 'lounge' &&
       at({}) === 'day' && at({ hour: 17 }) === 'dusk' && at({ hour: 22 }) === 'night' && hours.join() === 'day,day,day,dusk,dusk,dusk,night,night,night,night' &&
       musicForHour(-1) === 'night' && musicForHour(36) === 'day',
     hours.join(', '));
+
+  // ---- The recorded loops: each file shipped, light, a whole number of bars long and 30 to 60 s; the moments mapped as briefed
+  const tracks = Object.entries(MUSIC_TRACKS) as Array<[TrackId, (typeof MUSIC_TRACKS)[TrackId]]>;
+  const fileFaults = tracks.flatMap(([id, t]) => {
+    const path = `public${t.file}`;
+    let bytes = -1;
+    try {
+      bytes = statSync(path).size;
+    } catch {
+      return [`${id}: ${path} missing`];
+    }
+    const loop = t.loopEnd - t.loopStart;
+    const beats = (loop * t.bpm) / 60;
+    return [
+      ...(bytes === t.bytes ? [] : [`${id}: ${bytes} bytes on disk, the manifest says ${t.bytes}`]),
+      ...(bytes <= 700_000 ? [] : [`${id}: ${bytes} bytes`]),
+      ...(loop >= 30 && loop <= 60 ? [] : [`${id}: a ${loop.toFixed(1)} s loop`]),
+      ...(Math.abs(beats - t.bars * 4) < 0.5 ? [] : [`${id}: ${beats.toFixed(2)} beats, not ${t.bars} bars`]),
+      ...(t.loopStart >= 0.1 ? [] : [`${id}: no pad before the loop`]),
+    ];
+  });
+  const totalBytes = tracks.reduce((n, [, t]) => n + t.bytes, 0);
+  check('the recorded soundtrack: three seamless loops in public/audio, each a whole number of bars, 30 to 60 s and under 700 KB',
+    fileFaults.length === 0 && totalBytes < 2_000_000,
+    fileFaults.join('; ') || tracks.map(([id, t]) => `${id} ${(t.loopEnd - t.loopStart).toFixed(1)} s / ${t.bars} bars / ${Math.round(t.bytes / 1024)} KB`).join(', '));
+
+  const modes: MusicMode[] = ['title', 'day', 'dusk', 'night', 'lounge', 'watch', 'chase', 'league'];
+  const trackOf = (m: MusicMode) => (m === 'off' ? null : MUSIC_CUES[m]?.track);
+  check('the moments map to the tracks: day by day; night for the title, dusk, night and the lounge (low-passed); chase for PT Sir (low-passed on patrol) and Ground League',
+    modes.every((m) => MUSIC_CUES[m as Exclude<MusicMode, 'off'>]) && trackOf('day') === 'day' && ['title', 'dusk', 'night', 'lounge'].every((m) => trackOf(m as MusicMode) === 'night') &&
+      ['watch', 'chase', 'league'].every((m) => trackOf(m as MusicMode) === 'chase') && !!MUSIC_CUES.lounge?.lowpass && !!MUSIC_CUES.watch?.lowpass && !MUSIC_CUES.chase?.lowpass,
+    modes.map((m) => `${m} ${trackOf(m)}`).join(', '));
+
+  const [o0, i0] = equalPower(0);
+  const [oh, ih] = equalPower(0.5);
+  const [o1, i1] = equalPower(1);
+  check('the moves: 3 to 4 s equal-power crossfades between moods, a chase punching in within 0.4 to 0.6 s and a 2.5 s cool-down after it',
+    musicFade('day', 'dusk') >= 3 && musicFade('dusk', 'day') <= 4 && musicFade('day', 'chase') >= 0.4 && musicFade('watch', 'chase') <= 0.6 && musicFade('chase', 'day') === 2.5 && MUSIC_FADES.coolDown === 2.5 &&
+      o0 === 1 && i0 === 0 && Math.abs(oh * oh + ih * ih - 1) < 1e-9 && Math.abs(o1) < 1e-9 && i1 === 1,
+    `mood ${musicFade('day', 'dusk')} s, punch-in ${musicFade('day', 'chase')} s, cool-down ${musicFade('chase', 'night')} s`);
+
+  const t0 = performance.now();
+  const quiet = musicDuckLevel(t0);
+  holdMusicDuck('verify', MUSIC_DUCKS.dialogue);
+  const held = musicDuckLevel(t0);
+  duckMusic(MUSIC_DUCKS.bell.depth, MUSIC_DUCKS.bell.seconds);
+  const belled = musicDuckLevel(t0);
+  holdMusicDuck('verify', null);
+  const after = musicDuckLevel(t0 + MUSIC_DUCKS.bell.seconds * 1000 + 50);
+  const depths = [MUSIC_DUCKS.dialogue, MUSIC_DUCKS.sheru.depth, MUSIC_DUCKS.bell.depth, MUSIC_DUCKS.shutter.depth];
+  const source = ['src/core/audio/sfx.ts', 'src/core/world/SheruLayer.tsx', 'src/App.tsx'].map((f) => readFileSync(f, 'utf8')).join('\n');
+  check('the music dips 25 to 35% under a student\'s card, Sheru Bhai\'s lines, the Christmas bell and the shutter, and comes back',
+    quiet === 1 && Math.abs(held - (1 - MUSIC_DUCKS.dialogue)) < 1e-9 && Math.abs(belled - (1 - MUSIC_DUCKS.bell.depth)) < 1e-9 && after === 1 &&
+      depths.every((d) => d >= 0.25 && d <= 0.35) && ['MUSIC_DUCKS.bell', 'MUSIC_DUCKS.shutter', 'MUSIC_DUCKS.sheru', "holdMusicDuck('dialogue'"].every((k) => source.includes(k)),
+    `dips ${depths.map((d) => `${Math.round(d * 100)}%`).join(', ')}`);
 }
 
 console.log('\n== Texture recovery ==');
