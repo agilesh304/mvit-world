@@ -7,7 +7,7 @@ interface LeagueCurtainProps {
   phase: CurtainPhase;
   /** Going back to campus: the card says so */
   leaving: boolean;
-  /** Whose curtain: Ground League's Blue and Orange, or the classroom's chalkboard green and peach wall */
+  /** Whose curtain: Ground League's Blue and Orange, or the classroom's, in the outdoor HUD's obsidian, crimson and gold */
   scene?: 'league' | 'class';
 }
 
@@ -26,10 +26,19 @@ export const LeagueCurtain: React.FC<LeagueCurtainProps> = ({ phase, leaving, sc
       <div className="league-curtain-blue" style={anim('curtain-left')} />
       <div className="league-curtain-orange" style={anim('curtain-right')} />
       <div className="league-curtain-card" style={phase === 'held' ? undefined : { animation: `curtain-card-${closing ? 'in' : 'out'} ${seconds}s ease both` }}>
-        <div className="font-display text-[clamp(26px,7vw,52px)] leading-none font-extrabold tracking-wide">{(scene === 'class' ? copy.classroom.name : copy.league.name).toUpperCase()}</div>
-        <div className="mt-2 text-[clamp(13px,3.4vw,18px)] font-semibold opacity-90">
-          {scene === 'class' ? (leaving ? copy.classroom.curtain.back : copy.classroom.curtain.sub) : leaving ? copy.league.curtain.back : copy.league.curtain.sub}
-        </div>
+        {scene === 'class' ? (
+          // the outdoor HUD's place badge, large: crimson edge, the name in capitals, a gold rule, the sub-line in steel
+          <div className="class-curtain-badge">
+            <div className="class-curtain-title">{copy.classroom.name}</div>
+            <div className="class-curtain-rule" />
+            <div className="class-curtain-sub">{leaving ? copy.classroom.curtain.back : copy.classroom.curtain.sub}</div>
+          </div>
+        ) : (
+          <>
+            <div className="font-display text-[clamp(26px,7vw,52px)] leading-none font-extrabold tracking-wide">{copy.league.name.toUpperCase()}</div>
+            <div className="mt-2 text-[clamp(13px,3.4vw,18px)] font-semibold opacity-90">{leaving ? copy.league.curtain.back : copy.league.curtain.sub}</div>
+          </>
+        )}
       </div>
     </div>
   );

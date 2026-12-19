@@ -202,7 +202,7 @@ const canvases: Array<{ width: number; height: number; ops: number }> = [];
   createElement: () => {
     const rec: any = { width: 0, height: 0, ops: 0 };
     const ctx = new Proxy({} as any, {
-      get: (_t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => { if (k === 'fillText' || k === 'fillRect') rec.ops++; }),
+      get: (_t, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => { if (k === 'fillText' || k === 'fillRect') rec.ops++; }),
       set: () => true,
     });
     rec.getContext = () => ctx;

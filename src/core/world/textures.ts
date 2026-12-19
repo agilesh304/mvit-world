@@ -370,20 +370,24 @@ export function getLeagueTexture(): THREE.CanvasTexture {
 }
 
 /**
- * The Main Block classroom's prints and lit faces in one atlas (core/classroom): the chalkboard with the day's chalk, the daylight outside the
- * grilled windows, the Digital Board's screen, the poster, the notice board, the whiteboard, a tube light, the timetable and the door's glass.
- * Rects are [u0, v0, u1, v1]; the canvas is laid out on a 1024 grid and drawn at half size for Fast
+ * The Main Block classroom's prints and lit faces in one atlas (core/classroom): the polished cement floor with the windows' daylight on it,
+ * the grey-green chalkboard, the soft daylight and sky beyond the grilles, the curtains' folds against the light, the Digital Board's
+ * screen, the poster, the notice board, the whiteboard, a tube light, the timetable and the door's glass. Rects are [u0, v0, u1, v1]; the
+ * canvas is laid out on a 1024 grid and drawn at half size for Fast
  */
 export const CLASS_ATLAS = {
-  chalk: [0, 0.6875, 1, 1],
-  outside: [0, 0.4375, 0.5, 0.6875],
-  screen: [0.5, 0.4375, 1, 0.6875],
-  poster: [0, 0.125, 0.25, 0.4375],
-  notice: [0.25, 0.1875, 0.5, 0.4375],
-  white: [0.5, 0.1875, 0.75, 0.4375],
-  tube: [0.75, 0.375, 1, 0.4375],
-  timetable: [0.75, 0.1875, 1, 0.375],
-  doorGlass: [0, 0, 0.25, 0.125],
+  chalk: [0, 0.75, 0.75, 1],
+  tube: [0.75, 0.9375, 1, 1],
+  doorGlass: [0.75, 0.75, 0.875, 0.9375],
+  sky: [0.875, 0.75, 1, 0.9375],
+  outside: [0, 0.46875, 0.5, 0.75],
+  screen: [0.5, 0.46875, 1, 0.75],
+  floor: [0, 0.21875, 0.25, 0.46875],
+  poster: [0.25, 0.234375, 0.4375, 0.46875],
+  notice: [0.4375, 0.28125, 0.625, 0.46875],
+  white: [0.625, 0.28125, 0.8125, 0.46875],
+  timetable: [0.8125, 0.28125, 1, 0.46875],
+  curtain: [0, 0, 0.25, 0.21875],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
 export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
@@ -403,83 +407,166 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       ctx.fillStyle = colour;
       ctx.fillText(value, x, y, width);
     };
+    /** a soft round glow: `colour` as "r, g, b", fading out from alpha `a` */
+    const blob = (x: number, y: number, r: number, colour: string, a: number) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(${colour}, ${a})`);
+      g.addColorStop(1, `rgba(${colour}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
 
-    // The chalkboard: green slate, old smudges, today's lesson in chalk (left to the lecturers' writing in the game)
+    // The chalkboard: grey-green slate, wiped many times; today's lesson faint in chalk
     {
       const b = box(CLASS_ATLAS.chalk);
-      ctx.fillStyle = '#2d5646';
+      ctx.fillStyle = '#577d6c';
       ctx.fillRect(b.x, b.y, b.w, b.h);
-      for (let i = 0; i < 70; i++) {
-        ctx.fillStyle = `rgba(230, 240, 232, ${0.015 + rand() * 0.035})`;
+      for (let i = 0; i < 80; i++) {
+        ctx.fillStyle = `rgba(232, 240, 234, ${0.012 + rand() * 0.03})`;
         ctx.beginPath();
-        ctx.ellipse(b.x + rand() * b.w, b.y + rand() * b.h, 30 + rand() * 90, 8 + rand() * 26, (rand() - 0.5) * 0.6, 0, Math.PI * 2);
+        ctx.ellipse(b.x + rand() * b.w, b.y + rand() * b.h, 30 + rand() * 110, 8 + rand() * 26, (rand() - 0.5) * 0.5, 0, Math.PI * 2);
         ctx.fill();
       }
-      const chalk = 'rgba(244, 246, 238, 0.86)';
-      text('Unit 3 · Stacks & Queues', b.x + 60, b.y + 58, `600 42px ${chalkFace}`, chalk);
+      const chalk = 'rgba(240, 244, 238, 0.62)';
+      text('Unit 3 · Stacks & Queues', b.x + 56, b.y + 54, `600 34px ${chalkFace}`, chalk);
       ctx.strokeStyle = chalk;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(b.x + 60, b.y + 88);
-      ctx.lineTo(b.x + 520, b.y + 84);
+      ctx.moveTo(b.x + 56, b.y + 80);
+      ctx.lineTo(b.x + 430, b.y + 77);
       ctx.stroke();
-      text('push(x)  →  top = top + 1', b.x + 70, b.y + 140, `30px ${chalkFace}`, chalk);
-      text('pop( )   →  top = top − 1', b.x + 70, b.y + 186, `30px ${chalkFace}`, chalk);
-      text('LIFO: last in, first out', b.x + 70, b.y + 244, `30px ${chalkFace}`, 'rgba(255, 226, 140, 0.85)');
-      // a stack of four boxes, the arrow at its top
-      for (let i = 0; i < 4; i++) ctx.strokeRect(b.x + 700, b.y + 250 - i * 48, 140, 44);
-      text('top', b.x + 880, b.y + 110, `28px ${chalkFace}`, chalk);
-      ctx.beginPath();
-      ctx.moveTo(b.x + 870, b.y + 112);
-      ctx.lineTo(b.x + 848, b.y + 120);
-      ctx.stroke();
-      text('19/12', b.x + 975, b.y + 36, `26px ${chalkFace}`, chalk, 'right');
+      text('push(x)  →  top + 1', b.x + 66, b.y + 124, `26px ${chalkFace}`, chalk);
+      text('pop( )   →  top − 1', b.x + 66, b.y + 164, `26px ${chalkFace}`, chalk);
+      text('LIFO', b.x + 66, b.y + 210, `26px ${chalkFace}`, 'rgba(250, 232, 170, 0.6)');
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) ctx.strokeRect(b.x + 560, b.y + 200 - i * 40, 110, 36);
+      text('19/12', b.x + 735, b.y + 34, `22px ${chalkFace}`, chalk, 'right');
     }
 
-    // Daylight outside the windows: a bright sky, the next block and the campus trees, soft (seen through grilles and curtains)
+    // Daylight beyond the grilles: bright warm white, a faint canopy low down and to the sides, nothing cartoon about it
     {
       const b = box(CLASS_ATLAS.outside);
       const sky = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
-      sky.addColorStop(0, '#bcdcf2');
-      sky.addColorStop(0.55, '#e9f3f6');
-      sky.addColorStop(1, '#f4f1e6');
+      sky.addColorStop(0, '#f3f6f4');
+      sky.addColorStop(0.5, '#fbf9f2');
+      sky.addColorStop(1, '#f1eee4');
       ctx.fillStyle = sky;
       ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = '#efe2cc';
-      ctx.fillRect(b.x + 250, b.y + 96, 230, 120);
-      ctx.fillStyle = 'rgba(120, 140, 150, 0.45)';
-      for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) ctx.fillRect(b.x + 266 + i * 42, b.y + 116 + j * 46, 26, 26);
-      for (let i = 0; i < 26; i++) {
-        const g = 110 + Math.floor(rand() * 60);
-        ctx.fillStyle = `rgb(${60 + Math.floor(rand() * 40)}, ${g}, ${50 + Math.floor(rand() * 30)})`;
-        ctx.beginPath();
-        ctx.arc(b.x + rand() * b.w, b.y + 150 + rand() * 90, 28 + rand() * 40, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(b.x, b.y, b.w, b.h);
+      ctx.clip();
+      for (let i = 0; i < 34; i++) {
+        const x = b.x + rand() * b.w;
+        const y = b.y + b.h * (0.45 + rand() * 0.6);
+        blob(x, y, 40 + rand() * 70, rand() > 0.5 ? '150, 168, 140' : '172, 186, 160', 0.16 + rand() * 0.12);
       }
+      blob(b.x + b.w * 0.5, b.y + b.h * 0.35, b.w * 0.45, '255, 252, 240', 0.6); // the glare
+      ctx.restore();
+    }
+    // The sky through the ventilators
+    {
+      const b = box(CLASS_ATLAS.sky);
+      const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+      g.addColorStop(0, '#eef3f4');
+      g.addColorStop(1, '#fbfaf4');
+      ctx.fillStyle = g;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+    // The curtains: faded denim-navy cotton, lit from behind, the folds as soft dark and bright bands
+    {
+      const b = box(CLASS_ATLAS.curtain);
+      ctx.fillStyle = '#3e4f74';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      for (let x = 0; x < b.w; x += 2) {
+        const t = x / b.w;
+        const k = Math.sin(t * Math.PI * 14) * 0.5 + Math.sin(t * Math.PI * 31 + 1.3) * 0.25;
+        ctx.fillStyle = k > 0 ? `rgba(150, 168, 200, ${k * 0.3})` : `rgba(16, 24, 44, ${-k * 0.5})`;
+        ctx.fillRect(b.x + x, b.y, 2, b.h);
+      }
+      const hem = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+      hem.addColorStop(0, 'rgba(20, 30, 60, 0.35)');
+      hem.addColorStop(0.12, 'rgba(20, 30, 60, 0)');
+      hem.addColorStop(0.9, 'rgba(20, 30, 60, 0)');
+      hem.addColorStop(1, 'rgba(20, 30, 60, 0.3)');
+      ctx.fillStyle = hem;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
     }
 
-    // The Digital Board's screen: Concept of the Day (the card over it holds the words; this is what it looks like from the room)
+    // The floor: polished grey cement, cooler on the door side, the windows' daylight lying across it towards the back (the canvas's top is
+    // the front wall, its right the window wall)
+    {
+      const b = box(CLASS_ATLAS.floor);
+      const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+      g.addColorStop(0, '#9da2a2');
+      g.addColorStop(0.6, '#acafad');
+      g.addColorStop(1, '#c3c4bf');
+      ctx.fillStyle = g;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(b.x, b.y, b.w, b.h);
+      ctx.clip();
+      // the sun's patches, one per window, slanting in and back, barred faintly by the grille
+      const zy = (z: number) => b.y + (z / 10) * b.h;
+      const xx = (x: number) => b.x + ((x + 4) / 8) * b.w;
+      for (const [z0, z1] of [[0.75, 4.45], [5.05, 9.35]]) {
+        const patch = ctx.createLinearGradient(xx(4), 0, xx(0.6), 0);
+        patch.addColorStop(0, 'rgba(255, 246, 226, 0.5)');
+        patch.addColorStop(1, 'rgba(255, 246, 226, 0)');
+        ctx.fillStyle = patch;
+        ctx.beginPath();
+        ctx.moveTo(xx(4), zy(z0 + 0.1));
+        ctx.lineTo(xx(4), zy(z1 - 0.1));
+        ctx.lineTo(xx(0.8), zy(z1 + 0.9));
+        ctx.lineTo(xx(0.8), zy(z0 + 1.1));
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120, 118, 110, 0.07)';
+        ctx.lineWidth = 1;
+        for (let x = 1.2; x < 4; x += 0.45) {
+          ctx.beginPath();
+          ctx.moveTo(xx(x), zy(z0 + 0.4 + (4 - x) * 0.3));
+          ctx.lineTo(xx(x), zy(z1 - 0.2 + (4 - x) * 0.3));
+          ctx.stroke();
+        }
+      }
+      // the polish's sheen and the cement's mottling
+      for (let i = 0; i < 260; i++) {
+        ctx.fillStyle = rand() > 0.5 ? `rgba(255, 255, 255, ${rand() * 0.05})` : `rgba(60, 62, 60, ${rand() * 0.05})`;
+        ctx.fillRect(b.x + rand() * b.w, b.y + rand() * b.h, 2 + rand() * 6, 2 + rand() * 6);
+      }
+      // the scuffed lanes between the rows
+      ctx.fillStyle = 'rgba(90, 90, 86, 0.05)';
+      for (const x of [-3.6, -1.2, 1.2, 3.6]) ctx.fillRect(xx(x) - 6, zy(2.6), 12, zy(9.6) - zy(2.6));
+      ctx.restore();
+    }
+
+    // The Digital Board's screen: Concept of the Day in MVIT's slate, crimson and gold (the card over it holds the words in the board view)
     {
       const b = box(CLASS_ATLAS.screen);
       const bg = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
-      bg.addColorStop(0, '#10223d');
-      bg.addColorStop(1, '#1b3a63');
+      bg.addColorStop(0, '#14191d');
+      bg.addColorStop(1, '#242d33');
       ctx.fillStyle = bg;
       ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = '#2f6fd0';
-      ctx.fillRect(b.x, b.y, b.w, 44);
-      text('CONCEPT OF THE DAY', b.x + 24, b.y + 23, `800 24px ${face}`, '#ffffff');
-      text('MVIT', b.x + b.w - 20, b.y + 23, `700 20px ${face}`, '#ffd75a', 'right');
-      const depts = ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'];
-      depts.forEach((d, i) => {
-        ctx.fillStyle = i === 0 ? '#ffd75a' : 'rgba(255, 255, 255, 0.16)';
-        ctx.fillRect(b.x + 24 + i * 78, b.y + 62, 68, 30);
-        text(d, b.x + 58 + i * 78, b.y + 78, `700 16px ${face}`, i === 0 ? '#10223d' : '#ffffff', 'center');
+      ctx.fillStyle = '#a3173a';
+      ctx.fillRect(b.x, b.y, b.w, 46);
+      ctx.fillStyle = '#e9b949';
+      ctx.fillRect(b.x, b.y + 46, b.w, 4);
+      text('CONCEPT OF THE DAY', b.x + 24, b.y + 24, `800 24px ${face}`, '#ffffff');
+      text('MVIT', b.x + b.w - 20, b.y + 24, `800 20px ${face}`, '#f0c51c', 'right');
+      ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'].forEach((d, i) => {
+        ctx.fillStyle = i === 0 ? '#f0c51c' : 'rgba(255, 255, 255, 0.12)';
+        ctx.fillRect(b.x + 24 + i * 78, b.y + 68, 68, 30);
+        text(d, b.x + 58 + i * 78, b.y + 84, `700 16px ${face}`, i === 0 ? '#14191d' : '#eef1f0', 'center');
       });
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.fillRect(b.x + 24, b.y + 120, 300, 18);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-      for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 24, b.y + 158 + i * 22, 440 - (i % 2) * 90, 10);
+      ctx.fillStyle = 'rgba(238, 241, 240, 0.9)';
+      ctx.fillRect(b.x + 24, b.y + 126, 300, 18);
+      ctx.fillStyle = 'rgba(238, 241, 240, 0.32)';
+      for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 24, b.y + 164 + i * 22, 440 - (i % 2) * 90, 10);
+      ctx.fillStyle = '#c22349';
+      ctx.fillRect(b.x + 24, b.y + b.h - 30, 120, 6);
     }
 
     // The poster: a stylised portrait (no photograph) and the quote, as on the classroom's wall
@@ -488,29 +575,29 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       ctx.fillStyle = '#13244a';
       ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.fillStyle = '#1d3566';
-      ctx.fillRect(b.x + 14, b.y + 14, b.w - 28, 150);
+      ctx.fillRect(b.x + 12, b.y + 12, b.w - 24, 128);
       const cx = b.x + b.w / 2;
       ctx.fillStyle = '#2a2f3a'; // suit
       ctx.beginPath();
-      ctx.ellipse(cx, b.y + 168, 70, 46, 0, Math.PI, 0);
+      ctx.ellipse(cx, b.y + 142, 58, 38, 0, Math.PI, 0);
       ctx.fill();
       ctx.fillStyle = '#f1f1ee'; // collar
       ctx.beginPath();
-      ctx.moveTo(cx - 16, b.y + 124);
-      ctx.lineTo(cx + 16, b.y + 124);
-      ctx.lineTo(cx, b.y + 150);
+      ctx.moveTo(cx - 13, b.y + 106);
+      ctx.lineTo(cx + 13, b.y + 106);
+      ctx.lineTo(cx, b.y + 128);
       ctx.fill();
       ctx.fillStyle = '#c99a7c'; // face
       ctx.beginPath();
-      ctx.ellipse(cx, b.y + 92, 30, 37, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, b.y + 78, 25, 31, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#e4e4e0'; // white hair
       ctx.beginPath();
-      ctx.ellipse(cx, b.y + 66, 31, 15, 0, Math.PI, 0);
+      ctx.ellipse(cx, b.y + 56, 26, 13, 0, Math.PI, 0);
       ctx.fill();
-      text('RATAN TATA', cx, b.y + 186, `800 17px ${face}`, '#ffd75a', 'center');
+      text('RATAN TATA', cx, b.y + 158, `800 15px ${face}`, '#ffd75a', 'center');
       const lines = ['"If you want to walk fast,', 'walk alone. But if you', 'want to walk far,', 'walk together."'];
-      lines.forEach((l, i) => text(l, cx, b.y + 220 + i * 22, `italic 600 15px ${face}`, '#ffffff', 'center', b.w - 24));
+      lines.forEach((l, i) => text(l, cx, b.y + 184 + i * 15, `italic 600 12.5px ${face}`, '#ffffff', 'center', b.w - 20));
     }
 
     // The notice board: navy felt, three papers pinned up
@@ -518,11 +605,11 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       const b = box(CLASS_ATLAS.notice);
       ctx.fillStyle = '#1e2c62';
       ctx.fillRect(b.x, b.y, b.w, b.h);
-      for (let i = 0; i < 400; i++) {
+      for (let i = 0; i < 300; i++) {
         ctx.fillStyle = `rgba(255, 255, 255, ${rand() * 0.05})`;
         ctx.fillRect(b.x + rand() * b.w, b.y + rand() * b.h, 2, 2);
       }
-      const papers: Array<[number, number, number, number, number, string]> = [[24, 26, 96, 120, -0.05, '#ff6b5b'], [134, 40, 92, 104, 0.04, '#ffd75a'], [60, 160, 130, 70, 0.02, '#6bd18b']];
+      const papers: Array<[number, number, number, number, number, string]> = [[18, 20, 72, 92, -0.05, '#ff6b5b'], [100, 30, 70, 80, 0.04, '#ffd75a'], [44, 122, 100, 56, 0.02, '#6bd18b']];
       for (const [x, y, w, h, a, pin] of papers) {
         ctx.save();
         ctx.translate(b.x + x + w / 2, b.y + y + h / 2);
@@ -530,10 +617,10 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
         ctx.fillStyle = '#f7f5ee';
         ctx.fillRect(-w / 2, -h / 2, w, h);
         ctx.fillStyle = 'rgba(40, 40, 40, 0.45)';
-        for (let k = 0; k < Math.floor(h / 16) - 1; k++) ctx.fillRect(-w / 2 + 10, -h / 2 + 18 + k * 14, w - 20 - (k % 3) * 12, 4);
+        for (let k = 0; k < Math.floor(h / 14) - 1; k++) ctx.fillRect(-w / 2 + 8, -h / 2 + 16 + k * 12, w - 16 - (k % 3) * 10, 3);
         ctx.fillStyle = pin;
         ctx.beginPath();
-        ctx.arc(0, -h / 2 + 8, 6, 0, Math.PI * 2);
+        ctx.arc(0, -h / 2 + 7, 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -547,11 +634,11 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       for (let i = 0; i < 12; i++) {
         ctx.fillStyle = `rgba(120, 130, 150, ${0.03 + rand() * 0.05})`;
         ctx.beginPath();
-        ctx.ellipse(b.x + rand() * b.w, b.y + rand() * b.h, 20 + rand() * 50, 6 + rand() * 10, rand() - 0.5, 0, Math.PI * 2);
+        ctx.ellipse(b.x + rand() * b.w, b.y + rand() * b.h, 16 + rand() * 40, 5 + rand() * 8, rand() - 0.5, 0, Math.PI * 2);
         ctx.fill();
       }
-      text('Assignment 2', b.x + 24, b.y + 60, `26px ${chalkFace}`, 'rgba(40, 70, 160, 0.55)');
-      text('due Friday', b.x + 24, b.y + 98, `24px ${chalkFace}`, 'rgba(40, 70, 160, 0.45)');
+      text('Assignment 2', b.x + 18, b.y + 46, `20px ${chalkFace}`, 'rgba(40, 70, 160, 0.5)');
+      text('due Friday', b.x + 18, b.y + 76, `18px ${chalkFace}`, 'rgba(40, 70, 160, 0.4)');
     }
 
     // A tube light, lit: white in the middle, soft at the edges
@@ -565,31 +652,35 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       ctx.fillRect(b.x, b.y, b.w, b.h);
     }
 
-    // The timetable on the back wall: a cream board with a grid
+    // The timetable on the back wall: a cream board with a grid under a crimson head
     {
       const b = box(CLASS_ATLAS.timetable);
       ctx.fillStyle = '#f1e6cf';
       ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.fillStyle = '#a3173a';
-      ctx.fillRect(b.x, b.y, b.w, 34);
-      text('TIME TABLE', b.x + b.w / 2, b.y + 18, `800 20px ${face}`, '#ffffff', 'center');
+      ctx.fillRect(b.x, b.y, b.w, 30);
+      text('TIME TABLE', b.x + b.w / 2, b.y + 16, `800 17px ${face}`, '#ffffff', 'center');
       ctx.strokeStyle = 'rgba(60, 50, 40, 0.55)';
       ctx.lineWidth = 2;
-      for (let i = 0; i <= 6; i++) {
+      const cols = 6;
+      const rows = 5;
+      const gw = (b.w - 20) / cols;
+      const gh = (b.h - 50) / rows;
+      for (let i = 0; i <= cols; i++) {
         ctx.beginPath();
-        ctx.moveTo(b.x + 12 + i * 38.6, b.y + 46);
-        ctx.lineTo(b.x + 12 + i * 38.6, b.y + b.h - 12);
+        ctx.moveTo(b.x + 10 + i * gw, b.y + 40);
+        ctx.lineTo(b.x + 10 + i * gw, b.y + b.h - 10);
         ctx.stroke();
       }
-      for (let j = 0; j <= 5; j++) {
+      for (let j = 0; j <= rows; j++) {
         ctx.beginPath();
-        ctx.moveTo(b.x + 12, b.y + 46 + j * 26.8);
-        ctx.lineTo(b.x + b.w - 12, b.y + 46 + j * 26.8);
+        ctx.moveTo(b.x + 10, b.y + 40 + j * gh);
+        ctx.lineTo(b.x + b.w - 10, b.y + 40 + j * gh);
         ctx.stroke();
       }
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) if (rand() > 0.3) {
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) if (rand() > 0.3) {
         ctx.fillStyle = 'rgba(60, 50, 40, 0.5)';
-        ctx.fillRect(b.x + 20 + i * 38.6, b.y + 56 + j * 26.8, 18 + rand() * 10, 5);
+        ctx.fillRect(b.x + 16 + i * gw, b.y + 50 + j * gh, gw * 0.5 + rand() * gw * 0.25, 4);
       }
     }
 
@@ -597,13 +688,13 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
     {
       const b = box(CLASS_ATLAS.doorGlass);
       const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
-      g.addColorStop(0, '#d7dfe2');
-      g.addColorStop(0.7, '#b9c5c9');
-      g.addColorStop(1, '#8f9a9c');
+      g.addColorStop(0, '#e3e8e8');
+      g.addColorStop(0.7, '#c8d0d1');
+      g.addColorStop(1, '#a9b2b3');
       ctx.fillStyle = g;
       ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-      ctx.fillRect(b.x + 30, b.y + 10, 18, b.h - 20);
+      ctx.fillRect(b.x + 24, b.y + 10, 14, b.h - 20);
     }
   };
   const t = proceduralTexture(hi ? 'classroom-atlas-hi' : 'classroom-atlas-lo', size, size, draw);

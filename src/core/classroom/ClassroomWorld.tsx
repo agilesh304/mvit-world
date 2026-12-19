@@ -75,13 +75,13 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
     <group>
       <primitive object={scene.group} />
       <mesh
-        position={toWorld([BOARD_SCREEN[0] - 0.05, BOARD_SCREEN[1], BOARD_SCREEN[2]])}
+        position={toWorld([BOARD_SCREEN[0], BOARD_SCREEN[1], BOARD_SCREEN[2] + 0.05])}
         material={hitMaterial}
         onPointerDown={pick('board')}
         onPointerOver={hover(true)}
         onPointerOut={hover(false)}
       >
-        <boxGeometry args={[0.2, DIGITAL_BOARD.h + 0.2, DIGITAL_BOARD.w + 0.2]} />
+        <boxGeometry args={[DIGITAL_BOARD.w + 0.2, DIGITAL_BOARD.h + 0.2, 0.2]} />
       </mesh>
       <mesh position={benchAt} material={hitMaterial} onPointerDown={pick('bench')} onPointerOver={hover(true)} onPointerOut={hover(false)}>
         <boxGeometry args={[BENCH.width + 0.2, 1.1, 1.3]} />

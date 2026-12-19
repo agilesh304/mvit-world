@@ -468,16 +468,65 @@
 @keyframes curtain-card-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
 @keyframes curtain-card-out { from { opacity: 1; } to { opacity: 0; } }
 
-/* ---- The Main Block classroom (core/classroom, ui/classroom) */
-/* its curtain: chalkboard green from the left, the peach wall from the right */
+/* ---- The Main Block classroom (core/classroom, ui/classroom), in the open-world HUD's language (HUD V2 below: dark glass, a crimson
+   edge or a crimson action with a gold underline, the display face in capitals, steel text). No colours of its own */
+/* its curtain: two obsidian halves meeting on a crimson and gold seam, the place badge in the middle */
+.class-curtain .league-curtain-blue,
+.class-curtain .league-curtain-orange {
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  clip-path: none;
+  border: 0;
+}
 .class-curtain .league-curtain-blue {
-  background: linear-gradient(135deg, #24483a, #2f6150);
-  border-right-color: #f3efe2;
+  left: 0;
+  background: linear-gradient(115deg, #0e1215 0%, #1c2328 62%, #242d33 100%);
+  box-shadow: inset -4px 0 0 #c22349;
 }
 .class-curtain .league-curtain-orange {
-  background: linear-gradient(135deg, #f2c7a6, #d99d76);
+  right: 0;
+  background: linear-gradient(245deg, #0e1215 0%, #1c2328 62%, #242d33 100%);
+  box-shadow: inset 3px 0 0 #e9b949;
 }
-/* the tease at the Main Block's glass doors: the card, and Go to Class beside it */
+.class-curtain-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: calc(100vw - 2rem);
+  padding: 0.9rem 2.6rem 1rem 1.2rem;
+  text-align: left;
+  color: var(--color-steel);
+  text-shadow: none;
+  background: linear-gradient(100deg, #2a343b, #222b31);
+  border-left: 6px solid #c22349;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%);
+  box-shadow: 0 10px 34px rgb(0 0 0 / 0.4);
+}
+.class-curtain-title {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 5.4vw, 44px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: #fff;
+}
+.class-curtain-rule {
+  width: 72px;
+  height: 3px;
+  margin: 0.6rem 0 0.5rem;
+  background: #e9b949;
+}
+.class-curtain-sub {
+  font-size: clamp(11px, 2.8vw, 14px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-steel-dim);
+}
+/* the tease at the Main Block's glass doors: a dark-glass card with the crimson edge, and Go to Class beside it as the crimson action */
 .mb-tease {
   position: fixed;
   z-index: 35;
@@ -492,25 +541,38 @@
 .mb-tease-card {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0.55rem 0.75rem 0.65rem;
+  padding: 0.55rem 1.4rem 0.65rem 0.75rem;
+  color: var(--color-steel);
+  background: linear-gradient(100deg, rgb(20 25 29 / 0.92), rgb(28 35 40 / 0.84));
+  border-left: 4px solid #c22349;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  box-shadow: 0 6px 22px rgb(12 16 19 / 0.3);
 }
 .mb-tease-tag {
   display: inline-block;
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.25rem;
   padding: 0.05rem 0.45rem;
   border-radius: 4px;
   background: rgb(233 185 73 / 0.16);
-  color: #ffd75a;
+  color: #e9b949;
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.mb-tease-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: #fff;
+}
 .mb-tease-body {
   margin-top: 0.2rem;
   font-size: 12.5px;
   line-height: 1.35;
-  color: rgb(255 255 255 / 0.82);
+  color: var(--color-steel-dim);
 }
 .mb-tease .hype-vote {
   min-height: 40px;
@@ -522,22 +584,23 @@
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  width: 96px;
-  padding: 0.5rem 0.4rem;
-  border-radius: 10px;
-  border: 2px solid #c9d8c2;
-  background: linear-gradient(180deg, #2f6150, #23473a);
+  width: 104px;
+  padding: 0.5rem 0.9rem;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  background: linear-gradient(180deg, #c8274f, #8f1232);
+  box-shadow: inset 0 -3px 0 #e9b949;
   color: #fff;
   font-family: var(--font-display);
   font-size: 14px;
   font-weight: 800;
+  letter-spacing: 0.03em;
   line-height: 1.1;
   text-align: center;
-  box-shadow: 0 6px 18px rgb(12 16 19 / 0.35);
+  text-transform: uppercase;
   transition: filter 120ms, transform 120ms;
 }
 .mb-tease-go:hover {
-  filter: brightness(1.12);
+  filter: brightness(1.1);
 }
 .mb-tease-go:active {
   transform: scale(0.97);
@@ -560,22 +623,16 @@
     display: none;
   }
   .mb-tease-go {
-    width: 84px;
-    font-size: 13px;
+    width: 92px;
+    font-size: 12.5px;
   }
 }
-/* the classroom's HUD: the door's title and its three choices, the way back, the board's and the bench's cards */
-.class-title {
+/* the classroom's HUD: the hub's place badge and its three choices, the way back, the board's and the bench's cards */
+.class-title.hud-loc {
   position: absolute;
   top: max(0.75rem, env(safe-area-inset-top));
   left: max(0.75rem, env(safe-area-inset-left));
-  max-width: calc(100vw - 1.5rem);
-  flex-wrap: wrap;
-  padding: 0.35rem 0.75rem;
-}
-.class-hint {
-  font-size: 12px;
-  color: rgb(255 255 255 / 0.72);
+  max-width: min(460px, calc(100vw - 1.5rem));
 }
 .class-choices {
   position: absolute;
@@ -583,79 +640,123 @@
   translate: -50% 0;
   bottom: max(0.9rem, env(safe-area-inset-bottom));
   display: flex;
+  align-items: stretch;
   gap: 0.5rem;
-  width: min(560px, calc(100vw - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  width: min(580px, calc(100vw - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
 }
+/* a choice is the outdoor HUD's chip (FOLLOW [V], SELFIE [P]), a little taller for a thumb */
 .class-choice {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 56px;
-  display: flex;
-  flex-direction: column;
+  min-height: 52px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.15rem;
-  padding: 0.35rem 0.4rem;
-  border-radius: 10px;
-  border: 1px solid rgb(255 255 255 / 0.2);
+  gap: 0.45rem;
+  padding: 0 0.6rem;
+  border-radius: 9px;
+  color: var(--color-steel);
   background: rgb(20 25 29 / 0.88);
-  color: #fff;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: 0 4px 16px rgb(12 16 19 / 0.25);
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px);
   font-family: var(--font-display);
   font-size: 14px;
   font-weight: 800;
   line-height: 1.1;
-  box-shadow: 0 6px 18px rgb(12 16 19 / 0.3);
-  transition: filter 120ms, transform 120ms;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  transition: background-color 120ms, filter 120ms, transform 120ms;
 }
-.class-choice span {
-  font-size: 19px;
-  line-height: 1;
+.class-choice svg {
+  flex-shrink: 0;
+  color: #e9b949;
+}
+.class-choice-label {
+  min-width: 0;
+  text-align: center;
 }
 .class-choice:hover {
-  filter: brightness(1.15);
+  background: rgb(36 45 51 / 0.95);
 }
 .class-choice:active {
   transform: scale(0.97);
 }
-.class-choice-board {
-  border-color: #8fb3c9;
-  background: linear-gradient(180deg, #1f3f5c, #172d42);
+/* the bench is the game: the outdoor HUD's action, a slanted crimson banner with a gold underline */
+.class-choice-main {
+  flex-grow: 1.2;
+  color: #fff;
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  background: linear-gradient(180deg, #c8274f, #8f1232);
+  box-shadow: inset 0 -3px 0 #e9b949;
 }
-.class-choice-bench {
-  border-color: #c9d8c2;
-  background: linear-gradient(180deg, #2f6150, #23473a);
+.class-choice-main svg {
+  color: #fff;
+}
+.class-choice-main .hud-keytag {
+  color: rgb(255 255 255 / 0.7);
+}
+.class-choice-main:hover {
+  background: linear-gradient(180deg, #c8274f, #8f1232);
+  filter: brightness(1.1);
 }
 .class-choice-leave {
-  flex: 0.75 1 0;
-  color: rgb(255 255 255 / 0.85);
+  flex-grow: 0.8;
+}
+.class-choice-leave svg {
+  color: var(--color-steel-dim);
 }
 .class-back {
   position: absolute;
   top: max(0.75rem, env(safe-area-inset-top));
   left: max(0.75rem, env(safe-area-inset-left));
+  padding: 0 0.85rem 0 0.6rem;
 }
+/* the cards: the place badge's dark glass and crimson edge */
 .class-card {
   position: absolute;
-  padding: 0.7rem 0.9rem;
-  border-radius: 10px;
-  background: rgb(14 22 28 / 0.9);
-  border: 1px solid rgb(255 255 255 / 0.16);
-  color: #fff;
+  padding: 0.65rem 0.9rem 0.75rem;
+  color: var(--color-steel);
+  background: linear-gradient(100deg, rgb(20 25 29 / 0.94), rgb(28 35 40 / 0.88));
+  border-left: 4px solid #c22349;
+  box-shadow: 0 6px 22px rgb(12 16 19 / 0.3);
   overflow: hidden;
+}
+.class-card-tag {
+  display: inline-block;
+  margin-bottom: 0.3rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+  background: rgb(233 185 73 / 0.16);
+  color: #e9b949;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.class-card-title {
+  font-family: var(--font-display);
+  font-size: clamp(15px, 2.2vw, 20px);
+  font-weight: 800;
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: #fff;
 }
 .class-card-body {
   margin-top: 0.3rem;
   font-size: 13px;
   line-height: 1.4;
-  color: rgb(255 255 255 / 0.85);
+  color: var(--color-steel-dim);
 }
 /* over the Digital Board's screen on a wide picture: the card is the screen */
 .class-board-card {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: rgb(10 20 34 / 0.94);
-  border-color: #3a5f80;
+  align-items: flex-start;
+  background: linear-gradient(100deg, rgb(14 18 21 / 0.96), rgb(28 35 40 / 0.94));
 }
 .class-board-card.class-card-below {
   display: block;
@@ -667,19 +768,30 @@
   translate: -50% 0;
   bottom: max(0.9rem, env(safe-area-inset-bottom));
   width: min(420px, calc(100vw - 1.5rem));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  padding-right: 1.6rem;
+}
+@media (max-width: 430px) {
+  .class-choice {
+    flex-direction: column;
+    gap: 0.2rem;
+    min-height: 58px;
+    font-size: 12.5px;
+  }
+  .class-choice .hud-keytag {
+    display: none;
+  }
 }
 @media (max-height: 480px) {
   .class-choices {
-    width: min(480px, calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    width: min(500px, calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
     bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
   .class-choice {
-    min-height: 48px;
-    flex-direction: row;
-    gap: 0.4rem;
+    min-height: 46px;
     font-size: 13px;
   }
-  .class-title {
+  .class-title.hud-loc {
     max-width: 60vw;
   }
 }

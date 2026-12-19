@@ -1452,7 +1452,7 @@ const GENERAL: Copy = {
     curtain: { sub: 'Main Block · Ground floor', back: 'Back to campus' },
     door: {
       title: 'Classroom',
-      hint: (touch) => (touch ? 'Tap the Digital Board or the back bench' : 'Click the Digital Board or the back bench · 1 or 2 · Esc to leave'),
+      hint: (touch) => (touch ? 'Tap the Digital Board or the back bench' : 'Click the Digital Board or your back bench'),
       board: 'Digital Board',
       bench: 'Back Bench',
       leave: 'Leave',
@@ -2353,7 +2353,7 @@ const LOCAL: Copy = {
     curtain: { sub: 'Main Block · Ground floor', back: 'Campus ku thirumbi' },
     door: {
       title: 'Classroom',
-      hint: (touch) => (touch ? 'Digital Board illa last bench ah tap pannu' : 'Digital Board illa last bench ah click pannu · 1 illa 2 · Esc veliya'),
+      hint: (touch) => (touch ? 'Digital Board illa last bench ah tap pannu' : 'Digital Board illa last bench ah click pannu'),
       board: 'Digital Board',
       bench: 'Last Bench',
       leave: 'Kelambu',

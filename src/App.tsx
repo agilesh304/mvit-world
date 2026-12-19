@@ -1364,6 +1364,13 @@ export function App() {
       if (!at) later(1000, () => movePlayer([x, 1.1, z], 0, true));
       later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => classroomRef.current.enter(view)));
     }
+    // `?curtain=class|league`: the swap's curtain, held shut over the campus (for the shots)
+    const shut = searchParams.get('curtain');
+    if (shut === 'class' || shut === 'league')
+      later(1500, () => {
+        setCurtainScene(shut);
+        setCurtain('held');
+      });
     if (searchParams.get('arena') === '1' || searchParams.get('play') === 'league')
       later(1200, () => league.current.enter(at && at.length >= 2 && at.every(Number.isFinite) ? { position: [at[0], at[3] ?? 1.2, at[1]], yaw: at[2] ?? 0 } : undefined));
     // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
@@ -1765,7 +1772,7 @@ export function App() {
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
-      {roaming && atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <MainBlockTease onGo={goToClass} />}
+      {roaming && atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <MainBlockTease onGo={shownSpot === 'classroom' ? undefined : goToClass} />}
       {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />

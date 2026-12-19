@@ -21,6 +21,19 @@ function useViewport(): { w: number; h: number } {
   return size;
 }
 
+/** The HUD's line icons (the outdoor HUD's stroke style): the board, the bench, the door, back */
+const ICONS = {
+  board: 'M3 4.5h16v10.5H3zM8 18.5h6M11 15v3.5',
+  bench: 'M4 7.5h14M4 12h14M6 7.5v10.5M16 7.5v10.5M3 15.5h16',
+  leave: 'M12 4H5v14h7M9.5 11H19M16 8l3 3-3 3',
+  back: 'M13.5 5l-6 6 6 6',
+} as const;
+const ChoiceIcon: React.FC<{ d: string }> = ({ d }) => (
+  <svg width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
 const go = (view: ClassView) => {
   sfx.unlock();
   sfx.tagged();
@@ -28,8 +41,9 @@ const go = (view: ClassView) => {
 };
 
 /**
- * The classroom's HUD (core/classroom). At the door: the Digital Board, the Back Bench and Leave as buttons (a tap on the board or the bench
- * in the room does the same), in a row along the bottom on every screen. On the board: its Concept card, over the screen on a wide picture
+ * The classroom's HUD (core/classroom), in the outdoor HUD's own language (index.css: dark glass, crimson and gold, the display face in
+ * capitals). In the hub: the place badge, then the Digital Board, the Back Bench (the crimson action) and Leave as buttons (a tap on the
+ * board or the bench in the room does the same), in a row along the bottom on every screen. On the board: its Concept card, over the screen on a wide picture
  * and under the board upright, where `framing.ts` put the board. At the bench: Last Bench Dodge. Keys: 1 the board, 2 the bench, Esc back
  * (and out from the door)
  */
@@ -67,22 +81,28 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
         : { left: px(r.x0), top: py(r.y1), width: px(r.x1) - px(r.x0), height: py(r.y0) - py(r.y1) };
   }
 
+  const keys = !isTouchDevice;
   return (
     <div className={`class-ui class-${kind} pointer-events-none fixed inset-0 z-20`}>
       {view === 'door' ? (
         <>
-          <div className="class-title hud-chip">
-            <span className="font-display text-[14px] font-extrabold text-white">{copy.door.title}</span>
-            <span className="class-hint">{copy.door.hint(isTouchDevice)}</span>
+          {/* the outdoor HUD's place badge: where you are, and what to do */}
+          <div className="class-title hud-loc">
+            <div className="min-w-0 leading-tight">
+              <div className="hud-loc-title">{copy.door.title}</div>
+              <div className="hud-loc-sub">{copy.door.hint(isTouchDevice)}</div>
+            </div>
           </div>
           <nav className="class-choices pointer-events-auto" aria-label={copy.door.title}>
-            <button type="button" data-ui-control="true" className="class-choice class-choice-board" onClick={() => go('board')}>
-              <span aria-hidden="true">📺</span>
-              {copy.door.board}
+            <button type="button" data-ui-control="true" className="class-choice" onClick={() => go('board')}>
+              <ChoiceIcon d={ICONS.board} />
+              <span className="class-choice-label">{copy.door.board}</span>
+              {keys && <span className="hud-keytag">[1]</span>}
             </button>
-            <button type="button" data-ui-control="true" className="class-choice class-choice-bench" onClick={() => go('bench')}>
-              <span aria-hidden="true">🪑</span>
-              {copy.door.bench}
+            <button type="button" data-ui-control="true" className="class-choice class-choice-main" onClick={() => go('bench')}>
+              <ChoiceIcon d={ICONS.bench} />
+              <span className="class-choice-label">{copy.door.bench}</span>
+              {keys && <span className="hud-keytag">[2]</span>}
             </button>
             <button
               type="button"
@@ -93,25 +113,29 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
                 classActs.leave();
               }}
             >
-              <span aria-hidden="true">🚪</span>
-              {copy.door.leave}
+              <ChoiceIcon d={ICONS.leave} />
+              <span className="class-choice-label">{copy.door.leave}</span>
+              {keys && <span className="hud-keytag">[Esc]</span>}
             </button>
           </nav>
         </>
       ) : (
-        <button type="button" data-ui-control="true" className="class-back hud-chip pointer-events-auto px-3" onClick={() => go('door')}>
-          ← {copy.back}
+        <button type="button" data-ui-control="true" className="class-back hud-chip pointer-events-auto" onClick={() => go('door')}>
+          <ChoiceIcon d={ICONS.back} />
+          <span className="font-display font-extrabold uppercase">{copy.back}</span>
+          {keys && <span className="hud-keytag">[Esc]</span>}
         </button>
       )}
       {view === 'board' && card && (
         <section className={`class-card class-board-card ${kind === 'portrait' ? 'class-card-below' : ''}`} style={card} aria-live="polite">
-          <h2 className="font-display text-[clamp(15px,2.4vw,22px)] leading-tight font-extrabold">{copy.board.title}</h2>
+          <p className="class-card-tag">{copy.door.board}</p>
+          <h2 className="class-card-title">{copy.board.title}</h2>
           <p className="class-card-body">{copy.board.soon}</p>
         </section>
       )}
       {view === 'bench' && (
         <section className="class-card class-bench-card" aria-live="polite">
-          <h2 className="font-display text-[16px] leading-tight font-extrabold">{copy.bench.title}</h2>
+          <h2 className="class-card-title">{copy.bench.title}</h2>
           <p className="class-card-body">{copy.bench.soon}</p>
         </section>
       )}

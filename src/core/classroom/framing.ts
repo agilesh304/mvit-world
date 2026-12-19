@@ -4,7 +4,6 @@ import {
   BOARD_SCREEN,
   CHALKBOARD,
   DIGITAL_BOARD,
-  DOOR,
   HEAD,
   HEAD_RADIUS,
   LECTURER_WALK,
@@ -23,9 +22,12 @@ import {
  * the points that must be in the picture; `frameShot` turns the lens and picks the vertical field of view so all of them land inside the
  * safe rectangle for that screen and moment, clear of the buttons. Phone upright, phone on its side, laptop: one solver, no orientation lock.
  *
- *   door   the view from just inside the door: the back bench and the Digital Board both in sight, the three buttons below
- *   board  the Digital Board, square on: on a wide screen in the middle (the Concept card lies over its screen), upright in the top part
- *          with the card below
+ *   door   the hub, where you stand on coming in: at the back of the class behind the back bench, looking down the room to the front
+ *          wall, the back bench below and the Digital Board (front wall, left of the chalkboard) beyond it, nearly in line so both fit
+ *          an upright phone; the three buttons below. (The board and the back bench are at opposite ends of the room: no spot by the door
+ *          sees both)
+ *   board  the Digital Board, square on from the rows: on a wide screen in the middle (the Concept card lies over its screen), upright
+ *          in the top part with the card below
  *   bench  Last Bench Dodge, over the player's shoulder at the back bench: the chalkboard, the lecturers' whole beat, the throws' way in,
  *          and the player's own head in each pose (up, left, right, duck); the lens follows the lean part of the way
  */
@@ -177,28 +179,36 @@ export function frameShot(spec: ShotSpec, rect: Rect, aspect: number, limits: { 
 
 // ---------------------------------------------------------------- The shots
 
-const HW = ROOM.w / 2;
+
 const boardCorners = (): V3[] => {
   const [x, y, z] = BOARD_SCREEN;
   const hw = DIGITAL_BOARD.w / 2;
   const hh = DIGITAL_BOARD.h / 2;
-  return [[x, y - hh, z - hw], [x, y - hh, z + hw], [x, y + hh, z - hw], [x, y + hh, z + hw]];
+  return [[x - hw, y - hh, z], [x + hw, y - hh, z], [x - hw, y + hh, z], [x + hw, y + hh, z]];
 };
-/** The player's back bench: its seat and backrest's ends, and the desk in front of it */
+/** The player's seat on the back bench: the backrest's top either side of it, the seat, and the desk in front */
 const backBench = (): V3[] => {
   const x = BENCH.columns[1];
-  const hw = BENCH.width / 2;
-  return [[x - hw, BENCH.rest.y1, seatZ(BACK_ROW)], [x + hw, BENCH.rest.y1, seatZ(BACK_ROW)], [x - hw, 0.1, seatZ(BACK_ROW)], [x + hw, 0.1, seatZ(BACK_ROW)], [x, BENCH.desk.top, deskZ(BACK_ROW)]];
+  const z = seatZ(BACK_ROW);
+  return [[x - 0.25, BENCH.rest.y1, z + BENCH.seat.d / 2], [x + 0.25, BENCH.rest.y1, z + BENCH.seat.d / 2], [x, BENCH.seat.top, z], [x, BENCH.desk.top, deskZ(BACK_ROW)]];
 };
 
-/** Standing just inside the door, eye height, turned towards the back bench and the Digital Board */
+/**
+ * The hub: standing behind the back bench, a little above eye height, on the line from the Digital Board through the player's seat (so the
+ * two stay close across the picture), turned down the room
+ */
+export const HUB_EYE = { y: 1.85, back: 0.08 } as const;
 export function doorSpec(): ShotSpec {
-  const eye: V3 = [-HW + 0.75, 1.68, DOOR.z + 0.35];
-  return { eye, aim: [1.2, 1.0, 8.6], points: [...boardCorners(), ...backBench()] };
+  const [bx, , bz] = BOARD_SCREEN;
+  const sx = BENCH.columns[1];
+  const sz = seatZ(BACK_ROW) + BENCH.seat.d / 2;
+  const ez = ROOM.d - 0.15 - HUB_EYE.back;
+  const ex = sx + ((sx - bx) * (ez - sz)) / (sz - bz);
+  return { eye: [ex, HUB_EYE.y, ez], aim: [CHALKBOARD.x, 1.2, 0], points: [...boardCorners(), ...backBench()] };
 }
 
 /**
- * Square on to the Digital Board, the board's own height. The distance is solved so the screen fills the rectangle at a comfortable lens
+ * Square on to the Digital Board (on the front wall, facing +z), the board's own height, over the left column's desks. The distance is solved so the screen fills the rectangle at a comfortable lens
  * (`lens`, degrees): close on a wide screen, further back upright (the board is wide, the picture narrow)
  */
 export function boardSpec(aspect: number, rect: Rect, lens: number): ShotSpec {
@@ -208,7 +218,7 @@ export function boardSpec(aspect: number, rect: Rect, lens: number): ShotSpec {
   const halfX = Math.min(Math.abs(rect.x0), Math.abs(rect.x1), (rect.x1 - rect.x0) / 2);
   const halfY = (rect.y1 - rect.y0) / 2;
   const d = Math.max(DIGITAL_BOARD.w / 2 / (aspect * t * halfX), DIGITAL_BOARD.h / 2 / (t * halfY)) * 1.04;
-  const eye: V3 = [Math.max(-HW + 0.6, bx - d), by, bz];
+  const eye: V3 = [bx, by, Math.min(ROOM.d - 0.6, bz + d)];
   return { eye, aim: [bx, by, bz], points: boardCorners() };
 }
 /** The board's comfortable lens: upright wider (the card below takes the rest), on a wide screen a gentle tele */
