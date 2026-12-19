@@ -3,6 +3,26 @@
 _Last updated: 2026-12-19 (afternoon). Update this file at the end of every session._
 
 ## Status
+- **2026-12-19 (evening): the classroom's visual and HUD pass (`3764d83`, local; not pushed or deployed). Step 4 is on hold until the
+  user has looked.** The user's phone test of Step 3: the UI and the room felt like another game. Fixed against the clip's frames:
+  - **Room**: cream walls (`#f5e4d0`), ceiling 3.75 m, polished grey cement floor as a print (atlas `floor`, the windows' daylight painted
+    across it), concrete podium; the right wall one long bank of dark grilled windows (`WINDOWS` 0.75-4.45 and 5.05-9.35 either side of
+    the pillar, sill 0.9, transom 2.62, head 3.22, ventilators above the transom), soft daylight + sky beyond (atlas `outside`, `sky`),
+    narrow gathered denim curtains in the **glow** mesh (atlas `curtain`: backlit cotton); open desks and benches on charcoal tubes,
+    light laminate tops, off-white backrests, 5 muted terracotta (`TERRACOTTA`); open teacher's table; black projector. Palette: sun from
+    the windows and behind the students (`[70, 50, 30]`) so the front and door walls get light; neutral bright hemisphere.
+  - **Digital Board** on the front wall, left of the chalkboard (`DIGITAL_BOARD.x -3.0`, faces +z; the chalkboard moved to x -0.15,
+    whiteboard 2.28, notice 3.06; `LECTURER_WALK.x0` -1.9). The **hub** (`ClassView 'door'`, `doorSpec`) now stands behind the back
+    bench on the line from the board through the player's seat (`HUB_EYE`), since nowhere near the door sees both; the rows moved forward
+    (`BENCH.z0` 2.65, pitch 1.03) so that view fits a phone held sideways. The board view looks at it square on from the rows.
+  - **UI** in the outdoor HUD's language, no colours of its own: hub title = `.hud-loc` badge; choices = the HUD's glass chips with
+    `[1]` `[2]` `[Esc]` tags and line icons, Back Bench = the crimson `.hud-action` look; Back = `.hud-chip`; cards and the tease =
+    dark glass with a crimson edge; the tease's Go to Class = crimson action, hidden while the HUD's own GO TO CLASS spot action is up
+    (`onGo` optional); the curtain = two obsidian halves on a crimson | gold seam around a large place badge. `?curtain=class|league`
+    holds the curtain shut for shots.
+  - Still 4 calls; Full 4,314 / Fast 3,296 triangles (76.4%). Verify ALL CHECKS PASSED; `tsc` clean; `npm run shots -- class` 15 / 15
+    PASS, 0 overlaps (new: `class-tease-far-phone`, `class-curtain-phone`, `class-curtain-desktop`), viewed against the clip.
+  - **Next**: the user's look; then Step 4 (`rules.ts` and the perfect-bot check) as planned below.
 - **2026-12-19: Last Bench Dodge + the classroom, Steps 1-3 committed locally (`aecc890`, `b2de00c`, `1f616dc`; not pushed or
   deployed: the user tests on a phone first via `npm run dev -- --host`).** A
   chalk-dodge mini-game in a stylized MVIT classroom (refs: `tmp_refs/Mvit_classroomV.mp4`, `tmp_refs/last_bench_dodge_idea.mp4`; we take
