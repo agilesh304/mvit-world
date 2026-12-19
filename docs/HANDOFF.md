@@ -1,9 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-19 (morning). Update this file at the end of every session._
+_Last updated: 2026-12-19 (afternoon). Update this file at the end of every session._
 
 ## Status
-- **2026-12-19: Last Bench Dodge + the classroom, plan approved by the user; Step 1 in progress (uncommitted, on HEAD `696b108`).** A
+- **2026-12-19: Last Bench Dodge + the classroom, Steps 1-3 committed locally (`aecc890`, `b2de00c`, `1f616dc`; not pushed or
+  deployed: the user tests on a phone first via `npm run dev -- --host`).** A
   chalk-dodge mini-game in a stylized MVIT classroom (refs: `tmp_refs/Mvit_classroomV.mp4`, `tmp_refs/last_bench_dodge_idea.mp4`; we take
   only the mechanic from the second, never its look or characters).
   - **Swap**: a `hibernate` plugin like Ground League, but with the **indoor shell** (`hibernate: 'indoor'`: the campus hides completely,
@@ -48,8 +49,34 @@ _Last updated: 2026-12-19 (morning). Update this file at the end of every sessio
     Eyes, league music and crowd, HUD editor, the lobby; the plugin `Overlay` is hidden only for the league now). An indoor scene gets no
     world ambience (`worldScene` null) until the classroom brings its own. Verify: 4 new checks (per tier, the indoor shell draws no
     campus mesh, view or shadow, after a detail pass, a lamp-lit palette and a shell change; waking restores the exact picture); ALL CHECKS
-    PASSED (354); campus unchanged (45 / 41 calls, Fast 89.1% of Full); `tsc` clean. **Not checked**: shots (Ground League in and out by
-    hand or `npm run shots -- league` on request). Next: Step 2.
+    PASSED (354); campus unchanged (45 / 41 calls, Fast 89.1% of Full); `tsc` clean. Committed `aecc890` after `npm run shots -- league`
+    (league-player, league-hud-phone, league-desk PASS and look right; the batch's first shot sometimes fails with GL_INVALID_VALUE
+    warnings on the Intel HD 520, and did so on a clean `696b108` too: a pre-existing flake, rerun it alone).
+  - **Step 2 done (`b2de00c`)**: `core/classroom/`: `classroomLayout.ts` (the room's frame: x across, door wall at -4, windows at +4; z
+    from the front wall 0 to the back wall 10; placed at `CLASS_ORIGIN` [0,0,-40], well under the campus; poses up/left/right/duck,
+    benches 3 x 6), `framing.ts` (the pure solver: `classShot(view, aspect, touch, pose)` for door / board / bench, safe rects per screen
+    kind, one bench lens per screen so a lean never zooms), `classroomState.ts` (view, pose, ready stores), `classroomPalette.ts` (a fixed
+    10:30 class), `classroom.tsx` (plugin `classroom`: arena kind with empty `teamSizes`, `immersive`, `hibernate: 'indoor'`), lazy
+    `ClassroomWorld.tsx` (cameraShot from the solver, invisible tap targets on the board and back bench in the door view, `cutOut` on the
+    way out). `cameraShot.cutOut` makes the return a cut, not a glide. Entrance: spot `classroom` at the Main Block glass doors
+    (`CLASS_DOOR_SPOT`), the `MainBlockTease` card (Opening soon + `HypeVote` on `main-block-interiors` + a Go to Class chip), the
+    curtain in a class colourway. Overlay: door view title + Digital Board / Back Bench / Leave buttons (both orientations), Back chip,
+    placeholder cards. Keys 1 / 2 / Esc. `?play=class&class=board|bench` for shots. Verify: plugin shape, spot, vote card, the framing on
+    7 screens with a real camera projection (lens in the room, clear of furniture, door choices in plain sight, board card room).
+  - **Step 3 done (`1f616dc`)**: the room from the clip, `buildClassroom.ts`, four meshes and four calls: `class-solid` (campus surface
+    shader: shell, podium, skirting, chalkboard frame and tray, whiteboard / notice frames, tube battens, the half-glass door (closed),
+    switchboard, poster frame, window frames, grilles with diamonds, navy curtains on rods, the Digital Board's bezel, pillars, 4 fans,
+    projector, the teacher's table, 17 desks and benches), `class-print` (Lambert: chalkboard with Unit 3 Stacks & Queues, Ratan Tata
+    poster as a stylised portrait + quote, notice board, whiteboard, timetable, door glass), `class-glow` (unlit: tube lights, daylight
+    beyond the windows, the Digital Board's screen), `class-bench-own` (the player's back bench, middle column, its own frame at
+    `ownAt` for the tumble). One atlas, `getClassroomTexture(hi)` / `CLASS_ATLAS` in `textures.ts` (1024 Full, 512 Fast). Full 4,956
+    triangles, Fast 2,552 (51.5%); Fast drops the grilles' fine bars and diamonds, the curtains' folds, the desks' rails. Verify (per
+    tier): 4 calls from every framing shot, no lights, no shadows, Fast <= 90%, atlas rects apart. ALL CHECKS PASSED; `tsc` clean;
+    `npm run shots -- class` 12 / 12 PASS, 0 overlaps (tease, door, board, bench on phone, landscape, desktop), viewed.
+  - **Next (Step 4)**: `core/classroom/rules.ts` (poses L/C/R/D, throw kinds low lob / high straight, Notebook Cover from 15 with 2
+    charges, waves 1 -> 2 -> 3 lecturers) and the perfect-bot solvability check at 30 and 60 fps; then Step 5 (lecturers on the guard
+    rig, chalk instances, the seated hero clone on `class-bench-own`, tumble, the bench camera's poses). The user wants to try the room
+    on a phone first; fold their notes in before Step 4. Still not pushed or deployed.
 - **Morning, 2026-12-19: the hero's neck, redone (`f92f641`); the overnight batch pushed and deployed.** The user's reference
   (`tmp_hero/neck_ref.jpg`, gitignored) showed the overnight neck still wrong: a jaw-sized block on a flat ledge above the collar, a dark
   triangle in front, a severed pinch from the side. Cause: the head's lowest rings were measured from rows where the side view holds the
