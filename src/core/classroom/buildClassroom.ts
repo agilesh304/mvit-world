@@ -10,6 +10,7 @@ import {
   DOOR,
   FANS,
   NOTICE_BOARD,
+  OWN_FLOOR,
   PILLARS,
   PODIUM,
   POSTER,
@@ -45,6 +46,8 @@ export interface ClassroomGeometry {
   own: THREE.BufferGeometry;
   /** where the own bench stands in the room (its frame's origin) */
   ownAt: P3;
+  /** the floor patch under the own bench in the print mesh: its first vertex, and its four corners' UVs for each state */
+  ownFloor: { first: number; uv: Record<OwnFloor, number[]> };
   triangles: { solid: number; print: number; glow: number; own: number };
 }
 
@@ -435,6 +438,30 @@ function bakeDaylight(g: THREE.BufferGeometry, at: P3 = [0, 0, 0]): void {
   col.needsUpdate = true;
 }
 
+/**
+ * The patch of floor under the player's bench, over the floor print (2 mm up): it shows the floor's own picture of that spot (the bench's
+ * shadow under it), then bare floor while the bench tumbles, then the fallen bench's shadow. Returns its first vertex in the print mesh
+ */
+function ownFloor(k: RoomKit): ClassroomGeometry['ownFloor'] {
+  const { x0, x1, z0, z1 } = OWN_FLOOR;
+  const f = CLASS_ATLAS.floor;
+  const u = (x: number) => f[0] + ((x + HW) / ROOM.w) * (f[2] - f[0]);
+  const v = (z: number) => f[3] - (z / ROOM.d) * (f[3] - f[1]);
+  const first = k.print.vertexCount;
+  const up = [u(x0), v(z1), u(x1), v(z1), u(x1), v(z0), u(x0), v(z0)];
+  k.print.quad([x0, 0.002, z1], [x1, 0.002, z1], [x1, 0.002, z0], [x0, 0.002, z0], [[up[0], up[1]], [up[2], up[3]], [up[4], up[5]], [up[6], up[7]]]);
+  const of = (r: readonly number[]) => uvOf(r as Rect).flat();
+  return { first, uv: { up, bare: of(CLASS_ATLAS.benchBare), fallen: of(CLASS_ATLAS.benchFallen) } };
+}
+export type OwnFloor = 'up' | 'bare' | 'fallen';
+/** Shows the floor under the player's bench as it is (upright, bare while it tumbles, fallen): four UVs of the print mesh */
+export function setOwnFloor(g: ClassroomGeometry, state: OwnFloor): void {
+  const uv = g.print.getAttribute('uv') as THREE.BufferAttribute;
+  const src = g.ownFloor.uv[state];
+  for (let i = 0; i < 4; i++) uv.setXY(g.ownFloor.first + i, src[i * 2], src[i * 2 + 1]);
+  uv.needsUpdate = true;
+}
+
 const cache = new Map<boolean, ClassroomGeometry>();
 
 /** The whole room for a tier (`hi`: Full), built once and kept: a visit after the first uploads the same buffers again */
@@ -450,6 +477,7 @@ export function buildClassroom(hi: boolean): ClassroomGeometry {
   ceiling(k);
   teacherDesk(k);
   const ownAt = benches(k);
+  const floorPatch = ownFloor(k);
   const solid = k.solid.build();
   const own = k.own.build();
   bakeDaylight(solid);
@@ -460,6 +488,7 @@ export function buildClassroom(hi: boolean): ClassroomGeometry {
     glow: k.glow.build(),
     own,
     ownAt,
+    ownFloor: floorPatch,
     triangles: { solid: k.solid.triangleCount, print: k.print.triangleCount, glow: k.glow.triangleCount, own: k.own.triangleCount },
   };
   cache.set(hi, out);

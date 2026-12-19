@@ -8,8 +8,12 @@ import { sfx } from '../audio/sfx';
 import { createClassroomScene } from './classroomScene';
 import { SKIN } from './buildClassroom';
 import { BACK_ROW, BENCH, BOARD_SCREEN, CLASS_ORIGIN, DIGITAL_BOARD, deskZ, inRoom, seatZ, toWorld } from './classroomLayout';
-import { classPose, classReady, classSettled, classView, type ClassOptions } from './classroomState';
-import { classShot } from './framing';
+import { classKnock, classPose, classReady, classSettled, classView, type ClassOptions } from './classroomState';
+import { classShot, knockoutShot } from './framing';
+import { DodgeLayer } from './DodgeLayer';
+
+/** `?dodge=bot`: the perfect bot plays Last Bench Dodge (shots and demos) */
+const DODGE_BOT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dodge') === 'bot';
 
 /** Tap targets in the door's view: never drawn (their material is off), only hit */
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
@@ -29,12 +33,13 @@ const _origin = new THREE.Vector3(...CLASS_ORIGIN);
  * framing is snapped (behind the curtain), every later one glides: door to board, door to bench, a lean at the bench. Leaving cuts back.
  */
 export default function ClassroomWorld({ session }: ActivitySceneProps) {
-  const { highDetail = true, touch = false } = (session.memory.options ?? {}) as Partial<ClassOptions>;
+  const { highDetail = true, touch = false, shirt = '#2d6a9f', lanyard = false } = (session.memory.options ?? {}) as Partial<ClassOptions>;
   const scene = useMemo(() => createClassroomScene({ highDetail }), [highDetail]);
   const size = useThree((s) => s.size);
   const three = useThree((s) => s.scene);
   const view = useStore(classView);
   const pose = useStore(classPose);
+  const knock = useStore(classKnock);
   const frames = useRef(0);
   const target = useRef<{ position: THREE.Vector3; quaternion: THREE.Quaternion } | null>(null);
 
@@ -52,7 +57,7 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
       frames.current = 0;
       cameraShot.cutOut = true;
       cameraShot.current = null;
-      classView.set('door');
+      // (the view is left as it is: App sets it on every way in, and React's development double run must not undo `?class=`)
       classPose.set('up');
       scene.dispose();
     },
@@ -63,13 +68,14 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   // (`cut` + `snap`): the lens never glides in from the campus, whatever order React runs this in (StrictMode runs it twice in dev)
   useEffect(() => {
     const aspect = size.width / Math.max(1, size.height);
-    const shot = classShot(view, aspect, touch, pose);
+    // the knockout's slow tumble from the aisle, else the view's own shot
+    const shot = knock && view === 'bench' ? knockoutShot(aspect, touch) : classShot(view, aspect, touch, pose);
     const behind = !classReady.get();
     const position = new THREE.Vector3(...toWorld(shot.position.toArray() as [number, number, number]));
     cameraShot.current = { position, quaternion: shot.quaternion.clone(), fov: shot.fov, showsPlayer: false, cut: behind, snap: behind };
     target.current = { position, quaternion: shot.quaternion.clone() };
     classSettled.set(behind);
-  }, [view, pose, size.width, size.height, touch]);
+  }, [view, pose, knock, size.width, size.height, touch]);
 
   useFrame(({ camera }) => {
     const local = _local.copy(camera.position).sub(_origin);
@@ -101,6 +107,7 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   return (
     <group>
       <primitive object={scene.group} />
+      <DodgeLayer geometry={scene.geometry} memory={session.memory as { dodge?: null }} shirt={shirt} lanyard={lanyard} bot={DODGE_BOT} />
       <mesh
         position={toWorld([BOARD_SCREEN[0], BOARD_SCREEN[1], BOARD_SCREEN[2] + 0.05])}
         material={hitMaterial}

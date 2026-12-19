@@ -13,6 +13,7 @@ import {
   seatZ,
   BACK_ROW,
   POSES,
+  TUMBLE,
   type Pose,
   type V3,
 } from './classroomLayout';
@@ -258,6 +259,37 @@ export function classShot(view: ClassView, aspect: number, touch: boolean, pose:
   // one lens for every pose on this screen (the widest any of them needs), so a lean turns the view but never zooms it
   const fov = Math.max(...POSES.map((p) => frameShot(benchSpec(p), rect, aspect, limits).fov));
   return frameShot(benchSpec(pose), rect, aspect, { min: fov, max: Math.max(fov, limits.max) });
+}
+
+/**
+ * Last Bench Dodge's knockout: behind the right-hand pair's back bench, above head height, looking down and across at the player's bench as
+ * it goes over backwards (the fall seen from the side and above: upright and fallen both in the picture, the hero's head in it)
+ */
+export const KNOCK_EYE: V3 = [2.5, 2.2, ROOM.d - 0.4];
+/** Where the fall goes on the picture: clear of the scorecard (ui/classroom/DodgeHud.tsx), at the right on a wide screen, along the bottom upright */
+export const KNOCK_SAFE: Record<ScreenKind, Rect> = {
+  portrait: { x0: -0.9, x1: 0.9, y0: -0.2, y1: 0.8 },
+  landscape: { x0: -0.92, x1: 0.08, y0: -0.8, y1: 0.62 },
+  desktop: { x0: -0.88, x1: 0.3, y0: -0.82, y1: 0.8 },
+};
+export function knockoutSpec(): ShotSpec {
+  const x = BENCH.columns[1];
+  const z = seatZ(BACK_ROW);
+  const half = BENCH.width / 2;
+  const points: V3[] = [
+    [x - half, 0, z - BENCH.seat.d / 2], [x + half, 0, z - BENCH.seat.d / 2], [x - half, BENCH.rest.y1, z], [x + half, BENCH.rest.y1, z],
+    [x - half, 0.05, z + BENCH.rest.y1 + 0.2], [x + half, 0.05, z + BENCH.rest.y1 + 0.2], [HEAD.up[0], HEAD.up[1] + HEAD_RADIUS, HEAD.up[2]],
+  ];
+  // the head where it lands: the seated head turned back over the bench's pivot with the bench
+  const pz = z + TUMBLE.pivot;
+  const [h, d] = [HEAD.up[1], HEAD.up[2] - pz];
+  const [c, s] = [Math.cos(TUMBLE.angle), Math.sin(TUMBLE.angle)];
+  points.push([HEAD.up[0], h * c - d * s + HEAD_RADIUS, pz + h * s + d * c + HEAD_RADIUS]);
+  return { eye: KNOCK_EYE, aim: [x, 0.55, z + 0.4], points };
+}
+export function knockoutShot(aspect: number, touch: boolean): Framed {
+  const kind = screenKind(aspect, touch);
+  return frameShot(knockoutSpec(), KNOCK_SAFE[kind], aspect, FOV[kind]);
 }
 
 /** Where a point of the room lands on the screen with this shot (NDC), for laying HTML over the 3D (the Concept card on the board) */

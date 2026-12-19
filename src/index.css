@@ -724,6 +724,223 @@
   box-shadow: 0 6px 22px rgb(12 16 19 / 0.3);
   overflow: hidden;
 }
+/* Last Bench Dodge (ui/classroom/DodgeHud.tsx): the score panel at the top, the notebook's chip under it, the keys, the scorecard */
+.dodge-score {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  gap: 0.6rem;
+  padding: 0.35rem 0.8rem 0.4rem 0.7rem;
+  color: var(--color-steel);
+  background: linear-gradient(100deg, rgb(20 25 29 / 0.92), rgb(28 35 40 / 0.84));
+  border-left: 4px solid #c22349;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  box-shadow: 0 6px 22px rgb(12 16 19 / 0.3);
+}
+.dodge-score-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1;
+}
+.dodge-score-label {
+  font: 800 10px/1 var(--font-display, inherit);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e9b949;
+}
+.dodge-score-value {
+  font: 900 30px/1.05 var(--font-display, inherit);
+  color: #ffffff;
+  animation: dodge-pop 0.28s ease-out;
+}
+@keyframes dodge-pop {
+  from {
+    transform: scale(1.35);
+    color: #f0c040;
+  }
+}
+.dodge-score-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font: 700 11px/1.2 var(--font-display, inherit);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-steel-dim, #aab4bb);
+}
+.dodge-wave {
+  color: #c22349;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+}
+.hud-chip.dodge-cover-chip {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 11px;
+  white-space: nowrap;
+  min-height: 28px;
+  pointer-events: none;
+}
+.hud-chip.dodge-cover-off {
+  opacity: 0.6;
+}
+.hud-chip.dodge-cover-up {
+  border-color: #e9b949;
+  box-shadow: 0 0 0 1px #e9b949, 0 0 16px rgb(233 185 73 / 0.45);
+}
+.dodge-charges {
+  display: inline-flex;
+  gap: 3px;
+}
+.dodge-charges i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.18);
+}
+.dodge-charges i.on {
+  background: #e9b949;
+}
+.dodge-keys {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.3rem 0.7rem;
+  border-radius: 9px;
+  background: rgb(20 25 29 / 0.72);
+  color: var(--color-steel);
+  font: 700 11px/1.2 var(--font-display, inherit);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* the scorecard leaves the tumble in sight: at the right on a wide picture (the knockout camera keeps the bench left of centre), along the
+   bottom upright */
+.dodge-card {
+  right: max(16px, 4vw, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(390px, 46vw);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+}
+.dodge-card.dodge-card-portrait {
+  right: auto;
+  left: 50%;
+  top: auto;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(380px, calc(100vw - 24px));
+}
+.dodge-card-actions .class-choice-label {
+  white-space: nowrap;
+}
+/* fade only: the card's place is its transform */
+.dodge-card.class-card-in {
+  animation-name: dodge-card-in;
+}
+@keyframes dodge-card-in {
+  from {
+    opacity: 0;
+  }
+}
+.dodge-card-score {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.dodge-card-value {
+  font: 900 46px/1 var(--font-display, inherit);
+  color: #fff;
+}
+.dodge-card-label {
+  font: 800 12px/1 var(--font-display, inherit);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #e9b949;
+}
+.dodge-card-best {
+  margin: 0.2rem 0 0.4rem;
+  font: 700 12px/1.2 var(--font-display, inherit);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-steel-dim, #aab4bb);
+}
+.dodge-card-new {
+  color: #f0c040;
+}
+.dodge-card-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+}
+.dodge-card-stats div {
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.06);
+}
+.dodge-card-stats dt {
+  font: 700 9.5px/1.2 var(--font-display, inherit);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-steel-dim, #aab4bb);
+}
+.dodge-card-stats dd {
+  margin: 0;
+  font: 900 18px/1.1 var(--font-display, inherit);
+  color: #fff;
+}
+.dodge-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.dodge-card-actions .class-choice {
+  flex: 1;
+  justify-content: center;
+  gap: 0.35rem;
+  padding-inline: 0.55rem;
+}
+@media (max-height: 480px) {
+  .dodge-score {
+    top: 6px;
+    padding: 0.25rem 0.7rem 0.3rem 0.6rem;
+  }
+  .dodge-score-value {
+    font-size: 24px;
+  }
+  .hud-chip.dodge-cover-chip {
+    top: 50px;
+  }
+  .dodge-card {
+    padding: 0.5rem 0.75rem 0.6rem;
+  }
+  .dodge-card-value {
+    font-size: 34px;
+  }
+  .dodge-card-stats {
+    margin-bottom: 0.3rem;
+  }
+  .dodge-card-stats dd {
+    font-size: 15px;
+  }
+  .dodge-card-actions {
+    margin-top: 0.4rem;
+  }
+}
+
 /* a card over the room arrives with the camera: mounted once the glide has settled (classSettled), then a short fade and lift */
 .class-card-in {
   animation: class-card-in 0.24s ease-out both;

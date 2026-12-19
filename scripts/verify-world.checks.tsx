@@ -177,6 +177,9 @@ import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
 import { createClassroomScene } from '../src/core/classroom/classroomScene';
 import { CLASS_ATLAS } from '../src/core/world/textures';
 import * as DR from '../src/core/classroom/rules';
+import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct } from '../src/core/classroom/lecturerRig';
+import { FX_MAX } from '../src/core/classroom/dodgeFx';
+import { buildClassroom, setOwnFloor } from '../src/core/classroom/buildClassroom';
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
@@ -4926,6 +4929,72 @@ console.log('\n== The Main Block classroom ==');
   const rects = Object.entries(CLASS_ATLAS);
   const clash = rects.flatMap(([a, r], i) => rects.slice(i + 1).filter(([, q]) => r[0] < q[2] - 1e-6 && q[0] < r[2] - 1e-6 && r[1] < q[3] - 1e-6 && q[1] < r[3] - 1e-6).map(([b]) => `${a}/${b}`));
   check('the classroom atlas: every picture inside the canvas and apart from the others', clash.length === 0 && rects.every(([, r]) => r[0] >= 0 && r[1] >= 0 && r[2] <= 1 && r[3] <= 1 && r[0] < r[2] && r[1] < r[3]), clash.join(', '));
+
+  // ---- Last Bench Dodge in the room: the knockout's camera, the lecturers, the bench that tumbles and the floor under it
+  const knock: string[] = [];
+  // the player's own bench (it is what falls): x0, z0 and x1 of its seat, with a hair to spare
+  const ownSeat = [CL.BENCH.columns[1] - CL.BENCH.width / 2 - 0.01, CL.seatZ(CL.BACK_ROW) - CL.BENCH.seat.d / 2 - 0.01, CL.BENCH.columns[1] + CL.BENCH.width / 2 + 0.01];
+  for (const [name, w, h, touch] of SCREENS) {
+    const shot = CF.knockoutShot(w / h, touch);
+    if (!shot.ok) knock.push(`${name}: not fitted (worst ${shot.worst.toFixed(3)})`);
+    if (!CL.inRoom(shot.position.toArray() as CL.V3, 0.15) || insideBox(shot.position)) knock.push(`${name}: the lens is in a wall or the furniture`);
+    // nothing but the bench itself between the lens and the middle of its fall
+    const mid = new THREE.Vector3(CL.BENCH.columns[1], 0.45, CL.seatZ(CL.BACK_ROW) + 0.45);
+    const blocked = boxes.filter((b) => !(b[0] >= ownSeat[0] && b[3] <= ownSeat[2] && b[2] >= ownSeat[1] && b[5] <= CL.ROOM.d)).find((b) => hitsBox(shot.position, mid, b) < 0.97);
+    if (blocked) knock.push(`${name}: furniture stands between the lens and the fall`);
+  }
+  check('Last Bench Dodge\'s knockout camera: behind the back row above head height on every screen, in the room, clear of the furniture and of the scorecard, the fall in plain sight',
+    knock.length === 0, knock.slice(0, 3).join('; ') || `${SCREENS.length} screens`);
+
+  // the lecturers: original, one call each on the guards' program (no new shader), posed finite and inside the room through every act
+  const lecturers = Array.from({ length: LECTURER_COUNT }, (_, i) => createLecturer(i));
+  const lectFaults: string[] = [];
+  const keys = new Set(lecturers.map((l) => (l.mesh.material as THREE.Material).customProgramCacheKey()));
+  for (const [i, l] of lecturers.entries())
+    for (const act of ['write', 'walk', 'windup', 'throw', 'enter'] as LecturerAct[])
+      for (const k of [0, 0.3, 0.7, 1]) {
+        const at = CL.toWorld([CL.LECTURER_WALK.x0 + i, CL.PODIUM.h, CL.LECTURER_WALK.z]);
+        poseLecturer(l, { x: at[0], y: at[1], z: at[2], yaw: act === 'write' ? Math.PI : 0.2, act, k, holds: act === 'windup' ? 'chalk' : null, lob: k > 0.5, stride: k * 3, time: k * 2, mark: act === 'windup' });
+        for (const m of l.uniforms.uParts.value) {
+          if (!m.elements.every(Number.isFinite)) lectFaults.push(`${i} ${act}: a part's matrix is not finite`);
+          const p = new THREE.Vector3().setFromMatrixPosition(m).sub(new THREE.Vector3(...CL.CLASS_ORIGIN));
+          if (m.determinant() !== 0 && !CL.inRoom([p.x, p.y, p.z], 0.02)) lectFaults.push(`${i} ${act}: a part leaves the room`);
+        }
+      }
+  const lectTris = lecturers.map((l) => trisOf(l.mesh));
+  check('the lecturers: three looks, each one draw call on the guards\' program (guard-rig, 15 parts: compiled already), posed finite and inside the room through writing, walking, the wind-up and the throw',
+    lecturers.length === 3 && keys.size === 1 && [...keys][0] === 'guard-rig-15' && lectFaults.length === 0 && lectTris.every((n) => n > 300 && n < 3000), lectFaults[0] ?? `${lectTris.join(', ')} triangles`);
+  lecturers.forEach((l) => l.dispose());
+
+  // the scene at its fullest: the room, three lecturers, the hero at the bench and the effects (one instanced call that never runs out)
+  const fxWorst = 3 * (13 + 2) + 3 * 10 + 2 + 3;
+  check('Last Bench Dodge draws 9 calls at most (the room 4, three lecturers, the seated hero, the effects), and its effects fit their one instanced mesh at the busiest moment',
+    4 + LECTURER_COUNT + 1 + 1 <= 9 && fxWorst <= FX_MAX, `effects ${fxWorst} of ${FX_MAX}`);
+
+  // the bench going over stays in the room and on the floor; the floor under it changes with it, inside its own pictures
+  const geo = buildClassroom(true);
+  geo.own.computeBoundingBox();
+  const bb = geo.own.boundingBox!;
+  const tumbleFaults: string[] = [];
+  for (const a of [0, CL.TUMBLE.angle * 0.5, CL.TUMBLE.angle]) {
+    const m = new THREE.Matrix4().makeTranslation(...geo.ownAt).multiply(new THREE.Matrix4().makeTranslation(0, 0, CL.TUMBLE.pivot)).multiply(new THREE.Matrix4().makeRotationX(a)).multiply(new THREE.Matrix4().makeTranslation(0, 0, -CL.TUMBLE.pivot));
+    for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) {
+      const p = new THREE.Vector3(x, y, z).applyMatrix4(m);
+      if (p.y < -0.08 || p.z > CL.ROOM.d - 0.05 || Math.abs(p.x) > CL.ROOM.w / 2) tumbleFaults.push(`at ${a.toFixed(2)} rad a corner reaches (${p.toArray().map((n) => n.toFixed(2)).join(', ')})`);
+    }
+  }
+  const uvIn = (state: 'up' | 'bare' | 'fallen', r: readonly number[]) => {
+    setOwnFloor(geo, state);
+    const uv = geo.print.getAttribute('uv');
+    return [0, 1, 2, 3].every((i) => { const u = uv.getX(geo.ownFloor.first + i), v = uv.getY(geo.ownFloor.first + i); return u >= r[0] - 1e-6 && u <= r[2] + 1e-6 && v >= r[1] - 1e-6 && v <= r[3] + 1e-6; });
+  };
+  const floorOk = uvIn('bare', CLASS_ATLAS.benchBare) && uvIn('fallen', CLASS_ATLAS.benchFallen) && uvIn('up', CLASS_ATLAS.floor);
+  const F = CL.OWN_FLOOR, D = CL.OWN_FALLEN;
+  // the fallen shadow fades out inside the patch (its soft edge and its lean too), so the patch never shows as a rectangle on the floor
+  const S = CL.FALLEN_SOFT;
+  const patchOk = F.z0 > CL.deskZ(CL.BACK_ROW) + CL.BENCH.desk.d / 2 && F.z1 < CL.ROOM.d && D.x0 - S.edge + Math.min(0, S.lean) >= F.x0 + 0.02 && D.x1 + S.edge <= F.x1 - 0.02 && D.z0 - S.edge >= F.z0 + 0.02 && D.z1 + S.edge <= F.z1 - 0.02;
+  check('the bench\'s tumble stays in the room and on the floor; the floor under it shows its shadow upright, bare as it goes over, then fallen, each from its own picture, behind the desk\'s shadow',
+    tumbleFaults.length === 0 && floorOk && patchOk, tumbleFaults[0] ?? (floorOk && patchOk ? `patch ${(F.x1 - F.x0).toFixed(2)} x ${(F.z1 - F.z0).toFixed(2)} m` : 'the patch or its pictures are off'));
 }
 
 // ================================================================ Last Bench Dodge: the rules (core/classroom/rules.ts)

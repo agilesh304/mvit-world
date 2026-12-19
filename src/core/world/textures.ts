@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SNACKS } from '../canteen/snacks';
-import { BENCH, PODIUM, ROOM } from '../classroom/classroomLayout';
+import { BACK_ROW, BENCH, FALLEN_SOFT, OWN_FALLEN, OWN_FLOOR, PODIUM, ROOM } from '../classroom/classroomLayout';
 
 type DrawFn = (ctx: CanvasRenderingContext2D) => void;
 
@@ -389,6 +389,9 @@ export const CLASS_ATLAS = {
   white: [0.625, 0.28125, 0.8125, 0.46875],
   timetable: [0.8125, 0.28125, 1, 0.46875],
   curtain: [0, 0, 0.25, 0.21875],
+  /** the floor under the player's bench (OWN_FLOOR) without its shadow, and with the shadow of the bench fallen on its back */
+  benchBare: [0.2578125, 0.0078125, 0.3203125, 0.0546875],
+  benchFallen: [0.328125, 0.0078125, 0.390625, 0.0546875],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
 export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
@@ -541,14 +544,17 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       };
       // the daylight comes from the right: every shadow leans a little to the door side
       const lean = -0.07;
+      const hw = BENCH.width / 2;
+      // the player's own bench (it tumbles in Last Bench Dodge) gets its shadow last, after its patch of bare floor is copied out
+      const own = (cx: number, r: number) => cx === BENCH.columns[1] && r === BACK_ROW;
+      const seatPool = (cx: number, sz: number) => pool(cx - hw + lean, cx + hw + lean, sz - BENCH.seat.d / 2, sz + BENCH.seat.d / 2, 0.55, 0.07);
       for (const cx of BENCH.columns)
         for (let r = 0; r < BENCH.rows; r++) {
-          const hw = BENCH.width / 2;
           const dz = BENCH.z0 + r * BENCH.pitch;
           const sz = dz + BENCH.seat.back;
           pool(cx - hw + lean, cx + hw + lean, dz - BENCH.desk.d / 2, dz + BENCH.desk.d / 2, 0.78, 0.09);
-          pool(cx - hw + lean, cx + hw + lean, sz - BENCH.seat.d / 2, sz + BENCH.seat.d / 2, 0.55, 0.07);
-          pool(cx - hw + lean, cx + hw + lean, dz - BENCH.desk.d / 2, sz + BENCH.seat.d / 2, 0.22, 0.16); // the pair's wider dusk
+          pool(cx - hw + lean, cx + hw + lean, dz - BENCH.desk.d / 2, sz + BENCH.seat.d / 2, 0.22, 0.16); // the pair's wider dusk (kept: the desk's too)
+          if (!own(cx, r)) seatPool(cx, sz);
         }
       // the walls' and the podium's contact: a dark edge at `wall` fading out by `into`, across x (the side walls) or along z
       const edge = (axis: 'x' | 'z', wall: number, into: number, alpha: number) => {
@@ -566,6 +572,41 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       edge('x', W, W - 0.25, 0.35); // under the windows
       edge('z', ROOM.d, ROOM.d - 0.4, 0.45); // the back wall
       edge('z', PODIUM.z1, PODIUM.z1 + 0.22, 0.5); // the podium's step
+      ctx.restore();
+      // the patch under the player's bench, copied out bare twice (the canvas's own pixels: unscaled), then its shadows: upright on the
+      // floor, fallen on its back in the second copy
+      const k = size / 1024;
+      const { x0, x1, z0, z1 } = OWN_FLOOR;
+      const src = [xx(x0) * k, zy(z0) * k, (xx(x1) - xx(x0)) * k, (zy(z1) - zy(z0)) * k] as const;
+      const bare = box(CLASS_ATLAS.benchBare);
+      const fallen = box(CLASS_ATLAS.benchFallen);
+      // each copy runs 3 px past its rect, so the filtering at its edges samples floor, never the atlas's next picture
+      const P = 3;
+      for (const d of [bare, fallen]) {
+        const [sx, sy] = [src[2] / d.w, src[3] / d.h];
+        ctx.drawImage(ctx.canvas, src[0] - P * sx, src[1] - P * sy, src[2] + 2 * P * sx, src[3] + 2 * P * sy, d.x - P, d.y - P, d.w + 2 * P, d.h + 2 * P);
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(b.x, b.y, b.w, b.h);
+      ctx.clip();
+      seatPool(BENCH.columns[1], BENCH.z0 + BACK_ROW * BENCH.pitch + BENCH.seat.back);
+      ctx.restore();
+      // the fallen bench: its back and backrest flat on the floor behind the seat, the seat's edge standing
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(fallen.x, fallen.y, fallen.w, fallen.h);
+      ctx.clip();
+      const fx = (x: number) => fallen.x + ((x - x0) / (x1 - x0)) * fallen.w;
+      const fz = (z: number) => fallen.y + ((z - z0) / (z1 - z0)) * fallen.h;
+      const f = OWN_FALLEN;
+      // light and soft, in many thin steps: a contact shadow, gone well inside the patch's edges
+      const steps = 16;
+      for (let i = 0; i < steps; i++) {
+        const e = FALLEN_SOFT.edge * (1 - i / steps);
+        ctx.fillStyle = `rgba(14, 14, 18, ${0.42 / steps})`;
+        ctx.fillRect(fx(f.x0 - e + FALLEN_SOFT.lean), fz(f.z0 - e), fx(f.x1 + e) - fx(f.x0 - e), fz(f.z1 + e) - fz(f.z0 - e));
+      }
       ctx.restore();
     }
 

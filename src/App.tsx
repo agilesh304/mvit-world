@@ -1153,7 +1153,7 @@ export function App() {
       setWatched(false);
       setSpot(null);
       classView.set(view);
-      const options: ClassOptions = { highDetail: quality.highDetail, touch: quality.isTouchDevice || forceTouch };
+      const options: ClassOptions = { highDetail: quality.highDetail, touch: quality.isTouchDevice || forceTouch, shirt: profile.color, lanyard: idWorn };
       start(classroom, options);
       openCurtainWhen(() => classReady.get());
     });

@@ -7,6 +7,9 @@ export interface ClassOptions {
   highDetail: boolean;
   /** the touch kit is on (a phone or `?touch=1`): the framing keeps the thumbs' corners free */
   touch: boolean;
+  /** the player's shirt colour and ID lanyard: the hero at the back bench is dressed as they are */
+  shirt?: string;
+  lanyard?: boolean;
 }
 
 /** Where the classroom's camera is: the door (two choices and Leave), the Digital Board, or the back bench */
@@ -20,3 +23,37 @@ export const classSettled = createStore(false);
 
 /** What the overlay asks of App: leaving goes through the curtain (set up by App) */
 export const classActs: { leave: () => void } = { leave: () => {} };
+
+/**
+ * Last Bench Dodge's HUD, as the scene last left it (it changes on an event, never every frame): `idle` before a run (or away from the
+ * bench), then `play`, `out` through the knockout and `card` once the scorecard is up
+ */
+export interface DodgeHud {
+  phase: 'idle' | 'play' | 'out' | 'card';
+  score: number;
+  /** the score's last change came from a near miss (for the pop) */
+  close: number;
+  wave: number;
+  unlocked: boolean;
+  charges: number;
+  /** the notebook is up */
+  cover: boolean;
+  blocks: number;
+  /** the run's best before this one, and whether this one beat it */
+  best: number;
+  newBest: boolean;
+  /** a run's number: a new run re-keys the HUD's animations */
+  run: number;
+}
+export const DODGE_IDLE: DodgeHud = { phase: 'idle', score: 0, close: 0, wave: 0, unlocked: false, charges: 0, cover: false, blocks: 0, best: 0, newBest: false, run: 0 };
+export const dodgeHud = createStore<DodgeHud>(DODGE_IDLE);
+
+/** What the player holds: written by the keys and the touch kit, read by the scene every frame. `cover` counts presses */
+export const dodgeInput = { left: false, right: false, duck: false, side: 'left' as 'left' | 'right', cover: 0 };
+export function releaseDodgeInput(): void {
+  dodgeInput.left = dodgeInput.right = dodgeInput.duck = false;
+}
+/** The scene's answers to the HUD: a new run (Retry) */
+export const dodgeActs: { retry: () => void } = { retry: () => {} };
+/** The knockout's camera has the screen (the bench going over) */
+export const classKnock = createStore(false);

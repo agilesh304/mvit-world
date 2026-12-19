@@ -5,6 +5,7 @@ import { useCopy } from '../../core/copy/VibeContext';
 import { sfx } from '../../core/audio/sfx';
 import { classActs, classSettled, classView } from '../../core/classroom/classroomState';
 import { boardOnScreen, classShot, screenKind, type ClassView } from '../../core/classroom/framing';
+import { DodgeHud } from './DodgeHud';
 
 /** The window's size, live (a phone turning round re-lays the buttons and the board's card) */
 function useViewport(): { w: number; h: number } {
@@ -135,12 +136,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
           <p className="class-card-body">{copy.board.soon}</p>
         </section>
       )}
-      {view === 'bench' && (
-        <section className="class-card class-bench-card" aria-live="polite">
-          <h2 className="class-card-title">{copy.bench.title}</h2>
-          <p className="class-card-body">{copy.bench.soon}</p>
-        </section>
-      )}
+      {view === 'bench' && <DodgeHud touch={isTouchDevice} kind={kind} />}
     </div>
   );
 };

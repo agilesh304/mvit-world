@@ -524,7 +524,40 @@ export interface Copy {
     door: { title: string; hint(touch: boolean): string; board: string; bench: string; leave: string };
     back: string;
     board: { title: string; soon: string };
-    bench: { title: string; soon: string };
+    /** Last Bench Dodge (core/classroom/rules.ts): the HUD, the touch kit, the moments, the scorecard */
+    dodge: {
+      score: string;
+      best: string;
+      /** the banner as a wave starts: 1 the second lecturer, 2 the third */
+      wave(n: number): string;
+      /** the score panel's short wave tag, from the wave's index */
+      waveTag(n: number): string;
+      keys: string;
+      touchHint: string;
+      left: string;
+      right: string;
+      duck: string;
+      cover: string;
+      /** the notebook before it unlocks, at score `n` */
+      locked(n: number): string;
+      unlocked: string;
+      close: string;
+      blocked: string;
+      out: string;
+      card: {
+        title: string;
+        score: string;
+        best: string;
+        newBest: string;
+        close: string;
+        blocks: string;
+        wave: string;
+        retry: string;
+        back: string;
+        /** a line for the score: the first whose `upTo` is at least the score */
+        lines: ReadonlyArray<{ upTo: number; text: string }>;
+      };
+    };
   };
   /** PT Sir (world/ptSir.ts): the chase, the cut-scene and the redemption lap (activities/ptLap.ts) */
   pt: {
@@ -1459,7 +1492,41 @@ const GENERAL: Copy = {
     },
     back: 'Back',
     board: { title: 'Concept of the Day', soon: "Today's concept for every department lands here in the next update." },
-    bench: { title: 'Last Bench Dodge', soon: 'The lecturers are still in the staff room. The chalk starts flying in the next update.' },
+    dodge: {
+      score: 'Score',
+      best: 'Best',
+      wave: (n) => (n >= 2 ? 'Wave 3: the whole department' : 'Wave 2: another lecturer walks in'),
+      waveTag: (n) => `Wave ${n + 1}`,
+      keys: 'A / D lean · S duck · Space notebook',
+      touchHint: 'Hold a side to lean · hold the middle to duck',
+      left: 'Lean',
+      right: 'Lean',
+      duck: 'Duck',
+      cover: 'Notebook',
+      locked: (n) => `Notebook at ${n}`,
+      unlocked: 'Notebook Cover ready: two saves',
+      close: 'Close one!',
+      blocked: 'Blocked!',
+      out: 'Got you!',
+      card: {
+        title: 'Caught at the last bench',
+        score: 'Dodged',
+        best: 'Personal best',
+        newBest: 'New personal best!',
+        close: 'Close calls',
+        blocks: 'Notebook saves',
+        wave: 'Reached',
+        retry: 'Retry',
+        back: 'Back to class',
+        lines: [
+          { upTo: 4, text: 'The first throw is always the loudest. Watch the arc, then move.' },
+          { upTo: 14, text: 'Not bad at all. The notebook unlocks at 15.' },
+          { upTo: 29, text: 'The back bench is proud of you.' },
+          { upTo: 59, text: 'Three lecturers and still sitting. Almost untouchable.' },
+          { upTo: Infinity, text: 'Legend of the last bench. The staff room is talking about you.' },
+        ],
+      },
+    },
   },
   pt: {
     name: 'PT Sir',
@@ -2360,7 +2427,41 @@ const LOCAL: Copy = {
     },
     back: 'Back',
     board: { title: 'Indha naal Concept', soon: 'Ella dept kum innaiku concept adutha update la varum.' },
-    bench: { title: 'Last Bench Dodge', soon: 'Sir ellaam innum staff room la. Chalk adutha update la parakkum.' },
+    dodge: {
+      score: 'Score',
+      best: 'Best',
+      wave: (n) => (n >= 2 ? 'Wave 3: full department ae vandhaachu' : 'Wave 2: innoru Sir vandhaachu'),
+      waveTag: (n) => `Round ${n + 1}`,
+      keys: 'A / D saayu · S kuni · Space notebook',
+      touchHint: 'Side ah pidi saayu · naduvula pidi kuni',
+      left: 'Saayu',
+      right: 'Saayu',
+      duck: 'Kuni',
+      cover: 'Notebook',
+      locked: (n) => `${n} la Notebook`,
+      unlocked: 'Notebook Cover ready: rendu save',
+      close: 'Konjam la thappichaa!',
+      blocked: 'Notebook kaapathuchu!',
+      out: 'Maatikitta!',
+      card: {
+        title: 'Last bench la maatikitta',
+        score: 'Dodge pannadhu',
+        best: 'Unnoda best',
+        newBest: 'Pudhu best!',
+        close: 'Close calls',
+        blocks: 'Notebook save',
+        wave: 'Wave',
+        retry: 'Innoru vaati',
+        back: 'Class ku thirumbi',
+        lines: [
+          { upTo: 4, text: 'Mudhal chalk eppovume loud dhaan. Arc ah paaru, apram nagaru.' },
+          { upTo: 14, text: 'Paravaillaye! 15 la notebook unlock aagum.' },
+          { upTo: 29, text: 'Last bench ae unna paathu perumai padudhu.' },
+          { upTo: 59, text: 'Moonu Sir, innum ukkaandhutu irukka. Semma!' },
+          { upTo: Infinity, text: 'Last bench legend nee. Staff room full ah un pechu dhaan.' },
+        ],
+      },
+    },
   },
   pt: {
     name: 'PT Sir',

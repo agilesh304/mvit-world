@@ -97,6 +97,33 @@ export const seatZ = (row: number): number => deskZ(row) + BENCH.seat.back;
 export const BACK_ROW = BENCH.rows - 1;
 
 /**
+ * The floor under the player's bench (the back row's middle), x0..x1 by z0..z1: a patch of the floor print of its own, so the bench's shadow
+ * can go when it tumbles and come back fallen (Last Bench Dodge's knockout). From behind the desk's own shadow to near the back wall
+ */
+export const OWN_FLOOR = {
+  x0: BENCH.columns[1] - BENCH.width / 2 - 0.35,
+  x1: BENCH.columns[1] + BENCH.width / 2 + 0.3,
+  z0: deskZ(BACK_ROW) + BENCH.desk.d / 2 + 0.09,
+  z1: ROOM.d - 0.25,
+} as const;
+/** The bench fallen on its back: where it lies on the floor (the backrest and posts behind the seat) */
+export const TUMBLE = {
+  /** the back legs' foot, the pivot it tips over on (z, from the seat's centre) */
+  pivot: BENCH.seat.d / 2 - 0.007,
+  /** how far over it goes, radians, and the seconds it takes (in the game's slowed time) */
+  angle: 1.52,
+  seconds: 0.55,
+} as const;
+/** How far the fallen bench's shadow fades out past OWN_FALLEN, metres (and it leans this much toward the door, as every shadow in the room) */
+export const FALLEN_SOFT = { edge: 0.2, lean: -0.07 } as const;
+export const OWN_FALLEN = {
+  x0: BENCH.columns[1] - BENCH.width / 2,
+  x1: BENCH.columns[1] + BENCH.width / 2,
+  z0: seatZ(BACK_ROW) + TUMBLE.pivot - 0.05,
+  z1: seatZ(BACK_ROW) + TUMBLE.pivot + BENCH.rest.y1 + 0.05,
+} as const;
+
+/**
  * Last Bench Dodge's poses, as the head's centre: sitting up, leaning out to either side, and ducked onto the desk. `rules.ts` keeps these
  * four; the camera and the throws are framed round them
  */
