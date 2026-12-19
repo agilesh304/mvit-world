@@ -42,7 +42,7 @@ export function createClassroomScene({ highDetail }: ClassroomSceneOptions): Cla
   const atlas = getClassroomTexture(highDetail);
   add('class-solid', new THREE.Mesh(geometry.solid, own(createSurfaceMaterial(highDetail))));
   // the prints take the room's light, with a little of their own so a board never sinks into the wall's shade
-  const print = own(new THREE.MeshLambertMaterial({ map: atlas, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: 0.22 }));
+  const print = own(new THREE.MeshLambertMaterial({ map: atlas, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: 0.1 }));
   add('class-print', new THREE.Mesh(geometry.print, print), 1);
   // what gives light is drawn unlit and unfogged: the tubes, the daylight beyond the grilles, the Digital Board's screen
   add('class-glow', new THREE.Mesh(geometry.glow, own(new THREE.MeshBasicMaterial({ map: atlas, fog: false }))), 1);

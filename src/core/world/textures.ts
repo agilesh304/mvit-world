@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SNACKS } from '../canteen/snacks';
+import { BENCH, PODIUM, ROOM } from '../classroom/classroomLayout';
 
 type DrawFn = (ctx: CanvasRenderingContext2D) => void;
 
@@ -416,10 +417,10 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     };
 
-    // The chalkboard: grey-green slate, wiped many times; today's lesson faint in chalk
+    // The chalkboard: muted slate-green, wiped many times; today's lesson faint in chalk
     {
       const b = box(CLASS_ATLAS.chalk);
-      ctx.fillStyle = '#577d6c';
+      ctx.fillStyle = '#5e7369';
       ctx.fillRect(b.x, b.y, b.w, b.h);
       for (let i = 0; i < 80; i++) {
         ctx.fillStyle = `rgba(232, 240, 234, ${0.012 + rand() * 0.03})`;
@@ -493,52 +494,78 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
       ctx.fillRect(b.x, b.y, b.w, b.h);
     }
 
-    // The floor: polished grey cement, cooler on the door side, the windows' daylight lying across it towards the back (the canvas's top is
-    // the front wall, its right the window wall)
+    // The floor: polished slate-grey cement, darker and cooler on the door side, the windows' daylight lying across it towards the back,
+    // and the room's contact shadows: a pool under every desk and bench (deepest under the desk's tray), along the walls and at the podium's
+    // step. The canvas's top is the front wall, its right the window wall
     {
       const b = box(CLASS_ATLAS.floor);
+      const zy = (z: number) => b.y + (z / ROOM.d) * b.h;
+      const xx = (x: number) => b.x + ((x + ROOM.w / 2) / ROOM.w) * b.w;
       const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
-      g.addColorStop(0, '#9da2a2');
-      g.addColorStop(0.6, '#acafad');
-      g.addColorStop(1, '#c3c4bf');
+      g.addColorStop(0, '#53585d');
+      g.addColorStop(0.55, '#62676c');
+      g.addColorStop(1, '#757b80');
       ctx.fillStyle = g;
       ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.save();
       ctx.beginPath();
       ctx.rect(b.x, b.y, b.w, b.h);
       ctx.clip();
-      // the sun's patches, one per window, slanting in and back, barred faintly by the grille
-      const zy = (z: number) => b.y + (z / 10) * b.h;
-      const xx = (x: number) => b.x + ((x + 4) / 8) * b.w;
+      // the sun's patches, one per window, slanting in from the right wall, barred faintly by the grille
       for (const [z0, z1] of [[0.75, 4.45], [5.05, 9.35]]) {
-        const patch = ctx.createLinearGradient(xx(4), 0, xx(0.6), 0);
-        patch.addColorStop(0, 'rgba(255, 246, 226, 0.5)');
-        patch.addColorStop(1, 'rgba(255, 246, 226, 0)');
+        const patch = ctx.createLinearGradient(xx(4), 0, xx(0.4), 0);
+        patch.addColorStop(0, 'rgba(236, 232, 222, 0.42)');
+        patch.addColorStop(1, 'rgba(236, 232, 222, 0)');
         ctx.fillStyle = patch;
         ctx.beginPath();
         ctx.moveTo(xx(4), zy(z0 + 0.1));
         ctx.lineTo(xx(4), zy(z1 - 0.1));
-        ctx.lineTo(xx(0.8), zy(z1 + 0.9));
-        ctx.lineTo(xx(0.8), zy(z0 + 1.1));
+        ctx.lineTo(xx(0.6), zy(z1 - 0.6));
+        ctx.lineTo(xx(0.6), zy(z0 + 0.5));
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = 'rgba(120, 118, 110, 0.07)';
-        ctx.lineWidth = 1;
-        for (let x = 1.2; x < 4; x += 0.45) {
-          ctx.beginPath();
-          ctx.moveTo(xx(x), zy(z0 + 0.4 + (4 - x) * 0.3));
-          ctx.lineTo(xx(x), zy(z1 - 0.2 + (4 - x) * 0.3));
-          ctx.stroke();
-        }
       }
       // the polish's sheen and the cement's mottling
-      for (let i = 0; i < 260; i++) {
-        ctx.fillStyle = rand() > 0.5 ? `rgba(255, 255, 255, ${rand() * 0.05})` : `rgba(60, 62, 60, ${rand() * 0.05})`;
+      for (let i = 0; i < 300; i++) {
+        ctx.fillStyle = rand() > 0.5 ? `rgba(255, 255, 255, ${rand() * 0.045})` : `rgba(30, 32, 34, ${rand() * 0.06})`;
         ctx.fillRect(b.x + rand() * b.w, b.y + rand() * b.h, 2 + rand() * 6, 2 + rand() * 6);
       }
-      // the scuffed lanes between the rows
-      ctx.fillStyle = 'rgba(90, 90, 86, 0.05)';
-      for (const x of [-3.6, -1.2, 1.2, 3.6]) ctx.fillRect(xx(x) - 6, zy(2.6), 12, zy(9.6) - zy(2.6));
+      // a soft-edged dark rectangle, x0..x1 by z0..z1 in metres, feathered `soft` metres out (stacked, no canvas filter: old Safari)
+      const pool = (x0: number, x1: number, z0: number, z1: number, alpha: number, soft: number) => {
+        const steps = 5;
+        for (let i = 0; i < steps; i++) {
+          const e = soft * (1 - i / steps);
+          ctx.fillStyle = `rgba(14, 14, 18, ${alpha / steps})`;
+          ctx.fillRect(xx(x0 - e), zy(z0 - e), xx(x1 + e) - xx(x0 - e), zy(z1 + e) - zy(z0 - e));
+        }
+      };
+      // the daylight comes from the right: every shadow leans a little to the door side
+      const lean = -0.07;
+      for (const cx of BENCH.columns)
+        for (let r = 0; r < BENCH.rows; r++) {
+          const hw = BENCH.width / 2;
+          const dz = BENCH.z0 + r * BENCH.pitch;
+          const sz = dz + BENCH.seat.back;
+          pool(cx - hw + lean, cx + hw + lean, dz - BENCH.desk.d / 2, dz + BENCH.desk.d / 2, 0.78, 0.09);
+          pool(cx - hw + lean, cx + hw + lean, sz - BENCH.seat.d / 2, sz + BENCH.seat.d / 2, 0.55, 0.07);
+          pool(cx - hw + lean, cx + hw + lean, dz - BENCH.desk.d / 2, sz + BENCH.seat.d / 2, 0.22, 0.16); // the pair's wider dusk
+        }
+      // the walls' and the podium's contact: a dark edge at `wall` fading out by `into`, across x (the side walls) or along z
+      const edge = (axis: 'x' | 'z', wall: number, into: number, alpha: number) => {
+        const [a0, a1] = axis === 'x' ? [xx(wall), xx(into)] : [zy(wall), zy(into)];
+        const e = axis === 'x' ? ctx.createLinearGradient(a0, 0, a1, 0) : ctx.createLinearGradient(0, a0, 0, a1);
+        e.addColorStop(0, `rgba(14, 14, 18, ${alpha})`);
+        e.addColorStop(1, 'rgba(14, 14, 18, 0)');
+        ctx.fillStyle = e;
+        const lo = Math.min(a0, a1);
+        if (axis === 'x') ctx.fillRect(lo, b.y, Math.abs(a1 - a0), b.h);
+        else ctx.fillRect(b.x, lo, b.w, Math.abs(a1 - a0));
+      };
+      const W = ROOM.w / 2;
+      edge('x', -W, -W + 0.35, 0.5); // the door wall's skirting
+      edge('x', W, W - 0.25, 0.35); // under the windows
+      edge('z', ROOM.d, ROOM.d - 0.4, 0.45); // the back wall
+      edge('z', PODIUM.z1, PODIUM.z1 + 0.22, 0.5); // the podium's step
       ctx.restore();
     }
 

@@ -40,8 +40,8 @@ export const PILLARS = [
 
 /** The half-glass door near the front of the left wall: centre along z, width, height; the glass from `glass` up */
 export const DOOR = { z: 1.55, w: 0.95, h: 2.15, glass: 1.15 } as const;
-/** The poster, high on the left wall behind the door */
-export const POSTER = { z: 4.4, w: 0.75, y0: 2.2, y1: 3.14 } as const;
+/** The poster on the left wall behind the door, at a reading height where the hub and the bench views both see it whole (4:5) */
+export const POSTER = { z: 3.95, w: 0.9, y0: 1.42, y1: 2.545 } as const;
 /** The switchboard by the door */
 export const SWITCHBOARD = { z: 2.45, y: 1.38, w: 0.34, h: 0.12 } as const;
 /** The projector, hung from the ceiling over the left column, lens to the board */

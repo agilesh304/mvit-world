@@ -794,6 +794,10 @@
   .class-title.hud-loc {
     max-width: 60vw;
   }
+  /* the three buttons say it; the badge keeps to the corner, clear of the room (the poster) */
+  .class-title .hud-loc-sub {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .league-curtain-blue,

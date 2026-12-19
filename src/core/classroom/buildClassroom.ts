@@ -54,21 +54,24 @@ const NO_SIDES = { front: false, back: false, left: false, right: false };
 /** A slim upright tube: its four sides only (the ends are never seen) */
 const TUBE = { top: false, bottom: false } as const;
 
-/** The room's colours, from the clip: pale warm cream plaster, cement grey, light laminate, charcoal steel, denim-navy cotton */
+/**
+ * The room's colours, sampled from the clip's frames (lit, they land near its medians: walls #a9998c-#b3a295, desk tops #af9c87-#bd8b6d,
+ * backrests #c2c2c1): dusty peach-beige plaster, cement grey, honey-teak laminate, charcoal steel, soft warm-grey backrests
+ */
 export const ROOM_COLOURS = {
-  wall: '#f5e4d0',
-  pillar: '#f6ebdd',
-  ceiling: '#f5f2ec',
-  podium: '#b4b5b1',
-  skirting: '#a9a59d',
-  steel: '#2f3236',
-  frame: '#c3c7ca',
-  grille: '#50555a',
-  tops: ['#d8b98f', '#d1ae84', '#ddc29c'],
-  seat: '#cfa87c',
-  rest: '#e6e3db',
-  terracotta: '#b8683f',
-  fan: '#ebe8e1',
+  wall: '#e8d0c5',
+  pillar: '#ecd9cf',
+  ceiling: '#ebe3d8',
+  podium: '#9d9c98',
+  skirting: '#7f7a73',
+  steel: '#2b2d30',
+  frame: '#a7acb0',
+  grille: '#4a4e52',
+  tops: ['#c6a07c', '#b6906d', '#cda886'],
+  seat: '#c09163',
+  rest: '#d4cfc5',
+  terracotta: '#c27448',
+  fan: '#e2ddd4',
 } as const;
 
 /** The few terracotta backrests among the off-white ones, as in the clip: [column, row] */
@@ -184,7 +187,7 @@ function frontWall(k: RoomKit): void {
   const x1 = c.x + c.w / 2;
   k.onWall(k.print, 'front', x0, x1, c.y0, c.y1, 0.012, CLASS_ATLAS.chalk);
   k.solid.mat(SURF.GLOSS, ROOM_COLOURS.frame, 10);
-  wallFrame(k, 'front', x0, x1, c.y0, c.y1, 0.035, 0.028);
+  wallFrame(k, 'front', x0, x1, c.y0, c.y1, 0.02, 0.022);
   k.solid.box(c.x, c.y0 - 0.06, 0.05, c.w, 0.022, 0.09); // the chalk tray
   for (const b of [WHITEBOARD, NOTICE_BOARD]) wallFrame(k, 'front', b.x - b.w / 2, b.x + b.w / 2, b.y0, b.y1, 0.022, 0.024);
   k.onWall(k.print, 'front', WHITEBOARD.x - WHITEBOARD.w / 2, WHITEBOARD.x + WHITEBOARD.w / 2, WHITEBOARD.y0, WHITEBOARD.y1, 0.01, CLASS_ATLAS.white);
@@ -397,6 +400,35 @@ function benches(k: RoomKit): P3 {
   return own;
 }
 
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The room's light, baked into the vertex colours (no extra pass, no shadow map): bright on the window side, falling off to a warm shade
+ * on the door wall and in the front corner; the window wall itself, seen against the light, darker; everything low near the floor dimmer,
+ * so the furniture sits in its contact shadows (the floor's own pools are painted in its print). `at` places a mesh with its own frame
+ */
+function bakeDaylight(g: THREE.BufferGeometry, at: P3 = [0, 0, 0]): void {
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  const col = g.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + at[0];
+    const y = pos.getY(i) + at[1];
+    const z = pos.getZ(i) + at[2];
+    let f = 0.76 + 0.32 * smooth(-3.6, 3.7, x);
+    f *= 0.92 + 0.08 * smooth(0.3, 3.2, z); // the front wall's corner
+    if (nor.getX(i) < -0.6 && x > HW - 0.4) f = 0.72; // the window wall, against the light
+    f *= 0.62 + 0.38 * smooth(0, 0.55, y); // the floor's contact: legs, rails, skirting
+    // shade is warm (the light in it has bounced off peach plaster and teak)
+    const shade = Math.max(0, 1 - f);
+    col.setXYZ(i, col.getX(i) * f, col.getY(i) * f * (1 - shade * 0.03), col.getZ(i) * f * (1 - shade * 0.08));
+  }
+  col.needsUpdate = true;
+}
+
 const cache = new Map<boolean, ClassroomGeometry>();
 
 /** The whole room for a tier (`hi`: Full), built once and kept: a visit after the first uploads the same buffers again */
@@ -412,11 +444,15 @@ export function buildClassroom(hi: boolean): ClassroomGeometry {
   ceiling(k);
   teacherDesk(k);
   const ownAt = benches(k);
+  const solid = k.solid.build();
+  const own = k.own.build();
+  bakeDaylight(solid);
+  bakeDaylight(own, ownAt);
   const out: ClassroomGeometry = {
-    solid: k.solid.build(),
+    solid,
     print: k.print.build(),
     glow: k.glow.build(),
-    own: k.own.build(),
+    own,
     ownAt,
     triangles: { solid: k.solid.triangleCount, print: k.print.triangleCount, glow: k.glow.triangleCount, own: k.own.triangleCount },
   };
