@@ -135,7 +135,9 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 - Follow aims at the shoulders (`SHOULDER_AIM`, 1.4 m), looks down about 30 degrees at most (`pitchRange`) and levels itself while the player walks with no
   hand on the camera (`ViewRig.level`). Steep views from above belong to Drone.
 - Person cards (`.person-card`) and the Daily are at most 340 px and 40% wide on a phone on its side, with a fixed head and ✕: only the body scrolls.
-- Nothing a player types ever reaches another player except the name on their card: new messages carry numbers, checked on arrival.
+- Nothing a player types ever reaches another player except the name on their card and demo-chat notes: new messages carry numbers,
+  checked on arrival. A demo-chat note travels between peers only as a server-issued id (a UUID, relayed to the addressee alone); its text
+  is fetched from our own `/api/chat/msg` after the server's filter (`docs/SUPABASE_PLAN.md`). Never put typed text in a PeerJS message.
 - Follow framing is tuned so the whole body sits above the bottom buttons with a dog at heel in view, on desktop and on a 360 px phone. Change
   `VIEW_MODES.third` or `aimHeight()` in `viewModes.ts` only; verify projects the body and the dog and fails if either leaves the picture.
 - Tactical windows (`.tac-panel`) are capped in `index.css`, not by Tailwind `max-h`/`h` utilities: the unlayered `.tac-panel` rules beat

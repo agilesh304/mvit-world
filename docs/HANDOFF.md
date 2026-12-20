@@ -3,6 +3,12 @@
 _Last updated: 2026-12-20 (night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (late night): Supabase plan, docs only.** **[docs/SUPABASE_PLAN.md](SUPABASE_PLAN.md)**: Option A for everything
+  (Pages Functions to Supabase; the browser never calls `*.supabase.co`, no `supabase-js` in the bundle), votes stay on KV, the
+  5-message demo chat (addressee only, server filter and quota, a device secret, 40/day hashed-IP backstop, 7-day retention, the
+  `full-chat` vote card), and the ranked ideas (Campus Ops, Department War, Campus Pass, lantern counter). Decisions locked in its
+  section 6. AGENTS.md's chat rule now allows demo notes as server ids only. `.gitignore` keeps `.env.local` untracked.
+  Order: Santa Sleigh, then the demo chat (deployed with chat off), then New Year.
 - **2026-12-20 (late night): plans only, no game code.** **[docs/NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md)** is the New Year 2027 event
   (Dec 31 18:00 - Jan 1 IST): wish lanterns, crackers, synced shows over the Red Tower, the midnight countdown. It adds **0 draw calls**
   (everything is new kinds in `fairy-lights`), reserves act 19 and pose bits 18-21 for the sleigh, and uses acts 20-30 and bit 22.

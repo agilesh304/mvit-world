@@ -3,6 +3,7 @@ dist/
 reference/
 *.mp4
 .env
+.env.local
 .wrangler/
 
 .dev.vars*
