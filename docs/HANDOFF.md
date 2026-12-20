@@ -31,6 +31,7 @@ _Last updated: 2026-12-20 (overnight, morning summary at the top). Update this f
     POSTs (`castHype` sends `UPVOTE` with any new hype; `readHype` adds this device's own `UPVOTE` if it hyped before, `withUpvote`; the
     server only ever unions a voter's cards). Checked: before deploy kept true, 16 people, 31 entries; after deploy and the tests, kept
     true, **every earlier vote still there**, and 6 real new voters within 15 minutes (each with its upvote; one already on `ride-bikes`).
+    Last read-only check (morning, after the film): kept true, 23 people, 51 entries.
   - **Checks**: `tsc` clean; verify ALL CHECKS PASSED (414; new: the cycle stand, mesh, rider pose, ride feel, bits, own cycle, ride
     teases, the global upvote). The `5b6f6be` commit was verified on its own in a scratch worktree (413). Shots `bike-stand`, `bike-ride`,
     `bike-ride-back`, `bike-ride-old`, `bike-ride-phone`, `ride-tease` viewed. Two-tab headless check (`scratchpad mp/ride2.mjs`), local
