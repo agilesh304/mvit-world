@@ -3,8 +3,8 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
-- **2026-12-20 (late night): Santa's Sleigh Ride. Commit `STEP2_COMMIT`, pushed and deployed on the user's word:** Cloudflare Pages
-  deployment **`STEP2_DEPLOY`**. Verify ALL CHECKS PASSED; nothing was looked at on screen (no screenshots or browser captures, as asked).
+- **2026-12-20 (late night): Santa's Sleigh Ride. Commit `a019f78`, pushed and deployed on the user's word:** Cloudflare Pages
+  deployment **`5947a501-88fd-426d-8441-8a5f81a74707`** (https://5947a501.mvit-world.pages.dev, Production, `main`). Verify ALL CHECKS PASSED; nothing was looked at on screen (no screenshots or browser captures, as asked).
   - **What (Appendix A of [NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md), the user's answers):** `seasons/christmas/sleighRide.ts` (pure),
     `sleighMesh.ts` (one call, no shadow), `SleighLayer.tsx` (in ChristmasCampus). The pad is the open terrace east of the tree (`PAD`
     42, -6.5, 8.2 u from it, nose west). A 75 s lap from each screen's own clock: 15 s boarding, a 3 s lift, 53 s round the Buddha
