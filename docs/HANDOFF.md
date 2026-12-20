@@ -1,8 +1,33 @@
 # Handoff
 
-_Last updated: 2026-12-20 (afternoon). Update this file at the end of every session._
+_Last updated: 2026-12-20 (evening). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (evening): a clean console for Google Search Console (its 4 page-test issues). Commit `8b0c003`, pushed and deployed on
+  the user's word:** Cloudflare Pages deployment **`e53ddf29-fd8f-4138-a333-910db0277815`** (https://e53ddf29.mvit-world.pages.dev,
+  Production, `main`, from `8b0c003`); the live `index-U2uDZjtO.js` is the local build's.
+  - **ReadPixels GPU stall:** audited; nothing to move. No `readPixels`, `readRenderTargetPixels` or `preserveDrawingBuffer` anywhere in
+    `src/`; the 3D canvas is read back only by the selfie shutter (`captureFrame`, one `drawImage` on the tap), `toBlob` runs on 2D share
+    cards after a tap, `toDataURL` only in the offline film/trailer/og scripts. GSC's warning is its renderer screenshotting the WebGL
+    canvas (software GL); a GPU-backed headless load of the live site never logs it.
+  - **THREE.Clock -> THREE.Timer:** the app had no Clock; R3F 9.8.2 (latest) builds its store clock with `new THREE.Clock()`.
+    `scripts/timerClock.mjs` (a Vite plugin, in the build and the dev pre-bundle) swaps that line for a Clock-shaped object driven by
+    `THREE.Timer` (`timer.update()` once per `getDelta()`, which fiber calls once a frame; not connected to the document, so deltas match
+    Clock's), so every `state.clock` read and fiber's `frameloop="never"` writes are unchanged. It throws on a fiber upgrade it no longer
+    matches. (three-stdlib's Water2 / EffectComposer also construct a Clock but the app never runs them.)
+  - **maxLeafTris -> targetLeafSize (5x):** bvhecctrl's `StaticCollider` default still says `maxLeafTris` and its nested three-mesh-bvh
+    0.9.18 warns per collider. Every collider (9 in src) now takes `BVHOptions={BVH_OPTIONS}` (`world/bvhOptions.ts`: bvhecctrl's
+    defaults with `targetLeafSize: 10`, SAH, depth 40), so the trees are built exactly as before.
+  - **Fonts:** DM Sans (normal + italic) and Bricolage Grotesque self-hosted in `public/fonts/` (variable woff2 from Google Fonts,
+    latin + latin-ext, 320 KB in all, OFL texts beside them), `@font-face` inline in `index.html`, the two latin boot faces preloaded.
+    No CSP or `_headers` exists, so nothing else needed changing. `scripts/og-cover.mjs` (offline) still pulls Google Fonts for its card.
+  - **Checks:** `tsc` clean; verify ALL CHECKS PASSED (420: four new, the Timer clock against fiber's installed dist and timed like Clock,
+    every collider's `BVH_OPTIONS`, self-hosted woff2 with no Google Fonts link, no readPixels/preserveDrawingBuffer). Headless console
+    audit (scratchpad `console-audit.mjs`: title as a crawler lands, and `?autospawn`, both `solo=1`, vote writes intercepted): live
+    **before** 1 Clock + 5 maxLeafTris warnings and requests to fonts.googleapis.com / fonts.gstatic.com; live **after: zero warnings,
+    zero errors, zero failed requests, no third-party host**, both fonts loaded.
+  - **Votes:** read-only GET after deploy: kept, 27 people, 65 entries. Nothing wrote to KV.
+  - **Next:** in GSC, run the live URL test again, then Request Indexing.
 - **2026-12-20 (afternoon): the architecture film, 61 s, re-filmed from scratch on the fixed build. Commit `7f66e52`, pushed (not
   deployed: it changes nothing in the game).** `tmp_launch/mvit-world-gta-san-andreas-16x9.mp4`: 1920 x 1080, 30 fps, 61.000 s,
   23.4 MB, -14.2 LUFS (true peak -0.7 dBFS). Master `tmp_launch/film/mvit-world-gta-san-andreas-master.mp4` (crf 17, 167 MB), music
