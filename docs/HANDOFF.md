@@ -1,8 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-20 (day). Update this file at the end of every session._
+_Last updated: 2026-12-20 (afternoon). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (afternoon): the architecture film, 61 s, re-filmed from scratch on the fixed build. Commit `7f66e52`, pushed (not
+  deployed: it changes nothing in the game).** `tmp_launch/mvit-world-gta-san-andreas-16x9.mp4`: 1920 x 1080, 30 fps, 61.000 s,
+  23.4 MB, -14.2 LUFS (true peak -0.7 dBFS). Master `tmp_launch/film/mvit-world-gta-san-andreas-master.mp4` (crf 17, 167 MB), music
+  `tmp_launch/film/sa/music.wav`, contact sheet `tmp_launch/film/sa/sheet.jpg`; frames deleted. The song and the videos stay untracked
+  in `tmp_launch/`; the song is never copied into `public/` or `dist/` (film.mjs serves it to the compositor at `/__song/`; verify checks).
+  - **The song** (measured: 97 BPM, first beat 0.285 s, grid steady to 5 ms; drop at bar 2 = 5.23 s; the lead at bar 14; final chord
+    bar 146): bars 0-10 as they are, then straight to bar 14 at 25.03 s (the lead under the cycle), tape-stopped on the knockout
+    (48.20 s), then bar 144 on from 52.24 s, its final chord at 57.19 s under the end card. Every cut and every song edit lands on a
+    downbeat; a synthesised noise riser carries the quiet intro into the drop; the bell on the H press; slow motion: boom, heartbeat and
+    a G minor pad. The edits measured click-free.
+  - **Shots** (`FILM_SA`): skyline flight (09:30) > the rotunda orbit, *Main Block* (10:00) > Central Park down to the Main Gate, you
+    walking in with Biscuit (10:15) > Arjun live: wave, handshake (separated), selfie with the phone raised, *Main Gate* > Sheru Bhai's
+    Lounge with the rain > West Parking: mount, bell, ride off (steered round the parking guard, who stands still in the stand's line
+    5 m on) > the west road, the drone rising to look on past the rooftops to the pond and the buses (16:00) > the Bus Yard from above
+    to beside you at golden hour (16:50) > the Main Block at sunset (17:45) > the classroom with the Digital Board (17:50) > Last Bench
+    Dodge > the knockout in slow motion > the lit campus at dusk (18:45, exposure 1.25), MVIT WORLD / mvit-world.pages.dev on the chord.
+    Radar on the gameplay shots, italic place tags bottom right.
+  - **QA:** blackdetect finds only the planned fade-in (0.13 s) and fade-out (0.17 s); tsc clean; verify ALL CHECKS PASSED (416, two
+    new film checks). The day cut is unchanged and still renders with `npm run film -- --cut=day`.
+  - **Note:** the theme is commercial music; posting the video publicly may draw copyright claims (Content ID). The `day` cut's
+    synthesised score has no such issue.
+  - **Next:** none needed. To retime the music without composing again: `npm run film -- --music`.
 - **2026-12-20 (day): players are solid, properly. Commit `5dfee33`, pushed and deployed on the user's word:** Cloudflare Pages
   deployment **`e0d604e1-d5c5-4abd-9b26-0b5523edc10e`** (https://e0d604e1.mvit-world.pages.dev, Production, `main`, from `5dfee33`);
   the live `index-C40k32cy.js` is the local build's.
