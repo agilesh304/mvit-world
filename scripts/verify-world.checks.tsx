@@ -134,6 +134,11 @@ const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
 import { onRequestGet, onRequestPost } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
 import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
+import * as ReactStub from 'react';
+import { ChatSheet } from '../src/ui/chat/ChatSheet';
+import { savedLeft } from '../src/core/chat/chatClient';
+import { OverlayBoundary } from '../src/ui/OverlayBoundary';
+import { crowd as liveCrowd } from '../src/core/presence/campusNet';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
 import { reportReply } from '../functions/api/chat/report';
@@ -2197,6 +2202,132 @@ console.log('\n== Live students and votes ==');
     const distJs = existsSync('dist/assets') ? readdirSync('dist/assets').filter((f) => f.endsWith('.js')).map((f) => readFileSync(`dist/assets/${f}`, 'utf8')).join('\n') : '';
     const distLeaks = ['supabase.co', 'sb_secret', 'sb_publishable', 'SUPABASE_SECRET', 'thevidiya', 'madarchod', 'chakkiliyan'].filter((w) => distJs.includes(w));
     check('no client file imports the server or names Supabase, and the built bundle (dist/) holds no Supabase host, key or word list', leaks.length === 0 && distLeaks.length === 0 && distJs.length > 0, [...leaks, ...distLeaks].join(', ') || `${Math.round(distJs.length / 1024)} KB of client JS read`);
+
+    // Preview-First: preview deploys (preview.mvit-world.pages.dev, <id>.mvit-world.pages.dev) call /api/config and /api/chat/* cleanly, foreign
+    // pages still get 403; CHAT_PREVIEW_ON=1 (the Preview environment only) shows chat there and is never honoured on the main host
+    const atHost = (host: string, path: string, origin: string, body?: unknown) =>
+      new Request(`https://${host}${path}`, body === undefined ? { headers: { origin } } : { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const PV = 'preview.mvit-world.pages.dev';
+    const previewFaults: string[] = [];
+    answer = { chat: { enabled: false } };
+    forgetConfig();
+    const pvOn = await jsonOf(configReply(atHost(PV, '/api/config', `https://${PV}`), { ...SB, CHAT_PREVIEW_ON: '1' }, sb));
+    forgetConfig();
+    const mainOn = await jsonOf(configReply(atHost('mvit-world.pages.dev', '/api/config', 'https://mvit-world.pages.dev'), { ...SB, CHAT_PREVIEW_ON: '1' }, sb));
+    forgetConfig();
+    const pvRow = await jsonOf(configReply(atHost(PV, '/api/config', `https://${PV}`), SB, sb));
+    forgetConfig();
+    const pvDeploy = await configReply(atHost('e83cb7aa.mvit-world.pages.dev', '/api/config', 'https://e83cb7aa.mvit-world.pages.dev'), SB, sb);
+    forgetConfig();
+    const pvForeign = await configReply(atHost(PV, '/api/config', 'https://evil.example'), { ...SB, CHAT_PREVIEW_ON: '1' }, sb);
+    forgetConfig();
+    if (pvOn.status !== 200 || pvOn.body.chat === undefined || !(pvOn.body.chat as { enabled: boolean }).enabled) previewFaults.push(`preview switch: ${JSON.stringify(pvOn.body)}`);
+    if ((mainOn.body.chat as { enabled: boolean }).enabled) previewFaults.push('the preview switch works on the main host');
+    if ((pvRow.body.chat as { enabled: boolean }).enabled || pvRow.status !== 200) previewFaults.push('preview without the switch does not follow the row');
+    if (pvDeploy.status !== 200 || pvForeign.status !== 403) previewFaults.push(`a deploy's own host ${pvDeploy.status}, a foreign page on preview ${pvForeign.status}`);
+    answer = { ok: false, why: 'off', left: 5 };
+    const pvSend = await jsonOf(sendReply(atHost(PV, '/api/chat/send', `https://${PV}`, { key: KEY, name: 'A', dept: 'CSE', text: 'hello' }), SB, sb));
+    answer = { ok: true };
+    const pvReport = await reportReply(atHost(PV, '/api/chat/report', `https://${PV}`, { key: KEY, id, reason: 'abuse' }), SB, sb);
+    answer = { name: 'Agi', dept: 'CSE', body: 'hi da' };
+    const pvMsg = await msgReply(atHost(PV, `/api/chat/msg?id=${id}`, `https://${PV}`), SB, sb);
+    if (pvSend.status !== 200 || pvSend.body.why !== 'off' || pvReport.status !== 200 || pvMsg.status !== 200) previewFaults.push(`chat from preview: send ${pvSend.status} ${pvSend.body.why}, report ${pvReport.status}, msg ${pvMsg.status}`);
+    check('preview deploys call /api/config and /api/chat/* without a 403 (foreign pages still 403); CHAT_PREVIEW_ON shows chat on Preview only, never on mvit-world.pages.dev, and sends still follow the row', previewFaults.length === 0, previewFaults.join('; '));
+
+    // the message sheet opens and closes cleanly (the Cancel blank screen of Dec 2026: an effect returned Chrome's scrollIntoView Promise,
+    // React called it as the cleanup on close and, with no boundary, unmounted the whole game). Played through: the real ChatSheet drawn, every
+    // effect run (open), each must return nothing or a cleanup function; ✕ and Escape close it; every cleanup runs (close) with no throw and
+    // no listener left behind
+    {
+      const g = globalThis as any;
+      const hadWindow = 'window' in g;
+      const oldWindow = g.window;
+      const listeners = new Map<string, Set<(e: unknown) => void>>();
+      g.window = {
+        addEventListener: (t: string, f: (e: unknown) => void) => listeners.set(t, (listeners.get(t) ?? new Set()).add(f)),
+        removeEventListener: (t: string, f: (e: unknown) => void) => listeners.get(t)?.delete(f),
+      };
+      const sheetFaults: string[] = [];
+      const peer = 'verify-chat-peer';
+      try {
+        liveCrowd.roster([{ id: peer, card: readCard({ name: 'Divya', dept: 'CSE', chat: 1 }) }]);
+        liveCrowd.place(peer, packPose(1, 0, 1, 0, false, false));
+        const effectLog = (ReactStub as any).effectLog as Array<() => unknown>;
+        effectLog.length = 0;
+        let closes = 0;
+        const tree: any = ChatSheet({ peer, me: { name: 'Agi', dept: 'CSE' }, onClose: () => closes++ });
+        const opened = [...effectLog];
+        const rets = opened.map((f) => f());
+        rets.forEach((r, k) => {
+          if (r !== undefined && typeof r !== 'function') sheetFaults.push(`effect ${k + 1} returns a ${r instanceof Promise ? 'Promise' : typeof r}, which React would call on close`);
+        });
+        const els: any[] = [];
+        const walkEl = (n: any): void => {
+          if (!n || typeof n !== 'object') return;
+          if (Array.isArray(n)) return n.forEach(walkEl);
+          els.push(n);
+          walkEl(n.props?.children);
+        };
+        walkEl(tree);
+        const x = els.find((e) => e.type === 'button' && String(e.props.className).includes('person-close'));
+        x?.props.onClick?.({ currentTarget: { blur() {} } });
+        (listeners.get('keydown') ?? new Set()).forEach((f) => f({ key: 'Escape' }));
+        rets.forEach((r) => typeof r === 'function' && (r as () => void)());
+        const left = [...listeners.values()].reduce((n, set) => n + set.size, 0);
+        if (!tree || tree.type !== 'section') sheetFaults.push('the sheet did not draw');
+        if (!x) sheetFaults.push('no ✕ button');
+        if (closes !== 2) sheetFaults.push(`closed ${closes} times by ✕ and Escape`);
+        if (left) sheetFaults.push(`${left} listener(s) left after close`);
+        if (opened.length < 2) sheetFaults.push(`${opened.length} effects seen`);
+      } catch (e) {
+        sheetFaults.push(`threw: ${(e as Error).message}`);
+      } finally {
+        if (hadWindow) g.window = oldWindow;
+        else delete g.window;
+        liveCrowd.roster([]);
+      }
+      // the same rule everywhere: an effect with an expression body may only hand back a real cleanup (these return an unsubscribe or a stop)
+      const CLEANUPS = /use(?:Layout)?Effect\(\(\) => \(?[^,]*\b(?:onTaskSignal|startVoteSync|onShadowRefresh|playVoiceClip)\(/;
+      const bare = clientFiles('src').flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((l, k) => (/use(?:Layout|Insertion)?Effect\(\(\) => (?!\{|\(\) =>)/.test(l) && !CLEANUPS.test(l) ? [`${f}:${k + 1}`] : [])));
+      // the safety net: an overlay that throws is closed and logged, the campus stays; ready again once closed or on a new key
+      const savedError = console.error;
+      let logged = 0;
+      console.error = () => void logged++;
+      let boundaryOk = false;
+      try {
+        let shut = 0;
+        const el = { type: 'section', props: {} };
+        const b: any = new OverlayBoundary({ name: 'chat-sheet', onError: () => shut++, children: el });
+        const drew = b.render() === el;
+        b.state = { ...b.state, ...OverlayBoundary.getDerivedStateFromError() };
+        b.componentDidCatch(new TypeError('destroy is not a function'));
+        const hidden = b.render() === null && shut === 1 && logged === 1;
+        const prev = b.props;
+        b.props = { ...prev, children: false };
+        b.componentDidUpdate(prev);
+        const ready = b.state.failed === false;
+        const grp: any = new OverlayBoundary({ name: 'window', children: [false, el, false] });
+        grp.state = { failed: true };
+        const pg = grp.props;
+        grp.props = { ...pg, children: [false, false, false] };
+        grp.componentDidUpdate(pg);
+        const keyed: any = new OverlayBoundary({ name: 'profile', resetKey: 'npc-1', children: el });
+        keyed.state = { failed: true };
+        const pk = keyed.props;
+        keyed.props = { ...pk, resetKey: null };
+        keyed.componentDidUpdate(pk);
+        boundaryOk = drew && hidden && ready && grp.state.failed === false && keyed.state.failed === false;
+      } finally {
+        console.error = savedError;
+      }
+      const app = readFileSync('src/App.tsx', 'utf8');
+      const wrapped = /<OverlayBoundary name="chat-sheet" onError=\{closeChat\}>\s*\{chatWith && [^\n]*<ChatSheet /.test(app) && /<OverlayBoundary name="live-card" onError=\{closeLive\}>\s*\{livePeer && /.test(app);
+      // a new device has its five notes: nothing saved is the full quota (Number(null) is 0, which once showed every newcomer the locked card)
+      const quotaOk = savedLeft(null) === CHAT.quota && savedLeft(undefined) === CHAT.quota && savedLeft('') === CHAT.quota && savedLeft('0') === 0 && savedLeft('3') === 3 && savedLeft('9') === CHAT.quota && savedLeft('x') === CHAT.quota;
+      check('a device that never sent a note opens the sheet with all five (nothing saved is the full quota, not 0); a saved count is kept', quotaOk);
+      check('the message sheet opens and closes (✕, Escape) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
+        [...sheetFaults, ...bare.map((b) => `expression effect at ${b}`), boundaryOk ? '' : 'the boundary does not recover', wrapped ? '' : 'the sheet is not wrapped'].filter(Boolean).slice(0, 4).join('; '));
+    }
   }
   // the hub passes a note's id to its addressee alone: never its text, never to anybody else, a UUID only, one per 2 s per guest
   {

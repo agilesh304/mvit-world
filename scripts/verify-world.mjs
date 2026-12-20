@@ -17,7 +17,9 @@ const stubs = {
     export const useCallback = (f) => f;
     export const useRef = (v) => ({ current: v });
     export const useState = (v) => [typeof v === 'function' ? v() : v, () => {}];
-    export const useEffect = () => {};
+    // effects are never run by the stub; the last ones are kept so a check can play a component's open and close (the chat sheet)
+    export const effectLog = [];
+    export const useEffect = (f) => { effectLog.push(f); if (effectLog.length > 400) effectLog.splice(0, 200); };
     export const useSyncExternalStore = (_subscribe, get) => get();
     export const useLayoutEffect = (f) => { effects.push(f); };
     export const memo = (c) => c;
@@ -26,7 +28,12 @@ const stubs = {
     export const createContext = (value) => ({ value });
     export const useContext = (c) => c.value;
     export const lazy = (load) => Object.assign(() => null, { load });
-    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense, createContext, useContext, useSyncExternalStore, lazy };`,
+    export class Component {
+      constructor(props) { this.props = props; this.state = {}; }
+      setState(s) { this.state = { ...this.state, ...(typeof s === 'function' ? s(this.state, this.props) : s) }; }
+    }
+    export const Children = { toArray: (c) => [c].flat(Infinity).filter((x) => x != null && typeof x !== 'boolean') };
+    export default { useMemo, useCallback, useRef, useState, useEffect, useLayoutEffect, memo, Fragment, Suspense, createContext, useContext, useSyncExternalStore, lazy, Component, Children };`,
   'react/jsx-runtime': `
     export const Fragment = 'fragment';
     export const jsx = (type, props, key) => ({ type, props, key });

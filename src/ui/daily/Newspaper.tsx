@@ -46,7 +46,9 @@ export const Newspaper: React.FC<NewspaperProps> = ({ paper, day, progress, isTo
     [count, index]
   );
 
-  useEffect(() => dialogRef.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    dialogRef.current?.focus({ preventScroll: true });
+  }, []);
 
   // A new edition arrived at 7:00 AM while the paper was open: start it from the front page
   const editionDate = paper?.edition.date;

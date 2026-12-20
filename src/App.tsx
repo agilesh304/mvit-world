@@ -133,6 +133,7 @@ import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
 import { liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
+import { OverlayBoundary } from './ui/OverlayBoundary';
 import { isMuted, loadChatConfig, takeNote } from './core/chat/chatClient';
 import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
@@ -263,7 +264,9 @@ export function App() {
   useEffect(() => onTaskSignal((id) => task(day, id)), [task, day]);
   // The wardrobe dresses the hero only (the 'boy' look with the hero on); other players see it through the card
   const wear = heroEnabled() && profile.style === 'boy' ? wearBits(progress) : 0;
-  useEffect(() => playerWear.set(wear), [wear]);
+  useEffect(() => {
+    playerWear.set(wear);
+  }, [wear]);
   const idWorn = idWornOn(progress, day);
   const tier = conductTier(progress.conduct.score);
   const freshness = useFreshness(progress, day);
@@ -779,7 +782,9 @@ export function App() {
   const partNow = dayPartOf(hour);
   const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : leagueOn ? 'arena' : asleep ? null : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
   useWorldAmbience(worldScene);
-  useEffect(() => setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0), [district.id, activeSeason.id, worldScene]);
+  useEffect(() => {
+    setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0);
+  }, [district.id, activeSeason.id, worldScene]);
   // ---- Christmas at APJ Space (seasons/christmas, through seasons/festive.ts): the wish star, the instant catch, a friend's wish link
   const treePlace = useStore(festivePlace);
   const litToday = paidRunsLeft(progress, day, FESTIVE_PAY.wish.id, FESTIVE_PAY.wish) === 0;
@@ -825,7 +830,9 @@ export function App() {
     if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1 });
     else leaveCampus();
   }, [onCampus, profile, wear]);
-  useEffect(() => setCampusAway(asleep), [asleep]);
+  useEffect(() => {
+    setCampusAway(asleep);
+  }, [asleep]);
   useEffect(() => () => leaveCampus(), []);
   useEffect(() => startVoteSync(), []);
   /** Another player, or a student of the campus, close enough to wave at */
@@ -1301,7 +1308,9 @@ export function App() {
   // lower on a bench, which plays its own soundscape (not on Sheru Bhai's sofa: the lounge's music is the point)
   useSoundtrack(musicMode, seat !== null && seat.id !== VIP_SEAT_ID);
   // a student's card open: the music steps back while they talk
-  useEffect(() => holdMusicDuck('dialogue', selectedNpc ? MUSIC_DUCKS.dialogue : null), [selectedNpc]);
+  useEffect(() => {
+    holdMusicDuck('dialogue', selectedNpc ? MUSIC_DUCKS.dialogue : null);
+  }, [selectedNpc]);
   ptInput.current.lapOn = session?.plugin.id === PT_LAP_ID;
 
   // ---- Selfie Mode (core/selfie, ui/selfie): anywhere on the open campus. Not in Ground League, on a seat (except Sheru Bhai's sofa), in
@@ -1960,7 +1969,9 @@ export function App() {
     };
   }, []);
   // A remounted app starts with empty hands, whatever the shared hand object still says
-  useEffect(() => dropHeld(), []);
+  useEffect(() => {
+    dropHeld();
+  }, []);
   // `?cine=1`: the trailer recorder places the camera (src/teaser/cine.ts)
   useEffect(() => {
     installCine();
@@ -2185,7 +2196,9 @@ export function App() {
         />
       )}
 
-      <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onWave={(npc) => waveAt({ kind: 'npc', id: npc.id, name: npc.name.split(' ')[0] })} onClose={() => setSelectedNpc(null)} />
+      <OverlayBoundary name="profile" resetKey={selectedNpc?.id ?? null} onError={() => setSelectedNpc(null)}>
+        <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onWave={(npc) => waveAt({ kind: 'npc', id: npc.id, name: npc.name.split(' ')[0] })} onClose={() => setSelectedNpc(null)} />
+      </OverlayBoundary>
 
       {onSleigh && sleigh.caption && !hudHidden && (
         <div className="sleigh-caption" role="status" aria-live="polite">
@@ -2193,35 +2206,47 @@ export function App() {
           <span>{COPY[vibe].sleigh.captions[sleigh.caption]}</span>
         </div>
       )}
-      {livePeer && roaming && !hudHidden && !selfieMode && (
-        <LiveCard id={livePeer} onAct={actAt} onGreet={greetAt} invited={invite?.id === livePeer ? invite.kind : null} onWave={waveAtLive} onClose={closeLive} onMessage={openChat} onNotice={liveNotice} />
-      )}
-      {chatWith && roaming && !hudHidden && !asleep && !selfieMode && <ChatSheet peer={chatWith} me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeChat} />}
-      {invite && roaming && !hudHidden && !asleep && !selfieMode && invite.id !== livePeer && (
-        <GreetInvite id={invite.id} kind={invite.kind} isTouchDevice={quality.isTouchDevice || forceTouch} onAccept={acceptInvite} onDismiss={dismissInvite} />
-      )}
-      {sayOpen && roaming && !hudHidden && !asleep && !selfieMode && !seat && (
-        <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onPick={sayPhrase} onClose={closeSayBar} />
-      )}
+      <OverlayBoundary name="live-card" onError={closeLive}>
+        {livePeer && roaming && !hudHidden && !selfieMode && (
+          <LiveCard id={livePeer} onAct={actAt} onGreet={greetAt} invited={invite?.id === livePeer ? invite.kind : null} onWave={waveAtLive} onClose={closeLive} onMessage={openChat} onNotice={liveNotice} />
+        )}
+      </OverlayBoundary>
+      <OverlayBoundary name="chat-sheet" onError={closeChat}>
+        {chatWith && roaming && !hudHidden && !asleep && !selfieMode && <ChatSheet peer={chatWith} me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeChat} />}
+      </OverlayBoundary>
+      <OverlayBoundary name="greet-invite" onError={dismissInvite}>
+        {invite && roaming && !hudHidden && !asleep && !selfieMode && invite.id !== livePeer && (
+          <GreetInvite id={invite.id} kind={invite.kind} isTouchDevice={quality.isTouchDevice || forceTouch} onAccept={acceptInvite} onDismiss={dismissInvite} />
+        )}
+      </OverlayBoundary>
+      <OverlayBoundary name="say-bar" onError={closeSayBar}>
+        {sayOpen && roaming && !hudHidden && !asleep && !selfieMode && !seat && (
+          <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onPick={sayPhrase} onClose={closeSayBar} />
+        )}
+      </OverlayBoundary>
 
-      {openWindow === 'paper' && (
-        <Newspaper
-          paper={paper}
-          day={day}
-          progress={progress}
-          isTouchDevice={quality.isTouchDevice || forceTouch}
-          onRead={markRead}
-          onVote={vote}
-          onClose={closeWindow}
-        />
-      )}
-      {openWindow === 'canteen' && (
-        <CanteenMenu progress={progress} day={day} active={perks.active} vitals={vitals} onOrder={orderSnack} onTake={takeFromCounter} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
-      )}
-      {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
+      <OverlayBoundary name={`window-${openWindow ?? ''}`} onError={closeWindow}>
+        {openWindow === 'paper' && (
+          <Newspaper
+            paper={paper}
+            day={day}
+            progress={progress}
+            isTouchDevice={quality.isTouchDevice || forceTouch}
+            onRead={markRead}
+            onVote={vote}
+            onClose={closeWindow}
+          />
+        )}
+        {openWindow === 'canteen' && (
+          <CanteenMenu progress={progress} day={day} active={perks.active} vitals={vitals} onOrder={orderSnack} onTake={takeFromCounter} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
+        )}
+        {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
+      </OverlayBoundary>
       {lobbyOn && curtain === 'off' && <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />}
       {leagueOn && curtain === 'off' && hudEditOn && <HudEditor />}
-      {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
+      <OverlayBoundary name="window-pens" onError={closeWindow}>
+        {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
+      </OverlayBoundary>
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
       {!snapping && !selfieMode && (

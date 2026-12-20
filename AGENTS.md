@@ -7,6 +7,18 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 2. `docs/CAMPUS_BLUEPRINT.md`: canonical coordinates and zone boundaries
 3. `docs/VERIFIED_PATTERNS.md`: approved visual recipes
 
+## Preview-First (hard rule; real players are on mvit-world.pages.dev)
+- **Never commit a new feature or fix straight to `main`, and never deploy straight to Production** (`mvit-world.pages.dev`).
+- Always work on a branch (`preview`, or a feature branch merged into `preview`). Run `npx tsc --noEmit` and `npm run verify`, then
+  `npm run build` and deploy to Cloudflare Pages **Preview** only: `npx wrangler pages deploy dist --project-name=mvit-world --branch=preview`
+  (served at https://preview.mvit-world.pages.dev, plus the deployment's own `https://<id>.mvit-world.pages.dev`).
+- Then **stop and wait**: the user tests https://preview.mvit-world.pages.dev and must **explicitly approve** before anything is merged to
+  `main` or deployed with `--branch=main`. Approval for one change is not approval for the next.
+- Live data stays out of tests: no test votes, no fake chat rows, KV votes are never reset or rewritten. The Preview environment has its own
+  variables (Cloudflare Pages, Settings, Variables and Secrets, **Preview**): `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, its own `CHAT_SALT`, and
+  `CHAT_PREVIEW_ON=1`, which makes `/api/config` show chat on Preview even while Production's `app_config` row has it paused (sends still
+  follow the row, so a paused chat writes nothing from Preview either).
+
 ## Hard constraints (low-end Windows laptop)
 - NEVER open a visible browser window, run Chrome QA, or use browser subagents. The user checks in one Chrome tab.
   The one exception: **headless** screenshots with `npm run shots`, on demand (see Verify and deploy). No window opens.
@@ -254,9 +266,9 @@ npm run verify   # headless geometry, layout, camera, lighting checks (no browse
 npx tsc --noEmit && npm run build
 npm run shots    # headless Edge, about 46 shots into tmp_shots/ (gitignored); fails on console or shader errors. Read the PNGs
 npm run og       # the link preview public/og-cover.jpg (the tags' picture) and .png (1200 x 630, headless): blue hour from over the gate plus the title. Read it
-npx wrangler pages deploy dist --project-name=mvit-world --branch=main
+npx wrangler pages deploy dist --project-name=mvit-world --branch=preview   # Preview-First: Production (--branch=main) only after the user approves
 ```
-Live: https://mvit-world.pages.dev
+Live: https://mvit-world.pages.dev · Preview: https://preview.mvit-world.pages.dev
 
 Link previews: the Open Graph and Twitter tags in `index.html` point at `https://mvit-world.pages.dev/og-cover.png`. Shared links (room invite, wish link) are built
 on `shareBase()` (`core/siteUrl.ts`): always the main site, except on localhost or the LAN, where they keep the test copy's address.

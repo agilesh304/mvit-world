@@ -44,9 +44,13 @@ export function deviceKey(): string {
   return key;
 }
 
-/** Notes this device has left (the server's word; this copy only draws the dots) */
-const savedLeft = (): number => {
-  const n = Number(store()?.getItem(LEFT_STORE));
+/**
+ * Notes this device has left (the server's word; this copy only draws the dots). Nothing saved yet (a device that never sent one) is the full
+ * quota: `Number(null)` is 0, which once locked every new player's sheet before their first note
+ */
+export const savedLeft = (saved: string | null | undefined = store()?.getItem(LEFT_STORE)): number => {
+  if (saved === null || saved === undefined || saved.trim() === '') return CHAT.quota;
+  const n = Number(saved);
   return Number.isInteger(n) && n >= 0 && n <= CHAT.quota ? n : CHAT.quota;
 };
 export const chatLeft = createStore<number>(savedLeft());
