@@ -15,14 +15,40 @@ const MAX_MUTED = 100;
 
 /** The live switch: off until `/api/config` says on (and always off where there is no `/api`, as on the dev server) */
 export const chatConfig = createStore<{ enabled: boolean; loaded: boolean }>({ enabled: false, loaded: false });
-let asked = false;
-export function loadChatConfig(): void {
-  if (asked || typeof fetch === 'undefined') return;
-  asked = true;
-  fetch('/api/config', { headers: { accept: 'application/json' } })
+/** How often the switch may be asked again: the server and the browser keep it a minute anyway; a failed ask may retry sooner */
+export const CONFIG_RECHECK_MS = 60_000;
+const CONFIG_RETRY_MS = 15_000;
+let lastAsk = { at: -Infinity, ok: false, busy: false };
+
+/**
+ * Ask `/api/config` for the switch: on arrival, and again (at most once a minute; 15 s after a failure) whenever a player's card opens or the
+ * tab comes back, so a chat paused and switched on again reaches open tabs without a reload. `now` from outside for verify
+ */
+export function loadChatConfig(now: number = Date.now()): void {
+  if (typeof fetch === 'undefined' || lastAsk.busy) return;
+  if (now - lastAsk.at < (lastAsk.ok ? CONFIG_RECHECK_MS : CONFIG_RETRY_MS)) return;
+  lastAsk = { at: now, ok: false, busy: true };
+  fetch('/api/config', { headers: { accept: 'application/json' }, credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((c: unknown) => chatConfig.set({ enabled: (c as { chat?: { enabled?: unknown } } | null)?.chat?.enabled === true, loaded: true }))
-    .catch(() => chatConfig.set({ enabled: false, loaded: true }));
+    .then((c: unknown) => {
+      const known = c !== null && typeof c === 'object';
+      lastAsk = { at: lastAsk.at, ok: known, busy: false };
+      // a failed ask keeps what the last good one said
+      if (known || !chatConfig.get().loaded) chatConfig.set({ enabled: (c as { chat?: { enabled?: unknown } } | null)?.chat?.enabled === true, loaded: true });
+    })
+    .catch(() => {
+      lastAsk = { at: lastAsk.at, ok: false, busy: false };
+      if (!chatConfig.get().loaded) chatConfig.set({ enabled: false, loaded: true });
+    });
+}
+/** Verify: forget when the switch was last asked */
+export const forgetChatConfigAsk = (): void => {
+  lastAsk = { at: -Infinity, ok: false, busy: false };
+};
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && chatConfig.get().loaded) loadChatConfig();
+  });
 }
 
 const store = (): Storage | null => {
