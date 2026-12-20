@@ -16,6 +16,8 @@ export interface LiveCard {
   skin: number;
   /** the hero's wardrobe, as bits (data/wardrobe.ts `wearBits`). Older clients send none: nothing worn */
   wear: number;
+  /** 1: this client takes demo-chat notes (docs/SUPABASE_PLAN.md). Older clients send none, so they are never offered Message */
+  chat?: 1;
 }
 /** This bit of a place: in Ground League, so not to be seen on campus */
 export const AWAY = 4;
@@ -157,6 +159,7 @@ export function readCard(raw: unknown): LiveCard {
     style: STYLES.includes(r.style as AvatarStyle) ? (r.style as AvatarStyle) : 'neutral',
     skin: r.skin === 1 ? 1 : 0,
     wear: typeof r.wear === 'number' && Number.isInteger(r.wear) ? r.wear & WEAR_MASK : 0,
+    ...(r.chat === 1 ? { chat: 1 as const } : {}),
   };
 }
 export function readPose(raw: unknown): PoseRow | null {

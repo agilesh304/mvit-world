@@ -81,6 +81,10 @@ export const REACTIONS = [
   { id: 'controls', card: 'game-like-controls', icon: '🎮' },
 ] as const;
 
+/** Full Campus Chat (docs/SUPABASE_PLAN.md): the vote the demo chat's lock card takes, and Sheru Bhai's Petition Box. Additive: every
+ *  vote on it is an upvote for the game too (castHype), no entry is rewritten */
+export const FULL_CHAT_CARD = 'full-chat';
+
 /** The Main Block's interiors, "Opening soon": the tease at its glass doors takes this vote (ui/classroom/MainBlockTease.tsx) */
 export const MAIN_BLOCK_CARD = 'main-block-interiors';
 /** Closed doors with an "Opening soon" tease (world/teases.ts places them): each takes a vote as `open-<id>` */
@@ -128,6 +132,7 @@ export const VOTE_CARDS: readonly string[] = [
   ...['campus-tasks', 'gate-sprint', 'surprise-viva', 'bora-drive', 'dept-turf', 'canteen-rush'],
   STORY_CARD,
   MAIN_BLOCK_CARD,
+  FULL_CHAT_CARD,
   ...DOOR_IDS.map(doorCard),
   ...TRIP_ORDER.map(tripCard),
   ...RIDE_IDS.map(rideCard),

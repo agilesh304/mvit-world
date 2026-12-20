@@ -16,6 +16,7 @@ import type { WearId } from '../data/wardrobe';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
 import type { SelfieFrame, SelfieLook } from '../../ui/selfie/selfieCard';
 import type { CaptionKey } from '../../seasons/christmas/sleighRide';
+import type { ChatRefusal } from '../chat/chatShape';
 
 /**
  * Every word the app says, in both of its voices. Components read it through useCopy() and never branch on the mode.
@@ -515,6 +516,29 @@ export interface Copy {
     pilot: string;
     captions: Record<CaptionKey, string>;
     skySelfie: string;
+  };
+  /** The 5-message demo chat (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): only the addressee sees a note; after five, the vote card */
+  chat: {
+    message: string;
+    title(name: string): string;
+    only(name: string): string;
+    empty: string;
+    placeholder: string;
+    send: string;
+    left(n: number): string;
+    why: Record<ChatRefusal, string>;
+    lockedTitle: string;
+    lockedBody: string;
+    vote: string;
+    voted: string;
+    votes(n: number): string;
+    report: string;
+    reported: { title: string; body: string };
+    mute: string;
+    unmute: string;
+    muted(name: string): { title: string; body: string };
+    from(name: string): string;
+    petition: { title: string; body: string };
   };
   /** Campus Conduct and the ID lanyard (data/conduct.ts) */
   conduct: {
@@ -1560,6 +1584,42 @@ const GENERAL: Copy = {
     },
     skySelfie: "Sky Selfie · Santa's Sleigh",
   },
+  chat: {
+    message: '💬 Message',
+    title: (name) => `💬 ${name}`,
+    only: (name) => `Demo chat · only ${name} sees your notes · 5 notes in all`,
+    empty: 'Say hi! Letters, numbers and a few emoji.',
+    placeholder: 'Type a note (60 letters)',
+    send: 'Send',
+    left: (n) => `${n} of 5 demo notes left`,
+    why: {
+      empty: 'Type something first.',
+      long: 'Keep it to 60 letters.',
+      chars: 'Letters, numbers, . , ! ? and the campus emoji only.',
+      link: 'No links in the demo chat.',
+      handle: 'No handles or app IDs: keep it on campus.',
+      phone: 'No phone numbers, please.',
+      words: "That note can't be sent. Keep it friendly!",
+      fast: 'Easy! One note every few seconds.',
+      same: 'You just sent that one.',
+      quota: "You've used your 5 demo notes.",
+      blocked: 'Your notes are paused after reports.',
+      off: 'Demo chat is resting right now. Try later!',
+      busy: "Couldn't send. Try again in a moment.",
+    },
+    lockedTitle: "You've used your 5 demo messages.",
+    lockedBody: 'Full Campus Chat is coming soon — vote to unlock it!',
+    vote: '🗳️ Vote for Full Campus Chat',
+    voted: '✅ Voted! Thanks',
+    votes: (n) => `${n} ${n === 1 ? 'vote' : 'votes'} so far`,
+    report: 'Report this note',
+    reported: { title: 'Reported. Thank you', body: 'The note is hidden. Two reports pause a sender.' },
+    mute: '🔇 Mute',
+    unmute: '🔈 Unmute',
+    muted: (name) => ({ title: `${name} is muted`, body: 'Their notes, bubbles and invites stay hidden on this device.' }),
+    from: (name) => `💬 ${name}`,
+    petition: { title: 'Petition signed! 🗳️', body: 'Your vote for Full Campus Chat is in. Sheru Bhai approves.' },
+  },
   conduct: {
     meter: () => 'Campus Conduct',
     tiers: { high: 'Model Student', mid: 'Regular', low: 'On Watch' },
@@ -2602,6 +2662,42 @@ const LOCAL: Copy = {
       home: 'APJ Space vandhachu. Merry Christmas machi!',
     },
     skySelfie: 'Sky Selfie · Santa Sleigh',
+  },
+  chat: {
+    message: '💬 Message pannu',
+    title: (name) => `💬 ${name}`,
+    only: (name) => `Demo chat · ${name} mattum thaan paapanga · motham 5 note`,
+    empty: 'Hi sollu! Letters, numbers, konjam emoji.',
+    placeholder: 'Note type pannu (60 letters)',
+    send: 'Anuppu',
+    left: (n) => `5 la ${n} demo note irukku`,
+    why: {
+      empty: 'Mudhalla edhavadhu type pannu.',
+      long: '60 letters kulla mudichiru.',
+      chars: 'Letters, numbers, . , ! ? and campus emoji mattum.',
+      link: 'Demo chat la link venaam.',
+      handle: 'Handle, app ID venaam: campus kulla pesu.',
+      phone: 'Phone number venaam pa.',
+      words: 'Indha note anuppa mudiyaadhu. Friendly ah pesu!',
+      fast: 'Mella! Konjam gap vittu anuppu.',
+      same: 'Idhe note ippo thaan anuppina.',
+      quota: '5 demo note mudinjiduchu.',
+      blocked: 'Reports naala un notes ippo pause la irukku.',
+      off: 'Demo chat ippo rest la irukku. Apram try pannu!',
+      busy: 'Anuppa mudiyala. Konjam neram kazhichu try pannu.',
+    },
+    lockedTitle: '5 demo message mudinjiduchu da!',
+    lockedBody: 'Full Campus Chat seekiram varudhu — vote podu, unlock pannalam!',
+    vote: '🗳️ Full Campus Chat ku vote podu',
+    voted: '✅ Vote pottaachu! Nandri',
+    votes: (n) => `ippo varaikkum ${n} ${n === 1 ? 'vote' : 'votes'}`,
+    report: 'Indha note ah report pannu',
+    reported: { title: 'Report aachu. Nandri', body: 'Note maranjiduchu. Rendu report vandha sender pause aaiduvaanga.' },
+    mute: '🔇 Mute pannu',
+    unmute: '🔈 Unmute pannu',
+    muted: (name) => ({ title: `${name} mute la irukkaanga`, body: 'Avanga notes, bubbles, invites indha device la theriyaadhu.' }),
+    from: (name) => `💬 ${name}`,
+    petition: { title: 'Petition sign aachu! 🗳️', body: 'Full Campus Chat ku un vote vandhaachu. Sheru Bhai approved.' },
   },
   conduct: {
     meter: (style) => (style === 'girl' ? 'Nalla Ponnu Meter' : style === 'neutral' ? 'Discipline Meter' : 'Nalla Paiyan Meter'),

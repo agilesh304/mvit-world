@@ -8,6 +8,7 @@ import { useStore } from '../activities/store';
 import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
+import { isMuted, mutedCards } from '../chat/chatClient';
 import { BELL, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
 import { pillionLive } from './pillion';
 import { sleighLive } from '../../seasons/christmas/sleighRide';
@@ -103,6 +104,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
   const [tags, setTags] = useState<LivePerson[]>([]);
   const groups = useRef(new Map<string, THREE.Group>());
   const mine = useStore(playerSay);
+  useStore(mutedCards); // a mute hides their bubbles at once
   const own = useRef<THREE.Group>(null);
   const s = useRef({ clock: 0, key: '', near: '' });
   useEffect(() => () => onNear(null), [onNear]);
@@ -161,8 +163,8 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
           }}
         >
           <Html center zIndexRange={[8, 0]} pointerEvents="none">
-            <span className="name-plate relative">
-              {p.saidAgo < SAY_SECONDS && <SayBubble act={p.said} />}
+            <span className={`name-plate relative${isMuted(p.card) ? ' is-muted' : ''}`}>
+              {p.saidAgo < SAY_SECONDS && !isMuted(p.card) && <SayBubble act={p.said} />}
               {p.snapOn && <span key={p.snapAgo < SNAP_FLASH ? `flash${p.snapShots}` : 'up'} className={`name-plate-snap${p.snapAgo < SNAP_FLASH ? ' is-flash' : ''}`} aria-hidden>📸</span>}
               <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
               <span className="font-semibold">{p.card.name}</span>

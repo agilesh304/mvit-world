@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
+import { chatConfig, chatThreads, isMuted, mutedCards, reportNote, setMuted } from '../core/chat/chatClient';
 import { campusNet, crowd } from '../core/presence/campusNet';
 import { playerSay } from '../core/presence/flair';
 import { GREET_KINDS, type GreetKind } from '../core/presence/greet';
@@ -15,17 +16,24 @@ interface LiveCardProps {
   invited: GreetKind | null;
   onWave: (id: string) => void;
   onClose: () => void;
+  /** the demo chat's sheet with them (docs/SUPABASE_PLAN.md) */
+  onMessage: (id: string) => void;
+  /** a toast, for Mute and Report */
+  onNotice: (n: { title: string; body: string }) => void;
 }
 
 /**
  * Another live player, up close: who they are, the moves made together (a handshake, a fist bump, a selfie together), a wave, and four
  * ready-made lines that pop up over your head. Nothing is typed
  */
-export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited, onWave, onClose }) => {
+export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited, onWave, onClose, onMessage, onNotice }) => {
   const copy = useCopy();
   const t = copy.person;
   useStore(campusNet); // drawn again when somebody comes or goes
   const said = useStore(playerSay);
+  const chat = useStore(chatConfig);
+  useStore(mutedCards);
+  const threads = useStore(chatThreads);
   const person = crowd.people.get(id);
   const gone = !person || person.away;
   useEffect(() => {
@@ -38,6 +46,8 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited,
   }, [onClose]);
   if (!person || gone) return null;
   const { name, dept, colour } = person.card;
+  const muted = isMuted(person.card);
+  const lastNote = [...(threads[id] ?? [])].reverse().find((l) => !l.mine);
   /** lets go of the button too, or Space would press it again instead of jumping */
   const press = (f: () => void) => (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur();
@@ -79,6 +89,38 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited,
               {line}
             </button>
           ))}
+        </div>
+        <div className="live-tools">
+          {chat.enabled && person.card.chat === 1 && !muted && (
+            <button type="button" onClick={press(() => onMessage(id))} className="live-line live-message tac-cta">
+              {copy.chat.message}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={press(() => {
+              setMuted(person.card, !muted);
+              if (!muted) onNotice(copy.chat.muted(name));
+            })}
+            className="live-line live-mute"
+            aria-pressed={muted}
+          >
+            {muted ? copy.chat.unmute : copy.chat.mute}
+          </button>
+          {lastNote && (
+            <button
+              type="button"
+              onClick={press(() => {
+                reportNote(lastNote.id, 'abuse');
+                onNotice(copy.chat.reported);
+              })}
+              className="live-line live-report"
+              title={copy.chat.report}
+              aria-label={copy.chat.report}
+            >
+              ⚑
+            </button>
+          )}
         </div>
       </div>
     </section>

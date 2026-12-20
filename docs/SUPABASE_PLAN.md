@@ -48,8 +48,8 @@ the client says so; nothing breaks, like votes without KV.
 3. Send: `POST /api/chat/send` filters, enforces the quota and stores it, and answers `{ id, left }`.
 4. The sender passes `{ t: 'note', id, to }` over PeerJS (about 100 bytes). The hub relays it **only to the addressee** (acts go to
    everyone), checks the id is a UUID and paces one note per 2 s per guest.
-5. The addressee fetches the text with `GET /api/chat/msg?id=` and sees it as an HTML bubble over the sender (0 draw calls) and in the
-   thread; a toast if the sheet is closed.
+5. The addressee fetches the text with `GET /api/chat/msg?id=` and sees it in the thread, and as a toast if the sheet is closed (0 draw
+   calls; as built, no bubble over the sender).
 6. After message 5 the input locks and the card appears (both voices; the real count from `hypeCount`, never invented):
    "You've used your 5 demo messages. Full Campus Chat is coming soon — vote to unlock it!" / "5 demo message mudinjiduchu da! Full
    Campus Chat seekiram varudhu — vote podu, unlock pannalam!"
@@ -82,12 +82,15 @@ per player: no TURN impact. An old tab acting as hub drops `note` messages until
 
 ```
 src/core/chat/chatShape.ts     pure, client + server + verify: length, characters, links, phone, handles
+src/core/chat/chatClient.ts    the client: /api/config, the device secret, notes left, threads, send, read, report, mute
+src/ui/chat/ChatSheet.tsx      the sheet: thread, 60-letter line, five dots, the lock card's full-chat vote
 src/server/chatWords.ts        server + verify only: the word list and matcher (never imported under src/ui or src/core)
 src/server/supabase.ts         rpc(env, name, args): fetch, timeout, apikey header
-functions/api/config.ts        GET: whitelisted config, edge cache 60 s
+functions/api/config.ts        GET: whitelisted config, kept 60 s
 functions/api/chat/send.ts     POST { key, name, dept, text } -> { ok, id, left } | { ok: false, why }
-functions/api/chat/msg.ts      GET ?id= -> { name, dept, body, from }
-functions/api/chat/report.ts   POST { key, id, reason }
+functions/api/chat/msg.ts      GET ?id= -> { ok, name, dept, body }
+functions/api/chat/report.ts   POST { key, id, reason } -> { ok }
+supabase/001_chat.sql          the schema to paste (section 5)
 ```
 Each endpoint: the Origin check of `turn.ts`, a 1 KB body limit, `CF-Connecting-IP` for the IP hash.
 
@@ -99,7 +102,8 @@ Verify: the filter (leetspeak, spaced letters, links, phones, handles, no false 
 
 The schema to paste into the Supabase SQL Editor is **`supabase/001_chat.sql`** (written with the build; chat ships with
 `enabled: false`, so pasting it early is harmless). Tables: `app_config`, `chat_devices`, `chat_ip_days`, `chat_messages`,
-`chat_reports`, `chat_funnel`; functions `chat_send`, `chat_read`, `chat_report`, `chat_step` (security invoker, `search_path = ''`,
+`chat_reports`, `chat_funnel` (steps `sent` and `capped`, written by `chat_send`); functions `app_config_read`, `chat_send`, `chat_read`,
+`chat_report` (security invoker, `search_path = ''`,
 `EXECUTE` for `service_role` only); a `pg_cron` retention job at 03:00 IST. Demand dashboard:
 `select step, count(*) from public.chat_funnel group by step;`
 

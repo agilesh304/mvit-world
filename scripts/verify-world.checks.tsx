@@ -129,10 +129,17 @@ import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { drawChitCard } from '../src/ui/festive/chitCard';
 import { syncVotes, type Ask } from '../src/core/data/voteSync';
-import { VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
+import { FULL_CHAT_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
 import { onRequestGet, onRequestPost } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
+import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
+import { cleanName, sendReply } from '../functions/api/chat/send';
+import { msgReply } from '../functions/api/chat/msg';
+import { reportReply } from '../functions/api/chat/report';
+import { rpc, restRoot } from '../src/server/supabase';
+import { CHAT_WORD_COUNT, chatBlocked, chatTokens } from '../src/server/chatWords';
+import { CHAT, chatShape, isNoteId } from '../src/core/chat/chatShape';
 import { STUN, peerOptions, readRelays, relays, resetRelays } from '../src/core/net/iceServers';
 import { FakeWorld } from './fake-broker';
 import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
@@ -2087,6 +2094,144 @@ console.log('\n== Live students and votes ==');
   }
 
   pending.push((async () => {
+  // ---- The 5-message demo chat and Campus Ops (docs/SUPABASE_PLAN.md): the note's shape, the server's word filter, the endpoints, the
+  // hub's addressee-only relay, the vote card, and nothing of Supabase or the word list in the client bundle
+  {
+    // the shape: ordinary notes pass; links, handles, phone numbers, odd characters and long ones do not
+    const fine = ['hi da, class la paappom!', 'Merry Christmas 🎄🎅', 'naalaikki 10 mani ku canteen?', "Come in. Me and Arun are here", 'Good luck for the viva 👍', 'Sky selfie from the sleigh ✨', 'ok ka', 'see you at 5', '❤️ nice dance!'];
+    const refused: Array<[string, string]> = [
+      ['', 'empty'], ['   ', 'empty'], ['a'.repeat(61), 'long'], ['check www.example.com', 'link'], ['go to abc.in now', 'link'], ['my site dot com', 'link'], ['bit.ly/abc', 'link'],
+      ['https://x.y', 'link'], ['find me @agi_s', 'handle'], ['my insta is agi', 'handle'], ['insta id podu', 'handle'], ['dm me', 'handle'], ['whatsapp number kudu', 'handle'],
+      ['call 98400 12345', 'phone'], ['9.8.4.0.0.1.2', 'phone'], ['<b>hi</b>', 'chars'], ['हाय', 'chars'], ['😈', 'chars'], ['hi\u202Ethere', 'chars'],
+    ];
+    const shapeFaults = [
+      ...fine.filter((t) => !chatShape(t).ok).map((t) => `refused "${t}" (${(chatShape(t) as { why: string }).why})`),
+      ...refused.filter(([t, why]) => { const r = chatShape(t); return r.ok || r.why !== why; }).map(([t, why]) => `"${t.slice(0, 20)}" should be ${why}, is ${JSON.stringify(chatShape(t))}`),
+    ];
+    check(`a demo-chat note is at most ${CHAT.max} letters of Tanglish, digits, a little punctuation and the campus emoji; links, handles and phone numbers are refused`, shapeFaults.length === 0 && CHAT.quota === 5, shapeFaults.slice(0, 4).join('; ') || `${fine.length} fine, ${refused.length} refused`);
+
+    // the word filter (server only): disguised words caught, ordinary words and names never
+    const abusive = ['fuck', 'f u c k', 'F.U.C.K', 'fu ck', 'fuuuuck you', 'fck off', 'sh1t', 'b1tch', 'a$$hole', 'asss', 'punda', 'p u n d a', 'pun da', 'th3vdiya', 'thevidiya payale', 'oombu', 'koothi', 'madarchod', 'chutiya', 'bsdk', 'n1gga', 'paraiyan', 'gundu', 'karuppi', 'kys', 'sunniya', 'otha', 'mayiru', 'porukki', 'kazhudhai'];
+    const ordinary = ['as', 'pass the class assignment', 'Kshitij', 'Sunil', 'Komal', 'Bob', 'hello machan', 'assembly hall', 'cocktail party', 'Scunthorpe', 'shiitake', 'kutti story', 'kunju paiyan', 'paadu da', 'enna da panra', 'seri da', 'ok ka', 'therapist', 'grape juice', 'parai drum paraiyattam', 'Mukundan', 'Gandhi Road', 'analysis', 'Pallavi', 'Chandra', 'Harini', 'Sussex', 'this hit song', 'passionate', 'classic', 'Dickens novel', 'mass entry', 'Hemanth', 'Shital', 'title', 'night show', 'snigdha', 'bass guitar', 'Glass', 'cumin', 'Pushkar', 'Sukanya'];
+    const missed = abusive.filter((t) => !chatBlocked(t));
+    const wrongly = ordinary.filter((t) => chatBlocked(t));
+    check('the server\'s word filter catches disguised abuse (spaced, dotted, leetspeak, held letters) and never an ordinary word or name', missed.length === 0 && wrongly.length === 0 && CHAT_WORD_COUNT > 150 && chatTokens('f.u c-k').includes('fuck'),
+      [...missed.map((t) => `missed "${t}"`), ...wrongly.map((t) => `blocked "${t}"`)].slice(0, 6).join('; ') || `${CHAT_WORD_COUNT} words and stems, ${abusive.length} caught, ${ordinary.length} ordinary passed`);
+
+    // the endpoints: our pages only, off without Supabase, the secret key as `apikey` (never a Bearer), never in a reply
+    const SB = { SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_TESTKEY0000', CHAT_SALT: 'salt-for-verify' };
+    const ours = { origin: 'https://mvit-world.pages.dev' };
+    const req = (path: string, headers: Record<string, string>, body?: unknown) =>
+      new Request(`https://mvit-world.pages.dev${path}`, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+    const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+    let answer: unknown = null;
+    const sb = (async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), headers: init.headers as Record<string, string>, body: String(init.body) });
+      return new Response(JSON.stringify(answer), { status: 200 });
+    }) as unknown as typeof fetch;
+    const jsonOf = async (r: Response | Promise<Response>) => { const x = await r; return { status: x.status, body: await x.json() as Record<string, unknown>, text: '' }; };
+    const KEY = 'A'.repeat(32);
+    const endpointFaults: string[] = [];
+    forgetConfig();
+    const cfgOff = await jsonOf(configReply(req('/api/config', ours), {}, sb));
+    if (JSON.stringify(cfgOff.body) !== JSON.stringify(CONFIG_OFF)) endpointFaults.push('config is not off without env');
+    answer = { chat: { enabled: true }, secret: 'x', notice: 'hi' };
+    const cfgOn = await jsonOf(configReply(req('/api/config', ours), SB, sb));
+    if (JSON.stringify(cfgOn.body) !== '{"chat":{"enabled":true}}') endpointFaults.push(`config lets through ${JSON.stringify(cfgOn.body)}`);
+    if (readConfig({ chat: { enabled: 'true' } }).chat.enabled) endpointFaults.push('config takes a string for true');
+    forgetConfig();
+    for (const h of [{ origin: 'https://evil.example' }, { referer: 'https://mvit-world.pages.dev.evil.example/' }, {}]) {
+      if ((await configReply(req('/api/config', h), SB, sb)).status !== 403) endpointFaults.push('config answers a foreign page');
+      if ((await sendReply(req('/api/chat/send', h, { key: KEY, text: 'hi' }), SB, sb)).status !== 403) endpointFaults.push('send answers a foreign page');
+      if ((await msgReply(req('/api/chat/msg?id=00000000-0000-4000-8000-000000000000', h), SB, sb)).status !== 403) endpointFaults.push('msg answers a foreign page');
+      if ((await reportReply(req('/api/chat/report', h, { key: KEY, id: '00000000-0000-4000-8000-000000000000' }), SB, sb)).status !== 403) endpointFaults.push('report answers a foreign page');
+    }
+    calls.length = 0;
+    const noEnv = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, text: 'hi' }), {}, sb));
+    const noSalt = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, text: 'hi' }), { ...SB, CHAT_SALT: '' }, sb));
+    const rude = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text: 'p u n d a' }), SB, sb));
+    const link = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text: 'www.x.com' }), SB, sb));
+    const big = await sendReply(req('/api/chat/send', ours, JSON.stringify({ key: KEY, text: 'x'.repeat(2000) })), SB, sb);
+    const badKey = await sendReply(req('/api/chat/send', ours, { key: 'short', text: 'hi' }), SB, sb);
+    if (noEnv.body.why !== 'off' || noSalt.body.why !== 'off' || rude.body.why !== 'words' || link.body.why !== 'link' || big.status !== 400 || badKey.status !== 400 || calls.length) endpointFaults.push(`send refusals: ${noEnv.body.why} ${noSalt.body.why} ${rude.body.why} ${link.body.why} ${big.status} ${badKey.status}, ${calls.length} calls`);
+    if (JSON.stringify(rude.body).includes('punda')) endpointFaults.push('a refusal echoes the word');
+    const id = '5b1f7a52-3c1e-4d55-9a0b-2f1d3c4e5f60';
+    answer = { ok: true, id, left: 4 };
+    const sent = await jsonOf(sendReply(req('/api/chat/send', { ...ours, 'cf-connecting-ip': '203.0.113.9' }, { key: KEY, name: '<b>Agi</b>', dept: 'CSE', text: 'hi da 🎄' }), SB, sb));
+    const call = calls[0];
+    const args = call ? (JSON.parse(call.body) as Record<string, string>) : {};
+    const asApikey = call && call.url === 'https://abcdefgh.supabase.co/rest/v1/rpc/chat_send' && call.headers.apikey === SB.SUPABASE_SECRET_KEY && !Object.keys(call.headers).some((h) => h.toLowerCase() === 'authorization');
+    const hashed = /^[0-9a-f]{64}$/.test(args.p_device ?? '') && /^[0-9a-f]{64}$/.test(args.p_ip_day ?? '') && !call?.body.includes(KEY) && !call?.body.includes('203.0.113.9') && args.p_name === 'bAgi/b' && args.p_body === 'hi da 🎄';
+    if (!(sent.body.ok === true && sent.body.id === id && sent.body.left === 4 && asApikey && hashed)) endpointFaults.push(`send: ${JSON.stringify(sent.body)} apikey ${asApikey} hashed ${hashed}`);
+    if (JSON.stringify(sent.body).includes('sb_secret')) endpointFaults.push('the key is in a reply');
+    answer = { ok: false, why: 'quota', left: 0 };
+    const capped = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text: 'one more' }), SB, sb));
+    if (capped.body.why !== 'quota' || capped.body.left !== 0) endpointFaults.push(`the quota: ${JSON.stringify(capped.body)}`);
+    const down = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text: 'hello' }), SB, (async () => { throw new Error('https://abcdefgh.supabase.co sb_secret_TESTKEY0000'); }) as typeof fetch));
+    if (down.body.why !== 'off' || JSON.stringify(down.body).includes('sb_secret')) endpointFaults.push('Supabase down is not off');
+    answer = { name: 'Agi', dept: 'CSE', body: 'hi da' };
+    const read = await jsonOf(msgReply(req(`/api/chat/msg?id=${id}`, ours), SB, sb));
+    const notId = await msgReply(req('/api/chat/msg?id=../../etc', ours), SB, sb);
+    answer = null;
+    const gone = await msgReply(req(`/api/chat/msg?id=${id}`, ours), SB, sb);
+    answer = { ok: true };
+    const rep = await jsonOf(reportReply(req('/api/chat/report', ours, { key: KEY, id, reason: 'abuse' }), SB, sb));
+    if (read.body.body !== 'hi da' || notId.status !== 400 || gone.status !== 404 || rep.body.ok !== true) endpointFaults.push(`msg/report: ${JSON.stringify(read.body)} ${notId.status} ${gone.status} ${JSON.stringify(rep.body)}`);
+    if (restRoot({ SUPABASE_URL: 'https://evil.example', SUPABASE_SECRET_KEY: 'k' }) !== null || (await rpc({ SUPABASE_URL: 'https://a.supabase.co', SUPABASE_SECRET_KEY: 'k' }, 'drop table x', {}, sb)) !== null) endpointFaults.push('rpc goes somewhere it should not');
+    if (cleanName('fuck') !== 'Student' || cleanName('Agi') !== 'Agi') endpointFaults.push('names are not cleaned');
+    check('the chat endpoints answer only our pages, are off without Supabase or the salt, send the secret key as apikey (never a Bearer) and never echo it, hash the device and the IP, and refuse before calling out', endpointFaults.length === 0, endpointFaults.slice(0, 4).join('; '));
+
+    // the SQL: RLS on every table, the functions closed to the publishable key, chat off at first, 7-day retention
+    const sql = readFileSync('supabase/001_chat.sql', 'utf8');
+    const tables = [...sql.matchAll(/create table if not exists public\.(\w+)/g)].map((m) => m[1]);
+    const fns = [...sql.matchAll(/create or replace function public\.(\w+)/g)].map((m) => m[1]);
+    const sqlOk = tables.length === 6 && tables.every((t) => sql.includes(`alter table public.${t} enable row level security`)) && !/create policy/i.test(sql) && fns.length === 4 && fns.every((f) => new RegExp(`revoke execute on function public\\.${f}\\([^)]*\\) from public, anon, authenticated`).test(sql) && new RegExp(`grant execute on function public\\.${f}\\([^)]*\\) to service_role`).test(sql)) && (sql.match(/set search_path = ''/g) ?? []).length === fns.length && !/security definer/i.test(sql) && sql.includes(`'{"enabled": false}'`) && sql.includes("interval '7 days'") && sql.includes('v_dev.sent >= 5') && sql.includes('v_ip >= 40') && sql.includes('v_count >= 2');
+    check('the SQL keeps every table behind RLS with no policies, every function for the service role only (security invoker, empty search_path), chat off at first, notes gone after 7 days', sqlOk, `${tables.length} tables, ${fns.length} functions`);
+
+    // the vote card: additive, and counted in the game's upvote
+    check('Full Campus Chat is a vote card of its own, known to the vote server, its votes counted in the game\'s upvote', VOTE_CARDS.includes(FULL_CHAT_CARD) && upvoteCount({ [FULL_CHAT_CARD]: ['abcdefghij'] }) === 1 && JSON.stringify({ cards: VOTE_CARDS }).length <= 1000, `${JSON.stringify({ cards: VOTE_CARDS }).length} bytes of KV metadata for a voter with every card`);
+
+    // nothing of the server reaches the client: no import of src/server under src/core or src/ui, no supabase host or key or word list in dist/
+    const clientFiles = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(`${dir}/${f}`).isDirectory() ? clientFiles(`${dir}/${f}`) : /\.(ts|tsx)$/.test(f) ? [`${dir}/${f}`] : []));
+    const leaks = [...clientFiles('src/core'), ...clientFiles('src/ui'), ...clientFiles('src/seasons'), 'src/App.tsx'].filter((f) => /from ['"][^'"]*server\//.test(readFileSync(f, 'utf8')) || /supabase\.co|sb_secret|sb_publishable|VITE_SUPABASE/.test(readFileSync(f, 'utf8')));
+    const distJs = existsSync('dist/assets') ? readdirSync('dist/assets').filter((f) => f.endsWith('.js')).map((f) => readFileSync(`dist/assets/${f}`, 'utf8')).join('\n') : '';
+    const distLeaks = ['supabase.co', 'sb_secret', 'sb_publishable', 'SUPABASE_SECRET', 'thevidiya', 'madarchod', 'chakkiliyan'].filter((w) => distJs.includes(w));
+    check('no client file imports the server or names Supabase, and the built bundle (dist/) holds no Supabase host, key or word list', leaks.length === 0 && distLeaks.length === 0 && distJs.length > 0, [...leaks, ...distLeaks].join(', ') || `${Math.round(distJs.length / 1024)} KB of client JS read`);
+  }
+  // the hub passes a note's id to its addressee alone: never its text, never to anybody else, a UUID only, one per 2 s per guest
+  {
+    const w = new FakeWorld();
+    const [a, b, c] = [w.device('Agi'), w.device('Divya'), w.device('Kavya')];
+    a.enter();
+    await w.run(3);
+    b.enter();
+    c.enter();
+    await w.run(6);
+    const hub = [a, b, c].find((d) => d.campus.where().hub)!;
+    const [g1, g2] = [a, b, c].filter((d) => d !== hub);
+    const idOf = (from: typeof a, name: string) => [...from.campus.crowd.people.values()].find((p) => p.card.name === name)!.id;
+    const n1 = '11111111-2222-4333-8444-555555555555';
+    const n2 = '66666666-7777-4888-9999-aaaaaaaaaaaa';
+    for (const d of [a, b, c]) d.heard.length = 0;
+    const name = (d: typeof a) => (d === a ? 'Agi' : d === b ? 'Divya' : 'Kavya');
+    g1.campus.note(idOf(g1, name(g2)), n1);
+    await w.run(0.5);
+    const toGuest = g2.heard.join() === `note ${n1} ${name(g1)}` && hub.heard.length === 0 && g1.heard.length === 0;
+    g1.campus.note(idOf(g1, name(g2)), n2); // too soon after the last
+    await w.run(0.5);
+    const paced = g2.heard.length === 1;
+    await w.run(2);
+    g1.campus.note(idOf(g1, name(hub)), n2);
+    await w.run(0.5);
+    const toHub = hub.heard.join() === `note ${n2} ${name(g1)}` && g2.heard.length === 1;
+    await w.run(2);
+    g1.campus.note(idOf(g1, name(g2)), 'not a uuid, a text <b>');
+    hub.campus.note(idOf(hub, name(g1)), n1);
+    await w.run(0.5);
+    const hubToOne = g1.heard.join() === `note ${n1} ${name(hub)}` && g2.heard.length === 1;
+    check('the hub relays a demo-chat note\'s id to its addressee alone (a guest, or itself), a UUID only, one per 2 s per guest; the text never travels', toGuest && paced && toHub && hubToOne && isNoteId(n1) && !isNoteId('x'),
+      `to a guest ${toGuest}, paced ${paced}, to the hub ${toHub}, from the hub ${hubToOne} | ${g2.heard.join(' / ')}`);
+  }
   // ---- the campus channel itself: the real code on a made-up broker (scripts/fake-broker.ts)
   {
     const w = new FakeWorld();

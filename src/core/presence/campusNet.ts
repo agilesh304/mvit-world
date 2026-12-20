@@ -3,6 +3,7 @@ import { hype, hypeChunks, hypeLink, learnHype, type HypeBook } from '../data/hy
 import { loadPeer } from '../league/squad';
 import { peerOptions } from '../net/iceServers';
 import { readChit, treeChit, type Chit } from './chit';
+import { CHAT, isNoteId } from '../chat/chatShape';
 import { AWAY, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
 
 /**
@@ -54,6 +55,11 @@ type Msg =
   | { t: 'act'; id: string; act: number; you?: boolean }
   /** the latest fortune pulled at the Christmas tree */
   | { t: 'chit'; chit: Chit }
+  /**
+   * a demo-chat note (docs/SUPABASE_PLAN.md): never its text, only the id the server issued (a UUID). Guest to hub: `to` is the addressee.
+   * Hub to guest: `from` is the sender. The hub relays it to the addressee ALONE, one per CHAT.relayGapMs per guest
+   */
+  | { t: 'note'; id: string; to?: string; from?: string }
   | { t: 'hype'; book: HypeBook }
   | { t: 'full' }
   /** to another hub that knocked: how many more fit here */
@@ -70,11 +76,14 @@ interface Guest {
   waved: number;
   acted: number;
   pulled: number;
+  noted: number;
 }
 
 export interface CampusEvents {
   wavedAt: (p: LivePerson) => void;
   acted: (p: LivePerson, act: number) => void;
+  /** a demo-chat note for this player: its id, to fetch the text from /api/chat/msg */
+  noted: (p: LivePerson, id: string) => void;
 }
 export interface CampusIO {
   peer(): Promise<PeerCtor>;
@@ -93,7 +102,7 @@ const SELF_HUB = 'hub';
 export function createCampus(io: CampusIO) {
   const crowd = new LiveCrowd();
   const status = createStore<{ on: boolean; others: number }>({ on: false, others: 0 });
-  const events: CampusEvents = { wavedAt: () => {}, acted: () => {} };
+  const events: CampusEvents = { wavedAt: () => {}, acted: () => {}, noted: () => {} };
   const net = {
     wanted: false,
     /** changes with every attempt: callbacks of an older one do nothing */
@@ -242,7 +251,7 @@ export function createCampus(io: CampusIO) {
         io.after(400, () => conn.close());
         return;
       }
-      net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: io.now(), waved: 0, acted: 0, pulled: 0 });
+      net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: io.now(), waved: 0, acted: 0, pulled: 0, noted: -Infinity });
       for (const book of hypeChunks(io.votes.all())) post(conn, { t: 'hype', book });
     });
     conn.on('data', (raw: unknown) => {
@@ -283,6 +292,14 @@ export function createCampus(io: CampusIO) {
         const signed = { ...chit, name: g.card.name, dept: g.card.dept }; // nobody pulls one in somebody else's name
         io.tree.set(signed);
         toGuests({ t: 'chit', chit: signed }, conn.peer);
+      } else if (msg.t === 'note') {
+        // a server-issued id, to one addressee, paced: to the hub itself, or passed on to that guest alone
+        if (!isNoteId(msg.id) || typeof msg.to !== 'string' || !g.card || g.heard - g.noted < CHAT.relayGapMs) return;
+        g.noted = g.heard;
+        const p = crowd.people.get(conn.peer);
+        if (msg.to === SELF_HUB) {
+          if (p) events.noted(p, msg.id);
+        } else if (msg.to !== conn.peer) post(net.guests.get(msg.to)?.conn, { t: 'note', id: msg.id, from: conn.peer });
       } else if (msg.t === 'hype') takeHype(msg.book, conn.peer);
     });
     conn.on('close', gone);
@@ -395,6 +412,9 @@ export function createCampus(io: CampusIO) {
         } else if (msg.t === 'chit') {
           const chit = readChit(msg.chit);
           if (chit) io.tree.set(chit);
+        } else if (msg.t === 'note') {
+          const p = typeof msg.from === 'string' ? crowd.people.get(msg.from) : undefined;
+          if (p && isNoteId(msg.id)) events.noted(p, msg.id);
         } else if (msg.t === 'hype') takeHype(msg.book);
         else if (msg.t === 'full') again(400, net.channel + 1);
         // the hub that sent us goes first; spread out, so that one of us does not take the place before it is needed
@@ -498,6 +518,12 @@ export function createCampus(io: CampusIO) {
       if (net.hub) for (const [id, g] of net.guests) post(g.conn, { t: 'act', id: SELF_HUB, act, you: id === to });
       else post(net.host, { t: 'act', id: to, act });
     },
+    /** A demo-chat note's id for `to` alone (the hub passes it on to nobody else) */
+    note(to: string, id: string): void {
+      if (!isNoteId(id) || !to) return;
+      if (net.hub) post(net.guests.get(to)?.conn, { t: 'note', id, from: SELF_HUB });
+      else post(net.host, { t: 'note', id, to });
+    },
     pin(raw: Chit): void {
       const chit = readChit(raw);
       if (!chit) return;
@@ -533,6 +559,8 @@ export const sendWave = (to = ''): void => here.wave(to);
 export const sendAct = here.act;
 /** The fortune just pulled hangs on the tree, here and on every screen of the channel */
 export const pinChit = here.pin;
+/** A demo-chat note's server id, for one player alone (never its text) */
+export const sendNote = here.note;
 
 let hiddenTimer = 0;
 /** A hidden tab falls asleep: it gives its place up, and comes back when it is looked at */

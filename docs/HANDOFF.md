@@ -3,6 +3,33 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (late night): Supabase Ops and the 5-message demo chat, deployed with chat OFF. Commit `STEP3_COMMIT`, pushed and
+  deployed on the user's word:** Cloudflare Pages deployment **`STEP3_DEPLOY`**. Verify ALL CHECKS PASSED (the filter, the endpoints,
+  the hub relay, the SQL, and `dist/` read for leaks); nothing was looked at on screen. Deployments today: sleigh `5947a501-88fd-426d-8441-8a5f81a74707`,
+  chat `STEP3_DEPLOY`.
+  - **Built** ([docs/SUPABASE_PLAN.md](SUPABASE_PLAN.md), its section 4 lists the files): `GET /api/config` (the live switch, whitelisted,
+    kept 60 s); `POST /api/chat/send`, `GET /api/chat/msg`, `POST /api/chat/report` (our pages only, 1 KB bodies, off without Supabase or
+    the salt); `supabase/001_chat.sql`; the sheet (*💬 Message* on a live player's card, 5 dots, the lock card's *Vote for Full Campus
+    Chat*), the `chat: 1` card field, `{ t: 'note' }` relayed by the hub to the addressee alone (UUID only, one per 2 s per guest), Mute and
+    Report on the card (⚑ on a note), `full-chat` in `VOTE_CARDS` (additive: no KV entry rewritten), and Sheru's Petition Box now casts that
+    vote. Riding the sleigh, E no longer opens a student's card and the ground's spots and teases stay quiet (Step 2's follow-up).
+  - **The word list to review:** **`src/server/chatWords.ts`** (`WHOLE` and `STEMS`; server only, never in the client bundle). verify
+    runs disguises through it and a list of ordinary words and names that must pass (`scripts/verify-world.checks.tsx`, search "the
+    server's word filter"); add any word you want tested there.
+  - **To turn chat on (in this order):**
+    1. Supabase Dashboard, project `mvit-world`, **SQL Editor**: paste all of **`supabase/001_chat.sql`**, Run. It is idempotent and
+       leaves chat off. If the `pg_cron` line errors: Database, Extensions, enable `pg_cron`, then run the file again.
+    2. Cloudflare Pages, `mvit-world`, Settings, Variables and Secrets, **Production**: `SUPABASE_SECRET_KEY` is already a secret;
+       make sure `SUPABASE_URL` is set (plain text is fine), and add **`CHAT_SALT`** as a secret (any long random string, e.g. from
+       `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`, or `npx wrangler pages secret put CHAT_SALT
+       --project-name=mvit-world`). It was missing on 2026-12-20. A new value only reaches a **new deployment**: redeploy `dist` after.
+    3. Review `src/server/chatWords.ts` (above).
+    4. Supabase **Table Editor**, table `app_config`, row `chat`: set `value` to `{"enabled": true}`, Save. Players see *💬 Message*
+       within about a minute (the config is kept 60 s), on the cards of players whose client is this build or newer.
+    5. **To pause** (NYE midnight, abuse): the same row back to `{"enabled": false}`; sends stop at once (checked on every send).
+    6. Demand: `select step, count(*) from public.chat_funnel group by step;` and the `full-chat` count on the vote server.
+  - **Next:** New Year 2027 as planned in [NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md) (acts 20-30 and bit 22 are still free; `LAST_ACT` is
+    19, `BITS` 4194303); in January the rest of SUPABASE_PLAN.md section 2.
 - **2026-12-20 (late night): Santa's Sleigh Ride. Commit `a019f78`, pushed and deployed on the user's word:** Cloudflare Pages
   deployment **`5947a501-88fd-426d-8441-8a5f81a74707`** (https://5947a501.mvit-world.pages.dev, Production, `main`). Verify ALL CHECKS PASSED; nothing was looked at on screen (no screenshots or browser captures, as asked).
   - **What (Appendix A of [NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md), the user's answers):** `seasons/christmas/sleighRide.ts` (pure),

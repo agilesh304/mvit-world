@@ -80,6 +80,7 @@ export class FakeWorld {
     const campus = createCampus(io);
     campus.events.wavedAt = (p) => void heard.push(`wave ${p.card.name}`);
     campus.events.acted = (p, act) => void heard.push(`${act} ${p.card.name}`);
+    campus.events.noted = (p, id) => void heard.push(`note ${id} ${p.card.name}`);
     campus.pose(packPose(0, 0, 0, 0, false, false));
     return {
       campus,

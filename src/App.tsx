@@ -132,6 +132,10 @@ import { ScreenHelp } from './ui/ScreenHelp';
 import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
 import { liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
+import { ChatSheet } from './ui/chat/ChatSheet';
+import { isMuted, loadChatConfig, takeNote } from './core/chat/chatClient';
+import { castHype } from './core/data/hype';
+import { FULL_CHAT_CARD } from './core/data/hypeBook';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
 import { joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
@@ -592,6 +596,12 @@ export function App() {
       if (onStage.current) return;
       sfx.unlock();
       sfx.clack(0.6, 1, true);
+      // the box takes a vote for Full Campus Chat (additive, like every vote); once in, it is locked again
+      if (castHype(FULL_CHAT_CARD)) {
+        sfx.chime(3);
+        const [g, l] = [COPY.general.chat.petition, COPY.local.chat.petition];
+        return say({ general: g.title, local: l.title }, { general: g.body, local: l.body });
+      }
       const [g, l] = [COPY.general.sheru.petition, COPY.local.sheru.petition];
       say({ general: g.title, local: l.title }, { general: g.body, local: l.body });
     },
@@ -812,7 +822,7 @@ export function App() {
   // a hub that came and went with every match would send everybody looking for a new one. `?solo=1` stays off it
   const onCampus = hasArrived && !searchParams.has('solo');
   useEffect(() => {
-    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear });
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1 });
     else leaveCampus();
   }, [onCampus, profile, wear]);
   useEffect(() => setCampusAway(asleep), [asleep]);
@@ -844,6 +854,23 @@ export function App() {
     setLivePeer((old) => (old === id ? null : id));
   };
   const closeLive = useCallback(() => setLivePeer(null), []);
+  // ---- The 5-message demo chat (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): Message on a live player's card opens the sheet; only the
+  // addressee gets a note (its id through the hub, its text from /api/chat/msg); `/api/config` switches it on
+  const [chatWith, setChatWith] = useState<string | null>(null);
+  const openChat = useCallback((id: string) => {
+    if (!crowd.people.has(id)) return;
+    thumbStick.release();
+    setLivePeer(null);
+    setChatWith(id);
+  }, []);
+  const closeChat = useCallback(() => setChatWith(null), []);
+  const liveNotice = useCallback((n: { title: string; body: string }) => say({ general: n.title, local: n.title }, { general: n.body, local: n.body }), [say]);
+  useEffect(() => {
+    if (hasArrived) loadChatConfig();
+  }, [hasArrived]);
+  useEffect(() => {
+    if (busy || seat || asleep) setChatWith(null);
+  }, [busy, seat, asleep]);
   useEffect(() => {
     if (selectedNpc || busy || seat || asleep) setLivePeer(null);
   }, [selectedNpc, busy, seat, asleep]);
@@ -920,7 +947,7 @@ export function App() {
   }, []);
   const dismissInvite = useCallback(() => setInvite(null), []);
   campusEvents.acted = (p, act) => {
-    if (asleepRef.current) return;
+    if (asleepRef.current || isMuted(p.card)) return;
     // somebody hopped on this player's back seat (presence/pillion.ts)
     if (act === HOP_ACT) {
       if (bikeLive.on && once(`hopped-${p.id}`, 5)) {
@@ -1002,11 +1029,23 @@ export function App() {
     };
   }, [hasArrived, sayPhrase]);
   campusEvents.wavedAt = (p) => {
-    if (!once(`waved-${p.id}`, 5) || asleepRef.current) return;
+    if (!once(`waved-${p.id}`, 5) || asleepRef.current || isMuted(p.card)) return;
     sfx.hello(true);
     sfx.buzz(20);
     sayCopy((c) => c.person.wavedAt(p.card.name));
   };
+  // a demo-chat note for this player: the text from our server; a toast unless their thread is open
+  campusEvents.noted = (p, id) => {
+    if (asleepRef.current || isMuted(p.card)) return;
+    const name = p.card.name;
+    void takeNote(p.id, p.card, id).then((line) => {
+      if (!line || chatWithRef.current === p.id) return;
+      sfx.hello(true);
+      say({ general: COPY.general.chat.from(name), local: COPY.local.chat.from(name) }, { general: line.body, local: line.body });
+    });
+  };
+  const chatWithRef = useRef<string | null>(null);
+  chatWithRef.current = chatWith;
   /** Back to the friend of the wish link: to them in person if they are on campus right now */
   const waveBack = () => {
     if (!friendWish || !startWave()) return;
@@ -1846,7 +1885,8 @@ export function App() {
       playerPosRef.current = { x, y, z };
       // whole degrees: the compass needs no finer, and an unchanged value skips App's re-render (it came 10 times a second on any turn)
       setHeadingDeg(Math.round(heading) % 360);
-      setSpot(asleepRef.current ? null : spotNear(x, z));
+      // aloft on the sleigh nothing on the ground is in reach
+      setSpot(asleepRef.current || sleighLive.on ? null : spotNear(x, z));
       setBikeHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && !sleighLive.on && bikeNear(x, z) !== null);
       // a live rider to hop on behind; on a back seat, a rider who got off, went in or left steps this player down
       setHopHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && !sleighLive.on ? hopTarget(x, z, crowd.people.values()) : null);
@@ -1854,8 +1894,8 @@ export function App() {
         const rider = crowd.people.get(pillionLive.rider);
         if (!riderHolds(rider)) pillionActs.current.off(rider && rider.placed && !rider.away ? 'rider' : 'gone');
       }
-      setAtMainBlock(!asleepRef.current && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
-      setTeaseSpot(asleepRef.current ? null : teaseNear(x, z));
+      setAtMainBlock(!asleepRef.current && !sleighLive.on && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
+      setTeaseSpot(asleepRef.current || sleighLive.on ? null : teaseNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -1887,7 +1927,7 @@ export function App() {
       if (e.code !== 'KeyE') return;
       if (seat) standUp();
       else if (shownSpot) answer(shownSpot);
-      else if (nearestNpc) {
+      else if (nearestNpc && !sleighLive.on) {
         setSelectedNpc((prev) => (prev?.id === nearestNpc.id ? null : nearestNpc));
       }
     };
@@ -1965,7 +2005,7 @@ export function App() {
           {!asleep && <LiveLayer liveNpcPositionsRef={liveNpcPositionsRef} onNear={setWaveTarget} />}
           {!asleep && (
           <CampusNPCs
-            talkNpcId={!roaming || spot || seat ? null : (nearestNpc?.id ?? null)}
+            talkNpcId={!roaming || spot || seat || onSleigh ? null : (nearestNpc?.id ?? null)}
             selectedNpcId={selectedNpc?.id ?? null}
             isTouchDevice={quality.isTouchDevice || forceTouch}
             onSelectNpc={selectNpc}
@@ -2072,7 +2112,7 @@ export function App() {
         vitals={vitals}
         session={session}
         onQuitActivity={quitActivity}
-        nearestNpc={roaming && !seat ? nearestNpc : null}
+        nearestNpc={roaming && !seat && !onSleigh ? nearestNpc : null}
         wave={roaming && !seat ? waveTarget : null}
         onWave={onWave}
         onChat={onChat}
@@ -2154,8 +2194,9 @@ export function App() {
         </div>
       )}
       {livePeer && roaming && !hudHidden && !selfieMode && (
-        <LiveCard id={livePeer} onAct={actAt} onGreet={greetAt} invited={invite?.id === livePeer ? invite.kind : null} onWave={waveAtLive} onClose={closeLive} />
+        <LiveCard id={livePeer} onAct={actAt} onGreet={greetAt} invited={invite?.id === livePeer ? invite.kind : null} onWave={waveAtLive} onClose={closeLive} onMessage={openChat} onNotice={liveNotice} />
       )}
+      {chatWith && roaming && !hudHidden && !asleep && !selfieMode && <ChatSheet peer={chatWith} me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeChat} />}
       {invite && roaming && !hudHidden && !asleep && !selfieMode && invite.id !== livePeer && (
         <GreetInvite id={invite.id} kind={invite.kind} isTouchDevice={quality.isTouchDevice || forceTouch} onAccept={acceptInvite} onDismiss={dismissInvite} />
       )}
