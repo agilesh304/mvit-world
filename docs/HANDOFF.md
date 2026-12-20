@@ -4,7 +4,7 @@ _Last updated: 2026-12-20 (late night). Update this file at the end of every ses
 
 ## Status
 - **2026-12-20 (late night): PREVIEW-FIRST from now on; chat paused; the Cancel blank screen fixed (on Preview only).** Branch
-  **`preview`**, not merged. Deployed **only to Preview** (see the deployment line below). Production stays at `e83cb7aa` with chat
+  **`preview`**, not merged. Commit `fa7bd25`, deployed **only to Preview**: deployment **`a793fa9e-ddde-4916-a009-6cfbfb2cf723`** (https://preview.mvit-world.pages.dev, https://a793fa9e.mvit-world.pages.dev). Verify passed ALL CHECKS (452). Production stays at `e83cb7aa` with chat
   **paused**.
   - **Chat paused on Production:** the `app_config` row `chat` was PATCHed through Supabase REST to `{"enabled": false, "cap": 5, "max_len": 60, "gap_s": 3,
     "per_ip_day": 40}` (the other fields kept). Live `/api/config` answers `{"chat":{"enabled":false}}`.
