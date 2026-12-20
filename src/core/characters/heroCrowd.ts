@@ -56,9 +56,15 @@ export const HERO_FAR = 18;
 const REMOTE_ASPECT = 16 / 9;
 const remoteHands = new Map<boolean, THREE.Vector3>();
 /**
+ * Others see the phone hand this far (0..1) from the owner's own aim (which runs the arm down out of the corner of their picture) towards
+ * the lens itself: up at the face, the stick's phone at face height, never low by the hip
+ */
+export const REMOTE_RAISE = 0.5;
+/**
  * Where another player's phone hand aims in Selfie Mode, in the hero's own frame (soles at 0, facing +Z), their face `faceY` over the
  * soles. Their lens is where their own game puts it: over the left hand (`SELFIE.side`, the hero turned to it), at the opening pitch, the
- * arm's or the stick's reach; and the arm is aimed as their own hero's is (selfieArmTarget). Worked out once for each reach
+ * arm's or the stick's reach; the arm is aimed as their own hero's is (selfieArmTarget), raised `REMOTE_RAISE` of the way to pointing
+ * straight at the lens. Worked out once for each reach
  */
 export function remoteSelfieHand(out: THREE.Vector3, stick: boolean, faceY: number): THREE.Vector3 {
   let hand = remoteHands.get(stick);
@@ -67,7 +73,9 @@ export function remoteSelfieHand(out: THREE.Vector3, stick: boolean, faceY: numb
     const lens = new THREE.Vector3();
     const quat = new THREE.Quaternion();
     selfieLens(lens, new THREE.Vector3(), head, SELFIE.side, SELFIE.pitch.start, stick ? SELFIE.reach.stick : SELFIE.reach.arm, REMOTE_ASPECT, quat);
-    hand = selfieArmTarget(new THREE.Vector3(), lens, quat, REMOTE_ASPECT, heroShoulderP(new THREE.Vector3()), heroArmLength());
+    const shoulder = heroShoulderP(new THREE.Vector3());
+    const atLens = lens.clone().sub(shoulder).setLength(heroArmLength()).add(shoulder);
+    hand = selfieArmTarget(new THREE.Vector3(), lens, quat, REMOTE_ASPECT, shoulder, heroArmLength()).lerp(atLens, REMOTE_RAISE);
     remoteHands.set(stick, hand);
   }
   return out.copy(hand);

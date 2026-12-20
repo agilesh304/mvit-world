@@ -1,7 +1,7 @@
 // Run through scripts/verify-world.mjs
 import { readFileSync, statSync } from 'node:fs';
 import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, PHONE, PHONE_KINDS, createHeroRig, getHeroGeometry, heroArmLength, heroForearm, heroGreetHand, heroHand, heroJoints, heroShoulderP, heroTriangles, poseHero, rideFoot, rideGrip, rideLeg, type HeroPose } from '../src/core/characters/heroRig';
-import { HERO_REMOTES, HeroCrowd, remoteSelfieHand } from '../src/core/characters/heroCrowd';
+import { HERO_REMOTES, HeroCrowd, REMOTE_RAISE, remoteSelfieHand } from '../src/core/characters/heroCrowd';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
 import { PHONE_HIDE, PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
 import * as THREE from 'three';
@@ -109,7 +109,7 @@ import type { MatchReport, PressDay } from '../src/core/data/types';
 import { AVATAR_HEIGHT } from '../src/core/characters/avatarMesh';
 import { PEN_BENCH, PLAYER_SPOT, RIVAL_SPOT, atBench, floorBelowBench, toBench } from '../src/core/world/penBench';
 import { SEATS, SIT_REACH, SLOT_SPACING, freeSlot, seatNear, seatShot, seatSlot, slotAt, standSpot, type Landmark } from '../src/core/world/seats';
-import { SPACE, personalSpace } from '../src/core/presence/personalSpace';
+import { SPACE, holdApart, keepOut, newSqueeze, squeezeStep, steerAround, touching } from '../src/core/presence/personalSpace';
 import { CANTEEN_AWNING, CANTEEN_MENU } from '../src/core/world/build/canteen';
 import { SEATED_LIFT, STRAP_AIR, TORSO_DEPTH, TORSO, setAvatarSit, setAvatarWave } from '../src/core/characters/avatarMesh';
 import { CHALLENGER_ID } from '../src/core/npcs/mockRoster';
@@ -2019,9 +2019,13 @@ console.log('\n== Live students and votes ==');
       const toBody = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -facing);
       lens.applyQuaternion(toBody);
       quat.premultiply(toBody);
-      const local = selfieArmTarget(new THREE.Vector3(), lens, quat, 16 / 9, heroShoulderP(new THREE.Vector3()), heroArmLength());
+      const shoulder = heroShoulderP(new THREE.Vector3());
+      const local = selfieArmTarget(new THREE.Vector3(), lens, quat, 16 / 9, shoulder, heroArmLength());
+      // raised REMOTE_RAISE of the way to the lens: at chest to face height, above the shoulder, never by the hip
+      const atLens = lens.clone().sub(shoulder).setLength(heroArmLength()).add(shoulder);
       const remote = remoteSelfieHand(new THREE.Vector3(), stick, faceY);
-      if (local.distanceTo(remote) > 1e-6) bad.push(`${stick ? 'stick' : 'arm'} off by ${local.distanceTo(remote).toFixed(4)}`);
+      if (local.clone().lerp(atLens, REMOTE_RAISE).distanceTo(remote) > 1e-6) bad.push(`${stick ? 'stick' : 'arm'} off by ${local.distanceTo(remote).toFixed(4)}`);
+      if (!(remote.y > shoulder.y && remote.y >= local.y && remote.y < faceY + 0.15)) bad.push(`${stick ? 'stick' : 'arm'} hand at ${remote.y.toFixed(2)} (shoulder ${shoulder.y.toFixed(2)}, face ${faceY.toFixed(2)})`);
       const rig = createHeroRig();
       for (const pose of [0, 1, 2]) {
         poseHero(rig, { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 1.3, idle: 2, steady: false, selfie: 1, selfiePose: pose, selfiePitch: SELFIE.pitch.start, selfieHand: remote });
@@ -2030,7 +2034,7 @@ console.log('\n== Live students and votes ==');
       }
       rig.dispose();
     }
-    check('another player\'s selfie poses their hero as on their own screen: the phone arm out to the lens over the left hand', bad.length === 0, bad.join('; ') || 'arm and stick, three poses');
+    check('another player\'s selfie poses their hero as on their own screen, the phone a little higher: the arm up to the lens over the left hand, at chest to face height', bad.length === 0, bad.join('; ') || 'arm and stick, three poses');
     // a hop seen from another device: the height eases up and down, never over the top or under the ground, and lands promptly
     const hc = new LiveCrowd();
     hc.roster([{ id: 'h', card }]);
@@ -2616,19 +2620,90 @@ console.log('\n== Sit and chill ==');
     check('a bench seats three side by side: the middle when it is empty, the free place beside whoever is on it, nobody when it is full; the place travels with the pose', sideBySide && sizes && empty && beside && full && found && travels && heard, `side ${sideBySide} sizes ${sizes} empty ${empty} beside ${beside} full ${full} found ${found} travels ${travels} heard ${heard}`);
   }
   {
-    // players are solid, softly: an overlap eases apart along the line between them, deeper is harder, never more than SPACE.speed (well
-    // under a walk), seated players and the far away push nobody, two on one spot part along the tie; walking into someone still gets through
-    const body = (x: number, z: number, sit = false) => ({ x, z, placed: true, sit, away: false });
-    const v = { x: 0, z: 0 };
-    const near = { ...personalSpace(0, 0, [body(0.3, 0)], 0, v) };
-    const deep = { ...personalSpace(0, 0, [body(0.05, 0)], 0, v) };
-    const apart = near.x < 0 && Math.abs(near.z) < 1e-9 && deep.x < near.x && Math.hypot(deep.x, deep.z) <= SPACE.speed + 1e-9;
-    const none = Math.hypot(...Object.values(personalSpace(0, 0, [body(0.3, 0, true), body(2, 0)], 0, v))) === 0;
-    const tie = personalSpace(0, 0, [body(0, 0)], Math.PI / 2, v).x > 0;
-    // walking at PLAYER_MOTION.walk into somebody standing still: through and past them in under two seconds
-    let x = -1;
-    for (let t = 0; t < 2 && x < 1; t += 1 / 60) x += (PLAYER_MOTION.walk + personalSpace(x, 0.02, [body(0, 0)], 0, v).x) / 60;
-    check('players are solid, softly: an overlap eases them apart, harder the deeper, never faster than SPACE.speed (under half a walk); seated or far players push nobody; walking on always gets through', apart && none && tie && x >= 1 && SPACE.speed < PLAYER_MOTION.walk / 2 && SPACE.gap > 0.4, `apart ${apart} none ${none} tie ${tie} walked to ${x.toFixed(2)}`);
+    // players are solid: the walk bends round a body and slides along the shoulder, never closer than SPACE.gap (dead on too); a seated
+    // player is in a walker's way, one on another floor is not; with no way round (a doorway), pressing on squeezes past, solid again once
+    // clear. Played as the game does it, at 60 Hz: the hold and the velocity trim, the steered walk, then the controller's step
+    // (bvhecctrl: velocity eased toward the walk at its acceleration, 26, then the move)
+    const body = (x: number, z: number, sit = false, y?: number) => ({ x, z, y, placed: true, sit, away: false });
+    const v2 = { x: 0, z: 0 };
+    const walkInto = (z0: number, others: ReturnType<typeof body>[], wall?: (x: number, z: number) => boolean, tie = 0.4, aim?: readonly [number, number]) => {
+      let x = -2;
+      let z = z0;
+      let vx = 0;
+      let vz = 0;
+      let ground = PLAYER_MOTION.walk;
+      let min = Infinity;
+      let squeezed = false;
+      const sq = newSqueeze();
+      const dt = 1 / 60;
+      let t = 0;
+      let tPast = Infinity;
+      for (let after = 0; t < 7 && after < 0.6; t += dt, after += x >= 1.5 ? dt : 0) {
+        if (x >= 1.5) tPast = Math.min(tPast, t);
+        const touch = touching(x, 0, z, others);
+        squeezeStep(sq, dt, true, touching(x, 0, z, others, SPACE.feel), ground < SPACE.stuck);
+        squeezed ||= sq.on;
+        // holding forward (+x), or making for `aim` (a player heads for the door they mean to go through)
+        const al = aim ? Math.hypot(aim[0] - x, aim[1] - z) : 1;
+        let wx = aim ? (aim[0] - x) / al : 1;
+        let wz = aim ? (aim[1] - z) / al : 0;
+        if (!sq.on) {
+          holdApart(x, 0, z, others, true, dt, tie, v2);
+          x += v2.x;
+          z += v2.z;
+          if (touch) ({ x: vx, z: vz } = keepOut(x, 0, z, vx, vz, others, tie, v2));
+          ({ x: wx, z: wz } = steerAround(x, 0, z, wx, wz, others, tie, v2));
+        }
+        const wl = Math.hypot(wx, wz);
+        const [gx, gz] = wl > 0 ? [(wx / wl) * PLAYER_MOTION.walk, (wz / wl) * PLAYER_MOTION.walk] : [0, 0];
+        const [dx, dz] = [gx - vx, gz - vz];
+        const dl = Math.hypot(dx, dz);
+        const acc = Math.min(1, (26 * dt) / Math.max(dl, 1e-9));
+        vx += dx * acc;
+        vz += dz * acc;
+        const [ox, oz] = [x, z];
+        x += vx * dt;
+        z += vz * dt;
+        if (wall?.(x, z)) {
+          if (!wall(ox, z)) {
+            x = ox;
+            vx = 0;
+          } else if (!wall(x, oz)) {
+            z = oz;
+            vz = 0;
+          } else {
+            [x, z, vx, vz] = [ox, oz, 0, 0];
+          }
+        }
+        ground += (Math.hypot(x - ox, z - oz) / dt - ground) * (1 - Math.exp(-12 * dt));
+        if (!squeezed) for (const o of others) min = Math.min(min, Math.hypot(x - o.x, z - o.z));
+      }
+      return { past: x >= 1.5, t: tPast, min, squeezed, solidAgain: !sq.on };
+    };
+    const off = walkInto(0.15, [body(0, 0)]);
+    const dead = walkInto(0, [body(0, 0)]);
+    const deadOther = walkInto(0, [body(0, 0)], undefined, -2);
+    const seated = walkInto(0.1, [body(0, 0, true)]);
+    const pair = walkInto(0.05, [body(0, 0.55), body(0, -0.55)]);
+    // a doorway 1.1 wide (the capsule's centre keeps 0.32 off its jambs) with somebody standing in it
+    const door = walkInto(0.05, [body(0, 0)], (x, z) => Math.abs(x) < 0.25 + PLAYER_MOTION.radius && Math.abs(z) > 0.55 - PLAYER_MOTION.radius, 0.4, [3, 0]);
+    const solid = [off, dead, deadOther, seated].every((r) => r.past && r.t < 3 && r.min > SPACE.gap - 0.02 && !r.squeezed);
+    // nobody fits between two shoulder to shoulder: round them, or squeeze through, never into them
+    const crowded = pair.past && (pair.squeezed || pair.min > SPACE.gap - 0.02);
+    const doorway = door.past && door.squeezed && door.solidAgain && door.t < 5;
+    // another floor is not in the way; the velocity keeps what goes along; the hold's steps
+    const upstairs = steerAround(0, 0, 0.3, -1, 0, [body(0, 0, false, 3)], 0, v2).x === -1;
+    const along = keepOut(0.6, 0, 0, -2, 1, [body(0, 0)], 0, v2);
+    const trimmed = along.x === 0 && along.z === 1;
+    const walkStep = Math.hypot(...Object.values(holdApart(0.05, 0, 0, [body(0, 0)], true, 1 / 60, 0, v2)));
+    const standStep = Math.hypot(...Object.values(holdApart(0.05, 0, 0, [body(0, 0)], false, 1 / 60, 0, v2)));
+    const steps = Math.abs(walkStep - SPACE.step) < 1e-9 && SPACE.step < PLAYER_MOTION.radius / 2 && standStep <= (SPACE.speed / 60) + 1e-9 && standStep > 0 && SPACE.speed < PLAYER_MOTION.walk / 2;
+    // a handshake stands at the solid distance (no overlap, no push), and bench places sit wider than a body (shoulders 0.42 across)
+    const handshake = GREET.gap >= SPACE.gap;
+    const benches = SEATS.every((b) => b.slots === 1 || b.spacing >= 0.46);
+    check('players are solid: the walk slides round a body (dead on as well), never closer than 0.8 m; a seated player is in the way, one upstairs is not; a doorway squeezes past and is solid again after; a frame\'s hold stays under the capsule\'s radius',
+      solid && crowded && doorway && upstairs && trimmed && steps && handshake && benches,
+      `min ${[off, dead, deadOther, seated].map((r) => r.min.toFixed(3)).join('/')} (gap ${SPACE.gap}), past in ${[off, dead, deadOther, seated].map((r) => r.t.toFixed(2)).join('/')} s, pair ${pair.past}/${pair.squeezed}, door ${door.past}/${door.squeezed}/${door.t.toFixed(2)} s, upstairs ${upstairs}, trimmed ${trimmed}, steps ${walkStep.toFixed(3)}/${standStep.toFixed(4)}, handshake ${handshake}, benches ${benches}`);
   }
 
   const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));

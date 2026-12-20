@@ -34,7 +34,7 @@ import { SELFIE, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, self
 import { greetMove } from '../presence/flair';
 import { GREET } from '../presence/greet';
 import { crowd } from '../presence/campusNet';
-import { personalSpace } from '../presence/personalSpace';
+import { SPACE, holdApart, keepOut, newSqueeze, squeezeStep, steerAround, touching } from '../presence/personalSpace';
 import { RIDER, bikeLive, bikeRoll, driveBike, stepRide } from '../world/bicycle';
 
 export interface TeleportCommand {
@@ -107,6 +107,9 @@ const _seatPos = new THREE.Vector3();
 const _sightBlockers: THREE.Mesh[] = [];
 const _posts: THREE.Mesh[] = [];
 const _space = { x: 0, z: 0 };
+const _steer = { x: 0, z: 0 };
+const _camAhead = new THREE.Vector3();
+const _keptVel = new THREE.Vector3();
 const _rideVel = new THREE.Vector3();
 /** Getting on: the body glides onto the saddle at this pace (units a second); getting off it steps this far to the bike's left */
 const RIDE_STEP = { pace: 3.2, off: 0.62 };
@@ -252,6 +255,8 @@ export const Player: React.FC<PlayerProps> = ({
   const ownCamera = useRef(new THREE.Vector3(NaN, 0, 0));
   const lastPos = useRef(new THREE.Vector3(...startPosition.current));
   const speed = useRef(0);
+  /** pressing into someone with no way round: the doorway rule (presence/personalSpace.ts) */
+  const squeeze = useRef(newSqueeze());
   const snap = useRef(false);
   const lastNearestId = useRef<string | null>(null);
   /** On the way to a bench, on it, or getting up. `armed`: the stick that led here has been let go, so moving it again means "get up" */
@@ -561,15 +566,29 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
 
-    // Others are solid, softly (presence/personalSpace.ts): standing in another player eases this one out, gentler than a walk, so nobody is
-    // ever pinned or kept out of a door. Not seated, not in a match, not while stepping in for a move together, nor on a cycle
-    if (group && spawned && !s.seat && !riding && sitAmount.current < 0.1 && !leagueBody.on && !greetMove.on && crowd.people.size) {
-      personalSpace(pos.x, pos.z, crowd.people.values(), SPACE_TIE, _space);
-      if (_space.x || _space.z) {
-        pos.x += _space.x * dt;
-        pos.z += _space.z * dt;
+    // Others are solid (presence/personalSpace.ts): what is left of an overlap after the last step goes (walking: all of it, a little a
+    // frame; standing: a gentle ease), and the controller's velocity loses what heads into a body. The walk itself bends round them below
+    // (steerAround, before the controller reads it). Pressing on into someone with no way round squeezes past (a doorway). Not seated, not
+    // in a match, not while stepping in for a move together, nor on a cycle
+    const solid = Boolean(group && spawned && !s.seat && !riding && sitAmount.current < 0.1 && !leagueBody.on && !greetMove.on && crowd.people.size);
+    const soles = pos.y - PLAYER_REST_HEIGHT;
+    if (solid) {
+      const people = crowd.people.values();
+      const touch = touching(pos.x, soles, pos.z, crowd.people.values());
+      squeezeStep(squeeze.current, dt, push > 0.2, touch || touching(pos.x, soles, pos.z, crowd.people.values(), SPACE.feel), speed.current < SPACE.stuck);
+      if (!squeeze.current.on) {
+        holdApart(pos.x, soles, pos.z, people, push > 0.2, dt, SPACE_TIE, _space);
+        if (_space.x || _space.z) {
+          pos.x += _space.x;
+          pos.z += _space.z;
+        }
+        if (touch) {
+          const v = characterStatus.linvel;
+          keepOut(pos.x, soles, pos.z, v.x, v.z, crowd.people.values(), SPACE_TIE, _space);
+          if (Math.abs(_space.x - v.x) + Math.abs(_space.z - v.z) > 1e-4) ecctrlRef.current?.setLinVel(_keptVel.set(_space.x, v.y, _space.z));
+        }
       }
-    }
+    } else if (squeeze.current.on || squeeze.current.blocked) Object.assign(squeeze.current, newSqueeze());
 
     // On a bench, any step or jump gets you up again
     if (s.seat && !s.leaving && spawned) {
@@ -973,6 +992,23 @@ export const Player: React.FC<PlayerProps> = ({
       const [hx, hz] = bikeLive.drive.speed > 0.05 ? [Math.sin(h), Math.cos(h)] : [0, 0];
       _move.x = hx * -fz + hz * fx;
       _move.y = hx * fx + hz * fz;
+    }
+    // Others are solid: the walk bends round whoever is in the way (on the ground, along the camera the controller steers by)
+    if (solid && !squeeze.current.on && push > 0.2) {
+      camera.getWorldDirection(_camAhead);
+      const fl = Math.hypot(_camAhead.x, _camAhead.z);
+      if (fl > 1e-3) {
+        const fx = _camAhead.x / fl;
+        const fz = _camAhead.z / fl;
+        // the controller's right is ahead x up: (-fz, 0, fx)
+        const wx = fx * _move.y - fz * _move.x;
+        const wz = fz * _move.y + fx * _move.x;
+        steerAround(pos.x, soles, pos.z, wx, wz, crowd.people.values(), SPACE_TIE, _steer);
+        if (_steer.x !== wx || _steer.z !== wz) {
+          _move.x = -fz * _steer.x + fx * _steer.z;
+          _move.y = fx * _steer.x + fz * _steer.z;
+        }
+      }
     }
     // in a match a sprint goes forward only: strafing and backing up stay at the walk, the aim steady
     const sprintAllowed = !combat || moveY > 0.5;
