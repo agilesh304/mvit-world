@@ -3,6 +3,22 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (late night): Demo chat is ON in Production.** No code changed. The deployment is a rebuild of `35b4473`, made so the
+  new secret takes effect: Cloudflare Pages deployment **`48ca9de6-21e4-44fb-92d7-a074d54c8a39`** (https://48ca9de6.mvit-world.pages.dev, Production, `main`).
+  - **Done from the terminal, in order:** the user had already run `supabase/001_chat.sql`. Next, a 32-byte hex **`CHAT_SALT`** was made and put as a
+    Production secret (`wrangler pages secret put`, through stdin, never printed). It is also kept in **`.dev.vars`**, which is gitignored, for
+    `wrangler pages dev`. **`SUPABASE_URL`** was already in Production as a plain-text variable. Read through the Cloudflare API (names only), it
+    matches `.env.local` and Supabase REST answers 200 with the secret key, so it was not re-pushed. Production now has `CHAT_SALT`,
+    `METERED_API_KEY` and `SUPABASE_SECRET_KEY` (secrets), plus `METERED_DOMAIN` and `SUPABASE_URL` (plain). Then the redeploy. Then the
+    `app_config` row `chat` was PATCHed through Supabase REST from `{"enabled": false}` to `{"enabled": true, "cap": 5, "max_len": 60,
+    "gap_s": 3, "per_ip_day": 40}`. Last, `https://mvit-world.pages.dev/api/config` answered `{"chat":{"enabled":true}}` 200 on the first try.
+    No votes were cast and no chat rows were written.
+  - **About `cap`, `max_len`, `gap_s` and `per_ip_day` in that row:** these are labels only. `/api/config` passes only `chat.enabled` to the
+    client. The limits themselves are fixed in code: 5 per device, 40 per IP-day and 3 s between sends in the SQL `chat_send`, and 60 characters
+    in `src/core/chat/chatShape.ts`. Changing the numbers in the row changes nothing; change them in the code and SQL.
+  - **`chatWords.ts`** is kept as it is, on the user's word.
+  - **To pause:** the same row, `value.enabled` set to `false`. This takes effect within about 60 s (the config cache) and on every send at once.
+  - **Next:** watch `chat_funnel` and `chat_reports` over the first days; New Year 2027 as in [NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md).
 - **2026-12-20 (late night): Supabase Ops and the 5-message demo chat, deployed with chat OFF. Commit `8979386`, pushed and
   deployed on the user's word:** Cloudflare Pages deployment **`acf2f099-e499-4192-92be-1fd06408c979`** (https://acf2f099.mvit-world.pages.dev, Production, `main`). Checked from the command line after deploy: `/api/config` answers `{"chat":{"enabled":false}}`, 403 to a foreign Origin, and a send answers `off`. Verify ALL CHECKS PASSED (the filter, the endpoints,
   the hub relay, the SQL, and `dist/` read for leaks); nothing was looked at on screen. Deployments today: sleigh `5947a501-88fd-426d-8441-8a5f81a74707`,
