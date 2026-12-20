@@ -3,8 +3,15 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
-- **2026-12-21: "/api/config says false" diagnosed; a fix is on Preview only, waiting for approval.** Branch `preview`. Production is
-  unchanged (`f5719943`).
+- **2026-12-21: Chat switch fix shipped to Production on the user's approval (after their Preview test of `bf14618b`).** `preview`
+  merged into `main` with the merge commit **`ec22dbf`**, pushed. Production deployment **`99fefff3-26c7-4551-98dd-79b6bf5f887c`**
+  (https://99fefff3.mvit-world.pages.dev).
+  - **Checked live:** `/api/config` answers `200 {"chat":{"enabled":true}}` to a URL typed in a tab (`Sec-Fetch-Site: none`), to the game with a
+    Referer, and to the game without one (`same-origin`). Another site (`cross-site`) and bare curl get `403 {"error": ...}`.
+  - Production variables are unchanged, names only: `CHAT_SALT`, `METERED_API_KEY`, `SUPABASE_SECRET_KEY`, `METERED_DOMAIN`,
+    `SUPABASE_URL`. **No `CHAT_PREVIEW_ON`**, which is in Preview only. The `VOTES` KV binding is the same namespace. `/api/votes` read
+    29 cards and 237 votes both before and after the deploy (it was 231 last night: real players are voting), and nothing was written.
+- **2026-12-21: "/api/config says false" diagnosed; the fix went to Preview first (`bf14618b`, commit `c977706`), then shipped (above).**
   - **Found from the command line:** the `app_config` row is `enabled: true`, and the RPC `app_config_read` answers 200 in 0.28 s (no timeout).
     The live endpoint gives the game's request (with a Referer) `200 {"chat":{"enabled":true}}`, `cache-control: private, max-age=60`, with no
     `cf-cache-status`: Pages Functions are not edge-cached, and failures were already `no-store`. **The `false` the user saw** came from
