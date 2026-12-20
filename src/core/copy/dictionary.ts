@@ -652,6 +652,21 @@ export interface Copy {
       };
     };
   };
+  /**
+   * The MVIT Auditorium (core/auditorium): the curtain, the door view's choices, MVIT Culturals' Open Mic & Hype Stage (the acts, the play HUD,
+   * the scorecard) and the LED screen over the stage
+   */
+  hall: {
+    name: string;
+    curtain: { sub: string; back: string };
+    door: { title: string; hint(touch: boolean): string; perform: string; watch: string; leave: string };
+    back: string;
+    pick: { title: string; sub: string; acts: Record<'dance' | 'mimicry' | 'pitch' | 'standup', { name: string; line: string }> };
+    play: { hype: string; score: string; combo(n: number): string; ready: string; tap: string; keys: string; grade: { perfect: string; good: string; miss: string; stray: string } };
+    card: { pass: string; fail: string; score(n: number): string; hits(h: number, n: number): string; paid: string; encore: string; acts: string; leave: string };
+    watch: { title: string; body: string; perform: string };
+    screen: { banner: string; sub: string; votes: string };
+  };
   /** PT Sir (world/ptSir.ts): the chase, the cut-scene and the redemption lap (activities/ptLap.ts) */
   pt: {
     name: string;
@@ -726,7 +741,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', auditorium: 'Enter the Auditorium', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -826,7 +841,7 @@ const GENERAL: Copy = {
   teases: {
     doorTag: 'Opening soon',
     doors: {
-      auditorium: { title: 'MVIT Auditorium', body: 'Culturals, symposiums and the farewell stage are being set up inside. Hype it to open these doors first.' },
+      auditorium: { title: 'MVIT Auditorium', body: 'The Hype Stage is open at the middle doors. Symposiums and the farewell night come next: hype them to open sooner.' },
       dining: { title: 'Hostel Dining Hall', body: 'Long tables, hot meals and the dinner rush are still cooking. Vote if you want a seat.' },
       labs: { title: 'Department Labs', body: 'Workstations, circuit benches and workshops behind this door. Your hype decides what opens next.' },
       library: { title: 'Central Library', body: 'A quiet reading hall, reference shelves and old question papers. Coming soon.' },
@@ -1772,6 +1787,49 @@ const GENERAL: Copy = {
       },
     },
   },
+  hall: {
+    name: 'MVIT Auditorium',
+    curtain: { sub: 'MVIT Culturals · Open Mic night', back: 'Back to campus' },
+    door: {
+      title: 'Auditorium',
+      hint: (touch) => (touch ? 'Take the stage, or find a seat' : 'Take the stage, or find a seat. Keys 1 and 2'),
+      perform: 'Perform',
+      watch: 'Find a seat',
+      leave: 'Leave',
+    },
+    back: 'Back',
+    pick: {
+      title: 'Pick your act',
+      sub: 'Hit the beats as they reach the ring. Keep the Hype meter up for 24 seconds.',
+      acts: {
+        dance: { name: 'Kollywood Dance', line: 'Fast beats, big steps. The front rows know every move.' },
+        mimicry: { name: 'Mimicry Skit', line: 'Your best HOD voice. Timing is everything.' },
+        pitch: { name: 'Symposium Pitch', line: 'Slow and steady: one idea, five slides, a standing ovation.' },
+        standup: { name: 'Stand-Up', line: 'Hostel food, 8 AM labs, the bus that never waits.' },
+      },
+    },
+    play: {
+      hype: 'Hype',
+      score: 'Score',
+      combo: (n) => `${n} combo`,
+      ready: 'Get ready…',
+      tap: 'HYPE',
+      keys: 'Space, Enter or J as each beat reaches the ring',
+      grade: { perfect: 'Perfect!', good: 'Good', miss: 'Miss', stray: 'Off beat' },
+    },
+    card: {
+      pass: 'The crowd loved it!',
+      fail: 'Tough crowd tonight. One more go?',
+      score: (n) => `Score ${n}`,
+      hits: (h, n) => `${h} of ${n} beats`,
+      paid: 'Leave the hall to collect your coins.',
+      encore: 'Encore',
+      acts: 'Another act',
+      leave: 'Leave',
+    },
+    watch: { title: 'Front row seat', body: 'The screen shows what the campus is voting for. Your turn on stage whenever you like.', perform: 'Take the stage' },
+    screen: { banner: 'MVIT CULTURALS', sub: 'Open Mic & Hype Stage', votes: 'The campus is voting for' },
+  },
   pt: {
     name: 'PT Sir',
     role: 'Physical Education',
@@ -1863,7 +1921,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', auditorium: 'Auditorium ulla po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -1963,7 +2021,7 @@ const LOCAL: Copy = {
   teases: {
     doorTag: 'Seekiram varudhu',
     doors: {
-      auditorium: { title: 'MVIT Auditorium', body: 'Culturals, symposium, farewell stage ellaam ulla ready aagudhu. Gethu kudu, indha door dhaan first open aagum!' },
+      auditorium: { title: 'MVIT Auditorium', body: 'Middle door la Hype Stage open! Symposium, farewell night adutha line la. Gethu kudu, seekiram open aagum!' },
       dining: { title: 'Hostel Dining Hall', body: 'Saapadu, long table, night rush ellaam innum samaikudhu. Pasi irundha vote podu!' },
       labs: { title: 'Department Labs', body: 'System lab, circuit bench, workshop ellaam indha door pinnaadi. Un vote dhaan next enna open nu decide pannum.' },
       library: { title: 'Central Library', body: 'Silent hall, reference books, old question papers... seekiram varudhu. Shhh, vote podu.' },
@@ -2857,6 +2915,49 @@ const LOCAL: Copy = {
         ],
       },
     },
+  },
+  hall: {
+    name: 'MVIT Auditorium',
+    curtain: { sub: 'MVIT Culturals · Open Mic night', back: 'Campus ku thirumbi' },
+    door: {
+      title: 'Auditorium',
+      hint: (touch) => (touch ? 'Stage ku po, illa seat la ukkaaru' : 'Stage ku po, illa seat la ukkaaru. Keys 1, 2'),
+      perform: 'Stage eru',
+      watch: 'Seat pudi',
+      leave: 'Kelambu',
+    },
+    back: 'Back',
+    pick: {
+      title: 'Unga act enna?',
+      sub: 'Beat ring kitta varumbodhu adi. 24 second Hype meter keezha vizhakoodadhu.',
+      acts: {
+        dance: { name: 'Kollywood Dance', line: 'Fast beat, mass steps. Front row full ah ready.' },
+        mimicry: { name: 'Mimicry Skit', line: 'Unga best HOD voice. Timing dhaan ellaame.' },
+        pitch: { name: 'Symposium Pitch', line: 'Nidhaanama: oru idea, anju slides, full clap.' },
+        standup: { name: 'Stand-Up', line: 'Hostel saapadu, 8 mani lab, nikkaama pogura bus.' },
+      },
+    },
+    play: {
+      hype: 'Hype',
+      score: 'Score',
+      combo: (n) => `${n} combo`,
+      ready: 'Ready ah?',
+      tap: 'HYPE',
+      keys: 'Beat ring kitta vandha Space, Enter illa J',
+      grade: { perfect: 'Semma!', good: 'Nalla', miss: 'Miss', stray: 'Beat illa' },
+    },
+    card: {
+      pass: 'Crowd full gethu aayiduchu!',
+      fail: 'Indha crowd konjam tough. Innoru try?',
+      score: (n) => `Score ${n}`,
+      hits: (h, n) => `${n} la ${h} beats`,
+      paid: 'Hall vittu kelambumbodhu coins varum.',
+      encore: 'Once more!',
+      acts: 'Vera act',
+      leave: 'Kelambu',
+    },
+    watch: { title: 'Front row seat', body: 'Campus edhukku vote podudhu nu screen la paaru. Stage eppo venaalum un dhaan.', perform: 'Stage eru' },
+    screen: { banner: 'MVIT CULTURALS', sub: 'Open Mic & Hype Stage', votes: 'Campus vote podradhu' },
   },
   pt: {
     name: 'PT Sir',

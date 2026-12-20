@@ -50,9 +50,15 @@ const rearTower = STAIR_TOWERS.find((t) => t.z < -40)!;
 
 const doorSpot = (id: DoorId, [x, z]: [number, number], reach: number): TeaseSpot => ({ tease: door(id), x, z, reach });
 
+/** The auditorium's middle doorway, out on its steps: Enter the Auditorium (core/auditorium, the Hype Stage) */
+export const HALL_DOOR_SPOT = (() => {
+  const [x, z] = onHall(hallBays[AUD.veranda.stepBays[1]], 3.6);
+  return { x, z, reach: 2.6 };
+})();
+
 export const DOOR_SPOTS: TeaseSpot[] = [
-  // the middle and east doorways of the auditorium's veranda (the west one is by the campus board and the canteen, busy enough)
-  doorSpot('auditorium', onHall(hallBays[AUD.veranda.stepBays[1]], 3.6), 3),
+  // the east doorway of the auditorium's veranda: what opens next in the hall (the middle one is the way in, the west one is by the
+  // campus board and the canteen, busy enough)
   doorSpot('auditorium', onHall(hallBays[AUD.veranda.stepBays[2]], 3.6), 2.2),
   // the hostel's dining hall, the tan block across the veranda's east end
   doorSpot('dining', onHall(DINING.x0 - 0.7, DINING.doorZ), 1.8),

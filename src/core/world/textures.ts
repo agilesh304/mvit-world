@@ -841,3 +841,96 @@ export function getClassroomTexture(hi: boolean): THREE.CanvasTexture {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
+
+// ---------------------------------------------------------------- The auditorium's LED screen (core/auditorium)
+
+/**
+ * What the LED screen over the stage shows: the event's banner, and below it either the act on stage with the crowd's hype (0..100) or what
+ * the campus votes for (real counts this device has heard of, never invented: an empty list shows only the banner)
+ */
+export interface HallScreen {
+  banner: string;
+  sub: string;
+  /** an act on stage: its name, tint and the hype meter */
+  act: { name: string; tint: string; hype: number } | null;
+  votes: { title: string; rows: Array<{ label: string; votes: number }> } | null;
+}
+let hallScreen: HallScreen = { banner: 'MVIT CULTURALS', sub: '', act: null, votes: null };
+const HALL_SCREEN_KEY = 'hall-screen';
+
+function paintHallScreen(ctx: CanvasRenderingContext2D): void {
+  const [W, H] = [512, 256];
+  const s = hallScreen;
+  const face = '"Segoe UI", Roboto, Arial, sans-serif';
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#16052a');
+  g.addColorStop(0.55, '#3a0b3d');
+  g.addColorStop(1, '#0b1f4a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // the LED wall's fine grid
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  for (let x = 0; x < W; x += 4) ctx.fillRect(x, 0, 1, H);
+  for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+  // a marigold rule under the banner
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd36a';
+  ctx.font = `800 40px ${face}`;
+  ctx.fillText(s.banner, W / 2, 46, W - 40);
+  ctx.fillStyle = '#f29a16';
+  ctx.fillRect(W / 2 - 120, 76, 240, 4);
+  ctx.fillStyle = '#f3e9ff';
+  ctx.font = `600 20px ${face}`;
+  ctx.fillText(s.sub, W / 2, 100, W - 40);
+  if (s.act) {
+    ctx.fillStyle = s.act.tint;
+    ctx.font = `800 34px ${face}`;
+    ctx.fillText(s.act.name.toUpperCase(), W / 2, 146, W - 40);
+    const [x0, y0, w, h] = [56, 182, W - 112, 30];
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(x0, y0, w, h);
+    const k = Math.max(0, Math.min(1, s.act.hype / 100));
+    const bar = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+    bar.addColorStop(0, '#e5571c');
+    bar.addColorStop(1, '#ffd36a');
+    ctx.fillStyle = bar;
+    ctx.fillRect(x0, y0, w * k, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 18px ${face}`;
+    ctx.fillText(`HYPE ${Math.round(s.act.hype)}`, W / 2, y0 + h / 2 + 1);
+  } else if (s.votes && s.votes.rows.length) {
+    ctx.fillStyle = '#c9b8ff';
+    ctx.font = `700 17px ${face}`;
+    ctx.fillText(s.votes.title, W / 2, 132, W - 40);
+    s.votes.rows.slice(0, 3).forEach((r, i) => {
+      const y = 164 + i * 30;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `600 20px ${face}`;
+      ctx.fillText(`${i + 1}. ${r.label}`, 70, y, 300);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffd36a';
+      ctx.fillText(String(r.votes), W - 70, y);
+    });
+  }
+}
+
+/** The LED screen's picture: one 512×256 canvas, repainted by setHallScreen() */
+export function getHallScreenTexture(): THREE.CanvasTexture {
+  const t = proceduralTexture(HALL_SCREEN_KEY, 512, 256, paintHallScreen);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/** Repaint the LED screen (only when what it shows changed: a new act, a step of the hype meter, the votes) */
+export function setHallScreen(next: HallScreen): void {
+  hallScreen = next;
+  const made = textureRegistry.get(HALL_SCREEN_KEY);
+  const ctx = made?.canvas.getContext('2d', { willReadFrequently: true });
+  if (!made || !ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, 512, 256);
+  paintHallScreen(ctx);
+  made.texture.needsUpdate = true;
+}

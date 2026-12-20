@@ -209,6 +209,11 @@ import { SKYLINE_SHELL } from '../src/core/world/campusScene';
 import * as CL from '../src/core/classroom/classroomLayout';
 import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
+import { HALL_ID, auditoriumStage } from '../src/core/auditorium/hall';
+import { createHallScene } from '../src/core/auditorium/hallScene';
+import { HALL, HALL_ORIGIN, HALL_SCREEN, hallShot, inHall, toHallWorld, type HallView, type V3 as HallV3 } from '../src/core/auditorium/hallLayout';
+import * as HY from '../src/core/auditorium/hypeRules';
+import { HALL_DOOR_SPOT } from '../src/core/world/teases';
 import { createClassroomScene } from '../src/core/classroom/classroomScene';
 import { CLASS_ATLAS, getClassroomTexture, setClassScreen } from '../src/core/world/textures';
 import conceptFile from '../src/core/data/concepts.json';
@@ -6872,6 +6877,133 @@ console.log('\n== HUD: action slot and sheet focus ==');
   const focusWired = mc.includes('useSheetFocused()') && /const visible = shown && !focused/.test(mc) &&
     ['chat', 'live-card', 'profile'].every((id) => app.includes(`useSheetFocus('${id}'`)) && ['settings', 'map'].every((id) => hud.includes(`useSheetFocus('${id}'`));
   check('the thumb stick and the action slot hide while the chat, a card, the settings or the map is open', focusWired);
+}
+
+// ================================================================ The MVIT Auditorium and its Hype Stage (overnight Phase 3)
+console.log('\n== The MVIT Auditorium: Hype Stage ==');
+{
+  const plugin = getActivity(HALL_ID);
+  check('the Hype Stage is on the board: open, entered at the auditorium\'s doors, immersive, the campus asleep with nothing kept, a lazy hall and its overlay, a small daily reward',
+    !!plugin && plugin === auditoriumStage && plugin.status === 'open' && plugin.hibernate === 'indoor' && plugin.immersive === true && !!plugin.Scene && !!plugin.Overlay &&
+    !!plugin.startsAt && !!plugin.reward && plugin.reward.coins > 0 && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3 && !plugin.lobby);
+  const { x: hx, z: hz, reach } = HALL_DOOR_SPOT;
+  const others = SPOTS.filter((sp) => sp.action !== 'auditorium');
+  const clear = Math.min(...blocking.map((b) => distToSolid(hx, hz, b)));
+  check('Enter the Auditorium answers on the middle doorway\'s steps, out in the open, clear of every other spot; the east doorway still takes votes',
+    spotNear(hx, hz) === 'auditorium' && inWalkable(hx, hz) && clear > 0.3 && others.every((sp) => Math.hypot(sp.x - hx, sp.z - hz) > sp.reach + reach - 0.5) &&
+    DOOR_SPOTS.some((d) => d.tease.kind === 'door' && d.tease.id === 'auditorium' && Math.hypot(d.x - hx, d.z - hz) > d.reach + reach),
+    `(${hx.toFixed(1)}, ${hz.toFixed(1)}), ${clear.toFixed(2)} clear`);
+
+  // the framing: every view on every screen stands inside the hall, the door and the seat look at the stage, the stage looks at the crowd
+  const HSCREENS: Array<[string, number, number]> = [['phone upright', 390, 844], ['phone sideways', 844, 390], ['small sideways', 800, 360], ['tablet', 1024, 768], ['laptop', 1920, 1080]];
+  const badShots: string[] = [];
+  for (const [name, w, h] of HSCREENS)
+    for (const view of ['door', 'stage', 'seat'] as HallView[]) {
+      const shot = hallShot(view, w / h);
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shot.quaternion);
+      const p = shot.position;
+      const facing = view === 'stage' ? fwd.z > 0.6 : fwd.z < -0.6;
+      if (!inHall([p.x, p.y, p.z], 0.4) || !facing || !(shot.fov > 30 && shot.fov <= 80)) badShots.push(`${name} ${view}`);
+      // the LED screen is in the door's and the seat's picture
+      if (view !== 'stage') {
+        const cam = new THREE.PerspectiveCamera(shot.fov, w / h, 0.1, 80);
+        cam.position.copy(p);
+        cam.quaternion.copy(shot.quaternion);
+        cam.updateMatrixWorld();
+        const c = new THREE.Vector3(HALL_SCREEN.x, HALL_SCREEN.y, HALL_SCREEN.z).project(cam);
+        if (Math.abs(c.x) > 0.9 || Math.abs(c.y) > 0.9 || c.z > 1) badShots.push(`${name} ${view}: screen off the picture`);
+      }
+    }
+  check('the hall\'s framing: door, stage and seat stand inside the hall on 5 screens, the door and the seat see the LED screen, the stage faces the crowd', badShots.length === 0, badShots.join(', ') || '15 shots');
+
+  // the cost: both tiers, from every shot; the campus asleep (indoor shell) draws nothing meanwhile
+  const hallTris: Record<string, number> = {};
+  for (const hd of [true, false]) {
+    const tier = hd ? 'Full' : 'Fast';
+    const hall = createHallScene({ highDetail: hd });
+    const meshes = meshesOf(hall.group);
+    let lights = 0;
+    hall.group.traverse((o) => { if ((o as THREE.Light).isLight) lights++; });
+    let worst = { calls: 0, tris: 0, at: '' };
+    for (const [name, w, h] of HSCREENS)
+      for (const view of ['door', 'stage', 'seat'] as HallView[]) {
+        const shot = hallShot(view, w / h);
+        const cam = new THREE.PerspectiveCamera(shot.fov, w / h, 0.12, 80);
+        cam.position.set(...toHallWorld(shot.position.toArray() as HallV3));
+        cam.quaternion.copy(shot.quaternion);
+        cam.updateMatrixWorld();
+        const c = cost(hall.group, cam);
+        if (c.calls > worst.calls || (c.calls === worst.calls && c.tris > worst.tris)) worst = { ...c, at: `${name} ${view}` };
+      }
+    hallTris[tier] = meshes.reduce((n, m) => n + trisOf(m), 0);
+    check(`${tier}: the auditorium is ${meshes.length} draw calls from any shot (${worst.calls} at most), no lights, no shadows cast or taken, every mesh finite`,
+      meshes.length <= 6 && worst.calls <= 6 && lights === 0 && meshes.every((m) => !m.castShadow && !m.receiveShadow) &&
+      meshes.every((m) => { m.geometry.computeBoundingSphere(); return Number.isFinite(m.geometry.boundingSphere!.radius); }),
+      `${meshes.map((m) => `${m.name} ${num(trisOf(m))}`).join(', ')}; worst ${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
+    // nothing of the hall pokes out of its walls
+    const box = new THREE.Box3().setFromObject(hall.group);
+    const [ox, , oz] = HALL_ORIGIN;
+    check(`${tier}: the auditorium stays inside its own walls and roof`,
+      box.min.x >= ox - HALL.w / 2 - 0.01 && box.max.x <= ox + HALL.w / 2 + 0.01 && box.min.z >= oz - 0.01 && box.max.z <= oz + HALL.d + 0.01 && box.min.y >= -0.01 && box.max.y <= HALL.ridgeH + 0.5,
+      `x ${box.min.x.toFixed(1)}..${box.max.x.toFixed(1)}, y ${box.min.y.toFixed(1)}..${box.max.y.toFixed(1)}, z ${box.min.z.toFixed(1)}..${box.max.z.toFixed(1)}`);
+    hall.dispose();
+  }
+  check('Fast\'s auditorium is clearly lighter than Full\'s (<= 90% of its triangles), and both are small next to the campus',
+    hallTris.Fast <= hallTris.Full * 0.9 && hallTris.Full < 60000, `Full ${num(hallTris.Full)}, Fast ${num(hallTris.Fast)} (${((100 * hallTris.Fast) / hallTris.Full).toFixed(1)}%)`);
+
+  // the rules: a perfect performer passes every act with an S; one who never presses, or presses all the time, does not
+  const DAY = '2026-12-21';
+  const play = (act: HY.ActId, how: 'perfect' | 'idle' | 'spam' | 'late') => {
+    const run = HY.newRun(act, DAY);
+    const dt = 1 / 60;
+    let frame = 0;
+    while (!run.done) {
+      if (how === 'perfect') {
+        const next = run.cues.findIndex((c, i) => run.judged[i] === null && c.t <= run.t + dt);
+        if (next >= 0) HY.press(run, run.cues[next].t);
+      } else if (how === 'spam' && frame % 3 === 0) HY.press(run);
+      else if (how === 'late') {
+        const due = run.cues.findIndex((c, i) => run.judged[i] === null && c.t + 0.12 <= run.t);
+        if (due >= 0) HY.press(run, run.t);
+      }
+      HY.stepRun(run, dt);
+      frame++;
+    }
+    return run;
+  };
+  const results = HY.ACT_IDS.map((act) => ({ act, perfect: play(act, 'perfect'), idle: play(act, 'idle'), spam: play(act, 'spam'), late: play(act, 'late') }));
+  const ruleFaults = results.flatMap(({ act, perfect, idle, spam, late }) => [
+    ...(HY.passed(perfect) && HY.letter(perfect) === 'S' && HY.hits(perfect) === perfect.cues.length ? [] : [`${act}: the perfect run ${HY.letter(perfect)}`]),
+    ...(HY.passed(idle) ? [`${act}: never pressing passed`] : []),
+    ...(HY.passed(spam) ? [`${act}: pressing all the time passed (${Math.round(spam.hype)} hype, ${HY.hits(spam)} hits)`] : []),
+    ...(HY.letter(late) === 'S' ? [`${act}: always late still scored an S`] : []),
+  ]);
+  check('the Hype Stage: a perfect performer passes every act with an S; never pressing, or pressing all the time, fails; always late is never an S', ruleFaults.length === 0,
+    ruleFaults.join('; ') || results.map((r) => `${r.act} ${r.perfect.score}`).join(', '));
+  const cueFaults = HY.ACT_IDS.flatMap((act) => {
+    const cues = HY.cuesFor(act, DAY);
+    const gaps = cues.slice(1).map((c, i) => c.t - cues[i].t);
+    const same = JSON.stringify(cues) === JSON.stringify(HY.cuesFor(act, DAY));
+    const other = JSON.stringify(cues) !== JSON.stringify(HY.cuesFor(act, '2026-12-22'));
+    return [
+      ...(cues.length >= 18 && cues.length <= 60 ? [] : [`${act}: ${cues.length} cues`]),
+      ...(gaps.every((g) => g >= HY.HYPE.minGap - 1e-6) ? [] : [`${act}: two cues closer than ${HY.HYPE.minGap} s`]),
+      ...(cues[0].t >= HY.HYPE.travel && cues[cues.length - 1].t <= HY.HYPE.seconds - HY.HYPE.tail ? [] : [`${act}: a cue outside the run`]),
+      ...(same && other ? [] : [`${act}: not the same all day, or the same every day`]),
+    ];
+  });
+  check('every act\'s beats: 18 to 60 a run, never closer than a thumb can tap, each seen sliding in, the same for everyone all day and new tomorrow', cueFaults.length === 0, cueFaults.join('; '));
+
+  // the coins: only the activity's own reward, paid once on leaving with an act passed, under its daily limit (progressRules)
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const sceneSrc = readFileSync('src/core/auditorium/HallWorld.tsx', 'utf8') + readFileSync('src/ui/auditorium/HallOverlay.tsx', 'utf8');
+  check('the Hype Stage pays only through the activity\'s reward when the player leaves with an act passed; the hall never pays coins itself',
+    /finish\(passedAct \? \{ outcome: 'won', seconds: HYPE\.seconds \} : \{ outcome: 'left' \}\)/.test(app) && !/coins|win\(|gift\(/.test(sceneSrc.replace(/\/\/.*$/gm, '')));
+  // the copy: both voices, every act
+  const hallCopy = [COPY.general.hall, COPY.local.hall];
+  check('the auditorium\'s copy in both voices: every act named and described, the door, the play HUD and the scorecard',
+    hallCopy.every((c) => HY.ACT_IDS.every((a) => c.pick.acts[a].name && c.pick.acts[a].line) && c.door.perform && c.card.pass && c.card.fail && c.play.grade.stray) &&
+    COPY.general.hall.card.pass !== COPY.local.hall.card.pass);
 }
 
 Promise.all(pending).then(() => {
