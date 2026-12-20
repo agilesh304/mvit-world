@@ -375,6 +375,19 @@ class Sfx {
     });
   }
 
+  /** Santa's sleigh bells (seasons/christmas/sleighRide.ts): a shaken jingle of small bright bells, `long` for take-off and landing, softer
+   *  from afar (`far`) */
+  sleighBells(long = false, far = false): void {
+    const g = far ? 0.4 : 1;
+    const notes = [2637, 3136, 2794, 3520, 2960];
+    for (let i = 0; i < (long ? 10 : 5); i++) {
+      const at = i * 0.075 + (i % 2) * 0.018;
+      const f = notes[i % notes.length];
+      this.ping(f, 0.22, 0.03 * g, at, 'sine');
+      this.ping(f * 2.1, 0.09, 0.012 * g, at, 'triangle');
+    }
+  }
+
   /** Getting on a cycle: the stand kicked up, a click of the chain */
   cycleOn(): void {
     this.ping(420, 0.06, 0.08, 0, 'triangle', 260);

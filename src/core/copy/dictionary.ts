@@ -15,6 +15,7 @@ import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
 import type { SelfieFrame, SelfieLook } from '../../ui/selfie/selfieCard';
+import type { CaptionKey } from '../../seasons/christmas/sleighRide';
 
 /**
  * Every word the app says, in both of its voices. Components read it through useCopy() and never branch on the mode.
@@ -109,7 +110,9 @@ export interface Copy {
     /** a selfie together: the host is told the guest is in the picture, the guest that they are in it */
     selfieJoined(name: string): { title: string; body: string }; selfieGuest(name: string): { title: string; body: string };
     /** a cycle's bell, over the rider's head; a hop onto someone's back seat, over the passenger's */
-    bell: string; hop: string };
+    bell: string; hop: string;
+    /** a gift dropped from Santa's sleigh, over the rider's head */
+    gift: string };
   /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
   hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string;
     /** MVIT World's upvotes under the total: the ⚙ drawer's number (everyone who voted for anything, once each) */
@@ -495,6 +498,24 @@ export interface Copy {
     waveBack: string;
     wavedBack(name: string): string;
   };
+  /**
+   * Santa's Sleigh Ride (seasons/christmas/sleighRide.ts): the sign by the pad (counting down before Dec 24, boarding, away on a lap, parked
+   * after), the toasts, the pilot's captions (riders only, one per place on the lap) and the photo's place for a selfie on board
+   */
+  sleigh: {
+    soon(days: number): string;
+    parked: string;
+    boarding(seconds: number, free: number): string;
+    flying: string;
+    boarded(seat: number, seconds: number): { title: string; body: string };
+    full(seconds: number): { title: string; body: string };
+    landed: { title: string; body: string };
+    gone: { title: string; body: string };
+    gift(coins: number): { title: string; body: string };
+    pilot: string;
+    captions: Record<CaptionKey, string>;
+    skySelfie: string;
+  };
   /** Campus Conduct and the ID lanyard (data/conduct.ts) */
   conduct: {
     /** the meter's name; Local names it after the player's style */
@@ -679,7 +700,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -760,6 +781,7 @@ const GENERAL: Copy = {
     selfieGuest: (name) => ({ title: `You are in ${name}'s selfie`, body: 'Smile and wave! Walk off when you are done.' }),
     bell: '🔔 Tring tring!',
     hop: '🚲 Doubles!',
+    gift: '🎁 Gift drop!',
   },
   hype: {
     vote: '🔥 Hype',
@@ -1515,6 +1537,29 @@ const GENERAL: Copy = {
     waveBack: 'Wave Back',
     wavedBack: (name) => `You waved back at ${name}. Light a star at the tree and send one home!`,
   },
+  sleigh: {
+    soon: (days) => `🎅 Santa's Sleigh · takes off Dec 24 · ${days === 1 ? 'tomorrow!' : `${days} days to go`}`,
+    parked: "🎅 Santa's Sleigh · See you next Christmas!",
+    boarding: (seconds, free) => `🛷 Boarding · lift-off in ${seconds} s · ${free} ${free === 1 ? 'seat' : 'seats'} free`,
+    flying: "🛷 Santa's Sleigh is out on a lap · back soon",
+    boarded: (seat, seconds) => ({ title: `Seat ${seat} on Santa's Sleigh 🛷`, body: `Lift-off in ${seconds} s. Selfie Mode works up there!` }),
+    full: (seconds) => ({ title: 'The sleigh is full', body: `The next one boards in ${seconds} s.` }),
+    landed: { title: 'Landed at APJ Space 🎅', body: 'Fly Again for another lap whenever it boards.' },
+    gone: { title: 'Back by the sleigh', body: "You stepped off Santa's Sleigh." },
+    gift: (coins) =>
+      coins ? { title: `Gift dropped! +${coins} Canteen Coins 🎁`, body: 'One gift a lap. Merry Christmas!' } : { title: 'Gift dropped! 🎁', body: "Today's gift coins are all in. Drop them for fun." },
+    pilot: 'Santa',
+    captions: {
+      go: 'Ho ho ho! Hold on tight, here we go!',
+      courtyard: 'That is the Buddha Courtyard below us.',
+      tower: 'Round the Red Tower we go!',
+      avenue: 'The Avenue, and the Auditorium below.',
+      busYard: 'Low over the Bus Yard. Wave at the buses!',
+      eastRoad: 'Up the East Road. Nearly home!',
+      home: 'Back to APJ Space. Merry Christmas!',
+    },
+    skySelfie: "Sky Selfie · Santa's Sleigh",
+  },
   conduct: {
     meter: () => 'Campus Conduct',
     tiers: { high: 'Model Student', mid: 'Regular', low: 'On Watch' },
@@ -1749,7 +1794,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -1830,6 +1875,7 @@ const LOCAL: Copy = {
     selfieGuest: (name) => ({ title: `Nee ${name} oda selfie la irukka`, body: 'Sirichi kai aattu! Mudinjadhum nadandhu po.' }),
     bell: '🔔 Tring tring!',
     hop: '🚲 Doubles da!',
+    gift: '🎁 Gift vizhudhu!',
   },
   hype: {
     vote: '🔥 Gethu kudu',
@@ -2533,6 +2579,29 @@ const LOCAL: Copy = {
     friend: (name, dept) => `${name} (${dept}) unakkaga oru star eththirukkaanga!`,
     waveBack: 'Kai aattu',
     wavedBack: (name) => `${name} ku kai aatuna! Nee um maratha kitta oru star eththi anuppu.`,
+  },
+  sleigh: {
+    soon: (days) => `🎅 Santa Sleigh · Dec 24 ku kelambum · ${days === 1 ? 'naalaikke!' : `innum ${days} naal`}`,
+    parked: '🎅 Santa Sleigh · Adutha Christmas la paappom!',
+    boarding: (seconds, free) => `🛷 Boarding · ${seconds} s la kelambum · ${free} seat free`,
+    flying: '🛷 Santa Sleigh oru round poyirukku · ippo vandhurum',
+    boarded: (seat, seconds) => ({ title: `Santa Sleigh la seat ${seat} 🛷`, body: `${seconds} s la take-off. Mela selfie edukkalaam!` }),
+    full: (seconds) => ({ title: 'Sleigh full-aa irukku', body: `Adutha round ${seconds} s la boarding.` }),
+    landed: { title: 'APJ Space la landing 🎅', body: 'Innoru round venuma? Fly Again amukku.' },
+    gone: { title: 'Sleigh pakkathula vandhaachu', body: 'Santa Sleigh la irundhu irangiyaachu.' },
+    gift: (coins) =>
+      coins ? { title: `Gift poattachu! +${coins} Canteen Coins 🎁`, body: 'Oru round ku oru gift. Merry Christmas machi!' } : { title: 'Gift poattachu! 🎁', body: 'Inniku gift coins ellam mudinjiduchu. Jolly ku poadu.' },
+    pilot: 'Santa',
+    captions: {
+      go: 'Ho ho ho! Gettiya pudichukko, kelambrom!',
+      courtyard: 'Keezha paaru, Buddha Courtyard!',
+      tower: 'Red Tower ah oru round adippom!',
+      avenue: 'Avenue um Auditorium um keezha!',
+      busYard: 'Bus Yard mela low-aa! Bus ku tata kaattu!',
+      eastRoad: 'East Road vazhiya thirumbi varom!',
+      home: 'APJ Space vandhachu. Merry Christmas machi!',
+    },
+    skySelfie: 'Sky Selfie · Santa Sleigh',
   },
   conduct: {
     meter: (style) => (style === 'girl' ? 'Nalla Ponnu Meter' : style === 'neutral' ? 'Discipline Meter' : 'Nalla Paiyan Meter'),

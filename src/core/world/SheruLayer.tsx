@@ -9,6 +9,7 @@ import { DetailZone, tagZone } from '../perf/detailZones';
 import { useCopy } from '../copy/VibeContext';
 import { selfieRig } from '../selfie/selfie';
 import { JOINT, armMatrices, type ArmPose } from './pattaniRig';
+import { requestedSeason } from '../../seasons/calendar';
 import { BODYGUARD_SCALE, SHERU_HANDS, SHERU_HIP, SHERU_JAW, SHERU_POSES, SHERU_SCALE, SHERU_SEATED, SPART, createSheruMesh, sheruGestures, sheruZone, type SheruGesture } from './sheruRig';
 import { RAIN, SHERU_LINE_SECONDS, rainProgress, sheruClock, sheruState } from './sheru';
 import { createRainMesh, pieceSeed } from './rainMesh';
@@ -89,7 +90,7 @@ interface SheruLayerProps {
 export const SheruLayer: React.FC<SheruLayerProps> = ({ high }) => {
   const copy = useCopy().sheru;
   const rig = useMemo(() => {
-    const r = createSheruMesh(high, BOUNDS);
+    const r = createSheruMesh(high, BOUNDS, requestedSeason() === 'christmas'); // his Santa hat at Christmas, in the same mesh
     r.uniforms.uWarm.value = LAMP_WARMTH;
     tagZone(r.mesh, sheruZone(...LOUNGE_MIDDLE));
     return r;

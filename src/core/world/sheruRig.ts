@@ -165,14 +165,30 @@ function shadeOf(hex: string, k: number): string {
   return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 }
 
-const cache: Partial<Record<'high' | 'low', THREE.BufferGeometry>> = {};
-/** The three of them in one geometry (cached per tier) */
-export function buildSheruGeometry(high: boolean): THREE.BufferGeometry {
-  const key = high ? 'high' : 'low';
+/** Christmas: a Santa hat over his mane, on the head part (no extra draw call), tipped back */
+function santaHat(b: RigBuilder, high: boolean): void {
+  const H = SPART.HEAD;
+  const tilt = -0.5;
+  const up = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tilt, 0, 0));
+  const base = new THREE.Vector3(0, 0.385, -0.03);
+  const along = (d: number) => base.clone().addScaledVector(up, d);
+  const segs = high ? 14 : 8;
+  b.add(new THREE.CylinderGeometry(0.165, 0.175, 0.06, segs), H, '#f4f1ea', base.x, base.y, base.z, { rx: tilt });
+  const cone = along(0.03 + 0.13);
+  b.add(new THREE.ConeGeometry(0.15, 0.26, segs), H, '#c8202a', cone.x, cone.y, cone.z, { rx: tilt });
+  const tip = along(0.03 + 0.26);
+  b.add(new THREE.IcosahedronGeometry(0.048, high ? 1 : 0), H, '#f4f1ea', tip.x, tip.y, tip.z);
+}
+
+const cache: Partial<Record<string, THREE.BufferGeometry>> = {};
+/** The three of them in one geometry (cached per tier, and with or without his Christmas hat) */
+export function buildSheruGeometry(high: boolean, hat = false): THREE.BufferGeometry {
+  const key = `${high ? 'high' : 'low'}${hat ? '-hat' : ''}`;
   const hit = cache[key];
   if (hit) return hit;
   const b = new RigBuilder();
   sheru(b, high);
+  if (hat) santaHat(b, high);
   bodyguard(b, SPART.GUARD_A, SPART.GUARD_A_HEAD, true);
   bodyguard(b, SPART.GUARD_B, SPART.GUARD_B_HEAD, false);
   const g = b.build();
@@ -185,15 +201,15 @@ export interface SheruRig {
   uniforms: RigUniforms & { uWarm: { value: number } };
 }
 
-/** The mesh: `bounds` holds all three where they stand */
-export function createSheruMesh(high: boolean, bounds: THREE.Sphere): SheruRig {
+/** The mesh: `bounds` holds all three where they stand; `hat`, his Santa hat at Christmas */
+export function createSheruMesh(high: boolean, bounds: THREE.Sphere, hat = false): SheruRig {
   const uniforms: SheruRig['uniforms'] = {
     uParts: { value: Array.from({ length: SHERU_PART_COUNT }, () => new THREE.Matrix4()) },
     uFlash: { value: 0 },
     uGlint: { value: 0 },
     uWarm: { value: 0 },
   };
-  const g = buildSheruGeometry(high).clone();
+  const g = buildSheruGeometry(high, hat).clone();
   g.boundingSphere = bounds.clone();
   // the guards' material name and part count: their program, not a new one
   const mesh = new THREE.Mesh(g, createRigMaterial('guard-rig', uniforms, SHERU_PART_COUNT));

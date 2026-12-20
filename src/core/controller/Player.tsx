@@ -38,6 +38,7 @@ import { SPACE, holdApart, keepOut, newSqueeze, squeezeStep, steerAround, touchi
 import { RIDER, bikeLive, bikeRoll, driveBike, stepRide } from '../world/bicycle';
 import { CARRIER, HOP, bikeUnder, carrierSeat, pairWith, pillionLive, solidOthers, stepOffSpot } from '../presence/pillion';
 import type { LivePerson } from '../presence/crowd';
+import { flightAt, newSleighPose, seatPlace, sleighLive, sleighNow, stepOffSpot as sleighStepOff, PAD as SLEIGH_PAD } from '../../seasons/christmas/sleighRide';
 
 export interface TeleportCommand {
   position: [number, number, number];
@@ -113,6 +114,8 @@ const _space = { x: 0, z: 0 };
 const _solid: LivePerson[] = [];
 const _bikeAt = { x: 0, z: 0 };
 const _offAt = { x: 0, z: 0 };
+const _sleighPose = newSleighPose();
+const _sleighTilt = new THREE.Euler(0, 0, 0, 'YXZ');
 const _steer = { x: 0, z: 0 };
 const _camAhead = new THREE.Vector3();
 const _keptVel = new THREE.Vector3();
@@ -276,6 +279,8 @@ export const Player: React.FC<PlayerProps> = ({
   /** On somebody's back seat (presence/pillion.ts): picked up here, the glide onto the carrier from where the player stood, and the bike's heading
    *  last frame (the view turns with it) */
   const backSeat = useRef({ on: false, t: 0, from: new THREE.Vector3(), yaw: NaN });
+  /** On Santa's sleigh (seasons/christmas/sleighRide.ts), the same way: the glide onto the seat, the sleigh's heading last frame, the seat */
+  const onSleigh = useRef({ on: false, t: 0, from: new THREE.Vector3(), yaw: NaN, seat: 0 });
   /** The controller rests while we place the body ourselves: benches are solid, and it would push the player off */
   const [held, setHeld] = useState(seat !== null);
   const uiTickAccum = useRef(0);
@@ -390,6 +395,7 @@ export const Player: React.FC<PlayerProps> = ({
     stepOff.current = null;
     rideGlide.current = null;
     backSeat.current.on = pillionLive.on;
+    onSleigh.current.on = sleighLive.on;
     sitting.current.seat = null;
     sitting.current.leaving = false;
     setHeld(false);
@@ -429,7 +435,7 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Soft safety clamp within campus perimeter
     if (group) {
-      if (!inWalkable(pos.x, pos.z, 1.2) || pos.y < -3) {
+      if (!sleighLive.on && (!inWalkable(pos.x, pos.z, 1.2) || pos.y < -3)) {
         [pos.x, pos.z] = clampWalkable(pos.x, pos.z, 1.5);
         if (pos.y < -3) {
           pos.set(...PLAYER_SPAWN.position);
@@ -457,7 +463,7 @@ export const Player: React.FC<PlayerProps> = ({
         setHeld(false);
       }
     }
-    sitAmount.current += (((s.seat && !s.leaving) || pillionLive.on ? 1 : 0) - sitAmount.current) * (1 - Math.exp(-9 * dt));
+    sitAmount.current += (((s.seat && !s.leaving) || pillionLive.on || sleighLive.on ? 1 : 0) - sitAmount.current) * (1 - Math.exp(-9 * dt));
 
     // One camera for every view, with BVH wall collision when in street-level range
     // (one NaN would otherwise stick in these lerped values forever and blank the view)
@@ -473,7 +479,7 @@ export const Player: React.FC<PlayerProps> = ({
     // Selfie Mode holds the player still: the stick and the keys are off, the drag frames the picture
     const selfieMode = selfieOn.get() && !leagueBody.on;
     // on a back seat the rider steers: the stick rests (Dismount, the camera, a selfie and the reactions still work)
-    if (league.frozen || selfieMode || pillionLive.on) moveX = moveY = 0;
+    if (league.frozen || selfieMode || pillionLive.on || sleighLive.on) moveX = moveY = 0;
     const push = Math.hypot(moveX, moveY);
     if (push > 1) {
       moveX /= push;
@@ -489,7 +495,7 @@ export const Player: React.FC<PlayerProps> = ({
     // A move together (presence/greet.ts): step in to the partner, at a brisk walk. A push of the stick or a key is the player's own
     // again: the greeting is dropped
     greetMove.stepping = false;
-    if (greetMove.on && group && (s.seat || riding || pillionLive.on || leagueBody.on || push > 0.2 || mobileControlState.jump || keys.jump)) {
+    if (greetMove.on && group && (s.seat || riding || pillionLive.on || sleighLive.on || leagueBody.on || push > 0.2 || mobileControlState.jump || keys.jump)) {
       greetMove.on = false;
       greetMove.left = push > 0.2 || mobileControlState.jump || Boolean(keys.jump);
     } else if (greetMove.on && group && greetMove.walk && spawned) {
@@ -632,13 +638,54 @@ export const Player: React.FC<PlayerProps> = ({
       const passenger = crowd.myPassenger();
       if (passenger) pairWith(passenger.id, nowS);
     }
+    // ---- On Santa's sleigh: seated on the cushion of the sleigh this screen draws (every screen flies it from its own clock), the
+    // controller resting, the view turning with it. Off (the lap over, Step off, or anything that takes the player away): down onto the
+    // seat's own spot beside the pad, the controller back on
+    const sl = onSleigh.current;
+    if (group && sleighLive.on !== sl.on) {
+      sl.on = sleighLive.on;
+      if (sl.on) {
+        sl.from.copy(pos);
+        sl.t = 0;
+        sl.yaw = NaN;
+        sl.seat = sleighLive.seat;
+        stepOff.current = null;
+        greetMove.on = false;
+        setHeld(true);
+      } else {
+        const o = sleighStepOff(sl.seat);
+        pos.set(o.x, SLEIGH_PAD.y + PLAYER_REST_HEIGHT + 0.05, o.z);
+        lastPos.current.copy(pos);
+        smoothTarget.current.copy(pos);
+        ecctrlRef.current?.resetLinVel();
+        setHeld(sitting.current.seat !== null);
+      }
+    }
+    if (sl.on && group) {
+      sl.seat = sleighLive.seat;
+      const p = flightAt(sleighNow(), _sleighPose);
+      seatPlace(p, sl.seat, sleighLive.place);
+      if (Number.isFinite(sl.yaw)) {
+        const turn = Math.atan2(Math.sin(p.yaw - sl.yaw), Math.cos(p.yaw - sl.yaw));
+        camYaw.current += turn;
+        selfieRig.yaw += turn;
+      }
+      sl.yaw = p.yaw;
+      sl.t = Math.min(1, sl.t + dt / HOP.glide);
+      const k = sl.t * sl.t * (3 - 2 * sl.t);
+      const pl = sleighLive.place;
+      _seatPos.set(pl.x, pl.y + SEATED_LIFT + PLAYER_REST_HEIGHT, pl.z);
+      if (k < 1) group.position.lerpVectors(sl.from, _seatPos, k);
+      else group.position.copy(_seatPos);
+      ecctrlRef.current?.resetLinVel();
+    }
     const others = solidOthers(crowd.people.values(), nowS, _solid);
 
     // Others are solid (presence/personalSpace.ts): what is left of an overlap after the last step goes (walking: all of it, a little a
     // frame; standing: a gentle ease), and the controller's velocity loses what heads into a body. The walk itself bends round them below
     // (steerAround, before the controller reads it). Pressing on into someone with no way round squeezes past (a doorway). Not seated, not
     // in a match, not while stepping in for a move together, nor on a cycle
-    const solid = Boolean(group && spawned && !s.seat && !riding && !pillionLive.on && sitAmount.current < 0.1 && !leagueBody.on && !greetMove.on && others.length);
+    const solid = Boolean(group && spawned && !s.seat && !riding && !pillionLive.on && !sleighLive.on && sitAmount.current < 0.1 && !leagueBody.on && !greetMove.on && others.length);
     const soles = pos.y - PLAYER_REST_HEIGHT;
     if (solid) {
       const touch = touching(pos.x, soles, pos.z, others);
@@ -774,7 +821,7 @@ export const Player: React.FC<PlayerProps> = ({
       y: moveY,
       speed: speed.current,
       looking: isDragging.current,
-      strength: !spawned || s.seat || pillionLive.on ? 0 : cameraMode === 'third' ? FOLLOW.third : cameraMode === 'first' && onStick ? FOLLOW.firstTouch : 0,
+      strength: !spawned || s.seat || pillionLive.on || sleighLive.on ? 0 : cameraMode === 'third' ? FOLLOW.third : cameraMode === 'first' && onStick ? FOLLOW.firstTouch : 0,
     });
     // A wide arrival view settles in behind the player once they walk
     if (spawned && !s.seat && cameraMode === 'third' && speed.current > 0.8) {
@@ -950,7 +997,7 @@ export const Player: React.FC<PlayerProps> = ({
 
     // The walk as felt from the eyes: distance-driven steps, a landing dip, breathing, a wider lens at a sprint (walkFeel.ts)
     const yawNow = camYaw.current;
-    const walked = spawned && !s.seat && !riding && !pillionLive.on && sitAmount.current < 0.1 && moved.current < 2 ? moved.current : 0;
+    const walked = spawned && !s.seat && !riding && !pillionLive.on && !sleighLive.on && sitAmount.current < 0.1 && moved.current < 2 ? moved.current : 0;
     const felt = feel.update({
       dt,
       moved: walked,
@@ -996,7 +1043,7 @@ export const Player: React.FC<PlayerProps> = ({
     if (selfieMode && !wasSelfie.current) {
       // the lens starts on the follow camera's side: the hero turns round, and the place they were looking at is behind them. Seated (Sheru
       // Bhai's sofa) the hero cannot turn: the lens starts in front, round to the left hand, where whoever sits on that side is in the picture
-      selfieRig.yaw = s.seat ? s.seat.yaw + SELFIE.side : pillionLive.on ? pillionLive.seat.yaw + SELFIE.side : camYaw.current;
+      selfieRig.yaw = s.seat ? s.seat.yaw + SELFIE.side : pillionLive.on ? pillionLive.seat.yaw + SELFIE.side : sleighLive.on ? sleighLive.place.yaw + SELFIE.side : camYaw.current;
       selfieRig.pitch = SELFIE.pitch.start;
       selfieReachNow.current = selfieRig.reach;
     }
@@ -1081,8 +1128,8 @@ export const Player: React.FC<PlayerProps> = ({
     const sprintAllowed = !combat || moveY > 0.5;
     ecctrlRef.current?.setMovement({
       joystick: _move,
-      run: !riding && !pillionLive.on && !league.crouch && !selfieMode && sprintAllowed && (thumbStick.run || runsByKey(Boolean(keys.run))),
-      jump: !riding && !pillionLive.on && !league.frozen && !league.crouch && !selfieMode && (mobileControlState.jump || Boolean(keys.jump)),
+      run: !riding && !pillionLive.on && !sleighLive.on && !league.crouch && !selfieMode && sprintAllowed && (thumbStick.run || runsByKey(Boolean(keys.run))),
+      jump: !riding && !pillionLive.on && !sleighLive.on && !league.frozen && !league.crouch && !selfieMode && (mobileControlState.jump || Boolean(keys.jump)),
     });
     // Off the ground on a jump: a run's speed is cut back to a hop's (jumpKeep), the same distance at any frame rate. Walking off a step
     // (going down, not up) keeps its speed
@@ -1112,6 +1159,10 @@ export const Player: React.FC<PlayerProps> = ({
     } else if (model && pillionLive.on && !s.seat) {
       // on a back seat: side-saddle, facing the bike's left (eased while hopping on), also through a selfie (the lens comes round instead)
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, pillionLive.seat.yaw), backSeat.current.t < 1 ? 1 - Math.exp(-12 * dt) : 1);
+    } else if (model && sleighLive.on && !s.seat) {
+      // on the sleigh: facing ahead, leaning and pitching with it (eased while climbing in), also through a selfie
+      _sleighTilt.set(-_sleighPose.pitch, sleighLive.place.yaw, -_sleighPose.bank, 'YXZ');
+      model.quaternion.slerp(_turn.setFromEuler(_sleighTilt), onSleigh.current.t < 1 ? 1 - Math.exp(-12 * dt) : 1);
     } else if (model && riding && !s.seat) {
       // on a cycle the body faces the way the bike does (eased while it hops on)
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, bikeLive.drive.heading), rideGlide.current ? 1 - Math.exp(-12 * dt) : 1);
@@ -1128,7 +1179,7 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Subtle walk/run leg & arm stride animation state
     const status = characterStatus.animationStatus;
-    isMovingRef.current = !s.seat && !riding && !pillionLive.on && (status === 'WALK' || status === 'RUN');
+    isMovingRef.current = !s.seat && !riding && !pillionLive.on && !sleighLive.on && (status === 'WALK' || status === 'RUN');
     isRunningRef.current = status === 'RUN';
 
     // Throttled UI state sync (~10 Hz) for HUD district, compass, and nearest NPC

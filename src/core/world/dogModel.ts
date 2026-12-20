@@ -40,6 +40,9 @@ const SHINE = new THREE.Color('#f6f1e8');
 const COLLAR = new THREE.Color('#b3173d');
 const TAG = new THREE.Color('#e3b23c');
 const HEART = new THREE.Color('#e8445a');
+/** Christmas: a Santa hat on the head bone (part of the same mesh, no extra draw call) */
+const HAT_RED = new THREE.Color('#c8202a');
+const HAT_TRIM = new THREE.Color('#f4f1ea');
 const SHADOW_CORE = new THREE.Color('#26211c');
 const SHADOW_RIM = new THREE.Color('#4a4339');
 
@@ -95,14 +98,18 @@ const rigs = new WeakMap<DogModel, Rig>();
 type GLTFLike = { scene: THREE.Group; animations: THREE.AnimationClip[] };
 
 /** Loads the model (browser): fetch, decode, fit, paint */
-export async function loadDogModel(url = DOG_MODEL_URL): Promise<DogModel> {
+export async function loadDogModel(url = DOG_MODEL_URL, opts: DogExtras = {}): Promise<DogModel> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`dog model: ${res.status}`);
-  return parseDogModel(await res.arrayBuffer());
+  return parseDogModel(await res.arrayBuffer(), opts);
+}
+/** Seasonal parts: `hat`, a Santa hat for Christmas */
+export interface DogExtras {
+  hat?: boolean;
 }
 
 /** The same from the file's bytes (verify reads it from disk) */
-export async function parseDogModel(buffer: ArrayBuffer): Promise<DogModel> {
+export async function parseDogModel(buffer: ArrayBuffer, { hat = false }: DogExtras = {}): Promise<DogModel> {
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('three/examples/jsm/libs/meshopt_decoder.module.js'),
@@ -111,7 +118,7 @@ export async function parseDogModel(buffer: ArrayBuffer): Promise<DogModel> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf = await new Promise<GLTFLike>((ok, fail) => loader.parse(buffer, '', (g) => ok(g as unknown as GLTFLike), fail));
-  return buildDog(gltf);
+  return buildDog(gltf, hat);
 }
 
 const _v = new THREE.Vector3();
@@ -125,7 +132,7 @@ const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 
-function buildDog(gltf: GLTFLike): DogModel {
+function buildDog(gltf: GLTFLike, hat = false): DogModel {
   const scene = gltf.scene;
   let source: THREE.SkinnedMesh | null = null;
   scene.traverse((o) => {
@@ -259,6 +266,19 @@ function buildDog(gltf: GLTFLike): DogModel {
   // the nose: a dark cap over the model's nose block
   addGeometry(new THREE.SphereGeometry(1, 8, 5), TS(nose.x, nose.y - 0.005, nose.z - 0.006, 0.018, 0.012, 0.012), toHead, head, NOSE);
   surface.geometry.dispose();
+  // Christmas: a Santa hat on the crown, tipped back: the white trim, the red cone, the bobble at its tip
+  if (hat) {
+    const crown = headPts.reduce((a, p) => (p.y > a.y ? p : a));
+    const tilt = -0.55;
+    const up = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tilt, 0, 0));
+    const base = new THREE.Vector3(0, skullTop - 0.012, crown.z - 0.012);
+    const along = (d: number) => base.clone().addScaledVector(up, d);
+    const cone = along(0.055);
+    const tip = along(0.1);
+    addGeometry(new THREE.CylinderGeometry(0.05, 0.053, 0.022, 10), T(base.x, base.y, base.z, 1, tilt), toHead, head, HAT_TRIM);
+    addGeometry(new THREE.ConeGeometry(0.044, 0.09, 10), T(cone.x, cone.y, cone.z, 1, tilt), toHead, head, HAT_RED);
+    addGeometry(new THREE.SphereGeometry(0.017, 6, 4), T(tip.x, tip.y, tip.z), toHead, head, HAT_TRIM);
+  }
 
   // collar: a ring round the neck where it meets the shoulders, a gold tag hanging at the throat
   const neckAt = at(BONES.neck);

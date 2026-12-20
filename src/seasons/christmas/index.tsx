@@ -19,6 +19,7 @@ import { createDecorGeometry } from './decor';
 import { createFairyLights, fairyBulbs } from './lights';
 import { LANTERNS, TREE, TREE_TAP_DISTANCE } from './site';
 import { CATCH, newTreasure, stepTreasure, type Treasure } from './treasure';
+import SleighLayer from './SleighLayer';
 
 /**
  * Decor and lights are campus-wide, so they are drawn whenever the campus core is in reach, and always from the drone: the festive
@@ -202,6 +203,7 @@ const ChristmasCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }
           <meshBasicMaterial />
         </mesh>
       </StaticCollider>
+      <SleighLayer highDetail={highDetail} />
       {near && <PinnedChit />}
       {(near || wish !== null) && (
         <Html center position={[TREE.x, TREE.starY + 0.9, TREE.z]} zIndexRange={[9, 0]} pointerEvents="none">

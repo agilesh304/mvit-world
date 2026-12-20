@@ -123,7 +123,8 @@ import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway } from './core/presence/campusNet';
-import { BELL, BUMP, HOP_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { BELL, BUMP, GIFT_ACT, HOP_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { LOOP as SLEIGH_LOOP, freeSeat as freeSleighSeat, sleighBridge, sleighLive, sleighNow, sleighView } from './seasons/christmas/sleighRide';
 import { hopTarget, pillionLive, riderHolds } from './core/presence/pillion';
 import { GREET, greetOf, type GreetKind } from './core/presence/greet';
 import { GreetInvite } from './ui/GreetInvite';
@@ -273,6 +274,11 @@ export function App() {
   /** Riding doubles (presence/pillion.ts): the rider whose back seat this player sits on, and the rider near enough to hop on behind */
   const [pillion, setPillion] = useState<string | null>(null);
   const [hopHere, setHopHere] = useState<string | null>(null);
+  /** On Santa's sleigh (seasons/christmas/sleighRide.ts); flown a lap already this visit (Fly Again); the lap the gift was dropped on */
+  const [onSleigh, setOnSleigh] = useState(false);
+  const [flewSleigh, setFlewSleigh] = useState(false);
+  const [sleighGiftLap, setSleighGiftLap] = useState(-1);
+  const sleigh = useStore(sleighView);
   const [openWindow, setOpenWindow] = useState<WindowId | null>(null);
   /** The bench the player sits on, and whether they cleared the screen for a picture */
   const [seat, setSeat] = useState<Seat | null>(null);
@@ -323,6 +329,9 @@ export function App() {
       if (which === 'get-off') return cycleActs.current.end('off');
       if (which === 'hop-on') return pillionActs.current.on();
       if (which === 'hop-off') return pillionActs.current.off('off');
+      if (which === 'sleigh-board' || which === 'sleigh-again') return sleighActs.current.board();
+      if (which === 'sleigh-off') return sleighActs.current.off('off');
+      if (which === 'sleigh-gift') return sleighActs.current.gift();
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
         sfx.unlock();
@@ -365,6 +374,7 @@ export function App() {
   /** The West Parking cycles (below): on and off, for the action button and E */
   const cycleActs = useRef<{ mount: () => void; end: (stop: RideStop) => void }>({ mount: () => {}, end: () => {} });
   const pillionActs = useRef<{ on: () => void; off: (why: 'off' | 'rider' | 'gone' | 'scene' | 'travel') => void }>({ on: () => {}, off: () => {} });
+  const sleighActs = useRef<{ board: () => void; off: (why: 'off' | 'landed' | 'scene' | 'travel') => void; gift: () => void }>({ board: () => {}, off: () => {}, gift: () => {} });
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
@@ -635,6 +645,7 @@ export function App() {
   const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => {
     // a trip by the map leaves the cycle behind: it goes back to its stand
     if (bikeLive.on) cycleActs.current.end('travel');
+    sleighActs.current.off('travel');
     pillionActs.current.off('travel');
     setTeleportCmd({ position, yaw, snap, nonce: Date.now() });
   }, []);
@@ -1007,10 +1018,12 @@ export function App() {
     window.setTimeout(() => setFriendBanner('off'), 6000);
   };
   wearIdRef.current = wearIdNow;
-  guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
+  guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat && !onSleigh };
   /** While a guard asks, the action button is his question */
   // on a cycle the action button is Get off; next to one it is Ride Cycle
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
+  /** The sleigh boards and the player stands by it */
+  const sleighBoards = sleigh.phase === 'live' && sleigh.near && sleigh.stage === 'board' && sleigh.left > 0 && !riding && !pillion;
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1083,7 +1096,7 @@ export function App() {
   const mountBike = () => {
     const { x, z } = playerPosRef.current;
     const b = bikeNear(x, z);
-    if (!b || onStage.current || bikeLive.on || pillionLive.on || seat) return;
+    if (!b || onStage.current || bikeLive.on || pillionLive.on || sleighLive.on || seat) return;
     sfx.unlock();
     sfx.cycleOn();
     if (bikeLive.bike !== b.bike) bikeLive.pose.y = 0; // off the stand, on the ground
@@ -1111,7 +1124,7 @@ export function App() {
     const { x, z } = playerPosRef.current;
     const id = hopTarget(x, z, crowd.people.values());
     const p = id ? crowd.people.get(id) : undefined;
-    if (!id || !p || onStage.current || bikeLive.on || pillionLive.on || seat) return;
+    if (!id || !p || onStage.current || bikeLive.on || pillionLive.on || sleighLive.on || seat) return;
     sfx.unlock();
     sfx.cycleOn();
     thumbStick.release();
@@ -1133,6 +1146,66 @@ export function App() {
     else if (why === 'rider' || why === 'gone') sayCopy((c) => ({ title: c.cycle.riderGone, body: '' }));
   };
   pillionActs.current = { on: hopOn, off: hopOff };
+  // ---- Santa's Sleigh Ride (seasons/christmas/sleighRide.ts, SleighLayer.tsx), Dec 24-26: Board by the parked sleigh while it boards (a free
+  // seat of six), ride the lap seated (the stick rests; a selfie, a wave and the reactions work), Drop Gift once a lap (the instant catch's
+  // coins and daily cap), and step off at landing, so the seats stay fair: Fly Again boards the next lap. Step off before the lift; a seat,
+  // a scene of this player's own or a trip by the map takes them off too, onto the pad
+  const secondsToBoard = () => Math.ceil(SLEIGH_LOOP - ((sleighNow() / 1000) % SLEIGH_LOOP));
+  const boardSleigh = () => {
+    const v = sleighView.get();
+    if (v.phase !== 'live' || v.stage !== 'board' || v.left <= 0 || !v.near || onStage.current || bikeLive.on || pillionLive.on || sleighLive.on || seat) return;
+    sfx.unlock();
+    const i = freeSleighSeat(sleighBridge.taken());
+    if (i < 0) return sayCopy((c) => c.sleigh.full(secondsToBoard()));
+    thumbStick.release();
+    Object.assign(sleighLive, { on: true, seat: i, lap: v.lap });
+    setOnSleigh(true);
+    setSelectedNpc(null);
+    sfx.sleighBells();
+    sayCopy((c) => c.sleigh.boarded(i + 1, v.left));
+  };
+  const leaveSleigh = (why: 'off' | 'landed' | 'scene' | 'travel') => {
+    if (!sleighLive.on) return;
+    const aloft = sleighView.get().stage !== 'board';
+    sleighLive.on = false;
+    setOnSleigh(false);
+    if (why === 'landed') {
+      setFlewSleigh(true);
+      sayCopy((c) => c.sleigh.landed);
+    } else if (why === 'scene' && aloft) sayCopy((c) => c.sleigh.gone);
+  };
+  const dropSleighGift = () => {
+    const v = sleighView.get();
+    if (!sleighLive.on || v.stage !== 'fly' || sleighLive.giftLap === sleighLive.lap) return;
+    sfx.unlock();
+    sleighLive.giftLap = sleighLive.lap;
+    setSleighGiftLap(sleighLive.lap);
+    sleighBridge.dropGift();
+    sfx.sleighBells(false);
+    const coins = gift(day, FESTIVE_PAY.catch) ? FESTIVE_PAY.catch.coins : 0;
+    if (coins) sfx.coins();
+    sayCopy((c) => c.sleigh.gift(coins));
+    // everyone near sees it fall from this seat, and the bubble
+    if (startSay(GIFT_ACT, true)) sendActPacedRef.current('', GIFT_ACT);
+  };
+  sleighActs.current = { board: boardSleigh, off: leaveSleigh, gift: dropSleighGift };
+  // the lap boarded for is over (the next one has begun): stepped off at the pad. Two who took one seat in the same breath: one moves over
+  const sleighClash = useRef(0);
+  useEffect(() => {
+    if (!onSleigh) return;
+    if (sleigh.phase !== 'live') return sleighActs.current.off('scene');
+    if (sleigh.lap > sleighLive.lap) return sleighActs.current.off('landed');
+    if (sleigh.stage !== 'board' || !sleighBridge.taken().has(sleighLive.seat)) return;
+    window.clearTimeout(sleighClash.current);
+    sleighClash.current = window.setTimeout(() => {
+      const taken = sleighBridge.taken();
+      if (!sleighLive.on || !taken.has(sleighLive.seat) || sleighView.get().stage !== 'board') return;
+      const i = freeSleighSeat(taken);
+      if (i < 0) return sleighActs.current.off('off');
+      sleighLive.seat = i;
+    }, 250 + Math.random() * 900);
+  }, [onSleigh, sleigh]);
+  useEffect(() => () => window.clearTimeout(sleighClash.current), []);
   const ringBell = useCallback(() => {
     if (!bikeLive.on) return;
     sfx.unlock();
@@ -1151,7 +1224,7 @@ export function App() {
   const ptSince = useRef(cooldownSince());
   const lappedToday = progress.conduct.day === day && (progress.conduct.counts.lap ?? 0) >= 1;
   // never during an errand, a match or a seat; a window only makes everything wait
-  ptInput.current.freedom = cutOn || session || seat ? 'busy' : busy ? 'paused' : 'free';
+  ptInput.current.freedom = cutOn || session || seat || onSleigh ? 'busy' : busy ? 'paused' : 'free';
   ptInput.current.eligible = ptEligible({ conduct: progress.conduct.score, hour, now: Date.now(), until: ptUntil.current, since: ptSince.current, lappedToday });
   ptInput.current.alert = ptAlert(progress.conduct.score);
   ptInput.current.night = ptNightDuty(progress.conduct.score, hour);
@@ -1206,6 +1279,9 @@ export function App() {
   useEffect(() => {
     if (pillion && (seat || session || immersive || asleep || cutOn)) pillionActs.current.off('scene');
   }, [pillion, seat, session, immersive, asleep, cutOn]);
+  useEffect(() => {
+    if (onSleigh && (seat || session || immersive || asleep || cutOn)) sleighActs.current.off('scene');
+  }, [onSleigh, seat, session, immersive, asleep, cutOn]);
   const onVipSofa = seat?.id === VIP_SEAT_ID;
   const selfieAllowed = roaming && hasArrived && !titleOn && !asleep && (!seat || onVipSofa) && !snapping && !ptChasing && !cutOn;
   /** Make It Rain from his sofa or from a selfie beside him (he is in the picture): the same act as the spot by him */
@@ -1273,8 +1349,8 @@ export function App() {
     }, 420);
   };
   const selfieCaption = useMemo<SelfieCaption>(
-    () => ({ place: placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
-    [vibe, district, palette.timeLabel]
+    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
+    [vibe, district, palette.timeLabel, onSleigh]
   );
   // For shots: `?selfie=1` raises the phone after arrival, with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
   // `&spitch=N`; `&snap=1` presses the shutter too (the frame and the look come from the saved choice, see the shots' `storage`)
@@ -1771,9 +1847,9 @@ export function App() {
       // whole degrees: the compass needs no finer, and an unchanged value skips App's re-render (it came 10 times a second on any turn)
       setHeadingDeg(Math.round(heading) % 360);
       setSpot(asleepRef.current ? null : spotNear(x, z));
-      setBikeHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && bikeNear(x, z) !== null);
+      setBikeHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && !sleighLive.on && bikeNear(x, z) !== null);
       // a live rider to hop on behind; on a back seat, a rider who got off, went in or left steps this player down
-      setHopHere(!asleepRef.current && !bikeLive.on && !pillionLive.on ? hopTarget(x, z, crowd.people.values()) : null);
+      setHopHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && !sleighLive.on ? hopTarget(x, z, crowd.people.values()) : null);
       if (pillionLive.on) {
         const rider = crowd.people.get(pillionLive.rider);
         if (!riderHolds(rider)) pillionActs.current.off(rider && rider.placed && !rider.away ? 'rider' : 'gone');
@@ -2071,6 +2147,12 @@ export function App() {
 
       <ProfileDrawer npc={selectedNpc} teasing={tier === 'low'} onWave={(npc) => waveAt({ kind: 'npc', id: npc.id, name: npc.name.split(' ')[0] })} onClose={() => setSelectedNpc(null)} />
 
+      {onSleigh && sleigh.caption && !hudHidden && (
+        <div className="sleigh-caption" role="status" aria-live="polite">
+          <span className="sleigh-caption-who">🎅 {COPY[vibe].sleigh.pilot}</span>
+          <span>{COPY[vibe].sleigh.captions[sleigh.caption]}</span>
+        </div>
+      )}
       {livePeer && roaming && !hudHidden && !selfieMode && (
         <LiveCard id={livePeer} onAct={actAt} onGreet={greetAt} invited={invite?.id === livePeer ? invite.kind : null} onWave={waveAtLive} onClose={closeLive} />
       )}

@@ -41,11 +41,18 @@ export const RIDE = 65536;
  * Clients from before it see somebody sitting in the air behind a rider, and hubs from before it pass on only a sitter
  */
 export const PILLION = 131072;
-const BITS = 262143;
+/**
+ * On Santa's sleigh (seasons/christmas/sleighRide.ts), with the sit bit, and its seat in SLEIGH_SEAT's three bits (seat + 1). Every screen
+ * seats them on the sleigh it flies; a screen whose sleigh is not flying today (`LiveCrowd.sleighShown`) does not show them at all, so a
+ * tester's `?sleigh=1` never puts somebody in the sky for everyone. Clients from before it see a sitter in the air
+ */
+export const SLEIGH = 262144;
+export const SLEIGH_SEAT = 524288;
+export const BITS = 4194303;
 /** This screen's own player, as a rider a passenger is paired with (never a channel id: those are the hub's 'hub' or a peer's own) */
 export const ME = '#me';
 /** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it, 65536 riding,
- *  131072 on a back seat) */
+ *  131072 on a back seat, 262144..2097152 on Santa's sleigh and its seat) */
 export type PoseRow = [number, number, number, number, number];
 /** The bench a body sits on, as it travels: its index in SEATS and the place (0 left, 1 middle, 2 right) */
 export interface SeatState {
@@ -107,6 +114,8 @@ export interface LivePerson {
   /** on somebody's back seat (PILLION), and whose: a rider's id, ME (this screen's own player) or null (no rider found: where they say) */
   pillion: boolean;
   pillionOf: string | null;
+  /** on Santa's sleigh: the seat (0..5), or -1 */
+  sleighSeat: number;
 }
 
 /**
@@ -124,7 +133,9 @@ export const YES = { shake: 14, bump: 15, selfie: 16 } as const;
 export const BELL = 17;
 /** Hopped on somebody's back seat (presence/pillion.ts): addressed to the rider, a bubble over the passenger for everyone near */
 export const HOP_ACT = 18;
-export const LAST_ACT = HOP_ACT;
+/** A gift dropped from Santa's sleigh (seasons/christmas/sleighRide.ts): everyone near sees it fall from the rider's seat, and the bubble */
+export const GIFT_ACT = 19;
+export const LAST_ACT = GIFT_ACT;
 /** How long a speech bubble stays up */
 export const SAY_SECONDS = 4.5;
 export const readAct = (raw: unknown): number | null => (Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) <= LAST_ACT ? (raw as number) : null);
@@ -154,15 +165,22 @@ export function readPose(raw: unknown): PoseRow | null {
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
   return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false, sleighSeat = -1): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
   const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
   const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
   const selfie = snap ? SNAP_ON + pose * SNAP_POSE + (snap.stick ? SNAP_STICK : 0) + shots * SNAP_SHOT : 0;
   const benched = sit && seat && Number.isInteger(seat.bench) && seat.bench >= 0 && seat.bench < 31 && Number.isInteger(seat.slot) && seat.slot >= 0 && seat.slot < 3;
   const bench = benched ? (seat.slot + 1) * SEAT_SLOT + (seat.bench + 1) * SEAT_BENCH : 0;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion ? 0 : bench) + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0)];
+  const sleigh = sit && !ride && !pillion && Number.isInteger(sleighSeat) && sleighSeat >= 0 && sleighSeat < 6 ? SLEIGH + (sleighSeat + 1) * SLEIGH_SEAT : 0;
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion || sleigh ? 0 : bench) + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0) + sleigh];
 };
+/** The sleigh seat in a place's bits (0..5), or -1 */
+export function readSleighSeat(bits: number): number {
+  if (!(bits & 2) || !(bits & SLEIGH)) return -1;
+  const seat = ((bits >> 19) & 7) - 1;
+  return seat >= 0 && seat < 6 ? seat : -1;
+}
 /** The bench in a place's bits, or null */
 export function readSeat(bits: number): SeatState | null {
   const slot = ((bits >> 9) & 3) - 1;
@@ -189,8 +207,21 @@ const JUMP = 7;
 /** How fast others are eased to their last place a second: across the ground, and up and down (quicker, so a hop lands when it lands) */
 export const EASE = { ground: 9, height: 16 };
 
+/** A sleigh seat as a screen flies it: the sitter's soles and the way they face */
+export interface SleighSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+const _sleigh: SleighSpot = { x: 0, y: 0, z: 0, yaw: 0 };
+
 export class LiveCrowd {
   readonly people = new Map<string, LivePerson>();
+  /** Santa's sleigh flies on this screen today (the season's layer says so): only then are its riders shown */
+  sleighShown = false;
+  /** Where this screen's sleigh puts a sitter of `seat` now (the season's layer fills it in), into `out` */
+  sleighSeat: ((seat: number, out: SleighSpot) => SleighSpot | null) | null = null;
 
   /** Everyone on the channel; whoever is missing has left */
   roster(list: ReadonlyArray<{ id: string; card: LiveCard }>): void {
@@ -199,14 +230,16 @@ export class LiveCrowd {
     for (const { id, card } of list) {
       const old = this.people.get(id);
       if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null });
+      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1 });
     }
   }
 
   place(id: string, row: PoseRow): void {
     const p = this.people.get(id);
     if (!p) return;
-    p.away = (row[4] & AWAY) !== 0;
+    p.sleighSeat = readSleighSeat(row[4]);
+    // a rider of a sleigh that does not fly here today (a tester's preview): not on this campus at all
+    p.away = (row[4] & AWAY) !== 0 || (p.sleighSeat >= 0 && !this.sleighShown);
     if (p.away) {
       p.placed = false;
       p.snapOn = false;
@@ -344,5 +377,15 @@ export class LiveCrowd {
     }
     // the riders are where this frame draws them: now their passengers, on the carriers
     this.pairPillions(me);
+    // and the sleigh's riders, each in their seat of the sleigh this screen flies
+    for (const p of this.people.values()) {
+      if (p.sleighSeat < 0 || !p.placed) continue;
+      const s = this.sleighSeat?.(p.sleighSeat, _sleigh);
+      if (!s) continue;
+      p.x = s.x;
+      p.y = s.y;
+      p.z = s.z;
+      p.yaw = s.yaw;
+    }
   }
 }

@@ -1,8 +1,29 @@
 # Handoff
 
-_Last updated: 2026-12-20 (night). Update this file at the end of every session._
+_Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (late night): Santa's Sleigh Ride. Commit `STEP2_COMMIT`, pushed and deployed on the user's word:** Cloudflare Pages
+  deployment **`STEP2_DEPLOY`**. Verify ALL CHECKS PASSED; nothing was looked at on screen (no screenshots or browser captures, as asked).
+  - **What (Appendix A of [NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md), the user's answers):** `seasons/christmas/sleighRide.ts` (pure),
+    `sleighMesh.ts` (one call, no shadow), `SleighLayer.tsx` (in ChristmasCampus). The pad is the open terrace east of the tree (`PAD`
+    42, -6.5, 8.2 u from it, nose west). A 75 s lap from each screen's own clock: 15 s boarding, a 3 s lift, 53 s round the Buddha
+    Courtyard, the Red Tower, the Avenue and Auditorium, the Bus Yard and the East Road (426 u, lowest clearance 4.81 over the bounds wall,
+    top 24.1), a 4 s landing. **Dates (IST):** a countdown sign through Dec 23, live Dec 24-26, parked with "See you next Christmas" Dec 27
+    to Jan 1. `?sleigh=1|soon|parked|0` previews it any day (and turns Christmas on); `?sleighat=0..1` holds a moment of the lap.
+  - **Riding:** *Board Santa's Sleigh* by the parked sleigh while it boards (lowest free seat of six; full says when the next one boards);
+    *Step off* before the lift; *Drop Gift 🎁* once a lap in flight (act `GIFT_ACT` 19: the gift falls from the seat on every screen near,
+    and pays `FESTIVE_PAY.catch` 15 coins under its own 10-a-day cap; no KV, no votes). **At landing everyone steps off** onto their
+    seat's own spot (`stepOffSpot`, all six open ground), then *Fly Again ✨* boards the next lap. A seat, scene, sleep or map trip takes
+    the player off onto the pad. Player holds the body on the cushion like the back seat (controller held, the view and a selfie's lens
+    turn with it, the body leans with it). Santa's lines as a caption for riders (`captionAt`, 7 places), the selfie stamp *Sky Selfie*.
+  - **Network:** the seat is pose bits `SLEIGH` 262144 + seat in three bits from 524288 (`BITS` 4194303, exported). Riders are shown
+    only where the sleigh flies today (`crowd.sleighShown`), so a `?sleigh=1` tester is never in the public sky; an old client sees a
+    sitter in the air. Every screen seats remote riders on its own sleigh (`crowd.sleighSeat`).
+  - **Santa hats (0 calls):** Biscuit (`dogModel.ts` `hat`, +96 triangles on the head bone, 1,236 in all) and Sheru Bhai (`sheruRig.ts` `hat`, head
+    part, +164 triangles) at Christmas. The sleigh: 3,244 triangles on Full, 2,478 on Fast.
+  - **Budget:** Full worst view 47 calls, 58 on a shadow-redraw frame with 7 remote heroes (<= 60); Fast 43/54, 87% of Full's triangles.
+  - **Next:** Step 3 (Supabase Ops and the demo chat) below; watch the first live laps on Dec 24 for riders' seats and the gift.
 - **2026-12-20 (late night): Supabase plan, docs only.** **[docs/SUPABASE_PLAN.md](SUPABASE_PLAN.md)**: Option A for everything
   (Pages Functions to Supabase; the browser never calls `*.supabase.co`, no `supabase-js` in the bundle), votes stay on KV, the
   5-message demo chat (addressee only, server filter and quota, a device secret, 40/day hashed-IP backstop, 7-day retention, the

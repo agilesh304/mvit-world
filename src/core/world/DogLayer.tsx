@@ -10,6 +10,7 @@ import { DetailZone } from '../perf/detailZones';
 import { DOG_REACH, type DogBrain, type DogEvent } from './dog';
 import { DOG_ZONE_REACH, createDogMesh, poseDog, restingAnim } from './dogRig';
 import { loadDogModel, poseDogModel, type DogModel } from './dogModel';
+import { requestedSeason } from '../../seasons/calendar';
 
 /**
  * The model of Biscuit (dogModel.ts; its loader and decoder come in a chunk of their own), loaded once and kept for the visit: a remount
@@ -18,7 +19,7 @@ import { loadDogModel, poseDogModel, type DogModel } from './dogModel';
  */
 let dogModel: Promise<DogModel> | null = null;
 function loadBiscuit(): Promise<DogModel> {
-  dogModel ??= loadDogModel();
+  dogModel ??= loadDogModel(undefined, { hat: requestedSeason() === 'christmas' }); // a Santa hat at Christmas, in the same mesh
   dogModel.catch(() => {
     dogModel = null; // tried again on the next visit
   });

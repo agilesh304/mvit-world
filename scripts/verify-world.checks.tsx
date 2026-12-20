@@ -84,7 +84,12 @@ import { BIKE_MAX, BIKE_PART, bikeGeometry, createBikeMesh } from '../src/core/w
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory, upvoteCount, upvotedBy, upvoters, withUpvote } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
-import { BELL, BUMP, HOP_ACT, LAST_ACT, ME, OFFER, PHRASE, PHRASES, PILLION, QUICK_LINES, YES, readAct } from '../src/core/presence/crowd';
+import { BELL, BITS, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, ME, OFFER, PHRASE, PHRASES, PILLION, QUICK_LINES, SLEIGH, YES, readAct, readSleighSeat } from '../src/core/presence/crowd';
+import {
+  BOARD, BOARD_AT, BOARD_CLOSE, BOARD_REACH, CAPTION_SECONDS, FLIGHT_LENGTH, FLY, LAND, LIFT, LIFT_Y, LOOP as SLEIGH_LOOP, PAD as SLEIGH_PAD, SANTA_SEAT, SEATS as SLEIGH_SEATS,
+  SEAT_COUNT as SLEIGH_SEAT_COUNT, SLEIGH_SIZE, TOP_SPEED, captionAt, daysToTakeOff, flightAt, freeSeat, pointAt, seatPlace, sleighPhase, sleighPoint, stepOffSpot as sleighStepOff, type CaptionKey,
+} from '../src/seasons/christmas/sleighRide';
+import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
 import { isInAppBrowser } from '../src/core/fullscreen';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
@@ -367,13 +372,17 @@ heldBudget.visible = true;
 // Sheru Bhai and his bodyguards (one rig call near the gazebo steps, each tier its own build) and Make It Rain (one more, counted as if
 // always playing)
 const SHERU_BOUNDS = new THREE.Sphere(new THREE.Vector3(LOUNGE_MIDDLE[0], 1.4, LOUNGE_MIDDLE[1]), 4.4);
-const sheruTiers = { full: createSheruMesh(true, SHERU_BOUNDS).mesh, fast: createSheruMesh(false, SHERU_BOUNDS).mesh };
+// (in his Christmas hat, the heavier build)
+const sheruTiers = { full: createSheruMesh(true, SHERU_BOUNDS, true).mesh, fast: createSheruMesh(false, SHERU_BOUNDS, true).mesh };
 for (const m of Object.values(sheruTiers)) tagZone(m, sheruZone(...LOUNGE_MIDDLE));
 const rainBudget = tagZone(createRainMesh(), sheruZone(...LOUNGE_MIDDLE));
 rainBudget.visible = VIP_ON;
 // The cycles (world/bikeMesh.ts): one instanced call in every view, each tier its own build; counted with the stand's three and one ridden
 const bikeTiers = { full: createBikeMesh(true).mesh, fast: createBikeMesh(false).mesh };
 for (const m of Object.values(bikeTiers)) m.count = BIKE_STAND.count + 1;
+// Santa's sleigh (seasons/christmas/sleighMesh.ts), Christmas: one call, never culled (it flies anywhere), so counted in every view; no shadow
+const sleighTiers = { full: createSleighMesh(true).mesh, fast: createSleighMesh(false).mesh };
+extras.add(sleighTiers.full, sleighTiers.fast);
 extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
@@ -404,6 +413,8 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   sheruTiers.fast.visible = scene === low;
   bikeTiers.full.visible = scene === full;
   bikeTiers.fast.visible = scene === low;
+  sleighTiers.full.visible = scene === full;
+  sleighTiers.fast.visible = scene === low;
   for (const { name, p: [x, , z] } of stops) {
     stoneAtWorst(x);
     aimSun(sun, day, x, z);
@@ -1957,7 +1968,7 @@ function plateOf(id: string) {
 console.log('\n== Live students and votes ==');
 {
   const card = readCard({ name: '  <b>Divya</b>\n S  ', dept: 'AI&DS', colour: 'red;', style: 'robot' });
-  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 2 ** 20 + 255])![4] === 255 && readCard(null).name === 'Student');
+  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 2 ** 22 + 255])![4] === 255 && readCard(null).name === 'Student');
   const c = new LiveCrowd();
   c.roster(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, card })));
   const full = c.people.size;
@@ -2383,7 +2394,7 @@ console.log('\n== Live students and votes ==');
     const voices = [COPY.general, COPY.local];
     const phrasesOk = voices.every((x) => x.person.phrases.length === PHRASES && new Set(x.person.phrases).size === PHRASES && x.person.phrases.every((l) => l.length > 3 && [...l].length <= 24));
     const greetsOk = voices.every((x) => GREET_KINDS.every((k) => { const g = x.person.greet[k]; return [g.button, g.offer, g.yes, g.accept, g.invite('Asha'), g.sent('Asha')].every((t) => t.length > 0 && t.length <= 44) && g.invite('Asha').includes('Asha'); }) && x.person.bell.length > 0 && x.person.hop.length > 0 && x.person.tooFar('Asha').includes('Asha'));
-    const numbers = [...Array.from({ length: QUICK_LINES }, (_, i) => i), BUMP, ...Array.from({ length: PHRASES }, (_, i) => PHRASE + i), ...GREET_KINDS.map((k) => OFFER[k]), ...GREET_KINDS.map((k) => YES[k]), BELL, HOP_ACT];
+    const numbers = [...Array.from({ length: QUICK_LINES }, (_, i) => i), BUMP, ...Array.from({ length: PHRASES }, (_, i) => PHRASE + i), ...GREET_KINDS.map((k) => OFFER[k]), ...GREET_KINDS.map((k) => YES[k]), BELL, HOP_ACT, GIFT_ACT];
     const distinct = new Set(numbers).size === numbers.length && Math.max(...numbers) === LAST_ACT && GREET_KINDS.every((k) => greetOf(OFFER[k])?.kind === k && greetOf(OFFER[k])?.yes === false && greetOf(YES[k])?.yes === true) && greetOf(PHRASE) === null && greetOf(BELL) === null && greetOf(HOP_ACT) === null && readAct(HOP_ACT) === HOP_ACT;
     check('the reaction bar holds six campus phrases in both voices; handshake, fist bump and selfie together have their own offer and yes; every act is its own number', phrasesOk && greetsOk && distinct && SAY_COOLDOWN >= 0.95, `phrases ${phrasesOk}, greetings ${greetsOk}, numbers ${distinct}`);
   // ---- Riding doubles (presence/pillion.ts): who may hop on, the seat on the carrier on every screen, never pushed off, never stuck
@@ -3310,6 +3321,142 @@ console.log('\n== Pondicherry Christmas ==');
     const kept = parseProgress(JSON.parse(JSON.stringify(p)));
     check('the first star of a day pays 10, a catch 15 up to ten a day, again tomorrow, never twice by turning the clock back', wished === 10 && caught === 150 && giftCoins(kept, d1, FESTIVE_PAY.wish).next.coins === kept.coins && giftCoins(kept, '2026-12-21', FESTIVE_PAY.wish).next.coins === kept.coins + 10 && giftCoins(kept, '2026-12-19', FESTIVE_PAY.catch).next.coins === kept.coins);
   }
+  // ---- Santa's Sleigh Ride (seasons/christmas/sleighRide.ts, SleighLayer.tsx, sleighMesh.ts): the days, a closed lap clear of the campus,
+  // the pad and its step-off spots, the seats as pose bits, riders shown only where it flies, the gift, the copy, the mesh
+  {
+    const ist = (m: number, d: number, h = 12) => Date.UTC(2026, m - 1, d, h) - 5.5 * 3600e3;
+    const days: Array<[number, number, string]> = [[11, 30, 'off'], [12, 1, 'soon'], [12, 20, 'soon'], [12, 23, 'soon'], [12, 24, 'live'], [12, 25, 'live'], [12, 26, 'live'], [12, 27, 'parked'], [12, 31, 'parked'], [1, 1, 'parked'], [1, 2, 'off'], [7, 9, 'off']];
+    const wrongDays = days.filter(([m, d, want]) => sleighPhase(m === 1 ? ist(m, d) + 365 * 864e5 : ist(m, d)) !== want).map(([m, d]) => `${d}/${m}`);
+    const edges = sleighPhase(ist(12, 23, 23.99)) === 'soon' && sleighPhase(ist(12, 24, 0.01)) === 'live' && sleighPhase(ist(12, 26, 23.99)) === 'live' && sleighPhase(ist(12, 27, 0.01)) === 'parked';
+    const flags = sleighPhase(ist(7, 9), '?sleigh=1') === 'live' && sleighPhase(ist(12, 25), '?sleigh=0') === 'off' && sleighPhase(ist(7, 9), '?sleigh=soon') === 'soon' && sleighPhase(ist(7, 9), '?sleigh=parked') === 'parked';
+    const season = requestedSeason('?sleigh=1', new Date(ist(7, 9))) === 'christmas' && requestedSeason('?sleigh=0', new Date(ist(7, 9))) !== 'christmas';
+    check('the sleigh counts down through December, flies Dec 24-26 (IST), stands parked to Jan 1, and ?sleigh= previews it (Christmas on)',
+      wrongDays.length === 0 && edges && flags && season && daysToTakeOff(ist(12, 23)) === 1 && daysToTakeOff(ist(12, 20)) === 4 && daysToTakeOff(ist(12, 25)) === 0,
+      wrongDays.join(', ') || `boarding ${BOARD} s, lift ${LIFT} s, flight ${FLY} s, landing ${LAND} s`);
+
+    // the lap: parked, straight up, round the campus, straight down onto the pad, and it starts and ends there; no jumps
+    const a: [number, number, number] = [0, 0, 0];
+    const b: [number, number, number] = [0, 0, 0];
+    pointAt(0, a);
+    pointAt(FLIGHT_LENGTH, b);
+    const top = [SLEIGH_PAD.x, SLEIGH_PAD.y + LIFT_Y, SLEIGH_PAD.z];
+    const closed = Math.hypot(a[0] - top[0], a[1] - top[1], a[2] - top[2]) < 1e-6 && Math.hypot(b[0] - top[0], b[1] - top[1], b[2] - top[2]) < 1e-6;
+    let jump = 0;
+    let prev = flightAt(0);
+    let maxY = 0;
+    let tilt = 0;
+    let minClear = Infinity;
+    let clearAt = '';
+    const o = { x: 0, y: 0, z: 0 };
+    const highest = (x: number, z: number) => {
+      let h = 0;
+      for (const s of solidsNear(x, z)) if (s.tag !== 'ground' && distToSolid(x, z, s) < 0.3 && s.y1 > h) h = s.y1;
+      for (const t of trunks) if (Math.hypot(t.x - x, t.z - z) < t.r + 0.3 && t.y + t.r > h) h = t.y + t.r;
+      return h;
+    };
+    const parked = flightAt(0);
+    const landed = flightAt(SLEIGH_LOOP * 1000 - 1);
+    for (let ms = 50; ms < SLEIGH_LOOP * 1000; ms += 50) {
+      const p = flightAt(ms);
+      jump = Math.max(jump, Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z));
+      prev = { ...p };
+      maxY = Math.max(maxY, p.y);
+      tilt = Math.max(tilt, Math.abs(p.bank), Math.abs(p.pitch));
+      if (p.stage !== 'fly') continue;
+      for (const lx of [-SLEIGH_SIZE.half, 0, SLEIGH_SIZE.half]) for (const lz of [SLEIGH_SIZE.back, 0, 2, SLEIGH_SIZE.front]) {
+        sleighPoint(p, lx, 0, lz, o);
+        const c = o.y - highest(o.x, o.z);
+        if (c < minClear) [minClear, clearAt] = [c, `(${o.x.toFixed(1)}, ${o.y.toFixed(1)}, ${o.z.toFixed(1)})`];
+      }
+    }
+    const onPad = (p: typeof parked) => Math.hypot(p.x - SLEIGH_PAD.x, p.y - SLEIGH_PAD.y, p.z - SLEIGH_PAD.z) < 0.01;
+    check('the sleigh\'s lap is closed (lifts off and lands on the pad), smooth, and flies at least 3.5 above every roof, wall and tree top',
+      closed && onPad(parked) && onPad(landed) && parked.stage === 'board' && landed.stage === 'land' && jump < TOP_SPEED * 0.05 * 1.3 + 0.02 && minClear >= 3.5 && maxY < 40 && tilt <= 0.45 + 1e-9,
+      `${FLIGHT_LENGTH.toFixed(0)} u at up to ${TOP_SPEED.toFixed(1)} u/s, lowest clearance ${minClear.toFixed(2)} at ${clearAt}, top ${maxY.toFixed(1)}, lean ${tilt.toFixed(2)} rad, step ${jump.toFixed(3)} u`);
+
+    // the pad: nothing stands in the parked sleigh's footprint; each seat steps off onto its own open, walkable spot within boarding reach
+    const blocked: string[] = [];
+    for (let lx = -SLEIGH_SIZE.half; lx <= SLEIGH_SIZE.half + 1e-6; lx += SLEIGH_SIZE.half / 2) for (let lz = SLEIGH_SIZE.back; lz <= SLEIGH_SIZE.front + 1e-6; lz += 0.5) {
+      sleighPoint(parked, lx, 0, lz, o);
+      if (highest(o.x, o.z) > 0.05 || !inWalkable(o.x, o.z)) blocked.push(`(${o.x.toFixed(1)}, ${o.z.toFixed(1)})`);
+    }
+    const spots = Array.from({ length: SLEIGH_SEAT_COUNT }, (_, i) => sleighStepOff(i));
+    const spotFaults = spots.flatMap((s, i) => [
+      ...(highest(s.x, s.z) > 0.05 || !inWalkable(s.x, s.z, 0.4) ? [`seat ${i + 1}'s spot is not open ground`] : []),
+      ...(Math.hypot(s.x - BOARD_AT.x, s.z - BOARD_AT.z) > BOARD_REACH - 0.5 ? [`seat ${i + 1}'s spot is out of boarding reach`] : []),
+      ...(spots.some((t, j) => j !== i && Math.hypot(s.x - t.x, s.z - t.z) < 0.8) ? [`seat ${i + 1}'s spot is shared`] : []),
+    ]);
+    const treeAway = Math.hypot(SLEIGH_PAD.x - TREE.x, SLEIGH_PAD.z - TREE.z);
+    check('the sleigh parks on open ground about 8 u from the tree, and every rider steps off onto an open spot of their own by it',
+      blocked.length === 0 && spotFaults.length === 0 && treeAway > 6 && treeAway < 12, [...blocked.slice(0, 3), ...spotFaults.slice(0, 3)].join('; ') || `${treeAway.toFixed(1)} u from the tree`);
+
+    // the seats: six inside the body behind Santa, apart; the lowest free one is picked
+    const inside = SLEIGH_SEATS.every((s) => Math.abs(s.x) < SLEIGH_SIZE.half - 0.3 && s.z > SLEIGH_SIZE.back + 0.3 && s.z < SANTA_SEAT.z - 0.4) && SLEIGH_SEATS.every((s, i) => SLEIGH_SEATS.every((t, j) => i === j || Math.hypot(s.x - t.x, s.z - t.z) >= 0.5));
+    const picks = freeSeat(new Set()) === 0 && freeSeat(new Set([0, 1])) === 2 && freeSeat(new Set([0, 1, 2, 3, 4, 5])) === -1;
+    const seat = seatPlace(flightAt(30_000), 4, { x: 0, y: 0, z: 0, yaw: 0 });
+    check('six seats inside the sleigh behind Santa, a rider takes the lowest free one, and sits on it in the air', inside && picks && SLEIGH_SEAT_COUNT === 6 && seat.y > 10, `seat 5 at height ${seat.y.toFixed(1)} 30 s into a lap`);
+
+    // the seat as pose bits: through a hub's readPose; never with a cycle or a back seat or a bench; dropped whole by an older mask
+    const rows = Array.from({ length: 6 }, (_, k) => readPose(packPose(42, 9, -6, 1, false, true, null, null, false, false, k))!);
+    const bitsOk = rows.every((r, k) => readSleighSeat(r[4]) === k && (r[4] & 2) !== 0 && readSeat(r[4]) === null) && BITS === 2 ** 22 - 1;
+    const notWith = readSleighSeat(packPose(0, 0, 0, 0, false, true, null, null, true, false, 2)[4]) === -1 && readSleighSeat(packPose(0, 0, 0, 0, false, true, null, null, false, true, 2)[4]) === -1 && readSleighSeat(packPose(0, 0, 0, 0, false, false, null, null, false, false, 2)[4]) === -1;
+    const benchDropped = readSeat(packPose(0, 0, 0, 0, false, true, null, { bench: 3, slot: 1 }, false, false, 1)[4]) === null;
+    const oldMask = rows.every((r) => ((r[4] & 262143) & SLEIGH) === 0 && readSleighSeat(r[4] & 262143) === -1);
+    check('a sleigh seat travels as pose bits (SLEIGH and three seat bits) through a hub, never with a cycle, a back seat or a bench, and an older client drops them', bitsOk && notWith && benchDropped && oldMask);
+
+    // riders: shown only on a screen where the sleigh flies today (a tester's ?sleigh=1 puts nobody in the sky for others), seated there
+    const c = new LiveCrowd();
+    c.roster([{ id: 'santa-fan', card: readCard({ name: 'Nila' }) }]);
+    const row = packPose(1, 0, 1, 0, false, true, null, null, false, false, 3);
+    c.place('santa-fan', row);
+    const hidden = c.people.get('santa-fan')!.away;
+    c.sleighShown = true;
+    const at = { x: 0, y: 0, z: 0, yaw: 0 };
+    c.sleighSeat = (k, out) => {
+      seatPlace(flightAt(40_000), k, at);
+      return Object.assign(out, { x: at.x, y: at.y + 0.1, z: at.z, yaw: at.yaw });
+    };
+    c.place('santa-fan', row);
+    for (let i = 0; i < 5; i++) c.step(1 / 60);
+    const r = c.people.get('santa-fan')!;
+    const seated = !r.away && r.sleighSeat === 3 && Math.hypot(r.x - at.x, r.y - at.y - 0.1, r.z - at.z) < 1e-9;
+    check('a sleigh rider is hidden on a screen whose sleigh is not flying, and seated on the sleigh as that screen flies it where it is', hidden && seated);
+
+    // Drop Gift: one act, its own number; pays the instant catch's coins under its daily cap, once a lap
+    const app = readFileSync('src/App.tsx', 'utf8');
+    const dropFn = app.slice(app.indexOf('const dropSleighGift'), app.indexOf('sleighActs.current = {'));
+    const paysCatch = dropFn.includes('gift(day, FESTIVE_PAY.catch)') && dropFn.includes('sleighLive.giftLap === sleighLive.lap') && !/FESTIVE_PAY\.(?!catch)/.test(dropFn) && !/vote|hype/i.test(dropFn);
+    const steps = app.includes("sleigh.lap > sleighLive.lap) return sleighActs.current.off('landed')");
+    check('Drop Gift is act 19, pays the catch\'s 15 coins under its ten-a-day cap once a lap, and touches no votes; riders step off when their lap is over',
+      GIFT_ACT === 19 && LAST_ACT === GIFT_ACT && readAct(GIFT_ACT) === GIFT_ACT && FESTIVE_PAY.catch.coins === 15 && FESTIVE_PAY.catch.paidPerDay === 10 && paysCatch && steps);
+
+    // the pilot's lines: each place once, in order, long enough to read, apart; both voices have every line, the sign and the toasts
+    const heard: CaptionKey[] = [];
+    let lastAt = -1;
+    let gap = Infinity;
+    for (let ms = 0; ms < SLEIGH_LOOP * 1000; ms += 100) {
+      const k = captionAt(flightAt(ms));
+      if (k && k !== heard[heard.length - 1]) {
+        heard.push(k);
+        if (lastAt >= 0) gap = Math.min(gap, ms / 1000 - lastAt);
+        lastAt = ms / 1000;
+      }
+    }
+    const order: CaptionKey[] = ['go', 'courtyard', 'tower', 'avenue', 'busYard', 'eastRoad', 'home'];
+    const voices = [COPY.general, COPY.local];
+    const copyOk = voices.every((v) => order.every((k) => v.sleigh.captions[k].length > 8 && v.sleigh.captions[k].length <= 70) && v.sleigh.soon(3).includes('3') && v.sleigh.boarding(9, 4).includes('9') && v.sleigh.boarded(2, 9).title.includes('2') && v.sleigh.gift(15).title.includes('15') && v.sleigh.gift(0).title.length > 0 && v.sleigh.skySelfie.length > 0 && v.person.gift.length > 0 && v.hud.spots['sleigh-board'].length > 0 && v.hud.spots['sleigh-again'] !== v.hud.spots['sleigh-board'] && v.hud.spots['sleigh-gift'].length > 0 && v.hud.spots['sleigh-off'].length > 0);
+    check('the pilot says each place once, in order, held long enough to read, and both voices have every line', heard.join() === order.join() && gap >= CAPTION_SECONDS && copyOk, `${heard.join(' > ')}; ${gap.toFixed(1)} s apart at least; boarding closes ${BOARD_CLOSE} s before the lift`);
+
+    // the mesh: one material, no shadow, never culled; Fast lighter
+    const [hi, lo] = [createSleighMesh(true), createSleighMesh(false)];
+    const one = [hi, lo].every((m) => !Array.isArray(m.mesh.material) && !m.mesh.castShadow && !m.mesh.receiveShadow && !m.mesh.frustumCulled && m.mesh.material.customProgramCacheKey() === 'sleigh');
+    check('the sleigh is one draw call (body, Santa, reindeer, bulbs, trail and gifts), casts no shadow, and Fast\'s is lighter', one && trisOf(lo.mesh) < trisOf(hi.mesh), `${num(trisOf(hi.mesh))} triangles on Full, ${num(trisOf(lo.mesh))} on Fast`);
+
+    // Sheru Bhai's Christmas hat: on his head part, in the same one mesh
+    const [plain, hatted] = [buildSheruGeometry(true, false), buildSheruGeometry(true, true)];
+    const added = (hatted.index?.count ?? hatted.attributes.position.count) / 3 - (plain.index?.count ?? plain.attributes.position.count) / 3;
+    check('Sheru Bhai wears a Santa hat at Christmas, in the same mesh (no extra call), and not otherwise', added > 20 && added < 400 && buildSheruGeometry(true, false) === plain, `+${added} triangles`);
+  }
   check('the decor and the lights stay up in Drone view however far (skyline zone)', zoneDrawn(CHRISTMAS_ZONE, { camera: new THREE.Vector3(400, 120, 400), focus: new THREE.Vector3(0, 1, 0), drone: true, fast: true }) && decor.userData.zone === CHRISTMAS_ZONE);
 
   // The tree stands on the pedestal and nobody stands in its ring
@@ -3753,6 +3900,14 @@ console.log('\n== Walking feel, snack in hand, Biscuit ==');
     check("Biscuit's model is ONE skinned mesh with one material (eyes, nose, collar and tag, shadow and heart included), lean enough for a phone",
       meshes.length === 1 && meshes[0] === mesh && (mesh as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(mesh.material) && tris > 602 && tris < 1600 && finite && mesh.skeleton.bones.length <= 32,
       `${meshes.length} mesh, ${num(tris)} triangles, ${mesh.skeleton.bones.length} bones`);
+    {
+      // Christmas: a Santa hat on the head bone, part of the same skinned mesh
+      const hatted = await parseDogModel(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), { hat: true });
+      const hatTris = (hatted.mesh.geometry.index?.count ?? 0) / 3;
+      let hattedMeshes = 0;
+      hatted.root.traverse((o) => void ((o as THREE.Mesh).isMesh && o.visible && hattedMeshes++));
+      check("Biscuit's Santa hat (Christmas) is part of the same one mesh and keeps him lean", hattedMeshes === 1 && hatTris > tris + 20 && hatTris < 1600, `${num(hatTris)} triangles with the hat`);
+    }
     // pose it as DogLayer does, and measure where the skin really is
     const skinned = () => {
       root.updateMatrixWorld(true);
