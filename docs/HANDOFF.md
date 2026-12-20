@@ -3,10 +3,10 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
-- **2026-12-20 (late night): Supabase Ops and the 5-message demo chat, deployed with chat OFF. Commit `STEP3_COMMIT`, pushed and
-  deployed on the user's word:** Cloudflare Pages deployment **`STEP3_DEPLOY`**. Verify ALL CHECKS PASSED (the filter, the endpoints,
+- **2026-12-20 (late night): Supabase Ops and the 5-message demo chat, deployed with chat OFF. Commit `8979386`, pushed and
+  deployed on the user's word:** Cloudflare Pages deployment **`acf2f099-e499-4192-92be-1fd06408c979`** (https://acf2f099.mvit-world.pages.dev, Production, `main`). Checked from the command line after deploy: `/api/config` answers `{"chat":{"enabled":false}}`, 403 to a foreign Origin, and a send answers `off`. Verify ALL CHECKS PASSED (the filter, the endpoints,
   the hub relay, the SQL, and `dist/` read for leaks); nothing was looked at on screen. Deployments today: sleigh `5947a501-88fd-426d-8441-8a5f81a74707`,
-  chat `STEP3_DEPLOY`.
+  chat `acf2f099-e499-4192-92be-1fd06408c979`.
   - **Built** ([docs/SUPABASE_PLAN.md](SUPABASE_PLAN.md), its section 4 lists the files): `GET /api/config` (the live switch, whitelisted,
     kept 60 s); `POST /api/chat/send`, `GET /api/chat/msg`, `POST /api/chat/report` (our pages only, 1 KB bodies, off without Supabase or
     the salt); `supabase/001_chat.sql`; the sheet (*💬 Message* on a live player's card, 5 dots, the lock card's *Vote for Full Campus
