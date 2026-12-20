@@ -3,6 +3,21 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (late night): Fullscreen on Play fixed. Commit `9681ff6`, pushed and deployed:** Cloudflare Pages deployment
+  **`e83cb7aa-bd18-4a4f-956d-4432422be659`** (https://e83cb7aa.mvit-world.pages.dev, Production, `main`). `tsc` is clean. Verify passed
+  ALL CHECKS (449, 3 of them new); there were no screenshot suites. KV votes were not touched, and chat is still on.
+  - **Cause:** the title screen's Play (`ui/title/TitleScreen.tsx` `go`) ran its 380 ms fade timer before calling `onEnter`, and `onEnter`
+    was where full screen was asked. By then the request was outside the tap, so a browser could refuse it.
+  - **Fix:** Play now calls a new `onTap` first, inside the tap: `sfx.unlock()` and `fullscreenOnTouch`. Then it fades. `onEnter` no
+    longer asks for anything. In `core/fullscreen.ts`, `enterFullscreen` sends the request synchronously and first. It uses
+    `navigationUI: 'hide'`, falls back to a plain request if that option throws, then to WebKit's own. The landscape lock runs once full
+    screen has begun (from the promise or from `fullscreenchange`, whichever comes first), in its own try/catch with its own catch on the
+    rejection, so it can never stop full screen.
+  - **`isInAppBrowser`** is now case-sensitive and matches whole tokens: `Instagram <digit>`, `FBAN/`, `FBAV/`, `FB_IAB/`. Verify runs
+    real user agents through it: Chrome, Edge, Safari, Firefox, Samsung Internet and Chrome on iPhone, on phone and desktop, never match;
+    Instagram on iOS and Android, Facebook on iOS and Android, and Messenger do. The Instagram helper banner is unchanged.
+  - **Unchanged on purpose:** a laptop still keeps its window on Play; only the ⛶ button puts it in full screen.
+  - Also restored: `supabase/001_chat.sql` had been emptied in the working tree, and verify reads it.
 - **2026-12-20 (late night): Demo chat is ON in Production.** No code changed. The deployment is a rebuild of `35b4473`, made so the
   new secret takes effect: Cloudflare Pages deployment **`48ca9de6-21e4-44fb-92d7-a074d54c8a39`** (https://48ca9de6.mvit-world.pages.dev, Production, `main`).
   - **Done from the terminal, in order:** the user had already run `supabase/001_chat.sql`. Next, a 32-byte hex **`CHAT_SALT`** was made and put as a
