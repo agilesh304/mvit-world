@@ -27,8 +27,12 @@ export const canFullscreen = (): boolean => {
   return !!el && (typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function');
 };
 
-/** Inside Instagram's or Facebook's own browser (by its user agent: `Instagram`, `FBAN`, `FBAV`) */
-export const isInAppBrowser = (ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): boolean => /Instagram|FBAN|FBAV/i.test(ua);
+/**
+ * Inside Instagram's or Facebook's own browser, by the tokens only they put in the user agent: `Instagram 330.0…`, `FBAN/`, `FBAV/`,
+ * `FB_IAB/`. Case-sensitive and token-shaped, so Chrome, Edge, Safari, Firefox, Samsung Internet and every desktop browser never match
+ */
+const IN_APP_UA = /\bInstagram \d|\bFBAN\/|\bFBAV\/|\bFB_IAB\//;
+export const isInAppBrowser = (ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): boolean => IN_APP_UA.test(ua);
 
 /** The ⛶ helper line: `inapp` (Instagram's browser: open it outside), `turn` (full screen asked, still upright), or none */
 export const screenHelp = createStore<'inapp' | 'turn' | null>(null);
@@ -36,24 +40,56 @@ export const screenHelp = createStore<'inapp' | 'turn' | null>(null);
 const uprightPhone = (): boolean =>
   typeof window !== 'undefined' && window.innerHeight > window.innerWidth && window.matchMedia?.('(pointer: coarse)').matches === true;
 
-/** True while full screen; follows Esc and the system back gesture too */
-export const fullscreenOn = createStore(false);
-if (typeof document !== 'undefined') {
-  const sync = () => fullscreenOn.set(isFullscreen());
-  document.addEventListener('fullscreenchange', sync);
-  document.addEventListener('webkitfullscreenchange', sync);
-}
+/** Landscape asked with the last full screen: granted once full screen has begun (the only time a browser allows the lock) */
+let wantLandscape = false;
 
+/** Turn to landscape where allowed. Its own try/catch and its own rejection handler: a refused lock never touches full screen */
 function lockLandscape(): void {
   try {
     const o = (typeof screen !== 'undefined' ? screen.orientation : undefined) as Lockable | undefined;
-    void o?.lock?.('landscape')?.catch(() => undefined);
+    const locked = o?.lock?.('landscape');
+    if (locked && typeof locked.catch === 'function') locked.catch(() => undefined);
   } catch {
     /* not offered: the phone stays as it is held */
   }
 }
 
-/** Into full screen (and landscape where allowed). Never throws; does nothing where it is not offered */
+/** Full screen has begun: the landscape asked with it, once (whichever comes first, the request's promise or `fullscreenchange`) */
+function landscapeDue(): void {
+  if (!wantLandscape) return;
+  wantLandscape = false;
+  lockLandscape();
+}
+
+/** True while full screen; follows Esc and the system back gesture too */
+export const fullscreenOn = createStore(false);
+if (typeof document !== 'undefined') {
+  const sync = () => {
+    const on = isFullscreen();
+    fullscreenOn.set(on);
+    if (on) landscapeDue(); // also where the request gives no promise (older WebKit)
+  };
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+}
+
+/** The request itself, synchronous: with `navigationUI: 'hide'`, plain where a browser refuses that option, or WebKit's own */
+function requestOn(el: FsEl): Promise<void> | void {
+  if (typeof el.requestFullscreen === 'function') {
+    try {
+      return el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
+    } catch {
+      return el.requestFullscreen();
+    }
+  }
+  return el.webkitRequestFullscreen?.();
+}
+
+/**
+ * Into full screen (and landscape where allowed). Call it straight from a tap or key handler, before any await or timer: browsers allow
+ * full screen only inside the gesture. The full-screen request goes first and alone; the landscape lock follows it on its own and can
+ * never stop it. Never throws; does nothing where it is not offered
+ */
 export function enterFullscreen(landscape = true): void {
   const d = doc();
   if (!d) return;
@@ -61,14 +97,17 @@ export function enterFullscreen(landscape = true): void {
     if (landscape) lockLandscape();
     return;
   }
-  const el = d.documentElement as FsEl;
+  wantLandscape = landscape;
+  let asked: Promise<void> | void = undefined;
   try {
-    const asked = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions) : el.webkitRequestFullscreen?.();
-    const then = () => landscape && lockLandscape();
-    if (asked && typeof (asked as Promise<void>).then === 'function') (asked as Promise<void>).then(then, () => undefined);
-    else then();
+    asked = requestOn(d.documentElement as FsEl);
   } catch {
     /* refused: carry on in the page */
+  }
+  if (asked && typeof (asked as Promise<void>).then === 'function') {
+    (asked as Promise<void>).then(landscapeDue, () => {
+      wantLandscape = false; // full screen refused: no lock to ask for
+    });
   }
 }
 

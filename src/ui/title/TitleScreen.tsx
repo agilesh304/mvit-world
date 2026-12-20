@@ -19,6 +19,8 @@ interface TitleScreenProps {
   lowSpec: boolean;
   onToggleLowSpec: () => void;
   /** in through the gate, or straight to the Sports Ground's Ground League */
+  /** Run inside the Play tap itself, before the fade: full screen and sound are allowed only there (core/fullscreen.ts) */
+  onTap: () => void;
   onEnter: (profile: PlayerProfile, to: 'campus' | 'league') => void;
   seasonBadge?: string;
 }
@@ -27,7 +29,7 @@ interface TitleScreenProps {
  * The live title screen, as in an open-world game: the 3D campus stays on behind it (App frames the player's avatar outside the Main Gate at
  * night, titleShot.ts), the menu on the left, the quick bar (name, department, avatar) along the bottom. Arrow keys and Enter work too
  */
-export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lowSpec, onToggleLowSpec, onEnter, seasonBadge }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lowSpec, onToggleLowSpec, onTap, onEnter, seasonBadge }) => {
   const { copy } = useVibe();
   const t = copy.title;
   const [focus, setFocus] = useState(0);
@@ -38,6 +40,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
   const finalProfile = (): PlayerProfile => ({ ...profile, name: profile.name.trim() || copy.arrival.fallbackName });
   const go = (to: 'campus' | 'league') => {
     if (leaving) return;
+    onTap(); // first, still inside the tap: full screen asked after the fade's timer would be refused
     const p = finalProfile();
     saveProfile(p);
     setLeaving(true);

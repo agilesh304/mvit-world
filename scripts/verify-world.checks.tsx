@@ -90,7 +90,7 @@ import {
   SEAT_COUNT as SLEIGH_SEAT_COUNT, SLEIGH_SIZE, TOP_SPEED, captionAt, daysToTakeOff, flightAt, freeSeat, pointAt, seatPlace, sleighPhase, sleighPoint, stepOffSpot as sleighStepOff, type CaptionKey,
 } from '../src/seasons/christmas/sleighRide';
 import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
-import { isInAppBrowser } from '../src/core/fullscreen';
+import { enterFullscreen, isInAppBrowser } from '../src/core/fullscreen';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
 import { SAY_COOLDOWN } from '../src/ui/SayBar';
@@ -2679,6 +2679,92 @@ console.log('\n== Live students and votes ==');
     const helpCopy = [COPY.general, COPY.local].every((x) => x.screen.inApp.includes('⋮') && /external browser/i.test(x.screen.inApp) && [x.screen.turn, x.screen.copy, x.screen.copied, x.screen.copyFail, x.screen.close].every((t) => t.length > 0) && x.screen.copy.length <= 12);
     const css = readFileSync('src/index.css', 'utf8');
     check('Instagram and Facebook in-app browsers are told how to get landscape (⋮, Open in external browser, Copy Link) in both voices; Chrome and Safari are not', inApp && helpCopy && css.includes('.screen-help {'));
+
+    // the in-app test never catches an ordinary browser: phones and desktops, Chrome, Edge, Safari, Firefox, Samsung Internet, Chrome on
+    // iPhone; and it still catches Facebook's Android browser and Messenger
+    const plain = {
+      chromeDesktop: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      edgeDesktop: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+      edgeAndroid: 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 EdgA/131.0.2903.87',
+      safariMac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+      safariIpad: 'Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+      chromeIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+      firefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0',
+      firefoxAndroid: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0',
+      samsung: 'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36',
+      empty: '',
+    };
+    const plainOk = Object.values(plain).every((ua) => !isInAppBrowser(ua));
+    const fbAndroid = 'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.82 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/459.0.0.48.109;]';
+    const messenger = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/MessengerForiOS;FBAV/459.0.0.40.109;FBBV/583409418]';
+    check('the in-app browser test matches only Instagram and Facebook: Chrome, Edge, Safari, Firefox, Samsung Internet (phone and desktop) never', plainOk && isInAppBrowser(fbAndroid) && isInAppBrowser(messenger), Object.entries(plain).filter(([, ua]) => isInAppBrowser(ua)).map(([k]) => k).join(', '));
+
+    // Play asks for full screen inside the tap: the title screen calls onTap before its fade timer, App requests full screen there and not
+    // in onEnter (after the timer, where browsers refuse it)
+    const title = readFileSync('src/ui/title/TitleScreen.tsx', 'utf8');
+    const goBody = title.slice(title.indexOf('const go = '), title.indexOf('const choose = '));
+    const appSrc = readFileSync('src/App.tsx', 'utf8');
+    const tapBody = appSrc.slice(appSrc.indexOf('onTap={() => {'), appSrc.indexOf('onEnter={(updated, to) => {'));
+    const enterBody = appSrc.slice(appSrc.indexOf('onEnter={(updated, to) => {'), appSrc.indexOf('<SpawnModal'));
+    const tapFirst = goBody.includes('onTap();') && goBody.indexOf('onTap();') < goBody.indexOf('setTimeout') && !/await|\.then\(/.test(goBody.slice(0, goBody.indexOf('onTap();')));
+    check('Play asks for full screen inside the tap itself, before the title fade\'s timer (TitleScreen onTap; App\'s onEnter asks nothing)', tapFirst && tapBody.includes('fullscreenOnTouch(') && tapBody.includes('sfx.unlock()') && !enterBody.includes('fullscreenOnTouch('));
+
+    // enterFullscreen: the request goes out synchronously, with or without the navigationUI option; a landscape lock that throws or rejects
+    // never stops it and never escapes
+    pending.push((async () => {
+      const g = globalThis as any;
+      const d = g.document;
+      const hadScreen = 'screen' in g;
+      const oldScreen = g.screen;
+      const run = async (opts: { optionThrows?: boolean; lock: 'throws' | 'rejects' | 'none' }) => {
+        const log: string[] = [];
+        d.fullscreenElement = null;
+        d.documentElement = {
+          requestFullscreen: (o?: { navigationUI?: string }) => {
+            if (o && opts.optionThrows) throw new TypeError('no options here');
+            log.push(o?.navigationUI === 'hide' ? 'request:hide' : 'request');
+            d.fullscreenElement = d.documentElement;
+            return Promise.resolve();
+          },
+        };
+        g.screen = {
+          orientation: {
+            lock: () => {
+              log.push('lock');
+              if (opts.lock === 'throws') throw new Error('NotSupportedError');
+              return opts.lock === 'rejects' ? Promise.reject(new Error('NotAllowedError')) : Promise.resolve();
+            },
+          },
+        };
+        let threw = false;
+        try {
+          enterFullscreen();
+        } catch {
+          threw = true;
+        }
+        const sync = [...log];
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        return { threw, sync, log };
+      };
+      const unhandled: unknown[] = [];
+      const onUnhandled = (e: unknown) => unhandled.push(e);
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        const a = await run({ lock: 'throws' });
+        const b = await run({ lock: 'rejects' });
+        const c = await run({ optionThrows: true, lock: 'none' });
+        await new Promise((r) => setTimeout(r, 20));
+        const ok = !a.threw && !b.threw && !c.threw && a.sync.join() === 'request:hide' && b.sync.join() === 'request:hide' && c.sync.join() === 'request' &&
+          a.log.join() === 'request:hide,lock' && b.log.join() === 'request:hide,lock' && c.log.join() === 'request,lock' && unhandled.length === 0;
+        check('full screen is requested synchronously in the gesture, and a refused landscape lock (thrown or rejected) never stops or breaks it', ok, `${a.log.join('>')} | ${b.log.join('>')} | ${c.log.join('>')}${unhandled.length ? ` | ${unhandled.length} unhandled` : ''}`);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+        delete d.fullscreenElement;
+        delete d.documentElement;
+        if (hadScreen) g.screen = oldScreen;
+        else delete g.screen;
+      }
+    })());
 
     check('the passenger is never stuck: a rider who gets off, goes away or leaves drops them, and they step down beside the cycle, clear of the rider', holds && !off && !away && !gone && fromRider > SPACE.gap + 0.05 && fromSeat > 0.6 && fromSeat < 1.2 && step.x > 0, `step ${fromSeat.toFixed(2)} from the seat, ${fromRider.toFixed(2)} from the rider (solid at ${SPACE.gap})`);
   }

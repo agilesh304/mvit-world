@@ -2257,9 +2257,11 @@ export function App() {
           lowSpec={lowSpec}
           onToggleLowSpec={handleToggleLowSpec}
           seasonBadge={activeSeason.badgeText}
-          onEnter={(updated, to) => {
+          onTap={() => {
             sfx.unlock();
-            fullscreenOnTouch(quality.isTouchDevice || forceTouch); // a tap: the one moment a browser allows full screen
+            fullscreenOnTouch(quality.isTouchDevice || forceTouch); // the Play tap itself: the one moment a browser allows full screen
+          }}
+          onEnter={(updated, to) => {
             setProfile(updated);
             setSpawnModalOpen(false);
             setHasArrived(true);
