@@ -1,8 +1,44 @@
 # Handoff
 
-_Last updated: 2026-12-19 (late night). Update this file at the end of every session._
+_Last updated: 2026-12-20 (overnight). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (overnight, autonomous): Biscuit GLB, moves together, solid players, the West Parking cycle, one global upvote count.
+  Pushed `fed5954..e9f8915` and deployed (the user's brief asked for both):** Cloudflare Pages deployment
+  **`c65983a5-1efd-4291-99dc-41ab45183e6f`** (https://c65983a5.mvit-world.pages.dev, Production, `main`, from `e9f8915`); the live
+  `index-4_jSnUqe.js` is the local build's. Commits:
+  - `5e31b75` **Biscuit is the Quaternius dog** (skinned GLB, Idle and Walking, `public/models/dog.glb`).
+  - `f045328` **Handshake, fist bump and selfie together; the reaction bar (B); the phone in hand** (presence/greet.ts: OFFER/YES acts).
+  - `cc8ef90` **Benches seat three side by side; players are solid, softly** (seats.ts slots, personalSpace.ts).
+  - `5b6f6be` **The West Parking cycle.** Three cycles stand at (-41.0, -23.7) (`BIKE_STAND`); *Ride Cycle / Cycle eduthukko* (E) mounts
+    one. The hero sits the saddle, pedals with the ball of each foot on its pedal (2-bone IK, `rideLeg`), holds both grips as the bars
+    turn (`rideGrip`, the bars swept back to 0.31 so both hands reach at full lock), and leans into turns. Feel (`driveBike`, pure): cruise
+    5.4 u/s in ~1 s, sprint 7.2, a turn no tighter than radius 2.2 at speed (the rate now from the speed after braking into it), coasts
+    1.1/s, brakes. Bell: H or the 🔔 chip (`BELL` act 17, others hear it within 24 u). *Get off* anywhere leaves the cycle there; it goes
+    back to the stand when you are 40 u away or travel by the map. Seats, Selfie Mode, a match, indoors and map trips get you off first;
+    no Jump on a cycle (the phone's Jump button hides). Others see it: pose bit `RIDE` (65536), pedalling at the speed they move, the cycle
+    parked where they got off; old clients see a walker. One instanced mesh for every cycle (`bikeMesh.ts`, 8 parts in one shader, no
+    shadow, Fast 728 / Full 1,132 triangles): +1 draw call. The parked motorbikes and cars tease *Coming soon. Hype it!* (`ride-bikes`,
+    `ride-cars` in `VOTE_CARDS`). `paintOf` is FNV-1a now (the old *31 hash gave every repeated-letter id one colour).
+  - `e9f8915` **One global upvote count** (Task 5, the vote reconciliation, below).
+  - **Vote reconciliation (zero data loss):** the live book (read-only GET, saved before any change) had 16 people: 11 on Main Block, 8 on
+    NPC Stories, but only 4 on `game-upvote`, the one card the ⚙ drawer counted ("5" on a device that had pressed it). Now MVIT World's
+    upvotes are **derived**: `upvoteCount(book)` = every voter id on any card in `VOTE_CARDS`, once each (3 buses = 1 upvote). The ⚙ drawer
+    and the Campus Board (a new line under the total, `hype.upvotes`) print that same number: **16 at deploy time**. Nothing in KV was
+    reset, rewritten or deleted, and no script wrote to it: the stored `game-upvote` catches up only through each device's own additive
+    POSTs (`castHype` sends `UPVOTE` with any new hype; `readHype` adds this device's own `UPVOTE` if it hyped before, `withUpvote`; the
+    server only ever unions a voter's cards). Checked: before deploy kept true, 16 people, 31 entries; after deploy and the tests, kept
+    true, **every earlier vote still there**, and 6 real new voters within 15 minutes (each with its upvote; one already on `ride-bikes`).
+  - **Checks**: `tsc` clean; verify ALL CHECKS PASSED (414; new: the cycle stand, mesh, rider pose, ride feel, bits, own cycle, ride
+    teases, the global upvote). The `5b6f6be` commit was verified on its own in a scratch worktree (413). Shots `bike-stand`, `bike-ride`,
+    `bike-ride-back`, `bike-ride-old`, `bike-ride-phone`, `ride-tease` viewed. Two-tab headless check (`scratchpad mp/ride2.mjs`), local
+    preview then live: B sees A's tag, A's rows carry `RIDE` while riding and drop it on getting off, B sees A pedalling the red cycle
+    with *Tring tring!* over them and the cycle left parked; **zero page errors, console errors or failed requests** on both. On live a
+    slow boot can miss the `at=` staging timer (1 s after arrival): the script then travels by the map, as a player would.
+  - **Incident (fixed, no harm to the site):** removing the scratch worktree followed its `node_modules` junction and deleted most of
+    the project's `node_modules`; `npm ci` could not run while the user's own `npm run dev -- --host` and `vite preview --port 4173`
+    held files open (left running, not touched). Restored with `npm install`; `package-lock.json` checked out unchanged from git. **If
+    those two servers misbehave, restart them.** Extraneous `tslib` in `node_modules` is harmless.
 - **2026-12-19 (late night): live selfies reach the others, and a grounded jump. Pushed `44fe782..c5b990c`, deployed on the user's
   word:** Cloudflare Pages deployment **`35fb68fa-4256-43db-9f8c-e6985f84bdde`** (https://35fb68fa.mvit-world.pages.dev, Production,
   `main`, from `c5b990c`). Found on two real devices:
