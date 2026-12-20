@@ -84,7 +84,9 @@ import { BIKE_MAX, BIKE_PART, bikeGeometry, createBikeMesh } from '../src/core/w
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory, upvoteCount, upvotedBy, upvoters, withUpvote } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
-import { BELL, BUMP, LAST_ACT, OFFER, PHRASE, PHRASES, QUICK_LINES, YES, readAct } from '../src/core/presence/crowd';
+import { BELL, BUMP, HOP_ACT, LAST_ACT, ME, OFFER, PHRASE, PHRASES, PILLION, QUICK_LINES, YES, readAct } from '../src/core/presence/crowd';
+import { isInAppBrowser } from '../src/core/fullscreen';
+import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
 import { SAY_COOLDOWN } from '../src/ui/SayBar';
 
@@ -1057,22 +1059,27 @@ console.log('\n== View modes ==');
       const sole = screen(at(0, 0, 0));
       const dog = [screen(at(0.35, DOG_HEEL + 0.15, 0)), screen(at(0.35, DOG_HEEL - 0.15, 0.55)), screen(at(0.85, DOG_HEEL, 0.3)), screen(at(-0.1, DOG_HEEL, 0.5))];
       const road = screen(at(-12, 0, 0));
-      return { head, sole, dog, road, height: cam.position.y };
+      // the top of a 12 m (10 unit) block 20 units up the road
+      const block = screen(at(-20, 0, 10));
+      return { head, sole, dog, road, block, height: cam.position.y };
     };
     const faults: string[] = [];
     const notes: string[] = [];
-    for (const [name, w, h, sprint, xLo, xHi] of [['desktop', 1280, 800, 0, 0.42, 0.47], ['desktop sprinting', 1280, 800, 1, 0.42, 0.48], ['phone 360', 360, 780, 0, 0.4, 0.5], ['phone 390', 390, 844, 0, 0.4, 0.5], ['phone sideways', 844, 390, 0, 0.42, 0.48]] as const) {
+    // an upright phone (and Instagram's browser, which never turns) stands further back: a smaller hero, the blocks round them in the picture
+    for (const [name, w, h, sprint, xLo, xHi] of [['desktop', 1280, 800, 0, 0.42, 0.47], ['desktop sprinting', 1280, 800, 1, 0.42, 0.48], ['phone 360', 360, 780, 0, 0.4, 0.5], ['phone 390', 390, 844, 0, 0.4, 0.5], ['phone 430', 430, 932, 0, 0.4, 0.5], ['phone sideways', 844, 390, 0, 0.42, 0.48]] as const) {
       const f = frameFor(w, h, sprint);
       const tall = f.sole.y - f.head.y;
+      const upright = h > w;
       if (!(f.head.y > 0.15 && f.sole.y < 0.8)) faults.push(`${name}: body ${f.head.y.toFixed(2)}..${f.sole.y.toFixed(2)}`);
-      if (!(tall > 0.28 && tall < 0.52)) faults.push(`${name}: ${Math.round(tall * 100)}% tall`);
+      if (!(upright ? tall > 0.2 && tall < 0.3 : tall > 0.28 && tall < 0.52)) faults.push(`${name}: ${Math.round(tall * 100)}% tall`);
+      if (upright && !(f.block.y > 0)) faults.push(`${name}: a 12 m block 20 units ahead is cut off at ${f.block.y.toFixed(2)}`);
       if (!(f.sole.x > xLo && f.sole.x < xHi)) faults.push(`${name}: player at ${f.sole.x.toFixed(2)} across`);
       if (!f.dog.every((d) => d.x > 0.03 && d.x < 0.97 && d.y > 0.1 && d.y < 0.9)) faults.push(`${name}: Biscuit ${f.dog.map((d) => `${d.x.toFixed(2)},${d.y.toFixed(2)}`).join(' ')}`);
       if (!(f.road.y > 0.05 && f.road.y < f.head.y)) faults.push(`${name}: road ahead at ${f.road.y.toFixed(2)}`);
       if (!(f.height > 1.7 && f.height < 2.4)) faults.push(`${name}: camera ${f.height.toFixed(2)} up`);
-      if (name === 'desktop' || name === 'phone 360') notes.push(`${name} ${Math.round(tall * 100)}% tall at ${f.sole.x.toFixed(2)}, feet at ${f.sole.y.toFixed(2)}`);
+      if (name === 'desktop' || name === 'phone 360') notes.push(`${name} ${Math.round(tall * 100)}% tall at ${f.sole.x.toFixed(2)}, feet at ${f.sole.y.toFixed(2)}${upright ? `, a 12 m block's top at ${f.block.y.toFixed(2)}` : ''}`);
     }
-    check('Follow shows the whole player above the buttons, Biscuit at heel and the road ahead, on desktop and phones', faults.length === 0, faults.join('; ') || notes.join(', '));
+    check('Follow shows the whole player above the buttons, Biscuit at heel and the road ahead, on desktop and phones; upright, further back with the buildings in', faults.length === 0, faults.join('; ') || notes.join(', '));
     const arriving = new ViewRig('third', 10.5);
     const before = arriving.update(1 / 60, 1.6).dist;
     for (let i = 0; i < 60 * 4; i++) arriving.settle(1 / 60);
@@ -2375,10 +2382,150 @@ console.log('\n== Live students and votes ==');
     // both voices; the act numbers do not overlap
     const voices = [COPY.general, COPY.local];
     const phrasesOk = voices.every((x) => x.person.phrases.length === PHRASES && new Set(x.person.phrases).size === PHRASES && x.person.phrases.every((l) => l.length > 3 && [...l].length <= 24));
-    const greetsOk = voices.every((x) => GREET_KINDS.every((k) => { const g = x.person.greet[k]; return [g.button, g.offer, g.yes, g.accept, g.invite('Asha'), g.sent('Asha')].every((t) => t.length > 0 && t.length <= 44) && g.invite('Asha').includes('Asha'); }) && x.person.bell.length > 0 && x.person.tooFar('Asha').includes('Asha'));
-    const numbers = [...Array.from({ length: QUICK_LINES }, (_, i) => i), BUMP, ...Array.from({ length: PHRASES }, (_, i) => PHRASE + i), ...GREET_KINDS.map((k) => OFFER[k]), ...GREET_KINDS.map((k) => YES[k]), BELL];
-    const distinct = new Set(numbers).size === numbers.length && Math.max(...numbers) === LAST_ACT && GREET_KINDS.every((k) => greetOf(OFFER[k])?.kind === k && greetOf(OFFER[k])?.yes === false && greetOf(YES[k])?.yes === true) && greetOf(PHRASE) === null && greetOf(BELL) === null;
+    const greetsOk = voices.every((x) => GREET_KINDS.every((k) => { const g = x.person.greet[k]; return [g.button, g.offer, g.yes, g.accept, g.invite('Asha'), g.sent('Asha')].every((t) => t.length > 0 && t.length <= 44) && g.invite('Asha').includes('Asha'); }) && x.person.bell.length > 0 && x.person.hop.length > 0 && x.person.tooFar('Asha').includes('Asha'));
+    const numbers = [...Array.from({ length: QUICK_LINES }, (_, i) => i), BUMP, ...Array.from({ length: PHRASES }, (_, i) => PHRASE + i), ...GREET_KINDS.map((k) => OFFER[k]), ...GREET_KINDS.map((k) => YES[k]), BELL, HOP_ACT];
+    const distinct = new Set(numbers).size === numbers.length && Math.max(...numbers) === LAST_ACT && GREET_KINDS.every((k) => greetOf(OFFER[k])?.kind === k && greetOf(OFFER[k])?.yes === false && greetOf(YES[k])?.yes === true) && greetOf(PHRASE) === null && greetOf(BELL) === null && greetOf(HOP_ACT) === null && readAct(HOP_ACT) === HOP_ACT;
     check('the reaction bar holds six campus phrases in both voices; handshake, fist bump and selfie together have their own offer and yes; every act is its own number', phrasesOk && greetsOk && distinct && SAY_COOLDOWN >= 0.95, `phrases ${phrasesOk}, greetings ${greetsOk}, numbers ${distinct}`);
+  // ---- Riding doubles (presence/pillion.ts): who may hop on, the seat on the carrier on every screen, never pushed off, never stuck
+  {
+    const dt = 1 / 60;
+    const fwd = (yaw: number) => [Math.sin(yaw), Math.cos(yaw)] as const;
+    // a rider stopped at the origin facing +z, as one screen sees them
+    const crowdOf = () => {
+      const c = new LiveCrowd();
+      c.roster([{ id: 'rider', card: readCard({ name: 'Arjun' }) }, { id: 'back', card: readCard({ name: 'Divya' }) }, { id: 'walker', card: readCard({ name: 'Kavya' }) }]);
+      return c;
+    };
+    const ride = (c: LiveCrowd, x: number, z: number, yaw: number) => c.place('rider', packPose(x, 0, z, yaw, false, false, null, null, true));
+    const c0 = crowdOf();
+    ride(c0, 0, 0, 0);
+    for (let i = 0; i < 40; i++) c0.step(dt);
+    const r0 = c0.people.get('rider')!;
+    const offered = hopTarget(1.2, -0.5, c0.people.values()) === 'rider' && hopTarget(0, -2.4, c0.people.values()) === null;
+    const fast = canHop(1.2, -0.5, { ...r0, rideSpeed: 3 }, false);
+    const taken = canHop(1.2, -0.5, r0, true);
+    const walking = canHop(1.2, -0.5, { ...r0, ride: false }, false);
+    const reachM = HOP.reach * 1.2;
+    check('Hop on Back is offered within about 2.5 m of a live rider who is stopped or slow, never to a fast one, a walker or a taken back seat', offered && !fast && !taken && !walking && reachM > 2.3 && reachM < 2.7, `reach ${reachM.toFixed(2)} m, slow below ${HOP.slow} u/s`);
+
+    // the seat: the rack over the back wheel, behind the rider, the passenger side-saddle facing the bike's left
+    const rackFrom = BIKE.rear + 0.02 - 0.15;
+    const rackTo = BIKE.rear + 0.02 + 0.15;
+    const onRack = CARRIER.z > rackFrom && CARRIER.z < rackTo && Math.abs(CARRIER.y - 0.626) < 0.01;
+    const roomForRider = BIKE.saddle[2] - CARRIER.z > 0.2;
+    const seat = carrierSeat(0, 0, 0.7, { x: 0, z: 0, yaw: 0 });
+    const facesLeft = Math.abs(Math.atan2(Math.sin(seat.yaw - 0.7 - Math.PI / 2), Math.cos(seat.yaw - 0.7 - Math.PI / 2))) < 1e-9;
+    check('the back seat is the carrier over the rear wheel, behind the saddle, side-saddle facing the bike\'s left', onRack && roomForRider && facesLeft, `carrier at z ${CARRIER.z} (rack ${rackFrom.toFixed(2)}..${rackTo.toFixed(2)}), ${(BIKE.saddle[2] - CARRIER.z).toFixed(2)} behind the saddle`);
+
+    // the bit travels, through a hub's readPose too; a sitter with it is a passenger, without it a bench sitter
+    const row = packPose(1, 0, 2, 0.5, false, true, null, { bench: 3, slot: 1 }, false, true);
+    const kept = readPose(row);
+    const c1 = crowdOf();
+    c1.place('back', kept!);
+    const benchRow = packPose(1, 0, 2, 0.5, false, true, null, { bench: 3, slot: 1 });
+    const c1b = crowdOf();
+    c1b.place('back', benchRow);
+    check('a passenger travels as the PILLION bit with the sit bit (no bench), kept by a hub, read back as on a back seat', kept !== null && (kept[4] & PILLION) !== 0 && (kept[4] & 2) !== 0 && readSeat(kept[4]) === null && c1.people.get('back')!.pillion && !c1b.people.get('back')!.pillion);
+
+    // every screen seats the passenger on the bike it draws: at speed, with their own reports lagging a metre and more behind, never a frame off
+    const c2 = crowdOf();
+    let x = 0;
+    let z = 0;
+    let yaw = 0;
+    ride(c2, x, z, yaw);
+    for (let i = 0; i < 30; i++) c2.step(dt);
+    let worst = 0;
+    let paired = 0;
+    const lagged: Array<[number, number]> = [];
+    for (let i = 0; i < 240; i++) {
+      yaw += 0.6 * dt; // a long left turn at 5.4 u/s
+      const [fx, fz] = fwd(yaw);
+      x += fx * 5.4 * dt;
+      z += fz * 5.4 * dt;
+      lagged.push([x, z]);
+      if (i % 6 === 0) ride(c2, x, z, yaw);
+      // the passenger reports where it seats itself from a rider it hears 0.25 s late
+      const [lx, lz] = lagged[Math.max(0, lagged.length - 16)];
+      const b = bikeUnder(lx, lz, yaw - 0.6 * 0.25, { x: 0, z: 0 });
+      const own = carrierSeat(b.x, b.z, yaw - 0.15, { x: 0, z: 0, yaw: 0 });
+      if (i % 6 === 3) c2.place('back', packPose(own.x, -0.01, own.z, own.yaw, false, true, null, null, false, true));
+      c2.step(dt);
+      const r = c2.people.get('rider')!;
+      const p = c2.people.get('back')!;
+      if (p.pillionOf === 'rider') {
+        paired++;
+        const want = carrierSeat(...Object.values(bikeUnder(r.x, r.z, r.yaw, { x: 0, z: 0 })) as [number, number], r.yaw, { x: 0, z: 0, yaw: 0 });
+        worst = Math.max(worst, Math.hypot(p.x - want.x, p.z - want.z), Math.abs(Math.atan2(Math.sin(p.yaw - want.yaw), Math.cos(p.yaw - want.yaw))));
+      }
+    }
+    check('others see the passenger on the rider\'s carrier every frame, at speed and through a turn, though their own reports lag behind', paired >= 235 && worst < 1e-9, `paired ${paired} of 240 frames, off by ${worst.toExponential(1)} at most`);
+
+    // the rider's own screen: the passenger on its own bike as drawn (bikeLive.pose), whatever their reports say
+    const c3 = crowdOf();
+    const me = { x: 4, z: -3, yaw: 1.1 };
+    const mySeat = carrierSeat(me.x, me.z, me.yaw, { x: 0, z: 0, yaw: 0 });
+    c3.place('back', packPose(mySeat.x - 0.9, -0.01, mySeat.z + 0.4, mySeat.yaw, false, true, null, null, false, true));
+    c3.step(dt, me);
+    const mine = c3.myPassenger();
+    const onMine = mine !== null && mine.id === 'back' && mine.pillionOf === ME && Math.hypot(mine.x - mySeat.x, mine.z - mySeat.z) < 1e-9;
+    // off this screen's bike (the rider got off), nobody is seated on it
+    c3.step(dt, null);
+    check('the rider\'s own screen seats the passenger on its own bike as drawn, and on nothing once it is off', onMine && c3.myPassenger() === null && c3.people.get('back')!.pillionOf === null);
+
+    // never pushed off: the rider and their passenger are not solid to each other while together and for HOP.grace after; others still are
+    const c4 = crowdOf();
+    ride(c4, 0, 0, 0);
+    c4.place('walker', packPose(0.3, 0, -0.9, 0, false, false));
+    for (let i = 0; i < 30; i++) c4.step(dt);
+    const r4 = c4.people.get('rider')!;
+    const s4 = carrierSeat(...Object.values(bikeUnder(r4.x, r4.z, r4.yaw, { x: 0, z: 0 })) as [number, number], r4.yaw, { x: 0, z: 0, yaw: 0 });
+    const out = { x: 0, z: 0 };
+    const all = [...c4.people.values()].filter((p) => p.id !== 'back');
+    const shove = Math.hypot(...Object.values(holdApart(s4.x, 0, s4.z, all.filter((p) => p.id === 'rider'), false, dt, 0.3, out)) as [number, number]);
+    pairWith('rider', 100);
+    const list: typeof all = [];
+    solidOthers(all, 100.5, list);
+    const exempt = !list.some((p) => p.id === 'rider') && list.some((p) => p.id === 'walker');
+    const held = Math.hypot(...Object.values(holdApart(s4.x, 0, s4.z, list.filter((p) => p.id === 'rider'), false, dt, 0.3, out)) as [number, number]);
+    const walkerPush = Math.hypot(...Object.values(holdApart(0.3, 0, -0.55, list, false, dt, 0.3, out)) as [number, number]);
+    solidOthers(all, 100 + HOP.grace + 0.1, list);
+    const after = list.some((p) => p.id === 'rider');
+    pillionPair.partner = '';
+    pillionPair.until = -Infinity;
+    check('separation never kicks a passenger off: rider and passenger are exempt together and for a moment after, everyone else stays solid', shove > 0 && held === 0 && exempt && walkerPush > 0 && after, `without the exemption a ${(shove * 60).toFixed(2)} u/s push; with it none; walker still pushes; solid again ${HOP.grace} s after`);
+
+    // never stuck: the rider getting off, going in (away) or leaving the channel steps the passenger down beside the cycle, clear of the rider
+    const c5 = crowdOf();
+    ride(c5, 0, 0, 0);
+    for (let i = 0; i < 30; i++) c5.step(dt);
+    const holds = riderHolds(c5.people.get('rider'));
+    c5.place('rider', packPose(0, 0, 0, 0, false, false));
+    const off = riderHolds(c5.people.get('rider'));
+    ride(c5, 0, 0, 0);
+    c5.place('rider', [0, 0, 0, 0, RIDE | 4]);
+    const away = riderHolds(c5.people.get('rider'));
+    c5.roster([{ id: 'back', card: readCard({ name: 'Divya' }) }]);
+    const gone = riderHolds(c5.people.get('rider'));
+    const b5 = bikeUnder(0, 0, 0, { x: 0, z: 0 });
+    const step = stepOffSpot(b5.x, b5.z, 0, { x: 0, z: 0 });
+    const seat5 = carrierSeat(b5.x, b5.z, 0, { x: 0, z: 0, yaw: 0 });
+    const fromRider = Math.hypot(step.x, step.z);
+    const fromSeat = Math.hypot(step.x - seat5.x, step.z - seat5.z);
+    // Instagram's and Facebook's own browsers (a bio link): the ⛶ button explains how to get landscape instead of doing nothing
+    const uas = {
+      instagramIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.25.86 (iPhone14,5; iOS 17_4; en_IN; en; scale=3.00; 1170x2532; 600312135)',
+      instagramAndroid: 'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.82 Mobile Safari/537.36 Instagram 329.0.0.41.93 Android (34/14; 450dpi; 1080x2340; samsung; SM-A546E; a54x; s5e8835; en_IN; 594876393)',
+      facebook: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/459.0.0.39.106;FBBV/583409418;FBDV/iPhone14,5]',
+      chrome: 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+      safari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+    };
+    const inApp = isInAppBrowser(uas.instagramIos) && isInAppBrowser(uas.instagramAndroid) && isInAppBrowser(uas.facebook) && !isInAppBrowser(uas.chrome) && !isInAppBrowser(uas.safari);
+    const helpCopy = [COPY.general, COPY.local].every((x) => x.screen.inApp.includes('⋮') && /external browser/i.test(x.screen.inApp) && [x.screen.turn, x.screen.copy, x.screen.copied, x.screen.copyFail, x.screen.close].every((t) => t.length > 0) && x.screen.copy.length <= 12);
+    const css = readFileSync('src/index.css', 'utf8');
+    check('Instagram and Facebook in-app browsers are told how to get landscape (⋮, Open in external browser, Copy Link) in both voices; Chrome and Safari are not', inApp && helpCopy && css.includes('.screen-help {'));
+
+    check('the passenger is never stuck: a rider who gets off, goes away or leaves drops them, and they step down beside the cycle, clear of the rider', holds && !off && !away && !gone && fromRider > SPACE.gap + 0.05 && fromSeat > 0.6 && fromSeat < 1.2 && step.x > 0, `step ${fromSeat.toFixed(2)} from the seat, ${fromRider.toFixed(2)} from the rider (solid at ${SPACE.gap})`);
+  }
     // a handshake played through as every screen sees it: held out, met by the one in front, pumped, then over; a stranger's yes or an old
     // one meets nothing
     const show = (): GreetShow => ({ kind: null, amount: 0, together: false, t: 0, partner: null });

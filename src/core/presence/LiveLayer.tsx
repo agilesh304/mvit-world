@@ -8,7 +8,8 @@ import { useStore } from '../activities/store';
 import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
-import { BELL, BUMP, LAST_ACT, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
+import { BELL, BUMP, HOP_ACT, LAST_ACT, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
+import { pillionLive } from './pillion';
 import { SELFIE, SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
 import { dropGreeting, greetMove, liveBody, liveSeat, playerAct, playerSay, santaHat } from './flair';
 import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
@@ -44,6 +45,7 @@ export function actLine(t: Copy['person'], act: number): string {
   if (act === BUMP) return '🤜🤛';
   if (act < PHRASE + PHRASES) return t.phrases[act - PHRASE] ?? '';
   if (act === BELL) return t.bell;
+  if (act === HOP_ACT) return t.hop;
   const g = act <= LAST_ACT ? greetOf(act) : null;
   return g ? (g.yes ? t.greet[g.kind].yes : t.greet[g.kind].offer) : '';
 }
@@ -104,12 +106,13 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
   useEffect(() => () => onNear(null), [onNear]);
 
   useFrame((_, delta) => {
-    crowd.step(delta);
+    // this screen's own bike while riding: a passenger on its back seat is seated on it as it is drawn (presence/pillion.ts)
+    crowd.step(delta, bikeLive.on ? bikeLive.pose : null);
     // a cycle's bell rung near you (crowd.act has just put it in): heard, a little softer than your own
     for (const p of crowd.people.values())
       if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) sfx.cycleBell(true);
     steerGreeting();
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on));
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);
@@ -142,7 +145,8 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
       s.current.near = nearKey;
       onNear(near);
     }
-  });
+    // first of the frame (priority -1, after a remount too): the crowd is eased before Player seats a passenger on a rider's carrier
+  }, -1);
 
   return (
     <>

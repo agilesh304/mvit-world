@@ -22,8 +22,9 @@ export interface ViewMode {
   shoulder: readonly [number, number];
   /** the aim sits this far ahead of the player, so the road in front gets the picture */
   ahead: number;
-  /** added to the distance on a portrait screen, where the picture is narrow */
-  portraitDist: number;
+  /** the distance times this on a portrait screen (an upright phone, an in-app browser that never turns): the picture is narrow, so the
+   *  camera stands further back to show the buildings round the player instead of their back */
+  portraitPull: number;
 }
 
 export const CAMERA_MODES: readonly CameraMode[] = ['third', 'first', 'front', 'drone'];
@@ -36,15 +37,16 @@ const EYE_LIFT = 0.525;
  * player's shoulders (1.4 m) a little ahead: a level picture with the horizon in its upper third, the whole body and a dog at heel below.
  * It never looks down steeper than about 30 degrees, and levels itself again while you walk (`ViewRig.level`).
  * On a landscape screen it looks over the right shoulder (player a little left of centre); a narrow phone stays nearly centred and
- * stands further back with a wider lens. The numbers were tuned against shots on desktop and on a 360 px phone.
+ * stands about 40% further back with a wider lens (`portraitPull`, fov 56): the hero is a little smaller, the MVIT blocks round them fit the
+ * tall picture (an Instagram link opens upright and stays so). The numbers were tuned against shots on desktop and on a 360 px phone.
  */
 export const VIEW_MODES: Record<CameraMode, ViewMode> = {
   // Follow looks up as far as the sky (pitch to -65 degrees: the Christmas canopy, the tower tops); the boom itself stops at a low angle
   // (BOOM_LOW) and the lens tilts up from there (skyTilt). Eyes: 80 degrees either way
-  third: { yawOffset: 0, pitch: 0.14, pitchRange: [-1.13, 0.5], dist: 4.1, distRange: [2.6, 115], fov: [50, 52], lift: 0.6, eyes: 0, shoulder: [0.32, 0.1], ahead: 0.3, portraitDist: 0.45 },
-  first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.4, 1.4], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
-  front: { yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
-  drone: { yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0, shoulder: [0, 0], ahead: 0, portraitDist: 0 },
+  third: { yawOffset: 0, pitch: 0.14, pitchRange: [-1.13, 0.5], dist: 4.1, distRange: [2.6, 115], fov: [50, 56], lift: 0.6, eyes: 0, shoulder: [0.32, 0.1], ahead: 0.3, portraitPull: 1.38 },
+  first: { yawOffset: 0, pitch: -0.03, pitchRange: [-1.4, 1.4], dist: 0, distRange: [0, 0], fov: [60, 72], lift: EYE_LIFT, eyes: 1, shoulder: [0, 0], ahead: 0, portraitPull: 1 },
+  front: { yawOffset: Math.PI, pitch: 0.06, pitchRange: [-0.02, 1.2], dist: 3.8, distRange: [2.2, 9], fov: [46, 46], lift: 0.6, eyes: 0, shoulder: [0, 0], ahead: 0, portraitPull: 1 },
+  drone: { yawOffset: 0, pitch: 0.95, pitchRange: [0.5, 1.35], dist: 62, distRange: [30, 115], fov: [46, 46], lift: 1.5, eyes: 0, shoulder: [0, 0], ahead: 0, portraitPull: 1 },
 };
 
 export function nextCameraMode(mode: CameraMode): CameraMode {
@@ -110,7 +112,7 @@ export class ViewRig {
     return {
       yawOffset: m.yawOffset,
       pitch: this.pitch[this.mode],
-      dist: this.dist[this.mode] + m.portraitDist * portrait,
+      dist: this.dist[this.mode] * (portrait ? m.portraitPull : 1),
       lift: m.lift,
       eyes: m.eyes,
       fov: m.fov[portrait],

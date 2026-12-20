@@ -5,6 +5,10 @@ import { createStore } from './activities/store';
  * so call these from a handler (Play, entering Ground League, the rotate prompt, the ⛶ button). Safari on iPhone has no full screen for
  * pages: there nothing happens and nothing breaks. Turning to landscape is a wish (`screen.orientation.lock`), granted only in full screen
  * and only by some browsers.
+ *
+ * Instagram's and Facebook's own browsers (a link in a bio opens there) never turn and keep their full screen upright: there the ⛶ button
+ * asks nothing of the browser (its full screen would hide Instagram's own ⋮ menu, the way out) and shows a one-line helper instead
+ * (`screenHelp`, ui/ScreenHelp.tsx): open the page in the phone's own browser, with the link a tap away.
  */
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
 type FsEl = HTMLElement & { webkitRequestFullscreen?: (options?: unknown) => Promise<void> | void };
@@ -22,6 +26,15 @@ export const canFullscreen = (): boolean => {
   const el = doc()?.documentElement as FsEl | undefined;
   return !!el && (typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function');
 };
+
+/** Inside Instagram's or Facebook's own browser (by its user agent: `Instagram`, `FBAN`, `FBAV`) */
+export const isInAppBrowser = (ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): boolean => /Instagram|FBAN|FBAV/i.test(ua);
+
+/** The ⛶ helper line: `inapp` (Instagram's browser: open it outside), `turn` (full screen asked, still upright), or none */
+export const screenHelp = createStore<'inapp' | 'turn' | null>(null);
+
+const uprightPhone = (): boolean =>
+  typeof window !== 'undefined' && window.innerHeight > window.innerWidth && window.matchMedia?.('(pointer: coarse)').matches === true;
 
 /** True while full screen; follows Esc and the system back gesture too */
 export const fullscreenOn = createStore(false);
@@ -72,7 +85,39 @@ export function exitFullscreen(): void {
 
 export const toggleFullscreen = (): void => (isFullscreen() ? exitFullscreen() : enterFullscreen());
 
-/** On a touch screen only: a laptop keeps its window unless the ⛶ button asks */
+/** On a touch screen only: a laptop keeps its window unless the ⛶ button asks. Never inside Instagram's browser (it would hide its ⋮ menu) */
 export function fullscreenOnTouch(touch: boolean): void {
-  if (touch) enterFullscreen();
+  if (touch && !isInAppBrowser()) enterFullscreen();
 }
+
+/** How long after asking a phone has to turn before the helper says how */
+const TURN_GRACE_MS = 1200;
+
+/**
+ * The ⛶ button and the match's rotate prompt (a tap): out of full screen if in it; inside Instagram's or Facebook's browser the helper
+ * instead (nothing it can do turns the page); elsewhere full screen and landscape, and on a phone still upright a moment later (no
+ * orientation lock here, or it was refused) the helper says to turn it. Chrome and Safari on a phone that turns never see it
+ */
+export function askFullscreen(toggle = true): void {
+  if (toggle && isFullscreen()) {
+    screenHelp.set(null);
+    return exitFullscreen();
+  }
+  if (isInAppBrowser()) {
+    screenHelp.set('inapp');
+    return;
+  }
+  enterFullscreen();
+  if (!uprightPhone()) return;
+  window.setTimeout(() => {
+    if (uprightPhone()) screenHelp.set('turn');
+  }, TURN_GRACE_MS);
+}
+
+/** The ⛶ button belongs on this screen: the browser can go full screen, or it is an in-app browser that needs the helper */
+export const showsScreenButton = (): boolean => canFullscreen() || isInAppBrowser();
+
+// turned to landscape: the helper has done its job
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', () => {
+  if (screenHelp.get() === 'turn' && window.innerWidth > window.innerHeight) screenHelp.set(null);
+});

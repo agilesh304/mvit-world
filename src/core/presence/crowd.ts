@@ -1,6 +1,7 @@
 import type { AvatarStyle } from '../characters/avatarMesh';
 import { WEAR_MASK } from '../data/wardrobe';
 import { BIKE_RETURN, RIDER, newRide, stepRide, type RideState } from '../world/bicycle';
+import { HOP, bikeUnder, carrierSeat, type SeatSpot } from './pillion';
 
 /**
  * The other live students on campus, without three.js or a network: what a message may hold, and how everyone is eased between messages.
@@ -35,8 +36,16 @@ export const SEAT_SLOT = 512;
 export const SEAT_BENCH = 2048;
 /** On a cycle (world/bicycle.ts): the others draw the bike under them and the rider's pose. Clients from before it see a quick walker */
 export const RIDE = 65536;
-const BITS = 131071;
-/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it, 65536 riding) */
+/**
+ * On somebody's back seat (presence/pillion.ts), with the sit bit: every screen seats them on the carrier of the rider it pairs them with.
+ * Clients from before it see somebody sitting in the air behind a rider, and hubs from before it pass on only a sitter
+ */
+export const PILLION = 131072;
+const BITS = 262143;
+/** This screen's own player, as a rider a passenger is paired with (never a channel id: those are the hub's 'hub' or a peer's own) */
+export const ME = '#me';
+/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it, 65536 riding,
+ *  131072 on a back seat) */
 export type PoseRow = [number, number, number, number, number];
 /** The bench a body sits on, as it travels: its index in SEATS and the place (0 left, 1 middle, 2 right) */
 export interface SeatState {
@@ -95,6 +104,9 @@ export interface LivePerson {
   rideTurn: number;
   rideParts: RideState;
   parked: { x: number; z: number; yaw: number } | null;
+  /** on somebody's back seat (PILLION), and whose: a rider's id, ME (this screen's own player) or null (no rider found: where they say) */
+  pillion: boolean;
+  pillionOf: string | null;
 }
 
 /**
@@ -110,7 +122,9 @@ export const PHRASES = 6;
 export const OFFER = { shake: 11, bump: 12, selfie: 13 } as const;
 export const YES = { shake: 14, bump: 15, selfie: 16 } as const;
 export const BELL = 17;
-export const LAST_ACT = BELL;
+/** Hopped on somebody's back seat (presence/pillion.ts): addressed to the rider, a bubble over the passenger for everyone near */
+export const HOP_ACT = 18;
+export const LAST_ACT = HOP_ACT;
 /** How long a speech bubble stays up */
 export const SAY_SECONDS = 4.5;
 export const readAct = (raw: unknown): number | null => (Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) <= LAST_ACT ? (raw as number) : null);
@@ -140,14 +154,14 @@ export function readPose(raw: unknown): PoseRow | null {
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
   return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
   const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
   const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
   const selfie = snap ? SNAP_ON + pose * SNAP_POSE + (snap.stick ? SNAP_STICK : 0) + shots * SNAP_SHOT : 0;
   const benched = sit && seat && Number.isInteger(seat.bench) && seat.bench >= 0 && seat.bench < 31 && Number.isInteger(seat.slot) && seat.slot >= 0 && seat.slot < 3;
   const bench = benched ? (seat.slot + 1) * SEAT_SLOT + (seat.bench + 1) * SEAT_BENCH : 0;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + bench + (ride && !sit ? RIDE : 0)];
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion ? 0 : bench) + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0)];
 };
 /** The bench in a place's bits, or null */
 export function readSeat(bits: number): SeatState | null {
@@ -160,6 +174,15 @@ export function readSnap(bits: number): SnapState | null {
   if (!(bits & SNAP_ON)) return null;
   return { pose: Math.min(2, (bits >> 4) & 3), stick: (bits & SNAP_STICK) !== 0, shots: (bits >> 7) & 3 };
 }
+
+/** A bike as a screen draws it: its origin on the ground and its heading */
+export interface RiderPose {
+  x: number;
+  z: number;
+  yaw: number;
+}
+const _bike = { x: 0, z: 0 };
+const _seat: SeatSpot = { x: 0, z: 0, yaw: 0 };
 
 /** Farther than this in one message is a teleport, not a walk */
 const JUMP = 7;
@@ -176,7 +199,7 @@ export class LiveCrowd {
     for (const { id, card } of list) {
       const old = this.people.get(id);
       if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null });
+      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null });
     }
   }
 
@@ -212,6 +235,61 @@ export class LiveCrowd {
     if (p.ride && !riding && !first) p.parked = { x: row[0] + Math.sin(row[3]) * RIDER.back, z: row[2] + Math.cos(row[3]) * RIDER.back, yaw: row[3] };
     if (riding) p.parked = null;
     p.ride = riding;
+    p.pillion = p.sit && (row[4] & PILLION) !== 0;
+    if (!p.pillion) p.pillionOf = null;
+  }
+
+  /** Whoever sits on this screen's own player's back seat, or null */
+  myPassenger(): LivePerson | null {
+    for (const p of this.people.values()) if (p.pillion && p.pillionOf === ME && p.placed) return p;
+    return null;
+  }
+
+  /** The back seat of rider `id` (ME: `me`, this screen's own bike) as this screen draws the bike, into `out`; null if they do not ride */
+  seatOf(id: string, me: RiderPose | null, out: SeatSpot): SeatSpot | null {
+    if (id === ME) return me ? carrierSeat(me.x, me.z, me.yaw, out) : null;
+    const r = this.people.get(id);
+    if (!r || !r.placed || r.away || !r.ride || r.pillion) return null;
+    bikeUnder(r.x, r.z, r.yaw, _bike);
+    return carrierSeat(_bike.x, _bike.z, r.yaw, out);
+  }
+
+  /**
+   * Seats everyone on a back seat on the carrier of their rider as this screen draws them (so they ride together without lag), pairing each
+   * with the rider whose carrier is nearest the place they report and keeping it while it holds. `me`: this screen's own bike while riding
+   */
+  pairPillions(me: RiderPose | null): void {
+    for (const p of this.people.values()) {
+      if (!p.pillion || !p.placed) {
+        p.pillionOf = null;
+        continue;
+      }
+      const [tx, tz] = [p.to[0], p.to[2]];
+      let best: string | null = null;
+      const kept = p.pillionOf ? this.seatOf(p.pillionOf, me, _seat) : null;
+      if (p.pillionOf && kept && Math.hypot(kept.x - tx, kept.z - tz) < HOP.keep) best = p.pillionOf;
+      else {
+        let bestD: number = HOP.match;
+        const tryRider = (id: string) => {
+          if (id === p.id) return;
+          const s = this.seatOf(id, me, _seat);
+          const d = s ? Math.hypot(s.x - tx, s.z - tz) : Infinity;
+          if (d < bestD && ![...this.people.values()].some((o) => o !== p && o.pillion && o.pillionOf === id)) {
+            bestD = d;
+            best = id;
+          }
+        };
+        if (me) tryRider(ME);
+        for (const r of this.people.values()) if (r.ride) tryRider(r.id);
+      }
+      p.pillionOf = best;
+      const s = best ? this.seatOf(best, me, _seat) : null;
+      if (s) {
+        p.x = s.x;
+        p.z = s.z;
+        p.yaw = s.yaw;
+      }
+    }
   }
 
   wave(id: string): LivePerson | null {
@@ -235,7 +313,8 @@ export class LiveCrowd {
     this.people.clear();
   }
 
-  step(delta: number): void {
+  /** Eases everyone a frame on; `me`: this screen's own bike while it rides (its origin and heading), for a passenger on its back seat */
+  step(delta: number, me: RiderPose | null = null): void {
     const dt = Math.min(delta, 0.1);
     if (!(dt > 0)) return;
     const k = 1 - Math.exp(-EASE.ground * dt);
@@ -263,5 +342,7 @@ export class LiveCrowd {
       p.stride += (goal - p.stride) * (1 - Math.exp(-10 * dt));
       p.phase += dt * Math.min(11.5, 3.5 + speed);
     }
+    // the riders are where this frame draws them: now their passengers, on the carriers
+    this.pairPillions(me);
   }
 }

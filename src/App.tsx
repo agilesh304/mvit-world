@@ -123,9 +123,11 @@ import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway } from './core/presence/campusNet';
-import { BELL, BUMP, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { BELL, BUMP, HOP_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { hopTarget, pillionLive, riderHolds } from './core/presence/pillion';
 import { GREET, greetOf, type GreetKind } from './core/presence/greet';
 import { GreetInvite } from './ui/GreetInvite';
+import { ScreenHelp } from './ui/ScreenHelp';
 import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
 import { liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
@@ -268,6 +270,9 @@ export function App() {
   /** On a West Parking cycle, and next to one that can be taken (world/bicycle.ts) */
   const [riding, setRiding] = useState(false);
   const [bikeHere, setBikeHere] = useState(false);
+  /** Riding doubles (presence/pillion.ts): the rider whose back seat this player sits on, and the rider near enough to hop on behind */
+  const [pillion, setPillion] = useState<string | null>(null);
+  const [hopHere, setHopHere] = useState<string | null>(null);
   const [openWindow, setOpenWindow] = useState<WindowId | null>(null);
   /** The bench the player sits on, and whether they cleared the screen for a picture */
   const [seat, setSeat] = useState<Seat | null>(null);
@@ -316,6 +321,8 @@ export function App() {
       if (which === 'classroom') return classroomRef.current.enter();
       if (which === 'ride') return cycleActs.current.mount();
       if (which === 'get-off') return cycleActs.current.end('off');
+      if (which === 'hop-on') return pillionActs.current.on();
+      if (which === 'hop-off') return pillionActs.current.off('off');
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
         sfx.unlock();
@@ -331,7 +338,7 @@ export function App() {
       const index = SEATS.findIndex((b) => b.id === bench.id);
       const taken = new Set<number>();
       for (const p of crowd.people.values())
-        if (p.placed && p.sit && !p.away) {
+        if (p.placed && p.sit && !p.away && !p.pillion) {
           if (p.bench === index && p.slot >= 0) taken.add(p.slot);
           else if (p.bench < 0 && Math.hypot(p.x - bench.x, p.z - bench.z) < bench.spacing * (bench.slots - 1) / 2 + 0.45) taken.add(slotAt(bench, p.x, p.z));
         }
@@ -357,6 +364,7 @@ export function App() {
   const standAtCounter = useRef(() => {});
   /** The West Parking cycles (below): on and off, for the action button and E */
   const cycleActs = useRef<{ mount: () => void; end: (stop: RideStop) => void }>({ mount: () => {}, end: () => {} });
+  const pillionActs = useRef<{ on: () => void; off: (why: 'off' | 'rider' | 'gone' | 'scene' | 'travel') => void }>({ on: () => {}, off: () => {} });
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
@@ -627,6 +635,7 @@ export function App() {
   const movePlayer = useCallback((position: [number, number, number], yaw: number, snap = false) => {
     // a trip by the map leaves the cycle behind: it goes back to its stand
     if (bikeLive.on) cycleActs.current.end('travel');
+    pillionActs.current.off('travel');
     setTeleportCmd({ position, yaw, snap, nonce: Date.now() });
   }, []);
   standAtCounter.current = () => movePlayer(CANTEEN_STAND.position, CANTEEN_STAND.yaw, true);
@@ -866,6 +875,7 @@ export function App() {
     if (!p || onStage.current) return;
     sfx.unlock();
     cycleActs.current.end('off'); // a move together is made on foot
+    pillionActs.current.off('off');
     if (Math.hypot(p.x - playerPosRef.current.x, p.z - playerPosRef.current.z) > GREET.reach) {
       sayCopy((c) => ({ title: c.person.tooFar(p.card.name), body: '' }));
       return;
@@ -900,6 +910,15 @@ export function App() {
   const dismissInvite = useCallback(() => setInvite(null), []);
   campusEvents.acted = (p, act) => {
     if (asleepRef.current) return;
+    // somebody hopped on this player's back seat (presence/pillion.ts)
+    if (act === HOP_ACT) {
+      if (bikeLive.on && once(`hopped-${p.id}`, 5)) {
+        sfx.hello(true);
+        sfx.buzz(25);
+        sayCopy((c) => c.cycle.hopped(p.card.name));
+      }
+      return;
+    }
     const g = greetOf(act);
     if (g && !g.yes) {
       invites.current.set(p.id, { kind: g.kind, at: performance.now() });
@@ -991,7 +1010,7 @@ export function App() {
   guardInput.current = { idWorn, tier, hour, roaming: roaming && !seat };
   /** While a guard asks, the action button is his question */
   // on a cycle the action button is Get off; next to one it is Ride Cycle
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : dogNear && held ? 'feed' : bikeHere && !seat ? 'ride' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1064,7 +1083,7 @@ export function App() {
   const mountBike = () => {
     const { x, z } = playerPosRef.current;
     const b = bikeNear(x, z);
-    if (!b || onStage.current || bikeLive.on || seat) return;
+    if (!b || onStage.current || bikeLive.on || pillionLive.on || seat) return;
     sfx.unlock();
     sfx.cycleOn();
     if (bikeLive.bike !== b.bike) bikeLive.pose.y = 0; // off the stand, on the ground
@@ -1085,6 +1104,35 @@ export function App() {
     else if (stop !== 'off' && stop !== 'selfie' && once('cycle-parked', 120)) sayCopy((c) => ({ title: c.cycle.parked, body: '' }));
   };
   cycleActs.current = { mount: mountBike, end: endRide };
+  // ---- Riding doubles (presence/pillion.ts): Hop on Back beside a live rider who is stopped or rolling slowly, Dismount any time. The rider
+  // getting off (or going indoors, into a scene or off the channel), a seat, a scene of this player's own or a trip by the map steps the
+  // passenger down beside the cycle: nobody is ever left sitting on air. A selfie, a wave and the reactions all work from the back seat
+  const hopOn = () => {
+    const { x, z } = playerPosRef.current;
+    const id = hopTarget(x, z, crowd.people.values());
+    const p = id ? crowd.people.get(id) : undefined;
+    if (!id || !p || onStage.current || bikeLive.on || pillionLive.on || seat) return;
+    sfx.unlock();
+    sfx.cycleOn();
+    thumbStick.release();
+    pillionLive.on = true;
+    pillionLive.rider = id;
+    setPillion(id);
+    setHopHere(null);
+    setSelectedNpc(null);
+    // the rider is told (addressed), everyone near sees the bubble
+    if (startSay(HOP_ACT)) sendActPacedRef.current(id, HOP_ACT);
+    if (once('cycle-back-on', 600)) sayCopy((c) => (touchHints ? c.cycle.touchBackOn : c.cycle.backOn));
+  };
+  const hopOff = (why: 'off' | 'rider' | 'gone' | 'scene' | 'travel') => {
+    if (!pillionLive.on) return;
+    const rider = crowd.people.get(pillionLive.rider);
+    pillionLive.on = false;
+    setPillion(null);
+    if (why === 'rider' && rider) sayCopy((c) => ({ title: c.cycle.riderOff(rider.card.name), body: '' }));
+    else if (why === 'rider' || why === 'gone') sayCopy((c) => ({ title: c.cycle.riderGone, body: '' }));
+  };
+  pillionActs.current = { on: hopOn, off: hopOff };
   const ringBell = useCallback(() => {
     if (!bikeLive.on) return;
     sfx.unlock();
@@ -1154,6 +1202,10 @@ export function App() {
     else if (session || immersive || asleep || cutOn) cycleActs.current.end(leagueOn ? 'league' : 'indoors');
     else if (selfieMode) cycleActs.current.end('selfie');
   }, [riding, seat, session, immersive, asleep, cutOn, leagueOn, selfieMode]);
+  // a back seat holds through a selfie, but not into a seat or a scene: stepped down first
+  useEffect(() => {
+    if (pillion && (seat || session || immersive || asleep || cutOn)) pillionActs.current.off('scene');
+  }, [pillion, seat, session, immersive, asleep, cutOn]);
   const onVipSofa = seat?.id === VIP_SEAT_ID;
   const selfieAllowed = roaming && hasArrived && !titleOn && !asleep && (!seat || onVipSofa) && !snapping && !ptChasing && !cutOn;
   /** Make It Rain from his sofa or from a selfie beside him (he is in the picture): the same act as the spot by him */
@@ -1719,7 +1771,13 @@ export function App() {
       // whole degrees: the compass needs no finer, and an unchanged value skips App's re-render (it came 10 times a second on any turn)
       setHeadingDeg(Math.round(heading) % 360);
       setSpot(asleepRef.current ? null : spotNear(x, z));
-      setBikeHere(!asleepRef.current && !bikeLive.on && bikeNear(x, z) !== null);
+      setBikeHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && bikeNear(x, z) !== null);
+      // a live rider to hop on behind; on a back seat, a rider who got off, went in or left steps this player down
+      setHopHere(!asleepRef.current && !bikeLive.on && !pillionLive.on ? hopTarget(x, z, crowd.people.values()) : null);
+      if (pillionLive.on) {
+        const rider = crowd.people.get(pillionLive.rider);
+        if (!riderHolds(rider)) pillionActs.current.off(rider && rider.placed && !rider.away ? 'rider' : 'gone');
+      }
       setAtMainBlock(!asleepRef.current && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
       setTeaseSpot(asleepRef.current ? null : teaseNear(x, z));
       const nextDistrict = detectDistrict(x, z);
@@ -1963,7 +2021,7 @@ export function App() {
       <MobileControls
         arena={leagueOn}
         seated={seat !== null}
-        riding={riding}
+        riding={riding || pillion !== null}
         visible={roaming && !hudHidden && !lobbyOn && !selfieMode && (quality.isTouchDevice || forceTouch)}
         nearestNpc={asleep ? null : nearestNpc}
         onInteractNpc={setSelectedNpc}
@@ -2048,6 +2106,8 @@ export function App() {
           <ConductBanner shot={banner} onDone={dropBanner} />
         </Toasts>
       )}
+      {/* the ⛶ button's helper: Instagram's browser never turns, so it says how to open the page outside it (core/fullscreen.ts) */}
+      <ScreenHelp />
       {snapping && <SnapOverlay isTouchDevice={quality.isTouchDevice || forceTouch} onDone={endSnap} />}
       {selfieMode && !selfieShot && (
         <SelfieHUD isTouchDevice={quality.isTouchDevice || forceTouch} onShutter={takeSelfie} onExit={endSelfie} onRain={nearSheru ? rainNow : undefined} />

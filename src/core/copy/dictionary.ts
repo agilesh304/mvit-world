@@ -108,8 +108,8 @@ export interface Copy {
     together: string; tooFar(name: string): string; later: string;
     /** a selfie together: the host is told the guest is in the picture, the guest that they are in it */
     selfieJoined(name: string): { title: string; body: string }; selfieGuest(name: string): { title: string; body: string };
-    /** a cycle's bell, over the rider's head */
-    bell: string };
+    /** a cycle's bell, over the rider's head; a hop onto someone's back seat, over the passenger's */
+    bell: string; hop: string };
   /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
   hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string;
     /** MVIT World's upvotes under the total: the ⚙ drawer's number (everyone who voted for anything, once each) */
@@ -133,7 +133,9 @@ export interface Copy {
     rides: Record<RideId, { title: string; body: string }>;
   };
   /** The West Parking cycles (world/bicycle.ts): the first ride's hint, by keys and by touch, the bell's chip, parked for a scene, back on the stand */
-  cycle: { on: { title: string; body: string }; touchOn: { title: string; body: string }; bell: string; parked: string; back: string };
+  cycle: { on: { title: string; body: string }; touchOn: { title: string; body: string }; bell: string; parked: string; back: string;
+    /** riding doubles (presence/pillion.ts): on the back seat, someone hopped on yours, and stepped off because the rider stopped or left */
+    backOn: { title: string; body: string }; touchBackOn: { title: string; body: string }; hopped(name: string): { title: string; body: string }; riderOff(name: string): string; riderGone: string };
   /** Buy Me a Chai: the student maker's tip jar, in the ⚙ drawer and at the foot of the Campus Board. Never pushy */
   chai: { title: string; body: string; cta: string };
   npcs: Record<string, { quote: string; bio: string }>;
@@ -321,7 +323,9 @@ export interface Copy {
   /** `music`: the soundtrack's volume row in the settings (audio/soundtrack.ts); `muted`: what it says while the sound switch is off */
   sound: { on: string; off: string; music: string; musicVolume: string; muted: string };
   /** The full-screen switch, and the phone's sideways prompt */
-  screen: { full: string; exit: string; rotate: string };
+  screen: { full: string; exit: string; rotate: string;
+    /** the ⛶ button where landscape cannot happen: inside Instagram's or Facebook's own browser, or a phone that stays upright */
+    inApp: string; turn: string; copy: string; copied: string; copyFail: string; close: string };
   /** Selfie Mode (core/selfie, ui/selfie): the HUD chip, the selfie controls, and the preview with its frames, looks and the way out */
   selfie: {
     button: string;
@@ -675,7 +679,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', ride: 'Ride Cycle', 'get-off': 'Get off' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -755,6 +759,7 @@ const GENERAL: Copy = {
     selfieJoined: (name) => ({ title: `${name} jumped into your selfie!`, body: 'They are beside you. Hit the shutter 📸' }),
     selfieGuest: (name) => ({ title: `You are in ${name}'s selfie`, body: 'Smile and wave! Walk off when you are done.' }),
     bell: '🔔 Tring tring!',
+    hop: '🚲 Doubles!',
   },
   hype: {
     vote: '🔥 Hype',
@@ -815,6 +820,11 @@ const GENERAL: Copy = {
     bell: 'Bell',
     parked: 'Your cycle is parked right here.',
     back: 'Your cycle went back to the West Parking stand.',
+    backOn: { title: 'Riding doubles!', body: 'Drag to look around, P for a selfie, B to react, E to step off.' },
+    touchBackOn: { title: 'Riding doubles!', body: 'Drag to look around, 📸 for a back-seat selfie, Dismount to step off.' },
+    hopped: (name) => ({ title: `${name} hopped on your back seat!`, body: 'Riding doubles. Get off and they step down too.' }),
+    riderOff: (name) => `${name} got off the cycle, so you stepped down.`,
+    riderGone: 'Your rider left, so you stepped down safely.',
   },
   chai: {
     title: 'Made by a student',
@@ -1078,7 +1088,17 @@ const GENERAL: Copy = {
   },
   freshness: { label: 'Freshness', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired hand. A juice from the canteen helps' },
   sound: { on: 'Turn sound on', off: 'Turn sound off', music: 'Music', musicVolume: 'Music volume', muted: 'Sound is off' },
-  screen: { full: 'Full screen', exit: 'Leave full screen', rotate: 'Rotate & Fullscreen' },
+  screen: {
+    full: 'Full screen',
+    exit: 'Leave full screen',
+    rotate: 'Rotate & Fullscreen',
+    inApp: 'Instagram locks portrait mode — tap ⋮ (top right) → Open in external browser for full landscape',
+    turn: 'Turn your phone sideways for the full landscape view',
+    copy: 'Copy Link',
+    copied: 'Copied!',
+    copyFail: 'Copy this link',
+    close: 'Close',
+  },
   selfie: {
     button: 'Selfie',
     buttonHint: 'Selfie Mode: take a photo of yourself anywhere on campus (P)',
@@ -1729,7 +1749,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -1809,6 +1829,7 @@ const LOCAL: Copy = {
     selfieJoined: (name) => ({ title: `${name} un selfie la vandhutaanga!`, body: 'Pakkathula nikkuraanga. Shutter amukku 📸' }),
     selfieGuest: (name) => ({ title: `Nee ${name} oda selfie la irukka`, body: 'Sirichi kai aattu! Mudinjadhum nadandhu po.' }),
     bell: '🔔 Tring tring!',
+    hop: '🚲 Doubles da!',
   },
   hype: {
     vote: '🔥 Gethu kudu',
@@ -1869,6 +1890,11 @@ const LOCAL: Copy = {
     bell: 'Bell',
     parked: 'Cycle inga park aagiduchu.',
     back: 'Un cycle West Parking stand ku thirumbi pochu.',
+    backOn: { title: 'Doubles ride, machi!', body: 'Drag panni suthi paaru, P selfie, B reaction, E la irangu.' },
+    touchBackOn: { title: 'Doubles ride, machi!', body: 'Drag panni suthi paaru, 📸 back seat selfie, Keela irangu tap pannu.' },
+    hopped: (name) => ({ title: `${name} un pinnaadi eriyaachu!`, body: 'Doubles ride. Nee irangina avangalum iranguvaanga.' }),
+    riderOff: (name) => `${name} cycle la irundhu irangitaanga, nee um keela irangita.`,
+    riderGone: 'Rider poitaanga, nee safe ah keela irangita.',
   },
   chai: {
     title: 'Oru student pannadhu',
@@ -2081,7 +2107,17 @@ const LOCAL: Copy = {
   },
   freshness: { label: 'Energy', value: (n) => `${n}%`, steady: 'Steady hand', tired: 'Tired ah irukka. Canteen juice oru glass podhum' },
   sound: { on: 'Sound on pannu', off: 'Sound off pannu', music: 'Paattu', musicVolume: 'Paattu volume', muted: 'Sound off la irukku' },
-  screen: { full: 'Full screen', exit: 'Full screen off', rotate: 'Thiruppi Full screen pannu' },
+  screen: {
+    full: 'Full screen',
+    exit: 'Full screen off',
+    rotate: 'Thiruppi Full screen pannu',
+    inApp: 'Instagram portrait la lock pannum — ⋮ (top right) → Open in external browser tap pannu, full landscape kidaikum',
+    turn: 'Phone ah side ah thiruppu, full landscape view kidaikum',
+    copy: 'Link Copy',
+    copied: 'Copy aagiduchu!',
+    copyFail: 'Indha link ah copy pannu',
+    close: 'Close',
+  },
   selfie: {
     button: 'Selfie',
     buttonHint: 'Selfie Mode: campus la enga venaalum oru selfie (P)',

@@ -7,7 +7,7 @@ import { mobileControlState } from '../../core/controller/MobileControls';
 import { GEAR_ORDER, MATCH, type GearId } from '../../core/league/leagueRules';
 import { TEAM_COLOURS, type Team } from '../../core/league/arenaLayout';
 import { squad, squadToLobby } from '../../core/league/squad';
-import { enterFullscreen } from '../../core/fullscreen';
+import { askFullscreen } from '../../core/fullscreen';
 import { setDrum } from '../../core/audio/worldAmbience';
 import { hudEditing, hudStyle, useHudLayout } from '../../core/league/hudLayout';
 
@@ -380,7 +380,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
-                  enterFullscreen();
+                  askFullscreen(false);
                   setRotateHidden(true);
                 }}
                 className="flex items-center gap-2 font-bold"

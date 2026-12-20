@@ -1,13 +1,14 @@
 import React from 'react';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
-import { canFullscreen, fullscreenOn, toggleFullscreen } from '../core/fullscreen';
+import { askFullscreen, fullscreenOn, showsScreenButton } from '../core/fullscreen';
 
-/** ⛶ Full screen on and off, in the top HUD. Hidden where the browser cannot do it (Safari on iPhone) */
+/** ⛶ Full screen on and off, in the top HUD. Hidden where the browser cannot do it (Safari on iPhone); inside Instagram's or Facebook's
+ *  browser it stays and shows how to get landscape (core/fullscreen.ts `askFullscreen`, ui/ScreenHelp.tsx) */
 export const ScreenButton: React.FC<{ className: string }> = ({ className }) => {
   const text = useCopy().screen;
   const on = useStore(fullscreenOn);
-  if (!canFullscreen()) return null;
+  if (!showsScreenButton()) return null;
   const label = on ? text.exit : text.full;
   return (
     <button
@@ -15,7 +16,7 @@ export const ScreenButton: React.FC<{ className: string }> = ({ className }) => 
       data-ui-control="true"
       onClick={(e) => {
         e.currentTarget.blur(); // or Space would press it again
-        toggleFullscreen();
+        askFullscreen();
       }}
       aria-label={label}
       aria-pressed={on}
