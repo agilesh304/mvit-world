@@ -3,6 +3,12 @@
 _Last updated: 2026-12-20 (night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (late night): plans only, no game code.** **[docs/NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md)** is the New Year 2027 event
+  (Dec 31 18:00 - Jan 1 IST): wish lanterns, crackers, synced shows over the Red Tower, the midnight countdown. It adds **0 draw calls**
+  (everything is new kinds in `fairy-lights`), reserves act 19 and pose bits 18-21 for the sleigh, and uses acts 20-30 and bit 22.
+  Its Appendix A summarises the **Santa Sleigh Ride** plan (Dec 24-26), which is **not built**. Both wait on the user's answers to the
+  decision lists there. Code on `main` is unchanged since `0cfd96c` (`LAST_ACT` 18, `BITS` 262143); verify ALL CHECKS PASSED, Full 57/60
+  on its worst shadow-redraw frame with 7 remote heroes.
 - **2026-12-20 (night): riding doubles, a playable portrait and the Instagram fullscreen helper. Commit `0cfd96c`, pushed and deployed on
   the user's word:** Cloudflare Pages deployment **`888de880-ba30-4133-a8d4-c80ffaf84f7b`** (https://888de880.mvit-world.pages.dev,
   Production, `main`, from `0cfd96c`); the live `index-CDMF7-xi.js` is the local build's. The user asked for no screenshot suites or
