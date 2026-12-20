@@ -1,5 +1,5 @@
 // Run through scripts/verify-world.mjs
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, PHONE, PHONE_KINDS, createHeroRig, getHeroGeometry, heroArmLength, heroForearm, heroGreetHand, heroHand, heroJoints, heroShoulderP, heroTriangles, poseHero, rideFoot, rideGrip, rideLeg, type HeroPose } from '../src/core/characters/heroRig';
 import { HERO_REMOTES, HeroCrowd, REMOTE_RAISE, remoteSelfieHand } from '../src/core/characters/heroCrowd';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
@@ -193,7 +193,7 @@ import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct } from '
 import { FX_MAX } from '../src/core/classroom/dodgeFx';
 import { buildClassroom, setOwnFloor } from '../src/core/classroom/buildClassroom';
 import { MAIN_BLOCK_CARD } from '../src/core/data/hypeBook';
-import { FILM, FILM_FPS, FILM_LENGTH, filmAt } from '../src/teaser/film';
+import { CUTS, FILM, FILM_FPS, FILM_LENGTH, SA_BAR, SA_EDIT, SA_ONE, filmAt, type FilmShot } from '../src/teaser/film';
 import { BUS_COUNT, BUS_SPOTS, BUS_TRIPS, DOOR_SPOTS, RIDE_SPOTS, TEASE_CARDS, TEASE_SPOTS, busArrival, busLink, readBus, teaseNear } from '../src/core/world/teases';
 import { BUS_YARD, COLLEGE_BUS } from '../src/core/world/layout';
 import { DOOR_IDS, RIDE_IDS, TRIP_ORDER, doorCard, rideCard, tripCard } from '../src/core/data/hypeBook';
@@ -5973,25 +5973,55 @@ console.log('\n== The Digital Board ==');
   check('the Digital Board\'s screen repaints its pills and the concept in the room\'s atlas (no new texture, no new call)', painted);
 }
 
-// ================================================================ The gameplay film
-console.log('\n== The gameplay film ==');
+// ================================================================ The gameplay films
+console.log('\n== The gameplay films ==');
 {
-  // the shots run end to end (no frame between two shots goes black) inside 30-45 s; every cue is one the app registers (cine.ts `rain`, mate.ts's), every key a real key
-  const filmFaults: string[] = [];
-  FILM.forEach((s, i) => {
-    const prev = FILM[i - 1];
-    if (prev && Math.abs(prev.at + prev.len - s.at) > 1e-6) filmFaults.push(`${s.id} does not start where ${prev.id} ends`);
-    if (!(s.len > 0.9)) filmFaults.push(`${s.id} is too short`);
-    for (const c of s.cues ?? []) if (!['rain', 'mate-in', 'mate-wave', 'mate-shake', 'mate-selfie', 'mate-race'].includes(c.name)) filmFaults.push(`${s.id}: no cue ${c.name}`);
-    if ((s.cues ?? []).some((c) => c.name.startsWith('mate-')) && !s.q.includes('mate=')) filmFaults.push(`${s.id} cues a friend it has not staged`);
-    for (const k of s.keys ?? []) if (!/^(Key[A-Z]|ShiftLeft|Space|Digit\d)$/.test(k.code)) filmFaults.push(`${s.id}: key ${k.code}`);
-  });
-  for (let n = 0; n < Math.round(FILM_LENGTH * FILM_FPS); n++) if (!filmAt(n / FILM_FPS)) filmFaults.push(`frame ${n} has no shot`);
+  // each cut's shots run end to end (no frame between two shots goes black); every cue is one the app registers (cine.ts `rain`,
+  // mate.ts's), every key a real key, a friend cued only where one is staged
+  const shotFaults = (shots: FilmShot[], length: number) => {
+    const faults: string[] = [];
+    shots.forEach((s, i) => {
+      const prev = shots[i - 1];
+      if (prev && Math.abs(prev.at + prev.len - s.at) > 1e-6) faults.push(`${s.id} does not start where ${prev.id} ends`);
+      if (!(s.len > 0.9)) faults.push(`${s.id} is too short`);
+      for (const c of s.cues ?? []) if (!['rain', 'mate-in', 'mate-wave', 'mate-shake', 'mate-selfie', 'mate-race'].includes(c.name)) faults.push(`${s.id}: no cue ${c.name}`);
+      if ((s.cues ?? []).some((c) => c.name.startsWith('mate-')) && !s.q.includes('mate=')) faults.push(`${s.id} cues a friend it has not staged`);
+      for (const k of s.keys ?? []) if (!/^(Key[A-Z]|ShiftLeft|Space|Digit\d)$/.test(k.code)) faults.push(`${s.id}: key ${k.code}`);
+    });
+    if (new Set(shots.map((x) => x.id)).size !== shots.length) faults.push('two shots share an id');
+    const last = shots[shots.length - 1];
+    if (shots[0].at !== 0 || Math.abs(last.at + last.len - length) > 1e-6) faults.push('the shots do not fill the film');
+    for (let n = 0; n < Math.round(length * FILM_FPS); n++) if (!filmAt(n / FILM_FPS, shots, length)) faults.push(`frame ${n} has no shot`);
+    if (shots.filter((s) => s.outro !== undefined).length !== 1) faults.push('no single end card');
+    return faults;
+  };
+  const day = shotFaults(FILM, FILM_LENGTH);
   const app = readFileSync('src/App.tsx', 'utf8');
   const wired = app.includes('stageMate(') && app.includes("cineStage.cues.rain") && readFileSync('src/main.tsx', 'utf8').includes("'film'");
-  check('the gameplay film runs its shots end to end in 30-45 s, every cue and key one the game answers, the friend staged only with solo',
-    filmFaults.length === 0 && FILM_LENGTH >= 30 && FILM_LENGTH <= 45 && wired && FILM[0].at === 0,
-    filmFaults.join('; ') || `${FILM.length} shots, ${FILM_LENGTH.toFixed(1)} s`);
+  check('the day film runs its shots end to end in 30-45 s, every cue and key one the game answers, the friend staged only with solo',
+    day.length === 0 && FILM_LENGTH >= 30 && FILM_LENGTH <= 45 && wired && CUTS.day.shots === FILM,
+    day.join('; ') || `${FILM.length} shots, ${FILM_LENGTH.toFixed(1)} s`);
+
+  // the architecture cut: 58-62 s, every cut on one of the song's downbeats, the song's pieces on downbeats too (a straight cut from a
+  // bar of the same parity, so the bass's two-bar line never jumps), the song kept out of the site (no copy in public/, never fetched by the game)
+  const sa = CUTS.sa;
+  const saFaults = shotFaults(sa.shots, sa.length);
+  const onBar = (t: number) => Math.abs((t - SA_ONE) / SA_BAR - Math.round((t - SA_ONE) / SA_BAR)) < 1e-6;
+  for (const s of sa.shots.slice(1)) if (!onBar(s.at)) saFaults.push(`${s.id} is not cut on a bar`);
+  const music = sa.music;
+  if (music.kind !== 'song' || music.file !== SA_EDIT.file) saFaults.push('the cut is not edited to its song');
+  SA_EDIT.pieces.forEach((p, i) => {
+    if (i && !(onBar(p.at) && onBar(p.from))) saFaults.push(`song piece ${i} is off the bars`);
+    // (straight on from the piece before it; after the tape stop's silence the song may come back anywhere)
+    const straight = i && i - 1 !== SA_EDIT.tapeStop;
+    if (straight && Math.round((p.at - SA_ONE) / SA_BAR) % 2 !== Math.round((p.from - SA_ONE) / SA_BAR) % 2) saFaults.push(`song piece ${i} jumps half a phrase`);
+  });
+  if (!sa.shots.some((s) => s.knock) || !SA_EDIT.pieces[SA_EDIT.tapeStop + 1]) saFaults.push('no knockout for the tape stop');
+  const inPublic = existsSync('public') && readdirSync('public', { recursive: true }).some((f) => /\.mp3$/i.test(String(f)) && String(f).includes(SA_EDIT.file.replace(/\.mp3$/i, '')));
+  if (inPublic) saFaults.push('the song is in public/');
+  check('the architecture film runs 58-62 s cut on its song\'s bars, the song edited on downbeats and kept out of the site',
+    saFaults.length === 0 && sa.length >= 58 && sa.length <= 62,
+    saFaults.join('; ') || `${sa.shots.length} shots, ${sa.length.toFixed(1)} s, ${SA_EDIT.pieces.length} pieces of the song`);
 }
 
 Promise.all(pending).then(() => {

@@ -24,8 +24,9 @@ export type CamMove =
   | { kind: 'path'; keys: { pos: V3; look: V3; fov: number }[]; ease?: 'inout' | 'out' | 'linear'; player?: boolean }
   /** round `center`: angle 0 is +Z (the gate side), radians, positive towards +X */
   | { kind: 'orbit'; center: V3; radius: [number, number]; height: [number, number]; angle: [number, number]; lookY: [number, number]; fov: number; player?: boolean }
-  /** rides with the player: `offset` from the body in the world, looking at the body raised by `lookY` */
-  | { kind: 'track'; offset: [V3, V3]; lookY: number; fov: number };
+  /** rides with the player: `offset` from the body in the world, looking at the body raised by `lookY` (or, with `look`, at the body
+   *  plus an offset that moves from the first to the second: a lens that rises away and looks on down the road) */
+  | { kind: 'track'; offset: [V3, V3]; lookY: number; fov: number; look?: [V3, V3] };
 
 export type Key = { code: string; from: number; to?: number };
 
@@ -406,5 +407,6 @@ export function camPose(move: CamMove, t: number, len: number, body: V3): Pose {
   }
   const e = ease(k, 'inout');
   const off = [0, 1, 2].map((c) => lerp(move.offset[0][c], move.offset[1][c], e));
-  return { from: [body[0] + off[0], body[1] + off[1], body[2] + off[2]], at: [body[0], body[1] + move.lookY, body[2]], fov: move.fov, player: true };
+  const look = move.look ? [0, 1, 2].map((c) => lerp(move.look![0][c], move.look![1][c], e)) : [0, move.lookY, 0];
+  return { from: [body[0] + off[0], body[1] + off[1], body[2] + off[2]], at: [body[0] + look[0], body[1] + look[1], body[2] + look[2]], fov: move.fov, player: true };
 }

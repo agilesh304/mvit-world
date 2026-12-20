@@ -1,15 +1,17 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CampusPlan } from '../ui/CampusMap';
-import { FILM, FILM_FPS, FILM_LENGTH, filmAt, type FilmShot } from './film';
+import { CUTS, FILM_FPS, filmAt, type FilmShot } from './film';
 import { renderFilmScoreWav } from './filmScore';
+import { renderFilmSongWav } from './filmSong';
 
 /**
- * `?teaser=film`: the gameplay film's compositor, driven frame by frame by `scripts/film.mjs`. No 3D: the footage is the frames the
- * recorder captured (`/__frames/<shot>/NNNN.jpg`, with `/__frames/manifest.json`: frame counts, where the player and the camera were on
- * every frame, the knockout's frame). Over them: a light grade, the campus map in a ring at the bottom left (the game's own plan,
- * turning with the camera, the player's arrow in the middle), the place's name as a shot opens, a friend coming online, the knockout's
- * shout, and the address at the end. `frame(n)` paints frame n and resolves; the same n always gives the same picture.
+ * `?teaser=film&cut=<id>`: a gameplay film's compositor (`day` unless another cut is named), driven frame by frame by `scripts/film.mjs`.
+ * No 3D: the footage is the frames the recorder captured (`/__frames/<shot>/NNNN.jpg`, with `/__frames/manifest.json`: frame counts,
+ * where the player and the camera were on every frame, the knockout's frame; the recorder serves the cut's own folder there). Over
+ * them: a light grade, the campus map in a ring at the bottom left (the game's own plan, turning with the camera, the player's arrow in
+ * the middle), the place's name low on the right, a friend coming online, the knockout's shout, and the name and address at the end.
+ * `frame(n)` paints frame n and resolves; the same n always gives the same picture.
  */
 type View = [number, number, number, number, number, number];
 interface Manifest {
@@ -47,6 +49,8 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 export function mountFilm(root: HTMLElement): void {
+  const cut = CUTS[new URLSearchParams(location.search).get('cut') ?? 'day'] ?? CUTS.day;
+  const LENGTH = cut.length;
   document.body.style.margin = '0';
   document.body.style.background = '#000';
   const canvas = document.createElement('canvas');
@@ -126,7 +130,7 @@ export function mountFilm(root: HTMLElement): void {
   /** a place's name, low on the right as the shot opens */
   const title = (s: FilmShot, t: number) => {
     if (!s.title) return;
-    const local = t - s.at;
+    const local = t - s.at - (s.titleAt ?? 0);
     const a = smooth(0.2, 0.55, local) * (1 - smooth(2.3, 2.8, local));
     if (a <= 0) return;
     ctx.save();
@@ -205,10 +209,9 @@ export function mountFilm(root: HTMLElement): void {
     return smooth(0, 0.5, since);
   };
 
-  /** the address over the last shot */
-  const outro = (s: FilmShot, t: number) => {
-    const local = t - s.at;
-    const a = smooth(0.5, 1.3, local);
+  /** the name and the address, from `local` 0 */
+  const outro = (local: number) => {
+    const a = smooth(0, 0.8, local);
     if (a <= 0) return;
     ctx.save();
     const g = ctx.createLinearGradient(0, H * 0.35, 0, H);
@@ -224,12 +227,12 @@ export function mountFilm(root: HTMLElement): void {
     ctx.font = `800 132px ${FONT}`;
     ctx.fillStyle = '#ffffff';
     ctx.fillText('MVIT WORLD', W / 2, H - 290 + (1 - a) * 20);
-    const b = smooth(1.1, 1.8, local);
+    const b = smooth(0.6, 1.3, local);
     ctx.globalAlpha = b;
     ctx.font = `700 60px ${FONT}`;
     ctx.fillStyle = '#ffc93c';
     ctx.fillText('mvit-world.pages.dev', W / 2, H - 196);
-    const c = smooth(1.6, 2.3, local);
+    const c = smooth(1.1, 1.8, local);
     ctx.globalAlpha = c * 0.92;
     ctx.font = `500 30px ${FONT}`;
     ctx.fillStyle = '#ffffff';
@@ -239,7 +242,7 @@ export function mountFilm(root: HTMLElement): void {
 
   const frame = async (n: number) => {
     const t = n / FILM_FPS;
-    const at = filmAt(t);
+    const at = filmAt(t, cut.shots, LENGTH);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
     if (!at) return;
@@ -267,18 +270,23 @@ export function mountFilm(root: HTMLElement): void {
     title(shot, t);
     feed(shot, t);
     knock(shot, i);
-    if (shot.id === 'outro') outro(shot, t);
+    if (shot.outro !== undefined) outro(t - shot.at - shot.outro);
     // in from black, and out to it
-    const black = Math.max(1 - smooth(0, 0.6, t), smooth(FILM_LENGTH - 0.9, FILM_LENGTH - 0.05, t));
+    const black = Math.max(1 - smooth(0, 0.6, t), smooth(LENGTH - 0.9, LENGTH - 0.05, t));
     if (black > 0) {
       ctx.fillStyle = `rgba(0,0,0,${black.toFixed(3)})`;
       ctx.fillRect(0, 0, W, H);
     }
   };
 
-  const api = { ready: false, frame, length: FILM_LENGTH, shots: FILM.length };
+  const api = { ready: false, frame, length: LENGTH, shots: cut.shots.length, cut: cut.id };
   (window as unknown as { __film: typeof api }).__film = api;
   (window as unknown as { __renderFilmScore: typeof renderFilmScoreWav }).__renderFilmScore = renderFilmScoreWav;
+  const song = cut.music.kind === 'song' ? cut.music : null;
+  (window as unknown as { __renderFilmSong: (ko: number, bellAt: number) => Promise<string> }).__renderFilmSong = (ko, bellAt) => {
+    if (!song) throw new Error(`the ${cut.id} cut has no song`);
+    return renderFilmSongWav(song, `/__song/${encodeURIComponent(song.file)}`, LENGTH, ko, bellAt);
+  };
   void (async () => {
     try {
       manifest = (await (await fetch('/__frames/manifest.json', { cache: 'no-store' })).json()) as Manifest;

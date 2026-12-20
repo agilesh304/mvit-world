@@ -11,9 +11,9 @@ const RATE = 48000;
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 const shotAt = (id: string) => FILM.find((s) => s.id === id)?.at ?? 0;
 
-type Ctx = BaseAudioContext;
+export type Ctx = BaseAudioContext;
 
-function noiseBuffer(ctx: Ctx, seconds: number, seed = 1): AudioBuffer {
+export function noiseBuffer(ctx: Ctx, seconds: number, seed = 1): AudioBuffer {
   const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
   const d = buf.getChannelData(0);
   let s = seed * 9301 + 49297;
@@ -36,14 +36,14 @@ function impulse(ctx: Ctx, seconds: number): AudioBuffer {
   return buf;
 }
 
-interface Bus {
+export interface Bus {
   ctx: Ctx;
   dry: AudioNode;
   verb: AudioNode;
   keys: AudioNode;
   noise: AudioBuffer;
 }
-function makeBus(ctx: Ctx, out: AudioNode): Bus {
+export function makeBus(ctx: Ctx, out: AudioNode): Bus {
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -14;
   comp.ratio.value = 3;
@@ -75,7 +75,7 @@ function makeBus(ctx: Ctx, out: AudioNode): Bus {
   return { ctx, dry, verb, keys, noise: noiseBuffer(ctx, 2) };
 }
 
-function env(g: GainNode, t: number, peak: number, attack: number, decay: number, sustain = 0.0001) {
+export function env(g: GainNode, t: number, peak: number, attack: number, decay: number, sustain = 0.0001) {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
   g.gain.exponentialRampToValueAtTime(Math.max(0.0001, sustain), t + attack + decay);
@@ -109,7 +109,7 @@ function chord(b: Bus, t: number, notes: number[], dur: number, vel: number) {
   notes.forEach((n, i) => tine(b, t + i * 0.012, n, dur, vel * (i === 0 ? 0.9 : 0.75)));
 }
 
-function kick(b: Bus, t: number, vel = 1) {
+export function kick(b: Bus, t: number, vel = 1) {
   const { ctx } = b;
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(130, t);
@@ -245,7 +245,7 @@ function crackle(b: Bus, from: number, to: number, level = 1) {
     p.stop(t + 0.03);
   }
 }
-function bell(b: Bus, t: number) {
+export function bell(b: Bus, t: number) {
   const { ctx } = b;
   for (const k of [0, 0.16]) {
     for (const [f, a] of [[2350, 0.13], [3530, 0.07], [5100, 0.035]] as const) {
@@ -396,7 +396,7 @@ function scheduleAfter(b: Bus, ko: number, outro: number) {
   kick(b, outro + FILM_BAR, 0.8);
 }
 
-function wav(buf: AudioBuffer): string {
+export function wav(buf: AudioBuffer): string {
   const n = buf.length;
   const bytes = new Uint8Array(44 + n * 4);
   const dv = new DataView(bytes.buffer);
