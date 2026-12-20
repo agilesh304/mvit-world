@@ -39,7 +39,9 @@ export const ScreenHelp: React.FC = () => {
   const kind = useStore(screenHelp);
   const t = useCopy().screen;
   const [copied, setCopied] = useState<'no' | 'yes' | 'fail'>('no');
-  useEffect(() => setCopied('no'), [kind]);
+  useEffect(() => {
+    setCopied('no');
+  }, [kind]);
   if (!kind) return null;
   const link = pageLink();
   return (

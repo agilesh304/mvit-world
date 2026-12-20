@@ -3,6 +3,36 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (late night): PREVIEW-FIRST from now on; chat paused; the Cancel blank screen fixed (on Preview only).** Branch
+  **`preview`**, not merged. Deployed **only to Preview** (see the deployment line below). Production stays at `e83cb7aa` with chat
+  **paused**.
+  - **Chat paused on Production:** the `app_config` row `chat` was PATCHed through Supabase REST to `{"enabled": false, "cap": 5, "max_len": 60, "gap_s": 3,
+    "per_ip_day": 40}` (the other fields kept). Live `/api/config` answers `{"chat":{"enabled":false}}`.
+  - **Rule:** AGENTS.md now opens with **Preview-First**. Work on a branch, run tsc and verify, deploy `--branch=preview`, then wait for the
+    user to test https://preview.mvit-world.pages.dev and approve explicitly before merging to `main` or deploying Production.
+  - **Root cause of the blank screen:** `ChatSheet` had `useEffect(() => end.current?.scrollIntoView({ block: 'end' }), …)`, an expression body,
+    so the effect returned what `scrollIntoView` returns. Current Chrome and Edge return a **Promise** from it. React stored that Promise as the
+    effect's cleanup and called it when the sheet unmounted (✕, Escape): `TypeError: destroy is not a function`. With no error boundary, React 19
+    unmounts the whole root, so the canvas and HUD both go and only a reload brings them back. (In dev StrictMode it already fails on open.)
+    Reproduced headless (`?solo=1`, a fake peer injected through vite dev's modules, `/api` mocked, never on the hub).
+  - **Fix:** that effect now has a block body and sets `scrollTop` on the thread itself (it can't scroll the page behind). 15 more effects that
+    returned a value only by accident now have block bodies; the 4 that return a real cleanup (`onTaskSignal`, `startVoteSync`,
+    `onShadowRefresh`, `playVoiceClip`) are unchanged. New **`ui/OverlayBoundary.tsx`** wraps ProfileDrawer, LiveCard, ChatSheet, GreetInvite,
+    SayBar, the Newspaper/Canteen/Board windows and PenLobby. The boundary stays mounted around the condition, so a closing overlay's cleanup
+    error lands there. An overlay that throws is logged and closed through its own close handler, the campus carries on, and the boundary is
+    ready again once the overlay is closed or gets a new key.
+  - **Second bug found while testing:** on a device that had never sent a note, the sheet opened **locked** (0 left, the vote card), because
+    `Number(localStorage.getItem(...))` turns `null` into `0`. `savedLeft` now treats "nothing saved" as the full 5.
+  - **Preview testability:** `ourPage` already accepted `https://*.mvit-world.pages.dev`, including `preview.`, and still refuses foreign
+    pages and `mvit-world.pages.dev.evil…`. Verify now proves it for config, send, msg and report. The **Preview** environment of the Pages
+    project now has `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, its own `CHAT_SALT` and **`CHAT_PREVIEW_ON=1`**, set through the Cloudflare API with
+    only `deployment_configs.preview` sent; Production's variables are unchanged. With that variable `/api/config` shows chat on preview hosts,
+    never on `mvit-world.pages.dev`. Sends still follow the row, so while chat is paused a send on Preview answers "off" and writes nothing.
+    Preview has **no KV binding**: votes cast there stay in memory and never touch the live `VOTES`.
+  - **verify:** new checks for Preview origins and the switch; the sheet played through open → ✕/Escape → cleanups (each effect returns
+    nothing or a function, no listener left behind); a scan of `src` for expression effects; `OverlayBoundary` recovery; the fresh-device quota.
+  - **To finish (needs the user's approval):** after testing Preview, merge `preview` into `main`, deploy `--branch=main`, then set the row
+    back to `"enabled": true` when chat should come back.
 - **2026-12-20 (late night): Fullscreen on Play fixed. Commit `9681ff6`, pushed and deployed:** Cloudflare Pages deployment
   **`e83cb7aa-bd18-4a4f-956d-4432422be659`** (https://e83cb7aa.mvit-world.pages.dev, Production, `main`). `tsc` is clean. Verify passed
   ALL CHECKS (449, 3 of them new); there were no screenshot suites. KV votes were not touched, and chat is still on.

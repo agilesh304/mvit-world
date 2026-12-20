@@ -55,7 +55,9 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
   const narrow = useNarrow();
   const short = useShortLandscape();
   const [tab, setTab] = useState(sections?.[0]?.id ?? '');
-  useEffect(() => dialog.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    dialog.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

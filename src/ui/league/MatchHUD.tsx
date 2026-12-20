@@ -119,7 +119,9 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   }, [phase]);
   // the festival drum: driving through the countdown and once either side is two soaks from winning or the clock is nearly out
   const tense = !view ? 0 : view.phase === 'countdown' ? 1 : view.phase === 'play' && (Math.max(view.score.blue, view.score.orange) >= view.target - 2 || view.clock <= 20) ? 0.85 : 0;
-  useEffect(() => setDrum(tense), [tense]);
+  useEffect(() => {
+    setDrum(tense);
+  }, [tense]);
   useEffect(() => () => setDrum(0), []);
   // the end card covers the screen: let go of the stick and the held buttons under it
   const over = !!view?.over;

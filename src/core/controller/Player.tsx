@@ -370,7 +370,9 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, [gl.domElement, rig, follow]);
 
-  useEffect(() => rig.setMode(cameraMode), [rig, cameraMode]);
+  useEffect(() => {
+    rig.setMode(cameraMode);
+  }, [rig, cameraMode]);
 
   // Arrive with your back to the camera, looking at the campus
   useEffect(() => {

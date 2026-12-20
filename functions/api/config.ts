@@ -7,10 +7,26 @@ import { ourPage } from './turn';
  * there can never put anything else in front of players. Without Supabase (no env, paused, slow, down) every switch is off: nothing breaks.
  *
  * Kept for 60 s by this instance and by the browser, so a flip reaches everyone within about a minute.
+ *
+ * Preview-First (AGENTS.md): `CHAT_PREVIEW_ON=1`, set only in the Pages project's **Preview** environment, shows chat on preview deploys
+ * (`preview.mvit-world.pages.dev`, `<id>.mvit-world.pages.dev`) while Production's row keeps it paused, so the sheet can be tested there.
+ * Never on the main host, even if the variable were set there. Sends still follow the row (`chat_send`): a paused chat writes nothing.
  */
+export type ConfigEnv = SupabaseEnv & { CHAT_PREVIEW_ON?: string };
 interface Context {
   request: Request;
-  env: SupabaseEnv;
+  env: ConfigEnv;
+}
+const PRODUCTION_HOST = 'mvit-world.pages.dev';
+
+/** A preview deploy with the Preview-only switch on */
+export function previewChat(request: Request, env: ConfigEnv): boolean {
+  if (env.CHAT_PREVIEW_ON?.trim() !== '1') return false;
+  try {
+    return new URL(request.url).hostname !== PRODUCTION_HOST;
+  } catch {
+    return false;
+  }
 }
 
 export interface CampusConfig {
@@ -31,8 +47,9 @@ const reply = (body: string, keep: boolean, status = 200) =>
   new Response(body, { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': keep ? `private, max-age=${CONFIG_KEEP_S}` : 'no-store' } });
 
 /** The reply, with the fetch and the clock from outside so verify can play it */
-export async function configReply(request: Request, env: SupabaseEnv, fetcher: typeof fetch = fetch, now: () => number = Date.now): Promise<Response> {
+export async function configReply(request: Request, env: ConfigEnv, fetcher: typeof fetch = fetch, now: () => number = Date.now): Promise<Response> {
   if (!ourPage(request)) return reply(JSON.stringify(CONFIG_OFF), false, 403);
+  if (previewChat(request, env)) return reply(JSON.stringify({ chat: { enabled: true } } satisfies CampusConfig), false);
   if (memo && now() < memo.until) return reply(memo.body, true);
   const raw = await rpc(env, 'app_config_read', {}, fetcher);
   const body = JSON.stringify(raw === null ? CONFIG_OFF : readConfig(raw));

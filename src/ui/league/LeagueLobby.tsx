@@ -43,7 +43,9 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
   const editing = useStore(hudEditing);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
-  useEffect(() => thumbStick.release(), []);
+  useEffect(() => {
+    thumbStick.release();
+  }, []);
   useEffect(() => {
     if (!copied) return;
     const id = window.setTimeout(() => setCopied(false), 2200);

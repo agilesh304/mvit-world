@@ -30,13 +30,19 @@ export const ChatSheet: React.FC<ChatSheetProps> = ({ peer, me, onClose }) => {
   const [why, setWhy] = useState<ChatRefusal | null>(null);
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
   const person = crowd.people.get(peer);
   const name = person?.card.name ?? '';
   const lines = threads[peer] ?? [];
   const voted = book[FULL_CHAT_CARD]?.includes(voter) ?? false;
   const votes = hypeCount(book, FULL_CHAT_CARD);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [lines.length]);
+  // the newest line in view. A block body on purpose: an effect may return only a cleanup function, and Chrome's scrollIntoView now returns a
+  // Promise, which React took for the cleanup and called on close ("destroy is not a function"), unmounting the whole game. scrollTop on the
+  // thread itself also never scrolls the page behind the sheet
+  useEffect(() => {
+    const box = thread.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [lines.length]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -69,7 +75,7 @@ export const ChatSheet: React.FC<ChatSheetProps> = ({ peer, me, onClose }) => {
         </button>
       </div>
       <p className="chat-only">{t.only(name)}</p>
-      <div className="chat-thread" aria-live="polite">
+      <div ref={thread} className="chat-thread" aria-live="polite">
         {lines.length === 0 && <p className="chat-empty">{t.empty}</p>}
         {lines.map((l) => (
           <div key={l.id} className={`chat-line ${l.mine ? 'is-mine' : 'is-theirs'}`}>
@@ -81,7 +87,6 @@ export const ChatSheet: React.FC<ChatSheetProps> = ({ peer, me, onClose }) => {
             )}
           </div>
         ))}
-        <div ref={end} />
       </div>
       {left > 0 ? (
         <form

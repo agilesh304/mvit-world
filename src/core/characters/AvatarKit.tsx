@@ -134,7 +134,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
 
   // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
   const hat = useStore(santaHat) || SHOT_HAT;
-  useEffect(() => setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0), [body, accentColor, style, lanyard, hat]);
+  useEffect(() => {
+    setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
+  }, [body, accentColor, style, lanyard, hat]);
 
   // The snack in the hand (canteen/carry.ts): placed on the palm every frame from the same numbers that pose the arm, so it never lags
   const held = useMemo(createHeldSnackMesh, []);

@@ -41,7 +41,9 @@ const Result: React.FC<ActivityOverlayProps & { result: NonNullable<PenView['res
   const duo = mode === 'duo';
   const [share, setShare] = useState<ShareState>('idle');
   const again = useRef<HTMLButtonElement>(null);
-  useEffect(() => again.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    again.current?.focus({ preventScroll: true });
+  }, []);
   const cheer = text.cheer[duo ? 'duo' : won ? 'won' : 'lost'];
   const label: Record<ShareState, string> = { idle: text.share, busy: copy.daily.sharing, shared: copy.daily.shared, saved: copy.daily.saved, failed: copy.daily.shareFailed };
   const onShare = async () => {

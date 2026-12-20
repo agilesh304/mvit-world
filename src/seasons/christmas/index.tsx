@@ -58,7 +58,9 @@ const PinnedChit: React.FC = () => {
   const t = useCopy().festive;
   const chit = useStore(treeChit);
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [chit]);
+  useEffect(() => {
+    setOpen(false);
+  }, [chit]);
   if (!chit) return null;
   return (
     <Html center position={[TREE.x, 3.2, TREE.z]} zIndexRange={[9, 0]}>

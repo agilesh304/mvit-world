@@ -68,7 +68,9 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   useMemo(() => scene.applyPalette(palette), [scene, palette]);
   useEffect(() => () => scene.dispose(), [scene]);
   useEffect(() => onShadowRefresh(scene.refreshShadows), [scene]);
-  useEffect(() => scene.setHibernate(hibernate), [scene, hibernate]);
+  useEffect(() => {
+    scene.setHibernate(hibernate);
+  }, [scene, hibernate]);
 
   // Before every other frame callback (priority -1): the view every detail zone reads this frame
   useFrame(({ camera }) => updateDetailView(camera, livePlayer, !highDetail, drone), -1);
