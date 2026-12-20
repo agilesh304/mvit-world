@@ -3,6 +3,15 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Shipped to Production on the user's approval (after their Preview test).** `preview` merged into `main` with the
+  merge commit **`c0653f2`**, pushed. Production deployment **`f5719943-77f1-4387-9f9c-300bedaefd1d`** (https://f5719943.mvit-world.pages.dev,
+  `main`), built from the same tree as the tested Preview `a793fa9e`.
+  - Production variables after the deploy, names only: `CHAT_SALT`, `METERED_API_KEY`, `SUPABASE_SECRET_KEY` (secrets), `METERED_DOMAIN`,
+    `SUPABASE_URL`. **No `CHAT_PREVIEW_ON`**, which is in Preview only and ignored on the main host anyway. The `VOTES` KV binding is
+    unchanged (the same namespace). A read of `/api/votes` before and after gave the same 29 cards and 231 votes, and nothing was written.
+  - **Chat back ON:** the `app_config` row `chat` was PATCHed to `{"enabled": true, "cap": 5, "max_len": 60, "gap_s": 3, "per_ip_day": 40}`.
+    Live `https://mvit-world.pages.dev/api/config` answers `{"chat":{"enabled":true}}`.
+  - **Next:** keep to Preview-First (AGENTS.md); watch `chat_funnel` and `chat_reports`; New Year 2027 ([NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md)).
 - **2026-12-20 (late night): PREVIEW-FIRST from now on; chat paused; the Cancel blank screen fixed (on Preview only).** Branch
   **`preview`**, not merged. Commit `fa7bd25`, deployed **only to Preview**: deployment **`a793fa9e-ddde-4916-a009-6cfbfb2cf723`** (https://preview.mvit-world.pages.dev, https://a793fa9e.mvit-world.pages.dev). Verify passed ALL CHECKS (452). Production stays at `e83cb7aa` with chat
   **paused**.
