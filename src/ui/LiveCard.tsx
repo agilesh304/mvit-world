@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
-import { chatConfig, chatThreads, isMuted, mutedCards, reportNote, setMuted } from '../core/chat/chatClient';
+import { chatConfig, chatThreads, isMuted, loadChatConfig, mutedCards, reportNote, setMuted } from '../core/chat/chatClient';
 import { campusNet, crowd } from '../core/presence/campusNet';
 import { playerSay } from '../core/presence/flair';
 import { GREET_KINDS, type GreetKind } from '../core/presence/greet';
@@ -39,6 +39,10 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited,
   useEffect(() => {
     if (gone) onClose();
   }, [gone, onClose]);
+  // the chat switch, asked again (at most once a minute) when a card opens: a chat switched on since arrival shows here without a reload
+  useEffect(() => {
+    loadChatConfig();
+  }, [id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

@@ -3,6 +3,19 @@
 _Last updated: 2026-12-20 (late night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: "/api/config says false" diagnosed; a fix is on Preview only, waiting for approval.** Branch `preview`. Production is
+  unchanged (`f5719943`).
+  - **Found from the command line:** the `app_config` row is `enabled: true`, and the RPC `app_config_read` answers 200 in 0.28 s (no timeout).
+    The live endpoint gives the game's request (with a Referer) `200 {"chat":{"enabled":true}}`, `cache-control: private, max-age=60`, with no
+    `cf-cache-status`: Pages Functions are not edge-cached, and failures were already `no-store`. **The `false` the user saw** came from
+    opening `/api/config` in a tab: that sends neither Origin nor Referer, so `ourPage` answered **403** with the off default as its body.
+  - **Why Message could still be missing in the game:** `loadChatConfig` asked only **once per visit**, so a tab opened during the pause stayed
+    off until reloaded, and one failed ask meant off for the whole visit. A Referer stripped by a privacy setting would also have 403'd the
+    game's own fetch. Separately, Message shows only on the cards of players whose game sends `chat: 1` (8979386 or newer) and who aren't muted.
+  - **Fix on `preview`:** the client asks again when a player's card opens and when the tab comes back, at most once a minute (15 s after a
+    failure), and a failed ask keeps the last answer. `/api/config` also accepts the browser's `Sec-Fetch-Site` on our hosts (`same-origin`
+    for the game, `none` for a typed URL). `cross-site` and bare requests still get 403, and the 403 body is now
+    `{"error": ...}`, never something that reads as "off". verify: 454, 2 of them new.
 - **2026-12-21: Shipped to Production on the user's approval (after their Preview test).** `preview` merged into `main` with the
   merge commit **`c0653f2`**, pushed. Production deployment **`f5719943-77f1-4387-9f9c-300bedaefd1d`** (https://f5719943.mvit-world.pages.dev,
   `main`), built from the same tree as the tested Preview `a793fa9e`.

@@ -136,7 +136,7 @@ import { forgetTurn, turnReply } from '../functions/api/turn';
 import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
 import * as ReactStub from 'react';
 import { ChatSheet } from '../src/ui/chat/ChatSheet';
-import { savedLeft } from '../src/core/chat/chatClient';
+import { CONFIG_RECHECK_MS, chatConfig, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
 import { OverlayBoundary } from '../src/ui/OverlayBoundary';
 import { crowd as liveCrowd } from '../src/core/presence/campusNet';
 import { cleanName, sendReply } from '../functions/api/chat/send';
@@ -2233,6 +2233,55 @@ console.log('\n== Live students and votes ==');
     const pvMsg = await msgReply(atHost(PV, `/api/chat/msg?id=${id}`, `https://${PV}`), SB, sb);
     if (pvSend.status !== 200 || pvSend.body.why !== 'off' || pvReport.status !== 200 || pvMsg.status !== 200) previewFaults.push(`chat from preview: send ${pvSend.status} ${pvSend.body.why}, report ${pvReport.status}, msg ${pvMsg.status}`);
     check('preview deploys call /api/config and /api/chat/* without a 403 (foreign pages still 403); CHAT_PREVIEW_ON shows chat on Preview only, never on mvit-world.pages.dev, and sends still follow the row', previewFaults.length === 0, previewFaults.join('; '));
+
+    // the game's own fetch is known by the browser's Sec-Fetch-Site too (same-origin, or none for a URL typed in a tab), even with no Referer;
+    // another site (cross-site) or a bare request is still refused, and the refusal never reads as "chat off"
+    const sfs = (host: string, site: string | null) => new Request(`https://${host}/api/config`, { headers: site ? { 'sec-fetch-site': site } : {} });
+    answer = { chat: { enabled: true } };
+    const sfsFaults: string[] = [];
+    for (const [host, site, want] of [['mvit-world.pages.dev', 'same-origin', 200], ['mvit-world.pages.dev', 'none', 200], [PV, 'same-origin', 200], ['mvit-world.pages.dev', 'cross-site', 403], ['mvit-world.pages.dev', 'same-site', 403], ['mvit-world.pages.dev', null, 403], ['evil.example', 'same-origin', 403]] as const) {
+      forgetConfig();
+      const r = await configReply(sfs(host, site), SB, sb);
+      const text = await r.text();
+      if (r.status !== want) sfsFaults.push(`${host} ${site ?? 'no header'}: ${r.status}`);
+      if (r.status === 403 && (text.includes('enabled') || r.headers.get('cache-control') !== 'no-store')) sfsFaults.push(`a refusal reads as the switch or is kept: ${text}`);
+    }
+    forgetConfig();
+    check('the game\'s same-origin fetch reads the switch even without a Referer (Sec-Fetch-Site), a tab typed by hand does too; other sites and bare requests get a 403 that never says "off"', sfsFaults.length === 0, sfsFaults.slice(0, 3).join('; '));
+
+    // the client asks again: a chat switched on after arrival reaches an open tab (at most once a minute, 15 s after a failure), and a failed
+    // ask keeps the last good answer
+    {
+      const realFetch = globalThis.fetch;
+      let asks = 0;
+      let reply: 'on' | 'off' | 'fail' = 'off';
+      (globalThis as any).fetch = (url: unknown, init?: unknown) => {
+        if (String(url) !== '/api/config') return realFetch(url as RequestInfo, init as RequestInit);
+        asks++;
+        if (reply === 'fail') return Promise.reject(new Error('offline'));
+        return Promise.resolve(new Response(JSON.stringify({ chat: { enabled: reply === 'on' } }), { status: 200 }));
+      };
+      const settle = async () => { for (let k = 0; k < 6; k++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 5)); };
+      const seen: string[] = [];
+      try {
+        forgetChatConfigAsk();
+        chatConfig.set({ enabled: false, loaded: false });
+        const t0 = 1_000_000;
+        loadChatConfig(t0); await settle(); seen.push(`${asks}:${chatConfig.get().enabled}`);
+        reply = 'on';
+        loadChatConfig(t0 + 30_000); await settle(); seen.push(`${asks}:${chatConfig.get().enabled}`);
+        loadChatConfig(t0 + CONFIG_RECHECK_MS + 1); await settle(); seen.push(`${asks}:${chatConfig.get().enabled}`);
+        reply = 'fail';
+        loadChatConfig(t0 + 2 * CONFIG_RECHECK_MS + 2); await settle(); seen.push(`${asks}:${chatConfig.get().enabled}`);
+        reply = 'off';
+        loadChatConfig(t0 + 2 * CONFIG_RECHECK_MS + 20_000); await settle(); seen.push(`${asks}:${chatConfig.get().enabled}`);
+      } finally {
+        (globalThis as any).fetch = realFetch;
+        forgetChatConfigAsk();
+        chatConfig.set({ enabled: false, loaded: false });
+      }
+      check('an open tab learns the chat switch changed without a reload: asked again after a minute, sooner after a failure, and a failed ask keeps the last answer', seen.join(' ') === '1:false 1:false 2:true 3:true 4:false', seen.join(' '));
+    }
 
     // the message sheet opens and closes cleanly (the Cancel blank screen of Dec 2026: an effect returned Chrome's scrollIntoView Promise,
     // React called it as the cleanup on close and, with no boundary, unmounted the whole game). Played through: the real ChatSheet drawn, every
