@@ -1,8 +1,49 @@
 # Handoff
 
-_Last updated: 2026-12-20 (evening). Update this file at the end of every session._
+_Last updated: 2026-12-20 (night). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (night): riding doubles, a playable portrait and the Instagram fullscreen helper. Commit `0cfd96c`, pushed and deployed on
+  the user's word:** Cloudflare Pages deployment **`888de880-ba30-4133-a8d4-c80ffaf84f7b`** (https://888de880.mvit-world.pages.dev,
+  Production, `main`, from `0cfd96c`); the live `index-CDMF7-xi.js` is the local build's. The user asked for no screenshot suites or
+  headless captures: **nothing was looked at on screen**; they test on their phone and laptop.
+  - **Back seat (`presence/pillion.ts`, pure):** walking within `HOP.reach` 2.1 u (2.5 m) of a live rider who is stopped or under
+    `HOP.slow` 1.5 u/s with a free back seat, the action button offers *Hop on Back* / *Pinnaadi eru da!* (`hop-on`); on it, *Dismount* /
+    *Keela irangu* (`hop-off`, E). The passenger sits side-saddle on the carrier (`CARRIER` y 0.626, z -0.46, the rack bikeMesh.ts
+    already had), facing the bike's left, in the bench sit pose. Network: the sit bit plus `PILLION` (131072; `BITS` now 262143; bench
+    bits dropped); `HOP_ACT` 18 (`LAST_ACT`) tells the rider (toast) and floats *🚲 Doubles!* over the passenger. **Every screen seats
+    the passenger on the bike it draws** (`carrierSeat`): their own Player from the eased rider (`backSeat` ref: controller held, stick
+    off, a 0.35 s glide, the view and a selfie's lens turn with the bike's heading); the rider's from `bikeLive.pose` (`crowd.step(delta,
+    me)`, `ME`, `myPassenger()`); everyone else from their eased rider (`pairPillions`: nearest carrier to the reported place within
+    `HOP.match` 3, kept within `HOP.keep` 4.5). LiveLayer's `useFrame` now runs at priority -1, so the crowd is eased before Player seats
+    the passenger even after a remount (it used to depend on mount order).
+  - **Separation:** `pairWith` + `solidOthers` take the partner out of Player's solid list while riding together and `HOP.grace` 1.5 s
+    after (the step down); everyone else stays solid. (Riding and seated already skipped the solver; this makes it explicit and covers
+    the step off.)
+  - **Never stuck:** App's `hopOff` steps the passenger down (`stepOffSpot`: 0.8 to the bike's left, 0.35 back; 0.87 from the seat,
+    1.01 from the rider) on Dismount; when the rider's ride bit drops (got off, indoors, a scene, their Selfie Mode), they go away or
+    leave the channel (`riderHolds`, every 0.1 s in `handlePlayerMove`); and on the passenger's own seat, scene, map trip or move
+    together. Selfie Mode, waves, the reaction bar and camera drag all work on the back seat; Jump hides.
+  - **Portrait:** `ViewMode.portraitDist` (additive) became `portraitPull` (a factor): Follow on an upright screen stands 1.38x back
+    (5.66 vs 4.55 at the default zoom, +24%), fov 52 -> 56. Measured with the verify framing maths: the hero 31% -> 23% of the height,
+    feet at 0.69 (were 0.76), a 12 m block 20 u ahead now fits (top at 0.02, was cut off). Desktop and phones on their side unchanged;
+    Front, Eyes and Drone unchanged. CSS (end of `index.css`, `max-width: 430px` and portrait): the action prompt keeps right of the stick,
+    top rows close up, reaction pills a little smaller.
+  - **Fullscreen helper:** `isInAppBrowser()` (`Instagram|FBAN|FBAV`), `askFullscreen()` (⛶ button and the match's rotate prompt) and
+    `ui/ScreenHelp.tsx`: in Instagram/Facebook the button stays (iPhone too) and shows one dismissible line, "Instagram locks portrait
+    mode — tap ⋮ (top right) → Open in external browser for full landscape", with Copy Link (clipboard, else a hidden field, else the
+    link shown selected). No fullscreen is requested there, nor on Play (`fullscreenOnTouch`): it would hide Instagram's ⋮ menu.
+    Elsewhere, a touch phone still upright 1.2 s after the ask gets "Turn your phone sideways"; it clears on turning. Chrome and Safari
+    otherwise unchanged.
+  - **Checks:** `tsc` clean; `npm run build` clean; verify ALL CHECKS PASSED (428, 8 new: the hop offer, the carrier seat, the bit
+    through a hub, the passenger seated exactly on the rider's carrier for 237 of 240 frames of a fast turn with reports lagging 0.25 s,
+    the rider's own screen, the separation exemption and its grace, never stuck, the in-app detection and copy; the Follow framing check
+    now holds upright phones to 20-30% tall with the 12 m block in). No screenshots, no two-tab test this time (per the brief).
+  - **Votes:** read-only GET before and after: kept true, 27 people, 65 entries, 0 missing.
+  - **Not visually checked (test on the phone):** the side-saddle pose on the carrier (hips vs the rider's back, legs clear of the
+    wheel), the step down, the back-seat selfie framing, the helper banner at 360 px, the portrait framing in-game.
+  - **Next:** after the user's phone test, tune `CARRIER.z` or the seat's sideways offset if the passenger clips the rider; a hand on
+    the rider's shoulder would need an arm target like `greetArm`.
 - **2026-12-20 (evening): a clean console for Google Search Console (its 4 page-test issues). Commit `8b0c003`, pushed and deployed on
   the user's word:** Cloudflare Pages deployment **`e53ddf29-fd8f-4138-a333-910db0277815`** (https://e53ddf29.mvit-world.pages.dev,
   Production, `main`, from `8b0c003`); the live `index-U2uDZjtO.js` is the local build's.
