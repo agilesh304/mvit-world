@@ -143,6 +143,7 @@ import { joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, val
 import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
+import { useSheetFocus } from './ui/hudFocus';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -1979,6 +1980,12 @@ export function App() {
     // films: Sheru Bhai's Make It Rain on the frame asked for (seated it is a button, with no key)
     if (CINE) cineStage.cues.rain = () => sheruActs.current.rain();
   }, []);
+
+  // Sheet focus (ui/hudFocus.ts): while a sheet or card is open the thumb stick and the action slot step aside
+  const sheetsShown = roaming && !hudHidden && !selfieMode;
+  useSheetFocus('chat', sheetsShown && !asleep && chatWith !== null);
+  useSheetFocus('live-card', sheetsShown && livePeer !== null);
+  useSheetFocus('profile', selectedNpc !== null);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">

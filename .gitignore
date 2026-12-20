@@ -25,3 +25,6 @@ tmp_refs/
 
 # TypeScript incremental build cache, rewritten by every build
 tsconfig.tsbuildinfo
+
+# real campus photos/videos and extracted frames for realism passes, never committed
+refs/

@@ -4902,3 +4902,49 @@
     border-radius: 14px;
   }
 }
+
+/*
+ * HUD breathing room on short landscape phones (about 360 to 430 px tall, Phase 1 of the overnight UX pass): the top rows scale with
+ * the height through clamp(), so the place title, the status strip, the chips and the minimap never crowd each other or the action slot.
+ * Kept last in the file so it wins over the max-height: 480px rules above it.
+ */
+@media (orientation: landscape) and (max-height: 430px) {
+  .hud-loc {
+    max-width: clamp(190px, 34vw, 300px);
+    gap: 0.5rem;
+    padding: clamp(0.25rem, 1.2vh, 0.45rem) 1.25rem clamp(0.25rem, 1.2vh, 0.5rem) 0.6rem;
+  }
+  .hud-loc-title {
+    font-size: clamp(13px, 3.9vh, 16px);
+  }
+  .hud-loc-sub {
+    font-size: clamp(9.5px, 2.7vh, 11px);
+  }
+  .hud-strip-item {
+    min-height: clamp(28px, 8.6vh, 36px);
+    font-size: clamp(11.5px, 3.2vh, 13px);
+    padding: 0 0.4rem;
+  }
+  .hud-chip {
+    min-height: clamp(30px, 9vh, 40px);
+    font-size: clamp(11.5px, 3.2vh, 13px);
+  }
+  .hud-top-chips {
+    gap: 0.35rem;
+  }
+  .hud-minimap {
+    width: clamp(70px, 21vh, 92px);
+    height: clamp(70px, 21vh, 92px);
+  }
+  .hud-action {
+    min-height: clamp(38px, 11vh, 46px);
+    padding: 0 1.1rem;
+    font-size: clamp(12.5px, 3.6vh, 15px);
+  }
+  .touch-wave {
+    bottom: clamp(80px, 23vh, 92px);
+  }
+  .touch-wave > button {
+    min-height: 38px;
+  }
+}

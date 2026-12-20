@@ -138,6 +138,8 @@ import * as ReactStub from 'react';
 import { ChatSheet } from '../src/ui/chat/ChatSheet';
 import { CONFIG_RECHECK_MS, chatConfig, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
 import { OverlayBoundary } from '../src/ui/OverlayBoundary';
+import { actionSlot } from '../src/ui/actionSlot';
+import { setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
 import { crowd as liveCrowd } from '../src/core/presence/campusNet';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
@@ -6790,6 +6792,36 @@ console.log('\n== The gameplay films ==');
   // the 3D canvas is read back only by the selfie shutter (captureFrame), never per frame, and never with preserveDrawingBuffer
   const readers = srcFiles.filter(({ code }) => /readPixels|readRenderTargetPixels|preserveDrawingBuffer\s*[:=]\s*true/.test(code)).map(({ f }) => f);
   check('no readPixels or preserveDrawingBuffer in the game (the selfie shutter copies one frame with drawImage)', readers.length === 0, readers.join(', '));
+}
+
+console.log('\n== HUD: action slot and sheet focus ==');
+{
+  const live = { kind: 'live' as const, name: 'Asha' };
+  const npc = { kind: 'npc' as const, name: 'Divya' };
+  const cases: Array<[Parameters<typeof actionSlot>[0], string]> = [
+    [{ spot: null, talk: null, wave: null }, '-/-'],
+    [{ spot: 'board', talk: null, wave: null }, 'spot/-'],
+    [{ spot: 'board', talk: 'Divya', wave: npc }, 'spot/wave'],
+    [{ spot: 'board', talk: null, wave: live }, 'spot/meet'],
+    [{ spot: null, talk: null, wave: live }, 'meet/wave'],
+    [{ spot: null, talk: 'Divya', wave: npc }, 'talk/wave'],
+    [{ spot: null, talk: 'Divya', wave: live }, 'talk/meet'],
+    [{ spot: null, talk: null, wave: npc }, 'wave/-'],
+  ];
+  const wrong = cases.filter(([input, want]) => {
+    const got = actionSlot(input);
+    return `${got.primary ?? '-'}/${got.secondary ?? '-'}` !== want;
+  });
+  check('the action slot ranks place > student > live player > wave, one primary and at most one chip, never two places', wrong.length === 0,
+    wrong.map(([i, w]) => `${JSON.stringify(i)} wanted ${w}`).join('; ') || `${cases.length} cases`);
+  const steps = [setSheetOpen('chat', true), setSheetOpen('settings', true), setSheetOpen('chat', false), sheetFocus.get(), setSheetOpen('settings', false), sheetFocus.get()];
+  check('sheet focus stays on while any sheet is open and lets go when the last one closes', steps.join(',') === 'true,true,true,true,false,false', steps.join(','));
+  const mc = readFileSync('src/core/controller/MobileControls.tsx', 'utf8');
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
+  const focusWired = mc.includes('useSheetFocused()') && /const visible = shown && !focused/.test(mc) &&
+    ['chat', 'live-card', 'profile'].every((id) => app.includes(`useSheetFocus('${id}'`)) && ['settings', 'map'].every((id) => hud.includes(`useSheetFocus('${id}'`));
+  check('the thumb stick and the action slot hide while the chat, a card, the settings or the map is open', focusWired);
 }
 
 Promise.all(pending).then(() => {

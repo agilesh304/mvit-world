@@ -6,6 +6,8 @@ import type { SpotAction } from '../world/spots';
 import { useStore } from '../activities/store';
 import { STICK, thumbStick } from './sprintStick';
 import { hudEditing, hudStyle, useHudLayout } from '../league/hudLayout';
+import { useSheetFocused } from '../../ui/hudFocus';
+import { actionSlot } from '../../ui/actionSlot';
 
 /** The stick itself is `thumbStick` */
 export const mobileControlState = { jump: false };
@@ -42,7 +44,7 @@ const KNOB_REACH = { walk: 21, run: 34 };
 export const FLOAT_ZONE = { width: 0.45, top: 0.3 } as const;
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
-  visible,
+  visible: shown,
   nearestNpc,
   onInteractNpc,
   spot,
@@ -80,6 +82,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     if ((phase === 'idle' && thumbStick.pointer === null) || phase === 'locked') setFloatAt(null);
   }, [phase]);
 
+  // Sheet focus (ui/hudFocus.ts): the chat, the settings, the map or a card is open, and the stick and the action slot step aside for it
+  const focused = useSheetFocused();
+  const visible = shown && !focused;
   // A window that opens under a moving thumb takes the stick away before pointerup: let go for it, or the player walks on
   useEffect(() => {
     if (visible) return;
@@ -124,6 +129,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     setKnobOffset({ x: dx * scale, y: dy * scale });
   };
   const knob = phase === 'locked' ? { x: 0, y: -KNOB_REACH.run } : phase === 'idle' ? { x: 0, y: 0 } : knobOffset;
+  const slot = actionSlot({ spot, talk: nearestNpc ? nearestNpc.name.split(' ')[0] : null, wave });
 
   if (arena) {
     if (editing) return null;
@@ -331,29 +337,43 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </button>
       )}
 
-      {!seated && wave && (
+      {/* the contextual action slot (ui/actionSlot.ts): one primary button, at most one compact chip over it */}
+      {!seated && slot.secondary && wave && (
         <div className="touch-wave">
-          {/* next to another player both chips share the row, so the wave drops the name: the chat says it */}
-          <button type="button" data-ui-control="true" onPointerDown={(e) => e.stopPropagation()} onClick={onWave} className="hud-chip pointer-events-auto px-3.5 active:scale-95">
-            {wave.kind === 'live' ? `👋 ${copy.person.wave}` : copy.hud.waveAt(wave.name)}
+          <button
+            type="button"
+            data-ui-control="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={slot.secondary === 'meet' ? onChat : onWave}
+            className={`hud-chip pointer-events-auto px-3.5 active:scale-95${slot.secondary === 'meet' ? ' hud-chip-chat' : ''}`}
+          >
+            {slot.secondary === 'meet' ? copy.hud.chatWith(wave.name) : wave.kind === 'live' ? `👋 ${copy.person.wave}` : copy.hud.waveAt(wave.name)}
           </button>
-          {wave.kind === 'live' && (
-            <button type="button" data-ui-control="true" onPointerDown={(e) => e.stopPropagation()} onClick={onChat} className="hud-chip hud-chip-chat pointer-events-auto px-3.5 active:scale-95">
-              {copy.hud.chatWith(wave.name)}
-            </button>
-          )}
         </div>
       )}
 
-      {!seated && (spot || nearestNpc) && (
+      {!seated && slot.primary && (
         <button
           type="button"
           data-ui-control="true"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => (spot ? onSpot() : nearestNpc && onInteractNpc(nearestNpc))}
+          onClick={() => {
+            if (slot.primary === 'spot') onSpot();
+            else if (slot.primary === 'talk') nearestNpc && onInteractNpc(nearestNpc);
+            else if (slot.primary === 'meet') onChat?.();
+            else onWave?.();
+          }}
           className={`touch-action hud-action pointer-events-auto active:scale-95 ${kick ? 'touch-action-kick' : ''}`}
         >
-          {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
+          {slot.primary === 'spot' && spot
+            ? copy.hud.spots[spot]
+            : slot.primary === 'talk' && nearestNpc
+              ? copy.hud.talkTo(nearestNpc.name.split(' ')[0])
+              : slot.primary === 'meet' && wave
+                ? copy.hud.chatWith(wave.name)
+                : wave
+                  ? copy.hud.waveAt(wave.name)
+                  : null}
         </button>
       )}
     </div>

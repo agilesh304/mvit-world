@@ -126,7 +126,7 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
       data-ui-control="true"
       onClick={onOpen}
       aria-label={copy.map.open}
-      className="panel pointer-events-auto relative h-[84px] w-[84px] overflow-hidden p-0 transition active:scale-95 sm:h-[136px] sm:w-[136px] [@media(max-height:480px)]:h-[92px] [@media(max-height:480px)]:w-[92px]"
+      className="hud-minimap panel pointer-events-auto relative h-[84px] w-[84px] overflow-hidden p-0 transition active:scale-95 sm:h-[136px] sm:w-[136px] [@media(max-height:480px)]:h-[92px] [@media(max-height:480px)]:w-[92px]"
     >
       <svg ref={svgRef} viewBox="-34 -34 68 68" className="block h-full w-full">
         <CampusPlan />
