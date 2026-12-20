@@ -1,8 +1,35 @@
 # Handoff
 
-_Last updated: 2026-12-20 (overnight, morning summary at the top). Update this file at the end of every session._
+_Last updated: 2026-12-20 (day). Update this file at the end of every session._
 
 ## Status
+- **2026-12-20 (day): players are solid, properly. Commit `5dfee33`, pushed and deployed on the user's word:** Cloudflare Pages
+  deployment **`e0d604e1-d5c5-4abd-9b26-0b5523edc10e`** (https://e0d604e1.mvit-world.pages.dev, Production, `main`, from `5dfee33`);
+  the live `index-C40k32cy.js` is the local build's.
+  - **Why they still merged:** Player.tsx's frame runs *before* bvhecctrl's step (the controller mounts after the colliders are ready,
+    so it subscribes later). cc8ef90 eased the player out at up to 1.5 u/s, then bvhecctrl walked them back in at 3.6 u/s: walking on
+    always won, by design ("walking on simply slides past"), so anyone walked straight through anyone.
+  - **Now (`presence/personalSpace.ts`, all pure):** 0.8 m centre to centre (`SPACE.gap` 0.66 = `GREET.gap`, so a handshake stands
+    exactly at the solid distance). `steerAround()` bends the walk before the controller reads it (the joystick turned into the
+    ground frame bvhecctrl uses, the part heading into a body turned along their shoulder from 0.95 out; dead on, the tie picks a side),
+    so you slide round someone and walk on; `keepOut()` trims bvhecctrl's velocity of what still heads in; `holdApart()` puts back any
+    overlap left: walking, all of it but at most 0.1 u a frame (under the capsule's 0.32 radius, and bvhecctrl pushes out of walls the
+    same frame, so nobody is shoved through a fence); standing, a gentle spring (being walked into nudges, never shoves). Doorways:
+    pressing the stick with someone within 0.95 and getting nowhere for 0.9 s squeezes past, solid again 0.4 s clear. Seated players
+    are in a walker's way (bench places are 0.50-0.56 apart, wider than a 0.42 body: verify checks every bench); players a floor apart
+    are not; a cycle, a match and a move together are left out.
+  - **Remote selfie phone:** others now see the phone hand raised halfway from the owner's own aim to the lens (`REMOTE_RAISE` 0.5 in
+    heroCrowd.ts): palm at 1.36 (arm, face height) and 1.24 (stick, chest to face, the stick reaching up to the lens) instead of 1.31 /
+    1.09, where the stick's phone hung by the hip.
+  - **Checks:** `tsc` clean; verify ALL CHECKS PASSED (415; the old "walking on always gets through" check replaced: at 60 Hz with
+    bvhecctrl's acceleration, walking past someone holds 0.70+ (0.84 m) off-centre, dead on both ways and past a seated player, two
+    shoulder to shoulder are gone round or squeezed through, a doorway with someone in it squeezes through in 3.6 s and is solid again,
+    upstairs is not in the way, the hold's steps; the remote arm check now expects the raise). **Two-tab test**
+    (`scratchpad space/walk2.mjs`: B at the spawn, A 4 units behind facing it holds W straight into B for 4 s, then S back through for
+    4 s; positions read off each other's data channel): local build closest **0.82 m** over 77 rows, live closest **0.82 m** over 84
+    rows (A slid round B's left shoulder to x -0.72 and walked on), **zero page errors, console errors or failed requests**.
+  - **Votes:** read-only before and after: kept true, 25 people, 57 entries, **0 missing** (a deploy uploads the site and functions;
+    KV is never touched).
 - **2026-12-20 (overnight, autonomous): Biscuit GLB, moves together, solid players, the West Parking cycle, one global upvote count,
   and the 44 s gameplay video.
   Pushed `fed5954..e9f8915` and deployed (the user's brief asked for both), then pushed the handoff and the film tooling (`e893c06`,
