@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { cameraShot } from '../core/controller/cameraShot';
 import { livePlayer } from '../core/controller/livePlayer';
+import { classKnock } from '../core/classroom/classroomState';
+import { liveBody } from '../core/presence/flair';
 
 /**
  * `?cine=1`: the trailer recorder's hold on the app (`scripts/trailer.mjs`). The resolution stays put (no AdaptiveResolution: a stepped clock
@@ -11,7 +13,12 @@ import { livePlayer } from '../core/controller/livePlayer';
 export const CINE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('cine') === '1';
 
 /** What App hands the recorder: the hour setter (rebuilds the palette) and named staging cues (`?cue=1` shots fire them by time) */
-export const cineStage: { hour: ((h: number) => void) | null; cues: Record<string, () => void>; gl: THREE.WebGLRenderer | null } = { hour: null, cues: {}, gl: null };
+export const cineStage: { hour: ((h: number) => void) | null; cues: Record<string, () => void>; gl: THREE.WebGLRenderer | null; camera: THREE.Camera | null } = {
+  hour: null,
+  cues: {},
+  gl: null,
+  camera: null,
+};
 
 /** The game's exposure (App's Canvas), what `__cine.exposure` returns to */
 export const BASE_EXPOSURE = 1.05;
@@ -30,6 +37,11 @@ export interface CineHooks {
   cue(name: string): boolean;
   /** the lens's exposure (tone mapping), `BASE_EXPOSURE` is the game's: above it the picture burns towards white, as a camera out of shade */
   exposure(x: number): void;
+  /**
+   * For a film's map in the corner: the player's x and z, the way the camera looks across the ground (x, z), the body's yaw; and 1 while
+   * Last Bench Dodge's knockout has the screen (the film slows down there)
+   */
+  view(): [number, number, number, number, number, number];
 }
 
 const _m = new THREE.Matrix4();
@@ -59,6 +71,12 @@ export function installCine(): void {
     },
     exposure(x) {
       if (cineStage.gl && Number.isFinite(x)) cineStage.gl.toneMappingExposure = x;
+    },
+    view() {
+      const d = new THREE.Vector3(0, 0, -1);
+      cineStage.camera?.getWorldDirection(d);
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      return [r(livePlayer.x), r(livePlayer.z), r(d.x), r(d.z), r(liveBody.yaw), classKnock.get() ? 1 : 0];
     },
   };
   (window as unknown as { __cine?: CineHooks }).__cine = hooks;

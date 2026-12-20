@@ -16,6 +16,8 @@ tmp_hero/
 tmp_teaser/
 tmp_trailer/
 tmp_reel/
+# the gameplay film's frames and cut (npm run film)
+tmp_launch/
 
 # reference photos for a session, never committed
 tmp_refs/

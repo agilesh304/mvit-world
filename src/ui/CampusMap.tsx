@@ -14,8 +14,8 @@ type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
 
 const pts = (p: readonly P2[]) => p.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ');
 
-/** The plan itself, drawn from the same measurements as the 3D campus */
-const CampusPlan: React.FC = React.memo(() => {
+/** The plan itself, drawn from the same measurements as the 3D campus (the film's map in the corner draws it too: teaser/FilmCompositor.ts) */
+export const CampusPlan: React.FC = React.memo(() => {
   const roads = useMemo(() => ROAD_SPLINES.map((r) => ({ id: r.id, d: pts(splinePoints(r.points, 40)), w: r.width })), []);
   const [ax, , az] = AUDITORIUM_SPEC.position;
   const [aw, ad] = AUDITORIUM_SPEC.colliderSize;

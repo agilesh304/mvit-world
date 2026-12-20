@@ -24,6 +24,7 @@ import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
 import { ADAPT_OFF, FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
 import { BootCompile } from './core/perf/BootCompile';
 import { BASE_EXPOSURE, CINE, cineStage, clockText, installCine } from './teaser/cine';
+import { stageMate } from './teaser/mate';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
@@ -1656,6 +1657,9 @@ export function App() {
       };
       later(1400, adoptWhenThere);
     }
+    // `?mate=<name>&solo=1`: a friend played on this page alone, for films (teaser/mate.ts: cues mate-in, mate-wave, mate-shake, mate-selfie)
+    const mateName = searchParams.get('mate');
+    if (mateName && searchParams.has('solo')) stageMate(mateName.slice(0, 16), cineStage.cues);
     // `?pt=chase`: PT Sir running at you from behind, a live chase to test by hand (`&ptfreeze=1`, the shots: frozen there); `?pt=cut&beat=0..2`: the cut-scene held on a beat; `?pt=lap`: at the
     // start line with the lap running, `&gate=N` steps through the first N gates
     const ptStage = searchParams.get('pt');
@@ -1787,6 +1791,8 @@ export function App() {
   useEffect(() => {
     installCine();
     if (CINE) cineStage.hour = (h) => setCineTime(clockText(h));
+    // films: Sheru Bhai's Make It Rain on the frame asked for (seated it is a button, with no key)
+    if (CINE) cineStage.cues.rain = () => sheruActs.current.rain();
   }, []);
 
   return (
@@ -1797,7 +1803,7 @@ export function App() {
           shadows="percentage"
           dpr={quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
-          onCreated={CINE ? ({ gl }) => void (cineStage.gl = gl) : undefined}
+          onCreated={CINE ? ({ gl, camera }) => void Object.assign(cineStage, { gl, camera }) : undefined}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',
