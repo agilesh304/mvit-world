@@ -667,6 +667,21 @@ export interface Copy {
     watch: { title: string; body: string; perform: string };
     screen: { banner: string; sub: string; votes: string };
   };
+  /** Gully Cricket: Super Over (core/activities/superOver): the scoreboard, the two shots, the calls, the commentary, the card */
+  superOver: {
+    target(n: number): string;
+    need(runs: number, balls: number): string;
+    wickets(n: number, of: number): string;
+    ready: string;
+    ground: string;
+    loft: string;
+    groundHint: string;
+    loftHint: string;
+    keys: string;
+    calls: Record<'six' | 'four' | 'two' | 'one' | 'dot' | 'bowled' | 'caught', string>;
+    lines: { big: string[]; out: string[]; quiet: string[] };
+    card: { won: string; lost: string; score(runs: number, target: number, wickets: number): string; paid: string; again: string; leave: string };
+  };
   /** PT Sir (world/ptSir.ts): the chase, the cut-scene and the redemption lap (activities/ptLap.ts) */
   pt: {
     name: string;
@@ -741,7 +756,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', auditorium: 'Enter the Auditorium', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', auditorium: 'Enter the Auditorium', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -1830,6 +1845,31 @@ const GENERAL: Copy = {
     watch: { title: 'Front row seat', body: 'The screen shows what the campus is voting for. Your turn on stage whenever you like.', perform: 'Take the stage' },
     screen: { banner: 'MVIT CULTURALS', sub: 'Open Mic & Hype Stage', votes: 'The campus is voting for' },
   },
+  superOver: {
+    target: (n) => `Target ${n}`,
+    need: (runs, balls) => `Need ${runs} off ${balls}`,
+    wickets: (n, of) => `${n}/${of} wkts`,
+    ready: 'Bowler running in…',
+    ground: 'Ground shot',
+    loft: 'Loft',
+    groundHint: 'Safe: up to four',
+    loftHint: 'Six, or caught',
+    keys: 'J ground shot · K loft, as the ball reaches the crease',
+    calls: { six: 'SIX!', four: 'FOUR!', two: 'Two runs', one: 'Single', dot: 'Dot ball', bowled: 'Bowled!', caught: 'Caught!' },
+    lines: {
+      big: ['Into the canteen roof!', 'That is out of the ground!', 'The whole hostel heard that one.'],
+      out: ['The stumps are a mess.', 'Straight down long-on\'s throat.', 'Walk back, champ.'],
+      quiet: ['Tight from the bowler.', 'Keep the strike, keep calm.', 'Watch the ball, not the crowd.'],
+    },
+    card: {
+      won: 'Chased it down!',
+      lost: 'Not today. One more over?',
+      score: (runs, target, wickets) => `${runs} of ${target} · ${wickets} down`,
+      paid: 'Leave the strip to collect your coins.',
+      again: 'Bat again',
+      leave: 'Leave',
+    },
+  },
   pt: {
     name: 'PT Sir',
     role: 'Physical Education',
@@ -1921,7 +1961,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', auditorium: 'Auditorium ulla po', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', auditorium: 'Auditorium ulla po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2958,6 +2998,31 @@ const LOCAL: Copy = {
     },
     watch: { title: 'Front row seat', body: 'Campus edhukku vote podudhu nu screen la paaru. Stage eppo venaalum un dhaan.', perform: 'Stage eru' },
     screen: { banner: 'MVIT CULTURALS', sub: 'Open Mic & Hype Stage', votes: 'Campus vote podradhu' },
+  },
+  superOver: {
+    target: (n) => `Target ${n}`,
+    need: (runs, balls) => `${balls} ball la ${runs} venum`,
+    wickets: (n, of) => `${n}/${of} wkt`,
+    ready: 'Bowler odi varaan…',
+    ground: 'Keezha adi',
+    loft: 'Thooki adi',
+    groundHint: 'Safe: four varaikkum',
+    loftHint: 'Six, illa catch',
+    keys: 'Ball crease kitta vandha J keezha · K thooki',
+    calls: { six: 'SIX!', four: 'FOUR!', two: 'Rendu run', one: 'Single', dot: 'Dot ball', bowled: 'Bowled!', caught: 'Catch!' },
+    lines: {
+      big: ['Canteen roof mela poiduchu!', 'Ground ah vittu veliya!', 'Hostel full ah kettuchu indha shot!'],
+      out: ['Stumps ellaam kalainjiduchu.', 'Long-on kaila nera poiduchu.', 'Thirumbi vaa, champ.'],
+      quiet: ['Bowler tight ah podraan.', 'Strike vechiko, cool ah iru.', 'Ball ah paaru, crowd ah illa.'],
+    },
+    card: {
+      won: 'Target adichaachu!',
+      lost: 'Inniku illa. Innoru over?',
+      score: (runs, target, wickets) => `${target} la ${runs} · ${wickets} out`,
+      paid: 'Strip vittu kelambumbodhu coins varum.',
+      again: 'Innoru over',
+      leave: 'Kelambu',
+    },
   },
   pt: {
     name: 'PT Sir',

@@ -6,12 +6,13 @@ import { LEAGUE_SPOT } from '../league/arenaLayout';
 import { SHERU_AT, SHERU_TALK_RANGE, VIP_BOX, VIP_ON, vipWorld } from './vipCorner';
 import { CLASS_DOOR_SPOT } from '../classroom/classroomLayout';
 import { HALL_DOOR_SPOT } from './teases';
+import { CRICKET_SPOT } from '../activities/superOver/layout';
 
 /**
  * Everything on campus that answers when you walk up to it. `sit` takes a seat (seats.ts), `horn` and `pattani` belong to Prof. Bora's
  * car in West Parking (pattani.ts), the others open a window (`league`: the Ground League desk on the Sports Ground's west rim)
  */
-export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'auditorium' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift';
+export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'auditorium' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift';
 /**
  * `wear-id` is never a place: App offers it while a guard asks for the ID (guardWatch.ts). `feed` and `pat` follow Biscuit, the canteen
  * dog, wherever it is (world/dog.ts): App offers them next to it. `wish` (the day's first star) and `bell` are the Christmas tree's, offered
@@ -20,7 +21,7 @@ export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn'
  * Block's glass doors: Go to Class (core/classroom), beside the "Opening soon" tease. `ride` is offered next to a cycle the player can take
  * (world/bicycle.ts: the West Parking stand, or their own left somewhere), `get-off` all the while they ride
  */
-export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'auditorium' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift'>;
+export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'auditorium' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift'>;
 
 export interface Spot {
   action: SpotAction;
@@ -61,6 +62,7 @@ export const SPOTS: Spot[] = [
   { action: 'league', x: LEAGUE_SPOT.x, z: LEAGUE_SPOT.z, reach: LEAGUE_SPOT.reach },
   { action: 'classroom', x: CLASS_DOOR_SPOT.x, z: CLASS_DOOR_SPOT.z, reach: CLASS_DOOR_SPOT.reach },
   { action: 'auditorium', x: HALL_DOOR_SPOT.x, z: HALL_DOOR_SPOT.z, reach: HALL_DOOR_SPOT.reach },
+  { action: 'cricket', x: CRICKET_SPOT.x, z: CRICKET_SPOT.z, reach: CRICKET_SPOT.reach },
   ...(VIP_ON
     ? [
         { action: 'rain', x: SHERU_AT[0], z: SHERU_AT[1], reach: SHERU_TALK_RANGE } as Spot,

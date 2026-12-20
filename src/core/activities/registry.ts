@@ -1,6 +1,7 @@
 import { groundLeague } from '../league/groundLeague';
 import { classroom } from '../classroom/classroom';
 import { auditoriumStage } from '../auditorium/hall';
+import { superOver } from './superOver';
 import { lostElephant } from './lostElephant';
 import { oruKal } from './oruKal';
 import { penFight } from './penFight';
@@ -19,6 +20,7 @@ const ACTIVITIES: ActivityPlugin[] = [
   teaRun,
   lostElephant,
   oruKal,
+  superOver,
   groundLeague,
   classroom,
   auditoriumStage,

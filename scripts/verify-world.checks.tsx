@@ -213,6 +213,9 @@ import { HALL_ID, auditoriumStage } from '../src/core/auditorium/hall';
 import { createHallScene } from '../src/core/auditorium/hallScene';
 import { HALL, HALL_ORIGIN, HALL_SCREEN, hallShot, inHall, toHallWorld, type HallView, type V3 as HallV3 } from '../src/core/auditorium/hallLayout';
 import * as HY from '../src/core/auditorium/hypeRules';
+import { SUPER_OVER_ID, superOver } from '../src/core/activities/superOver';
+import * as SO from '../src/core/activities/superOver/rules';
+import { CRICKET_SPOT, overShot, STUMPS_NEAR_Z, STUMPS_FAR_Z } from '../src/core/activities/superOver/layout';
 import { HALL_DOOR_SPOT } from '../src/core/world/teases';
 import { createClassroomScene } from '../src/core/classroom/classroomScene';
 import { CLASS_ATLAS, getClassroomTexture, setClassScreen } from '../src/core/world/textures';
@@ -7004,6 +7007,66 @@ console.log('\n== The MVIT Auditorium: Hype Stage ==');
   check('the auditorium\'s copy in both voices: every act named and described, the door, the play HUD and the scorecard',
     hallCopy.every((c) => HY.ACT_IDS.every((a) => c.pick.acts[a].name && c.pick.acts[a].line) && c.door.perform && c.card.pass && c.card.fail && c.play.grade.stray) &&
     COPY.general.hall.card.pass !== COPY.local.hall.card.pass);
+}
+
+// ================================================================ Gully Cricket: Super Over (overnight Phase 4)
+console.log('\n== Gully Cricket: Super Over ==');
+{
+  const plugin = getActivity(SUPER_OVER_ID);
+  check('the Super Over is on the board: open, started in person at the stumps, the player waiting beside the strip, a small daily reward',
+    !!plugin && plugin === superOver && plugin.status === 'open' && plugin.immersive === true && !plugin.hibernate && !!plugin.Scene && !!plugin.Overlay && !!plugin.startsAt &&
+    !!plugin.reward && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3);
+  const { x: cx, z: cz, reach } = CRICKET_SPOT;
+  const clear = Math.min(...blocking.map((b) => distToSolid(cx, cz, b)));
+  check('Bat a Super Over answers beside the batter\'s stumps, on open ground, clear of every other spot',
+    spotNear(cx, cz) === 'cricket' && inWalkable(cx, cz) && clear > 0.3 && SPOTS.filter((sp) => sp.action !== 'cricket').every((sp) => Math.hypot(sp.x - cx, sp.z - cz) > sp.reach + reach - 0.5),
+    `(${cx.toFixed(1)}, ${cz.toFixed(1)}), ${clear.toFixed(2)} clear`);
+  const lensFaults: string[] = [];
+  for (const aspect of [390 / 844, 844 / 390, 1920 / 1080]) {
+    const sh = overShot(aspect);
+    const [ex, ey, ez] = sh.eye;
+    if (blocking.some((b) => distToSolid(ex, ez, b) < 0.2 && b.y1 > ey - 0.3 && b.y0 < ey + 0.3)) lensFaults.push(`${aspect.toFixed(2)}: lens in a solid`);
+    if (!(ez > STUMPS_NEAR_Z && sh.look[2] < STUMPS_NEAR_Z && sh.look[2] > STUMPS_FAR_Z - 1)) lensFaults.push(`${aspect.toFixed(2)}: not down the strip`);
+  }
+  check('the Super Over\'s lens stands behind the batter\'s stumps, in the open, looking down the strip on 3 screens', lensFaults.length === 0, lensFaults.join('; '));
+
+  const DAYS = ['2026-12-21', '2026-12-22', '2027-01-01', '2027-02-14'];
+  const bat = (day: string, how: 'loft' | 'ground' | 'none' | 'early' | 'late') => {
+    const o = SO.newOver(day);
+    const dt = 1 / 60;
+    for (let n = 0; n < 5000 && o.phase !== 'done'; n++) {
+      if (o.phase === 'bowling') {
+        const travel = SO.DELIVERY[o.balls[o.ball].kind].travel;
+        if ((how === 'loft' || how === 'ground') && o.t + dt >= travel) SO.swing(o, how, travel);
+        else if (how === 'early' && o.t >= 0.05) SO.swing(o, 'loft', o.t);
+        else if (how === 'late' && o.t >= travel + 0.2) SO.swing(o, 'ground', o.t);
+      }
+      SO.stepOver(o, dt);
+    }
+    return o;
+  };
+  const faults = DAYS.flatMap((day) => {
+    const runs = { loft: bat(day, 'loft'), ground: bat(day, 'ground'), none: bat(day, 'none'), early: bat(day, 'early'), late: bat(day, 'late') };
+    const { target, balls } = SO.overFor(day);
+    return [
+      ...(SO.won(runs.loft) && runs.loft.wickets === 0 ? [] : [`${day}: perfect lofts lost`]),
+      ...(SO.won(runs.ground) && runs.ground.wickets === 0 ? [] : [`${day}: perfect ground shots lost (${runs.ground.runs}/${target})`]),
+      ...(SO.won(runs.none) || SO.won(runs.early) || SO.won(runs.late) ? [`${day}: no swing, a swing at the release or a late one won`] : []),
+      ...(runs.none.phase === 'done' && runs.early.phase === 'done' ? [] : [`${day}: an over that never ended`]),
+      ...(target >= SO.OVER.target[0] && target <= SO.OVER.target[1] && balls.length === SO.OVER.balls && balls.filter((b) => b.kind === 'yorker').length <= 1 && balls[0].kind !== 'yorker' ? [] : [`${day}: the over is malformed`]),
+      ...(JSON.stringify(SO.overFor(day)) === JSON.stringify({ target, balls }) ? [] : [`${day}: not the same all day`]),
+    ];
+  });
+  const loftEdge = SO.judge({ kind: 'medium', onStumps: false, line: 0 }, 'loft', 0.12);
+  const groundSafe = [0, 0.04, 0.09, 0.15, 0.3].every((e) => !SO.judge({ kind: 'medium', onStumps: false, line: 0 }, 'ground', e).out);
+  check('the Super Over\'s rules: perfect timing chases every day\'s target with either shot; no swing, a swing at the release or a late one never does; a mistimed loft is caught, a ground shot never is',
+    faults.length === 0 && loftEdge.label === 'caught' && groundSafe, faults.join('; ') || `${DAYS.length} days`);
+  const ovl = readFileSync('src/ui/superOver/SuperOverOverlay.tsx', 'utf8');
+  check('the Super Over pays only through the activity\'s reward, on leaving after a won over',
+    /onFinish\(overHud\.get\(\)\.wonAny \? \{ outcome: 'won', seconds: OVER\.balls \} : \{ outcome: 'left' \}\)/.test(ovl) && !/coins|gift\(/.test(readFileSync('src/core/activities/superOver/SuperOverScene.tsx', 'utf8')));
+  const sc = [COPY.general.superOver, COPY.local.superOver];
+  check('the Super Over\'s copy in both voices: the calls, the shots, the lines and the card',
+    sc.every((c) => Object.values(c.calls).every(Boolean) && c.ground && c.loft && c.lines.big.length >= 3 && c.lines.out.length >= 3 && c.card.won && c.card.lost) && COPY.general.superOver.ground !== COPY.local.superOver.ground);
 }
 
 Promise.all(pending).then(() => {

@@ -107,6 +107,7 @@ import { auditoriumStage, HALL_ID } from './core/auditorium/hall';
 import { hallActs, hallHud, hallReady, hallView, HALL_IDLE, type HallOptions } from './core/auditorium/hallState';
 import { hallPalette } from './core/auditorium/hallPalette';
 import { HYPE } from './core/auditorium/hypeRules';
+import { superOver } from './core/activities/superOver';
 import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
 import { MainBlockTease } from './ui/classroom/MainBlockTease';
 import { CampusTease } from './ui/CampusTease';
@@ -338,6 +339,7 @@ export function App() {
       if (which === 'canteen') return openCanteen();
       if (which === 'classroom') return classroomRef.current.enter();
       if (which === 'auditorium') return hallRef.current.enter();
+      if (which === 'cricket') return cricketRef.current();
       if (which === 'ride') return cycleActs.current.mount();
       if (which === 'get-off') return cycleActs.current.end('off');
       if (which === 'hop-on') return pillionActs.current.on();
@@ -1639,6 +1641,16 @@ export function App() {
   const hallRef = useRef({ enter: enterHall, leave: leaveHall });
   hallRef.current = { enter: enterHall, leave: leaveHall };
   hallActs.leave = () => hallRef.current.leave();
+  // ---- Gully Cricket: Super Over (core/activities/superOver): at the batter's stumps on the Sports Ground's strip, if nothing else runs
+  const cricketRef = useRef(() => {});
+  cricketRef.current = () => {
+    if (sessionRef.current || onStage.current || asleepRef.current) return;
+    thumbStick.release();
+    sfx.unlock(); // inside a tap or a key press
+    standUp();
+    setSelectedNpc(null);
+    start(superOver, { day });
+  };
   /** Near the Main Block's glass doors: the "Opening soon" tease and Go to Class */
   const [atMainBlock, setAtMainBlock] = useState(false);
   /** At a closed door or a bus in the yard: its "Opening soon" or trip card (world/teases.ts). The same object while it stays, so no re-render */
