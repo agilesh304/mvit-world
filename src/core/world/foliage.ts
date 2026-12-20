@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
 import { toBench } from './penBench';
 import { SEATS, seatShot, standSpot } from './seats';
-import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint } from './layout';
+import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint, NUMBERED_TREES } from './layout';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
 
@@ -483,6 +483,15 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
   scatter(GROUND_FAR_GROVES, far, BROADLEAF_CANOPY.r * 0.86, 0.9, 1.5, 1.9, LEAF_TINTS, canPlantNow);
   scatter(GROUND_PALMS, palms, 1.2, 0.72, 1.1, 1.3, PALM_TINTS, canPlantNow);
 
+  // The numbered shade trees on the Black Steps walk (NUMBERED_TREES): planted on purpose, at a fixed size and turn so their painted plates
+  // sit on the trunks; a rolled tree or palm crowding one gives way, and nothing else moves
+  for (const t of NUMBERED_TREES) {
+    for (const [list, room] of [[near, 3.2], [far, 3.2], [palms, 2.2]] as const) {
+      const kept = list.filter((p) => Math.hypot(p.x - t.x, p.z - t.z) > room);
+      list.splice(0, list.length, ...kept);
+    }
+  }
+
   // Trees the player can never get close to use the light model; those the walk to the sports ground now passes get the full one
   for (let i = near.length - 1; i >= 0; i--) {
     const p = near[i];
@@ -492,6 +501,8 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
     const p = far[i];
     if (inWalkable(p.x, p.z) && !inArea(WORLD_BOUNDS, p.x, p.z)) near.push(...far.splice(i, 1));
   }
+  // after the swap, so a numbered tree on the lawn's edge keeps the full model its plate is fitted to
+  for (const t of NUMBERED_TREES) near.push({ x: t.x, z: t.z, s: 1, rot: 0, color: LEAF_TINTS[t.n % LEAF_TINTS.length] });
   // Last, so that no other tree moves: whatever hangs in front of the cameras at the pen fight bench and the seats makes way
   return {
     near: near.filter((p) => !inPenBenchView(p.x, p.z, (BROADLEAF_CANOPY.r + CANOPY_AIR) * p.s) && !onSeatCamera(p)),

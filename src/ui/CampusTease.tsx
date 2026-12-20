@@ -75,16 +75,35 @@ const ShareTrip: React.FC<{ id: TripId; name: string }> = ({ id, name }) => {
 export const CampusTease: React.FC<{ tease: Tease }> = ({ tease }) => {
   const t = useCopy().teases;
   const bus = tease.kind === 'bus';
-  const { title, body } = tease.kind === 'bus' ? { title: t.busTitle(t.buses[tease.id].name), body: t.buses[tease.id].line } : tease.kind === 'ride' ? t.rides[tease.id] : t.doors[tease.id];
+  const { title, body } =
+    tease.kind === 'bus'
+      ? { title: t.busTitle(t.buses[tease.id].name), body: t.buses[tease.id].line }
+      : tease.kind === 'ride'
+        ? t.rides[tease.id]
+        : tease.kind === 'beach'
+          ? t.beach
+          : t.doors[tease.id];
+  // the Rock Beach bus turns through its hype lines while the card is up
+  const [line, setLine] = useState(0);
+  useEffect(() => {
+    if (tease.kind !== 'beach') return;
+    const timer = window.setInterval(() => setLine((n) => n + 1), 3200);
+    return () => window.clearInterval(timer);
+  }, [tease.kind]);
   return (
     <section data-ui-control="true" aria-label={title} className="mb-tease toast-in pointer-events-auto">
       <div className="mb-tease-card" key={tease.card}>
-        <p className="mb-tease-tag">{bus ? t.busTag : tease.kind === 'ride' ? t.rideTag : t.doorTag}</p>
+        <p className="mb-tease-tag">{bus ? t.busTag : tease.kind === 'ride' ? t.rideTag : tease.kind === 'beach' ? t.beach.tag : t.doorTag}</p>
         <h2 className="mb-tease-title">
           {title}
           <HypeCount card={tease.card} />
         </h2>
         <p className="mb-tease-body">{body}</p>
+        {tease.kind === 'beach' && (
+          <p className="mb-tease-race" aria-live="polite">
+            🌊 {t.beach.lines[line % t.beach.lines.length]}
+          </p>
+        )}
         {tease.kind === 'bus' && (
           <>
             <Race card={tease.card} />

@@ -99,7 +99,10 @@ export const CAMPUS_ANCHORS: CampusAnchors = {
     [(LEFT_NOSE[0] + LEFT_FRONT.start[0]) / 2, ROOF_EDGE_Y, (LEFT_NOSE[1] + LEFT_FRONT.start[1]) / 2],
     [LEFT_FRONT.start[0], ROOF_EDGE_Y, LEFT_FRONT.start[1]],
     [-ROTUNDA_SPEC.haloRadius, HALO_Y, ROTUNDA_SPEC.position[2]],
+    // round the halo in eighths: the tower's slanted right face stands further out than the drum, and a chord across a quarter would sag into it
+    [-ROTUNDA_SPEC.haloRadius * Math.SQRT1_2, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius * Math.SQRT1_2],
     [0, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius],
+    [ROTUNDA_SPEC.haloRadius * Math.SQRT1_2, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius * Math.SQRT1_2],
     [ROTUNDA_SPEC.haloRadius, HALO_Y, ROTUNDA_SPEC.position[2]],
     [RIGHT_FRONT_SEGMENTS.white.a[0], ROOF_EDGE_Y, RIGHT_FRONT_SEGMENTS.white.a[1]],
     ...rightBays.map((s): Vec3Tuple => [s.a[0], ROOF_EDGE_Y, s.a[1]]),

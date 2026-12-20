@@ -246,8 +246,11 @@ export function buildProps(ctx: CampusContext): void {
 
   // Street lamps: the arm leans over the nearest road or plaza
   const lamp = (x: number, z: number) => {
-    b.mat(SURF.GLOSS, '#4a5157').cyl(x, 0, z, 0.15, 0.12, 0.5, 5, { top: false });
+    // a square concrete plinth and a yellow band low on the black pole, as along the real walk to the gate (the user's walk video)
+    b.mat(SURF.CONCRETE, '#bdb7ab').box(x, 0, z, 0.34, 0.2, 0.34, { bottom: false });
+    b.mat(SURF.GLOSS, '#2c3135').cyl(x, 0.2, z, 0.15, 0.12, 0.3, 5, { top: false });
     b.cyl(x, 0.4, z, 0.085, 0.055, LAMP_HEIGHT - 0.4, 4, { top: false });
+    b.mat(SURF.PAINT, '#e2b21f').cyl(x, 0.62, z, 0.09, 0.088, 0.2, 4, { top: false });
     b.box(x, LAMP_HEIGHT - 0.05, z, 1.5, 0.08, 0.1, { left: false, right: false });
     b.mat(SURF.LAMP, '#f3eee0');
     for (const s of [-1, 1]) b.box(x + s * 0.62, LAMP_HEIGHT - 0.16, z, 0.5, 0.1, 0.24, { bottom: true, top: false, left: s < 0, right: s > 0 });

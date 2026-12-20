@@ -135,6 +135,8 @@ export interface Copy {
     /** West Parking's parked two-wheelers and cars (world/teases.ts RIDE_SPOTS) */
     rideTag: string;
     rides: Record<RideId, { title: string; body: string }>;
+    /** the Rock Beach tourist bus across the west road from the Black Steps (world/teases.ts BEACH_SPOT): its card and the hype lines it turns through */
+    beach: { tag: string; title: string; body: string; board: string; lines: string[] };
   };
   /** The West Parking cycles (world/bicycle.ts): the first ride's hint, by keys and by touch, the bell's chip, parked for a scene, back on the stand */
   cycle: { on: { title: string; body: string }; touchOn: { title: string; body: string }; bell: string; parked: string; back: string;
@@ -858,6 +860,13 @@ const GENERAL: Copy = {
     rides: {
       bikes: { title: 'Bikes & Scooters Coming Soon', body: 'A kick-start, a lap of the campus road and a parking slot of your own. Hype it and the keys come sooner.' },
       cars: { title: 'Cars Coming Soon', body: 'Driving lessons round the campus, Prof. Bora approved. Hype it to get behind the wheel first.' },
+    },
+    beach: {
+      tag: 'Trip bus · Coming soon',
+      title: 'Rock Beach Trip',
+      body: "Pondy's Rock Beach at sunset: the promenade, the Gandhi statue, sea breeze and an ice cream. The bus is parked and ready. Hype it and the trip leaves sooner.",
+      board: 'ROCK BEACH · COMING SOON',
+      lines: ['Window seat by the sea, anyone?', 'Sunset on the promenade, the whole gang on one bus.', 'The driver says: enough votes and we leave.'],
     },
   },
   cycle: {
@@ -1988,6 +1997,13 @@ const LOCAL: Copy = {
     rides: {
       bikes: { title: 'Bike & Scooty seekiram varudhu', body: 'Oru kick, campus road la oru round, unakkunu oru parking slot. Gethu kudu, saavi seekiram varum.' },
       cars: { title: 'Car seekiram varudhu', body: 'Campus round la driving class, Bora Sir approval oda. Gethu kudu, steering unakku dhaan first.' },
+    },
+    beach: {
+      tag: 'Trip bus · Seekiram varudhu',
+      title: 'Rock Beach Trip',
+      body: 'Saayangalam Rock Beach: promenade, Gandhi statue, kadal kaathu, oru ice cream. Bus ready ah nikkudhu. Gethu kudu, trip seekiram kelambum.',
+      board: 'ROCK BEACH · SEEKIRAM',
+      lines: ['Kadal pakkam window seat, yaaru ready?', 'Promenade la sunset, full gang oru bus la!', 'Driver anna sollitaaru: votes vandha udane kelambalaam.'],
     },
   },
   cycle: {

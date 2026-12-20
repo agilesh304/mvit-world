@@ -28,8 +28,8 @@ import {
 } from '../src/core/world/foliage';
 import { pointInPolygon } from '../src/core/world/geo';
 import {
-  APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
-  ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
+  APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, APJ_GATEWAY, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
+  ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints, NUMBERED_TREES, ROCK_BEACH_BUS, ROTUNDA_SPEC,
 } from '../src/core/world/layout';
 import { SMOOTH_SHADOW, sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
@@ -129,7 +129,7 @@ import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { drawChitCard } from '../src/ui/festive/chitCard';
 import { syncVotes, type Ask } from '../src/core/data/voteSync';
-import { FULL_CHAT_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
+import { FULL_CHAT_CARD, ROCK_BEACH_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
 import { onRequestGet, onRequestPost } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
@@ -140,6 +140,9 @@ import { CONFIG_RECHECK_MS, chatConfig, forgetChatConfigAsk, loadChatConfig, sav
 import { OverlayBoundary } from '../src/ui/OverlayBoundary';
 import { actionSlot } from '../src/ui/actionSlot';
 import { setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
+import { surroundingsOutside, surroundingsPoints } from '../src/core/world/build/surroundings';
+import { strokeGlyphs } from '../src/core/world/build/strokeText';
+import { BEACH_SPOT } from '../src/core/world/teases';
 import { crowd as liveCrowd } from '../src/core/presence/campusNet';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
@@ -811,6 +814,8 @@ for (const path of [COMPOUND_WALL_PATHS.left, COMPOUND_WALL_PATHS.right]) {
     const z = path[i][1] + (path[i + 1][1] - path[i][1]) * t;
     fenceMin = Math.min(fenceMin, roadClearance(x, z));
     if (inEntrance(x, z)) continue;
+    // APJ Space's east gateway (overnight realism pass) is an opening on purpose: checked on its own below
+    if (Math.abs(x - APJ_GATEWAY.x) < 0.5 && z > APJ_GATEWAY.gap[0] && z < APJ_GATEWAY.gap[1]) continue;
     if (!solids.some((s) => (s.tag === 'fence' || s.tag === 'gate' || s.tag === 'building') && s.y1 >= 1.5 && distToSolid(x, z, s) === 0)) gaps.push([x, z]);
   }
 }
@@ -821,6 +826,19 @@ for (let x = -10; x <= 12.5; x += 0.05) {
   let open = true;
   for (let z = 10.6; z <= 16 && open; z += 0.1) open = !blocking.some((s) => distToSolid(x, z, s) === 0);
   if (open) opening += 0.05;
+}
+{
+  // the APJ gateway: open between the piers (a person walks through at shoulder height), solid piers either side, nothing overhead
+  const G = APJ_GATEWAY;
+  let clear = 0;
+  for (let z = G.gap[0] - 1.5; z <= G.gap[1] + 1.5; z += 0.05) {
+    let open = true;
+    for (let x = G.x - 1.2; x <= G.x + 1.2 && open; x += 0.1) open = !blocking.some((s) => distToSolid(x, z, s) < 0.3);
+    if (open) clear += 0.05;
+  }
+  const overhead = solids.filter((s) => s.y0 > 1.8 && Math.abs(G.x - (s.pts.reduce((a, p) => a + p[0], 0) / s.pts.length)) < 1.5 && s.pts.some((p) => p[1] > G.gap[0] && p[1] < G.gap[1]));
+  check('APJ Space opens to the east road through a gateway like the Main Gate, without an arch', clear > 3.4 && clear <= G.gap[1] - G.gap[0] + 0.1 && overhead.length === 0,
+    `${clear.toFixed(1)} units clear for a body, ${overhead.length} pieces overhead`);
 }
 check('the gate is the only way through the front wall', opening > 4.5 && opening <= ENTRANCE_ARCH_SPEC.opening + 0.1, `${opening.toFixed(1)} units wide between the open leaves`);
 check('sign wall stands beside the gate, not across it', SIGN_WALL.x - SIGN_WALL.width / 2 > ENTRANCE_ARCH_SPEC.width / 2);
@@ -6115,7 +6133,7 @@ console.log('\n== Campus teases ==');
   }
   check('every tease stands on free ground anyone can walk to, clear of every other spot and the Main Block tease', placeFaults.length === 0, [...new Set(placeFaults)].slice(0, 5).join('; ') || `${TEASE_SPOTS.length} spots`);
   check('every closed door has its tease, and every tease card is one the vote server keeps',
-    DOOR_IDS.every((id) => DOOR_SPOTS.some((s) => s.tease.kind === 'door' && s.tease.id === id)) && TEASE_CARDS.every((c) => VOTE_CARDS.includes(c)) && TEASE_CARDS.length === DOOR_IDS.length + BUS_COUNT + RIDE_IDS.length,
+    DOOR_IDS.every((id) => DOOR_SPOTS.some((s) => s.tease.kind === 'door' && s.tease.id === id)) && TEASE_CARDS.every((c) => VOTE_CARDS.includes(c)) && TEASE_CARDS.length === DOOR_IDS.length + BUS_COUNT + RIDE_IDS.length + 1 /* the Rock Beach bus */,
     `${TEASE_CARDS.length} cards`);
 
   const copyFaults: string[] = [];
@@ -6794,6 +6812,38 @@ console.log('\n== The gameplay films ==');
   check('no readPixels or preserveDrawingBuffer in the game (the selfie shutter copies one frame with drawImage)', readers.length === 0, readers.join(', '));
 }
 
+// ---- Campus realism pass (overnight Phase 2): the numbered trees, the Rock Beach bus, the slanted rotunda, the far surroundings
+console.log('\n== Realism pass: walk, bus, rotunda, surroundings ==');
+{
+  const plan = buildFoliagePlan(context);
+  const missing = NUMBERED_TREES.filter((t) => !plan.near.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 0.01 && p.s === 1 && p.rot === 0));
+  const crowded = NUMBERED_TREES.filter((t) => [...plan.near, ...plan.palms].some((p) => Math.hypot(p.x - t.x, p.z - t.z) > 0.01 && Math.hypot(p.x - t.x, p.z - t.z) < 2.2));
+  check('the five numbered shade trees (241-245) stand on the Black Steps walk at their own size, nobody crowding them',
+    missing.length === 0 && crowded.length === 0 && NUMBERED_TREES.map((t) => t.n).join() === '241,242,243,244,245',
+    `${missing.map((t) => t.n).join(', ') || 'all'} planted, ${crowded.length} crowded`);
+  const signs = ['ROCK BEACH', 'COMING SOON', 'SPEED', 'LIMIT', '10', 'KMPH', ...NUMBERED_TREES.map((t) => String(t.n))];
+  const glyphs = new Set(strokeGlyphs());
+  const unknown = [...new Set(signs.join('').split(''))].filter((c) => !glyphs.has(c));
+  check('every painted sign letter has a stroke in the font', unknown.length === 0, unknown.join(' '));
+  const B = ROCK_BEACH_BUS;
+  const roadsNear = roads.filter((r) => r.pts.some(([x, z]) => Math.hypot(x - B.x, z - B.z) < 30));
+  const busOnRoad = [-B.length / 2, 0, B.length / 2].some((u) => {
+    const [x, z] = [B.x + u * Math.cos(B.rotY), B.z - u * Math.sin(B.rotY)];
+    return roadsNear.some((r) => r.pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < r.half + B.width / 2 - 0.05));
+  });
+  const spotFree = !blocking.some((s) => distToSolid(BEACH_SPOT.x, BEACH_SPOT.z, s) < 0.35) && inWalkable(BEACH_SPOT.x, BEACH_SPOT.z);
+  check('the Rock Beach bus parks off the asphalt, its card shows on open ground in front of its nose, and its vote is in VOTE_CARDS',
+    !busOnRoad && spotFree && VOTE_CARDS.includes(ROCK_BEACH_CARD) && TEASE_CARDS.includes(ROCK_BEACH_CARD) && SPOTS.every((sp) => Math.hypot(sp.x - BEACH_SPOT.x, sp.z - BEACH_SPOT.z) > sp.reach + BEACH_SPOT.reach),
+    `bus at (${B.x}, ${B.z}), card at (${BEACH_SPOT.x}, ${BEACH_SPOT.z})`);
+  const R = ROTUNDA_SPEC;
+  const slantR = Math.hypot(R.slantTo[0] - R.position[0], R.slantTo[1] - R.position[2]);
+  check('the rotunda\'s right flank is a flat slanted face into the white wing, still under the halo', R.slantFrom > 0.3 && R.slantFrom < 1.2 && slantR < R.haloRadius && R.slantTo[0] > R.radius && R.slantTo[1] < R.position[2],
+    `round nose to ${(R.slantFrom * 180 / Math.PI).toFixed(0)} degrees, the slant ends ${slantR.toFixed(2)} from the axis`);
+  check('the distant surroundings (fields, treeline, the far hall, pond and block) all lie outside the walkable map, with no collider',
+    surroundingsOutside() && surroundingsPoints().length > 20, `${surroundingsPoints().length} points checked`);
+}
+
+// ---- HUD (overnight Phase 1): the contextual action slot and sheet focus
 console.log('\n== HUD: action slot and sheet focus ==');
 {
   const live = { kind: 'live' as const, name: 'Asha' };

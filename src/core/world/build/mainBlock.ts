@@ -113,30 +113,44 @@ function bayRow(b: GeoBuilder, bays: Bay[]): Array<{ bay: Bay; x0: number; x1: n
   });
 }
 
-/** Half-stadium rotunda outline: straight flanks and a round front, left to right as seen from the courtyard */
+/**
+ * The rotunda's outline at radius `r` (the drum is `ROTUNDA_SPEC.radius`; glass and lobby are inset), left to right as seen from the courtyard:
+ * the straight left flank, the round nose from the left round to `slantFrom`, then the flat slanted face to `slantTo` (moved in parallel by
+ * the inset, so every shell stays the same distance inside the drum) and the straight right flank back into the wing. Every radius has the
+ * same number of points, so `lip()` can join any two
+ */
 function rotundaPath(r: number, seg: number): P2[] {
-  const [cx, , cz] = ROTUNDA_SPEC.position;
+  const R = ROTUNDA_SPEC;
+  const [cx, , cz] = R.position;
   const front = Array.from({ length: seg + 1 }, (_, i): P2 => {
-    const a = Math.PI - (Math.PI * i) / seg;
+    const a = Math.PI - ((Math.PI - R.slantFrom) * i) / seg;
     return [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
   });
-  return [[cx - r, ROTUNDA_SPEC.backZ], ...front, [cx + r, ROTUNDA_SPEC.backZ]];
+  // the slanted face: from the drum's own end of the arc to slantTo, then moved inwards by the inset along its normal
+  const a0: P2 = [cx + Math.cos(R.slantFrom) * R.radius, cz + Math.sin(R.slantFrom) * R.radius];
+  const [dx, dz] = [R.slantTo[0] - a0[0], R.slantTo[1] - a0[1]];
+  const l = Math.hypot(dx, dz);
+  const inset = R.radius - r;
+  const end: P2 = [R.slantTo[0] - (-dz / l) * inset, R.slantTo[1] - (dx / l) * inset];
+  return [[cx - r, R.backZ], ...front, end, [end[0], R.backZ]];
 }
 
+/** True where the outline is flat: the left flank, the slanted face and the right flank; the rest is the round nose */
+const flatSeg = (i: number, n: number) => i === 0 || i >= n - 3;
+
 function shell(b: GeoBuilder, path: readonly P2[], y0: number, y1: number): void {
+  const [cx, , cz] = ROTUNDA_SPEC.position;
   let s = 0;
-  const normals = path.map((_, i): P3 => {
-    const p = path[Math.max(0, i - 1)];
-    const n = path[Math.min(path.length - 1, i + 1)];
-    const l = Math.hypot(n[0] - p[0], n[1] - p[1]);
-    return [-(n[1] - p[1]) / l, 0, (n[0] - p[0]) / l];
-  });
+  // on the round nose the normal at each point is the radius through it, so the glass shades as one smooth drum; flat faces keep their own
+  const radial = (p: P2): P3 => {
+    const l = Math.hypot(p[0] - cx, p[1] - cz);
+    return [(p[0] - cx) / l, 0, (p[1] - cz) / l];
+  };
   for (let i = 0; i < path.length - 1; i++) {
     const [a, c] = [path[i], path[i + 1]];
     const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
-    const flat = i === 0 || i === path.length - 2; // straight flanks
     const face: P3 = [-(c[1] - a[1]) / l, 0, (c[0] - a[0]) / l];
-    const [na, nc] = flat ? [face, face] : [i === 1 ? ([-1, 0, 0] as P3) : normals[i], i === path.length - 3 ? ([1, 0, 0] as P3) : normals[i + 1]];
+    const [na, nc] = flatSeg(i, path.length) ? [face, face] : [radial(a), radial(c)];
     b.quad([a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], [[s, y0], [s + l, y0], [s + l, y1], [s, y1]], [na, nc, nc, na]);
     s += l;
   }

@@ -116,6 +116,13 @@ export const ROTUNDA_SPEC = {
   radius: 4.3,
   /** straight glass flanks run back into the wings from the drum */
   backZ: -26,
+  /**
+   * The real tower is not symmetrical (the Main Block photo): the round glass nose stops at this angle on the right (+x) side, and a flat,
+   * slanted face of crimson spandrels and blue glass runs from there straight back to `slantTo`, the corner where the white right wing
+   * begins (`RIGHT_FRONT.start`), tucked just behind it. The left side still curves round to its straight flank
+   */
+  slantFrom: 0.78,
+  slantTo: [5.8, -18.6] as [number, number],
   mainTopY: FLOOR_H * 6,
   lanternTopY: FLOOR_H * 6 + 2.35,
   height: FLOOR_H * 6 + 2.95,
@@ -456,6 +463,30 @@ export const COMPOUND_WALL_PATHS: { left: [number, number][]; right: [number, nu
 };
 
 /**
+ * APJ Space's east gateway (real photo, overnight realism pass): the grey dwarf wall and black pickets behind the brick terrace, beside Santa's
+ * Sleigh, open here onto the east road like the Main Gate does onto the gate road: two slate-grey piers with the gate's crimson reveal and two
+ * iron leaves swung in, **no arch or lintel**. It lies on the east run of `COMPOUND_WALL_PATHS.right`, between its points 7 and 8; `wallRuns()`
+ * is the wall as it is built, in pieces either side of the gap. `gap` is the clear opening between the piers' inner faces, along z
+ */
+export const APJ_GATEWAY = { x: 49.25, gap: [-5.6, -0.8] as [number, number], pier: 0.9, height: 2.9 };
+/** The compound wall as built: the left wall's plain runs and the right wall in two runs either side of the APJ gateway */
+export function wallRuns(): { plain: P2[][] } {
+  const right = COMPOUND_WALL_PATHS.right;
+  const G = APJ_GATEWAY;
+  const i = right.findIndex((p, k) => k < right.length - 1 && p[1] >= G.gap[1] && right[k + 1][1] <= G.gap[0]);
+  const at = (z: number): P2 => {
+    const [a, b] = [right[i], right[i + 1]];
+    const t = (z - a[1]) / (b[1] - a[1]);
+    return [a[0] + (b[0] - a[0]) * t, z];
+  };
+  const pierHalf = G.pier / 2;
+  const north = [...right.slice(0, i + 1), at(G.gap[1] + pierHalf)];
+  const south = [at(G.gap[0] - pierHalf), ...right.slice(i + 1)];
+  const left = COMPOUND_WALL_PATHS.left;
+  return { plain: [left.slice(0, GAZEBO_RAILING[0] + 1), left.slice(GAZEBO_RAILING[1]), north, south] };
+}
+
+/**
  * The left wall is plain stucco and iron from the gate to point 2, a low white balustrade round the gazebo garden (points 2 to 7, `GAZEBO_RAILING`)
  * and plain again to the west road. The garden is entered through a gap in the stretch between points 4 and 5, which faces the road junction
  */
@@ -527,6 +558,26 @@ export const ROAD_SIGNS = [
   { id: 'speed', x: -11.5, z: 18.5, facing: -0.64, bottom: 1.75, width: 0.96, height: 1.44 },
   { id: 'plastic', x: 14.0, z: 14.0, facing: 0.36, bottom: 1.75, width: 0.96, height: 1.44 },
 ] as const;
+/**
+ * The Black Steps to Main Gate walk (the user's walk video): shade trees along the park's edge carry painted white plates with black numbers,
+ * 241 by the steps to 245 nearest the gate. `face` is the way the plate looks (towards the walk and the road). These trees are planted on
+ * purpose (foliage.ts, after every grove), with a fixed size so the plate sits on the trunk
+ */
+export const NUMBERED_TREES: Array<{ n: number; x: number; z: number; face: number }> = [
+  { n: 241, x: -18.86, z: 36.99, face: Math.atan2(-0.718, -0.695) },
+  { n: 242, x: -16.3, z: 34.34, face: Math.atan2(-0.718, -0.695) },
+  { n: 243, x: -12.19, z: 30.58, face: Math.atan2(-0.634, -0.773) },
+  { n: 244, x: -9.95, z: 28.74, face: Math.atan2(-0.634, -0.773) },
+  { n: 245, x: -7.86, z: 27.03, face: Math.atan2(-0.634, -0.773) },
+];
+/**
+ * The Rock Beach tourist bus (a tease, "Coming soon"): parked on the kerb across the west road from the Black Steps, along the road, its nose
+ * (local +x) to the junction so the destination board greets everyone who comes round from the gate. `spot` is where its card shows
+ */
+export const ROCK_BEACH_BUS = { x: -38.5, z: 50.4, rotY: Math.atan2(0.995, -0.0995), length: 9.4, width: 2.55, spot: [-38.1, 44.2] as P2, reach: 3.0 };
+/** The red-and-white boom barrier at the Main Gate (the walk video): its post just outside the portal's east pier, the arm raised (open) */
+export const BOOM_BARRIER = { x: 3.62, z: 13.45, arm: 5.4, raised: 1.36 };
+
 /** The speed breaker across the gate road beside the first sign: centre, the way it runs across the road (to the south side) and its width */
 export const SPEED_BREAKER = { x: -9.75, z: 21.55, across: [0.455, 0.89] as P2, width: 5.0 };
 
