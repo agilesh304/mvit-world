@@ -14,6 +14,7 @@ import type { CampusAnchors } from '../../core/world/anchors';
 import { createSurfaceMaterial, sharedUniforms } from '../../core/world/materials';
 import { festive, festivePlace, type TreasureKind } from '../festive';
 import type { SeasonPlugin } from '../types';
+import { BVH_OPTIONS } from '../../core/world/bvhOptions';
 import { createDecorGeometry } from './decor';
 import { createFairyLights, fairyBulbs } from './lights';
 import { LANTERNS, TREE, TREE_TAP_DISTANCE } from './site';
@@ -189,13 +190,13 @@ const ChristmasCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }
     <group>
       <primitive object={decor} onClick={tap} />
       <primitive object={lights} />
-      <StaticCollider bvhName="christmas-tree">
+      <StaticCollider BVHOptions={BVH_OPTIONS} bvhName="christmas-tree">
         <mesh visible={false} position={[TREE.x, (C.y0 + C.y1) / 2, TREE.z]}>
           <cylinderGeometry args={[C.r, C.r, C.y1 - C.y0, 10]} />
           <meshBasicMaterial />
         </mesh>
       </StaticCollider>
-      <StaticCollider bvhName="christmas-courtyard-star">
+      <StaticCollider BVHOptions={BVH_OPTIONS} bvhName="christmas-courtyard-star">
         <mesh visible={false} position={[courtyard.at[0], 1, courtyard.at[2]]} rotation={[0, courtyard.rotationY, 0]}>
           <boxGeometry args={[1.3, 2, 0.6]} />
           <meshBasicMaterial />

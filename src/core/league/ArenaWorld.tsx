@@ -7,6 +7,7 @@ import { requestShadowRedraw } from '../scene/shadowCasters';
 import { createArenaScene } from './arenaScene';
 import { arenaReady, type LeagueOptions } from './leagueState';
 import { MatchScene } from './MatchScene';
+import { BVH_OPTIONS } from '../world/bvhOptions';
 
 /**
  * The arena, mounted inside the Canvas while a Ground League session runs (loaded on demand: React.lazy in groundLeague.tsx). The campus
@@ -31,12 +32,12 @@ export default function ArenaWorld(props: ActivitySceneProps) {
 
   return (
     <group>
-      <StaticCollider bvhName="league-arena">
+      <StaticCollider BVHOptions={BVH_OPTIONS} bvhName="league-arena">
         <mesh geometry={scene.geometry.collider} visible={false}>
           <meshBasicMaterial />
         </mesh>
       </StaticCollider>
-      <StaticCollider bvhName={THIN_COLLIDER}>
+      <StaticCollider BVHOptions={BVH_OPTIONS} bvhName={THIN_COLLIDER}>
         <mesh geometry={scene.geometry.thinCollider} visible={false}>
           <meshBasicMaterial />
         </mesh>

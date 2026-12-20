@@ -5,6 +5,8 @@ import { HERO_REMOTES, HeroCrowd, REMOTE_RAISE, remoteSelfieHand } from '../src/
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
 import { PHONE_HIDE, PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
 import * as THREE from 'three';
+import { TIMER_CLOCK, isFiberDist, swapFiberClock } from './timerClock.mjs';
+import { BVH_OPTIONS } from '../src/core/world/bvhOptions';
 import { clampToCanopies, duckBelowCanopies, CANOPY_PADDING, MIN_CAMERA_DISTANCE } from '../src/core/controller/canopyCamera';
 import { createAvatarMesh, createBlobMesh, getAvatarMaterial } from '../src/core/characters/avatarMesh';
 import {
@@ -6022,6 +6024,59 @@ console.log('\n== The gameplay films ==');
   check('the architecture film runs 58-62 s cut on its song\'s bars, the song edited on downbeats and kept out of the site',
     saFaults.length === 0 && sa.length >= 58 && sa.length <= 62,
     saFaults.join('; ') || `${sa.shots.length} shots, ${sa.length.toFixed(1)} s, ${SA_EDIT.pieces.length} pieces of the song`);
+}
+
+// a clean console for crawlers (Google Search Console's page test): no deprecated three.js Clock, no deprecated BVH option, no third-party
+// font, no read-back of the 3D canvas outside the selfie shutter
+{
+  // R3F's store clock: the build swaps fiber's `new THREE.Clock()` for a Timer-backed one (scripts/timerClock.mjs, a Vite plugin)
+  const fiberDir = 'node_modules/@react-three/fiber/dist';
+  const swapped = readdirSync(fiberDir).filter((f) => isFiberDist(`${fiberDir}/${f}`)).map((f) => swapFiberClock(readFileSync(`${fiberDir}/${f}`, 'utf8')));
+  const viteWired = /plugins:\s*\[timerClock\(\)/.test(readFileSync('vite.config.ts', 'utf8'));
+  const TimerClock = new Function('THREE', `return ${TIMER_CLOCK};`)(THREE) as new () => { getDelta(): number; getElapsedTime(): number; stop(): void; elapsedTime: number; running: boolean };
+  const realNow = performance.now.bind(performance);
+  let now = 1000;
+  Object.defineProperty(performance, 'now', { value: () => now, configurable: true });
+  const clock = new TimerClock();
+  const first = clock.getDelta();
+  now += 16;
+  const d1 = clock.getDelta();
+  now += 34;
+  const d2 = clock.getDelta();
+  now += 10;
+  clock.stop();
+  now += 500;
+  const afterStop = clock.getDelta();
+  Object.defineProperty(performance, 'now', { value: realNow, configurable: true });
+  const likeClock = first === 0 && Math.abs(d1 - 0.016) < 1e-9 && Math.abs(d2 - 0.034) < 1e-9 && Math.abs(clock.elapsedTime - 0.06) < 1e-9 && !clock.running && afterStop === 0;
+  check('R3F\'s clock runs on THREE.Timer (fiber\'s Clock swapped in the build and dev, timed exactly as Clock was)',
+    viteWired && swapped.some((s) => s !== null && s.includes('THREE.Timer')) && swapped.every((s) => s === null || !s.includes('THREE.Clock')) && likeClock,
+    `${swapped.filter((s) => s !== null).length} fiber file(s) swapped, deltas ${first}/${d1.toFixed(3)}/${d2.toFixed(3)}, elapsed ${clock.elapsedTime.toFixed(3)}`);
+
+  // every StaticCollider builds its BVH with targetLeafSize (bvhecctrl's own default still says maxLeafTris, which its three-mesh-bvh warns about)
+  const srcFiles = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => ({ f, code: readFileSync(`src/${f}`, 'utf8') }));
+  const colliders = srcFiles.flatMap(({ f, code }) => [...code.matchAll(/<(StaticCollider|KinematicCollider|InstancedStaticCollider)\b[^>]*>/g)].map((m) => ({ f, tag: m[0] })));
+  const bare = colliders.filter((c) => !c.tag.includes('BVHOptions={BVH_OPTIONS}'));
+  const bvhLib = readFileSync('node_modules/bvhecctrl/node_modules/three-mesh-bvh/src/core/build/buildTree.js', 'utf8');
+  check('every collider builds its BVH with targetLeafSize, never the deprecated maxLeafTris',
+    colliders.length >= 5 && bare.length === 0 && !('maxLeafTris' in BVH_OPTIONS) && BVH_OPTIONS.targetLeafSize === 10 && bvhLib.includes('targetLeafSize'),
+    bare.map((c) => c.f).join(', ') || `${colliders.length} colliders`);
+
+  // fonts: self-hosted woff2, nothing from fonts.googleapis.com / fonts.gstatic.com
+  const html = readFileSync('index.html', 'utf8');
+  const css = readFileSync('src/index.css', 'utf8');
+  const fontUrls = [...html.matchAll(/url\((\/fonts\/[^)]+\.woff2)\)/g)].map((m) => m[1]);
+  const fontFaults = [
+    ...(/fonts\.(googleapis|gstatic)\.com/.test(html + css) ? ['a Google Fonts link'] : []),
+    ...fontUrls.filter((u) => !existsSync(`public${u}`) || readFileSync(`public${u}`).subarray(0, 4).toString('latin1') !== 'wOF2').map((u) => `${u} missing or not woff2`),
+    ...(['DM Sans', 'Bricolage Grotesque'].every((f) => html.includes(`font-family: '${f}'; font-style: normal`)) ? [] : ['a family without a face']),
+  ];
+  check('fonts are self-hosted woff2 (DM Sans, Bricolage Grotesque), no third-party font request', fontFaults.length === 0 && fontUrls.length >= 4,
+    fontFaults.join('; ') || `${fontUrls.length} faces`);
+
+  // the 3D canvas is read back only by the selfie shutter (captureFrame), never per frame, and never with preserveDrawingBuffer
+  const readers = srcFiles.filter(({ code }) => /readPixels|readRenderTargetPixels|preserveDrawingBuffer\s*[:=]\s*true/.test(code)).map(({ f }) => f);
+  check('no readPixels or preserveDrawingBuffer in the game (the selfie shutter copies one frame with drawImage)', readers.length === 0, readers.join(', '));
 }
 
 Promise.all(pending).then(() => {

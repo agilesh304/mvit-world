@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { StaticCollider } from 'bvhecctrl';
 import { useCopy } from '../../core/copy/VibeContext';
+import { BVH_OPTIONS } from '../../core/world/bvhOptions';
 import { createSurfaceMaterial } from '../../core/world/materials';
 import { STAR_SITE, createStarGeometry, isStarUp } from './star';
 
@@ -35,7 +36,7 @@ const CourtyardStar: React.FC<{ highDetail: boolean }> = ({ highDetail }) => {
   return (
     <group>
       <mesh name="courtyard-star" geometry={geometry} material={material} />
-      <StaticCollider bvhName="courtyard-star">
+      <StaticCollider BVHOptions={BVH_OPTIONS} bvhName="courtyard-star">
         <mesh visible={false} position={[STAR_SITE.x, 1, STAR_SITE.z]} rotation={[0, STAR_SITE.rotationY, 0]}>
           <boxGeometry args={[1.3, 2, 0.6]} />
           <meshBasicMaterial />

@@ -195,6 +195,12 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   `selfie/capture.ts`). Never turn on `preserveDrawingBuffer` (a full-screen copy every frame; switching it means a new canvas and every
   program again) and never read back through a render target (three tone-maps and converts to sRGB only on the way to the screen). A
   share sheet on iOS opens only straight from a tap: make the file first, then offer the button.
+- **A clean console for crawlers** (Google Search Console's page test): every `StaticCollider` takes `BVHOptions={BVH_OPTIONS}`
+  (`world/bvhOptions.ts`: `targetLeafSize`; bvhecctrl's own default still says `maxLeafTris`, which its three-mesh-bvh warns about once per
+  collider). R3F 9 builds its store clock with `new THREE.Clock()` (deprecated since r183): `scripts/timerClock.mjs`, a Vite plugin, swaps it
+  for a Clock-shaped object on `THREE.Timer` in the build and the dev pre-bundle; never construct a `THREE.Clock` (use `state.clock` or a
+  `THREE.Timer` with `update()` each frame). Fonts are self-hosted (`public/fonts/`, `@font-face` in `index.html`): never link Google Fonts.
+  Verify checks all of these. A "GPU stall due to ReadPixels" in a crawler's report is its own screenshot of the WebGL canvas.
 - In Eyes view the held snack is drawn in the picture's lower right corner by `onBeforeRender` on the same mesh (`liveView.eyes`): keep it there,
   not in a `useFrame`, or it lags the camera.
 

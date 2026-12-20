@@ -23,6 +23,7 @@ import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from './matchNet'
 import { netDrops, remoteInputs, sendInput, sendSnapshot, snapInbox, squad, squadToLobby, startSquadMatch, type LeagueSetup } from './squad';
 import { leagueAim, leagueBody, leagueInput, leagueMove, leagueView, lookBy, pointerLock, type IncomingSplash, type LeagueMove, type MatchFeedLine, type MatchView } from './leagueLive';
 import type { LeagueOptions } from './leagueState';
+import { BVH_OPTIONS } from '../world/bvhOptions';
 
 /** The capsule's middle floats this far above the feet (AvatarKit's PLAYER_REST_HEIGHT) */
 const REST = 0.825;
@@ -668,7 +669,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       {blockers.map((k) => {
         const geo = geometries.current.get(k);
         return geo ? (
-          <StaticCollider key={k} bvhName="league-blocker">
+          <StaticCollider key={k} BVHOptions={BVH_OPTIONS} bvhName="league-blocker">
             <mesh geometry={geo} visible={false}>
               <meshBasicMaterial />
             </mesh>

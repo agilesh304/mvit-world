@@ -15,6 +15,7 @@ import { createCampusScene, type CampusShell } from './campusScene';
 import { createTrunkCollider } from './foliage';
 import { SATELLITE_CALIBRATION } from './layout';
 import { sharedUniforms } from './materials';
+import { BVH_OPTIONS } from './bvhOptions';
 import type { WorldPalette } from './palette';
 
 interface CampusWorldProps {
@@ -82,20 +83,20 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
       <Lookdev palette={palette} quality={quality} playerPosRef={playerPosRef} version={envVersion} pin={shadowPin} />
 
       {/* Ground, buildings, fences and props in one BVH, emitted by the same builders as the visible geometry */}
-      <StaticCollider bvhName="campus-static-world">
+      <StaticCollider BVHOptions={BVH_OPTIONS} bvhName="campus-static-world">
         <mesh geometry={collider} visible={false}>
           <meshBasicMaterial />
         </mesh>
       </StaticCollider>
 
       {/* Steel posts and truss legs: solid for the player, ignored by the camera (see THIN_COLLIDER in viewModes.ts) */}
-      <StaticCollider bvhName={THIN_COLLIDER}>
+      <StaticCollider BVHOptions={BVH_OPTIONS} bvhName={THIN_COLLIDER}>
         <mesh geometry={thinCollider} visible={false}>
           <meshBasicMaterial />
         </mesh>
       </StaticCollider>
 
-      <StaticCollider key={treeDensity} bvhName="campus-tree-trunks">
+      <StaticCollider key={treeDensity} BVHOptions={BVH_OPTIONS} bvhName="campus-tree-trunks">
         <mesh geometry={trunks} visible={false}>
           <meshBasicMaterial />
         </mesh>

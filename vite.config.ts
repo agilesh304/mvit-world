@@ -3,9 +3,11 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 import { cloudflare } from "@cloudflare/vite-plugin";
+// R3F's store clock on THREE.Timer (three r183+ deprecates THREE.Clock): see the file
+import { timerClock } from './scripts/timerClock.mjs';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), cloudflare()],
+  plugins: [timerClock(), react(), tailwindcss(), cloudflare()],
   build: {
     target: 'es2020',
     sourcemap: false,
