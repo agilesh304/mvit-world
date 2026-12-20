@@ -1,10 +1,12 @@
 # Handoff
 
-_Last updated: 2026-12-20 (overnight). Update this file at the end of every session._
+_Last updated: 2026-12-20 (overnight, morning summary at the top). Update this file at the end of every session._
 
 ## Status
-- **2026-12-20 (overnight, autonomous): Biscuit GLB, moves together, solid players, the West Parking cycle, one global upvote count.
-  Pushed `fed5954..e9f8915` and deployed (the user's brief asked for both):** Cloudflare Pages deployment
+- **2026-12-20 (overnight, autonomous): Biscuit GLB, moves together, solid players, the West Parking cycle, one global upvote count,
+  and the 44 s gameplay video.
+  Pushed `fed5954..e9f8915` and deployed (the user's brief asked for both), then pushed the handoff and the film tooling (`e893c06`,
+  not deployed: it changes nothing in the game):** Cloudflare Pages deployment
   **`c65983a5-1efd-4291-99dc-41ab45183e6f`** (https://c65983a5.mvit-world.pages.dev, Production, `main`, from `e9f8915`); the live
   `index-4_jSnUqe.js` is the local build's. Commits:
   - `5e31b75` **Biscuit is the Quaternius dog** (skinned GLB, Idle and Walking, `public/models/dog.glb`).
@@ -39,6 +41,28 @@ _Last updated: 2026-12-20 (overnight). Update this file at the end of every sess
     the project's `node_modules`; `npm ci` could not run while the user's own `npm run dev -- --host` and `vite preview --port 4173`
     held files open (left running, not touched). Restored with `npm install`; `package-lock.json` checked out unchanged from git. **If
     those two servers misbehave, restart them.** Extraneous `tslib` in `node_modules` is harmless.
+  - **The video (Task 7): `tmp_launch/mvit-world-gta-16x9.mp4`** (absolute: `C:\AntigravityWorks\mvit-world\tmp_launch\mvit-world-gta-16x9.mp4`):
+    1920 x 1080, 30 fps, **44.0 s**, H.264 + AAC, 22.1 MB (two-pass, under 25 MB for posting), music at -14 LUFS.
+    *A Day on Campus*: the Main Gate (crane over the arch, *Main Gate*), in through it with Biscuit at heel; a friend comes online
+    (*Arjun is on campus*), waves, shakes hands and takes a selfie with you, phone up; the red cycle out of West Parking with the bell;
+    Sheru Bhai's lounge with Make It Rain; a race with Arjun past the buses in the Bus Yard at sunset; Last Bench Dodge, the chalk hits,
+    **GOT YOU!**, the knockout falls in slow motion as the music tape-stops; then up over the gate at dusk to **MVIT WORLD /
+    mvit-world.pages.dev**. Third person throughout, the campus map turning in a ring bottom left (outdoors), place names bottom right,
+    no fast cuts (90 BPM, one cut a bar or slower). Everything is the real game recorded headless (no visible browser); the music is
+    synthesised offline (`filmScore.ts`: electric-piano tines, boom-bap drums, a whistled hook, vinyl crackle). Re-render with
+    **`npm run film`** (keeps takes whose staging did not change; `--only=bus` records one shot again; `--tidy` deletes the frames
+    after). The friend is `?mate=Arjun&solo=1` (`teaser/mate.ts`), a scripted player put through the crowd, so the wave, handshake and
+    selfie run the real greet code. Commit `e893c06` (film tooling only; not deployed: nothing in it changes the game, and the live
+    site stays the verified `e9f8915` build). Found on the way: one frame at 30.67 s belonged to no shot (bar times rounded to the ms,
+    black for a frame): bar times are exact now (80 frames a bar) and verify checks every frame has a shot.
+    Checked on the file: 1320 frames, no black frame but the fade in (0.1 s) and out, -14.0 LUFS, LRA 3.3, peak -0.8 dBFS. `tsc`
+    clean; verify ALL CHECKS PASSED (415; new: the film's shots meet, every frame has a shot, every cue and key is one the game
+    answers). The frames were deleted after (790 MB to 179 MB); `tmp_launch/film/` keeps `master.mp4` (102 MB, the full-quality copy
+    for sites that re-encode), `music.wav` and `sheet.jpg`. The two `mvit-world-launch-9x16*.mp4` in `tmp_launch/` are from 12-19,
+    left as they were.
+  - **Next**: watch the video; to change a shot, edit `src/teaser/film.ts` and `npm run film -- --only=<id>` (the first run after the
+    tidy records all nine again, ~20 min, then ~18 min to compose). If the user's own dev / preview servers act up, restart them (the
+    `node_modules` reinstall above). The stored `game-upvote` card keeps catching up as people come back (no action needed).
 - **2026-12-19 (late night): live selfies reach the others, and a grounded jump. Pushed `44fe782..c5b990c`, deployed on the user's
   word:** Cloudflare Pages deployment **`35fb68fa-4256-43db-9f8c-e6985f84bdde`** (https://35fb68fa.mvit-world.pages.dev, Production,
   `main`, from `c5b990c`). Found on two real devices:
