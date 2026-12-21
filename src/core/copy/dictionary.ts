@@ -49,6 +49,8 @@ export interface Copy {
     /** the top strip's live count: the word after the number, and what it means */
     online: string;
     onlineHint(n: number): string;
+    /** on a Preview or `?chan=` test lane (presence/campusNet.ts `campusLane`): only players on the same lane are here */
+    testLane(lane: string): string;
     talkTo(name: string): string;
     /** the chip next to another player or a student (F) */
     waveAt(name: string): string;
@@ -566,7 +568,13 @@ export interface Copy {
     notes: Record<DuelNote, (name: string) => string>;
     /** why the buttons on a card are off */
     blocked: Record<DuelBlock, string>;
+    /** the same, in a word or two, on the card under the buttons */
+    why: Record<DuelBlock, string>;
     again(s: number): string;
+    /** Pen Fight's "Choose a match": the live players on campus, each to challenge */
+    challenge: string;
+    challengeOne: string;
+    nobody: string;
     /** in the match */
     connecting(name: string): string;
     theirTurn(name: string): string;
@@ -777,6 +785,7 @@ const GENERAL: Copy = {
     profileHint: 'Your profile and progress',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Only you on campus right now' : `${n} students on campus right now, you included`),
+    testLane: (lane) => `Test channel "${lane}": only players on this test link are here`,
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
     chatWith: (name) => `💬 Chat with ${name}`,
@@ -1723,8 +1732,22 @@ const GENERAL: Copy = {
       busy: 'Finish what you are doing first',
       pending: 'One invite at a time',
       cooldown: 'Give them a moment',
+      hub: 'The channel hub runs an older app: duels cannot get through yet',
+    },
+    why: {
+      hub: 'Hub on older app',
+      old: 'Needs updated app',
+      away: 'Away',
+      match: 'In a match',
+      muted: 'Muted',
+      busy: 'Busy',
+      pending: 'Invite out',
+      cooldown: 'Wait',
     },
     again: (s) => `Ask again in ${s}s`,
+    challenge: 'Challenge a live player',
+    challengeOne: 'Challenge',
+    nobody: 'No live players on campus right now',
     connecting: (name) => `Waiting for ${name}…`,
     theirTurn: (name) => `${name}'s turn`,
     won: (name) => `You beat ${name}!`,
@@ -2021,6 +2044,7 @@ const LOCAL: Copy = {
     profileHint: 'Un profile, un attendance',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Ippo campus la nee mattum dhaan' : `Ippo campus la ${n} per irukaanga, nee um serthu`),
+    testLane: (lane) => `Test channel "${lane}": indha test link la irukaravanga mattum dhaan`,
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,
     chatWith: (name) => `💬 ${name} kitta pesu`,
@@ -2916,8 +2940,22 @@ const LOCAL: Copy = {
       busy: 'Mudhalla idha mudi',
       pending: 'Oru invite already pogudhu',
       cooldown: 'Konjam gap kudu',
+      hub: 'Hub oda app pazhasu: duel innum pogaadhu',
+    },
+    why: {
+      hub: 'Hub app pazhasu',
+      old: 'App update venum',
+      away: 'Campus la illa',
+      match: 'Match la',
+      muted: 'Mute la',
+      busy: 'Busy',
+      pending: 'Invite pogudhu',
+      cooldown: 'Wait pannu',
     },
     again: (s) => `${s}s kazhichu thirumba kelu`,
+    challenge: 'Live player ah koopdu',
+    challengeOne: 'Koopdu',
+    nobody: 'Ippo campus la vera yaarum illa',
     connecting: (name) => `${name} ku wait pannrom…`,
     theirTurn: (name) => `${name} oda turn`,
     won: (name) => `${name} ah jeyichitta!`,

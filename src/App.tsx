@@ -1574,6 +1574,23 @@ export function App() {
       off();
     };
   }, [onCampus]);
+  /** ✏️ a live player picked in Pen Fight's window (PenLobby): the window closes, and once this player is back on campus the invite goes out */
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const challengeFromLobby = useCallback((id: string) => {
+    setChallenge(id);
+    setOpenWindow(null);
+  }, []);
+  useEffect(() => {
+    if (!challenge) return;
+    if (!roaming) {
+      const id = window.setTimeout(() => setChallenge(null), 2000); // something else took the screen: forget it
+      return () => window.clearTimeout(id);
+    }
+    setChallenge(null);
+    const p = crowd.people.get(challenge);
+    const why = duels.invite(challenge, 'pen');
+    if (why) sayCopy((c) => ({ title: why === 'cooldown' && p ? c.duel.again(duels.cooldownLeft(p)) : c.duel.blocked[why], body: '' }));
+  }, [challenge, roaming, sayCopy]);
   /** The bar failed: whatever invite it showed ends (its own, or the one to this player) */
   const dropDuel = useCallback(() => {
     duels.cancel();
@@ -2395,7 +2412,7 @@ export function App() {
       {lobbyOn && curtain === 'off' && (room.duel ? <DuelWait name={duelRival ?? ''} onLeave={onLeaveLeague} /> : <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />)}
       {leagueOn && curtain === 'off' && hudEditOn && <HudEditor />}
       <OverlayBoundary name="window-pens" onError={closeWindow}>
-        {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}
+        {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onChallenge={challengeFromLobby} onClose={closeWindow} />}
       </OverlayBoundary>
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}

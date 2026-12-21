@@ -158,7 +158,15 @@ import { readPenMsg } from '../src/core/activities/penFight/penWire';
 import { PHONE_LAG_MS, tickFor } from '../src/core/presence/campusNet';
 import { IN_MATCH, type PoseRow } from '../src/core/presence/crowd';
 import { duelBarBody } from '../src/ui/DuelBar';
-import { DuelButtons } from '../src/ui/LiveCard';
+import { DuelButtons, LiveCard, duelRowView } from '../src/ui/LiveCard';
+import type { DuelBlock } from '../src/core/duel/duel';
+import { CAMPUS_LANE, campusLane, hubId } from '../src/core/presence/campusNet';
+import { PERSON_SHEETS, sheetClasses } from '../src/ui/hudFocus';
+import { SpawnModal } from '../src/ui/SpawnModal';
+import { Sheet } from '../src/ui/Sheet';
+import { ScrollArea } from '../src/ui/ScrollArea';
+import { VibeToggle } from '../src/ui/VibeToggle';
+import { PenLobby } from '../src/ui/penFight/PenLobby';
 import { validDuelCode } from '../src/core/league/squad';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
@@ -2779,9 +2787,194 @@ console.log('\n== Live students and votes ==');
       else delete g.window;
     }
     const cardSrc = readFileSync('src/ui/LiveCard.tsx', 'utf8');
-    const gated = cardSrc.includes('person.card.duel === 1 && !muted && <DuelButtons');
-    check('the invite bar starts under the top strip (top: var(--strip-clear), never over ⛶ ⚙ or sound), shows Waiting for <Name>… with Cancel, or Accept and Decline with the seconds left, in both voices; the card has ✏️ Pen Fight and ⚡ 1v1 League for a player whose app knows duels, not a muted one',
-      shown && placed && buttons === `${COPY.general.duel.ask.pen} | ${COPY.general.duel.ask.league}` && gated, `bar ${shown} placed ${placed} buttons "${buttons}" gated ${gated}`);
+    const always = cardSrc.includes('        <DuelButtons id={id} />') && !/card\.duel === 1[^\n]*<DuelButtons/.test(cardSrc) && !/muted && <DuelButtons/.test(cardSrc);
+    check('the invite bar starts under the top strip (top: var(--strip-clear), never over ⛶ ⚙ or sound), shows Waiting for <Name>… with Cancel, or Accept and Decline with the seconds left, in both voices; every other live player\'s card has ✏️ Pen Fight and ⚡ 1v1 League, never hidden',
+      shown && placed && buttons.startsWith(`${COPY.general.duel.ask.pen} | ${COPY.general.duel.ask.league}`) && always, `bar ${shown} placed ${placed} buttons "${buttons}" always ${always}`);
+  }
+  // ---- The Duel row, the live card and the windows on a phone on its side (the fix and popup pass)
+  {
+    const walk = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(walk) : [n, ...walk(n.props?.children)]);
+    const textOf = (n: any): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : !n || typeof n !== 'object' ? '' : Array.isArray(n) ? n.map(textOf).join('') : textOf(n.props?.children));
+    const cls = (e: any) => String(e?.props?.className ?? '');
+    const g = globalThis as any;
+    const hadWindow = 'window' in g;
+    const oldWindow = g.window;
+    const restoreWindow = () => {
+      if (hadWindow) g.window = oldWindow;
+      else delete g.window;
+    };
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = (sel: string) => {
+      const at = css.indexOf(`${sel} {`);
+      return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+    };
+
+    // 1. the Duel row: never hidden, off with a reason of a word or two in both voices; the state machine says which reason
+    {
+      const faults: string[] = [];
+      const REASONS: DuelBlock[] = ['hub', 'old', 'away', 'match', 'muted', 'busy', 'pending', 'cooldown'];
+      for (const [v, c] of [['general', COPY.general], ['local', COPY.local]] as const) {
+        for (const why of REASONS) {
+          const r = duelRowView(why, 12, c.duel);
+          if (!r.off || !r.reason || r.reason.length > 20 || !r.title) faults.push(`${v} ${why}: ${JSON.stringify(r)}`);
+        }
+        if (duelRowView('cooldown', 12, c.duel).reason !== c.duel.secs(12)) faults.push(`${v}: the cooldown shows no seconds`);
+        const on = duelRowView(null, 0, c.duel);
+        if (on.off || on.reason !== null) faults.push(`${v}: a free row is off`);
+      }
+      if (COPY.general.duel.why.old !== 'Needs updated app' || COPY.general.duel.why.busy !== 'Busy') faults.push('the General words');
+      let hubOk = false;
+      let busy = false;
+      let muted = false;
+      const lc = new LiveCrowd();
+      lc.roster([{ id: 'n1', card: readCard({ name: 'New', dept: 'CSE', duel: 1 }) }, { id: 'o1', card: readCard({ name: 'Old', dept: 'IT' }) }]);
+      const d = createDuels({ now: () => 0, send: () => {}, people: () => lc.people.values(), busy: () => busy, muted: () => muted, pen: () => 'ballpoint', hubOk: () => hubOk });
+      const nw = lc.people.get('n1')!;
+      const od = lc.people.get('o1')!;
+      const seq: Array<DuelBlock | null> = [d.block(nw)];
+      hubOk = true;
+      seq.push(d.block(od), d.block(nw));
+      muted = true;
+      seq.push(d.block(nw));
+      muted = false;
+      busy = true;
+      seq.push(d.block(nw), d.block(nw, true));
+      busy = false;
+      if (seq.join() !== 'hub,old,,muted,busy,') faults.push(`reasons ${seq.join()}`);
+      // on the live card: both buttons there and off, the reason under them (this campus has no hub: "Hub on older app"), and 👋 says Wave
+      g.window = { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0, clearTimeout() {} };
+      let rowOk = false;
+      let waveOk = false;
+      let rowInCard = false;
+      try {
+        liveCrowd.roster([{ id: 'old-peer', card: readCard({ name: 'Explorer', dept: 'CSE' }) }]);
+        liveCrowd.place('old-peer', packPose(1, 0, 1, 0, false, false));
+        const els = walk(DuelButtons({ id: 'old-peer' }));
+        const btns = els.filter((e) => e.type === 'button');
+        rowOk = btns.length === 2 && btns.every((b) => b.props.disabled === true && !!b.props.title) && els.some((e) => cls(e).includes('live-duel-why') && textOf(e) === COPY.general.duel.why.hub);
+        const card = walk((LiveCard as any)({ id: 'old-peer', onAct() {}, onGreet() {}, invited: null, onWave() {}, onClose() {}, onMessage() {}, onNotice() {} }));
+        const wave = card.find((e) => cls(e).includes('live-wave'));
+        waveOk = !!wave && textOf(wave).includes(COPY.general.person.wave) && COPY.local.person.wave.length > 0;
+        rowInCard = card.some((e) => e.type === DuelButtons && e.props.id === 'old-peer');
+      } finally {
+        liveCrowd.roster([]);
+        restoreWindow();
+      }
+      if (!rowOk) faults.push('the row on an older app is not two buttons off with its reason');
+      if (!rowInCard) faults.push('the card has no Duel row for an older app');
+      if (!waveOk) faults.push('👋 has no Wave label');
+      check('the Duel row is on every other live player\'s card, never hidden: off with a word or two why (an older hub, "Needs updated app", Away, In a match, Muted, Busy, Invite out, the seconds left) in both voices; 👋 reads Wave',
+        faults.length === 0, faults.slice(0, 4).join('; ') || `general: ${REASONS.map((r) => duelRowView(r, 18, COPY.general.duel).reason).join(', ')}`);
+    }
+
+    // 2. the live card hides nothing under it: a near-opaque surface, and the place's name and the chips step aside while it is open
+    {
+      const faults: string[] = [];
+      const surf = /\.person-card,\s*\.chat-sheet \{\s*background: rgb\(20 24 30 \/ (0\.\d+)\);/.exec(css);
+      if (!surf || Number(surf[1]) < 0.94) faults.push('the card surface is see-through');
+      const hideAt = css.indexOf('body.sheet-live-card .hud-top-loc');
+      const hide = hideAt < 0 ? '' : css.slice(hideAt, css.indexOf('}', hideAt));
+      for (const id of PERSON_SHEETS) for (const part of ['hud-top-loc', 'hud-top-chips']) if (!hide.includes(`body.sheet-${id} .${part}`)) faults.push(`${id} leaves .${part} showing`);
+      if (!/visibility: hidden;/.test(hide)) faults.push('the top-left is not hidden');
+      if (PERSON_SHEETS.join() !== 'live-card,profile,chat' || sheetClasses(['live-card', 'map']).join() !== 'sheet-live-card,sheet-map') faults.push('the sheet classes');
+      const hadDoc = 'document' in g;
+      const oldDoc = g.document;
+      const on = new Set<string>();
+      g.document = { body: { classList: { toggle: (c: string, yes: boolean) => (yes ? on.add(c) : on.delete(c)), add: (c: string) => on.add(c), remove: (c: string) => on.delete(c) } } };
+      try {
+        setSheetOpen('live-card', true);
+        const opened = on.has('sheet-live-card') && on.has('sheet-focus');
+        setSheetOpen('live-card', false);
+        if (!opened || on.has('sheet-live-card')) faults.push('the body class does not follow the card');
+      } finally {
+        if (hadDoc) g.document = oldDoc;
+        else delete g.document;
+      }
+      const fit = /\.live-card \.live-greet,\s*\.live-card \.live-line \{\s*min-height: 34px;/.test(css);
+      if (!fit) faults.push('the card is not compact on a phone on its side');
+      check('the live card is near opaque (no name tag, place title or ID chip reads through), the place\'s name and the chips step aside while it, a student\'s card or the chat is open, and it fits a phone on its side',
+        faults.length === 0, faults.slice(0, 4).join('; ') || `surface ${surf?.[1]}`);
+    }
+
+    // 3. footers never lie over the content: "Your progress", Pen Fight and the Squad Lobby are head, a scrolling body (min-height 0), foot
+    {
+      const faults: string[] = [];
+      const sm = (SpawnModal as any)({ open: true, initialProfile: { name: 'Agi', dept: 'CSE', color: '#2d6a9f', style: 'boy' }, returning: true, progress: emptyProgress(), day: '2026-12-21', vitals: {}, idWorn: false, onToggleId() {}, onBuyWear() {}, onToggleWear() {}, onSpawn() {} });
+      const all = walk(sm);
+      const form = all.find((e) => e.type === 'form');
+      const parts = ([] as any[]).concat(form?.props.children ?? []).filter(Boolean);
+      if (parts.map((p) => cls(p).split(' ')[0]).join() !== 'spawn-head,spawn-body,spawn-foot') faults.push(`progress parts ${parts.map((p) => cls(p).split(' ')[0]).join()}`);
+      if (!walk(parts[2]).some((e) => e.type === 'button' && e.props.type === 'submit') || walk(parts[1]).some((e) => e.type === 'button' && e.props.type === 'submit')) faults.push('the Back button is not on the foot alone');
+      if (!walk(parts[0]).some((e) => e.type === 'button' && e.props.type === 'submit' && textOf(e).includes('✕'))) faults.push('no ✕ in the head');
+      if (all.some((e) => /\bsticky\b/.test(cls(e)))) faults.push('a sticky button in the progress card');
+      const cols = all.find((e) => cls(e) === 'spawn-cols');
+      if (!cols || ([] as any[]).concat(cols.props.children).filter((c) => cls(c) === 'spawn-col').length !== 2) faults.push('no two columns');
+      const body = rule('.spawn-body');
+      if (!/flex: 1 1 auto;/.test(body) || !/min-height: 0;/.test(body) || !/overflow-y: auto;/.test(body)) faults.push('the progress body does not scroll in its own box');
+      for (const sel of ['.spawn-head', '.spawn-foot']) if (!/flex: 0 0 auto;/.test(rule(sel))) faults.push(`${sel} can shrink`);
+      if (!/\.spawn-cols \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/.test(css)) faults.push('no landscape columns');
+      // the Sheet on a phone on its side: a pinned footer is outside the scroll, a compact head is one row (the voice switch in it, no intro)
+      g.window = { matchMedia: (q: string) => ({ matches: q.includes('max-height: 519px'), addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} };
+      try {
+        const tree = (pin: boolean) => (Sheet as any)({ title: 'PEN FIGHT', intro: 'INTRO', closeLabel: 'x', onClose() {}, footer: <div className="FOOT" />, compact: pin, pinFooter: pin, children: <p>body</p> });
+        const inScroll = (t: any) => walk(t).filter((e) => e.type === ScrollArea).some((s) => walk(s.props.children).some((e) => cls(e) === 'FOOT'));
+        const pinned = tree(true);
+        if (inScroll(pinned) || !walk(pinned).some((e) => cls(e) === 'FOOT')) faults.push('a pinned footer scrolls with the body');
+        const head = walk(pinned).find((e) => e.type === 'header');
+        if (!walk(head).some((e) => e.type === VibeToggle) || walk(head).some((e) => cls(e) === 'tac-intro')) faults.push('the compact head is not one row');
+        if (!inScroll(tree(false))) faults.push('the other windows lost their footer in the scroll');
+        liveCrowd.roster([]);
+        const lobby = (PenLobby as any)({ progress: emptyProgress(), day: '2026-12-21', vitals: {}, onPen() {}, onStart() {}, onChallenge() {}, onClose() {} });
+        if (lobby?.type !== Sheet || lobby.props.compact !== true || lobby.props.pinFooter !== true) faults.push('Pen Fight is not compact with a pinned footer');
+        const solo = textOf(lobby.props.children);
+        if (!solo.includes(COPY.general.duel.challenge) || !solo.includes(COPY.general.duel.nobody)) faults.push('no "Challenge a live player" (alone)');
+        liveCrowd.roster([{ id: 'pen-peer', card: readCard({ name: 'Divya', dept: 'IT', duel: 1 }) }]);
+        liveCrowd.place('pen-peer', packPose(1, 0, 1, 0, false, false));
+        const withOne = walk((PenLobby as any)({ progress: emptyProgress(), day: '2026-12-21', vitals: {}, onPen() {}, onStart() {}, onChallenge() {}, onClose() {} }).props.children);
+        if (!withOne.some((e) => cls(e).includes('pen-live-row') && textOf(e).includes('Divya · IT'))) faults.push('a live player is not listed to challenge');
+        if (walk(lobby.props.children).filter((e) => cls(e) === 'pen-lobby-side').length !== 2) faults.push('Pen Fight has no two columns');
+      } finally {
+        liveCrowd.roster([]);
+        restoreWindow();
+      }
+      // the Squad Lobby: Start on a foot of its own, never sticky over the rows
+      const lobbySrc = readFileSync('src/ui/league/LeagueLobby.tsx', 'utf8');
+      if (/sticky/.test(rule('.squad-start')) || !/overflow: hidden;/.test(rule('.squad-panel'))) faults.push('the Squad Lobby Start can lie over its rows');
+      if (!/min-height: 0;/.test(rule('.squad-body')) || !/overflow-y: auto;/.test(rule('.squad-body'))) faults.push('the Squad Lobby body does not scroll in its box');
+      if (!(lobbySrc.indexOf('className="squad-body"') > 0 && lobbySrc.indexOf('className="squad-foot"') > lobbySrc.indexOf('className="squad-body"') && lobbySrc.indexOf('data-squad-start') > lobbySrc.indexOf('className="squad-foot"'))) faults.push('Start is not in the Squad Lobby foot');
+      check('"Your progress", Pen Fight and the Squad Lobby are a head, a body that scrolls in its own box (min-height 0) and a foot under it: Back to campus and Start the match can never lie over the lists; two columns on a phone on its side; Pen Fight lists live players to challenge',
+        faults.length === 0, faults.slice(0, 4).join('; ') || 'progress, Pen Fight, Squad Lobby');
+    }
+
+    // 4. a Preview never meets a Production hub: its own lane of channels, ?chan=live to join the live campus, ?chan=<name> a private one
+    {
+      const faults: string[] = [];
+      const cases: Array<[string, string, string]> = [
+        ['mvit-world.pages.dev', '', ''],
+        ['feat-duels.mvit-world.pages.dev', '', 'pv'],
+        ['2606ee09.mvit-world.pages.dev', '', 'pv'],
+        ['localhost', '', 'pv'],
+        ['192.168.1.4', '', 'pv'],
+        ['feat-duels.mvit-world.pages.dev', '?chan=live', ''],
+        ['mvit-world.pages.dev', '?chan=Duel1', 'duel1'],
+        ['x.mvit-world.pages.dev', '?chan=%3Cb%3E', 'pv'],
+        ['example.com', '', ''],
+      ];
+      for (const [h, q, want] of cases) if (campusLane(h, q) !== want) faults.push(`${h}${q} → "${campusLane(h, q)}"`);
+      if (hubId(0) !== 'mvit-campus-v2-hub-0' || hubId(2, 'pv') !== 'mvit-campus-v2-pv-hub-2' || CAMPUS_LANE !== '') faults.push('hub ids');
+      const w = new FakeWorld();
+      const [a, b, c] = [w.device('Agi', 0, false, 'pv'), w.device('Divya', 0, false, 'pv'), w.device('Kavya')];
+      a.enter();
+      c.enter();
+      await w.run(4);
+      b.enter();
+      await w.run(8);
+      if (a.campus.crowd.people.size !== 1 || b.campus.crowd.people.size !== 1 || c.campus.crowd.people.size !== 0) faults.push(`met ${a.campus.crowd.people.size} ${b.campus.crowd.people.size} ${c.campus.crowd.people.size}`);
+      const guest = [a, b].find((d) => !d.campus.where().hub);
+      if (!guest || !guest.campus.hubDuels() || !c.campus.hubDuels()) faults.push('the hub does not say it passes duels on');
+      check('a Preview deploy (and a test copy here) meets only Preview players on a lane of its own, so no Production hub on an older build strips the duel flag; ?chan=live joins the live campus, ?chan=<name> a private lane; the hub tells its guests it passes duels on',
+        faults.length === 0, faults.slice(0, 4).join('; ') || `${hubId(0)} / ${hubId(0, 'pv')}`);
+    }
   }
   // the hub passes a duel message to its addressee alone, checked, one per 0.4 s per guest
   {

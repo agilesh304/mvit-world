@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { duels } from '../core/duel/duelLive';
 import { DUEL_GAMES } from '../core/duel/wire';
+import type { DuelBlock } from '../core/duel/duel';
+import type { Copy } from '../core/copy/dictionary';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
 import { chatConfig, chatThreads, isMuted, loadChatConfig, mutedCards, reportNote, setMuted } from '../core/chat/chatClient';
@@ -26,32 +28,47 @@ interface LiveCardProps {
 }
 
 /**
- * ✏️ Pen Fight and ⚡ 1v1 League (core/duel): off while either of them is in a match, an invite is out or the cooldown runs, the reason in
- * the button's title. A press sends the invite and closes nothing: the bar under the strip (ui/DuelBar.tsx) says "Waiting for <Name>…"
+ * What the Duel row says: both buttons on, or both off with a reason of a word or two under them ("Needs updated app", "Busy", "18s"). Never
+ * hidden, so everyone finds out duels exist; the longer reason is the buttons' title
+ */
+export function duelRowView(why: DuelBlock | null, cool: number, t: Copy['duel']): { off: boolean; reason: string | null; title?: string } {
+  if (!why) return { off: false, reason: null };
+  if (why === 'cooldown') return { off: true, reason: t.secs(cool), title: t.again(cool) };
+  return { off: true, reason: t.why[why], title: t.blocked[why] };
+}
+
+/**
+ * ✏️ Pen Fight and ⚡ 1v1 League (core/duel) on every other live player's card: off while either of them is in a match, muted, on an older
+ * app or an older hub, an invite is out or the cooldown runs. A press sends the invite and closes nothing: the bar under the strip
+ * (ui/DuelBar.tsx) says "Waiting for <Name>…"
  */
 export const DuelButtons: React.FC<{ id: string }> = ({ id }) => {
   const t = useCopy().duel;
   const person = crowd.people.get(id);
   if (!person) return null;
-  const why = duels.block(person);
-  const title = why === 'cooldown' ? t.again(duels.cooldownLeft(person)) : why ? t.blocked[why] : undefined;
+  const v = duelRowView(duels.block(person), duels.cooldownLeft(person), t);
   return (
-    <div className="live-duels">
+    <div className="live-duels" role="group" aria-label={`${t.game.pen}, ${t.game.league}`}>
       {DUEL_GAMES.map((game) => (
         <button
           key={game}
           type="button"
-          disabled={why !== null}
-          title={title}
+          disabled={v.off}
+          title={v.title}
           onClick={(e) => {
             e.currentTarget.blur();
             duels.invite(id, game);
           }}
           className="live-line live-duel"
         >
-          {why === 'cooldown' ? `${t.ask[game]} · ${duels.cooldownLeft(person)}s` : t.ask[game]}
+          {t.ask[game]}
         </button>
       ))}
+      {v.reason && (
+        <p className="live-duel-why" role="note">
+          {v.reason}
+        </p>
+      )}
     </div>
   );
 };
@@ -127,19 +144,21 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited,
               {invited === kind ? t.greet[kind].accept : t.greet[kind].button}
             </button>
           ))}
-          <button type="button" onClick={press(() => onWave(id))} aria-label={t.wave} title={t.wave} className="live-line live-wave">
-            👋
+          <button type="button" onClick={press(() => onWave(id))} title={t.wave} className="live-line live-wave">
+            <span aria-hidden="true">👋 </span>
+            {t.wave}
           </button>
         </div>
-        <p className="text-steel-dim mt-2 mb-1.5 text-[12px]">{t.says}</p>
-        <div className="grid grid-cols-2 gap-1.5">
+        <p className="live-says text-steel-dim">{t.says}</p>
+        <div className="live-lines">
           {t.lines.map((line, act) => (
             <button key={act} type="button" onClick={press(() => onAct(id, act))} className={`live-line ${said?.act === act ? 'live-line-on' : ''}`}>
               {line}
             </button>
           ))}
         </div>
-        {person.card.duel === 1 && !muted && <DuelButtons id={id} />}
+        {/* always there, off with a reason when a duel cannot be asked (an older app or hub, muted, busy, the cooldown) */}
+        <DuelButtons id={id} />
         <div className="live-tools">
           {chat.enabled && person.card.chat === 1 && !muted && (
             <button type="button" onClick={press(() => onMessage(id))} className="live-line live-message tac-cta">

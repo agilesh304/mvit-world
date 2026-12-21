@@ -43,10 +43,12 @@ export interface DuelIO {
   /** the pen this player fights with */
   pen(): PenId;
   token?(): string;
+  /** the channel's hub passes duels on (an older hub drops them); left out: it does */
+  hubOk?(): boolean;
 }
 
 /** Why the ✏️ and ⚡ buttons on a card are off now, or null when they may be pressed */
-export type DuelBlock = 'old' | 'away' | 'match' | 'muted' | 'busy' | 'pending' | 'cooldown';
+export type DuelBlock = 'hub' | 'old' | 'away' | 'match' | 'muted' | 'busy' | 'pending' | 'cooldown';
 
 const cardKey = (c: LiveCard) => `${c.name}|${c.dept}|${c.colour}|${c.style}`;
 
@@ -68,13 +70,17 @@ export function createDuels(io: DuelIO) {
     return same;
   }
 
-  /** Why `p` cannot be asked now, or null */
-  function block(p: LivePerson): DuelBlock | null {
+  /**
+   * Why `p` cannot be asked now, or null. `free`: as if this player were back on campus (Pen Fight's lobby lists the players to challenge
+   * while its own window keeps this player busy; the invite goes out once it closes)
+   */
+  function block(p: LivePerson, free = false): DuelBlock | null {
+    if (io.hubOk && !io.hubOk()) return 'hub';
     if (p.card.duel !== 1) return 'old';
     if (p.away) return 'away';
     if (p.inMatch) return 'match';
     if (io.muted(p.card)) return 'muted';
-    if (io.busy()) return 'busy';
+    if (!free && io.busy()) return 'busy';
     if (state.get().phase !== 'idle') return 'pending';
     if (io.now() - (asked.get(cardKey(p.card)) ?? -Infinity) < DUEL.cooldownMs) return 'cooldown';
     return null;

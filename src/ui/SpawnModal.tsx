@@ -105,99 +105,120 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
     onSpawn(finalProfile);
   };
 
-  return (
-    // The campus stays visible behind the card: a left-hand panel on desktop, a bottom sheet on phones
-    <div className="fixed inset-0 z-40 flex items-end bg-linear-to-t from-[#12171a]/55 to-transparent sm:items-center sm:bg-linear-to-r sm:from-[#12171a]/60 sm:via-[#12171a]/15 sm:p-10 lg:p-16">
-      <form
-        onSubmit={handleSubmit}
-        className="panel max-h-full w-full overflow-y-auto rounded-b-none px-5 pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:w-[400px] sm:rounded-b-[14px] sm:p-7"
-      >
-        <h1 className="text-[30px] leading-[1.05] font-extrabold tracking-[-0.015em] text-balance sm:text-[38px]">{returning ? copy.progress.title : copy.arrival.title}</h1>
-        {returning ? (
-          <>
-            <ProgressCard progress={progress} day={day} vitals={vitals} />
-            <section className="bg-slate-deep/60 border-slate-line mt-2 rounded-[11px] border px-3.5 py-3">
-              <ConductMeter score={progress.conduct.score} tier={conductTier(progress.conduct.score)} meterName={copy.conduct.meter(style)} />
+  const profileFields = (
+    <>
+      <label htmlFor="player-name" className="spawn-label mt-4 mb-1.5 block text-[13px] font-semibold">
+        {copy.arrival.name}
+      </label>
+      <input
+        id="player-name"
+        name="playerName"
+        type="text"
+        maxLength={24}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Anirudh"
+        autoComplete="given-name"
+        className="border-slate-line bg-slate-deep placeholder:text-steel-dim/60 focus:border-canary h-[46px] w-full rounded-[11px] border px-3.5 text-[16px] outline-none"
+      />
+
+      <fieldset className="mt-4">
+        <legend className="mb-1.5 text-[13px] font-semibold">{copy.arrival.dept}</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {DEPT_OPTIONS.map((opt) => {
+            const active = opt.dept === selectedDept.dept;
+            return (
               <button
+                key={opt.dept}
                 type="button"
-                onClick={onToggleId}
-                aria-pressed={idWorn}
-                title={copy.conduct.idHint}
-                className="border-slate-line hover:bg-slate-line mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[9px] border text-[13px] font-semibold"
-              >
-                <LanyardIcon on={idWorn} />
-                {idWorn ? copy.conduct.removeId : copy.conduct.wearId}
-              </button>
-            </section>
-            <Wardrobe progress={progress} style={style} onBuy={onBuyWear} onToggle={onToggleWear} />
-          </>
-        ) : (
-          <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">
-            {seasonBadge ? `${seasonBadge}. ` : ''}
-            {copy.arrival.intro}
-          </p>
-        )}
-
-        <label htmlFor="player-name" className="mt-5 mb-1.5 block text-[13px] font-semibold">
-          {copy.arrival.name}
-        </label>
-        <input
-          id="player-name"
-          name="playerName"
-          type="text"
-          maxLength={24}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Anirudh"
-          autoComplete="given-name"
-          className="border-slate-line bg-slate-deep placeholder:text-steel-dim/60 focus:border-canary h-[46px] w-full rounded-[11px] border px-3.5 text-[16px] outline-none"
-        />
-
-        <fieldset className="mt-4">
-          <legend className="mb-1.5 text-[13px] font-semibold">{copy.arrival.dept}</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {DEPT_OPTIONS.map((opt) => {
-              const active = opt.dept === selectedDept.dept;
-              return (
-                <button
-                  key={opt.dept}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedDept(opt)}
-                  className={`flex min-h-[40px] items-center gap-2 rounded-[9px] border px-3 text-[13px] font-semibold transition ${
-                    active ? 'border-canary bg-slate-line' : 'border-slate-line bg-slate-deep/60 hover:bg-slate-line'
-                  }`}
-                >
-                  <span className="h-3 w-3 rounded-[3px]" style={{ backgroundColor: opt.color }} />
-                  {opt.dept}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <fieldset className="mt-4">
-          <legend className="mb-1.5 text-[13px] font-semibold">{copy.arrival.style}</legend>
-          <div className="grid grid-cols-3 gap-1.5">
-            {AVATAR_STYLES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={s === style}
-                onClick={() => setStyle(s)}
-                className={`min-h-[40px] rounded-[9px] border text-[13px] font-semibold transition ${
-                  s === style ? 'border-canary bg-slate-line' : 'border-slate-line bg-slate-deep/60 hover:bg-slate-line'
+                aria-pressed={active}
+                onClick={() => setSelectedDept(opt)}
+                className={`flex min-h-[40px] items-center gap-2 rounded-[9px] border px-3 text-[13px] font-semibold transition ${
+                  active ? 'border-canary bg-slate-line' : 'border-slate-line bg-slate-deep/60 hover:bg-slate-line'
                 }`}
               >
-                {copy.arrival.styles[s]}
+                <span className="h-3 w-3 rounded-[3px]" style={{ backgroundColor: opt.color }} />
+                {opt.dept}
               </button>
-            ))}
-          </div>
-        </fieldset>
+            );
+          })}
+        </div>
+      </fieldset>
 
-        <button type="submit" className="action-button sticky bottom-0 mt-6 w-full shrink-0 text-[16px]">
-          {returning ? copy.arrival.back : copy.arrival.enter}
-        </button>
+      <fieldset className="mt-4">
+        <legend className="mb-1.5 text-[13px] font-semibold">{copy.arrival.style}</legend>
+        <div className="grid grid-cols-3 gap-1.5">
+          {AVATAR_STYLES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={s === style}
+              onClick={() => setStyle(s)}
+              className={`min-h-[40px] rounded-[9px] border text-[13px] font-semibold transition ${
+                s === style ? 'border-canary bg-slate-line' : 'border-slate-line bg-slate-deep/60 hover:bg-slate-line'
+              }`}
+            >
+              {copy.arrival.styles[s]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+    </>
+  );
+
+  return (
+    // The campus stays visible behind the card: a left-hand panel on desktop, a bottom sheet on phones. Three parts that never overlap: the
+    // title (and ✕ on the profile card) stays put, the body scrolls between, and the button sits on a slim footer of its own under it. On a
+    // phone on its side the profile card goes wide, in two columns: progress and today's tasks left, conduct, the ID and the wardrobe right
+    <div className={`spawn-wrap fixed inset-0 z-40 flex items-end bg-linear-to-t from-[#12171a]/55 to-transparent sm:items-center sm:bg-linear-to-r sm:from-[#12171a]/60 sm:via-[#12171a]/15 sm:p-10 lg:p-16${returning ? ' is-profile' : ''}`}>
+      <form onSubmit={handleSubmit} className="spawn-panel panel w-full rounded-b-none sm:w-[400px] sm:rounded-b-[14px]">
+        <header className="spawn-head">
+          <h1 className="spawn-title text-[30px] leading-[1.05] font-extrabold tracking-[-0.015em] text-balance sm:text-[38px]">{returning ? copy.progress.title : copy.arrival.title}</h1>
+          {returning && (
+            <button type="submit" aria-label={copy.arrival.back} title={copy.arrival.back} className="person-close spawn-close hover:bg-slate-line">
+              ✕
+            </button>
+          )}
+        </header>
+        <div className="spawn-body">
+          {returning ? (
+            <div className="spawn-cols">
+              <div className="spawn-col">
+                <ProgressCard progress={progress} day={day} vitals={vitals} />
+                {profileFields}
+              </div>
+              <div className="spawn-col">
+                <section className="spawn-conduct bg-slate-deep/60 border-slate-line mt-2 rounded-[11px] border px-3.5 py-3">
+                  <ConductMeter score={progress.conduct.score} tier={conductTier(progress.conduct.score)} meterName={copy.conduct.meter(style)} />
+                  <button
+                    type="button"
+                    onClick={onToggleId}
+                    aria-pressed={idWorn}
+                    title={copy.conduct.idHint}
+                    className="border-slate-line hover:bg-slate-line mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[9px] border text-[13px] font-semibold"
+                  >
+                    <LanyardIcon on={idWorn} />
+                    {idWorn ? copy.conduct.removeId : copy.conduct.wearId}
+                  </button>
+                </section>
+                <Wardrobe progress={progress} style={style} onBuy={onBuyWear} onToggle={onToggleWear} />
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="text-steel-dim mt-2 text-[14px] leading-relaxed">
+                {seasonBadge ? `${seasonBadge}. ` : ''}
+                {copy.arrival.intro}
+              </p>
+              {profileFields}
+            </>
+          )}
+        </div>
+        <footer className="spawn-foot">
+          <button type="submit" className="action-button w-full text-[16px]">
+            {returning ? copy.arrival.back : copy.arrival.enter}
+          </button>
+        </footer>
       </form>
     </div>
   );

@@ -25,7 +25,29 @@ import { readDuel, type DuelWire } from '../duel/wire';
  * Only the name, department, shirt colour, avatar style, position and votes are sent, and the numbers of ready-made lines (quick chat,
  * Christmas chits). Nothing can be typed to anyone.
  */
-export const hubId = (channel: number) => `mvit-campus-v2-hub-${channel}`;
+export const hubId = (channel: number, lane = '') => (lane ? `mvit-campus-v2-${lane}-hub-${channel}` : `mvit-campus-v2-hub-${channel}`);
+/**
+ * Which campus lane a page joins: '' is the live campus (Production's hub ids), anything else a set of channels of its own. A Preview deploy
+ * (`<branch>.mvit-world.pages.dev`, `<hash>.mvit-world.pages.dev`) and a test copy on this laptop or the LAN use 'pv', so two Preview
+ * phones meet each other and never a Production hub on an older build (which drops what it does not know: duel flags and invites).
+ * `?chan=live` joins the live campus from anywhere; `?chan=<1-12 letters or digits>` a private test lane of that name
+ */
+export function campusLane(hostname: string, search: string): string {
+  let chan: string | null = null;
+  try {
+    chan = new URLSearchParams(search).get('chan');
+  } catch {
+    chan = null;
+  }
+  if (chan !== null) {
+    const c = chan.toLowerCase();
+    if (c === 'live') return '';
+    if (/^[a-z0-9]{1,12}$/.test(c)) return c;
+  }
+  const h = hostname.toLowerCase();
+  const local = h === 'localhost' || h === '[::1]' || h.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+  return local || /^[a-z0-9-]+\.mvit-world\.pages\.dev$/.test(h) ? 'pv' : '';
+}
 export const CHANNELS = 4;
 const SEND_MS = 110;
 /**
@@ -71,7 +93,8 @@ type Msg =
   | { t: 'hi'; card: LiveCard }
   /** null: no place yet (still loading); it only says this player is there */
   | { t: 'p'; p: PoseRow | null }
-  | { t: 'who'; who: Who }
+  /** `duel: 1` from a hub that passes duel invites on (an older hub strips the cards' `duel` flag and drops them) */
+  | { t: 'who'; who: Who; duel?: 1 }
   | { t: 's'; s: Array<[string, PoseRow]> }
   /** guest to hub: `id` is who it is for. hub to guest: `id` is who waved, `you` whether it was at them */
   | { t: 'wave'; id: string; you?: boolean }
@@ -124,6 +147,8 @@ export interface CampusIO {
   stop(timer: number): void;
   /** A laptop or desktop (a fine pointer, no touch): it goes for the hub's id first (PHONE_LAG_MS) */
   desk?: boolean;
+  /** the campus lane (`campusLane`): '' the live campus */
+  lane?: string;
   votes: { all(): HypeBook; learn(raw: unknown): HypeBook | null };
   tree: Store<Chit | null>;
 }
@@ -169,6 +194,8 @@ export function createCampus(io: CampusIO) {
     /** channels in a row that answered "full": after every one of them, a long pause before the next lap (`full`) */
     fulls: 0,
     linkedAt: 0,
+    /** the hub this guest is on passes duels on (its roster said `duel: 1`) */
+    hubDuel: false,
   };
 
   const publish = () => {
@@ -266,7 +293,7 @@ export function createCampus(io: CampusIO) {
     const run = net.run;
     const peer = net.peer;
     if (!peer || peer.disconnected || peer.destroyed) return;
-    const conn = peer.connect(hubId(channel), { serialization: 'json', reliable: true, metadata: { probe: true } }) as Conn | undefined;
+    const conn = peer.connect(hubId(channel, io.lane), { serialization: 'json', reliable: true, metadata: { probe: true } }) as Conn | undefined;
     if (!conn) return;
     conn.on('data', (raw: unknown) => {
       const msg = raw as Msg | null;
@@ -287,7 +314,7 @@ export function createCampus(io: CampusIO) {
     retick(net.guests.size);
     crowd.roster(roster('').slice(1));
     for (const [id, g] of net.guests) {
-      post(g.conn, { t: 'who', who: roster(id) });
+      post(g.conn, { t: 'who', who: roster(id), duel: 1 });
       g.fresh = true; // a newcomer needs everyone's place, also of those who stand still
     }
     net.sent = '';
@@ -397,7 +424,7 @@ export function createCampus(io: CampusIO) {
       return;
     }
     if (run !== net.run || !net.wanted) return;
-    const peer = new Ctor(hubId(net.channel), options);
+    const peer = new Ctor(hubId(net.channel, io.lane), options);
     net.peer = peer;
     let taken = false;
     io.after(BROKER_MS, () => {
@@ -452,7 +479,7 @@ export function createCampus(io: CampusIO) {
     });
     peer.on('open', () => {
       if (!live() || net.host) return;
-      const conn = peer.connect(hubId(net.channel), { serialization: 'json', reliable: true });
+      const conn = peer.connect(hubId(net.channel, io.lane), { serialization: 'json', reliable: true });
       net.host = conn;
       net.fails = 0;
       io.after(CONNECT_MS, () => {
@@ -473,6 +500,7 @@ export function createCampus(io: CampusIO) {
         net.hostHeard = io.now();
         if (msg.t === 'who' && Array.isArray(msg.who)) {
           net.fulls = 0; // taken in: this channel had room
+          net.hubDuel = msg.duel === 1;
           crowd.roster(msg.who.slice(0, MAX_LIVE).flatMap((w) => (typeof w?.id === 'string' ? [{ id: w.id.slice(0, 64), card: readCard(w.card) }] : [])));
           retick(Math.min(MAX_LIVE, msg.who.length)); // the others on the channel, as many as the hub has guests
           net.sent = ''; // somebody new: say again where we are
@@ -592,6 +620,8 @@ export function createCampus(io: CampusIO) {
     wake,
     /** Which channel, and whether this device is its hub (verify, and a look from the console) */
     where: () => ({ channel: net.channel, hub: net.hub }),
+    /** Whether duel invites get through here: this device is the hub, or its hub said so (an older hub drops them) */
+    hubDuels: (): boolean => net.hub || net.hubDuel,
     /** Where this player stands now; sent about nine times a second, only when it changed */
     pose(row: PoseRow): void {
       net.pose = row;
@@ -638,6 +668,8 @@ export function createCampus(io: CampusIO) {
 }
 
 // ---------------------------------------------------------------- this device's own place on campus
+/** The campus lane this page is on ('' the live campus; see `campusLane`) */
+export const CAMPUS_LANE = typeof location !== 'undefined' ? campusLane(location.hostname, location.search) : '';
 const here = createCampus({
   peer: async () => (await loadPeer()).Peer,
   options: peerOptions,
@@ -646,6 +678,7 @@ const here = createCampus({
   every: (ms, f) => window.setInterval(f, ms),
   stop: (timer) => window.clearTimeout(timer), // timeouts and intervals share their ids
   desk: typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true && !(navigator.maxTouchPoints > 0),
+  lane: CAMPUS_LANE,
   votes: { all: () => hype.get().book, learn: learnHype },
   tree: treeChit,
 });
@@ -669,6 +702,8 @@ export const sendNote = here.note;
 export const sendDuel = here.duel;
 /** In a match or a game that has the screen: others see IN_MATCH and offer no duel */
 export const setCampusBusy = here.busy;
+/** Whether duel invites get through on this channel (an older hub drops them) */
+export const campusHubDuels = here.hubDuels;
 
 let hiddenTimer = 0;
 /** A hidden tab falls asleep: it gives its place up, and comes back when it is looked at */

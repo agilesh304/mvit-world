@@ -1,6 +1,6 @@
 import { isMuted } from '../chat/chatClient';
 import type { PenId } from '../data/pens';
-import { campusEvents, crowd, sendDuel } from '../presence/campusNet';
+import { campusEvents, campusHubDuels, crowd, sendDuel } from '../presence/campusNet';
 import { createDuels } from './duel';
 
 /** What App tells the duels about this player: in a match or a window (answer `busy`), and the pen in hand */
@@ -14,5 +14,6 @@ export const duels = createDuels({
   busy: () => duelSelf.busy,
   muted: isMuted,
   pen: () => duelSelf.pen,
+  hubOk: campusHubDuels,
 });
 campusEvents.dueled = duels.receive;
