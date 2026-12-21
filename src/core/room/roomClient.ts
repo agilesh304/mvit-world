@@ -8,7 +8,7 @@ import type { CampusEvents } from '../presence/campusNet';
 
 /**
  * The browser's side of the campus room (workers/campus-room, room/roomCore.ts): ONE shared campus for up to 60 over a WebSocket to our own
- * `/api/room`, instead of the PeerJS channels. Behind `?net=do`, never on Production until approved (`roomWanted`).
+ * `/api/room`, instead of the PeerJS channels. The default on our hosts, the live site included; `?net=peer` or `?chan=` keeps PeerJS (`roomWanted`).
  *
  * It feeds the very same crowd, online count and events as the PeerJS campus (presence/campusNet.ts `createCampus`), so nothing else in the
  * game knows which one runs: name tags, bubbles, waves, lines, demo-chat note ids and duel invites all arrive the same way. The matches
@@ -36,16 +36,17 @@ export const ROOM_CLIENT = {
 } as const;
 
 /**
- * Whether this page asks for the room. Never on the live site (`mvit-world.pages.dev`: Production stays on PeerJS until approved).
+ * Whether this page asks for the room (on our hosts it is the default: the live site and every Preview deploy).
  * - `?net=peer` anywhere: the PeerJS channels (a test of the fall back path); it wins over everything else;
  * - `?net=do`: the room (also on this laptop and the LAN, where `wrangler pages dev` may have one);
- * - a Preview deploy (`<branch>.` / `<hash>.mvit-world.pages.dev`): the room by default, unless `?chan=` asks for a PeerJS lane (`live` or private);
+ * - `mvit-world.pages.dev` and a Preview deploy (`<branch>.` / `<hash>.mvit-world.pages.dev`): the room, unless `?chan=` asks for a PeerJS
+ *   lane (`live` or private);
  * - anywhere else (local copies): PeerJS.
+ * The room gives up to PeerJS by itself (unbound, no open in 5 s, refused, its day's budget, full, two drops): see createRoomCampus.
  * Each value of `net` is read, so `?net=do&net=1` works in either order.
  */
 export function roomWanted(hostname: string, search: string): boolean {
   const host = hostname.toLowerCase();
-  if (host === 'mvit-world.pages.dev') return false;
   let q: URLSearchParams;
   try {
     q = new URLSearchParams(search);
@@ -55,7 +56,7 @@ export function roomWanted(hostname: string, search: string): boolean {
   const net = q.getAll('net');
   if (net.includes('peer')) return false;
   if (net.includes('do')) return true;
-  return /^[a-z0-9-]+\.mvit-world\.pages\.dev$/.test(host) && !q.has('chan');
+  return (host === 'mvit-world.pages.dev' || /^[a-z0-9-]+\.mvit-world\.pages\.dev$/.test(host)) && !q.has('chan');
 }
 
 export interface RoomSocket {

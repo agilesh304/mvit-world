@@ -8856,11 +8856,11 @@ pending.push((async () => {
   // only with ?net=do, never on the live site; the read-out; no console output; probes, never a red 503
   const client = readFileSync('src/core/room/roomClient.ts', 'utf8');
   const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
-  check('the room is the default on Preview deploys (?net=peer or a ?chan= lane: PeerJS), with ?net=do elsewhere, and never on mvit-world.pages.dev (Production stays on PeerJS); ?net=1 or ?net=do shows DO Room with its latency, or PeerJS and the channel, in both voices; the client never writes to the console',
-    !roomWanted('mvit-world.pages.dev', '?net=do') && !roomWanted('mvit-world.pages.dev', '') && !roomWanted('MVIT-WORLD.pages.dev', '') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') &&
+  check('the room is the default on the live site and Preview deploys (?net=peer or a ?chan= lane: PeerJS), with ?net=do elsewhere (local); ?net=1 or ?net=do shows DO Room with its latency, or PeerJS and the channel, in both voices; the client never writes to the console',
+    roomWanted('mvit-world.pages.dev', '?net=do') && roomWanted('mvit-world.pages.dev', '') && roomWanted('MVIT-WORLD.pages.dev', '') && !roomWanted('mvit-world.pages.dev', '?net=peer') && !roomWanted('mvit-world.pages.dev', '?chan=live') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') &&
     roomWanted('feat-room.mvit-world.pages.dev', '') && roomWanted('d00dd3da.mvit-world.pages.dev', '?net=1') && !roomWanted('feat-room.mvit-world.pages.dev', '?net=peer') && !roomWanted('feat-room.mvit-world.pages.dev', '?net=do&net=peer') &&
     !roomWanted('feat-room.mvit-world.pages.dev', '?chan=live') && !roomWanted('feat-room.mvit-world.pages.dev', '?chan=test1') && roomWanted('feat-room.mvit-world.pages.dev', '?chan=live&net=do') && !roomWanted('localhost', '') && !roomWanted('192.168.1.5', '') && !roomWanted('mvit-world.pages.dev.evil.com', '') &&
-    !roomWanted('localhost', '?net=1') && roomWanted('localhost', '?net=1&net=do') && roomWanted('localhost', '?net=do&net=1') && !roomWanted('mvit-world.pages.dev', '?net=1&net=do') &&
+    !roomWanted('localhost', '?net=1') && roomWanted('localhost', '?net=1&net=do') && roomWanted('localhost', '?net=do&net=1') && roomWanted('mvit-world.pages.dev', '?net=1&net=do') &&
     (['general', 'local'] as const).every((v) => COPY[v].hud.netRoom(85).includes('85') && COPY[v].hud.netRoom(null).length > 0 && COPY[v].hud.netPeer(0).includes('1') && COPY[v].hud.netWhy('drops').includes('drops')) &&
     /useStore\(campusVia\)/.test(pill) && /NET_DETAIL/.test(pill) && !/console\./.test(client) && /probe: async/.test(readFileSync('src/core/presence/campusNet.ts', 'utf8')));
 })());
