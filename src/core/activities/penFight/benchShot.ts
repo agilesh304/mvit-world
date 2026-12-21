@@ -44,7 +44,8 @@ function lookFrom(from: readonly [number, number, number], to: readonly [number,
 export function benchShot(aspect: number, mode: Mode = 'solo'): CameraShot {
   const ratio = shape(aspect);
   const upright = isUpright(ratio);
-  const F = FRAMING[upright ? mode : 'wide'];
+  // an online duel is framed like a duo: even, both ends of the bench in view
+  const F = FRAMING[upright ? (mode === 'online' ? 'duo' : mode) : 'wide'];
   const half = Math.tan((F.fov * RAD) / 2);
   const lift = F.lift * RAD;
   // Half the bench across the picture, and half of it up the picture

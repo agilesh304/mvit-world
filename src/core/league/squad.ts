@@ -57,12 +57,16 @@ export interface SquadState {
   /** this screen's member id */
   self: string;
   setup: LeagueSetup | null;
+  /** a 1v1 duel from the campus (core/duel): a private showdown room on the duel's code, no lobby, one match, then back to campus */
+  duel: boolean;
+  /** a duel's other player left (`afterLeave`): who, and when. The match stops; back to campus DUEL_LEFT_MS later */
+  left: { name: string; at: number } | null;
 }
 
 const PREFIX = 'mvit-ground-league-';
 const MAX_MEMBERS = 8;
 
-export const squad = createStore<SquadState>({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [], bots: true, self: 'local', setup: null });
+export const squad = createStore<SquadState>({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [], bots: true, self: 'local', setup: null, duel: false, left: null });
 const patch = (p: Partial<SquadState>) => squad.set({ ...squad.get(), ...p });
 
 /** Guest inputs on the host, by athlete id (MatchScene reads them every frame); one-shots are cleared once used */
@@ -103,6 +107,26 @@ export function validCode(code: string): boolean {
   return /^\d{4}$/.test(code.trim());
 }
 
+/** A duel's room code (core/duel/wire.ts DUEL_TOKEN): ten letters and digits, never typed, so never a 4-digit room's */
+export const validDuelCode = (code: string): boolean => /^[a-z0-9]{10}$/.test(code);
+/** A duel's guest keeps knocking this long while the host's room opens (both start the same moment) */
+export const DUEL_JOIN_MS = 20000;
+const DUEL_RETRY_MS = 1500;
+
+/** The one who invited: host the duel's room, a showdown with bots off; the match starts once the other player is in */
+export async function hostDuel(code: string): Promise<void> {
+  if (!validDuelCode(code)) return;
+  patch({ mode: 'showdown', bots: false, duel: true, left: null });
+  await createRoom(0, code);
+}
+
+/** The one who accepted: join the duel's room, knocking again until the host's is open */
+export async function joinDuel(code: string): Promise<void> {
+  if (!validDuelCode(code)) return;
+  patch({ mode: 'showdown', bots: false, duel: true, left: null });
+  await joinRoom(code, Date.now() + DUEL_JOIN_MS);
+}
+
 // ---------------------------------------------------------------- the network (PeerJS, loaded on first use)
 type PeerLib = typeof import('peerjs');
 type Peer = import('peerjs').Peer;
@@ -116,7 +140,9 @@ type Msg =
   | { t: 'lobby' }
   | { t: 'in'; input: PlayerInput }
   | { t: 'snap'; snap: MatchSnapshot }
-  | { t: 'full' };
+  | { t: 'full' }
+  /** DUEL_LEAVE: leaving on purpose (sayBye), so the other end need not wait for the link to time out */
+  | { t: 'bye' };
 
 const net: { peer: Peer | null; conns: Map<string, Conn>; host: Conn | null; me: { name: string; colour: string }; nonce: number } = {
   peer: null,
@@ -135,27 +161,30 @@ export const loadPeer = () =>
     throw e;
   }));
 
-function teardown(): void {
-  for (const c of net.conns.values()) {
+/** Everything closed and forgotten. `linger`: a bye just went out, so the links themselves close a moment later, once it is through */
+function teardown(linger = false): void {
+  const conns = [...net.conns.values()];
+  const host = net.host;
+  const peer = net.peer;
+  net.conns.clear();
+  net.host = null;
+  net.peer = null;
+  const close = () => {
+    for (const c of [...conns, ...(host ? [host] : [])]) {
+      try {
+        c.close();
+      } catch {
+        /* already gone */
+      }
+    }
     try {
-      c.close();
+      peer?.destroy();
     } catch {
       /* already gone */
     }
-  }
-  net.conns.clear();
-  try {
-    net.host?.close();
-  } catch {
-    /* already gone */
-  }
-  net.host = null;
-  try {
-    net.peer?.destroy();
-  } catch {
-    /* already gone */
-  }
-  net.peer = null;
+  };
+  if (linger) window.setTimeout(close, 250);
+  else close();
   for (const k of Object.keys(remoteInputs)) delete remoteInputs[Number(k)];
   snapInbox.length = 0;
 }
@@ -166,13 +195,60 @@ const selfMember = (host: boolean, id = 'local'): SquadMember => ({ id, name: ne
 export function squadReset(me: { name: string; colour: string }): void {
   teardown();
   net.me = { name: (me.name || 'Player').slice(0, 16), colour: me.colour };
-  squad.set({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], bots: true, self: 'local', setup: null });
+  squad.set({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], bots: true, self: 'local', setup: null, duel: false, left: null });
 }
 
-/** Out of Ground League: the room closes */
+/** Out of Ground League: the room closes (the others are told first, `sayBye`) */
 export function squadClose(): void {
-  teardown();
-  patch({ role: 'solo', code: null, net: 'off', members: [selfMember(true)], self: 'local', phase: 'lobby', setup: null });
+  teardown(sayBye());
+  patch({ role: 'solo', code: null, net: 'off', members: [selfMember(true)], self: 'local', phase: 'lobby', setup: null, duel: false, left: null });
+}
+
+/**
+ * DUEL_LEAVE: `{ t: 'bye' }` to everyone this screen is linked to, before the link goes, so the other end stops at once instead of when
+ * WebRTC notices (seconds; half a minute for a phone whose tab closed). True when one went out: the links then stay up a moment longer
+ * (`teardown(true)`) so it gets through. Also on `pagehide`
+ */
+function sayBye(): boolean {
+  let said = false;
+  for (const c of [...net.conns.values(), ...(net.host ? [net.host] : [])]) {
+    try {
+      if (c.open) {
+        c.send({ t: 'bye' } satisfies Msg);
+        said = true;
+      }
+    } catch {
+      /* already gone */
+    }
+  }
+  return said;
+}
+if (typeof window !== 'undefined') window.addEventListener?.('pagehide', () => void sayBye());
+
+/** How long after the other player left a duel this screen goes back to campus */
+export const DUEL_LEFT_MS = 6000;
+/** The seconds left on "Back to campus (n)" once the other player left a duel */
+export const duelLeftIn = (left: { at: number } | null, now: number): number => (left ? Math.max(0, Math.ceil((left.at + DUEL_LEFT_MS - now) / 1000)) : 0);
+
+/**
+ * Somebody left the room: `who` a guest's member id (on the host) or 'host' (on a guest). Pure, verify plays both ends. In a duel nobody
+ * takes the seat over (no bot, no match run on alone): `left` says who, the match stops (MatchScene) and both go back to campus. In any
+ * other room a guest's athlete goes to a bot (`bot`: push a drop), and a guest whose host left plays on against bots
+ */
+export function afterLeave(s: SquadState, who: string, now: number): { next: SquadState; bot: boolean } {
+  if (who === 'host') {
+    if (s.duel) return { next: { ...s, net: 'off', left: s.left ?? { name: s.members.find((m) => m.host)?.name ?? '', at: now } }, bot: false };
+    const wasMatch = s.phase === 'match';
+    return {
+      next: { ...s, role: 'solo', code: null, net: 'off', error: 'hostLeft', members: [selfMember(true)], self: 'local', bots: true, setup: wasMatch && s.setup ? ownSetup(s.setup, s.self) : null },
+      bot: wasMatch,
+    };
+  }
+  const was = s.members.find((m) => m.id === who);
+  if (!was) return { next: s, bot: false };
+  const members = reseat(s.members.filter((m) => m.id !== who), SQUAD_MODES[s.mode].teamSize);
+  if (s.duel) return { next: { ...s, members, left: s.left ?? { name: was.name, at: now } }, bot: false };
+  return { next: { ...s, members }, bot: true };
 }
 
 function broadcast(msg: Msg): void {
@@ -216,10 +292,10 @@ export function setSquadMode(mode: SquadMode): void {
   sendRoster();
 }
 
-/** Host a room: a 4-digit code that friends type in or open as a link */
-export async function createRoom(attempt = 0): Promise<void> {
+/** Host a room: a 4-digit code that friends type in or open as a link (`fixed`: a duel's code, hostDuel) */
+export async function createRoom(attempt = 0, fixed?: string): Promise<void> {
   teardown();
-  const code = String(1000 + Math.floor(Math.random() * 9000));
+  const code = fixed ?? String(1000 + Math.floor(Math.random() * 9000));
   // the seat picked before the room opened stays yours
   const mine = squad.get().role === 'guest' ? undefined : squad.get().members[0];
   patch({ role: 'host', code, net: 'connecting', error: null, members: [{ ...selfMember(true), ...(mine && { team: mine.team, slot: mine.slot }) }], self: 'local' });
@@ -240,10 +316,13 @@ export async function createRoom(attempt = 0): Promise<void> {
   });
   peer.on('error', (err: { type?: string }) => {
     if (net.peer !== peer) return;
-    if (err.type === 'unavailable-id' && attempt < 4) void createRoom(attempt + 1);
+    if (err.type === 'unavailable-id' && attempt < 4 && !fixed) void createRoom(attempt + 1);
     else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'browser-incompatible' || err.type === 'unavailable-id') {
+      const s = squad.get();
       teardown();
-      patch({ role: 'solo', code: null, net: 'off', error: 'offline', members: [selfMember(true)] });
+      // a duel's match never runs on alone: it ends like the other player leaving
+      if (s.duel && s.phase === 'match') patch({ net: 'off', left: s.left ?? { name: s.members.find((m) => !m.host)?.name ?? '', at: Date.now() } });
+      else patch({ role: 'solo', code: null, net: 'off', error: 'offline', members: [selfMember(true)] });
     }
   });
   peer.on('disconnected', () => {
@@ -263,12 +342,21 @@ export async function createRoom(attempt = 0): Promise<void> {
     conn.on('data', (raw: unknown) => {
       const msg = raw as Msg;
       if (!msg || typeof msg !== 'object') return;
-      if (msg.t === 'hello') {
+      if (msg.t === 'bye') {
+        gone();
+        try {
+          conn.close();
+        } catch {
+          /* already gone */
+        }
+      } else if (msg.t === 'hello') {
         const s = squad.get();
-        if (s.members.some((m) => m.id === conn.peer)) return;
+        if (s.members.some((m) => m.id === conn.peer) || s.left) return;
         const joined: SquadMember = { id: conn.peer, name: String(msg.name || 'Friend').slice(0, 16), colour: String(msg.colour || '#888'), host: false, ...BENCH };
         patch({ members: reseat([...s.members, joined], SQUAD_MODES[s.mode].teamSize) });
         sendRoster();
+        // a duel: the two of them, one a side, straight into the match
+        if (s.duel && s.phase === 'lobby' && canStart(squad.get())) startSquadMatch();
         // joining while a match runs: watch the lobby until the next one
       } else if (msg.t === 'seat') {
         const s = squad.get();
@@ -287,24 +375,25 @@ export async function createRoom(attempt = 0): Promise<void> {
         remoteInputs[id] = { ...msg.input, desk: msg.input.desk || (prev?.desk ?? false) };
       }
     });
-    const gone = () => {
+    function gone(): void {
       net.conns.delete(conn.peer);
       const s = squad.get();
-      if (!s.members.some((m) => m.id === conn.peer)) return;
-      // anyone on the bench takes the seat that opened
-      patch({ members: reseat(s.members.filter((m) => m.id !== conn.peer), SQUAD_MODES[s.mode].teamSize) });
-      netDrops.push({ peer: conn.peer });
+      // anyone on the bench takes the seat that opened; their athlete goes to a bot, except in a duel, which ends (afterLeave)
+      const { next, bot } = afterLeave(s, conn.peer, Date.now());
+      if (next === s) return;
+      squad.set(next);
+      if (bot) netDrops.push({ peer: conn.peer });
       sendRoster();
-    };
+    }
     conn.on('close', gone);
     conn.on('error', gone);
   });
 }
 
-/** Join a friend's room by its code */
-export async function joinRoom(code: string): Promise<void> {
+/** Join a friend's room by its code (`knockUntil`: a duel's, joinDuel; no answer before then is asked again) */
+export async function joinRoom(code: string, knockUntil = 0): Promise<void> {
   code = code.trim();
-  if (!validCode(code)) return;
+  if (knockUntil ? !validDuelCode(code) : !validCode(code)) return;
   teardown();
   patch({ role: 'guest', code, net: 'connecting', error: null, members: [], self: '' });
   let Peer: PeerLib['Peer'];
@@ -320,6 +409,14 @@ export async function joinRoom(code: string): Promise<void> {
   net.peer = peer;
   const fail = (error: SquadError) => {
     if (net.peer !== peer) return;
+    // a duel's host may not be up yet: knock again a moment later
+    if (error === 'notFound' && Date.now() + DUEL_RETRY_MS < knockUntil) {
+      teardown();
+      window.setTimeout(() => {
+        if (squad.get().code === code && squad.get().role === 'guest' && !net.peer) void joinRoom(code, knockUntil);
+      }, DUEL_RETRY_MS);
+      return;
+    }
     teardown();
     patch({ role: 'solo', code: null, net: 'off', error, members: [selfMember(true)], self: 'local', phase: 'lobby', setup: null });
   };
@@ -332,7 +429,7 @@ export async function joinRoom(code: string): Promise<void> {
     // nobody answers: no such room
     const timeout = window.setTimeout(() => {
       if (!conn.open) fail('notFound');
-    }, 12000);
+    }, knockUntil ? 6000 : 12000);
     conn.on('open', () => {
       window.clearTimeout(timeout);
       patch({ net: 'open' });
@@ -350,21 +447,21 @@ export async function joinRoom(code: string): Promise<void> {
         snapInbox.length = 0;
         patch({ setup: msg.setup, phase: 'match', error: null });
       } else if (msg.t === 'lobby') patch({ phase: 'lobby' });
+      else if (msg.t === 'bye') gone();
       else if (msg.t === 'snap') {
         snapInbox.push(msg.snap);
         if (snapInbox.length > 8) snapInbox.splice(0, snapInbox.length - 8);
       }
     });
-    const gone = () => {
+    function gone(): void {
       if (net.peer !== peer) return;
       window.clearTimeout(timeout);
-      const { phase, setup, self } = squad.get();
-      const wasMatch = phase === 'match';
+      // mid-match the game goes on against bots on this device, in the lobby we are simply alone again; a duel ends (afterLeave)
+      const { next, bot } = afterLeave(squad.get(), 'host', Date.now());
       teardown();
-      // mid-match the game goes on against bots on this device; in the lobby we are simply alone again
-      if (wasMatch) netDrops.push({ peer: 'host' });
-      patch({ role: 'solo', code: null, net: 'off', error: 'hostLeft', members: [selfMember(true)], self: 'local', bots: true, setup: wasMatch && setup ? ownSetup(setup, self) : null });
-    };
+      if (bot) netDrops.push({ peer: 'host' });
+      squad.set(next);
+    }
     conn.on('close', gone);
     conn.on('error', gone);
   });
@@ -378,7 +475,7 @@ export const ownSetup = (setup: LeagueSetup, self: string): LeagueSetup => ({
 
 /** Leave the room, stay in the lobby alone */
 export function leaveRoom(): void {
-  teardown();
+  teardown(sayBye());
   patch({ role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], bots: true, self: 'local' });
 }
 

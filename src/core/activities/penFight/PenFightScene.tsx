@@ -16,6 +16,7 @@ import { gameOf } from './game';
 import type { MatchEvent } from './match';
 import { createPenGeometry, penMaterial } from './penMesh';
 import { ghostPath, type Flick, type PenBody } from './physics';
+import { readPenMsg } from './penWire';
 import { CANCEL_PX, aimed, gripAt, pullBack, type Pull } from './slingshot';
 
 /** Freshness a round costs. Ten rounds bring a rested hand to where it begins to wander */
@@ -130,6 +131,29 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // online: the other screen's flicks and the host's word on where they settled come in here; the link's state goes to the overlay, and a
+  // link that closes before the end means the other player left (both go back to campus, nothing is booked)
+  useEffect(() => {
+    const link = game.link;
+    if (!link) return;
+    link.onMessage = (raw) => {
+      const m = readPenMsg(raw);
+      if (!m) return;
+      if (m.t === 'f') game.match.remoteFlick(m.f, m.n);
+      else game.match.applySettle(m.s);
+    };
+    const show = () => {
+      const now = link.status.get();
+      game.patch({ link: now, left: now === 'closed' && game.match.phase !== 'over' });
+    };
+    show();
+    const off = link.status.subscribe(show);
+    return () => {
+      off();
+      link.onMessage = () => {};
+    };
+  }, [game]);
+
   const hold = useRef<Hold | null>(null);
   const clock = useRef({ time: 0, slow: 0, callout: 0, cheer: 0, calloutId: 0 });
   const specks = useRef<Speck[]>([]);
@@ -155,7 +179,7 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
     const onDown = (e: PointerEvent) => {
       sfx.unlock();
       const { match } = game;
-      if (hold.current || !match.canAim || live.current.paused || e.button > 0) return;
+      if (hold.current || !match.myTurn || live.current.paused || e.button > 0) return;
       const p = local(e);
       const here = onBench(p.x, p.y, p.w, p.h);
       const right = onBench(p.x + 8, p.y, p.w, p.h);
@@ -179,7 +203,9 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
       const pull = actions.current.pullNow(h);
       if (pull.px < CANCEL_PX) return;
       const flick = actions.current.flickNow(pull); // exactly what the arrow showed
-      game.match.flick(flick);
+      const n = game.match.flicks;
+      // online: the same flick on the other screen (numbers only, duel/duelLink.ts)
+      if (game.match.flick(flick)) game.link?.send({ t: 'f', n, f: flick });
     };
     const onCancel = (e: PointerEvent) => {
       if (hold.current?.pointer === e.pointerId) hold.current = null;
@@ -244,6 +270,10 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
         c.callout = CALLOUT_SECONDS;
         game.patch({ callout: { id: ++c.calloutId, kind: e.kind, side: e.side, pick: Math.floor(Math.random() * 997) } });
         break;
+      case 'settled':
+        // online, the host: where the pens lie now is the word for both screens
+        if (game.link && !match.follower) game.link.send({ t: 's', s: match.snapshot() });
+        break;
       case 'over':
         tire(TIRE_PER_ROUND);
         if (!game.booked) {
@@ -260,7 +290,9 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
     const { match } = game;
     const c = clock.current;
     cameraShot.current = match.phase === 'over' || (match.presenting && !calm) ? shots.arena : shots.bench;
-    const dt = paused ? 0 : Math.min(0.05, Math.max(0, Number.isFinite(delta) ? delta : 0));
+    // online: the bench waits for the other screen (and stops if it goes)
+    const waiting = game.link !== null && game.link.status.get() !== 'open' && match.phase !== 'over';
+    const dt = paused || waiting ? 0 : Math.min(0.05, Math.max(0, Number.isFinite(delta) ? delta : 0));
     c.time += dt;
     c.slow = Math.max(0, c.slow - dt);
     match.step(dt * (c.slow > 0 ? SLOW.rate : 1));
@@ -283,14 +315,14 @@ export const PenFightScene: React.FC<ActivitySceneProps> = ({ session, paused, v
       fx.halo(p.x + 0.006, p.z + 0.004, p.a, p.spec.half - p.spec.radius, 0, p.spec.radius * 2.1, 0.003, SHADE, 0.62, 0);
     }
     const h = hold.current;
-    if (h && !match.canAim) hold.current = null;
+    if (h && !match.myTurn) hold.current = null;
     let aim: { style: 'ram' | 'spin' | 'cancel'; power: number } | null = null;
-    if (match.canAim) {
+    if (match.myTurn) {
       const me = match.pens[match.turn];
       const beat = calm ? 0.5 : 0.5 + 0.5 * Math.sin(c.time * 5);
       const pull = h && pullNow(h);
       if (!pull || pull.px < CANCEL_PX) {
-        fx.halo(me.x, me.z, me.a, me.spec.half - me.spec.radius, me.spec.radius + 0.012 + beat * 0.008, me.spec.radius + 0.026 + beat * 0.012, 0.004, mode === 'duo' ? INKS[match.turn] : CANARY, 0.9, 0.55);
+        fx.halo(me.x, me.z, me.a, me.spec.half - me.spec.radius, me.spec.radius + 0.012 + beat * 0.008, me.spec.radius + 0.026 + beat * 0.012, 0.004, mode === 'solo' ? CANARY : INKS[match.turn], 0.9, 0.55);
         if (pull) aim = { style: 'cancel', power: 0 };
       } else {
         const flick = flickNow(pull);

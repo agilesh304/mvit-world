@@ -150,6 +150,25 @@ import { surroundingsOutside, surroundingsPoints } from '../src/core/world/build
 import { strokeGlyphs } from '../src/core/world/build/strokeText';
 import { BEACH_SPOT } from '../src/core/world/teases';
 import { crowd as liveCrowd } from '../src/core/presence/campusNet';
+import { createDuels, DUEL, type Duels } from '../src/core/duel/duel';
+import { DUEL_TOKEN, duelSeed, duelToken, readDuel, type DuelWire } from '../src/core/duel/wire';
+import { DUEL_PREFIX, LINK_OPEN_MS, openDuelLink, type LinkIO } from '../src/core/duel/duelLink';
+import { duels as liveDuels } from '../src/core/duel/duelLive';
+import { readPenMsg } from '../src/core/activities/penFight/penWire';
+import { PHONE_LAG_MS, tickFor } from '../src/core/presence/campusNet';
+import { IN_MATCH, type PoseRow } from '../src/core/presence/crowd';
+import { duelBarBody } from '../src/ui/DuelBar';
+import { DuelButtons, LiveCard, duelRowView } from '../src/ui/LiveCard';
+import type { DuelBlock } from '../src/core/duel/duel';
+import { CAMPUS_LANE, campusLane, hubId } from '../src/core/presence/campusNet';
+import { PERSON_SHEETS, sheetClasses } from '../src/ui/hudFocus';
+import { SpawnModal } from '../src/ui/SpawnModal';
+import { Sheet } from '../src/ui/Sheet';
+import { ScrollArea } from '../src/ui/ScrollArea';
+import { VibeToggle } from '../src/ui/VibeToggle';
+import { PenLobby } from '../src/ui/penFight/PenLobby';
+import { DUEL_LEFT_MS, afterLeave, duelLeftIn, validDuelCode } from '../src/core/league/squad';
+import { applyDrops } from '../src/core/league/drops';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
 import { reportReply } from '../functions/api/chat/report';
@@ -2014,7 +2033,7 @@ function plateOf(id: string) {
 console.log('\n== Live students and votes ==');
 {
   const card = readCard({ name: '  <b>Divya</b>\n S  ', dept: 'AI&DS', colour: 'red;', style: 'robot' });
-  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 2 ** 22 + 255])![4] === 255 && readCard(null).name === 'Student');
+  check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 2 ** 24 + 255])![4] === 255 && readCard(null).name === 'Student');
   const c = new LiveCrowd();
   c.roster(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, card })));
   const full = c.people.size;
@@ -2574,6 +2593,643 @@ console.log('\n== Live students and votes ==');
     check('the hub relays a demo-chat note\'s id to its addressee alone (a guest, or itself), a UUID only, one per 2 s per guest; the text never travels', toGuest && paced && toHub && hubToOne && isNoteId(n1) && !isNoteId('x'),
       `to a guest ${toGuest}, paced ${paced}, to the hub ${toHub}, from the hub ${hubToOne} | ${g2.heard.join(' / ')}`);
   }
+  // ---- Direct 1v1 duels (core/duel): ✏️ Pen Fight or ⚡ 1v1 League from a live player's card. The two ends played against each other on a
+  // clock of their own: accept, decline, busy, the 15 s answer, cancel, the 18 s cooldown, a player who leaves, a hub hand-over (a new id),
+  // mute; then the wire, the hub's relay, the bar under the strip and the buttons on the card
+  {
+    const clock = { t: 5_000_000 };
+    const duelCard = (name: string, duel = true) => readCard({ name, dept: 'CSE', colour: '#123456', style: 'neutral', ...(duel ? { duel: 1 } : {}) });
+    const end = (me: string, otherId: string, other: string, pen: PenId) => {
+      const lc = new LiveCrowd();
+      lc.roster([{ id: otherId, card: duelCard(other) }]);
+      lc.place(otherId, packPose(1, 0, 1, 0, false, false));
+      const side = { me, lc, busy: false, muted: false, out: [] as Array<{ to: string; d: DuelWire }>, d: null as unknown as Duels };
+      side.d = createDuels({ now: () => clock.t, send: (to, d) => void side.out.push({ to, d }), people: () => lc.people.values(), busy: () => side.busy, muted: () => side.muted, pen: () => pen });
+      return side;
+    };
+    const A = end('Agi', 'b1', 'Divya', 'gel');
+    const B = end('Divya', 'a1', 'Agi', 'ballpoint');
+    // the hub's part: what one end sends reaches the other as from the sender's id there, through the wire's reader, as JSON
+    // (`idOn.B`: Agi's id on Divya's screen; `idOn.A`: Divya's on Agi's)
+    const idOn = { A: 'b1', B: 'a1' };
+    const flush = () => {
+      for (let pass = 0; pass < 3; pass++)
+        for (const [x, y, from] of [[A, B, () => idOn.B], [B, A, () => idOn.A]] as const)
+          for (const m of x.out.splice(0)) {
+            const d = readDuel(JSON.parse(JSON.stringify(m.d)));
+            const p = y.lc.people.get(from());
+            if (d && p) y.d.receive(p, d);
+          }
+    };
+    const faults: string[] = [];
+    const phase = (s: typeof A) => s.d.state.get().phase;
+    const note = (s: typeof A) => {
+      const st = s.d.state.get();
+      return st.phase === 'idle' && st.note ? `${st.note.kind} ${st.note.name}` : '';
+    };
+    // accept: both go, the one who invited hosts, each learns the other's pen, the same room
+    if (A.d.invite('b1', 'pen') !== null || phase(A) !== 'inviting') faults.push('the invite did not go out');
+    flush();
+    const asked = B.d.state.get();
+    if (asked.phase !== 'invited' || asked.card.name !== 'Agi' || asked.game !== 'pen' || asked.rivalPen !== 'gel') faults.push(`invited: ${JSON.stringify(asked).slice(0, 80)}`);
+    B.d.accept();
+    flush();
+    const [ga, gb] = [A.d.state.get(), B.d.state.get()];
+    const went = ga.phase === 'go' && gb.phase === 'go' && ga.role === 'host' && gb.role === 'guest' && ga.room === gb.room && DUEL_TOKEN.test(ga.room) && ga.rivalPen === 'ballpoint' && gb.rivalPen === 'gel';
+    if (!went) faults.push(`accept: ${ga.phase}/${gb.phase}`);
+    A.d.done();
+    B.d.done();
+    // the cooldown: the same player cannot be asked again for 18 s, and the card says how long
+    const divya = A.lc.people.get('b1')!;
+    const cool = A.d.invite('b1', 'league') === 'cooldown' && A.d.cooldownLeft(divya) === DUEL.cooldownMs / 1000 && DUEL.cooldownMs >= 15000 && DUEL.cooldownMs <= 20000;
+    clock.t += DUEL.cooldownMs - 1;
+    const stillCool = A.d.block(divya) === 'cooldown' && A.d.cooldownLeft(divya) === 1;
+    clock.t += 1;
+    const free = A.d.block(divya) === null;
+    if (!cool || !stillCool || !free) faults.push(`cooldown ${cool} ${stillCool} ${free}`);
+    const next = () => (clock.t += DUEL.cooldownMs);
+    // decline
+    A.d.invite('b1', 'league');
+    flush();
+    B.d.decline();
+    flush();
+    if (note(A) !== 'declined Divya' || phase(B) !== 'idle') faults.push(`decline: ${note(A)} ${phase(B)}`);
+    // busy: in a match or a window, answered without a tap
+    next();
+    B.busy = true;
+    A.d.invite('b1', 'pen');
+    flush();
+    if (note(A) !== 'busy Divya' || phase(B) !== 'idle') faults.push(`busy: ${note(A)} ${phase(B)}`);
+    B.busy = false;
+    // the 15 s answer runs out on both screens, and neither waits for ever
+    next();
+    A.d.invite('b1', 'pen');
+    flush();
+    clock.t += DUEL.answerMs - 1;
+    A.d.tick();
+    B.d.tick();
+    const waiting = phase(A) === 'inviting' && phase(B) === 'invited' && DUEL.answerMs === 15000;
+    clock.t += 1;
+    A.d.tick();
+    B.d.tick();
+    flush();
+    if (!waiting || note(A) !== 'timeout Divya' || note(B) !== 'missed Agi') faults.push(`timeout: ${waiting} ${note(A)} / ${note(B)}`);
+    // cancel
+    next();
+    A.d.invite('b1', 'league');
+    flush();
+    A.d.cancel();
+    flush();
+    if (phase(A) !== 'idle' || note(B) !== 'cancelled Agi') faults.push(`cancel: ${phase(A)} ${note(B)}`);
+    // a hub hand-over mid-invite: Agi comes back on a new id with the same card; the invite holds and the yes goes to the new id
+    next();
+    A.d.invite('b1', 'pen');
+    flush();
+    B.lc.roster([{ id: 'a2', card: duelCard('Agi') }]);
+    B.lc.place('a2', packPose(1, 0, 1, 0, false, false));
+    idOn.B = 'a2';
+    B.d.tick();
+    const held = B.d.state.get();
+    const heldOk = held.phase === 'invited' && held.peer === 'a2';
+    B.d.accept();
+    const toNew = B.out.at(-1)?.to === 'a2' && B.out.at(-1)?.d.k === 'accept';
+    flush();
+    if (!heldOk || !toNew || phase(A) !== 'go') faults.push(`hand-over: held ${heldOk} to the new id ${toNew} ${phase(A)}`);
+    A.d.done();
+    B.d.done();
+    // a player who leaves mid-invite (the page closed, another channel): both screens let go, nothing stuck
+    next();
+    A.d.invite('b1', 'pen');
+    flush();
+    B.lc.roster([]);
+    B.d.tick();
+    A.lc.roster([]);
+    A.d.tick();
+    if (note(B) !== 'gone Agi' || note(A) !== 'gone Divya') faults.push(`gone: ${note(A)} / ${note(B)}`);
+    A.lc.roster([{ id: 'b1', card: duelCard('Divya') }]);
+    A.lc.place('b1', packPose(1, 0, 1, 0, false, false));
+    B.lc.roster([{ id: 'a2', card: duelCard('Agi') }]);
+    B.lc.place('a2', packPose(1, 0, 1, 0, false, false));
+    // the other one goes into a match mid-invite (IN_MATCH): over on this screen too
+    next();
+    A.d.invite('b1', 'pen');
+    flush();
+    A.lc.place('b1', [1, 0, 1, 0, IN_MATCH] as PoseRow);
+    A.d.tick();
+    const matchBlock = A.lc.people.get('b1')!.inMatch && A.d.block(A.lc.people.get('b1')!) === 'match' && note(A) === 'gone Divya';
+    flush();
+    B.d.tick();
+    if (!matchBlock || phase(B) !== 'idle') faults.push(`in a match: ${matchBlock} ${phase(B)}`);
+    A.lc.place('b1', packPose(1, 0, 1, 0, false, false));
+    // muted: turned down without a word on the muted side (no invite, no note)
+    next();
+    A.d.clearNote();
+    B.d.clearNote();
+    B.muted = true;
+    A.d.invite('b1', 'pen');
+    flush();
+    if (note(A) !== 'declined Divya' || B.d.state.get().phase !== 'idle' || note(B) !== '') faults.push(`muted: ${note(A)} ${note(B)}`);
+    B.muted = false;
+    // an answer for another invite, or from somebody else, changes nothing; an older app (no duel on its card) cannot be asked
+    next();
+    A.d.invite('b1', 'pen');
+    const st = A.d.state.get();
+    A.d.receive(A.lc.people.get('b1')!, { k: 'accept', id: 'zzzzzzzzzz', g: 'pen', room: st.phase === 'inviting' ? st.room : '' });
+    const stray = phase(A) === 'inviting';
+    A.d.cancel();
+    flush();
+    const old = new LiveCrowd();
+    old.roster([{ id: 'o1', card: duelCard('Old', false) }]);
+    const oldBlock = A.d.block(old.people.get('o1')!) === 'old';
+    if (!stray || !oldBlock) faults.push(`stray ${stray} old ${oldBlock}`);
+    check('duel invites: accept sends both into the same room (the one who invited hosts); decline, busy, the 15 s answer, cancel, a player who leaves or goes into a match end it on both screens; the same player waits 18 s; a hub hand-over keeps it; mute turns it down silently',
+      faults.length === 0, faults.slice(0, 4).join('; ') || 'accept, cooldown, decline, busy, timeout, cancel, hand-over, gone, in a match, muted, stray');
+
+    // the wire: five fields, never text
+    const ok = readDuel({ k: 'invite', id: 'abcde12345', g: 'pen', room: 'room123456', pen: 'gel', text: 'hello <b>', fromName: 'X' });
+    const wireOk = !!ok && Object.keys(ok).sort().join() === 'g,id,k,pen,room' &&
+      [{ k: 'hi', id: 'abcde12345', g: 'pen', room: 'room123456' }, { k: 'invite', id: 'ABCDE12345', g: 'pen', room: 'room123456' }, { k: 'invite', id: 'abcde1234', g: 'pen', room: 'room123456' },
+        { k: 'invite', id: 'abcde12345', g: 'chess', room: 'room123456' }, { k: 'invite', id: 'abcde12345', g: 'pen', room: 'x' }, null, 'invite', 7].every((r) => readDuel(r) === null) &&
+      readDuel({ k: 'decline', id: 'abcde12345', g: 'pen', room: 'room123456', pen: 'gel' })!.pen === undefined &&
+      readDuel({ k: 'accept', id: 'abcde12345', g: 'pen', room: 'room123456', pen: 'lightsaber' })!.pen === undefined &&
+      Array.from({ length: 50 }, () => duelToken()).every((t) => DUEL_TOKEN.test(t)) && new Set(Array.from({ length: 50 }, () => duelToken())).size === 50 &&
+      duelSeed('room123456') === duelSeed('room123456') && duelSeed('room123456') !== duelSeed('room123457') && validDuelCode('room123456') && !validDuelCode('1234');
+    check('a duel message is five checked fields (who sent it is the hub\'s word, never a typed name): no text gets through, a pen only with an invite or a yes, room codes are 10 random letters and digits that no 4-digit room can be', wireOk);
+
+    // the bar under the strip: inviting, invited and a note, in both voices, and the buttons on the card
+    const css = readFileSync('src/index.css', 'utf8');
+    const barRule = css.slice(css.indexOf('.duel-bar {'), css.indexOf('}', css.indexOf('.duel-bar {')));
+    const texts = (n: any): string[] => (!n || typeof n !== 'object' ? (typeof n === 'string' ? [n] : []) : Array.isArray(n) ? n.flatMap(texts) : texts(n.props?.children));
+    const peerCard = duelCard('Divya');
+    const shown = [COPY.general, COPY.local].every((c) => {
+      const inviting = duelBarBody({ phase: 'inviting', id: 'abcde12345', game: 'pen', peer: 'b1', card: peerCard, room: 'room123456', until: 0 }, c.duel, 12) as any;
+      const invited = duelBarBody({ phase: 'invited', id: 'abcde12345', game: 'league', peer: 'b1', card: peerCard, room: 'room123456', until: 0, rivalPen: null }, c.duel, 9) as any;
+      const noted = duelBarBody({ phase: 'idle', note: { kind: 'declined', name: 'Divya', game: 'pen' } }, c.duel, 0);
+      const idle = duelBarBody({ phase: 'idle', note: null }, c.duel, 0);
+      const a = texts(inviting).join(' ');
+      const b = texts(invited).join(' ');
+      return a.includes(c.duel.waiting('Divya')) && a.includes(c.duel.cancel) && b.includes(c.duel.accept) && b.includes(c.duel.decline) && b.includes('9s') && b.includes(c.duel.game.league) &&
+        String(inviting.props.className).includes('duel-bar') && !!noted && idle === null;
+    });
+    const placed = /top: var\(--strip-clear\);/.test(barRule) && /position: fixed;/.test(barRule) && !/inset: 0/.test(barRule) && /translate: -50% 0;/.test(barRule);
+    const g = globalThis as any;
+    const hadWindow = 'window' in g;
+    const oldWindow = g.window;
+    g.window = { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0, clearTimeout() {} };
+    let buttons = '';
+    try {
+      liveCrowd.roster([{ id: 'duel-peer', card: duelCard('Divya') }]);
+      liveCrowd.place('duel-peer', packPose(1, 0, 1, 0, false, false));
+      buttons = texts(DuelButtons({ id: 'duel-peer' })).join(' | ');
+      liveDuels.state.set({ phase: 'idle', note: null });
+    } finally {
+      liveCrowd.roster([]);
+      if (hadWindow) g.window = oldWindow;
+      else delete g.window;
+    }
+    const cardSrc = readFileSync('src/ui/LiveCard.tsx', 'utf8');
+    const always = cardSrc.includes('        <DuelButtons id={id} />') && !/card\.duel === 1[^\n]*<DuelButtons/.test(cardSrc) && !/muted && <DuelButtons/.test(cardSrc);
+    check('the invite bar starts under the top strip (top: var(--strip-clear), never over ⛶ ⚙ or sound), shows Waiting for <Name>… with Cancel, or Accept and Decline with the seconds left, in both voices; every other live player\'s card has ✏️ Pen Fight and ⚡ 1v1 League, never hidden',
+      shown && placed && buttons.startsWith(`${COPY.general.duel.ask.pen} | ${COPY.general.duel.ask.league}`) && always, `bar ${shown} placed ${placed} buttons "${buttons}" always ${always}`);
+  }
+  // ---- The Duel row, the live card and the windows on a phone on its side (the fix and popup pass)
+  {
+    const walk = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(walk) : [n, ...walk(n.props?.children)]);
+    const textOf = (n: any): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : !n || typeof n !== 'object' ? '' : Array.isArray(n) ? n.map(textOf).join('') : textOf(n.props?.children));
+    const cls = (e: any) => String(e?.props?.className ?? '');
+    const g = globalThis as any;
+    const hadWindow = 'window' in g;
+    const oldWindow = g.window;
+    const restoreWindow = () => {
+      if (hadWindow) g.window = oldWindow;
+      else delete g.window;
+    };
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = (sel: string) => {
+      const at = css.indexOf(`${sel} {`);
+      return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+    };
+
+    // 1. the Duel row: never hidden, off with a reason of a word or two in both voices; the state machine says which reason
+    {
+      const faults: string[] = [];
+      const REASONS: DuelBlock[] = ['hub', 'old', 'away', 'match', 'muted', 'busy', 'pending', 'cooldown'];
+      for (const [v, c] of [['general', COPY.general], ['local', COPY.local]] as const) {
+        for (const why of REASONS) {
+          const r = duelRowView(why, 12, c.duel);
+          if (!r.off || !r.reason || r.reason.length > 20 || !r.title) faults.push(`${v} ${why}: ${JSON.stringify(r)}`);
+        }
+        if (duelRowView('cooldown', 12, c.duel).reason !== c.duel.secs(12)) faults.push(`${v}: the cooldown shows no seconds`);
+        const on = duelRowView(null, 0, c.duel);
+        if (on.off || on.reason !== null) faults.push(`${v}: a free row is off`);
+      }
+      if (COPY.general.duel.why.old !== 'Needs updated app' || COPY.general.duel.why.busy !== 'Busy') faults.push('the General words');
+      let hubOk = false;
+      let busy = false;
+      let muted = false;
+      const lc = new LiveCrowd();
+      lc.roster([{ id: 'n1', card: readCard({ name: 'New', dept: 'CSE', duel: 1 }) }, { id: 'o1', card: readCard({ name: 'Old', dept: 'IT' }) }]);
+      const d = createDuels({ now: () => 0, send: () => {}, people: () => lc.people.values(), busy: () => busy, muted: () => muted, pen: () => 'ballpoint', hubOk: () => hubOk });
+      const nw = lc.people.get('n1')!;
+      const od = lc.people.get('o1')!;
+      const seq: Array<DuelBlock | null> = [d.block(nw)];
+      hubOk = true;
+      seq.push(d.block(od), d.block(nw));
+      muted = true;
+      seq.push(d.block(nw));
+      muted = false;
+      busy = true;
+      seq.push(d.block(nw), d.block(nw, true));
+      busy = false;
+      if (seq.join() !== 'hub,old,,muted,busy,') faults.push(`reasons ${seq.join()}`);
+      // on the live card: both buttons there and off, the reason under them (this campus has no hub: "Hub on older app"), and 👋 says Wave
+      g.window = { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0, clearTimeout() {} };
+      let rowOk = false;
+      let waveOk = false;
+      let rowInCard = false;
+      try {
+        liveCrowd.roster([{ id: 'old-peer', card: readCard({ name: 'Explorer', dept: 'CSE' }) }]);
+        liveCrowd.place('old-peer', packPose(1, 0, 1, 0, false, false));
+        const els = walk(DuelButtons({ id: 'old-peer' }));
+        const btns = els.filter((e) => e.type === 'button');
+        rowOk = btns.length === 2 && btns.every((b) => b.props.disabled === true && !!b.props.title) && els.some((e) => cls(e).includes('live-duel-why') && textOf(e) === COPY.general.duel.why.hub);
+        const card = walk((LiveCard as any)({ id: 'old-peer', onAct() {}, onGreet() {}, invited: null, onWave() {}, onClose() {}, onMessage() {}, onNotice() {} }));
+        const wave = card.find((e) => cls(e).includes('live-wave'));
+        waveOk = !!wave && textOf(wave).includes(COPY.general.person.wave) && COPY.local.person.wave.length > 0;
+        rowInCard = card.some((e) => e.type === DuelButtons && e.props.id === 'old-peer');
+      } finally {
+        liveCrowd.roster([]);
+        restoreWindow();
+      }
+      if (!rowOk) faults.push('the row on an older app is not two buttons off with its reason');
+      if (!rowInCard) faults.push('the card has no Duel row for an older app');
+      if (!waveOk) faults.push('👋 has no Wave label');
+      check('the Duel row is on every other live player\'s card, never hidden: off with a word or two why (an older hub, "Needs updated app", Away, In a match, Muted, Busy, Invite out, the seconds left) in both voices; 👋 reads Wave',
+        faults.length === 0, faults.slice(0, 4).join('; ') || `general: ${REASONS.map((r) => duelRowView(r, 18, COPY.general.duel).reason).join(', ')}`);
+    }
+
+    // 2. the live card hides nothing under it: a near-opaque surface, and the place's name and the chips step aside while it is open
+    {
+      const faults: string[] = [];
+      const surf = /\.person-card,\s*\.chat-sheet \{\s*background: rgb\(20 24 30 \/ (0\.\d+)\);/.exec(css);
+      if (!surf || Number(surf[1]) < 0.94) faults.push('the card surface is see-through');
+      const hideAt = css.indexOf('body.sheet-live-card .hud-top-loc');
+      const hide = hideAt < 0 ? '' : css.slice(hideAt, css.indexOf('}', hideAt));
+      for (const id of PERSON_SHEETS) for (const part of ['hud-top-loc', 'hud-top-chips']) if (!hide.includes(`body.sheet-${id} .${part}`)) faults.push(`${id} leaves .${part} showing`);
+      if (!/visibility: hidden;/.test(hide)) faults.push('the top-left is not hidden');
+      if (PERSON_SHEETS.join() !== 'live-card,profile,chat' || sheetClasses(['live-card', 'map']).join() !== 'sheet-live-card,sheet-map') faults.push('the sheet classes');
+      const hadDoc = 'document' in g;
+      const oldDoc = g.document;
+      const on = new Set<string>();
+      g.document = { body: { classList: { toggle: (c: string, yes: boolean) => (yes ? on.add(c) : on.delete(c)), add: (c: string) => on.add(c), remove: (c: string) => on.delete(c) } } };
+      try {
+        setSheetOpen('live-card', true);
+        const opened = on.has('sheet-live-card') && on.has('sheet-focus');
+        setSheetOpen('live-card', false);
+        if (!opened || on.has('sheet-live-card')) faults.push('the body class does not follow the card');
+      } finally {
+        if (hadDoc) g.document = oldDoc;
+        else delete g.document;
+      }
+      const fit = /\.live-card \.live-greet,\s*\.live-card \.live-line \{\s*min-height: 34px;/.test(css);
+      if (!fit) faults.push('the card is not compact on a phone on its side');
+      check('the live card is near opaque (no name tag, place title or ID chip reads through), the place\'s name and the chips step aside while it, a student\'s card or the chat is open, and it fits a phone on its side',
+        faults.length === 0, faults.slice(0, 4).join('; ') || `surface ${surf?.[1]}`);
+    }
+
+    // 3. footers never lie over the content: "Your progress", Pen Fight and the Squad Lobby are head, a scrolling body (min-height 0), foot
+    {
+      const faults: string[] = [];
+      const sm = (SpawnModal as any)({ open: true, initialProfile: { name: 'Agi', dept: 'CSE', color: '#2d6a9f', style: 'boy' }, returning: true, progress: emptyProgress(), day: '2026-12-21', vitals: {}, idWorn: false, onToggleId() {}, onBuyWear() {}, onToggleWear() {}, onSpawn() {} });
+      const all = walk(sm);
+      const form = all.find((e) => e.type === 'form');
+      const parts = ([] as any[]).concat(form?.props.children ?? []).filter(Boolean);
+      if (parts.map((p) => cls(p).split(' ')[0]).join() !== 'spawn-head,spawn-body,spawn-foot') faults.push(`progress parts ${parts.map((p) => cls(p).split(' ')[0]).join()}`);
+      if (!walk(parts[2]).some((e) => e.type === 'button' && e.props.type === 'submit') || walk(parts[1]).some((e) => e.type === 'button' && e.props.type === 'submit')) faults.push('the Back button is not on the foot alone');
+      if (!walk(parts[0]).some((e) => e.type === 'button' && e.props.type === 'submit' && textOf(e).includes('✕'))) faults.push('no ✕ in the head');
+      if (all.some((e) => /\bsticky\b/.test(cls(e)))) faults.push('a sticky button in the progress card');
+      const cols = all.find((e) => cls(e) === 'spawn-cols');
+      if (!cols || ([] as any[]).concat(cols.props.children).filter((c) => cls(c) === 'spawn-col').length !== 2) faults.push('no two columns');
+      const body = rule('.spawn-body');
+      if (!/flex: 1 1 auto;/.test(body) || !/min-height: 0;/.test(body) || !/overflow-y: auto;/.test(body)) faults.push('the progress body does not scroll in its own box');
+      for (const sel of ['.spawn-head', '.spawn-foot']) if (!/flex: 0 0 auto;/.test(rule(sel))) faults.push(`${sel} can shrink`);
+      if (!/\.spawn-cols \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/.test(css)) faults.push('no landscape columns');
+      // the Sheet on a phone on its side: a pinned footer is outside the scroll, a compact head is one row (the voice switch in it, no intro)
+      g.window = { matchMedia: (q: string) => ({ matches: q.includes('max-height: 519px'), addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} };
+      try {
+        const tree = (pin: boolean) => (Sheet as any)({ title: 'PEN FIGHT', intro: 'INTRO', closeLabel: 'x', onClose() {}, footer: <div className="FOOT" />, compact: pin, pinFooter: pin, children: <p>body</p> });
+        const inScroll = (t: any) => walk(t).filter((e) => e.type === ScrollArea).some((s) => walk(s.props.children).some((e) => cls(e) === 'FOOT'));
+        const pinned = tree(true);
+        if (inScroll(pinned) || !walk(pinned).some((e) => cls(e) === 'FOOT')) faults.push('a pinned footer scrolls with the body');
+        const head = walk(pinned).find((e) => e.type === 'header');
+        if (!walk(head).some((e) => e.type === VibeToggle) || walk(head).some((e) => cls(e) === 'tac-intro')) faults.push('the compact head is not one row');
+        if (!inScroll(tree(false))) faults.push('the other windows lost their footer in the scroll');
+        liveCrowd.roster([]);
+        const lobby = (PenLobby as any)({ progress: emptyProgress(), day: '2026-12-21', vitals: {}, onPen() {}, onStart() {}, onChallenge() {}, onClose() {} });
+        if (lobby?.type !== Sheet || lobby.props.compact !== true || lobby.props.pinFooter !== true) faults.push('Pen Fight is not compact with a pinned footer');
+        const solo = textOf(lobby.props.children);
+        if (!solo.includes(COPY.general.duel.challenge) || !solo.includes(COPY.general.duel.nobody)) faults.push('no "Challenge a live player" (alone)');
+        liveCrowd.roster([{ id: 'pen-peer', card: readCard({ name: 'Divya', dept: 'IT', duel: 1 }) }]);
+        liveCrowd.place('pen-peer', packPose(1, 0, 1, 0, false, false));
+        const withOne = walk((PenLobby as any)({ progress: emptyProgress(), day: '2026-12-21', vitals: {}, onPen() {}, onStart() {}, onChallenge() {}, onClose() {} }).props.children);
+        if (!withOne.some((e) => cls(e).includes('pen-live-row') && textOf(e).includes('Divya · IT'))) faults.push('a live player is not listed to challenge');
+        if (walk(lobby.props.children).filter((e) => cls(e) === 'pen-lobby-side').length !== 2) faults.push('Pen Fight has no two columns');
+      } finally {
+        liveCrowd.roster([]);
+        restoreWindow();
+      }
+      // the Squad Lobby: Start on a foot of its own, never sticky over the rows
+      const lobbySrc = readFileSync('src/ui/league/LeagueLobby.tsx', 'utf8');
+      if (/sticky/.test(rule('.squad-start')) || !/overflow: hidden;/.test(rule('.squad-panel'))) faults.push('the Squad Lobby Start can lie over its rows');
+      if (!/min-height: 0;/.test(rule('.squad-body')) || !/overflow-y: auto;/.test(rule('.squad-body'))) faults.push('the Squad Lobby body does not scroll in its box');
+      if (!(lobbySrc.indexOf('className="squad-body"') > 0 && lobbySrc.indexOf('className="squad-foot"') > lobbySrc.indexOf('className="squad-body"') && lobbySrc.indexOf('data-squad-start') > lobbySrc.indexOf('className="squad-foot"'))) faults.push('Start is not in the Squad Lobby foot');
+      check('"Your progress", Pen Fight and the Squad Lobby are a head, a body that scrolls in its own box (min-height 0) and a foot under it: Back to campus and Start the match can never lie over the lists; two columns on a phone on its side; Pen Fight lists live players to challenge',
+        faults.length === 0, faults.slice(0, 4).join('; ') || 'progress, Pen Fight, Squad Lobby');
+    }
+
+    // 4. a Preview never meets a Production hub: its own lane of channels, ?chan=live to join the live campus, ?chan=<name> a private one
+    {
+      const faults: string[] = [];
+      const cases: Array<[string, string, string]> = [
+        ['mvit-world.pages.dev', '', ''],
+        ['feat-duels.mvit-world.pages.dev', '', 'pv'],
+        ['2606ee09.mvit-world.pages.dev', '', 'pv'],
+        ['localhost', '', 'pv'],
+        ['192.168.1.4', '', 'pv'],
+        ['feat-duels.mvit-world.pages.dev', '?chan=live', ''],
+        ['mvit-world.pages.dev', '?chan=Duel1', 'duel1'],
+        ['x.mvit-world.pages.dev', '?chan=%3Cb%3E', 'pv'],
+        ['example.com', '', ''],
+      ];
+      for (const [h, q, want] of cases) if (campusLane(h, q) !== want) faults.push(`${h}${q} → "${campusLane(h, q)}"`);
+      if (hubId(0) !== 'mvit-campus-v2-hub-0' || hubId(2, 'pv') !== 'mvit-campus-v2-pv-hub-2' || CAMPUS_LANE !== '') faults.push('hub ids');
+      const w = new FakeWorld();
+      const [a, b, c] = [w.device('Agi', 0, false, 'pv'), w.device('Divya', 0, false, 'pv'), w.device('Kavya')];
+      a.enter();
+      c.enter();
+      await w.run(4);
+      b.enter();
+      await w.run(8);
+      if (a.campus.crowd.people.size !== 1 || b.campus.crowd.people.size !== 1 || c.campus.crowd.people.size !== 0) faults.push(`met ${a.campus.crowd.people.size} ${b.campus.crowd.people.size} ${c.campus.crowd.people.size}`);
+      const guest = [a, b].find((d) => !d.campus.where().hub);
+      if (!guest || !guest.campus.hubDuels() || !c.campus.hubDuels()) faults.push('the hub does not say it passes duels on');
+      check('a Preview deploy (and a test copy here) meets only Preview players on a lane of its own, so no Production hub on an older build strips the duel flag; ?chan=live joins the live campus, ?chan=<name> a private lane; the hub tells its guests it passes duels on',
+        faults.length === 0, faults.slice(0, 4).join('; ') || `${hubId(0)} / ${hubId(0, 'pv')}`);
+    }
+  }
+  // ---- A 1v1 Ground League duel when one of them leaves (host or guest, a bye, a dropped link): no bot takes the seat, the match stops,
+  // "<Name> left the duel", back to campus after 6 s. A regular room still hands the seat to a bot
+  {
+    const faults: string[] = [];
+    const setup: LeagueSetup = { seed: 7, teamSize: 1, target: 5, humans: [{ team: 'blue', slot: 0, name: 'Agi', peer: 'local' }, { team: 'orange', slot: 0, name: 'Divya', peer: 'g1' }], bots: false, nonce: 1 };
+    const base = { ...squad.get(), phase: 'match' as const, mode: 'showdown' as const, code: 'room123456', net: 'open' as const, error: null, bots: false, setup, duel: true, left: null };
+    const hostSide = { ...base, role: 'host' as const, self: 'local', members: [{ id: 'local', name: 'Agi', colour: '#123456', host: true, team: 'blue' as const, slot: 0 }, { id: 'g1', name: 'Divya', colour: '#654321', host: false, team: 'orange' as const, slot: 0 }] };
+    const guestSetup: LeagueSetup = { ...setup, humans: [{ ...setup.humans[0], peer: 'host-peer' }, { ...setup.humans[1], peer: 'me-peer' }] };
+    const guestSide = { ...base, role: 'guest' as const, self: 'me-peer', setup: guestSetup, members: [{ ...hostSide.members[0], id: 'host-peer' }, { ...hostSide.members[1], id: 'me-peer' }] };
+    const botsAfter = (s: typeof hostSide, leaver: string, me: number) => {
+      const r = afterLeave(s, leaver, 1000);
+      const m = createMatch(matchWorld(false), { seed: 7, teamSize: 1, target: 5, humans: (r.next.setup ?? s.setup!).humans, bots: false, countdown: 0 });
+      const drops = r.bot ? [{ peer: leaver }] : [];
+      const made = applyDrops(m, r.next.setup ?? s.setup, me, drops, {});
+      return { r, made, bots: m.athletes.filter((a) => a.bot).length, athletes: m.athletes.length };
+    };
+    // the guest leaves (bye or a dropped link): on the host, no bot, the match stops with Divya's name
+    const g = botsAfter(hostSide, 'g1', 0);
+    if (g.r.bot || g.made !== 0 || g.bots !== 0 || g.r.next.left?.name !== 'Divya' || g.r.next.left?.at !== 1000 || g.athletes !== 2) faults.push(`guest left: bot ${g.r.bot} made ${g.made} bots ${g.bots} left ${JSON.stringify(g.r.next.left)}`);
+    // the host leaves: on the guest, no bot and no match run on alone (no ownSetup, still the host's setup), Agi's name
+    const h = botsAfter(guestSide, 'host', 1);
+    if (h.r.bot || h.made !== 0 || h.bots !== 0 || h.r.next.left?.name !== 'Agi' || h.r.next.setup !== guestSetup || h.r.next.net !== 'off' || h.r.next.error !== null) faults.push(`host left: bot ${h.r.bot} made ${h.made} bots ${h.bots} left ${JSON.stringify(h.r.next.left)}`);
+    // a second word (the bye, then the link closing) keeps the first moment; somebody unknown changes nothing
+    if (afterLeave(g.r.next, 'g1', 5000).next.left?.at !== 1000 || afterLeave(h.r.next, 'host', 5000).next.left?.at !== 1000 || afterLeave(hostSide, 'nobody', 1000).next !== hostSide) faults.push('a second leave moved the clock');
+    // a regular room: the guest's seat still goes to a bot, a guest left by its host plays on against bots
+    const reg = botsAfter({ ...hostSide, duel: false }, 'g1', 0);
+    const regHost = afterLeave({ ...guestSide, duel: false }, 'host', 1000);
+    if (!reg.r.bot || reg.made !== 1 || reg.r.next.left !== null || !regHost.bot || regHost.next.error !== 'hostLeft' || regHost.next.role !== 'solo') faults.push(`regular room: bot ${reg.r.bot} made ${reg.made} hostLeft ${regHost.next.error}`);
+    // the way back: "Back to campus (6)" counting down, home at 6 s; App leaves after DUEL_LEFT_MS; the match stands still meanwhile
+    const counts = [0, 1, 5999, 6000, 9000].map((t) => duelLeftIn({ at: 1000 }, 1000 + t)).join();
+    if (DUEL_LEFT_MS !== 6000 || counts !== '6,6,1,0,0' || duelLeftIn(null, 0) !== 0) faults.push(`countdown ${counts}`);
+    const app = readFileSync('src/App.tsx', 'utf8');
+    const hud = readFileSync('src/ui/league/MatchHUD.tsx', 'utf8');
+    const scene = readFileSync('src/core/league/MatchScene.tsx', 'utf8');
+    const sq = readFileSync('src/core/league/squad.ts', 'utf8');
+    if (!/league\.current\.leave\(\), Math\.max\(0, duelLeft\.at \+ DUEL_LEFT_MS - Date\.now\(\)\)/.test(app)) faults.push('App does not go back after 6 s');
+    if (!hud.includes('copy.duel.left(left.name)') || !hud.includes('copy.duel.backIn(duelLeftIn(left, Date.now()))') || !hud.includes('{view.over && !left && (')) faults.push('no "left the duel" card');
+    if (!scene.includes('const dt = paused || room.left ? 0 :') || !scene.includes('applyDrops(m, setup, meId, netDrops, remoteInputs)')) faults.push('the match does not stop');
+    // DUEL_LEAVE: a bye goes out before the links close (leaving, leaving the room, the page going), and either end takes it as a leave
+    if (!sq.includes('teardown(sayBye());\n  patch({ role: \'solo\', code: null, net: \'off\', members: [selfMember(true)], self: \'local\', phase: \'lobby\', setup: null, duel: false, left: null });'.replace(/\n/g, sq.includes('\r\n') ? '\r\n' : '\n')) ||
+      (sq.match(/teardown\(sayBye\(\)\)/g) ?? []).length !== 2 || !sq.includes("addEventListener?.('pagehide', () => void sayBye())") || !sq.includes("if (msg.t === 'bye') {\n        gone();".replace(/\n/g, sq.includes('\r\n') ? '\r\n' : '\n')) || !sq.includes("else if (msg.t === 'bye') gone();"))
+      faults.push('no bye before the link closes');
+    for (const c of [COPY.general, COPY.local]) if (!c.duel.left('Divya').includes('Divya') || !c.duel.backIn(6).includes('6')) faults.push('copy');
+    check('a 1v1 Ground League duel: the guest or the host leaving (a bye first, or the link dropping) never puts a bot in their seat or plays on alone; the match stops, "<Name> left the duel" (both voices), back to campus after 6 s; a regular room still fills the seat with a bot',
+      faults.length === 0, faults.slice(0, 4).join('; ') || `countdown ${counts}`);
+  }
+  // the hub passes a duel message to its addressee alone, checked, one per 0.4 s per guest
+  {
+    const w = new FakeWorld();
+    const [a, b, c] = [w.device('Agi'), w.device('Divya'), w.device('Kavya')];
+    a.enter();
+    await w.run(4);
+    b.enter();
+    c.enter();
+    await w.run(8);
+    const hub = [a, b, c].find((d) => d.campus.where().hub)!;
+    const [g1, g2] = [a, b, c].filter((d) => d !== hub);
+    const nameOf = (d: typeof a) => (d === a ? 'Agi' : d === b ? 'Divya' : 'Kavya');
+    const idOf = (from: typeof a, name: string) => [...from.campus.crowd.people.values()].find((p) => p.card.name === name)!.id;
+    for (const d of [a, b, c]) d.heard.length = 0;
+    const inv: DuelWire = { k: 'invite', id: 'abcde12345', g: 'pen', room: 'room123456', pen: 'gel' };
+    g1.campus.duel(idOf(g1, nameOf(g2)), inv);
+    await w.run(0.3);
+    const toGuest = g2.heard.join() === `duel invite abcde12345 ${nameOf(g1)}` && hub.heard.length === 0 && g1.heard.length === 0;
+    g1.campus.duel(idOf(g1, nameOf(g2)), { ...inv, k: 'cancel' }); // too soon after the last
+    await w.run(0.6);
+    const paced = g2.heard.length === 1;
+    g1.campus.duel(idOf(g1, nameOf(g2)), { ...inv, id: 'NOT A TOKEN' } as DuelWire);
+    await w.run(0.6);
+    const junk = g2.heard.length === 1;
+    g2.campus.duel(idOf(g2, nameOf(hub)), { ...inv, k: 'accept' });
+    await w.run(0.6);
+    const toHub = hub.heard.join() === `duel accept abcde12345 ${nameOf(g2)}` && g1.heard.length === 0;
+    hub.campus.duel(idOf(hub, nameOf(g1)), { ...inv, k: 'decline' });
+    await w.run(0.6);
+    const fromHub = g1.heard.join() === `duel decline abcde12345 ${nameOf(hub)}` && g2.heard.length === 1;
+    check('the hub relays a duel message to its addressee alone (a guest, or itself), checked, one per 0.4 s per guest; the sender\'s name is the hub\'s roster, never sent', toGuest && paced && junk && toHub && fromHub,
+      `to a guest ${toGuest}, paced ${paced}, junk dropped ${junk}, to the hub ${toHub}, from the hub ${fromHub}`);
+  }
+  // hub load: the beat eases from 110 ms (up to 6 guests) to 200 ms (15), and on a hand-over a laptop on the channel takes the hub before any phone
+  {
+    const beats = Array.from({ length: 21 }, (_, n) => tickFor(n));
+    const beatOk = beats.slice(0, 7).every((b) => b === 110) && tickFor(15) === 200 && beats.every((b, i) => i === 0 || b >= beats[i - 1]) && Math.max(...beats) === 200 && tickFor(10) > 110 && tickFor(10) < 200;
+    // a phone holds the hub; another phone and a laptop come in as guests (the laptop's card says desk); the hub's page goes away
+    const w = new FakeWorld();
+    const first = w.device('Phone1');
+    first.enter();
+    await w.run(4);
+    const [phone, laptop] = [w.device('Phone2'), w.device('Laptop', 0, true)];
+    phone.enter();
+    laptop.enter();
+    await w.run(8);
+    const three = first.campus.where().hub && [first, phone, laptop].every((d) => d.campus.crowd.people.size === 2);
+    const marked = [...phone.campus.crowd.people.values()].find((p) => p.card.name === 'Laptop')?.card.desk === 1 && [...laptop.campus.crowd.people.values()].every((p) => p.card.desk !== 1);
+    first.campus.sleep();
+    await w.run(10);
+    const took = laptop.campus.where().hub && !phone.campus.where().hub && phone.sees() === 'Laptop · CSE';
+    check('hub load: the hub\'s beat is 110 ms up to 6 guests and eases to 200 ms at 15; on a hand-over a laptop on the channel (desk on its card) takes the hub before any phone, while a channel of phones alone re-elects as fast as before',
+      beatOk && three && marked && took && PHONE_LAG_MS[0] > 1500, `beats ${beats.join(',')} | three ${three} marked ${marked} laptop took over ${took} (${phone.sees()})`);
+  }
+  // an online Pen Fight: the same bench from the room code, the host's word on where pens settle, a flick that comes early waits its turn
+  {
+    const room = 'room123456';
+    const mk = (side: 0 | 1) => new PenMatch({ mode: 'online', tier: 'fresher', pen: 'gel', rivalPen: 'ballpoint', side, names: ['Agi', 'Divya'], room, seed: duelSeed(room) });
+    const [h, gst] = [mk(0), mk(1)];
+    const sameBench = h.pens.every((p, i) => p.x === gst.pens[i].x && p.z === gst.pens[i].z && p.a === gst.pens[i].a && p.spec.id === gst.pens[i].spec.id) && h.pens[0].spec.id === 'gel' && h.pens[1].spec.id === 'ballpoint';
+    const wire = (m: unknown) => readPenMsg(JSON.parse(JSON.stringify(m)));
+    const r0 = seeded(11);
+    const r1 = seeded(29);
+    let t = 0;
+    let settles = 0;
+    let guestSettledAlone = false;
+    let lastScore = '';
+    for (; (h.phase !== 'over' || gst.phase !== 'over') && t < 900; t += 1 / 60) {
+      for (const [me, other, r] of [[h, gst, r0], [gst, h, r1]] as const) {
+        if (me.myTurn) {
+          const n = me.flicks;
+          const f = new BotMind(me.pens, me.turn, tierById('hostel'), r).think(999)!;
+          if (me.flick(f)) {
+            const msg = wire({ t: 'f', n, f });
+            if (msg?.t === 'f') other.remoteFlick(msg.f, msg.n);
+          }
+        }
+      }
+      h.step(1 / 60);
+      gst.step(1 / 60);
+      for (const e of h.events.splice(0))
+        if (e.type === 'settled') {
+          settles++;
+          const msg = wire({ t: 's', s: h.snapshot() });
+          if (msg?.t === 's') gst.applySettle(msg.s);
+        }
+      for (const e of gst.events.splice(0)) if (e.type === 'settled') guestSettledAlone = true;
+      const s = `${h.score}|${gst.score}`;
+      if (s !== lastScore) lastScore = s;
+    }
+    const [rh, rg] = [h.report(), gst.report()];
+    const played = h.phase === 'over' && gst.phase === 'over' && rh.score.join() === rg.score.join() && rh.won !== rg.won && rh.mode === 'duo' && rg.mode === 'duo' && settles > 0 && !guestSettledAlone;
+    // a flick that arrives before this screen's banner is over: kept, and played the moment the turn comes up here
+    const [h2, g2] = [mk(0), mk(1)];
+    while (!h2.myTurn) h2.step(0.05);
+    const f0 = new BotMind(h2.pens, 0, tierById('fresher'), seeded(5)).think(999)!;
+    h2.flick(f0);
+    g2.remoteFlick(f0, 0);
+    const early = g2.phase === 'ready' && g2.flicks === 0;
+    for (let i = 0; i < 200 && g2.flicks === 0; i++) g2.step(0.05);
+    const queued = early && g2.flicks === 1 && !g2.myTurn && !g2.flick(f0);
+    // never the other side's turn on this screen, and nothing but numbers in range crosses
+    const msgsOk = wire({ t: 'f', n: 0, f: { grip: 0, dx: 1, dz: 0, power: 0.5 } }) !== null && [{ t: 'f', n: 0, f: { grip: 0, dx: 1, dz: 0, power: 9 } }, { t: 'f', n: -1, f: { grip: 0, dx: 1, dz: 0, power: 0.5 } }, { t: 'f', n: 0, f: { grip: 'x', dx: 1, dz: 0, power: 0.5 } }, { t: 'say', text: 'hi' }, { t: 's', s: { n: 0, pens: [] } }, null].every((m) => wire(m) === null);
+    check('an online Pen Fight: both screens deal the same bench from the room code, flicks cross as numbers, the host says where the pens settled and the guest takes it, both end on the same score with one winner, no coins (booked as a two-player match)',
+      sameBench && played && queued && msgsOk, `bench ${sameBench} played ${played} (${rh.score.join('-')} / ${rg.score.join('-')}, ${settles} settles, ${t.toFixed(0)} s) queued ${queued} msgs ${msgsOk}`);
+  }
+  // the link between the two screens (duel/duelLink.ts) on a made-up broker: the guest knocks until the host is there, a third is turned
+  // away, a bye closes both ends, and a link that never opens closes by itself
+  {
+    let now = 0;
+    let ids = 0;
+    let jobs: Array<{ at: number; id: number; f: () => void }> = [];
+    const after = (ms: number, f: () => void) => (jobs.push({ at: now + ms, id: ++ids, f }), ids);
+    const run = async (ms: number) => {
+      const stopAt = now + ms;
+      for (;;) {
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+        jobs.sort((x, y) => x.at - y.at);
+        const j = jobs[0];
+        if (!j || j.at > stopAt) break;
+        jobs.shift();
+        now = Math.max(now, j.at);
+        j.f();
+      }
+      now = stopAt;
+    };
+    type H = Record<string, Array<(x?: any) => void>>;
+    const on = (h: H) => (ev: string, f: (x?: any) => void) => void (h[ev] ??= []).push(f);
+    const emit = (h: H, ev: string, x?: unknown) => (h[ev] ?? []).forEach((f) => f(x));
+    const ids_ = new Map<string, any>();
+    const conn = () => {
+      const h: H = {};
+      const c: any = { open: false, other: null, on: on(h), emit: (ev: string, x?: unknown) => emit(h, ev, x), sent: [] as unknown[] };
+      c.send = (x: unknown) => after(10, () => c.other?.open && c.other.emit('data', JSON.parse(JSON.stringify(x))));
+      // closing before it opened ends it too (PeerJS does): the other end never opens
+      c.close = () => {
+        if (c.dead) return;
+        c.dead = true;
+        const was = c.open;
+        c.open = false;
+        if (was) c.emit('close');
+        after(10, () => c.other?.close());
+      };
+      return c;
+    };
+    const peer = (id?: string) => {
+      const h: H = {};
+      const p: any = { on: on(h), destroyed: false };
+      p.connect = (to: string) => {
+        const mine = conn();
+        after(10, () => {
+          const host = ids_.get(to);
+          if (!host || host.destroyed) return emit(h, 'error', { type: 'peer-unavailable' });
+          const theirs = conn();
+          mine.other = theirs;
+          theirs.other = mine;
+          host.emitConn(theirs);
+          after(10, () => {
+            if (mine.dead || theirs.dead) return;
+            mine.open = theirs.open = true;
+            mine.emit('open');
+            theirs.emit('open');
+          });
+        });
+        return mine;
+      };
+      p.emitConn = (c: unknown) => emit(h, 'connection', c);
+      p.destroy = () => {
+        p.destroyed = true;
+        if (id && ids_.get(id) === p) ids_.delete(id);
+      };
+      if (id) ids_.set(id, p);
+      after(5, () => emit(h, 'open', id ?? 'guest'));
+      return p;
+    };
+    const io: LinkIO = { peer: async (id) => peer(id), after, stop: (id) => void (jobs = jobs.filter((j) => j.id !== id)) };
+    const room = 'room123456';
+    // the guest first: the host's id is not there yet
+    const guest = openDuelLink(room, 'guest', io);
+    await run(2000);
+    const knocking = guest.status.get() === 'connecting';
+    const host = openDuelLink(room, 'host', io);
+    await run(2000);
+    const open = host.status.get() === 'open' && guest.status.get() === 'open' && ids_.has(DUEL_PREFIX + room);
+    const gotH: unknown[] = [];
+    const gotG: unknown[] = [];
+    host.onMessage = (m) => void gotH.push(m);
+    guest.onMessage = (m) => void gotG.push(m);
+    guest.send({ t: 'f', n: 0, f: { grip: 0, dx: 1, dz: 0, power: 0.5 } });
+    host.send({ t: 's', s: { n: 0, pens: [] } });
+    await run(100);
+    const talked = gotH.length === 1 && gotG.length === 1;
+    // a third screen with the code is turned away
+    const third = openDuelLink(room, 'guest', io);
+    await run(1000);
+    const away = third.status.get() !== 'open' && host.status.get() === 'open';
+    third.close();
+    guest.close();
+    await run(100);
+    const bye = host.status.get() === 'closed' && guest.status.get() === 'closed';
+    // a host nobody comes to, and a bad code
+    const lonely = openDuelLink('lonely1234', 'host', io);
+    await run(LINK_OPEN_MS + 100);
+    const bad = openDuelLink('<b>', 'guest', io);
+    check('the duel link: the guest knocks until the host is there, they talk, a third screen is turned away, a bye closes both ends, and a link that never opens (or a bad code) closes by itself',
+      knocking && open && talked && away && bye && lonely.status.get() === 'closed' && bad.status.get() === 'closed', `knocking ${knocking} open ${open} talked ${talked} away ${away} bye ${bye} lonely ${lonely.status.get()} bad ${bad.status.get()}`);
+  }
   // ---- the campus channel itself: the real code on a made-up broker (scripts/fake-broker.ts)
   {
     const w = new FakeWorld();
@@ -2856,7 +3512,7 @@ console.log('\n== Live students and votes ==');
       return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
     };
     if (!/--strip-clear: calc\(max\(0\.75rem, env\(safe-area-inset-top\)\) \+ 3rem\);/.test(css)) faults.push('no --strip-clear line');
-    for (const sel of ['.screen-help', '.chat-backdrop', '.clear-strip']) if (!/top: var\(--strip-clear\)/.test(rule(sel))) faults.push(`${sel} does not start under the strip`);
+    for (const sel of ['.screen-help', '.chat-backdrop', '.clear-strip', '.duel-bar']) if (!/top: var\(--strip-clear\)/.test(rule(sel))) faults.push(`${sel} does not start under the strip`);
     const toasts = readFileSync('src/ui/Toasts.tsx', 'utf8');
     if (!toasts.includes("'top-[var(--strip-clear)]'")) faults.push('toasts start over the strip');
     // every full-screen layer that takes taps either starts under the strip, or is a window that replaces the HUD (App's `busy`,
@@ -4232,7 +4888,7 @@ console.log('\n== Pondicherry Christmas ==');
 
     // the seat as pose bits: through a hub's readPose; never with a cycle or a back seat or a bench; dropped whole by an older mask
     const rows = Array.from({ length: 6 }, (_, k) => readPose(packPose(42, 9, -6, 1, false, true, null, null, false, false, k))!);
-    const bitsOk = rows.every((r, k) => readSleighSeat(r[4]) === k && (r[4] & 2) !== 0 && readSeat(r[4]) === null) && BITS === 2 ** 22 - 1;
+    const bitsOk = rows.every((r, k) => readSleighSeat(r[4]) === k && (r[4] & 2) !== 0 && readSeat(r[4]) === null) && BITS === 2 ** 24 - 1;
     const notWith = readSleighSeat(packPose(0, 0, 0, 0, false, true, null, null, true, false, 2)[4]) === -1 && readSleighSeat(packPose(0, 0, 0, 0, false, true, null, null, false, true, 2)[4]) === -1 && readSleighSeat(packPose(0, 0, 0, 0, false, false, null, null, false, false, 2)[4]) === -1;
     const benchDropped = readSeat(packPose(0, 0, 0, 0, false, true, null, { bench: 3, slot: 1 }, false, false, 1)[4]) === null;
     const oldMask = rows.every((r) => ((r[4] & 262143) & SLEIGH) === 0 && readSleighSeat(r[4] & 262143) === -1);
