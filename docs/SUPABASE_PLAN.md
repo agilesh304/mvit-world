@@ -91,6 +91,9 @@ functions/api/chat/send.ts     POST { key, name, dept, text } -> { ok, id, left 
 functions/api/chat/msg.ts      GET ?id= -> { ok, name, dept, body }
 functions/api/chat/report.ts   POST { key, id, reason } -> { ok }
 supabase/001_chat.sql          the schema to paste (section 5)
+src/core/data/visits.ts        the visit counter's client: POST once a browser session, GET on a refresh, our hosts only
+functions/api/visits.ts        POST -> { visits } (counts), GET -> { visits } (reads); { visits: null } when off
+supabase/003_visits.sql        site_stats, seeded at 100 once; increment_visit() and visit_count() (security definer)
 ```
 Each endpoint: the Origin check of `turn.ts`, a 1 KB body limit, `CF-Connecting-IP` for the IP hash.
 

@@ -101,6 +101,21 @@
     background: color-mix(in srgb, var(--color-slate-deep) 92%, transparent);
     box-shadow: 0 3px 10px rgb(12 16 19 / 0.3);
   }
+  /* the sign by the parked sleigh (SleighLayer.tsx): one line that ellipsises, never wider than the middle of the screen, so it can't
+     reach the top-right status strip; on a short landscape phone (360-430 px tall) narrower still */
+  .sleigh-sign {
+    display: block;
+    max-width: min(56vw, 420px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (orientation: landscape) and (max-height: 430px) {
+    .sleigh-sign {
+      max-width: min(40vw, 300px);
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+  }
   /* Santa's lines to the sleigh's riders (App, seasons/christmas/sleighRide.ts): a caption at the top, out of the thumbs' way */
   .sleigh-caption {
     position: fixed;
@@ -3151,6 +3166,41 @@
   color: rgb(230 232 240 / 0.85);
   text-shadow: 0 1px 4px rgb(0 0 0 / 0.6);
 }
+/* the visit pill sits over the version, bottom right */
+.title-foot-end {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+/* The visit counter (ui/VisitPill.tsx): a GitHub-style two-part badge, the eye on slate and the count on crimson */
+.visit-pill {
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  white-space: nowrap;
+  user-select: none;
+}
+.visit-pill-eye {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px 4px 7px;
+  background: #3b434a;
+}
+.visit-pill-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px 4px 7px;
+  background: #c22349;
+  letter-spacing: 0.02em;
+}
 .title-version {
   flex-shrink: 0;
   font-size: 12px;
@@ -4728,6 +4778,16 @@
 .name-plate.is-muted {
   opacity: 0.45;
 }
+/* the tap-outside layer under the chat card (ChatSheet.tsx): one step below the card, above the HUD, the thumb stick (z 30) and the canvas */
+.chat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  pointer-events: auto;
+  background: transparent;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
 .chat-sheet {
   position: fixed;
   z-index: 50;
@@ -4891,6 +4951,11 @@
   color: var(--color-steel-dim);
 }
 @media (min-width: 640px) {
+  /* the card sits beside the play here (z 31): the layer shares its z and comes first in the page, so it lies under the card and over
+     the thumb stick (z 30); a greeting invite (z 31, later in the page) stays tappable */
+  .chat-backdrop {
+    z-index: 31;
+  }
   .chat-sheet {
     z-index: 31;
     left: 1rem;

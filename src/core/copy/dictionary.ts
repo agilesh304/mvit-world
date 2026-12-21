@@ -91,6 +91,8 @@ export interface Copy {
     dept: string;
     avatar: string;
     version: string;
+    /** the visit counter's pill (ui/VisitPill.tsx), the total already formatted */
+    visits(count: string): string;
     back: string;
     settings: { voice: string; graphics: string; sound: string; screen: string };
     credits: { title: string; lines: string[] };
@@ -756,7 +758,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', auditorium: 'Enter the Auditorium', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -796,6 +798,7 @@ const GENERAL: Copy = {
     dept: 'Dept',
     avatar: 'Avatar',
     version: 'v1.3 · MVIT WebGL',
+    visits: (n) => `${n} visits`,
     back: 'Back',
     settings: { voice: 'Language style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen' },
     credits: {
@@ -856,7 +859,7 @@ const GENERAL: Copy = {
   teases: {
     doorTag: 'Opening soon',
     doors: {
-      auditorium: { title: 'MVIT Auditorium', body: 'The Hype Stage is open at the middle doors. Symposiums and the farewell night come next: hype them to open sooner.' },
+      auditorium: { title: 'MVIT Auditorium', body: 'Culturals, symposiums and the farewell stage are being set up inside. Hype it to open these doors first.' },
       dining: { title: 'Hostel Dining Hall', body: 'Long tables, hot meals and the dinner rush are still cooking. Vote if you want a seat.' },
       labs: { title: 'Department Labs', body: 'Workstations, circuit benches and workshops behind this door. Your hype decides what opens next.' },
       library: { title: 'Central Library', body: 'A quiet reading hall, reference shelves and old question papers. Coming soon.' },
@@ -1961,7 +1964,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', auditorium: 'Auditorium ulla po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2001,6 +2004,7 @@ const LOCAL: Copy = {
     dept: 'Dept',
     avatar: 'Avatar',
     version: 'v1.3 · MVIT WebGL',
+    visits: (n) => `${n} visits, machi`,
     back: 'Back',
     settings: { voice: 'Pechu style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen' },
     credits: {
@@ -2061,7 +2065,7 @@ const LOCAL: Copy = {
   teases: {
     doorTag: 'Seekiram varudhu',
     doors: {
-      auditorium: { title: 'MVIT Auditorium', body: 'Middle door la Hype Stage open! Symposium, farewell night adutha line la. Gethu kudu, seekiram open aagum!' },
+      auditorium: { title: 'MVIT Auditorium', body: 'Culturals, symposium, farewell stage ellaam ulla ready aagudhu. Gethu kudu, indha door dhaan first open aagum!' },
       dining: { title: 'Hostel Dining Hall', body: 'Saapadu, long table, night rush ellaam innum samaikudhu. Pasi irundha vote podu!' },
       labs: { title: 'Department Labs', body: 'System lab, circuit bench, workshop ellaam indha door pinnaadi. Un vote dhaan next enna open nu decide pannum.' },
       library: { title: 'Central Library', body: 'Silent hall, reference books, old question papers... seekiram varudhu. Shhh, vote podu.' },

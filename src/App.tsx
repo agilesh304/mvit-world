@@ -338,7 +338,6 @@ export function App() {
       if (which === 'petition') return sheruActs.current.petition();
       if (which === 'canteen') return openCanteen();
       if (which === 'classroom') return classroomRef.current.enter();
-      if (which === 'auditorium') return hallRef.current.enter();
       if (which === 'cricket') return cricketRef.current();
       if (which === 'ride') return cycleActs.current.mount();
       if (which === 'get-off') return cycleActs.current.end('off');

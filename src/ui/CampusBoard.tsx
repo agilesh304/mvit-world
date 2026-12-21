@@ -1,5 +1,5 @@
 import React from 'react';
-import { listActivities } from '../core/activities/registry';
+import { boardActivities } from '../core/activities/registry';
 import type { ActivityPlugin } from '../core/activities/types';
 import { voice } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
@@ -30,7 +30,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
       <TodayOnCampus progress={progress} day={day} className="tac-card mb-2.5" />
       <HypeTotal />
       <ul className="tac-grid flex flex-col gap-2.5">
-        {listActivities().map((a) => {
+        {boardActivities().map((a) => {
           const open = a.status === 'open' && a.Scene;
           const left = a.reward ? paidRunsLeft(progress, day, a.id, a.reward) : 0;
           const best = progress.activities[a.id]?.bestSeconds;

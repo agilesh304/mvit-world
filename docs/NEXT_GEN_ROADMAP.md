@@ -3,6 +3,11 @@
 _Written 2026-12-21, after the overnight run on `preview` (HUD overhaul, realism pass, Auditorium + Hype Stage, Gully Cricket Super Over).
 Read `AGENTS.md` and `docs/HANDOFF.md` first, as always. Nothing here is built yet unless it says so._
 
+> **Polish pass (2026-12-21): both new games are parked** (`core/devFlags.ts`). The Auditorium interior opens only with `?play=hall`
+> until it is rebuilt as a **spectator show**; on foot its doors keep their vote tease. The Super Over answers only with `?cricket=1`
+> until its own **real 3D cricket** sprint (visible batter, bowler, bat and fielders). Ideas below that lean on either wait for those
+> rebuilds.
+
 The rules every idea below keeps: **≤ 60 draw calls** on Full (new places are scene switches with their own budget, like the classroom
 and the Auditorium), **Fast clearly lighter than Full**, **zero third-party browser requests** (Supabase only through our Pages Functions,
 `docs/SUPABASE_PLAN.md` §1, Option A), **no typed text over PeerJS**, votes **additive only** on KV, and every new line in

@@ -57,13 +57,14 @@ import { WEARABLES, WEAR_MASK, buyWear, ownsWear, toggleWear, wearBits } from '.
 import { LocalProgressRepository } from '../src/core/data/progressStore';
 import { createNewsFlags, poseNewsFlags } from '../src/core/world/NewsStandLayer';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen } from '../src/core/world/newsStands';
-import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, SPOTS, spotNear } from '../src/core/world/spots';
+import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, CRICKET_DEV_SPOT, SPOTS, spotNear } from '../src/core/world/spots';
+import { devFlagsOf } from '../src/core/devFlags';
 import { createSteam } from '../src/core/world/CanteenLayer';
 import { FLAG_SIZE } from '../src/core/world/NewsStandLayer';
 import { JUMP, JUMP_MAX_STEP, PLAYER_MOTION, jumpArc, jumpFor, jumpKeep } from '../src/core/controller/motion';
 import { createBeacon } from '../src/core/activities/MissionScene';
 import { MAX_FRAME, advanceRun, newRun } from '../src/core/activities/mission';
-import { getActivity, listActivities, registerActivity } from '../src/core/activities/registry';
+import { boardActivities, getActivity, listActivities, registerActivity } from '../src/core/activities/registry';
 import { createStore } from '../src/core/activities/store';
 import { TEA_RUN_ROUTES, TEA_RUN_SPEC } from '../src/core/activities/teaRun';
 import { LOST_ELEPHANT_ID, LOST_ELEPHANT_ROUTES, RETURN_REACH, lostElephant } from '../src/core/activities/lostElephant';
@@ -134,6 +135,8 @@ const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
 import { onRequestGet, onRequestPost } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
 import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
+import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
+import { forgetVisitsAsk, loadVisits, visits } from '../src/core/data/visits';
 import * as ReactStub from 'react';
 import { ChatSheet } from '../src/ui/chat/ChatSheet';
 import { CONFIG_RECHECK_MS, chatConfig, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
@@ -2349,11 +2352,17 @@ console.log('\n== Live students and votes ==');
         const x = els.find((e) => e.type === 'button' && String(e.props.className).includes('person-close'));
         x?.props.onClick?.({ currentTarget: { blur() {} } });
         (listeners.get('keydown') ?? new Set()).forEach((f) => f({ key: 'Escape' }));
+        // a tap outside the card, on the layer under it
+        const backdrop = els.find((e) => e.type === 'div' && String(e.props.className).includes('chat-backdrop'));
+        let stopped = 0;
+        backdrop?.props.onPointerDown?.({ stopPropagation: () => stopped++ });
+        backdrop?.props.onClick?.({ stopPropagation: () => stopped++ });
         rets.forEach((r) => typeof r === 'function' && (r as () => void)());
         const left = [...listeners.values()].reduce((n, set) => n + set.size, 0);
-        if (!tree || tree.type !== 'section') sheetFaults.push('the sheet did not draw');
+        if (!tree || !els.some((e) => e.type === 'section' && String(e.props.className).includes('chat-sheet'))) sheetFaults.push('the sheet did not draw');
         if (!x) sheetFaults.push('no ✕ button');
-        if (closes !== 2) sheetFaults.push(`closed ${closes} times by ✕ and Escape`);
+        if (!backdrop || stopped !== 2) sheetFaults.push('no tap-outside layer, or it lets the press through');
+        if (closes !== 3) sheetFaults.push(`closed ${closes} times by ✕, Escape and a tap outside`);
         if (left) sheetFaults.push(`${left} listener(s) left after close`);
         if (opened.length < 2) sheetFaults.push(`${opened.length} effects seen`);
       } catch (e) {
@@ -2402,7 +2411,7 @@ console.log('\n== Live students and votes ==');
       // a new device has its five notes: nothing saved is the full quota (Number(null) is 0, which once showed every newcomer the locked card)
       const quotaOk = savedLeft(null) === CHAT.quota && savedLeft(undefined) === CHAT.quota && savedLeft('') === CHAT.quota && savedLeft('0') === 0 && savedLeft('3') === 3 && savedLeft('9') === CHAT.quota && savedLeft('x') === CHAT.quota;
       check('a device that never sent a note opens the sheet with all five (nothing saved is the full quota, not 0); a saved count is kept', quotaOk);
-      check('the message sheet opens and closes (✕, Escape) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
+      check('the message sheet opens and closes (✕, Escape, a tap outside) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
         [...sheetFaults, ...bare.map((b) => `expression effect at ${b}`), boundaryOk ? '' : 'the boundary does not recover', wrapped ? '' : 'the sheet is not wrapped'].filter(Boolean).slice(0, 4).join('; '));
     }
   }
@@ -6886,16 +6895,19 @@ console.log('\n== HUD: action slot and sheet focus ==');
 console.log('\n== The MVIT Auditorium: Hype Stage ==');
 {
   const plugin = getActivity(HALL_ID);
-  check('the Hype Stage is on the board: open, entered at the auditorium\'s doors, immersive, the campus asleep with nothing kept, a lazy hall and its overlay, a small daily reward',
+  check('the Hype Stage is registered (open, immersive, the campus asleep with nothing kept, a lazy hall and its overlay, a small daily reward) but parked: on the board only with ?play=hall',
     !!plugin && plugin === auditoriumStage && plugin.status === 'open' && plugin.hibernate === 'indoor' && plugin.immersive === true && !!plugin.Scene && !!plugin.Overlay &&
-    !!plugin.startsAt && !!plugin.reward && plugin.reward.coins > 0 && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3 && !plugin.lobby);
-  const { x: hx, z: hz, reach } = HALL_DOOR_SPOT;
-  const others = SPOTS.filter((sp) => sp.action !== 'auditorium');
-  const clear = Math.min(...blocking.map((b) => distToSolid(hx, hz, b)));
-  check('Enter the Auditorium answers on the middle doorway\'s steps, out in the open, clear of every other spot; the east doorway still takes votes',
-    spotNear(hx, hz) === 'auditorium' && inWalkable(hx, hz) && clear > 0.3 && others.every((sp) => Math.hypot(sp.x - hx, sp.z - hz) > sp.reach + reach - 0.5) &&
-    DOOR_SPOTS.some((d) => d.tease.kind === 'door' && d.tease.id === 'auditorium' && Math.hypot(d.x - hx, d.z - hz) > d.reach + reach),
-    `(${hx.toFixed(1)}, ${hz.toFixed(1)}), ${clear.toFixed(2)} clear`);
+    !!plugin.startsAt && !!plugin.reward && plugin.reward.coins > 0 && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3 && !plugin.lobby &&
+    !boardActivities(devFlagsOf('')).includes(plugin) && boardActivities(devFlagsOf('?play=hall')).includes(plugin) && !boardActivities(devFlagsOf('?cricket=1')).includes(plugin));
+  const { x: hx, z: hz } = HALL_DOOR_SPOT;
+  const audDoors = DOOR_SPOTS.filter((d) => d.tease.kind === 'door' && d.tease.id === 'auditorium');
+  const middle = audDoors.find((d) => Math.hypot(d.x - hx, d.z - hz) < 0.01);
+  const appSrc = readFileSync('src/App.tsx', 'utf8');
+  check('on foot the auditorium is as before the Hype Stage: no spot enters the hall, the middle and east doorways both take votes (reach 3 and 2.2), and only ?play=hall goes in',
+    spotNear(hx, hz) === null && audDoors.length === 2 && middle?.reach === 3 && audDoors.some((d) => d !== middle && d.reach === 2.2) &&
+    !/which === 'auditorium'/.test(appSrc) && /searchParams\.get\('play'\) === 'hall'/.test(appSrc) &&
+    [COPY.general, COPY.local].every((c) => !/hype stage/i.test(c.teases.doors.auditorium.body)),
+    `middle doorway (${hx.toFixed(1)}, ${hz.toFixed(1)})`);
 
   // the framing: every view on every screen stands inside the hall, the door and the seat look at the stage, the stage looks at the crowd
   const HSCREENS: Array<[string, number, number]> = [['phone upright', 390, 844], ['phone sideways', 844, 390], ['small sideways', 800, 360], ['tablet', 1024, 768], ['laptop', 1920, 1080]];
@@ -7013,13 +7025,15 @@ console.log('\n== The MVIT Auditorium: Hype Stage ==');
 console.log('\n== Gully Cricket: Super Over ==');
 {
   const plugin = getActivity(SUPER_OVER_ID);
-  check('the Super Over is on the board: open, started in person at the stumps, the player waiting beside the strip, a small daily reward',
+  check('the Super Over is registered (open, started in person at the stumps, the player waiting beside the strip, a small daily reward) but parked: on the board only with ?cricket=1',
     !!plugin && plugin === superOver && plugin.status === 'open' && plugin.immersive === true && !plugin.hibernate && !!plugin.Scene && !!plugin.Overlay && !!plugin.startsAt &&
-    !!plugin.reward && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3);
+    !!plugin.reward && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3 &&
+    !boardActivities(devFlagsOf('')).includes(plugin) && boardActivities(devFlagsOf('?cricket=1')).includes(plugin) && !boardActivities(devFlagsOf('?cricket=0&play=hall')).includes(plugin));
   const { x: cx, z: cz, reach } = CRICKET_SPOT;
   const clear = Math.min(...blocking.map((b) => distToSolid(cx, cz, b)));
-  check('Bat a Super Over answers beside the batter\'s stumps, on open ground, clear of every other spot',
-    spotNear(cx, cz) === 'cricket' && inWalkable(cx, cz) && clear > 0.3 && SPOTS.filter((sp) => sp.action !== 'cricket').every((sp) => Math.hypot(sp.x - cx, sp.z - cz) > sp.reach + reach - 0.5),
+  check('Bat a Super Over is a dev-only spot (?cricket=1): absent for ordinary players, and where the flag puts it, beside the batter\'s stumps on open ground, clear of every other spot',
+    !SPOTS.some((sp) => sp.action === 'cricket') && spotNear(cx, cz) !== 'cricket' && CRICKET_DEV_SPOT.x === cx && CRICKET_DEV_SPOT.z === cz &&
+    inWalkable(cx, cz) && clear > 0.3 && SPOTS.every((sp) => Math.hypot(sp.x - cx, sp.z - cz) > sp.reach + reach - 0.5),
     `(${cx.toFixed(1)}, ${cz.toFixed(1)}), ${clear.toFixed(2)} clear`);
   const lensFaults: string[] = [];
   for (const aspect of [390 / 844, 844 / 390, 1920 / 1080]) {
@@ -7067,6 +7081,130 @@ console.log('\n== Gully Cricket: Super Over ==');
   const sc = [COPY.general.superOver, COPY.local.superOver];
   check('the Super Over\'s copy in both voices: the calls, the shots, the lines and the card',
     sc.every((c) => Object.values(c.calls).every(Boolean) && c.ground && c.loft && c.lines.big.length >= 3 && c.lines.out.length >= 3 && c.card.won && c.card.lost) && COPY.general.superOver.ground !== COPY.local.superOver.ground);
+}
+
+// ================================================================ Polish pass: the visit counter, the chat's tap-outside, the sleigh sign
+console.log('\n== Polish: visits, chat backdrop, sleigh sign ==');
+const earlierChecks = [...pending]; // the client test below stubs fetch: it waits for the other async checks, which stub it too
+pending.push((async () => {
+  await Promise.all(earlierChecks);
+  // the endpoint: counts on POST, reads on GET, our pages only (a typed URL reads but never counts), null (200) when Supabase is not there
+  const SB = { SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_TESTKEY0000' };
+  const at = (method: 'GET' | 'POST', headers: Record<string, string>, host = 'mvit-world.pages.dev') => new Request(`https://${host}/api/visits`, { method, headers });
+  const ours = { origin: 'https://mvit-world.pages.dev' };
+  let total = 100;
+  const rpcs: string[] = [];
+  let broken = false;
+  const sb = (async (url: string, init: RequestInit) => {
+    const name = String(url).split('/rpc/')[1];
+    rpcs.push(name);
+    if ((init.headers as Record<string, string>).apikey !== SB.SUPABASE_SECRET_KEY) return new Response('{}', { status: 401 });
+    if (broken) return new Response('{"message":"function public.increment_visit() does not exist"}', { status: 404 });
+    if (name === 'increment_visit') total++;
+    return new Response(JSON.stringify(name === 'visit_count' ? String(total) : total), { status: 200 }); // a bigint may come as a string
+  }) as unknown as typeof fetch;
+  const body = async (r: Promise<Response>) => { const x = await r; return { status: x.status, cache: x.headers.get('cache-control'), json: (await x.json()) as { visits?: unknown; error?: unknown } }; };
+  const faults: string[] = [];
+  forgetVisits();
+  const first = await body(visitsReply(at('POST', ours), SB, sb));
+  const second = await body(visitsReply(at('POST', { 'sec-fetch-site': 'same-origin' }, 'preview.mvit-world.pages.dev'), SB, sb));
+  const read = await body(visitsReply(at('GET', ours), SB, sb));
+  if (first.json.visits !== 101 || second.json.visits !== 102 || read.json.visits !== 102 || first.status !== 200 || first.cache !== 'no-store') faults.push(`count ${JSON.stringify([first.json, second.json, read.json])}`);
+  forgetVisits();
+  const typed = await body(visitsReply(at('GET', { 'sec-fetch-site': 'none' }), SB, sb));
+  if (typed.status !== 200 || typed.json.visits !== 102) faults.push(`a typed URL cannot read: ${typed.status}`);
+  for (const [method, headers, host] of [
+    ['POST', { origin: 'https://evil.example' }], ['POST', { 'sec-fetch-site': 'cross-site' }], ['POST', { 'sec-fetch-site': 'none' }], ['POST', {}],
+    ['GET', { origin: 'https://evil.example' }], ['GET', { 'sec-fetch-site': 'cross-site' }], ['GET', {}], ['POST', { 'sec-fetch-site': 'same-origin' }, 'evil.example'],
+    ['POST', { origin: 'https://mvit-world.pages.dev.evil.example' }],
+  ] as Array<['GET' | 'POST', Record<string, string>, string?]>) {
+    const r = await body(visitsReply(at(method, headers, host), SB, sb));
+    if (r.status !== 403 || 'visits' in r.json) faults.push(`${method} ${JSON.stringify(headers)} ${host ?? ''}: ${r.status}`);
+  }
+  if (total !== 102) faults.push(`a refused request counted (${total})`);
+  forgetVisits();
+  const off = await body(visitsReply(at('POST', ours), {}, sb));
+  broken = true;
+  const unrun = await body(visitsReply(at('POST', ours), SB, sb));
+  broken = false;
+  if (off.status !== 200 || off.json.visits !== null || unrun.status !== 200 || unrun.json.visits !== null) faults.push(`off ${JSON.stringify(off)}, before 003 ${JSON.stringify(unrun)}`);
+  if (rpcs.some((n) => n !== 'increment_visit' && n !== 'visit_count')) faults.push(`called ${rpcs.join(', ')}`);
+  if (!['12', '0', 7, '1e3', -1, 1.5, null, {}, '99999999999999999999'].every((v, i) => (readVisits(v) === null) === (i >= 3))) faults.push('readVisits takes a bad total');
+  check('/api/visits: POST counts one visit and answers the total, GET reads it, both 200 and never kept; foreign pages and bare requests get 403 and never count; a typed URL reads but never counts; without Supabase or before 003_visits.sql the total is null, still 200',
+    faults.length === 0, faults.slice(0, 4).join('; ') || `101, 102, read 102, ${rpcs.length} calls`);
+
+  // the client: once a session it counts, a refresh in the same tab only reads, nothing asked off our hosts, a null total stays hidden
+  const realFetch = globalThis.fetch;
+  const g = globalThis as Record<string, unknown>;
+  const had = { location: g.location, sessionStorage: g.sessionStorage };
+  const bag = new Map<string, string>();
+  const methods: string[] = [];
+  let answer: unknown = { visits: 101 };
+  const clientFaults: string[] = [];
+  try {
+    g.sessionStorage = { getItem: (k: string) => bag.get(k) ?? null, setItem: (k: string, v: string) => void bag.set(k, v) };
+    (globalThis as any).fetch = (url: unknown, init?: RequestInit) => {
+      if (String(url) !== '/api/visits') return realFetch(url as RequestInfo, init);
+      methods.push(init?.method ?? 'GET');
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }));
+    };
+    const settle = async () => { for (let k = 0; k < 6; k++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 5)); };
+    const load = async (host: string, search = '') => { g.location = { hostname: host, search }; forgetVisitsAsk(); visits.set(null); loadVisits(); loadVisits(); await settle(); return visits.get(); };
+    answer = { visits: null };
+    const hidden = await load('preview.mvit-world.pages.dev');
+    answer = { visits: 101 };
+    const firstLoad = await load('preview.mvit-world.pages.dev');
+    const refresh = await load('preview.mvit-world.pages.dev');
+    const local = await load('localhost');
+    const wrangler = await load('localhost', '?visits=1');
+    if (hidden !== null) clientFaults.push('a null total shows');
+    if (firstLoad !== 101 || refresh !== 101) clientFaults.push(`totals ${firstLoad}, ${refresh}`);
+    // before 003 the tab was not marked, so it counted again once the counter answered; then the refresh only read
+    if (methods.join(',') !== 'POST,POST,GET,GET') clientFaults.push(`asked ${methods.join(',')}`);
+    if (local !== null || wrangler !== 101) clientFaults.push(`vite dev ${local}, wrangler with ?visits=1 ${wrangler}`);
+  } finally {
+    (globalThis as any).fetch = realFetch;
+    g.location = had.location;
+    g.sessionStorage = had.sessionStorage;
+  }
+  check('the game counts a visit once per browser session (sessionStorage) and a refresh in the same tab only reads; it asks only on our Pages hosts (or ?visits=1), and a null total never shows',
+    clientFaults.length === 0, clientFaults.join('; ') || 'POST once, then GET');
+})());
+{
+  // the migration: idempotent, seeded at 100 once, an atomic SECURITY DEFINER increment, the service role only
+  const sql = readFileSync('supabase/003_visits.sql', 'utf8');
+  check('supabase/003_visits.sql: site_stats created if missing, campus_visits seeded at 100 ON CONFLICT DO NOTHING (never reset), increment_visit() one atomic SECURITY DEFINER upsert, EXECUTE only for the service role',
+    /create table if not exists public\.site_stats \(\s*key text primary key,\s*count bigint not null default 0/.test(sql) &&
+    /values \('campus_visits', 100\) on conflict \(key\) do nothing;/.test(sql) &&
+    /create or replace function public\.increment_visit\(\)\s*returns bigint[\s\S]*?security definer\s*set search_path = ''[\s\S]*?on conflict \(key\) do update set count = s\.count \+ 1[\s\S]*?returning s\.count;/.test(sql) &&
+    /revoke execute on function public\.increment_visit\(\) from public, anon, authenticated;/.test(sql) && /revoke execute on function public\.visit_count\(\) from public, anon, authenticated;/.test(sql) &&
+    /alter table public\.site_stats enable row level security;/.test(sql) && /revoke all on public\.site_stats from anon, authenticated;/.test(sql) &&
+    !/drop |delete |truncate |update public\.site_stats/i.test(sql));
+  // no badge service, and the pill is plain HTML: its client never names a host
+  const client = ['src/core/data/visits.ts', 'src/ui/VisitPill.tsx', 'src/ui/title/TitleScreen.tsx', 'index.html'].map((p) => readFileSync(p, 'utf8')).join('\n');
+  check('the visit pill makes no third-party request (no komarev, hits or badge host; only our /api/visits) and draws no mesh',
+    !/komarev|hits\.|shields\.io|visitor-badge|counterapi|https?:\/\/(?!mvit-world)/i.test(readFileSync('src/core/data/visits.ts', 'utf8') + readFileSync('src/ui/VisitPill.tsx', 'utf8')) &&
+    !/komarev|visitor-badge|hits\.seeyoufarm/i.test(client) && !/three|@react-three/.test(readFileSync('src/ui/VisitPill.tsx', 'utf8')) &&
+    /<VisitPill \/>/.test(readFileSync('src/ui/title/TitleScreen.tsx', 'utf8')));
+
+  // the chat card closes on a tap outside it: a full-screen layer under the card takes the press (down, up, the click), presses on the card
+  // never reach it, and it lies over the thumb stick and the canvas
+  const chat = readFileSync('src/ui/chat/ChatSheet.tsx', 'utf8');
+  const css = readFileSync('src/index.css', 'utf8');
+  const layer = /<div\s+data-ui-control="true"\s+aria-hidden="true"\s+className="chat-backdrop"\s+onPointerDown=\{swallow\}\s+onPointerUp=\{swallow\}\s+onTouchStart=\{swallow\}[\s\S]*?onClick=\{\(e\) => \{\s*e\.stopPropagation\(\);\s*onClose\(\);/.test(chat);
+  const before = chat.indexOf('className="chat-backdrop"') < chat.indexOf('className="chat-sheet');
+  const z = (sel: string) => [...css.matchAll(new RegExp(`\\${sel} \\{[^}]*?z-index: (\\d+)`, 'g'))].map((m) => Number(m[1]));
+  const [bz, sz] = [z('.chat-backdrop'), z('.chat-sheet')];
+  check('the demo chat closes on a tap or click outside its card: a transparent full-screen layer just under the card swallows the press, so the thumb stick, camera, a player pick or the world never get it',
+    layer && before && bz.length === 2 && sz.length === 2 && bz.every((v, i) => v <= sz[i] && v > 30) && /\.chat-backdrop \{\s*position: fixed;\s*inset: 0;/.test(css) && /pointer-events: auto/.test(css.slice(css.indexOf('.chat-backdrop {'), css.indexOf('.chat-backdrop {') + 200)),
+    `layer z ${bz.join('/')}, card z ${sz.join('/')}`);
+
+  // the sleigh's sign: one line that ellipsises inside the middle of the screen, and never above the HUD's status strip
+  const sign = readFileSync('src/seasons/christmas/SleighLayer.tsx', 'utf8');
+  const signCss = css.slice(css.indexOf('.sleigh-sign {'), css.indexOf('.sleigh-sign {') + 600);
+  check('the sleigh\'s sign by APJ Space never reaches the top-right HUD: capped width with an ellipsis (narrower on a 360-430 px tall landscape phone), placed no higher than under the status strip',
+    /className="name-plate sleigh-sign"/.test(sign) && /calculatePosition=\{signPlace\}/.test(sign) && /hud-top-strip/.test(sign) && /Math\.max\(/.test(sign) &&
+    /max-width: min\(56vw, 420px\);\s*overflow: hidden;\s*text-overflow: ellipsis;/.test(signCss) && /max-height: 430px\)[\s\S]*?max-width: min\(40vw, 300px\)/.test(signCss));
 }
 
 Promise.all(pending).then(() => {
