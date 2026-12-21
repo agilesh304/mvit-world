@@ -7,8 +7,7 @@ _Last updated: 2026-12-21 (campus room shipped to Production: merge `9eb51c0`, d
   invites, 20 s sleep/wake; the user bound `CAMPUS_ROOM` on Production). `main` (7e10bf8) merged into `feat/campus-room` (a8aa3c4), the room made
   the default on the live site too (`roomWanted`; `?net=peer` / `?chan=` keep PeerJS; fall back on unbound, 5 s, refused, 65k/70k budget, full,
   two drops), `feat/campus-room` pushed, merged into `main` as **`9eb51c0`** (tsc clean, verify ALL CHECKS PASSED (539), build exit 0 on both),
-  pushed `origin/main`. **Production deployment `0516cb35-a1e5-4a49-b6e7-ee6f4a14d687
-0516cb35-a1e5-4a49-b6e7-ee6f4a14d687`** (https://0516cb35.mvit-world.pages.dev), serving `index-BFq41iXo.js`.
+  pushed `origin/main`. **Production deployment `0516cb35-a1e5-4a49-b6e7-ee6f4a14d687`** (https://0516cb35.mvit-world.pages.dev), serving `index-BFq41iXo.js`.
   Root `wrangler.jsonc`, `votes.ts`, `visits.ts` unchanged by the merge.
   - **Checks after the deploy (read-only):** `/api/room` GET `{"room":true}`; `wss://mvit-world.pages.dev/api/room` with our Origin opened in 624 ms,
     ping 53 ms (no `hi` sent: never shown as a player); no Origin and another Origin refused. `/api/votes` `x-votes-cache` HIT, HIT; 31 cards,
