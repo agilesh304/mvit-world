@@ -138,11 +138,11 @@ import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/
 import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
 import { forgetVisitsAsk, loadVisits, visits } from '../src/core/data/visits';
 import * as ReactStub from 'react';
-import { ChatSheet } from '../src/ui/chat/ChatSheet';
-import { CONFIG_RECHECK_MS, chatConfig, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
+import { ChatSheet, submitNote } from '../src/ui/chat/ChatSheet';
+import { CONFIG_RECHECK_MS, chatConfig, chatLeft, chatThreads, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
 import { OverlayBoundary } from '../src/ui/OverlayBoundary';
 import { actionSlot } from '../src/ui/actionSlot';
-import { setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
+import { openSheets, setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
 import { surroundingsOutside, surroundingsPoints } from '../src/core/world/build/surroundings';
 import { strokeGlyphs } from '../src/core/world/build/strokeText';
 import { BEACH_SPOT } from '../src/core/world/teases';
@@ -2407,12 +2407,134 @@ console.log('\n== Live students and votes ==');
         console.error = savedError;
       }
       const app = readFileSync('src/App.tsx', 'utf8');
-      const wrapped = /<OverlayBoundary name="chat-sheet" onError=\{closeChat\}>\s*\{chatWith && [^\n]*<ChatSheet /.test(app) && /<OverlayBoundary name="live-card" onError=\{closeLive\}>\s*\{livePeer && /.test(app);
+      const wrapped = /<OverlayBoundary name="chat-sheet" sheet="chat" onError=\{closeChat\}>\s*\{chatWith && [^\n]*<ChatSheet /.test(app) && /<OverlayBoundary name="live-card" sheet="live-card" onError=\{closeLive\}>\s*\{livePeer && /.test(app);
       // a new device has its five notes: nothing saved is the full quota (Number(null) is 0, which once showed every newcomer the locked card)
       const quotaOk = savedLeft(null) === CHAT.quota && savedLeft(undefined) === CHAT.quota && savedLeft('') === CHAT.quota && savedLeft('0') === 0 && savedLeft('3') === 3 && savedLeft('9') === CHAT.quota && savedLeft('x') === CHAT.quota;
       check('a device that never sent a note opens the sheet with all five (nothing saved is the full quota, not 0); a saved count is kept', quotaOk);
       check('the message sheet opens and closes (✕, Escape, a tap outside) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
         [...sheetFaults, ...bare.map((b) => `expression effect at ${b}`), boundaryOk ? '' : 'the boundary does not recover', wrapped ? '' : 'the sheet is not wrapped'].filter(Boolean).slice(0, 4).join('; '));
+    }
+
+    // The Send soft-lock of Dec 2026 (Production, a phone): a note went out (200 OK), the card vanished and the thumb stick and the Jump slot
+    // stayed hidden, with nothing left to tap. Sheet Focus was held by App from `chatWith` alone while the sheet could draw nothing (its peer
+    // gone or away) without saying so, and the send called the phone's keyboard back up outside a tap, which pans the page. Played through
+    // here: a real 200 OK send through the sheet's own submit, the new line drawn, the focus held only while the card shows and given back
+    // on close; a peer who goes closes the sheet; a sheet that fails inside its boundary gives the focus back too
+    {
+      const g = globalThis as any;
+      const hadWindow = 'window' in g;
+      const oldWindow = g.window;
+      const realFetch = g.fetch;
+      const savedConfig = chatConfig.get();
+      const savedLeftNow = chatLeft.get();
+      const savedThreads = chatThreads.get();
+      g.window = { addEventListener() {}, removeEventListener() {} };
+      const faults: string[] = [];
+      const peer = 'verify-send-peer';
+      const noteId = '11111111-2222-4333-8444-555555555555';
+      const posts: string[] = [];
+      try {
+        chatConfig.set({ enabled: true, loaded: true });
+        chatLeft.set(5);
+        chatThreads.set({});
+        g.fetch = async (url: string, init?: { method?: string; body?: string }) => {
+          posts.push(`${init?.method ?? 'GET'} ${url}`);
+          return { ok: true, status: 200, json: async () => ({ ok: true, id: noteId, left: 4 }) };
+        };
+        liveCrowd.roster([{ id: peer, card: readCard({ name: 'Divya', dept: 'CSE', chat: 1 }) }]);
+        liveCrowd.place(peer, packPose(1, 0, 1, 0, false, false));
+        const effectLog = (ReactStub as any).effectLog as Array<() => unknown>;
+        const texts = (n: any): string[] => (!n || typeof n !== 'object' ? (typeof n === 'string' ? [n] : []) : Array.isArray(n) ? n.flatMap(texts) : texts(n.props?.children));
+        let closes = 0;
+        const props = { peer, me: { name: 'Agi', dept: 'CSE' }, onClose: () => closes++ };
+        // open: the sheet draws and registers its focus, so the stick and the Jump slot step aside
+        effectLog.length = 0;
+        ChatSheet(props);
+        const rets = [...effectLog].map((f) => f());
+        const heldOpen = sheetFocus.get() === true && openSheets().includes('chat');
+        // Send: the server answers 200 OK
+        const ui = { cleared: 0, refused: [] as string[], refocused: 0 };
+        const relayed: string[] = [];
+        const sent = await submitNote(peer, 'hello da', props.me, {
+          clear: () => ui.cleared++,
+          refuse: (why) => ui.refused.push(why),
+          refocus: () => ui.refocused++,
+        }, (to, id) => relayed.push(`${to}:${id}`));
+        if (sent !== true || ui.cleared !== 1 || ui.refocused !== 1 || ui.refused.length) faults.push(`send ${sent} cleared ${ui.cleared} refocused ${ui.refocused} refused ${ui.refused.join(',')}`);
+        if (posts.join() !== 'POST /api/chat/send') faults.push(`asked ${posts.join() || 'nothing'}`);
+        if (relayed.join() !== `${peer}:${noteId}`) faults.push('the id did not go to the addressee alone');
+        if (chatLeft.get() !== 4) faults.push(`${chatLeft.get()} left after the send`);
+        // drawn again after the send, as the stores changing make React do: the new line is there, the card still shows, nothing throws
+        effectLog.length = 0;
+        let after: any = null;
+        try {
+          after = ChatSheet(props);
+        } catch (e) {
+          faults.push(`the sheet threw after a 200 OK send: ${(e as Error).message}`);
+        }
+        // the effects of this draw run too (the thread scrolls to the new line); their cleanups wait for the close, as React's do
+        const later = [...effectLog].map((f) => f());
+        if (!after || !texts(after).includes('hello da')) faults.push('the new line is not drawn');
+        if (closes !== 0) faults.push(`a successful send closed the sheet ${closes} time(s)`);
+        if (!sheetFocus.get()) faults.push('the focus let go while the sheet was still open');
+        // close: every cleanup runs, and the stick and the Jump slot come back
+        [...later, ...rets].forEach((r) => typeof r === 'function' && (r as () => void)());
+        const freed = sheetFocus.get() === false && !openSheets().includes('chat');
+        if (!heldOpen) faults.push('the open sheet did not hold the focus');
+        if (!freed) faults.push(`after close the focus is ${sheetFocus.get()} (${openSheets().join(',')})`);
+        // the peer goes (left, or into a match) while the sheet is open: it closes in App's state too and holds no focus
+        liveCrowd.roster([]);
+        effectLog.length = 0;
+        const blank = ChatSheet(props);
+        const goneRets = [...effectLog].map((f) => f());
+        if (blank !== null) faults.push('a sheet without its peer still draws');
+        if (closes !== 1) faults.push(`a gone peer closed the sheet ${closes} time(s)`);
+        if (sheetFocus.get()) faults.push('a sheet without its peer holds the stick and the Jump slot away');
+        goneRets.forEach((r) => typeof r === 'function' && (r as () => void)());
+      } catch (e) {
+        faults.push(`threw: ${(e as Error).message}`);
+      } finally {
+        g.fetch = realFetch;
+        chatConfig.set(savedConfig);
+        chatLeft.set(savedLeftNow);
+        chatThreads.set(savedThreads);
+        if (hadWindow) g.window = oldWindow;
+        else delete g.window;
+        liveCrowd.roster([]);
+      }
+      // a sheet that throws inside its boundary gives its focus back, whatever App does with onError
+      const savedError = console.error;
+      console.error = () => {};
+      let caught = false;
+      try {
+        let shut = 0;
+        setSheetOpen('chat', true);
+        const b: any = new OverlayBoundary({ name: 'chat-sheet', sheet: 'chat', onError: () => shut++, children: { type: 'section', props: {} } });
+        b.state = { ...b.state, ...OverlayBoundary.getDerivedStateFromError() };
+        b.componentDidCatch(new TypeError('boom'));
+        // an onError that throws itself never leaves the focus on either
+        setSheetOpen('live-card', true);
+        const c: any = new OverlayBoundary({ name: 'live-card', sheet: 'live-card', onError: () => { throw new Error('again'); }, children: null });
+        c.componentDidCatch(new TypeError('boom'));
+        caught = shut === 1 && sheetFocus.get() === false && openSheets().length === 0;
+      } catch (e) {
+        faults.push(`the boundary threw: ${(e as Error).message}`);
+      } finally {
+        console.error = savedError;
+        setSheetOpen('chat', false);
+        setSheetOpen('live-card', false);
+      }
+      if (!caught) faults.push('a failed sheet left the focus on');
+      // the source: each sheet owns its focus (App no longer holds it from its own state), no send calls a keyboard back up with a scroll,
+      // and the controls still hide on the focus alone
+      const app = readFileSync('src/App.tsx', 'utf8');
+      const sheetSrc = readFileSync('src/ui/chat/ChatSheet.tsx', 'utf8');
+      const mcSrc = readFileSync('src/core/controller/MobileControls.tsx', 'utf8');
+      if (/useSheetFocus\('(?:chat|live-card)'/.test(app)) faults.push('App still holds the chat or live-card focus itself');
+      if (!/useSheetFocus\('live-card', !gone\)/.test(readFileSync('src/ui/LiveCard.tsx', 'utf8'))) faults.push('the live card does not own its focus');
+      if (/\.focus\((?!\{ preventScroll: true \})/.test(sheetSrc)) faults.push('the sheet focuses its line without preventScroll');
+      if (!/const visible = shown && !focused;/.test(mcSrc)) faults.push('the controls no longer follow the focus');
+      check('a 200 OK chat Send keeps the card open with the new line drawn and no throw; closing it brings back the thumb stick and Jump; a peer who goes, or a sheet that fails, never leaves the controls hidden', faults.length === 0, faults.slice(0, 4).join('; '));
     }
   }
   // the hub passes a note's id to its addressee alone: never its text, never to anybody else, a UUID only, one per 2 s per guest
@@ -6887,7 +7009,8 @@ console.log('\n== HUD: action slot and sheet focus ==');
   const app = readFileSync('src/App.tsx', 'utf8');
   const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
   const focusWired = mc.includes('useSheetFocused()') && /const visible = shown && !focused/.test(mc) &&
-    ['chat', 'live-card', 'profile'].every((id) => app.includes(`useSheetFocus('${id}'`)) && ['settings', 'map'].every((id) => hud.includes(`useSheetFocus('${id}'`));
+    app.includes("useSheetFocus('profile'") && readFileSync('src/ui/chat/ChatSheet.tsx', 'utf8').includes("useSheetFocus('chat', !gone)") &&
+    readFileSync('src/ui/LiveCard.tsx', 'utf8').includes("useSheetFocus('live-card', !gone)") && ['settings', 'map'].every((id) => hud.includes(`useSheetFocus('${id}'`));
   check('the thumb stick and the action slot hide while the chat, a card, the settings or the map is open', focusWired);
 }
 

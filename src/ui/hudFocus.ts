@@ -27,6 +27,29 @@ export function setSheetOpen(id: string, on: boolean): boolean {
   return open.size > 0;
 }
 
+/** Which sheets hold the focus now (verify) */
+export const openSheets = (): string[] => [...open];
+
+/**
+ * A soft keyboard can leave the page scrolled when it closes (the browser pans the page to keep a focused input above it), which carries
+ * the fixed HUD with it, and an `overflow: hidden` root can never be scrolled back by hand. Every sheet with an input calls this when it
+ * closes, and the overlay boundary when one fails: the page goes back to where the game draws it
+ */
+export function resetPageScroll(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  try {
+    if (window.scrollX || window.scrollY) window.scrollTo?.(0, 0);
+    for (const el of [document.scrollingElement, document.documentElement, document.body, document.getElementById?.('root'), document.getElementById?.('root')?.firstElementChild]) {
+      if (el && (el.scrollTop || el.scrollLeft)) {
+        el.scrollTop = 0;
+        el.scrollLeft = 0;
+      }
+    }
+  } catch {
+    // best effort: never in the way of closing
+  }
+}
+
 /** Register a sheet for as long as `on` is true. A sheet that opens under a moving thumb lets go of the stick first */
 export function useSheetFocus(id: string, on = true) {
   useEffect(() => {
