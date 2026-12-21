@@ -1,8 +1,21 @@
 # Handoff
 
-_Last updated: 2026-12-21 (room default on Preview `feat-room` `1a9b8e9f`; room Worker `c15ac43e`; KV list audit, no votes change). Update this file at the end of every session._
+_Last updated: 2026-12-21 (campus room shipped to Production: merge `9eb51c0`, deployment `0516cb35`; preview sync next). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Campus room shipped to Production on the user's approval** (after their phone + laptop test of feat-room: movement, duel
+  invites, 20 s sleep/wake; the user bound `CAMPUS_ROOM` on Production). `main` (7e10bf8) merged into `feat/campus-room` (a8aa3c4), the room made
+  the default on the live site too (`roomWanted`; `?net=peer` / `?chan=` keep PeerJS; fall back on unbound, 5 s, refused, 65k/70k budget, full,
+  two drops), `feat/campus-room` pushed, merged into `main` as **`9eb51c0`** (tsc clean, verify ALL CHECKS PASSED (539), build exit 0 on both),
+  pushed `origin/main`. **Production deployment `0516cb35-a1e5-4a49-b6e7-ee6f4a14d687
+0516cb35-a1e5-4a49-b6e7-ee6f4a14d687`** (https://0516cb35.mvit-world.pages.dev), serving `index-BFq41iXo.js`.
+  Root `wrangler.jsonc`, `votes.ts`, `visits.ts` unchanged by the merge.
+  - **Checks after the deploy (read-only):** `/api/room` GET `{"room":true}`; `wss://mvit-world.pages.dev/api/room` with our Origin opened in 624 ms,
+    ping 53 ms (no `hi` sent: never shown as a player); no Origin and another Origin refused. `/api/votes` `x-votes-cache` HIT, HIT; 31 cards,
+    668 votes before and after, none missing, `kept: true`. `/api/config` `{"chat":{"enabled":true}}`; `/api/visits` 200 `{"visits":488}`, bare 403;
+    `/api/presence` 200 `{"total":null}` (no PeerJS hub reporting: everyone is in the room now).
+  - **Rollout note:** phones still on the old bundle stay on the PeerJS channels until they reload, so for a while the two groups do not see
+    each other. Watch mvit-campus-room Metrics (live lane budget 65k refuse / 70k close per UTC day).
 - **2026-12-21: Votes KV `list()` fix shipped to Production on the user's approval.** `fix/votes-kv-list` merged into `main` as **`0f54cb6`**
   (on `main`: tsc clean, verify ALL CHECKS PASSED (509), build exit 0), pushed `origin/main`. **Production deployment
   `8af7d099-0957-4ab7-95e6-665d47e18388`** (https://8af7d099.mvit-world.pages.dev); https://mvit-world.pages.dev serves `index-DEJjMLlR.js`.
