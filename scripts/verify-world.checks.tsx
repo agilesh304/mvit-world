@@ -7107,9 +7107,15 @@ pending.push((async () => {
   const faults: string[] = [];
   forgetVisits();
   const first = await body(visitsReply(at('POST', ours), SB, sb));
-  const second = await body(visitsReply(at('POST', { 'sec-fetch-site': 'same-origin' }, 'preview.mvit-world.pages.dev'), SB, sb));
+  const second = await body(visitsReply(at('POST', { 'sec-fetch-site': 'same-origin' }), SB, sb));
   const read = await body(visitsReply(at('GET', ours), SB, sb));
   if (first.json.visits !== 101 || second.json.visits !== 102 || read.json.visits !== 102 || first.status !== 200 || first.cache !== 'no-store') faults.push(`count ${JSON.stringify([first.json, second.json, read.json])}`);
+  // Preview shares Production's Supabase: a POST there reads, never counts
+  forgetVisits();
+  const pv = 'preview.mvit-world.pages.dev';
+  const pvPost = await body(visitsReply(at('POST', { origin: `https://${pv}` }, pv), SB, sb));
+  const pvSame = await body(visitsReply(at('POST', { 'sec-fetch-site': 'same-origin' }, 'e83cb7aa.mvit-world.pages.dev'), SB, sb));
+  if (pvPost.status !== 200 || pvPost.json.visits !== 102 || pvSame.json.visits !== 102 || total !== 102) faults.push(`a preview deploy counted (${total})`);
   forgetVisits();
   const typed = await body(visitsReply(at('GET', { 'sec-fetch-site': 'none' }), SB, sb));
   if (typed.status !== 200 || typed.json.visits !== 102) faults.push(`a typed URL cannot read: ${typed.status}`);
@@ -7130,7 +7136,7 @@ pending.push((async () => {
   if (off.status !== 200 || off.json.visits !== null || unrun.status !== 200 || unrun.json.visits !== null) faults.push(`off ${JSON.stringify(off)}, before 003 ${JSON.stringify(unrun)}`);
   if (rpcs.some((n) => n !== 'increment_visit' && n !== 'visit_count')) faults.push(`called ${rpcs.join(', ')}`);
   if (!['12', '0', 7, '1e3', -1, 1.5, null, {}, '99999999999999999999'].every((v, i) => (readVisits(v) === null) === (i >= 3))) faults.push('readVisits takes a bad total');
-  check('/api/visits: POST counts one visit and answers the total, GET reads it, both 200 and never kept; foreign pages and bare requests get 403 and never count; a typed URL reads but never counts; without Supabase or before 003_visits.sql the total is null, still 200',
+  check('/api/visits: POST counts one visit and answers the total, GET reads it, both 200 and never kept; foreign pages and bare requests get 403 and never count; a typed URL reads but never counts; a Preview deploy only reads (it shares the live Supabase); without Supabase or before 003_visits.sql the total is null, still 200',
     faults.length === 0, faults.slice(0, 4).join('; ') || `101, 102, read 102, ${rpcs.length} calls`);
 
   // the client: once a session it counts, a refresh in the same tab only reads, nothing asked off our hosts, a null total stays hidden

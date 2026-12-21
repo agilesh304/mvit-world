@@ -7,6 +7,9 @@ import { ourPage } from './turn';
  * only reads it. The game posts once per browser session (`sessionStorage`, src/core/data/visits.ts) and reads on a refresh in the same tab.
  * Supabase is called from here only (Option A, docs/SUPABASE_PLAN.md); the browser never talks to it, and no third party is involved.
  *
+ * Only Production counts (`mvit-world.pages.dev`): Preview deploys share its Supabase project, so there a POST only reads, and testing
+ * Preview never adds to the live total (AGENTS.md: live data stays out of tests).
+ *
  * Answer: `{ visits: number }`, or `{ visits: null }` (still 200, so the browser logs nothing) when Supabase is not set up, slow or down, or
  * 003_visits.sql has not been run: the pill simply stays hidden. Pages of other sites get 403, like every endpoint (`ourPage`, Sec-Fetch-Site).
  */
@@ -48,10 +51,20 @@ const reply = (body: string, status = 200) =>
   new Response(body, { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const total = (visits: number | null) => reply(JSON.stringify({ visits }));
 
+/** A count is real only on the main host; a preview deploy reads instead */
+export function countsHere(request: Request): boolean {
+  try {
+    return new URL(request.url).hostname === PRODUCTION_HOST;
+  } catch {
+    return false;
+  }
+}
+
 /** The reply, with the fetch and the clock from outside so verify can play it */
 export async function visitsReply(request: Request, env: SupabaseEnv, fetcher: typeof fetch = fetch, now: () => number = Date.now): Promise<Response> {
-  const counting = request.method === 'POST';
-  if (!(counting ? mayCountVisit(request) : mayReadConfig(request))) return reply(NOT_OURS, 403);
+  const post = request.method === 'POST';
+  if (!(post ? mayCountVisit(request) : mayReadConfig(request))) return reply(NOT_OURS, 403);
+  const counting = post && countsHere(request);
   if (!counting && memo && now() < memo.until) return total(memo.visits);
   const visits = readVisits(await rpc(env, counting ? 'increment_visit' : 'visit_count', {}, fetcher));
   if (visits !== null) memo = { until: now() + VISITS_KEEP_S * 1000, visits: Math.max(visits, memo?.visits ?? 0) };
