@@ -1,8 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-21 (campus room Sprint 1, local only, on `feat/campus-room`; true online count across PeerJS channels). Update this file at the end of every session._
+_Last updated: 2026-12-21 (campus room Sprint 2 on `feat/campus-room`: `?net=do` client, room Worker deployed, Pages Preview waiting on the dashboard binding). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Campus room Sprint 2, branch `feat/campus-room`. Commit `e798b7f`. NOT pushed, NOT merged. Deployed: ONLY the room
+  Worker `mvit-campus-room`** (version `ae8080d5-1eef-4078-8089-0cded859de1f`, no route, no workers.dev: reachable only through a
+  binding). No Pages deploy (Preview or Production), root `wrangler.jsonc`, `votes.ts`, `VOTES` KV, `/api/visits`, Demo Chat and
+  `preview` untouched. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (534: 8 new), `npm run build` exit 0.
+  - **Client (AGENTS.md row `roomClient.ts`):** only with `?net=do`, never on `mvit-world.pages.dev`. One shared crowd for both
+    campuses; `createNetSwitch` uses the room while it runs and hands over to PeerJS (8 s hold) on: probe unbound, no open in 5 s, 503 /
+    closed before open, 4029 budget, 4030 full, or a second drop. Room now relays duel invites, waves, acts, notes, chits (match stays P2P).
+    Up to 59 others (`MAX_CROWD`); still 7 heroes + one instanced body: Full outdoor 58 calls with 50 in the room. Glide interpolation
+    (`GLIDE`): steady at 150 ms, 250 ms and 1 s rounded updates. `?net=1`: "DO Room · N ms" / "PeerJS · chN" and the fallback reason.
+  - **Local bot re-run after the relay changes** (50 bots, 30 s): in 61.5 msg/s, out 257 msg/s, 44 B/s up / 952 B/s down per player,
+    118 ms median / 182 ms 95th, ~11,000 req/hour (~6 h/day at 65k), duel relay OK, empty room no timer, rebuild INTACT.
+  - **Waiting on the user (Cloudflare dashboard):** Workers & Pages → mvit-world → Settings → Bindings → **Preview** → Add → Durable Object
+    namespace: variable `CAMPUS_ROOM`, Worker `mvit-campus-room`, class `CampusRoom`; Save. Also run `supabase/005_presence.sql` in the
+    Supabase SQL Editor (for the PeerJS total).
+  - **Next (only on the user's word):** `npx wrangler pages deploy dist --branch=feat-room`, check `/api/room` GET `{"room":true}` and a
+    101 upgrade on Preview, then the short Preview 50-bot test (room-bots needs a Preview-host mode first: it refuses non-local hosts today)
+    and a two-phone `?net=do` walk (it shows the read-out too); watch mvit-campus-room Metrics for a day before Production.
 - **2026-12-21: Campus room Sprint 1 + true online count, branch `feat/campus-room` (cut from `main` `275b661`; no New Year work). Commit
   `9a62fd4`. NOT pushed, NOT merged, NOTHING deployed** (no Pages deploy, no Worker deploy, no Supabase SQL run, root `wrangler.jsonc`,
   `votes.ts`, `VOTES` KV, `/api/visits` and Demo Chat untouched). `npx tsc --noEmit` clean (now also checks `workers/`), `npm run verify`
