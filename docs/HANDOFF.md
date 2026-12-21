@@ -3,6 +3,27 @@
 _Last updated: 2026-12-21 (room default on Preview `feat-room` `1a9b8e9f`; room Worker `c15ac43e`; KV list audit, no votes change). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Votes KV `list()` fix shipped to Production on the user's approval.** `fix/votes-kv-list` merged into `main` as **`0f54cb6`**
+  (on `main`: tsc clean, verify ALL CHECKS PASSED (509), build exit 0), pushed `origin/main`. **Production deployment
+  `8af7d099-0957-4ab7-95e6-665d47e18388`** (https://8af7d099.mvit-world.pages.dev); https://mvit-world.pages.dev serves `index-DEJjMLlR.js`.
+  - **Checks after the deploy (read-only, no test votes):** `/api/votes` twice: `x-votes-cache` MISS then HIT (MAA); 31 cards, 663 votes before
+    the deploy and 666 after (3 live votes in between), none of the 663 missing, `kept: true`. `/api/config` `{"chat":{"enabled":true}}`;
+    `/api/visits` 200 `{"visits":486}` from our page, a bare request 403.
+  - **Watch:** Workers KV, VOTES, Metrics: Lists should fall from ~900/day to at most 288 per data centre per day.
+  - **Untouched:** `feat/campus-room` (room work, Preview `feat-room`), `preview` (New Year 2027).
+- **2026-12-21: Votes KV `list()` fix, branch `fix/votes-kv-list` (cut from `main` `275b661`), commit `73f6a55`. NOT pushed, NOT merged,
+  Production untouched (`index-DMQ5TlxA.js`).** Preview `b1aa1953` (alias https://fix-votes.mvit-world.pages.dev). tsc clean, verify ALL
+  CHECKS PASSED (509: 1 new), build exit 0. (The campus room work is on `feat/campus-room`, see its own HANDOFF.)
+  - **Why lists ran ~900/day:** every open page GETs `/api/votes` every 60 s (and on each tab return); the server's 120 s list throttle lived
+    in one isolate's memory, so each fresh isolate listed at once.
+  - **Fix:** `functions/api/votes.ts`: GET serves the listed summary from `caches.default` for 5 min from its listing (per data centre and
+    host); POST writes the voter key exactly as before (same key, '' value, `{ cards }` metadata), then adds the vote to the cached copy,
+    never lists, never stretches its expiry; a vote KV refuses is left out so the device resends it. `x-votes-cache` HIT / MISS / MEM.
+    `src/core/data/voteSync.ts`: every 5 min, a tab return only past 2.5 min, a vote at once.
+  - **Preview tests:** Preview has **no `VOTES` binding** (`kept: false`, MEM: Preview never lists KV), so the cache path cannot run there.
+    A temporary probe (never committed, deployed then removed) showed `caches.default` works on `*.pages.dev`: MISS, then HIT, HIT.
+  - **Next (user):** approve merge to `main` + Production deploy; after it, `curl -sD- https://mvit-world.pages.dev/api/votes` twice:
+    MISS then HIT; KV Lists should drop to a few hundred a day at most (288 per data centre per day, only while pages are open).
 - **2026-12-21: Room default on Preview, dashboard "errors" explained, KV list audit. Branch `feat/campus-room`, commit `2543b8c`. NOT pushed,
   NOT merged.** Room Worker redeployed (version `c15ac43e-7bfd-4ccb-a335-bc41182f5e0f`); Pages Preview `1a9b8e9f` (alias feat-room,
   `index-0w13_wwF.js`). Production untouched (`index-DMQ5TlxA.js`); `votes.ts` and KV untouched. tsc clean, verify ALL CHECKS PASSED
