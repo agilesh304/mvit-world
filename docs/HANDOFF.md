@@ -1,8 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-21 (shipped the overnight run and the polish pass). Update this file at the end of every session._
+_Last updated: 2026-12-21 (Sprint 1: fullscreen, presence, online pill, on `fix/fullscreen-presence`, NOT merged). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Sprint 1 on branch `fix/fullscreen-presence` (cut from `main` `5db16c0`; no New Year work, no chat hotfix), NOT merged,
+  Production untouched.** Commit **`e297451`**. Preview deploy **`dd0c60cc`** (https://dd0c60cc.mvit-world.pages.dev, alias
+  https://fix-presence.mvit-world.pages.dev). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (492); draw calls unchanged
+  (Full worst 47, Fast 43).
+  - **Fullscreen:** the "turn your phone" helper (`.screen-help`, z 70) sat over the top status strip on an upright phone and took every
+    later tap on ⛶ and ⚙; it now sits 3rem lower. The handler itself was already synchronous. Also: a rejected `{ navigationUI }` request
+    is retried plainly, exit falls back to WebKit's, and the icon resyncs from the document on resize, focus and visibility too.
+  - **Presence:** every reconnect called `crowd.clear()` and every connection gets new ids, so all remote players vanished together and
+    respawned. Now `drop(true)` holds the crowd for `GRACE_MS` (8 s, crowd.ts `hold`/`expire`), the next roster adopts each by their card
+    onto the new id; `leave`/`sleep` still clear. Lost-hub reconnects use `relink()` (jitter + back-off up to 1.6^4); `CONNECT_MS` 10 s.
+    React effects never restart PeerJS (`joinCampus` re-runs only re-send the card).
+  - **🟢 X online:** `ui/OnlinePill.tsx` in the status strip (`onlineCount`: others + 1, hidden off-channel).
+  - **Merge order:** `hotfix/chat-send-lock` first (a re-keyed peer would close an open chat sheet; with the hotfix it closes cleanly).
+  - **Next (on approval):** merge both branches into `main`, deploy Production; later merge `main` into `preview`.
 - **2026-12-21: Shipped to Production on the user's approval** (after their phone test of Preview `ea80708f`; they ran
   `supabase/003_visits.sql` first). `preview` pushed to `origin/preview`, merged into `main` with the merge commit **`624f4ef`**, pushed
   to `origin/main` (same tree as `preview` `65012fb`). Production deployment **`eed5d1aa-dbc8-4261-a532-733c41882561`**
