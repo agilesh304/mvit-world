@@ -1,0 +1,18 @@
+// The campus room (src/core/room/roomCore.ts): its own tiny Worker, separate from the Pages project. NOT deployed in Sprint 1.
+// Local: npx wrangler dev -c workers/campus-room/wrangler.jsonc --var ROOM_TEST:1   then   node scripts/room-bots.mjs
+// Pages reaches it through a Durable Object binding set in the Cloudflare dashboard (Preview first), never through the root wrangler.jsonc.
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "mvit-campus-room",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-08",
+	// no public address: only the Pages Function's binding reaches the room
+	"workers_dev": false,
+	"preview_urls": false,
+	"durable_objects": {
+		"bindings": [{ "name": "ROOM", "class_name": "CampusRoom" }]
+	},
+	// SQLite-backed (the only kind on the free plan)
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["CampusRoom"] }],
+	"observability": { "enabled": false }
+}

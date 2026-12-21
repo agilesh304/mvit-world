@@ -93,7 +93,13 @@ import {
 import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
 import { askFullscreen, enterFullscreen, fullscreenOn, isInAppBrowser, syncFullscreen } from '../src/core/fullscreen';
 import { GRACE_MS } from '../src/core/presence/campusNet';
-import { onlineCount } from '../src/ui/OnlinePill';
+import { onlineCount, onlineSplit } from '../src/ui/OnlinePill';
+import { CHANNELS as CAMPUS_CHANNELS } from '../src/core/presence/campusNet';
+import { TALLY, presenceAsked, readTotal } from '../src/core/presence/presenceTotal';
+import { campusLane as laneOf, hubId as hubIdOf, readHubId } from '../src/core/presence/lane';
+import { PRESENCE_CHANNELS, forgetPresence, presenceReply, readBeat } from '../functions/api/presence';
+import { CLOSE, ROOM, ROOM_LIMITS, RoomCore, type Budget, type RoomPort, type Seat } from '../src/core/room/roomCore';
+import { roomReply } from '../functions/api/room';
 import { SCREEN_ICON, ScreenButton } from '../src/ui/ScreenButton';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
@@ -8254,6 +8260,353 @@ pending.push((async () => {
   check('the sleigh\'s sign by APJ Space never reaches the top-right HUD: capped width with an ellipsis (narrower on a 360-430 px tall landscape phone), placed no higher than under the status strip',
     /className="name-plate sleigh-sign"/.test(sign) && /calculatePosition=\{signPlace\}/.test(sign) && /hud-top-strip/.test(sign) && /Math\.max\(/.test(sign) &&
     /max-width: min\(56vw, 420px\);\s*overflow: hidden;\s*text-overflow: ellipsis;/.test(signCss) && /max-height: 430px\)[\s\S]*?max-width: min\(40vw, 300px\)/.test(signCss));
+}
+
+// ================================================================ ₹0 multiplayer: the true online count (PeerJS) and the campus room (Sprint 1)
+console.log('\n== Online count across channels, campus room ==');
+// ---- 🟢 X online on PeerJS: the whole channel, not the name tags; and the hubs' summed total across channels (presenceTotal.ts)
+pending.push((async () => {
+  // ten on one channel: every pill says 10 (MOST_TAGS = 6 name tags and HERO_REMOTES = 7 heroes are drawing caps, not the count)
+  {
+    const w = new FakeWorld();
+    const ten = Array.from({ length: 10 }, (_, i) => w.device(`P${i}`));
+    ten.forEach((d) => d.enter());
+    await w.run(30);
+    const counts = ten.map((d) => onlineCount(d.campus.status.get()));
+    const live = readFileSync('src/core/presence/LiveLayer.tsx', 'utf8');
+    const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
+    check('🟢 X online counts the whole channel (hub and every guest, up to 16): ten players on one channel read 10 on every screen, never the 6 name tags or 7 heroes drawn',
+      counts.every((n) => n === 10) && ten.every((d) => d.campus.where().channel === 0) && /MOST_TAGS = 6/.test(live) && !/MOST_TAGS|HERO_REMOTES/.test(pill),
+      counts.join(','));
+  }
+  // a slow mobile path to the first hub (11 s, past CONNECT_MS): players 11-18 hop to the next channel and stay there (their knock back is as
+  // slow), so channel 0 alone would look stuck at 10. With the hubs' reports every screen reads 18; only the hubs ask, about every 45 s
+  {
+    const w = new FakeWorld();
+    w.presence = { rows: new Map(), calls: [], down: false };
+    const near = Array.from({ length: 10 }, (_, i) => w.device(`N${i}`));
+    const far = Array.from({ length: 8 }, (_, i) => w.device(`F${i}`, 0, false, '', [hubIdOf(0)]));
+    near.forEach((d) => d.enter());
+    await w.run(10);
+    far.forEach((d) => d.enter());
+    await w.run(90);
+    const all = [...near, ...far];
+    const where = all.map((d) => d.campus.where().channel).join('');
+    const split = near.every((d) => d.campus.where().channel === 0) && far.every((d) => d.campus.where().channel === 1);
+    const locals = all.map((d) => d.campus.status.get().others + 1);
+    const pills = all.map((d) => onlineCount(d.campus.status.get()));
+    const splits = all.map((d) => onlineSplit(d.campus.status.get()));
+    const callers = new Set(w.presence.calls.map((c) => c.by));
+    const hubNames = all.filter((d) => d.campus.where().hub).map((d) => w.presence!.calls.find((c) => c.channel === d.campus.where().channel)?.by);
+    const perHour = (w.presence.calls.length / 100) * 3600;
+    check('split channels (10 on the first, 8 on a slow path to the next) each read 18: their own count is 10 and 8, the hubs\' summed total 18; "10 in this view · 18 total" in the hint',
+      split && locals.slice(0, 10).every((n) => n === 10) && locals.slice(10).every((n) => n === 8) && pills.every((n) => n === 18) &&
+      splits[0]?.here === 10 && splits[0]?.total === 18 && splits[10]?.here === 8 && COPY.general.hud.onlineSplit(10, 18) === '10 in this view · 18 total',
+      `channels ${where}, local ${locals.join(',')}, pills ${pills.join(',')}`);
+    check('only a channel\'s hub reports (guests make no request): 2 callers here, about 80 requests an hour per channel, the channel and count it sends are its own',
+      callers.size === 2 && hubNames.every((n) => n && callers.has(n)) && w.presence.calls.length <= 6 && perHour <= 2 * (3600 / (TALLY.everyMs / 1000)) * 1.5 &&
+      w.presence.calls.every((c) => readHubId(c.hub)?.channel === c.channel && c.count >= 1 && c.count <= 16),
+      `callers ${[...callers].join(',')}, ${w.presence.calls.length} calls in 100 s, counts ${w.presence.calls.map((c) => `${c.channel}:${c.count}`).join(' ')}`);
+    // the first channel's hub leaves: through the hand-over its old guests never read less than the 17 still here
+    const hub0 = near.find((d) => d.campus.where().hub)!;
+    const rest = near.filter((d) => d !== hub0);
+    hub0.campus.sleep();
+    let lowest = Infinity;
+    for (let i = 0; i < 80; i++) {
+      await w.run(0.1);
+      for (const d of rest) lowest = Math.min(lowest, onlineCount(d.campus.status.get()) ?? 0);
+    }
+    // Supabase off or 005 never run: no total comes, and after TALLY.keepMs each channel reads its own count again
+    w.presence.down = true;
+    await w.run(TALLY.keepMs / 1000 + 50);
+    const back = [...rest, ...far].map((d) => onlineCount(d.campus.status.get()));
+    check('through a hub hand-over the pill never drops below the players still here (the total is kept, the max taken); with no total (no Supabase, 005 not run) it falls back to the channel\'s own count',
+      lowest >= 17 && back.slice(0, rest.length).every((n) => n === 9) && back.slice(rest.length).every((n) => n === 8),
+      `lowest ${lowest}, after ${back.join(',')}`);
+  }
+  // the pill's sums: the larger of the two, so a stale or low total never hides the players next to you
+  const floor = [onlineCount({ on: true, others: 9, total: 5 }), onlineCount({ on: true, others: 9, total: 18 }), onlineCount({ on: true, others: 0 }), onlineCount({ on: false, others: 0, total: 18 })];
+  check('the pill shows max(this channel, total): 10 with a stale total of 5, 18 with 18, nothing off campus; totals outside 1..64 are never taken',
+    floor.join() === '10,18,1,' && onlineSplit({ on: true, others: 9, total: 5 }) === null && [0, 65, 1.5, '18', null, -1].every((v) => readTotal(v) === null) && readTotal(64) === 64 &&
+    presenceAsked('mvit-world.pages.dev', '') && presenceAsked('e83cb7aa.mvit-world.pages.dev', '') && !presenceAsked('localhost', '') && presenceAsked('localhost', '?presence=1') &&
+    (['general', 'local'] as const).every((v) => COPY[v].hud.onlineSplit(10, 18).includes('10') && COPY[v].hud.onlineSplit(10, 18).includes('18')) &&
+    /\?net=1|get\('net'\) === '1'/.test(readFileSync('src/ui/OnlinePill.tsx', 'utf8')));
+})());
+
+// ---- /api/presence and 005_presence.sql: lanes never mix, only our pages write, null (200) when Supabase is not ready
+pending.push((async () => {
+  const SB = { SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_TESTKEY0000' };
+  const rows = new Map<string, { players: number; at: number }>();
+  const calls: string[] = [];
+  let broken = false;
+  let clock = 5_000_000;
+  const sum = (lane: string) => {
+    const fresh = [...rows].filter(([k, r]) => k.startsWith(`${lane}:`) && clock - r.at < 100000);
+    return { total: fresh.reduce((a, [, r]) => a + r.players, 0), channels: fresh.length };
+  };
+  const sb = (async (url: string, init: RequestInit) => {
+    const name = String(url).split('/rpc/')[1];
+    const args = JSON.parse(String(init.body)) as { p_lane: string; p_channel?: number; p_players?: number };
+    calls.push(`${name}(${args.p_lane}${args.p_channel !== undefined ? `,${args.p_channel},${args.p_players}` : ''})`);
+    if ((init.headers as Record<string, string>).apikey !== SB.SUPABASE_SECRET_KEY) return new Response('{}', { status: 401 });
+    if (broken) return new Response('{"message":"function public.presence_beat does not exist"}', { status: 404 });
+    if (name === 'presence_beat') rows.set(`${args.p_lane}:${args.p_channel}`, { players: args.p_players!, at: clock });
+    return new Response(JSON.stringify(sum(args.p_lane)), { status: 200 });
+  }) as unknown as typeof fetch;
+  const post = async (host: string, body: unknown, headers: Record<string, string> = { origin: `https://${host}` }, env = SB) => {
+    const r = await presenceReply(new Request(`https://${host}/api/presence`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }), env, sb, () => clock);
+    return { status: r.status, json: (await r.json()) as { total?: unknown; channels?: unknown; error?: unknown } };
+  };
+  const live = 'mvit-world.pages.dev';
+  const pv = 'feat-room.mvit-world.pages.dev';
+  const faults: string[] = [];
+  forgetPresence();
+  const a = await post(live, { channel: 0, hubId: hubIdOf(0), count: 10 }, { origin: `https://${live}`, 'cf-connecting-ip': '1.1.1.1' });
+  const b = await post(live, { channel: 1, hubId: hubIdOf(1), count: 8 }, { 'sec-fetch-site': 'same-origin', 'cf-connecting-ip': '1.1.1.1' });
+  if (a.json.total !== 10 || b.json.total !== 18 || b.json.channels !== 2) faults.push(`live ${JSON.stringify([a.json, b.json])}`);
+  const p = await post(pv, { channel: 0, hubId: hubIdOf(0, 'pv'), count: 3 });
+  if (p.json.total !== 3 || sum('live').total !== 18) faults.push(`preview wrote ${JSON.stringify(p.json)} / live ${sum('live').total}`);
+  const before = calls.length;
+  const pvLive = await post(pv, { channel: 2, hubId: hubIdOf(2), count: 16 }); // `?chan=live` on a Preview deploy: reads the live total only
+  const livePv = await post(live, { channel: 1, hubId: hubIdOf(1, 'pv'), count: 16 });
+  if (pvLive.json.total !== 18 || livePv.json.total !== 3 || calls.slice(before).some((c) => c.startsWith('presence_beat')) || rows.has('live:2') || rows.get('pv:1')) faults.push(`crossed lanes ${calls.slice(before).join(' ')}`);
+  const priv = await post(pv, { channel: 0, hubId: hubIdOf(0, 'duel1'), count: 4 });
+  if (priv.status !== 200 || priv.json.total !== null) faults.push(`a private lane ${JSON.stringify(priv.json)}`);
+  // the count is clamped, the channel must be the hub id's own, junk writes nothing
+  clock += 30000;
+  const big = await post(live, { channel: 0, hubId: hubIdOf(0), count: 99 });
+  clock += 30000;
+  const small = await post(live, { channel: 0, hubId: hubIdOf(0), count: 0 });
+  const junk = await Promise.all([
+    post(live, { channel: 1, hubId: hubIdOf(0), count: 5 }), post(live, { channel: 4, hubId: 'mvit-campus-v2-hub-4', count: 5 }), post(live, { channel: 0, hubId: hubIdOf(0), count: 'ten' }),
+    post(live, { channel: 0, hubId: 'somebody-else', count: 5 }), post(live, 'not json'),
+  ]);
+  if (big.json.total !== 16 + 8 || small.json.total !== 1 + 8 || junk.some((j) => j.status !== 200 || j.json.total !== null)) faults.push(`clamp ${JSON.stringify([big.json, small.json, junk.map((j) => j.json)])}`);
+  // a caller writing the same channel again within PRESENCE_GAP_S only reads
+  forgetPresence();
+  const n0 = calls.length;
+  await post(live, { channel: 3, hubId: hubIdOf(3), count: 2 }, { origin: `https://${live}`, 'cf-connecting-ip': '9.9.9.9' });
+  await post(live, { channel: 3, hubId: hubIdOf(3), count: 12 }, { origin: `https://${live}`, 'cf-connecting-ip': '9.9.9.9' });
+  if (calls.slice(n0).join() !== 'presence_beat(live,3,2),presence_total(live)' || rows.get('live:3')?.players !== 2) faults.push(`spun ${calls.slice(n0).join(' ')}`);
+  // other sites and bare calls: 403, nothing written
+  for (const h of [{ origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'none' }, {}, { origin: 'https://mvit-world.pages.dev.evil.example' }]) {
+    const r = await post(live, { channel: 2, hubId: hubIdOf(2), count: 5 }, h);
+    if (r.status !== 403 || 'total' in r.json) faults.push(`${JSON.stringify(h)} ${r.status}`);
+  }
+  if (rows.has('live:2')) faults.push('a refused call wrote');
+  // Supabase not set up, or 005 not run: { total: null }, 200, and the pill keeps its own count
+  const off = await post(live, { channel: 0, hubId: hubIdOf(0), count: 5 }, { origin: `https://${live}` }, {});
+  broken = true;
+  clock += 30000;
+  const unrun = await post(live, { channel: 0, hubId: hubIdOf(0), count: 5 });
+  broken = false;
+  if (off.status !== 200 || off.json.total !== null || unrun.status !== 200 || unrun.json.total !== null) faults.push(`not ready ${JSON.stringify([off, unrun])}`);
+  const read = await presenceReply(new Request(`https://${live}/api/presence`, { headers: { origin: `https://${live}` } }), SB, sb, () => clock);
+  const readJson = (await read.json()) as { total: unknown };
+  if (read.status !== 200 || typeof readJson.total !== 'number') faults.push(`GET ${read.status} ${JSON.stringify(readJson)}`);
+  if (calls.some((c) => !/^presence_(beat|total)\((live|pv)/.test(c))) faults.push(`called ${calls.join(' ')}`);
+  check('/api/presence: a hub\'s POST writes its channel and answers the lane\'s summed total; Production writes only the live lane and a Preview deploy only its own pv lane (each reads the other), private lanes nothing; counts clamped to 1..16, a channel must be its hub id\'s own, one write per caller and channel in 20 s; foreign pages 403; without Supabase or before 005_presence.sql { total: null } with 200',
+    faults.length === 0, faults.slice(0, 4).join('; ') || `${calls.length} calls`);
+})());
+{
+  const sql = readFileSync('supabase/005_presence.sql', 'utf8');
+  const fn = readFileSync('functions/api/presence.ts', 'utf8');
+  check('supabase/005_presence.sql: idempotent (created if missing, nothing seeded), RLS on with no policy, nothing for anon or authenticated, both functions SECURITY INVOKER with an empty search_path, EXECUTE only for the service role, no IP or player stored',
+    /create table if not exists public\.campus_presence \(/.test(sql) && /alter table public\.campus_presence enable row level security;/.test(sql) &&
+    /revoke all on public\.campus_presence from anon, authenticated;/.test(sql) && !/create policy/i.test(sql) && !/security definer/i.test(sql) &&
+    (sql.match(/security invoker\s*set search_path = ''/g) ?? []).length === 2 &&
+    /revoke execute on function public\.presence_total\(text\) from public, anon, authenticated;/.test(sql) &&
+    /revoke execute on function public\.presence_beat\(text, integer, integer\) from public, anon, authenticated;/.test(sql) &&
+    /grant execute on function public\.presence_beat\(text, integer, integer\) to service_role;/.test(sql) &&
+    /players between 1 and 16/.test(sql) && /channel between 0 and 3/.test(sql) && /interval '100 seconds'/.test(sql) && !/\bip\b|device|peer|name text|drop |truncate /i.test(sql.replace(/--[^\n]*/g, '')));
+  check('/api/presence agrees with the game: 4 channels, a beat clamped to 16, the hub id read back to its lane and channel; it never touches votes, visits or chat',
+    PRESENCE_CHANNELS === CAMPUS_CHANNELS && readHubId(hubIdOf(2))?.channel === 2 && readHubId(hubIdOf(1, 'pv'))?.lane === 'pv' && readHubId('mvit-campus-v2-hub-12') === null &&
+    readBeat({ channel: 0, hubId: hubIdOf(0), count: 40 })?.count === TALLY.maxChannel && readBeat({ channel: 1, hubId: hubIdOf(0), count: 3 }) === null &&
+    !/VOTES|votes|visit_count|increment_visit|chat_/.test(fn.replace(/\/\*\*[\s\S]*?\*\//g, '').replace(/import[^\n]*\n/g, '')) && laneOf('feat-room.mvit-world.pages.dev', '') === 'pv');
+}
+
+// ---- the campus room (workers/campus-room, src/core/room/roomCore.ts): played on a made-up runtime
+{
+  const T0 = Date.UTC(2026, 11, 21, 6, 0, 0);
+  const makeRoom = (o: { seats?: Seat[]; budget?: Budget | null; limit?: { refuse: number; close: number } } = {}) => {
+    const box = {
+      t: T0,
+      timerAt: 0,
+      inbox: new Map<string, Array<Record<string, any>>>(),
+      closed: new Map<string, number>(),
+      kept: new Map<string, Seat>(),
+      saves: [] as Budget[],
+      pings: new Map<string, number>(),
+      room: null as unknown as RoomCore,
+    };
+    const port: RoomPort = {
+      send: (id, text) => void (box.inbox.get(id) ?? box.inbox.set(id, []).get(id)!).push(JSON.parse(text)),
+      close: (id, code) => void box.closed.set(id, code),
+      keep: (s) => void box.kept.set(s.id, structuredClone(s)),
+      lastPing: (id) => box.pings.get(id) ?? 0,
+      later: (at) => void (box.timerAt = box.timerAt && box.timerAt <= at ? box.timerAt : at),
+      save: (b) => void box.saves.push({ ...b }),
+    };
+    box.room = new RoomCore(port, () => box.t, o.seats ?? [], o.budget ?? null, o.limit ?? ROOM_LIMITS['']);
+    const run = (ms: number) => {
+      const end = box.t + ms;
+      while (box.timerAt && box.timerAt <= end) {
+        box.t = box.timerAt;
+        box.timerAt = 0;
+        box.room.tick();
+      }
+      box.t = end;
+    };
+    const say = (id: string, msg: unknown) => box.room.message(id, typeof msg === 'string' ? msg : JSON.stringify(msg));
+    const join = (id: string, name = id, at: [number, number] | null = null) => {
+      box.room.open(id);
+      say(id, { t: 'hi', card: { name, dept: 'CSE', colour: '#123456', style: 'neutral', duel: 1 } });
+      if (at) say(id, { t: 'p', p: [at[0], 0, at[1], 0, 0] });
+    };
+    const got = (id: string, t?: string) => (box.inbox.get(id) ?? []).filter((m) => !t || m.t === t);
+    return { box, run, say, join, got };
+  };
+
+  // joining: the newcomer gets everyone (cards read through readCard), the others a '+'; a move is batched with others of the moment
+  {
+    const r = makeRoom();
+    r.join('a', 'Agi<script>');
+    r.join('b', 'Bala');
+    const all = r.got('b', 'all')[0];
+    const plus = r.got('a', '+');
+    r.say('a', { t: 'p', p: [1, 0, 1, 0, 0] });
+    r.box.t += 50;
+    r.say('a', { t: 'p', p: [2, 0, 1, 0, 0] });
+    r.box.t += 50;
+    r.say('b', { t: 'p', p: [5, 0, 5, 0, 0] });
+    r.say('a', { t: 'p', p: [3, 0, 1, 0, 0] });
+    const sentBefore = r.box.room.stats.out;
+    r.run(200);
+    const toB = r.got('b', 's');
+    const flushes = r.box.room.stats.flushes;
+    check('the room: a newcomer gets everyone here once (cards through readCard: no markup), the others a "+"; three moves inside 150 ms go out as one combined update with the latest place',
+      all?.me === 'b' && all.who.length === 1 && all.who[0][1].name === 'Agiscript' && plus.length === 1 && plus[0].id === 'b' &&
+      toB.length === 1 && JSON.stringify(toB[0].s) === JSON.stringify([['a', 3, 0, 1, 0, 0]]) && flushes === 1 && r.box.room.stats.out - sentBefore === 2,
+      `${JSON.stringify(toB)} flushes ${flushes}`);
+    // quiet: the flush, the far rows' second and the save run out, then no timer is left (the runtime can hibernate)
+    r.run(10000);
+    const quiet = !r.box.timerAt && !r.box.room.wantsTimer() && r.box.saves.length >= 1;
+    // a seat on the socket carries the place: a room rebuilt from the sockets alone (after hibernation) shows it to the next newcomer exactly
+    const seats = [...r.box.kept.values()];
+    const woke = makeRoom({ seats, budget: r.box.saves.at(-1) ?? null });
+    woke.box.t = r.box.t + 60000;
+    for (const s of seats) woke.box.pings.set(s.id, woke.box.t); // standing, still saying ping (answered by the runtime)
+    woke.join('c', 'Chitra');
+    const seen = woke.got('c', 'all')[0]?.who.map((w: any[]) => `${w[0]}:${w[1].name}:${JSON.stringify(w[2])}`).sort().join(' ');
+    check('a quiet room holds no timer (one-shot flushes only, nothing repeating), and a room rebuilt from its sockets\' seats after hibernation shows every standing player where they stood, with no SQLite write per move',
+      quiet && seen === 'a:Agiscript:[3,0,1,0,0] b:Bala:[5,0,5,0,0]' && woke.box.room.counted() >= (r.box.saves.at(-1)?.units ?? 0),
+      `quiet ${quiet} (timer ${r.box.timerAt}), saw ${seen}`);
+    const src = readFileSync('src/core/room/roomCore.ts', 'utf8') + readFileSync('workers/campus-room/src/index.ts', 'utf8');
+    check('the room never runs a repeating timer: no setInterval anywhere in it, one setTimeout (re-armed only when the core asks), the keepalive answered by the runtime (setWebSocketAutoResponse ping/pong), sockets accepted for hibernation and seats kept on them',
+      !/setInterval/.test(src) && (src.match(/setTimeout\(/g) ?? []).length === 1 && /setWebSocketAutoResponse\(new runtime\.WebSocketRequestResponsePair\('ping', 'pong'\)\)/.test(src) &&
+      /this\.ctx\.acceptWebSocket\(server\)/.test(src) && /serializeAttachment\(seat\)/.test(src) && /deserializeAttachment\(\)/.test(src) && /getWebSocketAutoResponseTimestamp/.test(src));
+  }
+  // nearby in full, everyone else rounded and at most once a second
+  {
+    const r = makeRoom();
+    for (let i = 0; i < 30; i++) r.join(`p${i}`, `P${i}`, [i * 10.123, 0]);
+    r.run(1100);
+    r.box.inbox.clear();
+    for (let i = 0; i < 30; i++) r.say(`p${i}`, { t: 'p', p: [i * 10.123, 0, 0.5, 0, 0] });
+    r.run(160);
+    const first = r.got('p0', 's');
+    const nearIds = (first[0]?.s ?? []).map((w: any[]) => w[0]);
+    const farRows = first[0]?.f ?? [];
+    r.box.inbox.clear();
+    for (let i = 0; i < 30; i++) r.say(`p${i}`, { t: 'p', p: [i * 10.123, 0, 0.75, 0, 0] });
+    r.run(160);
+    const second = r.got('p0', 's');
+    r.run(1000);
+    const third = r.got('p0', 's');
+    const rounded = farRows.every((w: any[]) => Number.isInteger(w[1]) && Number.isInteger(w[3]));
+    check(`each player gets the moves of their ${ROOM.near} nearest in full every flush, and everyone else's rounded at most once a second`,
+      nearIds.length === ROOM.near && nearIds.every((id: string, k: number) => id === `p${k + 1}`) && farRows.length === 30 - 1 - ROOM.near && rounded &&
+      second.length === 1 && !second[0].f && third.length === 2 && third[1].f?.length === 30 - 1 - ROOM.near && !third[1].s.length,
+      `near ${nearIds.length}, far ${farRows.length} rounded ${rounded}, then ${second.length}/${third.length} messages`);
+  }
+  // duels: five fields to the addressee alone, paced; no text, no names
+  {
+    const r = makeRoom();
+    ['a', 'b', 'c'].forEach((id) => r.join(id));
+    r.say('a', { t: 'duel', to: 'b', d: { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890', text: 'hello there' } });
+    r.say('a', { t: 'duel', to: 'b', d: { k: 'cancel', id: 'abcde12345', g: 'pen', room: 'fghij67890' } }); // too soon
+    r.box.t += ROOM.duelGapMs;
+    r.say('a', { t: 'duel', to: 'nobody', d: { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890' } });
+    r.say('a', { t: 'duel', to: 'a', d: { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890' } });
+    r.box.t += ROOM.duelGapMs;
+    r.say('a', { t: 'duel', to: 'b', d: { k: 'invite', id: 'NOT VALID', g: 'pen', room: 'fghij67890' } });
+    const b = r.got('b', 'duel');
+    check('a duel crosses the room to its addressee alone with its five checked fields (typed text dropped, the sender is the room\'s id), one per 0.4 s; to nobody, to oneself or malformed it goes nowhere',
+      b.length === 1 && b[0].from === 'a' && Object.keys(b[0].d).sort().join() === 'g,id,k,room' && r.got('c', 'duel').length === 0 && r.got('a', 'duel').length === 0,
+      JSON.stringify(b));
+    // a client that floods is closed, before it can eat the day's requests
+    for (let i = 0; i < 40; i++) r.say('c', { t: 'p', p: [1, 0, 1, 0, 0] });
+    check('a client sending faster than 8 a second (a burst of 16) is closed (4002); moves at 4 a second never are', r.box.closed.get('c') === CLOSE.fast && !r.box.closed.has('a'));
+  }
+  // the budget: counted per connect and message (pings too), saved now and then, new players refused past `refuse`, all closed past `close`
+  {
+    const r = makeRoom({ limit: { refuse: 3, close: 5 } });
+    r.join('a');
+    r.box.room.open('b'); // 4 requests counted (two connects): past 3
+    const refused = r.box.closed.get('b') === CLOSE.budget && !r.box.room.seats.has('b');
+    for (let i = 0; i < 25; i++) {
+      r.box.t += 200;
+      r.say('a', { t: 'p', p: [i, 0, 0, 0, 0] });
+    }
+    const allClosed = r.box.closed.get('a') === CLOSE.budget && r.box.room.seats.size === 0;
+    r.box.t = Date.UTC(2026, 11, 22, 0, 0, 1); // a new UTC day
+    r.join('c');
+    const nextDay = !r.box.closed.has('c') && r.box.room.seats.has('c');
+    check('the room counts its own requests (a connect 2, a message 1/20): past the lane\'s refuse limit a newcomer is closed with 4029 (back to PeerJS), past close everyone is; the count starts again at 00:00 UTC',
+      refused && allClosed && nextDay, `refused ${refused} closed ${allClosed} next day ${nextDay}`);
+    const s = makeRoom();
+    s.join('a', 'A', [0, 0]);
+    s.run(10000);
+    const u0 = s.box.room.counted();
+    s.box.t += 60000; // standing 70 s in all: seven pings answered by the runtime
+    s.box.pings.set('a', s.box.t);
+    s.join('b');
+    const pinged = s.box.room.counted() - u0 - ROOM.connectUnits - 1;
+    // a busy minute: hundreds of messages, a handful of SQLite writes
+    const w0 = s.box.saves.length;
+    for (let i = 0; i < 240; i++) {
+      s.box.t += 250;
+      s.say('a', { t: 'p', p: [i / 10, 0, 0, 0, 0] });
+      s.run(0);
+    }
+    const writes = s.box.saves.length - w0;
+    check('a standing player\'s auto-answered pings are counted as if billed (one per 10 s standing), and the count is saved to SQLite now and then, never per message (240 moves: at most 14 writes)',
+      pinged === 7 && writes >= 1 && writes <= 14 && ROOM_LIMITS[''].close + ROOM_LIMITS.pv.close <= 80000, `pings ${pinged}, writes ${writes}`);
+  }
+  // the room's files: a separate Worker with SQLite, no public address; the root wrangler.jsonc untouched; the way in answers 503 until bound
+  pending.push((async () => {
+    const wr = readFileSync('workers/campus-room/wrangler.jsonc', 'utf8');
+    const root = readFileSync('wrangler.jsonc', 'utf8');
+    const ask = (host: string, headers: Record<string, string>, search = '') => new Request(`https://${host}/api/room${search}`, { headers });
+    const up = (host: string) => ({ upgrade: 'websocket', origin: `https://${host}` });
+    const forwarded: string[] = [];
+    const ns = { idFromName: (n: string) => n, get: (id: unknown) => ({ fetch: async (req: Request) => (forwarded.push(`${id} ${new URL(req.url).search}`), new Response('ok', { status: 200 })) }) };
+    const status = async (req: Request, env: object) => (await roomReply(req, env)).status;
+    const codes = [
+      await status(ask('mvit-world.pages.dev', { origin: 'https://mvit-world.pages.dev' }), { CAMPUS_ROOM: ns }),
+      await status(ask('mvit-world.pages.dev', { upgrade: 'websocket', origin: 'https://evil.example' }), { CAMPUS_ROOM: ns }),
+      await status(ask('mvit-world.pages.dev', up('mvit-world.pages.dev')), {}),
+      await status(ask('feat-room.mvit-world.pages.dev', up('feat-room.mvit-world.pages.dev'), '?chan=duel1'), { CAMPUS_ROOM: ns }),
+      await status(ask('mvit-world.pages.dev', up('mvit-world.pages.dev'), '?lane=pv'), { CAMPUS_ROOM: ns }),
+      await status(ask('feat-room.mvit-world.pages.dev', up('feat-room.mvit-world.pages.dev')), { CAMPUS_ROOM: ns }),
+    ];
+    check('/api/room passes a WebSocket from our pages straight to its lane\'s room (Production the live room, Preview its own; a client\'s ?lane= is ignored); 426 without an upgrade, 403 from other sites, 503 { room: null } until the binding exists or for a private lane, so the game stays on PeerJS',
+      codes.join() === '426,403,503,503,200,200' && forwarded.join('|') === 'campus:live ?lane=|campus:pv ?lane=pv', `${codes.join()} ${forwarded.join('|')}`);
+    check('the room is its own Worker: a SQLite-backed Durable Object (new_sqlite_classes), no workers.dev or preview address, no third-party host; the root wrangler.jsonc stays without Durable Objects or pages_build_output_dir',
+      /"new_sqlite_classes": \["CampusRoom"\]/.test(wr) && /"workers_dev": false/.test(wr) && /"preview_urls": false/.test(wr) && !/"routes"|"route"/.test(wr) &&
+      !/durable_objects|pages_build_output_dir/.test(root) && /"binding": "VOTES"/.test(root) &&
+      !/https?:\/\/(?!127\.0\.0\.1|localhost)/.test(readFileSync('workers/campus-room/src/index.ts', 'utf8') + readFileSync('src/core/room/roomCore.ts', 'utf8') + readFileSync('src/server/roomRoute.ts', 'utf8') + readFileSync('functions/api/room.ts', 'utf8')));
+  })());
 }
 
 Promise.all(pending).then(() => {

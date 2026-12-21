@@ -24,6 +24,11 @@ export class FakeWorld {
   private jobs: Array<{ at: number; id: number; f: () => void; every?: number }> = [];
   private ids = 0;
   readonly broker = new Map<string, FakePeer>();
+  /**
+   * The campus-wide total (functions/api/presence.ts, supabase/005_presence.sql) played in memory, for worlds that turn it on: each hub's
+   * report keeps its lane and channel's count; the answer is the sum of those heard in the last 100 s. `down`: Supabase off or 005 not run
+   */
+  presence: { rows: Map<string, { count: number; at: number }>; calls: Array<{ by: string; channel: number; hub: string; count: number; at: number }>; down: boolean } | null = null;
 
   after = (ms: number, f: () => void, every?: number): number => {
     this.jobs.push({ at: this.now + ms, id: ++this.ids, f, every });
@@ -49,8 +54,11 @@ export class FakeWorld {
     this.now = end;
   }
 
-  /** `desk`: a laptop (CampusIO.desk), which goes for the hub's id before any phone. `lane`: its campus lane (CampusIO.lane) */
-  device(name: string, loads = 0, desk = false, lane = '') {
+  /**
+   * `desk`: a laptop (CampusIO.desk), which goes for the hub's id before any phone. `lane`: its campus lane (CampusIO.lane).
+   * `slowTo`: peer ids this device reaches only after 11 s (a slow mobile relay: longer than CONNECT_MS, so it never opens)
+   */
+  device(name: string, loads = 0, desk = false, lane = '', slowTo: string[] = []) {
     const votes = { book: {} as HypeBook };
     const peers: FakePeer[] = [];
     const heard: string[] = [];
@@ -59,6 +67,7 @@ export class FakeWorld {
     class Peer extends FakePeer {
       constructor(a?: unknown) {
         super(world, typeof a === 'string' ? a : `${name}-${++world.ids}`);
+        this.slowTo = slowTo;
         peers.push(this);
       }
     }
@@ -79,6 +88,18 @@ export class FakeWorld {
       tree: createStore<Chit | null>(null),
       desk,
       lane,
+      ...(this.presence
+        ? {
+            tally: (beat: { channel: number; hub: string; count: number }) => {
+              const pr = this.presence!;
+              pr.calls.push({ by: name, ...beat, at: this.now });
+              if (pr.down) return Promise.resolve(null);
+              pr.rows.set(`${lane}:${beat.channel}`, { count: beat.count, at: this.now });
+              const total = [...pr.rows].filter(([k, r]) => k.startsWith(`${lane}:`) && this.now - r.at < 100000).reduce((a, [, r]) => a + r.count, 0);
+              return Promise.resolve(total || null);
+            },
+          }
+        : {}),
     };
     const campus = createCampus(io);
     campus.events.wavedAt = (p) => void heard.push(`wave ${p.card.name}`);
@@ -129,6 +150,8 @@ export class FakePeer extends Emitter {
   destroyed = false;
   disconnected = false;
   frozen = false;
+  /** ids this peer reaches only after 11 s (see `device`) */
+  slowTo: string[] = [];
   private conns: FakeConn[] = [];
   constructor(readonly world: FakeWorld, readonly id: string) {
     super();
@@ -158,7 +181,7 @@ export class FakePeer extends Emitter {
   connect(to: string, o: { metadata?: unknown } = {}): FakeConn {
     const mine = new FakeConn(this, to, o.metadata);
     this.conns.push(mine);
-    this.world.after(200, () => {
+    this.world.after(this.slowTo.includes(to) ? 11000 : 200, () => {
       const host = this.world.broker.get(to);
       if (this.destroyed) return;
       if (!host) return this.emit('error', { type: 'peer-unavailable' });

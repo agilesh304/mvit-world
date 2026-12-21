@@ -7,20 +7,33 @@ import { CAMPUS_LANE, campusNet } from '../core/presence/campusNet';
  * How many are on campus right now, this player included, or null when there is nothing to say (never on a channel, `?solo=1`, offline).
  * Everyone held over a reconnect still counts (presence/crowd.ts `hold`), so a hub hand-over never drops the number to 1 and back
  */
-export const onlineCount = (s: { on: boolean; others: number }): number | null => (s.on || s.others > 0 ? s.others + 1 : null);
+export const onlineCount = (s: { on: boolean; others: number; total?: number }): number | null =>
+  s.on || s.others > 0 ? Math.max(s.others + 1, s.total ?? 0) : null;
+/**
+ * When other channels are on campus too (presenceTotal.ts: the hubs' summed total is more than this channel): this channel's own count and
+ * the total, for the hint only (the pill itself stays one crisp number on a 360 px strip); else null
+ */
+export const onlineSplit = (s: { on: boolean; others: number; total?: number }): { here: number; total: number } | null =>
+  (s.on || s.others > 0) && (s.total ?? 0) > s.others + 1 ? { here: s.others + 1, total: s.total! } : null;
 
-/** 🟢 6 online, in the top status strip: plain HTML (no draw call), in the strip's own flow so it never overlaps on a 360 px phone */
+/** `?net=1`: the pill spells the split out ("10 in this view · 18 total"), for a phone, where a hint never shows */
+const NET_DETAIL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('net') === '1';
+
+/** 🟢 18 online, in the top status strip: plain HTML (no draw call), in the strip's own flow so it never overlaps on a 360 px phone */
 export const OnlinePill: React.FC = () => {
   const t = useCopy().hud;
-  const n = onlineCount(useStore(campusNet));
+  const s = useStore(campusNet);
+  const n = onlineCount(s);
   if (n === null) return null;
+  const split = onlineSplit(s);
   // a Preview or `?chan=` test lane (campusNet.ts `campusLane`): an amber dot, and the hint says only that lane's players are here
-  const hint = CAMPUS_LANE ? `${t.onlineHint(n)}. ${t.testLane(CAMPUS_LANE)}` : t.onlineHint(n);
+  const said = split ? `${t.onlineHint(n)} (${t.onlineSplit(split.here, split.total)})` : t.onlineHint(n);
+  const hint = CAMPUS_LANE ? `${said}. ${t.testLane(CAMPUS_LANE)}` : said;
   return (
     <span className={`hud-strip-item hud-online${CAMPUS_LANE ? ' is-test' : ''}`} role="status" aria-label={hint} title={hint}>
       <span className="hud-online-dot" aria-hidden="true" />
       <span className="hud-online-n">{n}</span>
-      <span className="hud-online-word">{t.online}</span>
+      <span className="hud-online-word">{NET_DETAIL && split ? t.onlineSplit(split.here, split.total) : t.online}</span>
     </span>
   );
 };

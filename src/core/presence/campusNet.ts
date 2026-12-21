@@ -6,6 +6,7 @@ import { readChit, treeChit, type Chit } from './chit';
 import { CHAT, isNoteId } from '../chat/chatShape';
 import { AWAY, IN_MATCH, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
 import { readDuel, type DuelWire } from '../duel/wire';
+import { postPresence, presenceAsked, readTotal, TALLY } from './presenceTotal';
 
 /**
  * The shared campus channel: students on campus at the same time see each other walk. Browser to browser like the Ground League rooms
@@ -25,29 +26,8 @@ import { readDuel, type DuelWire } from '../duel/wire';
  * Only the name, department, shirt colour, avatar style, position and votes are sent, and the numbers of ready-made lines (quick chat,
  * Christmas chits). Nothing can be typed to anyone.
  */
-export const hubId = (channel: number, lane = '') => (lane ? `mvit-campus-v2-${lane}-hub-${channel}` : `mvit-campus-v2-hub-${channel}`);
-/**
- * Which campus lane a page joins: '' is the live campus (Production's hub ids), anything else a set of channels of its own. A Preview deploy
- * (`<branch>.mvit-world.pages.dev`, `<hash>.mvit-world.pages.dev`) and a test copy on this laptop or the LAN use 'pv', so two Preview
- * phones meet each other and never a Production hub on an older build (which drops what it does not know: duel flags and invites).
- * `?chan=live` joins the live campus from anywhere; `?chan=<1-12 letters or digits>` a private test lane of that name
- */
-export function campusLane(hostname: string, search: string): string {
-  let chan: string | null = null;
-  try {
-    chan = new URLSearchParams(search).get('chan');
-  } catch {
-    chan = null;
-  }
-  if (chan !== null) {
-    const c = chan.toLowerCase();
-    if (c === 'live') return '';
-    if (/^[a-z0-9]{1,12}$/.test(c)) return c;
-  }
-  const h = hostname.toLowerCase();
-  const local = h === 'localhost' || h === '[::1]' || h.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
-  return local || /^[a-z0-9-]+\.mvit-world\.pages\.dev$/.test(h) ? 'pv' : '';
-}
+export { campusLane, hubId } from './lane';
+import { campusLane, hubId } from './lane';
 export const CHANNELS = 4;
 const SEND_MS = 110;
 /**
@@ -94,7 +74,9 @@ type Msg =
   /** null: no place yet (still loading); it only says this player is there */
   | { t: 'p'; p: PoseRow | null }
   /** `duel: 1` from a hub that passes duel invites on (an older hub strips the cards' `duel` flag and drops them) */
-  | { t: 'who'; who: Who; duel?: 1 }
+  | { t: 'who'; who: Who; duel?: 1; n?: number }
+  /** hub to guests: everyone on campus across every channel (presenceTotal.ts), as the server summed it; older clients ignore it */
+  | { t: 'tot'; n: number }
   | { t: 's'; s: Array<[string, PoseRow]> }
   /** guest to hub: `id` is who it is for. hub to guest: `id` is who waved, `you` whether it was at them */
   | { t: 'wave'; id: string; you?: boolean }
@@ -150,6 +132,11 @@ export interface CampusIO {
   /** the campus lane (`campusLane`): '' the live campus */
   lane?: string;
   votes: { all(): HypeBook; learn(raw: unknown): HypeBook | null };
+  /**
+   * The hub's report to /api/presence (presenceTotal.ts `postPresence`): the total on campus across channels, or null. Left out where nobody
+   * may ask (vite dev, `?solo=1`, the shots): then the pill shows this channel alone
+   */
+  tally?(beat: { channel: number; hub: string; count: number }): Promise<number | null>;
   tree: Store<Chit | null>;
 }
 
@@ -157,7 +144,8 @@ const SELF_HUB = 'hub';
 
 export function createCampus(io: CampusIO) {
   const crowd = new LiveCrowd();
-  const status = createStore<{ on: boolean; others: number }>({ on: false, others: 0 });
+  /** `total`: everyone on campus across channels as the server last summed it (0: not known) */
+  const status = createStore<{ on: boolean; others: number; total: number }>({ on: false, others: 0, total: 0 });
   const events: CampusEvents = { wavedAt: () => {}, acted: () => {}, noted: () => {}, dueled: () => {} };
   const net = {
     wanted: false,
@@ -196,13 +184,41 @@ export function createCampus(io: CampusIO) {
     linkedAt: 0,
     /** the hub this guest is on passes duels on (its roster said `duel: 1`) */
     hubDuel: false,
+    /** the campus-wide total (presenceTotal.ts) and when it was heard; 0: none */
+    total: 0,
+    totalAt: 0,
+    /** when this hub reports its channel next */
+    tallyAt: 0,
   };
 
   const publish = () => {
-    const s = { on: net.hub || net.host?.open === true, others: [...crowd.people.values()].filter((p) => !p.away).length };
+    const s = { on: net.hub || net.host?.open === true, others: [...crowd.people.values()].filter((p) => !p.away).length, total: net.total };
     const old = status.get();
-    if (s.on !== old.on || s.others !== old.others) status.set(s);
+    if (s.on !== old.on || s.others !== old.others || s.total !== old.total) status.set(s);
   };
+  /** A total heard (the server's reply, or the hub's word): kept TALLY.keepMs */
+  const learnTotal = (raw: unknown): void => {
+    const n = readTotal(raw);
+    if (n === null) return;
+    net.total = n;
+    net.totalAt = io.now();
+    publish();
+  };
+  /** What this hub reports: itself and every guest on the campus now (not those in Ground League), as its own pill counts */
+  const channelCount = (): number =>
+    Math.min(TALLY.maxChannel, 1 + [...net.guests.values()].filter((g) => g.card && !(g.row && g.row[4] & AWAY)).length);
+  /** The hub's report, at most every TALLY.everyMs; the answer goes on to every guest */
+  function tally(now: number): void {
+    if (!io.tally || now < net.tallyAt) return;
+    net.tallyAt = now + TALLY.everyMs;
+    const run = net.run;
+    void io.tally({ channel: net.channel, hub: hubId(net.channel, io.lane), count: channelCount() }).then((raw) => {
+      const n = readTotal(raw);
+      if (run !== net.run || !net.hub || n === null) return;
+      learnTotal(n);
+      toGuests({ t: 'tot', n });
+    }, () => {});
+  }
   const post = (c: Conn | null | undefined, msg: Msg) => {
     if (c?.open) c.send(msg);
   };
@@ -228,7 +244,10 @@ export function createCampus(io: CampusIO) {
     net.guests.clear();
     net.sent = '';
     net.sentAt = 0;
-    if (!keep) crowd.clear();
+    if (!keep) {
+      crowd.clear();
+      net.total = net.totalAt = 0; // off campus: the total is somebody else's now (a hand-over keeps it, see `learnTotal`)
+    }
     else if (crowd.hold(io.now() + GRACE_MS)) io.after(GRACE_MS + 50, () => crowd.expire(io.now()) && publish());
     publish();
     try {
@@ -314,7 +333,7 @@ export function createCampus(io: CampusIO) {
     retick(net.guests.size);
     crowd.roster(roster('').slice(1));
     for (const [id, g] of net.guests) {
-      post(g.conn, { t: 'who', who: roster(id), duel: 1 });
+      post(g.conn, { t: 'who', who: roster(id), duel: 1, ...(net.total ? { n: net.total } : {}) });
       g.fresh = true; // a newcomer needs everyone's place, also of those who stand still
     }
     net.sent = '';
@@ -440,6 +459,7 @@ export function createCampus(io: CampusIO) {
       net.probeAt = io.now() + 2500; // the first knock soon
       net.probeNext = 0;
       net.linkedAt = io.now();
+      net.tallyAt = io.now() + TALLY.firstMs; // the new hub reports once its guests have found it again
       startTicking();
       publish();
     });
@@ -501,6 +521,7 @@ export function createCampus(io: CampusIO) {
         if (msg.t === 'who' && Array.isArray(msg.who)) {
           net.fulls = 0; // taken in: this channel had room
           net.hubDuel = msg.duel === 1;
+          if (msg.n !== undefined) learnTotal(msg.n);
           crowd.roster(msg.who.slice(0, MAX_LIVE).flatMap((w) => (typeof w?.id === 'string' ? [{ id: w.id.slice(0, 64), card: readCard(w.card) }] : [])));
           retick(Math.min(MAX_LIVE, msg.who.length)); // the others on the channel, as many as the hub has guests
           net.sent = ''; // somebody new: say again where we are
@@ -529,6 +550,7 @@ export function createCampus(io: CampusIO) {
           const p = typeof msg.from === 'string' ? crowd.people.get(msg.from) : undefined;
           if (p && d) events.dueled(p, d);
         } else if (msg.t === 'hype') takeHype(msg.book);
+        else if (msg.t === 'tot') learnTotal(msg.n);
         else if (msg.t === 'full') full();
         // the hub that sent us goes first; spread out, so that one of us does not take the place before it is needed
         else if (msg.t === 'move' && Number.isInteger(msg.channel) && msg.channel >= 0) again(700 + Math.random() * 1200, msg.channel);
@@ -556,6 +578,10 @@ export function createCampus(io: CampusIO) {
       const pose: PoseRow | null = net.pose && bits !== net.pose[4] ? [net.pose[0], net.pose[1], net.pose[2], net.pose[3], bits] : net.pose;
       const mine = JSON.stringify(pose);
       const due = mine !== net.sent || now - net.sentAt > ALIVE_MS;
+      if (net.total && now - net.totalAt > TALLY.keepMs) {
+        net.total = net.totalAt = 0; // nobody said it for a while (an older hub, no Supabase): this channel's own count again
+        publish();
+      }
       if (!net.hub) {
         if (now - net.hostHeard > SILENT_MS) return relink();
         if (due) post(net.host, { t: 'p', p: pose });
@@ -571,6 +597,7 @@ export function createCampus(io: CampusIO) {
             g.conn.close();
             tellRoster();
           }
+        tally(now);
         const rows: Array<[string, PoseRow]> = due && pose ? [[SELF_HUB, pose]] : [];
         for (const [id, g] of net.guests)
           if (g.fresh && g.row) {
@@ -679,6 +706,8 @@ const here = createCampus({
   stop: (timer) => window.clearTimeout(timer), // timeouts and intervals share their ids
   desk: typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true && !(navigator.maxTouchPoints > 0),
   lane: CAMPUS_LANE,
+  // the hub's report for the campus-wide total: only on our Pages hosts (or `?presence=1`), never in vite dev or the shots
+  ...(typeof location !== 'undefined' && presenceAsked(location.hostname, location.search) ? { tally: postPresence } : {}),
   votes: { all: () => hype.get().book, learn: learnHype },
   tree: treeChit,
 });

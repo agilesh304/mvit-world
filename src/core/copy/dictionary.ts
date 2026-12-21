@@ -49,6 +49,8 @@ export interface Copy {
     /** the top strip's live count: the word after the number, and what it means */
     online: string;
     onlineHint(n: number): string;
+    /** the pill's hint when other channels are on campus too: on this channel, and in all */
+    onlineSplit(here: number, total: number): string;
     /** on a Preview or `?chan=` test lane (presence/campusNet.ts `campusLane`): only players on the same lane are here */
     testLane(lane: string): string;
     talkTo(name: string): string;
@@ -785,6 +787,7 @@ const GENERAL: Copy = {
     profileHint: 'Your profile and progress',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Only you on campus right now' : `${n} students on campus right now, you included`),
+    onlineSplit: (here, total) => `${here} in this view · ${total} total`,
     testLane: (lane) => `Test channel "${lane}": only players on this test link are here`,
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
@@ -2044,6 +2047,7 @@ const LOCAL: Copy = {
     profileHint: 'Un profile, un attendance',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Ippo campus la nee mattum dhaan' : `Ippo campus la ${n} per irukaanga, nee um serthu`),
+    onlineSplit: (here, total) => `Inga ${here} per · motham ${total}`,
     testLane: (lane) => `Test channel "${lane}": indha test link la irukaravanga mattum dhaan`,
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,
