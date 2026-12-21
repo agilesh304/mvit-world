@@ -1,8 +1,35 @@
 # Handoff
 
-_Last updated: 2026-12-21 (duels shipped to Production; `preview` synced). Update this file at the end of every session._
+_Last updated: 2026-12-21 (campus room Sprint 1, local only, on `feat/campus-room`; true online count across PeerJS channels). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Campus room Sprint 1 + true online count, branch `feat/campus-room` (cut from `main` `275b661`; no New Year work). Commit
+  `9a62fd4`. NOT pushed, NOT merged, NOTHING deployed** (no Pages deploy, no Worker deploy, no Supabase SQL run, root `wrangler.jsonc`,
+  `votes.ts`, `VOTES` KV, `/api/visits` and Demo Chat untouched). `npx tsc --noEmit` clean (now also checks `workers/`), `npm run verify`
+  ALL CHECKS PASSED (526: 18 new), `npm run build` exit 0 (the room's code is not in the game's bundle).
+  - **Room (AGENTS.md row `src/core/room/`):** `workers/campus-room/` (own wrangler.jsonc, SQLite DO `CampusRoom`, Hibernation API, no route,
+    no workers.dev), rules in `src/core/room/roomCore.ts`, `functions/api/room.ts` (503 `{ room: null }` until bound). The game does not use
+    it yet (Sprint 2: `?net=do` client with PeerJS fallback).
+  - **Measured locally** (`wrangler dev` + `node scripts/room-bots.mjs`, 50 bots for 120 s: 15 moving at 4/s, 35 standing with a ping every 10 s):
+    in 61.3 msg/s (3.5 pings), out 255 msg/s; per player 44 B/s up, 939 B/s down; a move reaches the others in 135 ms median, 243 ms 95th
+    (no network); 5.2 flushes/s; 23 SQLite writes in 120 s. **About 11,000 requests/hour** (10,400 if pings are not billed) = **about 6 hours
+    a day** of 50 players at the live room's 65k limit. Duel relay OK (addressee alone, 4 fields). Empty and one-player rooms: no timer pending.
+    A standing player's place survived `/__test/forget` (the room rebuilt from its sockets, as after hibernation), and the socket still got
+    messages. Real hibernation and request billing can only be seen on Cloudflare (Sprint 2: Preview dashboard).
+  - **Online count audit:** the pill already counted the whole channel (`others + 1`, up to 16; `MOST_TAGS = 6` and `HERO_REMOTES = 7` only
+    limit name tags and heroes). The real "stuck at 6" cause: a phone whose path to the hub takes longer than `CONNECT_MS` (10 s, slow TURN)
+    goes to the next channel and its knock back is as slow, so the channels stay split and each pill counted only its own.
+  - **Fix:** `/api/presence` + `supabase/005_presence.sql` (AGENTS.md row `presenceTotal.ts`): hubs report every 45 s, the summed total goes
+    to guests over PeerJS (`tot`), pill = `max(channel, total)`, hint / `?net=1` "10 in this view · 18 total". Until 005 is run, nothing
+    changes on screen (`{ total: null }`).
+  - **To turn the total on (needs the user):** run `supabase/005_presence.sql` in the Supabase SQL Editor (idempotent), then a Preview deploy;
+    Preview hubs write only the `pv` lane.
+  - **Sprint 2 binding steps (user, Cloudflare dashboard, Preview first):** 1) deploy the room Worker once: `npx wrangler deploy -c
+    workers/campus-room/wrangler.jsonc` (only on approval); 2) Workers & Pages, mvit-world, Settings, Bindings, **Preview** environment, Add,
+    Durable Object namespace: variable name `CAMPUS_ROOM`, Worker `mvit-campus-room`, class `CampusRoom`; save; 3) redeploy Preview; 4) check
+    `wss://<preview>/api/room` answers 101 (and Production still 503); 5) watch Workers & Pages, mvit-campus-room, Metrics (requests,
+    duration) for a day before Production.
+  - **Next:** Sprint 2: client adapter behind `?net=do` (room first, PeerJS on 503 / close 4029 / no answer in 5 s), Preview two-phone test.
 - **2026-12-21: Shipped `feat/duel-invites` to Production on the user's approval** (after their two-device test of `c6d8682a`).
   - **1v1 League leave fix (`ba03679`):** in a duel, when the guest left, the host's `gone()` pushed a `netDrop` and MatchScene handed the
     guest's athlete to a bot; when the host left, the guest took the match over locally (`ownSetup`) against bots. Nothing was sent on
