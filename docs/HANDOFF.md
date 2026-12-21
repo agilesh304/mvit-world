@@ -1,8 +1,26 @@
 # Handoff
 
-_Last updated: 2026-12-21 (overnight run). Update this file at the end of every session._
+_Last updated: 2026-12-21 (polish pass). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21 (polish pass, on `preview` only, NOT merged, Production untouched).** Commits **`c9c289a`** (the four changes) and
+  **`52b9bf4`** (only Production counts visits). Preview deployment **`ea80708f`** (https://ea80708f.mvit-world.pages.dev,
+  https://preview.mvit-world.pages.dev). `npx tsc --noEmit` clean; `npm run verify` **ALL CHECKS PASSED, 487** (481 before; the hall and
+  cricket checks rewritten for the flags). Draw calls unchanged: Full **47/60**, Fast **43/60**. `functions/api/votes.ts` and the
+  `VOTES` KV untouched; `dist/` scanned: no `supabase.co`, `sb_` key, badge service or OSM host.
+  - **Auditorium as before `46ff0b0`:** both veranda doorways keep the vote tease (original copy, reach 3 and 2.2), no spot enters the hall.
+    The interior and Hype Stage are **parked** (`core/devFlags.ts`): only `?play=hall` goes in (and only then is it on the board), until
+    it is rebuilt as a spectator show.
+  - **Super Over parked** for its real 3D cricket sprint: the stumps spot (`CRICKET_DEV_SPOT`) and the board card only with `?cricket=1`.
+  - **Visit counter:** `supabase/003_visits.sql` (**not yet run**: the user pastes it), `functions/api/visits.ts`, `core/data/visits.ts`,
+    `ui/VisitPill.tsx` (👀 pill on the title screen and in the ⚙ drawer). POST once per browser session, GET on a refresh; **only
+    `mvit-world.pages.dev` counts** (Preview shares the live Supabase, so a Preview POST only reads). Until 003 is run the endpoint answers
+    `{"visits":null}` (200) and the pill stays hidden; checked live on Preview: our origin 200 null, a foreign origin 403.
+  - **Chat:** a tap or click outside the card closes it (`.chat-backdrop`).
+  - **Sleigh sign** (the "Santa's Sleigh · takes off Dec 24" plate by APJ Space, a world-anchored `Html`, not the HUD's place header):
+    width capped with an ellipsis, never placed above the HUD's status strip.
+  - **Not seen in a browser** (no-visible-browser rule): the pill, the backdrop and the sign are checked by verify's source, CSS and
+    endpoint checks only. **Next:** the user runs 003, tests Preview, then approves the merge to `main` and the Production deploy.
 - **2026-12-21 (overnight autonomous run): five phases on `preview`, deployed to Preview only, NOT merged, Production untouched.**
   Preview deployment **`bda10a10`** (https://bda10a10.mvit-world.pages.dev, https://preview.mvit-world.pages.dev), built from
   `77aab73`. `functions/api/votes.ts` and the live KV votes were not touched; no third-party browser request (dist scanned for
