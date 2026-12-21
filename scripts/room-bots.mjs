@@ -141,8 +141,8 @@ for (const b of bots) {
   await b.start();
   await sleep(20);
 }
-console.log(`${bots.filter((b) => b.opened && b.id).length}/${BOTS} joined (${MOVERS} moving at ${1000 / MOVE_MS}/s, ${BOTS - MOVERS} standing, ping every ${KEEPALIVE_MS / 1000} s)`);
 await sleep(2000); // everyone in: the measured window starts now
+console.log(`${bots.filter((b) => b.opened && b.id).length}/${BOTS} joined (${MOVERS} moving at ${1000 / MOVE_MS}/s, ${BOTS - MOVERS} standing, ping every ${KEEPALIVE_MS / 1000} s)`);
 const z = bots.map((b) => ({ sm: b.sentMsgs, sb: b.sentBytes, gm: b.gotMsgs, gb: b.gotBytes, rows: b.rows, far: b.far }));
 const s0 = await stats();
 latencies.length = 0;

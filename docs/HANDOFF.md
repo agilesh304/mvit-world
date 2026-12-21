@@ -16,8 +16,13 @@ _Last updated: 2026-12-21 (Enter Campus blank screen fixed on `feat/campus-room`
     scans `src` for hooks after early returns. Preview-only crash box (AGENTS.md row `crashBox.ts`): window errors, unhandled rejections
     and the top-level `CrashBoundary`, red box with message + 2 stack lines + Reload/Close; never on `mvit-world.pages.dev`. With
     `?net=1` / `?net=do` an upright phone shows the read-out as a bottom-centre badge (the strip had no room at 360 px).
-  - **Next:** the user taps Enter Campus on https://feat-room.mvit-world.pages.dev/?net=do; then (on their word) the 5-minute bot run
-    `node scripts/room-bots.mjs --url https://feat-room.mvit-world.pages.dev` (the first run was stopped after 49/50 joined).
+  - **User confirmed on their phone:** campus loads, "DO Room" badge at the bottom.
+  - **Preview 50-bot run (5 min, real Cloudflare room):** 50/50 joined and stayed open, closed by the room: none. In 61.6 msg/s (3.5
+    pings), out 263 msg/s; per player 41 B/s up, 905 B/s down; a move reaches the others in 177 ms median, 247 ms 95th (208,334 rows,
+    laptop to Cloudflare and back). ~11,100 req/hour = ~6 h/day of 50 players at the live 65k limit (this run ~1,000 of pv's 8k). Duel
+    relay OK. (The earlier 49/50 was the join count taken 20 ms after the last open; now counted after the 2 s settle.)
+  - **Next:** the user reviews mvit-campus-room Metrics (requests, duration, errors) and the phone feel; Production only on approval
+    (bind `CAMPUS_ROOM` on Production, merge, then `?net=do` still opt-in until approved as default).
 - **2026-12-21: Campus room on Pages Preview, branch `feat/campus-room`, commit `63a784d`. NOT pushed, NOT merged.** The user bound
   `CAMPUS_ROOM` (Preview) in the dashboard and ran `005_presence.sql`. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED
   (534), `npm run build` exit 0, then **Preview deploy `3b1ebf69`** (https://3b1ebf69.mvit-world.pages.dev, alias
