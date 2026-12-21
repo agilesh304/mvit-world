@@ -2054,9 +2054,8 @@ export function App() {
   }, []);
 
   // Sheet focus (ui/hudFocus.ts): while a sheet or card is open the thumb stick and the action slot step aside
-  const sheetsShown = roaming && !hudHidden && !selfieMode;
-  useSheetFocus('chat', sheetsShown && !asleep && chatWith !== null);
-  useSheetFocus('live-card', sheetsShown && livePeer !== null);
+  // the demo chat and a live player's card hold it themselves while they really show (ChatSheet.tsx, LiveCard.tsx), so a card that hides
+  // itself, or fails inside its boundary, can never keep the controls away
   useSheetFocus('profile', selectedNpc !== null);
 
   return (
@@ -2285,12 +2284,12 @@ export function App() {
           <span>{COPY[vibe].sleigh.captions[sleigh.caption]}</span>
         </div>
       )}
-      <OverlayBoundary name="live-card" onError={closeLive}>
+      <OverlayBoundary name="live-card" sheet="live-card" onError={closeLive}>
         {livePeer && roaming && !hudHidden && !selfieMode && (
           <LiveCard id={livePeer} onAct={actAt} onGreet={greetAt} invited={invite?.id === livePeer ? invite.kind : null} onWave={waveAtLive} onClose={closeLive} onMessage={openChat} onNotice={liveNotice} />
         )}
       </OverlayBoundary>
-      <OverlayBoundary name="chat-sheet" onError={closeChat}>
+      <OverlayBoundary name="chat-sheet" sheet="chat" onError={closeChat}>
         {chatWith && roaming && !hudHidden && !asleep && !selfieMode && <ChatSheet peer={chatWith} me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeChat} />}
       </OverlayBoundary>
       <OverlayBoundary name="greet-invite" onError={dismissInvite}>

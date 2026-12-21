@@ -1,8 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-21 (shipped the overnight run and the polish pass). Update this file at the end of every session._
+_Last updated: 2026-12-21 (chat Send soft-lock hotfix, on `hotfix/chat-send-lock`, NOT merged). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: chat Send soft-lock hotfix, on branch `hotfix/chat-send-lock` (cut from `main` `5db16c0`; no New Year work in it), NOT
+  merged, Production untouched.** Commit **`b3e40d6`**. Preview deploy **`1f5cc746`** (https://1f5cc746.mvit-world.pages.dev,
+  alias https://hotfix-chat.mvit-world.pages.dev, wrangler `--branch=hotfix-chat`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS
+  PASSED (488).
+  - **Bug (Production):** after Send the chat card vanished and the thumb stick and Jump stayed hidden. **Cause:** Sheet Focus was held
+    by App from `chatWith` alone, while ChatSheet returned `null` for a gone or `away` peer without telling App and never re-drew on
+    crowd changes, so the next re-render (the send's store updates) blanked the card with the focus still on. The send also called
+    `input.focus()` after the await, outside a tap and without `preventScroll`, which re-raises a phone's keyboard and can pan the page
+    under the fixed HUD. Not reproduced on a device (no browser in these sessions); the real-React render of a 200 OK send does not throw.
+  - **Fix:** ChatSheet and LiveCard own their Sheet Focus (`useSheetFocus` while really shown); ChatSheet closes on a gone peer;
+    OverlayBoundary `sheet=` clears the focus and the page scroll before `onError`; no refocus on touch, `preventScroll` otherwise;
+    `resetPageScroll()` on blur and close. New verify check plays a mocked 200 OK send end to end.
+  - **Chat paused:** the `app_config` `chat` row was already `enabled:false` (other fields intact: cap 5, gap_s 3, max_len 60,
+    per_ip_day 40) when this started, so no PATCH was sent. Production `/api/config` answers `{"chat":{"enabled":false}}`; the Preview shows
+    chat (`CHAT_PREVIEW_ON`) but a Send follows the row, so it is refused as "off" while paused.
+  - **Next (on approval):** merge `hotfix/chat-send-lock` into `main`, deploy Production, then set the row back to `enabled:true`. Then
+    merge `main` into `preview` so the New Year branch carries the fix (expect conflicts in App.tsx and the verify checks).
 - **2026-12-21: Shipped to Production on the user's approval** (after their phone test of Preview `ea80708f`; they ran
   `supabase/003_visits.sql` first). `preview` pushed to `origin/preview`, merged into `main` with the merge commit **`624f4ef`**, pushed
   to `origin/main` (same tree as `preview` `65012fb`). Production deployment **`eed5d1aa-dbc8-4261-a532-733c41882561`**
