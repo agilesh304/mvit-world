@@ -161,7 +161,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
   return (
     <div
       data-ui-control="true"
-      className="pointer-events-auto fixed inset-0 z-40 flex items-end justify-center bg-[#12171a]/55 sm:items-center sm:p-6"
+      className="clear-strip pointer-events-auto fixed inset-0 z-40 flex items-end justify-center bg-[#12171a]/55 sm:items-center sm:p-6"
       onClick={onClose}
     >
       <div
@@ -169,7 +169,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
         aria-modal="true"
         aria-labelledby="map-title"
         onClick={(e) => e.stopPropagation()}
-        className="panel flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-b-none sm:max-h-[86vh] sm:w-auto sm:max-w-[860px] sm:flex-row sm:rounded-b-[14px]"
+        className="map-panel panel flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-b-none sm:max-h-[86vh] sm:w-auto sm:max-w-[860px] sm:flex-row sm:rounded-b-[14px]"
       >
         <svg viewBox="-78 -194 208 266" className="block h-[42dvh] min-h-0 w-full bg-[#7d8f5c] sm:h-[min(78vh,680px)] sm:w-auto" aria-hidden="true">
           <CampusPlan />

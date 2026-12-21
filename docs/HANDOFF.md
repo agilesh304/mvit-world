@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-21 (New Year 2027 sprint on `preview`). Update this file at the end of every session._
+_Last updated: 2026-12-21 (main merged into preview: New Year 2027 on top of the shipped chat hotfix and Sprint 1). Update this file at the end of every session._
 
 ## Status
 - **2026-12-21 (New Year 2027 sprint, on `preview` only, NOT merged, Production untouched).** Commit **`ee6d8a0`**, Preview deployment
@@ -33,6 +33,52 @@ _Last updated: 2026-12-21 (New Year 2027 sprint on `preview`). Update this file 
     a spectator live show, the order after New Year), SUPABASE_PLAN.md (the counter is built).
   - **Next:** the user tests Preview on a phone (and runs 004), then approves the merge to `main` and the Production deploy before Dec 30;
     then Daily Missions on finished activities.
+- **2026-12-21: Shipped the chat hotfix and Sprint 1 to Production on the user's approval** (after their check of `fix-presence` `337ae1ee`).
+  Merges into `main`, in order: **`6c69f49`** (`hotfix/chat-send-lock`), then **`9b977b3`** (`fix/fullscreen-presence`; only HANDOFF conflicted).
+  `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (496) on `main`. Pushed `origin/main`. Production deployment
+  **`754a40cf-9543-4262-8017-423bdcac3a32`** (https://754a40cf.mvit-world.pages.dev); https://mvit-world.pages.dev serves `index-C9CGwZcH.js`.
+  - **`CHAT_PREVIEW_ON` not on Production:** with the row still off after the deploy, Production `/api/config` answered `{"chat":{"enabled":false}}`.
+  - **Votes untouched:** `/api/votes` 457 before, 458 after (one real new vote), 31 cards, no earlier vote missing; `votes.ts` unchanged.
+  - **`/api/visits`:** `200 {"visits":278}` from our page (277 before: one real visit); a bare request still 403. No test POST sent.
+  - **Demo Chat back on:** `app_config` `chat` PATCHed to `enabled: true` (cap 5, gap_s 3, max_len 60, per_ip_day 40 kept); `/api/config`
+    answers `{"chat":{"enabled":true}}` (after its 60 s memo).
+  - **Next:** merge `main` into `preview` (New Year 2027) and redeploy Preview only.
+- **2026-12-21: Sprint 1 on branch `fix/fullscreen-presence` (cut from `main` `5db16c0`; no New Year work, no chat hotfix), NOT merged,
+  Production untouched.** Commit **`e297451`**. Preview deploy **`dd0c60cc`** (https://dd0c60cc.mvit-world.pages.dev, alias
+  https://fix-presence.mvit-world.pages.dev). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (492); draw calls unchanged
+  (Full worst 47, Fast 43).
+  - **Fullscreen:** the "turn your phone" helper (`.screen-help`, z 70) sat over the top status strip on an upright phone and took every
+    later tap on ⛶ and ⚙; it now sits 3rem lower. The handler itself was already synchronous. Also: a rejected `{ navigationUI }` request
+    is retried plainly, exit falls back to WebKit's, and the icon resyncs from the document on resize, focus and visibility too.
+  - **Presence:** every reconnect called `crowd.clear()` and every connection gets new ids, so all remote players vanished together and
+    respawned. Now `drop(true)` holds the crowd for `GRACE_MS` (8 s, crowd.ts `hold`/`expire`), the next roster adopts each by their card
+    onto the new id; `leave`/`sleep` still clear. Lost-hub reconnects use `relink()` (jitter + back-off up to 1.6^4); `CONNECT_MS` 10 s.
+    React effects never restart PeerJS (`joinCampus` re-runs only re-send the card).
+  - **🟢 X online:** `ui/OnlinePill.tsx` in the status strip (`onlineCount`: others + 1, hidden off-channel).
+  - **Polish + docs lock (`6afcc61`, deploy `337ae1ee`, same alias, verify 495):** strip hairlines instead of arrows; touch: gear only,
+    no key hints, quick buttons as an icon cluster beside the minimap; tighter short-landscape sizes; ⛶ arrows outward/inward;
+    `--strip-clear` for the help, toasts and every tap-outside backdrop; AGENTS.md **Fullscreen & Top-Strip Invariants** + verify guard;
+    a newcomer finding all 4 channels full waits 30-60 s per lap. Capacity: 16 a channel (hub + `MAX_LIVE` 15), 4 channels;
+    7 remote heroes drawn (58 calls on Full's shadow frame), the rest on the shared instanced body (0 calls).
+  - **Merge order:** `hotfix/chat-send-lock` first (a re-keyed peer would close an open chat sheet; with the hotfix it closes cleanly).
+  - **Next (on approval):** merge both branches into `main`, deploy Production; later merge `main` into `preview`.
+- **2026-12-21: chat Send soft-lock hotfix, on branch `hotfix/chat-send-lock` (cut from `main` `5db16c0`; no New Year work in it), NOT
+  merged, Production untouched.** Commit **`b3e40d6`**. Preview deploy **`1f5cc746`** (https://1f5cc746.mvit-world.pages.dev,
+  alias https://hotfix-chat.mvit-world.pages.dev, wrangler `--branch=hotfix-chat`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS
+  PASSED (488).
+  - **Bug (Production):** after Send the chat card vanished and the thumb stick and Jump stayed hidden. **Cause:** Sheet Focus was held
+    by App from `chatWith` alone, while ChatSheet returned `null` for a gone or `away` peer without telling App and never re-drew on
+    crowd changes, so the next re-render (the send's store updates) blanked the card with the focus still on. The send also called
+    `input.focus()` after the await, outside a tap and without `preventScroll`, which re-raises a phone's keyboard and can pan the page
+    under the fixed HUD. Not reproduced on a device (no browser in these sessions); the real-React render of a 200 OK send does not throw.
+  - **Fix:** ChatSheet and LiveCard own their Sheet Focus (`useSheetFocus` while really shown); ChatSheet closes on a gone peer;
+    OverlayBoundary `sheet=` clears the focus and the page scroll before `onError`; no refocus on touch, `preventScroll` otherwise;
+    `resetPageScroll()` on blur and close. New verify check plays a mocked 200 OK send end to end.
+  - **Chat paused:** the `app_config` `chat` row was already `enabled:false` (other fields intact: cap 5, gap_s 3, max_len 60,
+    per_ip_day 40) when this started, so no PATCH was sent. Production `/api/config` answers `{"chat":{"enabled":false}}`; the Preview shows
+    chat (`CHAT_PREVIEW_ON`) but a Send follows the row, so it is refused as "off" while paused.
+  - **Next (on approval):** merge `hotfix/chat-send-lock` into `main`, deploy Production, then set the row back to `enabled:true`. Then
+    merge `main` into `preview` so the New Year branch carries the fix (expect conflicts in App.tsx and the verify checks).
 - **2026-12-21: Shipped to Production on the user's approval** (after their phone test of Preview `ea80708f`; they ran
   `supabase/003_visits.sql` first). `preview` pushed to `origin/preview`, merged into `main` with the merge commit **`624f4ef`**, pushed
   to `origin/main` (same tree as `preview` `65012fb`). Production deployment **`eed5d1aa-dbc8-4261-a532-733c41882561`**

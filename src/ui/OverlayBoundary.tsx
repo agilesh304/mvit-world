@@ -1,10 +1,16 @@
 import React from 'react';
+import { resetPageScroll, setSheetOpen } from './hudFocus';
 
 interface OverlayBoundaryProps {
   /** which overlay, for the console line */
   name: string;
   /** closes the overlay in the app's own state, so the game carries on as if the player had closed it */
   onError?: () => void;
+  /**
+   * the Sheet Focus id (ui/hudFocus.ts) of the sheet inside, if it is one: a failure always lets go of it, so the thumb stick and the action
+   * slot come back even if the sheet never ran its own cleanup
+   */
+  sheet?: string;
   /** for an overlay that is always mounted (it hides itself): a new key (a new person, a new window) makes it ready again */
   resetKey?: string | number | null;
   children?: React.ReactNode;
@@ -26,6 +32,9 @@ export class OverlayBoundary extends React.Component<OverlayBoundaryProps, { fai
 
   componentDidCatch(error: unknown): void {
     console.error(`[overlay] ${this.props.name} failed and was closed; the campus carries on.`, error);
+    // first the controls come back (this can never throw), then the app closes the overlay in its own state
+    if (this.props.sheet) setSheetOpen(this.props.sheet, false);
+    resetPageScroll();
     try {
       this.props.onError?.();
     } catch {

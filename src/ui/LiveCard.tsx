@@ -4,6 +4,7 @@ import { useCopy } from '../core/copy/VibeContext';
 import { chatConfig, chatThreads, isMuted, loadChatConfig, mutedCards, reportNote, setMuted } from '../core/chat/chatClient';
 import { campusNet, crowd } from '../core/presence/campusNet';
 import { playerSay } from '../core/presence/flair';
+import { useSheetFocus } from './hudFocus';
 import { GREET_KINDS, type GreetKind } from '../core/presence/greet';
 
 interface LiveCardProps {
@@ -36,6 +37,8 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited,
   const threads = useStore(chatThreads);
   const person = crowd.people.get(id);
   const gone = !person || person.away;
+  // Sheet Focus while the card really shows (ui/hudFocus.ts): it lets go when the card closes, hides or fails inside its boundary
+  useSheetFocus('live-card', !gone);
   useEffect(() => {
     if (gone) onClose();
   }, [gone, onClose]);

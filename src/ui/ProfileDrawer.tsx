@@ -39,7 +39,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ npc, teasing = fal
       <div
         data-ui-control="true"
         onClick={onClose}
-        className="pointer-events-auto fixed inset-0 z-40 bg-[#12171a]/40 sm:hidden"
+        className="clear-strip pointer-events-auto fixed inset-0 z-40 bg-[#12171a]/40 sm:hidden"
         aria-hidden="true"
       />
       <section

@@ -101,7 +101,10 @@ import {
   SEAT_COUNT as SLEIGH_SEAT_COUNT, SLEIGH_SIZE, TOP_SPEED, captionAt, daysToTakeOff, flightAt, freeSeat, pointAt, seatPlace, sleighPhase, sleighPoint, stepOffSpot as sleighStepOff, type CaptionKey,
 } from '../src/seasons/christmas/sleighRide';
 import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
-import { enterFullscreen, isInAppBrowser } from '../src/core/fullscreen';
+import { askFullscreen, enterFullscreen, fullscreenOn, isInAppBrowser, syncFullscreen } from '../src/core/fullscreen';
+import { GRACE_MS } from '../src/core/presence/campusNet';
+import { onlineCount } from '../src/ui/OnlinePill';
+import { SCREEN_ICON, ScreenButton } from '../src/ui/ScreenButton';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
 import { SAY_COOLDOWN } from '../src/ui/SayBar';
@@ -148,11 +151,11 @@ import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/
 import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
 import { forgetVisitsAsk, loadVisits, visits } from '../src/core/data/visits';
 import * as ReactStub from 'react';
-import { ChatSheet } from '../src/ui/chat/ChatSheet';
-import { CONFIG_RECHECK_MS, chatConfig, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
+import { ChatSheet, submitNote } from '../src/ui/chat/ChatSheet';
+import { CONFIG_RECHECK_MS, chatConfig, chatLeft, chatThreads, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
 import { OverlayBoundary } from '../src/ui/OverlayBoundary';
 import { actionSlot } from '../src/ui/actionSlot';
-import { setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
+import { openSheets, setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
 import { surroundingsOutside, surroundingsPoints } from '../src/core/world/build/surroundings';
 import { strokeGlyphs } from '../src/core/world/build/strokeText';
 import { BEACH_SPOT } from '../src/core/world/teases';
@@ -2424,12 +2427,134 @@ console.log('\n== Live students and votes ==');
         console.error = savedError;
       }
       const app = readFileSync('src/App.tsx', 'utf8');
-      const wrapped = /<OverlayBoundary name="chat-sheet" onError=\{closeChat\}>\s*\{chatWith && [^\n]*<ChatSheet /.test(app) && /<OverlayBoundary name="live-card" onError=\{closeLive\}>\s*\{livePeer && /.test(app);
+      const wrapped = /<OverlayBoundary name="chat-sheet" sheet="chat" onError=\{closeChat\}>\s*\{chatWith && [^\n]*<ChatSheet /.test(app) && /<OverlayBoundary name="live-card" sheet="live-card" onError=\{closeLive\}>\s*\{livePeer && /.test(app);
       // a new device has its five notes: nothing saved is the full quota (Number(null) is 0, which once showed every newcomer the locked card)
       const quotaOk = savedLeft(null) === CHAT.quota && savedLeft(undefined) === CHAT.quota && savedLeft('') === CHAT.quota && savedLeft('0') === 0 && savedLeft('3') === 3 && savedLeft('9') === CHAT.quota && savedLeft('x') === CHAT.quota;
       check('a device that never sent a note opens the sheet with all five (nothing saved is the full quota, not 0); a saved count is kept', quotaOk);
       check('the message sheet opens and closes (✕, Escape, a tap outside) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
         [...sheetFaults, ...bare.map((b) => `expression effect at ${b}`), boundaryOk ? '' : 'the boundary does not recover', wrapped ? '' : 'the sheet is not wrapped'].filter(Boolean).slice(0, 4).join('; '));
+    }
+
+    // The Send soft-lock of Dec 2026 (Production, a phone): a note went out (200 OK), the card vanished and the thumb stick and the Jump slot
+    // stayed hidden, with nothing left to tap. Sheet Focus was held by App from `chatWith` alone while the sheet could draw nothing (its peer
+    // gone or away) without saying so, and the send called the phone's keyboard back up outside a tap, which pans the page. Played through
+    // here: a real 200 OK send through the sheet's own submit, the new line drawn, the focus held only while the card shows and given back
+    // on close; a peer who goes closes the sheet; a sheet that fails inside its boundary gives the focus back too
+    {
+      const g = globalThis as any;
+      const hadWindow = 'window' in g;
+      const oldWindow = g.window;
+      const realFetch = g.fetch;
+      const savedConfig = chatConfig.get();
+      const savedLeftNow = chatLeft.get();
+      const savedThreads = chatThreads.get();
+      g.window = { addEventListener() {}, removeEventListener() {} };
+      const faults: string[] = [];
+      const peer = 'verify-send-peer';
+      const noteId = '11111111-2222-4333-8444-555555555555';
+      const posts: string[] = [];
+      try {
+        chatConfig.set({ enabled: true, loaded: true });
+        chatLeft.set(5);
+        chatThreads.set({});
+        g.fetch = async (url: string, init?: { method?: string; body?: string }) => {
+          posts.push(`${init?.method ?? 'GET'} ${url}`);
+          return { ok: true, status: 200, json: async () => ({ ok: true, id: noteId, left: 4 }) };
+        };
+        liveCrowd.roster([{ id: peer, card: readCard({ name: 'Divya', dept: 'CSE', chat: 1 }) }]);
+        liveCrowd.place(peer, packPose(1, 0, 1, 0, false, false));
+        const effectLog = (ReactStub as any).effectLog as Array<() => unknown>;
+        const texts = (n: any): string[] => (!n || typeof n !== 'object' ? (typeof n === 'string' ? [n] : []) : Array.isArray(n) ? n.flatMap(texts) : texts(n.props?.children));
+        let closes = 0;
+        const props = { peer, me: { name: 'Agi', dept: 'CSE' }, onClose: () => closes++ };
+        // open: the sheet draws and registers its focus, so the stick and the Jump slot step aside
+        effectLog.length = 0;
+        ChatSheet(props);
+        const rets = [...effectLog].map((f) => f());
+        const heldOpen = sheetFocus.get() === true && openSheets().includes('chat');
+        // Send: the server answers 200 OK
+        const ui = { cleared: 0, refused: [] as string[], refocused: 0 };
+        const relayed: string[] = [];
+        const sent = await submitNote(peer, 'hello da', props.me, {
+          clear: () => ui.cleared++,
+          refuse: (why) => ui.refused.push(why),
+          refocus: () => ui.refocused++,
+        }, (to, id) => relayed.push(`${to}:${id}`));
+        if (sent !== true || ui.cleared !== 1 || ui.refocused !== 1 || ui.refused.length) faults.push(`send ${sent} cleared ${ui.cleared} refocused ${ui.refocused} refused ${ui.refused.join(',')}`);
+        if (posts.join() !== 'POST /api/chat/send') faults.push(`asked ${posts.join() || 'nothing'}`);
+        if (relayed.join() !== `${peer}:${noteId}`) faults.push('the id did not go to the addressee alone');
+        if (chatLeft.get() !== 4) faults.push(`${chatLeft.get()} left after the send`);
+        // drawn again after the send, as the stores changing make React do: the new line is there, the card still shows, nothing throws
+        effectLog.length = 0;
+        let after: any = null;
+        try {
+          after = ChatSheet(props);
+        } catch (e) {
+          faults.push(`the sheet threw after a 200 OK send: ${(e as Error).message}`);
+        }
+        // the effects of this draw run too (the thread scrolls to the new line); their cleanups wait for the close, as React's do
+        const later = [...effectLog].map((f) => f());
+        if (!after || !texts(after).includes('hello da')) faults.push('the new line is not drawn');
+        if (closes !== 0) faults.push(`a successful send closed the sheet ${closes} time(s)`);
+        if (!sheetFocus.get()) faults.push('the focus let go while the sheet was still open');
+        // close: every cleanup runs, and the stick and the Jump slot come back
+        [...later, ...rets].forEach((r) => typeof r === 'function' && (r as () => void)());
+        const freed = sheetFocus.get() === false && !openSheets().includes('chat');
+        if (!heldOpen) faults.push('the open sheet did not hold the focus');
+        if (!freed) faults.push(`after close the focus is ${sheetFocus.get()} (${openSheets().join(',')})`);
+        // the peer goes (left, or into a match) while the sheet is open: it closes in App's state too and holds no focus
+        liveCrowd.roster([]);
+        effectLog.length = 0;
+        const blank = ChatSheet(props);
+        const goneRets = [...effectLog].map((f) => f());
+        if (blank !== null) faults.push('a sheet without its peer still draws');
+        if (closes !== 1) faults.push(`a gone peer closed the sheet ${closes} time(s)`);
+        if (sheetFocus.get()) faults.push('a sheet without its peer holds the stick and the Jump slot away');
+        goneRets.forEach((r) => typeof r === 'function' && (r as () => void)());
+      } catch (e) {
+        faults.push(`threw: ${(e as Error).message}`);
+      } finally {
+        g.fetch = realFetch;
+        chatConfig.set(savedConfig);
+        chatLeft.set(savedLeftNow);
+        chatThreads.set(savedThreads);
+        if (hadWindow) g.window = oldWindow;
+        else delete g.window;
+        liveCrowd.roster([]);
+      }
+      // a sheet that throws inside its boundary gives its focus back, whatever App does with onError
+      const savedError = console.error;
+      console.error = () => {};
+      let caught = false;
+      try {
+        let shut = 0;
+        setSheetOpen('chat', true);
+        const b: any = new OverlayBoundary({ name: 'chat-sheet', sheet: 'chat', onError: () => shut++, children: { type: 'section', props: {} } });
+        b.state = { ...b.state, ...OverlayBoundary.getDerivedStateFromError() };
+        b.componentDidCatch(new TypeError('boom'));
+        // an onError that throws itself never leaves the focus on either
+        setSheetOpen('live-card', true);
+        const c: any = new OverlayBoundary({ name: 'live-card', sheet: 'live-card', onError: () => { throw new Error('again'); }, children: null });
+        c.componentDidCatch(new TypeError('boom'));
+        caught = shut === 1 && sheetFocus.get() === false && openSheets().length === 0;
+      } catch (e) {
+        faults.push(`the boundary threw: ${(e as Error).message}`);
+      } finally {
+        console.error = savedError;
+        setSheetOpen('chat', false);
+        setSheetOpen('live-card', false);
+      }
+      if (!caught) faults.push('a failed sheet left the focus on');
+      // the source: each sheet owns its focus (App no longer holds it from its own state), no send calls a keyboard back up with a scroll,
+      // and the controls still hide on the focus alone
+      const app = readFileSync('src/App.tsx', 'utf8');
+      const sheetSrc = readFileSync('src/ui/chat/ChatSheet.tsx', 'utf8');
+      const mcSrc = readFileSync('src/core/controller/MobileControls.tsx', 'utf8');
+      if (/useSheetFocus\('(?:chat|live-card)'/.test(app)) faults.push('App still holds the chat or live-card focus itself');
+      if (!/useSheetFocus\('live-card', !gone\)/.test(readFileSync('src/ui/LiveCard.tsx', 'utf8'))) faults.push('the live card does not own its focus');
+      if (/\.focus\((?!\{ preventScroll: true \})/.test(sheetSrc)) faults.push('the sheet focuses its line without preventScroll');
+      if (!/const visible = shown && !focused;/.test(mcSrc)) faults.push('the controls no longer follow the focus');
+      check('a 200 OK chat Send keeps the card open with the new line drawn and no throw; closing it brings back the thumb stick and Jump; a peer who goes, or a sheet that fails, never leaves the controls hidden', faults.length === 0, faults.slice(0, 4).join('; '));
     }
   }
   // the hub passes a note's id to its addressee alone: never its text, never to anybody else, a UUID only, one per 2 s per guest
@@ -2558,6 +2683,267 @@ console.log('\n== Live students and votes ==');
     crowdOf.forEach((d) => d.enter());
     await many.run(60);
     check('a full channel sends the next ones to another one, where they stay', crowdOf.every((d) => d.campus.crowd.people.size > 0) && crowdOf.filter((d) => d.campus.where().channel === 0).length === MAX_LIVE + 1, crowdOf.map((d) => d.campus.where().channel).join(''));
+  }
+
+  // ---- Presence stability (Dec 2026, live): as more players came, everyone on screen vanished at once and popped back seconds later. Every
+  // reconnect (the hub left, slept or went quiet; a channel move) cleared the whole crowd, and each player's id changes with every connection,
+  // so all of them respawned together. Now a reconnect holds everyone where they stood for GRACE_MS and the new roster takes them back by
+  // their card; somebody who really left goes when the grace runs out; leaving the campus still clears at once
+  {
+    // the crowd's own bookkeeping
+    const lc = new LiveCrowd();
+    const card = (name: string, colour = '#123456') => readCard({ name, dept: 'CSE', colour, style: 'neutral' });
+    lc.roster([{ id: 'hub', card: card('Agi') }, { id: 'k-1', card: card('Kavya') }, { id: 'r-1', card: card('Rohit') }]);
+    for (const id of ['hub', 'k-1', 'r-1']) lc.place(id, packPose(1, 0, 1, 0, false, false));
+    const kavya = lc.people.get('k-1')!;
+    const held = lc.hold(5000);
+    const stillDrawn = [...lc.people.values()].every((p) => p.placed && p.heldUntil === 5000);
+    // the new hub is Kavya (now `hub` on this screen); Rohit is on a new id; Agi (the old hub) has not come back yet
+    lc.roster([{ id: 'hub', card: card('Kavya') }, { id: 'r-2', card: card('Rohit') }]);
+    const adopted = lc.people.get('hub') === kavya && kavya.placed && kavya.heldUntil === 0 && lc.people.get('r-2')?.placed === true && !lc.people.has('r-1');
+    const agiWaits = [...lc.people.values()].filter((p) => p.card.name === 'Agi' && p.heldUntil === 5000).length === 1;
+    const early = lc.expire(4999);
+    const late = lc.expire(5000);
+    const crowdOk = held === 3 && stillDrawn && adopted && agiWaits && !early && late && [...lc.people.values()].map((p) => p.card.name).sort().join() === 'Kavya,Rohit';
+    // somebody else's card under a held id is not them
+    lc.hold(9000);
+    lc.roster([{ id: 'hub', card: card('Priya') }]);
+    const notThem = lc.people.get('hub')?.card.name === 'Priya' && lc.people.get('hub') !== kavya && [...lc.people.values()].some((p) => p === kavya && p.heldUntil === 9000);
+    check('the crowd holds everyone over a reconnect: the new roster takes each back by their card on their new id (the same avatar, where it stood), and whoever never comes back goes when the grace runs out', crowdOk && notThem,
+      `held ${held} drawn ${stillDrawn} adopted ${adopted} waits ${agiWaits} early ${early} late ${late} other ${notThem}`);
+
+    // a real hand-over on the fake broker: the hub's page goes away; the two guests must never see each other blink, nor the count drop to 1
+    const w = new FakeWorld();
+    const [a, b, c] = [w.device('Agi'), w.device('Divya'), w.device('Kavya')];
+    a.enter();
+    await w.run(3);
+    b.enter();
+    c.enter();
+    await w.run(6);
+    const hub = [a, b, c].find((d) => d.campus.where().hub)!;
+    const guests = [a, b, c].filter((d) => d !== hub);
+    const nameOf = (d: typeof a) => (d === a ? 'Agi' : d === b ? 'Divya' : 'Kavya');
+    const objOf = (from: typeof a, name: string) => [...from.campus.crowd.people.values()].find((p) => p.card.name === name);
+    const before = guests.map((g) => objOf(g, nameOf(guests.find((o) => o !== g)!)));
+    const met = guests.every((g) => g.campus.crowd.people.size === 2) && before.every(Boolean);
+    hub.campus.sleep(); // pagehide: the id goes back, every link to it closes at once
+    let blinks = 0;
+    let lowest = Infinity;
+    for (let i = 0; i < 60; i++) {
+      await w.run(0.1);
+      guests.forEach((g, k) => {
+        const other = objOf(g, nameOf(guests.find((o) => o !== g)!));
+        if (!other || !other.placed) blinks++;
+        lowest = Math.min(lowest, onlineCount(g.campus.status.get()) ?? 0);
+        void k;
+      });
+    }
+    const after = guests.map((g) => objOf(g, nameOf(guests.find((o) => o !== g)!)));
+    const sameAvatar = after.every((p, k) => p === before[k]);
+    const newHub = guests.some((g) => g.campus.where().hub);
+    await w.run(GRACE_MS / 1000 + 1);
+    const leftGone = guests.every((g) => g.sees() === `${nameOf(guests.find((o) => o !== g)!)} · CSE`);
+    // leaving the campus (not a reconnect) clears at once
+    guests[0].campus.leave();
+    const cleared = guests[0].campus.crowd.people.size === 0;
+    check('the hub\'s page goes away: the others take over without anybody on screen blinking out (the same avatars, the count never 1), the one who left goes after the grace, and leaving clears at once',
+      met && blinks === 0 && lowest >= 2 && sameAvatar && newHub && leftGone && cleared,
+      `met ${met} blinks ${blinks} lowest ${lowest} same ${sameAvatar} hub ${newHub} gone ${leftGone} cleared ${cleared} | ${guests.map((g) => g.sees()).join(' / ')}`);
+
+    // the reconnect itself: jittered, backing off when it keeps breaking, and nothing but `leave` and `sleep` clears the crowd
+    const net = readFileSync('src/core/presence/campusNet.ts', 'utf8');
+    const relinkBody = net.slice(net.indexOf('function relink()'), net.indexOf('/** No broker'));
+    const backoff = /Math\.random\(\)/.test(relinkBody) && /\*\* net\.flaps/.test(relinkBody) && /Math\.min\(net\.flaps \+ 1, 4\)/.test(relinkBody);
+    const lostHub = /const gone = \(\) => \{\s*if \(live\(\)\) relink\(\);/.test(net) && /SILENT_MS\) return relink\(\);/.test(net);
+    const holds = /function again\([^)]*\): void \{\s*drop\(true\);/.test(net) && /const sleep = \(\): void => drop\(\);/.test(net) && (net.match(/crowd\.clear\(\)/g) ?? []).length === 1;
+    const timeouts = /const CONNECT_MS = 10000;/.test(net) && /const SILENT_MS = 10000;/.test(net) && GRACE_MS > 3000 && GRACE_MS <= 10000;
+    check('a lost hub is rejoined after a random pause that grows while the link keeps breaking (no storm of resets), the crowd is cleared only on leave and sleep, and the timeouts allow a slow mobile relay', backoff && lostHub && holds && timeouts,
+      `backoff ${backoff} lost ${lostHub} holds ${holds} timeouts ${timeouts}`);
+    // capacity: a channel holds a hub and MAX_LIVE guests; once every channel has said "full", the next lap waits 30 to 60 s (it once
+    // knocked on the broker every second for ever); being taken in (a roster) starts the count again
+    const fullBody = net.slice(net.indexOf('function full()'), net.indexOf('/** No broker'));
+    const capped = /\+\+net\.fulls >= CHANNELS/.test(fullBody) && /lap \? 30000 \+ Math\.random\(\) \* 30000 : 400 \+ Math\.random\(\) \* 800/.test(fullBody) &&
+      /else if \(msg\.t === 'full'\) full\(\);/.test(net) && /msg\.t === 'who'[^\n]*\n\s*net\.fulls = 0;/.test(net) && /net\.guests\.size >= MAX_LIVE/.test(net) && MAX_LIVE === 15;
+    check('a channel holds its hub and 15 guests; a newcomer finding every channel full waits 30 to 60 s before trying again, never a loop on the broker', capped);
+  }
+
+  // ---- 🟢 X online: plain HTML in the top status strip, from the presence state (this player included), steady over a reconnect
+  {
+    const counts = [onlineCount({ on: false, others: 0 }), onlineCount({ on: true, others: 0 }), onlineCount({ on: true, others: 5 }), onlineCount({ on: false, others: 3 })];
+    const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
+    const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
+    const css = readFileSync('src/index.css', 'utf8');
+    const inStrip = /className="hud-strip hud-top-strip[^"]*"[\s\S]*?<OnlinePill \/>[\s\S]*?<ScreenButton/.test(hud);
+    const plain = !/@react-three|<mesh|useFrame/.test(pill) && pill.includes('useStore(campusNet)');
+    const words = (['general', 'local'] as const).every((v) => {
+      const t = COPY[v].hud;
+      return t.online.length > 0 && t.onlineHint(1) !== t.onlineHint(6) && t.onlineHint(6).includes('6');
+    });
+    const fits = /@media \(max-width: 430px\) and \(orientation: portrait\) \{\s*\.hud-online-word \{\s*display: none;/.test(css) && /\.hud-online-dot \{[^}]*clamp\(/.test(css);
+    check('the top strip shows 🟢 X online (this player included; nothing while off the channel), plain HTML in the strip\'s own row so it never overlaps a 360 px phone, in both voices',
+      counts.join() === ',1,6,4' && inStrip && plain && words && fits, `${counts.join()} strip ${inStrip} plain ${plain} words ${words} fits ${fits}`);
+  }
+
+  // ---- the ⛶ button (Dec 2026, live: tapping it did nothing). The request leaves in the tap itself; a browser that rejects the option gets a
+  // plain request; leaving goes through, WebKit's way if need be; the icon follows the document; and the "turn your phone" helper sits under
+  // the status strip, never over it (on an upright phone it covered the strip at z 70 and took every later tap on ⛶ and ⚙). Awaited here, so
+  // no other check's stand-in document runs between its steps
+  await (async () => {
+    const g = globalThis as any;
+    const d = g.document;
+    const log: string[] = [];
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => unhandled.push(e);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      // a browser that rejects { navigationUI } (a promise, not a throw), then takes the plain request
+      d.fullscreenElement = null;
+      d.documentElement = {
+        requestFullscreen: (o?: { navigationUI?: string }) => {
+          log.push(o ? 'hide' : 'plain');
+          if (o) return Promise.reject(new TypeError('no options here'));
+          d.fullscreenElement = d.documentElement;
+          return Promise.resolve();
+        },
+      };
+      askFullscreen();
+      const inTap = log.join() === 'hide';
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      const retried = log.join() === 'hide,plain' && syncFullscreen() === true && fullscreenOn.get() === true;
+      // out again: the standard exit refused, WebKit's taken; the icon follows
+      d.exitFullscreen = () => {
+        log.push('exit');
+        return Promise.reject(new Error('refused'));
+      };
+      d.webkitExitFullscreen = () => {
+        log.push('webkit-exit');
+        d.fullscreenElement = null;
+      };
+      askFullscreen();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      const out = log.slice(2).join() === 'exit,webkit-exit' && fullscreenOn.get() === false;
+      // the icon from the document, whatever was asked (WebKit's own element too)
+      d.webkitFullscreenElement = {};
+      const wk = syncFullscreen() === true && fullscreenOn.get() === true;
+      delete d.webkitFullscreenElement;
+      const back = syncFullscreen() === false && fullscreenOn.get() === false;
+      const btn = readFileSync('src/ui/ScreenButton.tsx', 'utf8');
+      const click = btn.slice(btn.indexOf('onClick='), btn.indexOf('aria-label='));
+      const direct = click.includes('askFullscreen()') && !/await|setTimeout|\.then\(|requestAnimationFrame/.test(click);
+      const fs = readFileSync('src/core/fullscreen.ts', 'utf8');
+      const resync = ['resize', 'focus'].every((e) => fs.includes(`window.addEventListener('${e}', sync)`)) && fs.includes("document.addEventListener('visibilitychange', sync)");
+      const css = readFileSync('src/index.css', 'utf8');
+      const help = css.slice(css.indexOf('.screen-help {'), css.indexOf('}', css.indexOf('.screen-help {')));
+      const clear = /top: var\(--strip-clear\);/.test(help);
+      check('the ⛶ button asks for full screen in the tap itself, asks plainly when the option is refused, leaves even where the standard exit is refused, keeps its icon on the document\'s word, and its helper never covers it',
+        inTap && retried && out && wk && back && direct && resync && clear && unhandled.length === 0,
+        `tap ${inTap} retry ${retried} out ${out} webkit ${wk} back ${back} direct ${direct} resync ${resync} clear ${clear} | ${log.join('>')}${unhandled.length ? ` | ${unhandled.length} unhandled` : ''}`);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      delete d.fullscreenElement;
+      delete d.webkitFullscreenElement;
+      delete d.documentElement;
+      delete d.exitFullscreen;
+      delete d.webkitExitFullscreen;
+      fullscreenOn.set(false);
+    }
+  })();
+
+  // ---- AGENTS.md "Fullscreen & Top-Strip Invariants", guarded for good: the request in the gesture, the strip never covered, the icon from
+  // the document (outward arrows enter, inward arrows exit)
+  {
+    const g = globalThis as any;
+    const d = g.document;
+    const faults: string[] = [];
+    // 1. in the gesture: ⛶ and the match's rotate prompt call askFullscreen first, with nothing async before it
+    const btn = readFileSync('src/ui/ScreenButton.tsx', 'utf8');
+    const click = btn.slice(btn.indexOf('onClick={(e) => {') + 17, btn.indexOf('}}', btn.indexOf('onClick={(e) => {')));
+    if (!/^\s*askFullscreen\(\);/.test(click) || /await|setTimeout|\.then\(|requestAnimationFrame|queueMicrotask/.test(click)) faults.push('⛶ does not call askFullscreen first and directly');
+    const match = readFileSync('src/ui/league/MatchHUD.tsx', 'utf8');
+    if (!/onClick=\{\(\) => \{\s*askFullscreen\(false\);/.test(match)) faults.push('the rotate prompt does not call askFullscreen first');
+    const fsSrc = readFileSync('src/core/fullscreen.ts', 'utf8');
+    const enter = fsSrc.slice(fsSrc.indexOf('export function enterFullscreen'), fsSrc.indexOf('export function exitFullscreen'));
+    const reqAt = enter.indexOf('requestOn(d.documentElement');
+    if (reqAt < 0 || /await/.test(enter) || enter.slice(0, reqAt).includes('.then(')) faults.push('enterFullscreen does not request synchronously');
+    if (/\basync\b/.test(fsSrc.slice(fsSrc.indexOf('export function askFullscreen'), fsSrc.indexOf('export const showsScreenButton')))) faults.push('askFullscreen is async');
+    // 2. the strip stays reachable: one line under it, and every helper, toast and tap-outside layer starts there
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = (sel: string) => {
+      const at = css.indexOf(`${sel} {`);
+      return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+    };
+    if (!/--strip-clear: calc\(max\(0\.75rem, env\(safe-area-inset-top\)\) \+ 3rem\);/.test(css)) faults.push('no --strip-clear line');
+    for (const sel of ['.screen-help', '.chat-backdrop', '.clear-strip']) if (!/top: var\(--strip-clear\)/.test(rule(sel))) faults.push(`${sel} does not start under the strip`);
+    const toasts = readFileSync('src/ui/Toasts.tsx', 'utf8');
+    if (!toasts.includes("'top-[var(--strip-clear)]'")) faults.push('toasts start over the strip');
+    // every full-screen layer that takes taps either starts under the strip, or is a window that replaces the HUD (App's `busy`,
+    // `immersive` or before arrival: the HUD is not drawn then)
+    const REPLACES_HUD = ['HallOverlay', 'CanteenMenu', 'Cutscene', 'Newspaper', 'HudEditor', 'LeagueCurtain', 'PenFightOverlay', 'Sheet', 'SpawnModal', 'TitleScreen'];
+    const tsxIn = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(`${dir}/${n}`).isDirectory() ? tsxIn(`${dir}/${n}`) : n.endsWith('.tsx') ? [`${dir}/${n}`] : []));
+    const uiFiles = tsxIn('src/ui');
+    for (const p of uiFiles) {
+      const base = p.replace(/\\/g, '/').split('/').pop()!.replace('.tsx', '');
+      for (const m of readFileSync(p, 'utf8').matchAll(/className=\{?["`]([^"`]*\bfixed\b[^"`]*\binset-0\b[^"`]*)["`]/g)) {
+        const cls = m[1];
+        if (/pointer-events-none/.test(cls) || /clear-strip/.test(cls) || REPLACES_HUD.includes(base)) continue;
+        faults.push(`${base}: a full-screen layer over the strip (${cls.slice(0, 40)}…)`);
+      }
+    }
+    // 3. the icon is the document's state: outward arrows (bracket corners on the frame's corners) to enter, inward to exit
+    const corners = (path: string) => [...path.matchAll(/M(\d+) (\d+)h(-?\d+)v(-?\d+)/g)].map((m) => [Number(m[1]) + Number(m[3]), Number(m[2])]);
+    const edge = (pts: number[][]) => Math.max(...pts.map(([x, y]) => Math.min(x, 24 - x) + Math.min(y, 24 - y)));
+    if (!(corners(SCREEN_ICON.enter).length === 2 && edge(corners(SCREEN_ICON.enter)) <= 6 && corners(SCREEN_ICON.exit).length === 2 && Math.min(...corners(SCREEN_ICON.exit).map(([x, y]) => Math.min(x, 24 - x) + Math.min(y, 24 - y))) >= 14))
+      faults.push('the icons are not outward to enter, inward to exit');
+    const draw = () => {
+      const walk = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(walk) : [n, ...walk(n.props?.children)]);
+      const els = walk((ScreenButton as any)({ className: 'x' }));
+      return { mode: els.find((e) => e.type === 'button')?.props['data-fullscreen'], path: els.find((e) => e.type === 'path')?.props.d };
+    };
+    const hadEl = 'documentElement' in d;
+    const oldEl = d.documentElement;
+    try {
+      d.documentElement = { requestFullscreen: () => Promise.resolve() };
+      d.fullscreenElement = null;
+      syncFullscreen();
+      const off = draw();
+      d.fullscreenElement = d.documentElement;
+      syncFullscreen();
+      const on = draw();
+      d.fullscreenElement = null;
+      d.webkitFullscreenElement = {};
+      syncFullscreen();
+      const wk = draw();
+      if (!(off.mode === 'enter' && off.path === SCREEN_ICON.enter && on.mode === 'exit' && on.path === SCREEN_ICON.exit && wk.mode === 'exit')) faults.push(`icon off ${off.mode} on ${on.mode} webkit ${wk.mode}`);
+    } catch (e) {
+      faults.push(`the button threw: ${(e as Error).message}`);
+    } finally {
+      delete d.fullscreenElement;
+      delete d.webkitFullscreenElement;
+      if (hadEl) d.documentElement = oldEl;
+      else delete d.documentElement;
+      fullscreenOn.set(false);
+    }
+    const events = ['fullscreenchange', 'webkitfullscreenchange', 'visibilitychange'].every((e) => fsSrc.includes(`document.addEventListener('${e}', sync)`)) && ['resize', 'focus'].every((e) => fsSrc.includes(`window.addEventListener('${e}', sync)`));
+    if (!events || !/useEffect\(\(\) => \{\s*syncFullscreen\(\);/.test(btn)) faults.push('the icon does not resync on every event and on mount');
+    const agents = readFileSync('AGENTS.md', 'utf8');
+    if (!agents.includes('## Fullscreen & Top-Strip Invariants')) faults.push('AGENTS.md lost the invariants');
+    check('Fullscreen & Top-Strip Invariants (AGENTS.md): ⛶ requests in the gesture, no helper, toast or backdrop covers the status strip, and the icon is the document\'s state (outward to enter, inward to exit) on every event',
+      faults.length === 0, faults.slice(0, 4).join('; '));
+  }
+
+  // ---- the cleaned top HUD: hairlines between the strip's groups (no arrows), the gear alone and no key hints on a touch screen, the quick
+  // buttons as icons against the minimap, and the short-landscape sizes
+  {
+    const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
+    const css = readFileSync('src/index.css', 'utf8');
+    const strip = hud.slice(hud.indexOf('className="hud-strip hud-top-strip'), hud.indexOf('hud-top-map'));
+    const noArrows = !strip.includes('→') && !css.includes('.hud-strip-arrow') && (strip.match(/hud-strip-sep/g) ?? []).length === 2 && /\.hud-strip-sep \{[^}]*width: 1px;[^}]*background: rgb\(255 255 255 \/ 0\.16\)/.test(css);
+    const gear = /\{!isTouchDevice && <span className="hud-settings-word/.test(hud) && /\{!isTouchDevice && <span className="hud-keytag hidden sm:inline">\[V\]<\/span>\}/.test(hud) && /@media \(pointer: coarse\) \{\s*\.hud-settings-word,\s*\.hud-top \.hud-keytag \{\s*display: none;/.test(css);
+    const quick = (hud.match(/isTouchDevice \? 'hud-quick-btn pointer-events-auto'/g) ?? []).length === 4 && hud.includes("<div className={isTouchDevice ? 'hud-quick' : 'contents'}>") && /\.hud-quick \{[^}]*grid-template-rows: repeat\(3, auto\)/.test(css);
+    const tail = css.slice(css.lastIndexOf('@media (orientation: landscape) and (max-height: 430px) {\r\n  .hud-root'));
+    const short = tail.length > 0 && ['.hud-loc {', '.hud-strip-item {', '.hud-id-chip {', '.hud-quick-btn {'].every((s) => tail.includes(s)) && /\.hud-strip-item \{\s*min-height: clamp\(26px, 7\.6vh, 32px\)/.test(tail);
+    check('the top HUD is clean: hairlines (no arrows) in the strip, the gear alone and no key hints on a touch screen, the quick buttons as icons against the minimap, tighter on short landscape phones',
+      noArrows && gear && quick && short, `arrows gone ${noArrows} gear ${gear} quick ${quick} short ${short}`);
   }
 
   // ---- the TURN relay (functions/api/turn.ts, net/iceServers.ts): players who cannot reach each other directly meet through it
@@ -6904,7 +7290,8 @@ console.log('\n== HUD: action slot and sheet focus ==');
   const app = readFileSync('src/App.tsx', 'utf8');
   const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
   const focusWired = mc.includes('useSheetFocused()') && /const visible = shown && !focused/.test(mc) &&
-    ['chat', 'live-card', 'profile'].every((id) => app.includes(`useSheetFocus('${id}'`)) && ['settings', 'map'].every((id) => hud.includes(`useSheetFocus('${id}'`));
+    app.includes("useSheetFocus('profile'") && readFileSync('src/ui/chat/ChatSheet.tsx', 'utf8').includes("useSheetFocus('chat', !gone)") &&
+    readFileSync('src/ui/LiveCard.tsx', 'utf8').includes("useSheetFocus('live-card', !gone)") && ['settings', 'map'].every((id) => hud.includes(`useSheetFocus('${id}'`));
   check('the thumb stick and the action slot hide while the chat, a card, the settings or the map is open', focusWired);
 }
 

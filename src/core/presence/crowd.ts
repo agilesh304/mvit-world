@@ -125,7 +125,16 @@ export interface LivePerson {
   sleighSeat: number;
   /** a New Year sparkler in the hand (SPARKLER) */
   sparkler: boolean;
+  /**
+   * 0 while on the channel with us. While this screen reconnects (the hub left or went quiet, a channel move), the time until which they stay
+   * drawn where they were, waiting to be seen again (`hold`, `roster`, `expire`)
+   */
+  heldUntil: number;
 }
+
+/** The same student on a new connection: everything on their card alike (their channel id changes with every connection) */
+export const sameCard = (a: LiveCard, b: LiveCard): boolean =>
+  a.name === b.name && a.dept === b.dept && a.colour === b.colour && a.style === b.style && a.skin === b.skin && a.wear === b.wear;
 
 /**
  * A quick chat is a number, printed in the reader's own voice: 0 to 3 a line of `person.lines` for one player; BUMP the old one-sided fist
@@ -237,20 +246,74 @@ const _sleigh: SleighSpot = { x: 0, y: 0, z: 0, yaw: 0 };
 
 export class LiveCrowd {
   readonly people = new Map<string, LivePerson>();
+  /** numbers the ids of held people whose id somebody else took (`roster`) */
+  private spare = 0;
   /** Santa's sleigh flies on this screen today (the season's layer says so): only then are its riders shown */
   sleighShown = false;
   /** Where this screen's sleigh puts a sitter of `seat` now (the season's layer fills it in), into `out` */
   sleighSeat: ((seat: number, out: SleighSpot) => SleighSpot | null) | null = null;
 
-  /** Everyone on the channel; whoever is missing has left */
+  /**
+   * Everyone on the channel; whoever is missing has left. Somebody held over a reconnect (`hold`) is not missing yet: a newcomer with their
+   * very card is them again, on their new id, where they already stand (no blink, no respawn); the rest wait for `expire`
+   */
   roster(list: ReadonlyArray<{ id: string; card: LiveCard }>): void {
     const ids = new Set(list.map((p) => p.id));
-    for (const id of [...this.people.keys()]) if (!ids.has(id)) this.people.delete(id);
+    for (const [id, p] of [...this.people]) if (!ids.has(id) && !p.heldUntil) this.people.delete(id);
     for (const { id, card } of list) {
       const old = this.people.get(id);
-      if (old) old.card = card;
-      else if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false });
+      if (old && (!old.heldUntil || sameCard(old.card, card))) {
+        old.card = card;
+        old.heldUntil = 0;
+        continue;
+      }
+      // the id is somebody else's now (a new hub is `hub` too): the one held under it steps off it and goes on waiting to be seen again
+      if (old) {
+        this.people.delete(id);
+        old.id = `${id}~${++this.spare}`;
+        this.people.set(old.id, old);
+      }
+      const back = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id) && sameCard(p.card, card));
+      if (back) {
+        this.people.delete(back.id);
+        back.id = id;
+        back.card = card;
+        back.heldUntil = 0;
+        this.people.set(id, back);
+        continue;
+      }
+      // full with people still held: the one waiting longest makes room for somebody really here
+      if (this.people.size >= MAX_LIVE) {
+        const spare = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id));
+        if (spare) this.people.delete(spare.id);
+      }
+      if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, heldUntil: 0 });
     }
+  }
+
+  /**
+   * This screen lost the channel for a moment (and every id on it): everyone stays drawn where they are, standing, until `until` or until
+   * a roster shows them again. Somebody already held keeps their first deadline, so a run of failed attempts never keeps a ghost. How many
+   * are held
+   */
+  hold(until: number): number {
+    let held = 0;
+    for (const p of this.people.values()) {
+      if (!p.heldUntil) p.heldUntil = until;
+      held++;
+    }
+    return held;
+  }
+
+  /** Whoever was held past `now` and never came back has really gone. Whether anybody went */
+  expire(now: number): boolean {
+    let gone = false;
+    for (const [id, p] of [...this.people])
+      if (p.heldUntil && p.heldUntil <= now) {
+        this.people.delete(id);
+        gone = true;
+      }
+    return gone;
   }
 
   place(id: string, row: PoseRow): void {
