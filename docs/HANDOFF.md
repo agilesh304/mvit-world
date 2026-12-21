@@ -15,6 +15,11 @@ _Last updated: 2026-12-21 (Sprint 1: fullscreen, presence, online pill, on `fix/
     onto the new id; `leave`/`sleep` still clear. Lost-hub reconnects use `relink()` (jitter + back-off up to 1.6^4); `CONNECT_MS` 10 s.
     React effects never restart PeerJS (`joinCampus` re-runs only re-send the card).
   - **🟢 X online:** `ui/OnlinePill.tsx` in the status strip (`onlineCount`: others + 1, hidden off-channel).
+  - **Polish + docs lock (`6afcc61`, deploy `337ae1ee`, same alias, verify 495):** strip hairlines instead of arrows; touch: gear only,
+    no key hints, quick buttons as an icon cluster beside the minimap; tighter short-landscape sizes; ⛶ arrows outward/inward;
+    `--strip-clear` for the help, toasts and every tap-outside backdrop; AGENTS.md **Fullscreen & Top-Strip Invariants** + verify guard;
+    a newcomer finding all 4 channels full waits 30-60 s per lap. Capacity: 16 a channel (hub + `MAX_LIVE` 15), 4 channels;
+    7 remote heroes drawn (58 calls on Full's shadow frame), the rest on the shared instanced body (0 calls).
   - **Merge order:** `hotfix/chat-send-lock` first (a re-keyed peer would close an open chat sheet; with the hotfix it closes cleanly).
   - **Next (on approval):** merge both branches into `main`, deploy Production; later merge `main` into `preview`.
 - **2026-12-21: Shipped to Production on the user's approval** (after their phone test of Preview `ea80708f`; they ran
