@@ -1,8 +1,28 @@
 # Handoff
 
-_Last updated: 2026-12-21 (Enter Campus blank screen fixed on `feat/campus-room`, Preview `d00dd3da`; Preview crash box). Update this file at the end of every session._
+_Last updated: 2026-12-21 (room default on Preview `feat-room` `1a9b8e9f`; room Worker `c15ac43e`; KV list audit, no votes change). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Room default on Preview, dashboard "errors" explained, KV list audit. Branch `feat/campus-room`, commit `2543b8c`. NOT pushed,
+  NOT merged.** Room Worker redeployed (version `c15ac43e-7bfd-4ccb-a335-bc41182f5e0f`); Pages Preview `1a9b8e9f` (alias feat-room,
+  `index-0w13_wwF.js`). Production untouched (`index-DMQ5TlxA.js`); `votes.ts` and KV untouched. tsc clean, verify ALL CHECKS PASSED
+  (538), build exit 0.
+  - **The 51 "Errors" on CampusRoom:** `wrangler tail` while one socket closed cleanly and one process was killed: the clean one's upgrade
+    request ends `ok`, the killed one's `canceled` (counted in Errors). 51 = the first, interrupted bot run's 50 (killed mid-run) + one
+    phone tab; the 5-minute run's 50 clean closes added none. No exception in the room's code. Hardened anyway: `guardSockets` and
+    `closeReply` in roomCore.ts (the Worker uses both; no close answer for a dead line), bots close on Ctrl+C; verify: 50 of 51 sockets
+    die at once on a runtime that throws, 0 escape (49 would without the guard). Phones already close on `pagehide` / `freeze`; an OS kill
+    or lost signal will always show as `canceled`.
+  - **Room default on Preview:** `roomWanted`: Preview deploys use the room with no flag; `?net=peer` or `?chan=` keeps PeerJS; local
+    needs `?net=do`; never `mvit-world.pages.dev`. Headless check on the deploy: `?net=1` "DO Room · 138 ms", `?net=peer` "PeerJS · ch1".
+  - **KV `list()` audit (read-only, nothing changed):** `functions/api/votes.ts` lists all `voter:` keys whenever its 120 s throttle has run
+    out, but the throttle (`listedAt`) lives in one isolate's memory: every fresh isolate (cold start, another data centre) lists at once,
+    and every GET and POST can trigger it. Every open page GETs `/api/votes` on opening, every 60 s while visible, on each return to the tab
+    and after a vote (`src/core/data/voteSync.ts`), so one open tab keeps an isolate listing about every 2 min (~30/hour). Proposed (for
+    approval, its own commit): GET served from the Cache API for 5 min per data centre (fallback: today's path if the cache is unavailable on
+    pages.dev), POST never lists (adds to the book and refreshes the cached copy), client polls every 3-5 min. Zero data loss: votes are
+    still written per voter key on POST; only how fresh others' counts look changes.
+  - **Next:** user approval for the votes change; Production room only after the Production `CAMPUS_ROOM` binding and merge approval.
 - **2026-12-21: Blank screen on Enter Campus fixed, branch `feat/campus-room`, commit `2148cfd`. NOT pushed, NOT merged. Preview deploy
   `d00dd3da`** (https://d00dd3da.mvit-world.pages.dev, alias https://feat-room.mvit-world.pages.dev, `index-c0H0-yYW.js`). Production
   untouched (`index-DMQ5TlxA.js`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (537: 3 new), `npm run build` exit 0.
