@@ -1,8 +1,38 @@
 # Handoff
 
-_Last updated: 2026-12-21 (shipped the overnight run and the polish pass). Update this file at the end of every session._
+_Last updated: 2026-12-21 (New Year 2027 sprint on `preview`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21 (New Year 2027 sprint, on `preview` only, NOT merged, Production untouched).** Commit **`ee6d8a0`**, Preview deployment
+  **`cad7dd21`** (https://cad7dd21.mvit-world.pages.dev, https://preview.mvit-world.pages.dev). `npx tsc --noEmit` clean; `npm run verify`
+  **ALL CHECKS PASSED, 501** (487 before). Draw calls: Full **47/60**, its worst shadow-redraw frame **51 + 7 remote heroes = 58** (the
+  parked sleigh and Full's New Year pools counted, the lights culled against the whole sky); Fast **43/60**, **47 + 7 = 54**; Fast's
+  triangles 82,431 vs Full's 94,614 (87%). `functions/api/votes.ts` and the `VOTES` KV untouched; `dist/` scanned: no new host.
+  - **Built from `NEW_YEAR_PLAN.md` with the Section 9 choices locked:** retire Jan 1 23:59 IST with Christmas; mini-shows every 15 min (on
+    the eve 18:00-23:30, 23:45 skipped; on Jan 1 at night only, 18:00-05:59), lanterns and crackers by day too; the day's first lantern pays
+    10 Canteen Coins (`FESTIVE_PAY.lantern`, no KV); the sleigh stays parked as decor.
+  - **What it is:** see AGENTS.md's New Year row. Every effect is an instance of the Christmas `fairy-lights` mesh (no new call): wish
+    lanterns, show shells and rockets, chakkar, flower pot, sparkler, the 2027 bulbs on the Red Tower's roof, the 60-bulb ring on its halo.
+    🎆 **Celebrate** is the action slot's last choice inside four open rings (APJ Space, the courtyard's brick ring, the gate apron, the
+    globe's plaza); it opens a bar like the reaction bar. Acts 20-30 and a sparkler pose bit travel as numbers.
+  - **Improvements on the plan:** (1) the **sky look**: from eye level the show was out of frame (verify measured 0% of a show's bursts in
+    the level follow view at every spot), so a standing follow camera near the core eases up while a show plays, in the countdown and after
+    one's own lantern (26-34% of all bursts in frame per direction, 0 lantern misses); a drag wins, walking levels it, none with reduced
+    motion. (2) Shells burst over five sites across the core, not only the tower, so every spot has some of the sky. (3) The server's
+    `Date` (a HEAD of our own manifest) fixes a phone clock that is off. (4) `/api/lanterns` also refuses to count outside the party by the
+    server's clock and once per caller in 8 s.
+  - **Test URLs (Preview):** https://preview.mvit-world.pages.dev/?newyear=1 (the party any day),
+    `?newyear=1&nycountdown=1&time=23:59` (ring, 10-to-1, HAPPY NEW YEAR, grand show within 30 s), `?newyear=1&nyshow=15&time=21:00`
+    (a mini-show from second 15, again every minute; `&nyfreeze=1` holds it), `?newyear=soon` (the sign toast), `?newyear=0` off.
+  - **Lantern counter:** `supabase/004_lanterns.sql` is **ready, not run** (the user pastes it). Until then Preview answers
+    `{"lanterns":null}` (checked live: our origin 200 null, a foreign origin 403) and the 🏮 pill stays hidden. Preview never counts.
+  - **Not seen in a browser** (no-visible-browser rule; the sprint ran tsc and verify only): the shader's New Year branch was reviewed by
+    hand (GLSL ES 1.0-safe: uniform arrays indexed in the vertex stage only) and verify checks its uniforms, braces and sizes, but a phone
+    test of `?newyear=1&nyshow=15&time=21:00` is the first real look. If the fairy lights vanish there, the shader failed to compile.
+  - **Docs:** AGENTS.md (New Year row, the fairy-lights rule), NEXT_GEN_ROADMAP.md (team notes: cricket as a 3D scene switch, the Auditorium as
+    a spectator live show, the order after New Year), SUPABASE_PLAN.md (the counter is built).
+  - **Next:** the user tests Preview on a phone (and runs 004), then approves the merge to `main` and the Production deploy before Dec 30;
+    then Daily Missions on finished activities.
 - **2026-12-21: Shipped to Production on the user's approval** (after their phone test of Preview `ea80708f`; they ran
   `supabase/003_visits.sql` first). `preview` pushed to `origin/preview`, merged into `main` with the merge commit **`624f4ef`**, pushed
   to `origin/main` (same tree as `preview` `65012fb`). Production deployment **`eed5d1aa-dbc8-4261-a532-733c41882561`**
