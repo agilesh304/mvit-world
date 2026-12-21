@@ -1,8 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-21 (Sprint 2: direct 1v1 duel invites and hub-load safeguards on `feat/duel-invites`, Preview only). Update this file at the end of every session._
+_Last updated: 2026-12-21 (fix and popup UX pass on `feat/duel-invites`, Preview only). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Fix and popup UX pass on `feat/duel-invites`, NOT merged, Production untouched.** Commit **`30472dc`**. Preview deploy
+  **`c6d8682a`** (https://c6d8682a.mvit-world.pages.dev, alias https://feat-duels.mvit-world.pages.dev, `index-DPMHTDiu.js`);
+  Production still `index-C9CGwZcH.js`. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (507: 4 new), `npm run build` exit 0
+  before the deploy. No 3D change (draw calls as before). `votes.ts`, KV and `preview` untouched.
+  - **Why the duel buttons were missing on the user's phone:** (1) the card only drew them for `duel: 1` cards; (2) Preview and Production
+    shared the hub ids `mvit-campus-v2-hub-N`, and a Production hub (older build) rebuilds every card in its roster with the fields it knows
+    (`readCard` on `main` has no `duel`), so even two Preview phones lost the flag behind it, and it has no `'duel'` relay case, so invites
+    were dropped too. The other players (`fayas · IT`, `Explorer · CSE`) were most likely on Production anyway.
+  - **Fix:** Preview deploys and local copies use their own lane `mvit-campus-v2-pv-hub-N` (`campusLane`, amber online dot);
+    `?chan=live` joins the live campus, `?chan=<name>` a private lane. The hub's roster says `duel: 1`, so a card tells an older hub
+    (`'hub'`) from an older app (`'old'`). The Duel row is always on another player's card, off with a short reason in both voices.
+  - **Pen Fight:** "Challenge a live player" in Choose a match (closes the window, then invites from the campus). On a phone on its side: one
+    header row (title, General | Local, coins, ✕), two columns, Start on a pinned footer (`Sheet` `compact` / `pinFooter`).
+  - **Live card:** `rgb(20 24 30 / 0.97)` (no blur: the no-backdrop-filter rule), the place title and chips hidden while it, a student's card
+    or the chat is open (`body.sheet-<id>`), 👋 Wave labelled, compact rows so the Duel row, Message and Mute fit at 360 px tall.
+  - **Your progress:** head (title, ✕) / scrolling body / slim footer; two columns on a phone on its side (progress and Daily Tasks left;
+    Conduct, ID and Wardrobe right). It uses the full height: the HUD and its strip are off while it is open. **Squad Lobby:** Start moved
+    out of the scroll into its own footer (it was sticky over the rows). Settings was fine (one scroll, no footer).
+  - **Not tried on devices.** Test with two phones on https://feat-duels.mvit-world.pages.dev (both on the same link, or both with
+    `?chan=duel1` for a private lane). Production players are not visible there by design.
+  - **Before merging to `main`:** the lane rule keeps `mvit-world.pages.dev` on the old hub ids, so Production is unaffected; until every
+    Production client has updated, cards behind an older hub say "Hub on older app".
 - **2026-12-21: Sprint 2 on branch `feat/duel-invites` (cut from `main` `62bd48c`; no New Year work), NOT merged, Production untouched.**
   Commit **`8128e68`**. Preview deploy **`2606ee09`** (https://2606ee09.mvit-world.pages.dev, alias https://feat-duels.mvit-world.pages.dev,
   `index-COUnYbXm.js`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (503), `npm run build` exit 0 before the deploy;
