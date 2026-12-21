@@ -18,6 +18,10 @@ export interface LiveCard {
   wear: number;
   /** 1: this client takes demo-chat notes (docs/SUPABASE_PLAN.md). Older clients send none, so they are never offered Message */
   chat?: 1;
+  /** 1: this client takes duel invites (core/duel: Pen Fight and 1v1 Ground League). Older clients send none, so they are never offered one */
+  duel?: 1;
+  /** 1: a laptop or desktop (presence/campusNet.ts `CampusIO.desk`): phones leave the hub to it (PHONE_LAG_MS) */
+  desk?: 1;
 }
 /** This bit of a place: in Ground League, so not to be seen on campus */
 export const AWAY = 4;
@@ -50,7 +54,12 @@ export const PILLION = 131072;
  */
 export const SLEIGH = 262144;
 export const SLEIGH_SEAT = 524288;
-export const BITS = 4194303;
+/**
+ * In a match or a game that has the screen (a Pen Fight, Ground League, the classroom, a duel): still drawn where they stand, but nobody can
+ * call them into a duel (core/duel). Bit 23: bit 22 is New Year's sparkler on `preview`. Clients from before it never send it
+ */
+export const IN_MATCH = 8388608;
+export const BITS = 16777215;
 /** This screen's own player, as a rider a passenger is paired with (never a channel id: those are the hub's 'hub' or a peer's own) */
 export const ME = '#me';
 /** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it, 65536 riding,
@@ -118,6 +127,8 @@ export interface LivePerson {
   pillionOf: string | null;
   /** on Santa's sleigh: the seat (0..5), or -1 */
   sleighSeat: number;
+  /** in a match or a game that has their screen (IN_MATCH): not to be called into a duel */
+  inMatch: boolean;
   /**
    * 0 while on the channel with us. While this screen reconnects (the hub left or went quiet, a channel move), the time until which they stay
    * drawn where they were, waiting to be seen again (`hold`, `roster`, `expire`)
@@ -169,6 +180,8 @@ export function readCard(raw: unknown): LiveCard {
     skin: r.skin === 1 ? 1 : 0,
     wear: typeof r.wear === 'number' && Number.isInteger(r.wear) ? r.wear & WEAR_MASK : 0,
     ...(r.chat === 1 ? { chat: 1 as const } : {}),
+    ...(r.duel === 1 ? { duel: 1 as const } : {}),
+    ...(r.desk === 1 ? { desk: 1 as const } : {}),
   };
 }
 export function readPose(raw: unknown): PoseRow | null {
@@ -271,7 +284,7 @@ export class LiveCrowd {
         const spare = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id));
         if (spare) this.people.delete(spare.id);
       }
-      if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, heldUntil: 0 });
+      if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, inMatch: false, heldUntil: 0 });
     }
   }
 
@@ -304,6 +317,7 @@ export class LiveCrowd {
     const p = this.people.get(id);
     if (!p) return;
     p.sleighSeat = readSleighSeat(row[4]);
+    p.inMatch = (row[4] & IN_MATCH) !== 0;
     // a rider of a sleigh that does not fly here today (a tester's preview): not on this campus at all
     p.away = (row[4] & AWAY) !== 0 || (p.sleighSeat >= 0 && !this.sleighShown);
     if (p.away) {

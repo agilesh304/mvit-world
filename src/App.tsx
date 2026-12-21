@@ -127,7 +127,7 @@ import { startVoteSync } from './core/data/voteSync';
 import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
-import { campusEvents, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway } from './core/presence/campusNet';
+import { campusEvents, campusNet, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway, setCampusBusy } from './core/presence/campusNet';
 import { BELL, BUMP, GIFT_ACT, HOP_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
 import { LOOP as SLEIGH_LOOP, freeSeat as freeSleighSeat, sleighBridge, sleighLive, sleighNow, sleighView } from './seasons/christmas/sleighRide';
 import { hopTarget, pillionLive, riderHolds } from './core/presence/pillion';
@@ -144,7 +144,10 @@ import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
-import { joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
+import { DUEL_JOIN_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
+import { duelSelf, duels } from './core/duel/duelLive';
+import { DuelBar } from './ui/DuelBar';
+import { DuelWait } from './ui/league/DuelWait';
 import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
@@ -838,7 +841,7 @@ export function App() {
   // a hub that came and went with every match would send everybody looking for a new one. `?solo=1` stays off it
   const onCampus = hasArrived && !searchParams.has('solo');
   useEffect(() => {
-    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1 });
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1 });
     else leaveCampus();
   }, [onCampus, profile, wear]);
   useEffect(() => {
@@ -1487,8 +1490,11 @@ export function App() {
     poll();
   };
   const near = (x: number, z: number) => Math.hypot(playerPosRef.current.x - x, playerPosRef.current.z - z) < 1.5;
-  /** `where`: stand somewhere else on the ground than Blue's first spawn (`?arena=1&at=...`, for the shots) */
-  const enterLeague = (where?: { position: [number, number, number]; yaw: number }) => {
+  /**
+   * `where`: stand somewhere else on the ground than Blue's first spawn (`?arena=1&at=...`, for the shots). `duel`: a 1v1 duel from the
+   * campus (core/duel): the one who invited hosts its room, the other joins it, no lobby and no code to type
+   */
+  const enterLeague = (where?: { position: [number, number, number]; yaw: number }, duel?: { room: string; role: 'host' | 'guest' }) => {
     if (swapping.current || asleepRef.current) return;
     swapping.current = true;
     thumbStick.release();
@@ -1496,8 +1502,9 @@ export function App() {
     fullscreenOnTouch(touchHints); // also inside it: the browser's bars go away for the match
     // the Squad Lobby opens on the pitch; `&autostart` (the shots) goes straight into a match, `&room=1234` (an invite link) joins a room
     squadReset({ name: profile.name, colour: profile.color });
-    const roomCode = searchParams.get('room');
-    if (searchParams.has('autostart')) {
+    const roomCode = duel ? null : searchParams.get('room');
+    if (duel) void (duel.role === 'host' ? hostDuel(duel.room) : joinDuel(duel.room));
+    else if (searchParams.has('autostart')) {
       if (searchParams.get('team') === 'orange') pickSeat('orange', 0); // `&team=orange` (the shots): play for Orange
       startSquadMatch();
     }
@@ -1548,6 +1555,68 @@ export function App() {
   };
   const league = useRef({ enter: enterLeague, leave: leaveLeague });
   league.current = { enter: enterLeague, leave: leaveLeague };
+
+  // ---- Direct 1v1 duels (core/duel, ui/DuelBar.tsx): ✏️ Pen Fight or ⚡ 1v1 League from a live player's card. Others see IN_MATCH while a
+  // match or a scene has the screen; an invite to a player in a match, a window, a selfie or the Holiday Snap is answered busy without a tap
+  useEffect(() => {
+    setCampusBusy(immersive || asleep);
+  }, [immersive, asleep]);
+  duelSelf.busy = !roaming || asleep || !!session || hudHidden || selfieMode || titleOn || !hasArrived;
+  duelSelf.pen = penInHand(progress);
+  const duelNow = useStore(duels.state);
+  // an answer that never came, the other player gone or in a match: checked twice a second and whenever the channel changes
+  useEffect(() => {
+    if (!onCampus) return;
+    const id = window.setInterval(duels.tick, 500);
+    const off = campusNet.subscribe(duels.tick);
+    return () => {
+      window.clearInterval(id);
+      off();
+    };
+  }, [onCampus]);
+  /** The bar failed: whatever invite it showed ends (its own, or the one to this player) */
+  const dropDuel = useCallback(() => {
+    duels.cancel();
+    duels.decline();
+  }, []);
+  /** The other player's name in a 1v1 League duel, for the wait on the ground */
+  const [duelRival, setDuelRival] = useState<string | null>(null);
+  // a yes on both screens: straight into the private match, the one who invited on the left (side 0) and hosting
+  useEffect(() => {
+    if (duelNow.phase !== 'go') return;
+    const { game, room, role, card, rivalPen } = duelNow;
+    duels.done();
+    setLivePeer(null);
+    setChatWith(null);
+    const me = profile.name || COPY.general.arrival.fallbackName;
+    const mine = penInHand(progress);
+    if (game === 'pen') {
+      const host = role === 'host';
+      startPenFight({ mode: 'online', tier: 'fresher', pen: host ? mine : (rivalPen ?? mine), rivalPen: host ? (rivalPen ?? mine) : mine, side: host ? 0 : 1, names: host ? [me, card.name] : [card.name, me], room });
+    } else {
+      setDuelRival(card.name);
+      league.current.enter(undefined, { room, role });
+    }
+  }, [duelNow, profile.name, progress, startPenFight]);
+  // an online Pen Fight's link closes with its session, however it ended
+  useEffect(() => {
+    const s = session;
+    return () => (s?.memory.game as { close?: () => void } | undefined)?.close?.();
+  }, [session]);
+  // a 1v1 League duel that never starts (the other player never came, or their room could not be reached): back to campus with a word
+  const duelWaiting = leagueOn && room.duel && room.phase === 'lobby' && curtain === 'off';
+  const duelFailed = duelWaiting && room.error !== null;
+  useEffect(() => {
+    if (!duelWaiting) return;
+    const name = duelRival ?? '';
+    const bail = () => {
+      sayCopy((c) => ({ title: c.duel.noShow(name), body: '' }));
+      league.current.leave();
+    };
+    if (duelFailed) return bail();
+    const id = window.setTimeout(bail, DUEL_JOIN_MS + 5000);
+    return () => window.clearTimeout(id);
+  }, [duelWaiting, duelFailed, duelRival, sayCopy]);
   // ---- The Main Block classroom (core/classroom): the same curtain, but the player never moves. They wait at the glass doors while the
   // campus sleeps with nothing kept and the room borrows the camera; leaving cuts the camera back to them, standing where they were
   const enterClass = (view: ClassView = 'door') => {
@@ -2292,6 +2361,9 @@ export function App() {
       <OverlayBoundary name="chat-sheet" sheet="chat" onError={closeChat}>
         {chatWith && roaming && !hudHidden && !asleep && !selfieMode && <ChatSheet peer={chatWith} me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeChat} />}
       </OverlayBoundary>
+      <OverlayBoundary name="duel-bar" onError={dropDuel}>
+        {onCampus && roaming && !hudHidden && !asleep && !selfieMode && <DuelBar />}
+      </OverlayBoundary>
       <OverlayBoundary name="greet-invite" onError={dismissInvite}>
         {invite && roaming && !hudHidden && !asleep && !selfieMode && invite.id !== livePeer && (
           <GreetInvite id={invite.id} kind={invite.kind} isTouchDevice={quality.isTouchDevice || forceTouch} onAccept={acceptInvite} onDismiss={dismissInvite} />
@@ -2320,7 +2392,7 @@ export function App() {
         )}
         {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
       </OverlayBoundary>
-      {lobbyOn && curtain === 'off' && <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />}
+      {lobbyOn && curtain === 'off' && (room.duel ? <DuelWait name={duelRival ?? ''} onLeave={onLeaveLeague} /> : <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />)}
       {leagueOn && curtain === 'off' && hudEditOn && <HudEditor />}
       <OverlayBoundary name="window-pens" onError={closeWindow}>
         {openWindow === 'pens' && <PenLobby progress={progress} day={day} vitals={vitals} onPen={chosePen} onStart={startPenFight} onClose={closeWindow} />}

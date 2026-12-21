@@ -1,4 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { duels } from '../core/duel/duelLive';
+import { DUEL_GAMES } from '../core/duel/wire';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
 import { chatConfig, chatThreads, isMuted, loadChatConfig, mutedCards, reportNote, setMuted } from '../core/chat/chatClient';
@@ -24,6 +26,37 @@ interface LiveCardProps {
 }
 
 /**
+ * ✏️ Pen Fight and ⚡ 1v1 League (core/duel): off while either of them is in a match, an invite is out or the cooldown runs, the reason in
+ * the button's title. A press sends the invite and closes nothing: the bar under the strip (ui/DuelBar.tsx) says "Waiting for <Name>…"
+ */
+export const DuelButtons: React.FC<{ id: string }> = ({ id }) => {
+  const t = useCopy().duel;
+  const person = crowd.people.get(id);
+  if (!person) return null;
+  const why = duels.block(person);
+  const title = why === 'cooldown' ? t.again(duels.cooldownLeft(person)) : why ? t.blocked[why] : undefined;
+  return (
+    <div className="live-duels">
+      {DUEL_GAMES.map((game) => (
+        <button
+          key={game}
+          type="button"
+          disabled={why !== null}
+          title={title}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            duels.invite(id, game);
+          }}
+          className="live-line live-duel"
+        >
+          {why === 'cooldown' ? `${t.ask[game]} · ${duels.cooldownLeft(person)}s` : t.ask[game]}
+        </button>
+      ))}
+    </div>
+  );
+};
+
+/**
  * Another live player, up close: who they are, the moves made together (a handshake, a fist bump, a selfie together), a wave, and four
  * ready-made lines that pop up over your head. Nothing is typed
  */
@@ -35,8 +68,17 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited,
   const chat = useStore(chatConfig);
   useStore(mutedCards);
   const threads = useStore(chatThreads);
+  useStore(duels.state); // ✏️ and ⚡ go off while an invite is out
   const person = crowd.people.get(id);
   const gone = !person || person.away;
+  // the per-player cooldown counts down on the buttons
+  const coolFor = person ? duels.cooldownLeft(person) : 0;
+  const [, setBeat] = useState(0);
+  useEffect(() => {
+    if (coolFor <= 0) return;
+    const t = window.setTimeout(() => setBeat((n) => n + 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [coolFor]);
   // Sheet Focus while the card really shows (ui/hudFocus.ts): it lets go when the card closes, hides or fails inside its boundary
   useSheetFocus('live-card', !gone);
   useEffect(() => {
@@ -97,6 +139,7 @@ export const LiveCard: React.FC<LiveCardProps> = ({ id, onAct, onGreet, invited,
             </button>
           ))}
         </div>
+        {person.card.duel === 1 && !muted && <DuelButtons id={id} />}
         <div className="live-tools">
           {chat.enabled && person.card.chat === 1 && !muted && (
             <button type="button" onClick={press(() => onMessage(id))} className="live-line live-message tac-cta">

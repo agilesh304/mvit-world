@@ -17,6 +17,8 @@ import type { SelfiePose, SelfieReach } from '../selfie/selfie';
 import type { SelfieFrame, SelfieLook } from '../../ui/selfie/selfieCard';
 import type { CaptionKey } from '../../seasons/christmas/sleighRide';
 import type { ChatRefusal } from '../chat/chatShape';
+import type { DuelBlock, DuelNote } from '../duel/duel';
+import type { DuelGame } from '../duel/wire';
 
 /**
  * Every word the app says, in both of its voices. Components read it through useCopy() and never branch on the mode.
@@ -546,6 +548,35 @@ export interface Copy {
     muted(name: string): { title: string; body: string };
     from(name: string): string;
     petition: { title: string; body: string };
+  };
+  /** Direct 1v1 duels from a live player's card (core/duel, ui/DuelBar.tsx): the buttons, the invite, its answer and the way back */
+  duel: {
+    /** the buttons on a card */
+    ask: Record<DuelGame, string>;
+    game: Record<DuelGame, string>;
+    /** the one who invited, waiting */
+    waiting(name: string): string;
+    cancel: string;
+    /** the one invited */
+    asks(name: string, game: string): string;
+    accept: string;
+    decline: string;
+    secs(n: number): string;
+    /** how an invite ended, on the bar for a moment */
+    notes: Record<DuelNote, (name: string) => string>;
+    /** why the buttons on a card are off */
+    blocked: Record<DuelBlock, string>;
+    again(s: number): string;
+    /** in the match */
+    connecting(name: string): string;
+    theirTurn(name: string): string;
+    won(name: string): string;
+    lost(name: string): string;
+    left(name: string): string;
+    backIn(n: number): string;
+    /** a 1v1 League duel, before the match */
+    ground(name: string): string;
+    noShow(name: string): string;
   };
   /** Campus Conduct and the ID lanyard (data/conduct.ts) */
   conduct: {
@@ -1666,6 +1697,42 @@ const GENERAL: Copy = {
     muted: (name) => ({ title: `${name} is muted`, body: 'Their notes, bubbles and invites stay hidden on this device.' }),
     from: (name) => `💬 ${name}`,
     petition: { title: 'Petition signed! 🗳️', body: 'Your vote for Full Campus Chat is in. Sheru Bhai approves.' },
+  },
+  duel: {
+    ask: { pen: '✏️ Pen Fight', league: '⚡ 1v1 League' },
+    game: { pen: 'Pen Fight', league: '1v1 League' },
+    waiting: (name) => `Waiting for ${name}…`,
+    cancel: 'Cancel',
+    asks: (name, game) => `${name} wants a ${game}!`,
+    accept: 'Accept',
+    decline: 'Decline',
+    secs: (n) => `${n}s`,
+    notes: {
+      declined: (name) => `${name} said not now.`,
+      busy: (name) => `${name} is busy right now.`,
+      timeout: (name) => `No answer from ${name}.`,
+      cancelled: (name) => `${name} called it off.`,
+      gone: (name) => `${name} left the campus.`,
+      missed: (name) => `You missed ${name}'s invite.`,
+    },
+    blocked: {
+      old: 'Their app is older: no duels yet',
+      away: 'Not on campus right now',
+      match: 'In a match right now',
+      muted: 'You muted them',
+      busy: 'Finish what you are doing first',
+      pending: 'One invite at a time',
+      cooldown: 'Give them a moment',
+    },
+    again: (s) => `Ask again in ${s}s`,
+    connecting: (name) => `Waiting for ${name}…`,
+    theirTurn: (name) => `${name}'s turn`,
+    won: (name) => `You beat ${name}!`,
+    lost: (name) => `${name} won this one`,
+    left: (name) => `${name} left the duel`,
+    backIn: (n) => `Back to campus (${n})`,
+    ground: (name) => `Waiting for ${name} on the ground…`,
+    noShow: (name) => `${name} couldn't make it. Back to campus.`,
   },
   conduct: {
     meter: () => 'Campus Conduct',
@@ -2823,6 +2890,42 @@ const LOCAL: Copy = {
     muted: (name) => ({ title: `${name} mute la irukkaanga`, body: 'Avanga notes, bubbles, invites indha device la theriyaadhu.' }),
     from: (name) => `💬 ${name}`,
     petition: { title: 'Petition sign aachu! 🗳️', body: 'Full Campus Chat ku un vote vandhaachu. Sheru Bhai approved.' },
+  },
+  duel: {
+    ask: { pen: '✏️ Pen Fight', league: '⚡ 1v1 League' },
+    game: { pen: 'Pen Fight', league: '1v1 League' },
+    waiting: (name) => `${name} ku wait pannrom…`,
+    cancel: 'Venaam',
+    asks: (name, game) => `${name} ${game} ku koopdraanga!`,
+    accept: 'Ready!',
+    decline: 'Apram',
+    secs: (n) => `${n}s`,
+    notes: {
+      declined: (name) => `${name} ippo venaamnu sollitaanga.`,
+      busy: (name) => `${name} ippo busy ah irukkaanga.`,
+      timeout: (name) => `${name} answer pannala.`,
+      cancelled: (name) => `${name} invite ah cancel pannitaanga.`,
+      gone: (name) => `${name} campus vittu poyitaanga.`,
+      missed: (name) => `${name} oda invite miss aayiduchu.`,
+    },
+    blocked: {
+      old: 'Avanga app pazhasu: duel innum illa',
+      away: 'Avanga ippo campus la illa',
+      match: 'Avanga ippo match la irukkaanga',
+      muted: 'Nee avangala mute panniruka',
+      busy: 'Mudhalla idha mudi',
+      pending: 'Oru invite already pogudhu',
+      cooldown: 'Konjam gap kudu',
+    },
+    again: (s) => `${s}s kazhichu thirumba kelu`,
+    connecting: (name) => `${name} ku wait pannrom…`,
+    theirTurn: (name) => `${name} oda turn`,
+    won: (name) => `${name} ah jeyichitta!`,
+    lost: (name) => `${name} jeyichitaanga`,
+    left: (name) => `${name} duel vittu poyitaanga`,
+    backIn: (n) => `Campus ku poghalam (${n})`,
+    ground: (name) => `${name} ground ku varaanga…`,
+    noShow: (name) => `${name} vara mudiyala. Campus ku poghalam.`,
   },
   conduct: {
     meter: (style) => (style === 'girl' ? 'Nalla Ponnu Meter' : style === 'neutral' ? 'Discipline Meter' : 'Nalla Paiyan Meter'),

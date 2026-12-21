@@ -57,12 +57,14 @@ export interface SquadState {
   /** this screen's member id */
   self: string;
   setup: LeagueSetup | null;
+  /** a 1v1 duel from the campus (core/duel): a private showdown room on the duel's code, no lobby, one match, then back to campus */
+  duel: boolean;
 }
 
 const PREFIX = 'mvit-ground-league-';
 const MAX_MEMBERS = 8;
 
-export const squad = createStore<SquadState>({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [], bots: true, self: 'local', setup: null });
+export const squad = createStore<SquadState>({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [], bots: true, self: 'local', setup: null, duel: false });
 const patch = (p: Partial<SquadState>) => squad.set({ ...squad.get(), ...p });
 
 /** Guest inputs on the host, by athlete id (MatchScene reads them every frame); one-shots are cleared once used */
@@ -101,6 +103,26 @@ export function inviteLink(code: string): string {
 
 export function validCode(code: string): boolean {
   return /^\d{4}$/.test(code.trim());
+}
+
+/** A duel's room code (core/duel/wire.ts DUEL_TOKEN): ten letters and digits, never typed, so never a 4-digit room's */
+export const validDuelCode = (code: string): boolean => /^[a-z0-9]{10}$/.test(code);
+/** A duel's guest keeps knocking this long while the host's room opens (both start the same moment) */
+export const DUEL_JOIN_MS = 20000;
+const DUEL_RETRY_MS = 1500;
+
+/** The one who invited: host the duel's room, a showdown with bots off; the match starts once the other player is in */
+export async function hostDuel(code: string): Promise<void> {
+  if (!validDuelCode(code)) return;
+  patch({ mode: 'showdown', bots: false, duel: true });
+  await createRoom(0, code);
+}
+
+/** The one who accepted: join the duel's room, knocking again until the host's is open */
+export async function joinDuel(code: string): Promise<void> {
+  if (!validDuelCode(code)) return;
+  patch({ mode: 'showdown', bots: false, duel: true });
+  await joinRoom(code, Date.now() + DUEL_JOIN_MS);
 }
 
 // ---------------------------------------------------------------- the network (PeerJS, loaded on first use)
@@ -166,13 +188,13 @@ const selfMember = (host: boolean, id = 'local'): SquadMember => ({ id, name: ne
 export function squadReset(me: { name: string; colour: string }): void {
   teardown();
   net.me = { name: (me.name || 'Player').slice(0, 16), colour: me.colour };
-  squad.set({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], bots: true, self: 'local', setup: null });
+  squad.set({ phase: 'lobby', mode: 'clash', role: 'solo', code: null, net: 'off', error: null, members: [selfMember(true)], bots: true, self: 'local', setup: null, duel: false });
 }
 
 /** Out of Ground League: the room closes */
 export function squadClose(): void {
   teardown();
-  patch({ role: 'solo', code: null, net: 'off', members: [selfMember(true)], self: 'local', phase: 'lobby', setup: null });
+  patch({ role: 'solo', code: null, net: 'off', members: [selfMember(true)], self: 'local', phase: 'lobby', setup: null, duel: false });
 }
 
 function broadcast(msg: Msg): void {
@@ -216,10 +238,10 @@ export function setSquadMode(mode: SquadMode): void {
   sendRoster();
 }
 
-/** Host a room: a 4-digit code that friends type in or open as a link */
-export async function createRoom(attempt = 0): Promise<void> {
+/** Host a room: a 4-digit code that friends type in or open as a link (`fixed`: a duel's code, hostDuel) */
+export async function createRoom(attempt = 0, fixed?: string): Promise<void> {
   teardown();
-  const code = String(1000 + Math.floor(Math.random() * 9000));
+  const code = fixed ?? String(1000 + Math.floor(Math.random() * 9000));
   // the seat picked before the room opened stays yours
   const mine = squad.get().role === 'guest' ? undefined : squad.get().members[0];
   patch({ role: 'host', code, net: 'connecting', error: null, members: [{ ...selfMember(true), ...(mine && { team: mine.team, slot: mine.slot }) }], self: 'local' });
@@ -240,7 +262,7 @@ export async function createRoom(attempt = 0): Promise<void> {
   });
   peer.on('error', (err: { type?: string }) => {
     if (net.peer !== peer) return;
-    if (err.type === 'unavailable-id' && attempt < 4) void createRoom(attempt + 1);
+    if (err.type === 'unavailable-id' && attempt < 4 && !fixed) void createRoom(attempt + 1);
     else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'browser-incompatible' || err.type === 'unavailable-id') {
       teardown();
       patch({ role: 'solo', code: null, net: 'off', error: 'offline', members: [selfMember(true)] });
@@ -269,6 +291,8 @@ export async function createRoom(attempt = 0): Promise<void> {
         const joined: SquadMember = { id: conn.peer, name: String(msg.name || 'Friend').slice(0, 16), colour: String(msg.colour || '#888'), host: false, ...BENCH };
         patch({ members: reseat([...s.members, joined], SQUAD_MODES[s.mode].teamSize) });
         sendRoster();
+        // a duel: the two of them, one a side, straight into the match
+        if (s.duel && s.phase === 'lobby' && canStart(squad.get())) startSquadMatch();
         // joining while a match runs: watch the lobby until the next one
       } else if (msg.t === 'seat') {
         const s = squad.get();
@@ -301,10 +325,10 @@ export async function createRoom(attempt = 0): Promise<void> {
   });
 }
 
-/** Join a friend's room by its code */
-export async function joinRoom(code: string): Promise<void> {
+/** Join a friend's room by its code (`knockUntil`: a duel's, joinDuel; no answer before then is asked again) */
+export async function joinRoom(code: string, knockUntil = 0): Promise<void> {
   code = code.trim();
-  if (!validCode(code)) return;
+  if (knockUntil ? !validDuelCode(code) : !validCode(code)) return;
   teardown();
   patch({ role: 'guest', code, net: 'connecting', error: null, members: [], self: '' });
   let Peer: PeerLib['Peer'];
@@ -320,6 +344,14 @@ export async function joinRoom(code: string): Promise<void> {
   net.peer = peer;
   const fail = (error: SquadError) => {
     if (net.peer !== peer) return;
+    // a duel's host may not be up yet: knock again a moment later
+    if (error === 'notFound' && Date.now() + DUEL_RETRY_MS < knockUntil) {
+      teardown();
+      window.setTimeout(() => {
+        if (squad.get().code === code && squad.get().role === 'guest' && !net.peer) void joinRoom(code, knockUntil);
+      }, DUEL_RETRY_MS);
+      return;
+    }
     teardown();
     patch({ role: 'solo', code: null, net: 'off', error, members: [selfMember(true)], self: 'local', phase: 'lobby', setup: null });
   };
@@ -332,7 +364,7 @@ export async function joinRoom(code: string): Promise<void> {
     // nobody answers: no such room
     const timeout = window.setTimeout(() => {
       if (!conn.open) fail('notFound');
-    }, 12000);
+    }, knockUntil ? 6000 : 12000);
     conn.on('open', () => {
       window.clearTimeout(timeout);
       patch({ net: 'open' });

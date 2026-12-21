@@ -16,6 +16,9 @@ interface MatchHUDProps {
   onLeave: () => void;
 }
 
+/** A duel's end card goes back to campus by itself after this many seconds */
+export const DUEL_END_S = 12;
+
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 const teamText = (t: Team) => (t === 'blue' ? '#8fb6f5' : '#ffb27a');
 
@@ -126,6 +129,20 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   // the end card covers the screen: let go of the stick and the held buttons under it
   const over = !!view?.over;
   const kneeling = view ? view.you.state !== 'play' : false;
+  // a duel from the campus is one match: its end card counts down and takes both back (core/duel)
+  const duel = room.duel;
+  const [backIn, setBackIn] = useState(DUEL_END_S);
+  useEffect(() => {
+    if (!over || !duel) return;
+    setBackIn(DUEL_END_S);
+    const id = window.setInterval(() => setBackIn((s) => s - 1), 1000);
+    return () => window.clearInterval(id);
+  }, [over, duel]);
+  const leaveRef = useRef(onLeave);
+  leaveRef.current = onLeave;
+  useEffect(() => {
+    if (over && duel && backIn <= 0) leaveRef.current();
+  }, [over, duel, backIn]);
   useEffect(() => {
     if (!over) return;
     thumbStick.release();
@@ -441,16 +458,18 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
               </div>
               <div className="mt-4 flex gap-2">
                 <button type="button" onClick={onLeave} className="panel panel-button flex-1 justify-center">
-                  {t.end.back}
+                  {duel ? copy.duel.backIn(Math.max(0, backIn)) : t.end.back}
                 </button>
-                {!guest && (
+                {!guest && !duel && (
                   <button type="button" onClick={squadToLobby} className="panel panel-button justify-center px-3">
                     {t.end.lobby}
                   </button>
                 )}
-                <button type="button" disabled={guest} onClick={() => leagueInput.again++} className="action-button flex-1 px-4 text-[15px]">
-                  {guest ? t.end.waitHost : t.end.again}
-                </button>
+                {!duel && (
+                  <button type="button" disabled={guest} onClick={() => leagueInput.again++} className="action-button flex-1 px-4 text-[15px]">
+                    {guest ? t.end.waitHost : t.end.again}
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -4,7 +4,8 @@ import { loadPeer } from '../league/squad';
 import { peerOptions } from '../net/iceServers';
 import { readChit, treeChit, type Chit } from './chit';
 import { CHAT, isNoteId } from '../chat/chatShape';
-import { AWAY, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
+import { AWAY, IN_MATCH, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
+import { readDuel, type DuelWire } from '../duel/wire';
 
 /**
  * The shared campus channel: students on campus at the same time see each other walk. Browser to browser like the Ground League rooms
@@ -27,6 +28,20 @@ import { AWAY, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, 
 export const hubId = (channel: number) => `mvit-campus-v2-hub-${channel}`;
 export const CHANNELS = 4;
 const SEND_MS = 110;
+/**
+ * The hub's beat with a busy channel: 110 ms up to 6 guests, easing to 200 ms at 15, so a full channel costs a phone hub about half the
+ * messages (and its guests send no faster than it). Every place still goes out at least every ALIVE_MS
+ */
+export const tickFor = (guests: number): number => Math.round(Math.min(200, Math.max(SEND_MS, SEND_MS + (guests - 6) * 10)));
+/**
+ * A phone waits this much longer before going for the hub's id while a laptop or desktop is on the channel (`CampusIO.desk`, `desk: 1` on
+ * its card), so the 15-guest relay lands on the laptop: more than the widest pause before a re-election (relink, 300 to 1800 ms, the same
+ * back-off for both), so the laptop is always first. A channel of phones alone re-elects as fast as ever. Random within, so phones do not
+ * all go at once either
+ */
+export const PHONE_LAG_MS = [1600, 2400] as const;
+/** One duel message per guest this often at most (an invite, its answer, a cancel) */
+const DUEL_GAP_MS = 400;
 /** A position goes out at least this often, so both ends know the other is there */
 const ALIVE_MS = 2000;
 const SILENT_MS = 10000;
@@ -69,6 +84,8 @@ type Msg =
    * Hub to guest: `from` is the sender. The hub relays it to the addressee ALONE, one per CHAT.relayGapMs per guest
    */
   | { t: 'note'; id: string; to?: string; from?: string }
+  /** a duel invite or its answer (duel/wire.ts), addressed like a note: guest to hub `to`, hub to guest `from`; to that player alone */
+  | { t: 'duel'; d: DuelWire; to?: string; from?: string }
   | { t: 'hype'; book: HypeBook }
   | { t: 'full' }
   /** to another hub that knocked: how many more fit here */
@@ -86,6 +103,7 @@ interface Guest {
   acted: number;
   pulled: number;
   noted: number;
+  dueled: number;
 }
 
 export interface CampusEvents {
@@ -93,6 +111,8 @@ export interface CampusEvents {
   acted: (p: LivePerson, act: number) => void;
   /** a demo-chat note for this player: its id, to fetch the text from /api/chat/msg */
   noted: (p: LivePerson, id: string) => void;
+  /** a duel invite, or its answer, for this player (core/duel) */
+  dueled: (p: LivePerson, d: DuelWire) => void;
 }
 export interface CampusIO {
   peer(): Promise<PeerCtor>;
@@ -102,6 +122,8 @@ export interface CampusIO {
   after(ms: number, f: () => void): number;
   every(ms: number, f: () => void): number;
   stop(timer: number): void;
+  /** A laptop or desktop (a fine pointer, no touch): it goes for the hub's id first (PHONE_LAG_MS) */
+  desk?: boolean;
   votes: { all(): HypeBook; learn(raw: unknown): HypeBook | null };
   tree: Store<Chit | null>;
 }
@@ -111,7 +133,7 @@ const SELF_HUB = 'hub';
 export function createCampus(io: CampusIO) {
   const crowd = new LiveCrowd();
   const status = createStore<{ on: boolean; others: number }>({ on: false, others: 0 });
-  const events: CampusEvents = { wavedAt: () => {}, acted: () => {}, noted: () => {} };
+  const events: CampusEvents = { wavedAt: () => {}, acted: () => {}, noted: () => {}, dueled: () => {} };
   const net = {
     wanted: false,
     /** changes with every attempt: callbacks of an older one do nothing */
@@ -124,6 +146,10 @@ export function createCampus(io: CampusIO) {
     lost: 0,
     moving: false,
     away: false,
+    /** in a match: the place goes out with IN_MATCH */
+    busy: false,
+    /** the beat the timer runs at now (tickFor) */
+    beat: SEND_MS,
     probeAt: 0,
     probeGap: PROBE_MS[0] as number,
     probeNext: 0,
@@ -165,6 +191,8 @@ export function createCampus(io: CampusIO) {
     net.run++;
     io.stop(net.retry);
     io.stop(net.timer);
+    net.timer = 0;
+    net.beat = SEND_MS;
     net.moving = false;
     net.lost = 0;
     const { peer } = net;
@@ -182,10 +210,14 @@ export function createCampus(io: CampusIO) {
       /* already gone */
     }
   }
-  function again(ms: number, channel = net.channel): void {
+  /** `scale`: a re-election's back-off, which a phone's lag follows too, so a laptop stays first at the same back-off */
+  function again(ms: number, channel = net.channel, scale = 1): void {
     drop(true);
     net.channel = channel % CHANNELS;
-    if (net.wanted) net.retry = io.after(ms, () => void claim());
+    // a phone leaves the hub to a laptop it knows is here (the crowd is held over the reconnect; the hub that just went does not count)
+    const deskHere = !io.desk && [...crowd.people.values()].some((p) => p.id !== SELF_HUB && p.card.desk === 1);
+    const lag = deskHere ? (PHONE_LAG_MS[0] + Math.random() * (PHONE_LAG_MS[1] - PHONE_LAG_MS[0])) * scale : 0;
+    if (net.wanted) net.retry = io.after(ms + lag, () => void claim());
   }
   /**
    * The hub closed or went quiet. Everyone on the channel learns it at the same moment, so each waits its own random pause before going for
@@ -193,7 +225,7 @@ export function createCampus(io: CampusIO) {
    */
   function relink(): void {
     net.flaps = net.linkedAt && io.now() - net.linkedAt < STEADY_MS ? Math.min(net.flaps + 1, 4) : 0;
-    again((300 + Math.random() * 1500) * 1.6 ** net.flaps);
+    again((300 + Math.random() * 1500) * 1.6 ** net.flaps, net.channel, 1.6 ** net.flaps);
   }
   /**
    * This channel's hub is full: the next channel soon. Once every channel has said so (CHANNELS x (MAX_LIVE + 1) players, 64), wait 30 to 60 s
@@ -252,6 +284,7 @@ export function createCampus(io: CampusIO) {
     ...[...net.guests].filter(([id, g]) => g.card && id !== forId).map(([id, g]) => ({ id, card: g.card! })),
   ];
   function tellRoster(): void {
+    retick(net.guests.size);
     crowd.roster(roster('').slice(1));
     for (const [id, g] of net.guests) {
       post(g.conn, { t: 'who', who: roster(id) });
@@ -287,7 +320,7 @@ export function createCampus(io: CampusIO) {
         io.after(400, () => conn.close());
         return;
       }
-      net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: io.now(), waved: 0, acted: 0, pulled: 0, noted: -Infinity });
+      net.guests.set(conn.peer, { conn, card: null, row: null, fresh: false, heard: io.now(), waved: 0, acted: 0, pulled: 0, noted: -Infinity, dueled: -Infinity });
       for (const book of hypeChunks(io.votes.all())) post(conn, { t: 'hype', book });
     });
     conn.on('data', (raw: unknown) => {
@@ -336,6 +369,15 @@ export function createCampus(io: CampusIO) {
         if (msg.to === SELF_HUB) {
           if (p) events.noted(p, msg.id);
         } else if (msg.to !== conn.peer) post(net.guests.get(msg.to)?.conn, { t: 'note', id: msg.id, from: conn.peer });
+      } else if (msg.t === 'duel') {
+        // structured, to one addressee, paced: for the hub itself, or passed on to that guest alone, signed with who sent it
+        const d = readDuel(msg.d);
+        if (!d || typeof msg.to !== 'string' || !g.card || g.heard - g.dueled < DUEL_GAP_MS) return;
+        g.dueled = g.heard;
+        const p = crowd.people.get(conn.peer);
+        if (msg.to === SELF_HUB) {
+          if (p) events.dueled(p, d);
+        } else if (msg.to !== conn.peer) post(net.guests.get(msg.to)?.conn, { t: 'duel', d, from: conn.peer });
       } else if (msg.t === 'hype') takeHype(msg.book, conn.peer);
     });
     conn.on('close', gone);
@@ -432,6 +474,7 @@ export function createCampus(io: CampusIO) {
         if (msg.t === 'who' && Array.isArray(msg.who)) {
           net.fulls = 0; // taken in: this channel had room
           crowd.roster(msg.who.slice(0, MAX_LIVE).flatMap((w) => (typeof w?.id === 'string' ? [{ id: w.id.slice(0, 64), card: readCard(w.card) }] : [])));
+          retick(Math.min(MAX_LIVE, msg.who.length)); // the others on the channel, as many as the hub has guests
           net.sent = ''; // somebody new: say again where we are
           publish();
         } else if (msg.t === 's' && Array.isArray(msg.s)) {
@@ -453,6 +496,10 @@ export function createCampus(io: CampusIO) {
         } else if (msg.t === 'note') {
           const p = typeof msg.from === 'string' ? crowd.people.get(msg.from) : undefined;
           if (p && isNoteId(msg.id)) events.noted(p, msg.id);
+        } else if (msg.t === 'duel') {
+          const d = readDuel(msg.d);
+          const p = typeof msg.from === 'string' ? crowd.people.get(msg.from) : undefined;
+          if (p && d) events.dueled(p, d);
         } else if (msg.t === 'hype') takeHype(msg.book);
         else if (msg.t === 'full') full();
         // the hub that sent us goes first; spread out, so that one of us does not take the place before it is needed
@@ -466,11 +513,19 @@ export function createCampus(io: CampusIO) {
     });
   }
 
+  /** The beat follows the channel's size (tickFor); the timer is set again only when it changes, and only once it runs */
+  function retick(guests: number): void {
+    const beat = tickFor(guests);
+    if (beat === net.beat) return;
+    net.beat = beat;
+    if (net.timer) startTicking();
+  }
   function startTicking(): void {
     io.stop(net.timer);
-    net.timer = io.every(SEND_MS, () => {
+    net.timer = io.every(net.beat, () => {
       const now = io.now();
-      const pose: PoseRow | null = net.pose && net.away ? [net.pose[0], net.pose[1], net.pose[2], net.pose[3], net.pose[4] | AWAY] : net.pose;
+      const bits = net.pose ? net.pose[4] | (net.away ? AWAY : 0) | (net.busy ? IN_MATCH : 0) : 0;
+      const pose: PoseRow | null = net.pose && bits !== net.pose[4] ? [net.pose[0], net.pose[1], net.pose[2], net.pose[3], bits] : net.pose;
       const mine = JSON.stringify(pose);
       const due = mine !== net.sent || now - net.sentAt > ALIVE_MS;
       if (!net.hub) {
@@ -513,7 +568,7 @@ export function createCampus(io: CampusIO) {
   }
   /** On campus: join the channel, or change the card shown on it */
   function join(card: LiveCard): void {
-    net.card = readCard(card);
+    net.card = io.desk ? { ...readCard(card), desk: 1 } : readCard(card);
     if (net.wanted) {
       if (net.hub) tellRoster();
       else post(net.host, { t: 'hi', card: net.card });
@@ -543,6 +598,16 @@ export function createCampus(io: CampusIO) {
     },
     away(on: boolean): void {
       net.away = on;
+    },
+    /** In a match or a game that has the screen: still drawn, but nobody can call this player into a duel */
+    busy(on: boolean): void {
+      net.busy = on;
+    },
+    /** A duel invite or its answer (duel/wire.ts) for `to` alone */
+    duel(to: string, d: DuelWire): void {
+      if (!to || !readDuel(d)) return;
+      if (net.hub) post(net.guests.get(to)?.conn, { t: 'duel', d, from: SELF_HUB });
+      else post(net.host, { t: 'duel', d, to });
     },
     vote(book: HypeBook): void {
       if (net.hub) toGuests({ t: 'hype', book });
@@ -580,6 +645,7 @@ const here = createCampus({
   after: (ms, f) => window.setTimeout(f, ms),
   every: (ms, f) => window.setInterval(f, ms),
   stop: (timer) => window.clearTimeout(timer), // timeouts and intervals share their ids
+  desk: typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true && !(navigator.maxTouchPoints > 0),
   votes: { all: () => hype.get().book, learn: learnHype },
   tree: treeChit,
 });
@@ -599,6 +665,10 @@ export const sendAct = here.act;
 export const pinChit = here.pin;
 /** A demo-chat note's server id, for one player alone (never its text) */
 export const sendNote = here.note;
+/** A duel invite or its answer for one player (core/duel) */
+export const sendDuel = here.duel;
+/** In a match or a game that has the screen: others see IN_MATCH and offer no duel */
+export const setCampusBusy = here.busy;
 
 let hiddenTimer = 0;
 /** A hidden tab falls asleep: it gives its place up, and comes back when it is looked at */
