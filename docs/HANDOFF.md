@@ -1,8 +1,35 @@
 # Handoff
 
-_Last updated: 2026-12-21 (campus room shipped to Production: merge `9eb51c0`, deployment `0516cb35`; preview sync next). Update this file at the end of every session._
+_Last updated: 2026-12-22 (Last Bench Dodge 1v1 + global board on `feat/dodge-duel-board`, Preview `c1e15dd6`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-22: Last Bench Dodge 1v1 (Throw vs Dodge) + global scorecard. Branch `feat/dodge-duel-board` (cut from `main` `92f7028`), commit
+  `94dcdb2`. NOT pushed, NOT merged; Production, `preview` (New Year 2027), root `wrangler.jsonc`, `votes.ts` and VOTES KV untouched.**
+  Preview deploy **`c1e15dd6`** (https://c1e15dd6.mvit-world.pages.dev, alias https://feat-dodge.mvit-world.pages.dev, `index-Gsk4k94e.js`).
+  tsc clean, verify ALL CHECKS PASSED (547: 8 new in `scripts/verify-dodge.checks.ts`, the Duel row check now expects three buttons), build exit 0.
+  Draw calls unchanged: the duel draws with the classroom's own meshes (4 room calls + lecturer, fx, hero); Full outdoor worst view 47 (58 with
+  7 heroes on a shadow frame), 50 in the room within 60.
+  - **The duel** (`duelDodge.ts`, `dodgeDuelNet.ts`, `DuelDodgeHud.tsx`): intro 3 s, Half 1 the inviter throws and the other dodges, a 4 s swap,
+    Half 2 reversed, 30 s each, 3 lives a half. Thrower: kind (Lob / Chalk / Duster), lane (Left / Middle / Right), power from a sweeping meter;
+    one wind-up at a time, landings >= 0.55 s apart, none past the bell; an idle thrower gets automatic throws worth nothing to them. Score:
+    dodge 1, hit 2, survived 5; ties to hits, then close dodges, else Draw; 0 coins. Phone to phone over the duel link (no room quota), numbers
+    only, host authoritative (a remote dodger judged 0.22 s late with the pose held at the landing). Leave / Esc / pagehide send the bye: "<Name>
+    left the duel", back after 6 s, never a bot; the result card goes back after 12 s.
+  - **Invites:** `g: 'dodge'` in the duel wire, offered only to cards with `dodge: 1` (today's Production app: ✏️ ⚡ on, 🎯 "Needs updated app").
+    Entry from the live card (three buttons in one row) and from the classroom door's *Challenge a live player* (head row, scrolling body with
+    two columns on a phone on its side, slim foot).
+  - **The `mvit-campus-room` Worker is NOT redeployed.** Its deployed build strips `dodge: 1` from cards and drops `g: 'dodge'`, so on the room
+    (the default) 🎯 shows "Needs updated app"; test with `?net=peer` on both phones. Redeploying the Worker with this code is additive (verify
+    relays a dodge invite through RoomCore and keeps the flag in its roster) but restarts the room once: every live player reconnects. Waiting
+    for the user's go-ahead: `npx wrangler deploy -c workers/campus-room/wrangler.jsonc`.
+  - **Global board:** `GET /api/board/top?game=dodge&scope=today|all` (edge 30 s, `x-board-cache`), `POST /api/board/submit` (our pages only,
+    `checkRun` plausibility, word-list names with "Explorer", Production-only writes, 40 runs a device and 300 an IP hash a day). On the solo
+    scorecard: Global #1, Top 10 with Today / All-Time, "New Global #1!"; Personal Best stays local and offline. Checks on the deploy: top 200
+    `{"rows":null}` (MISS) for both scopes, 403 for another site; a Preview submit `{"ok":true,"saved":false,"preview":true}`, 900 in 20 s
+    `implausible`, bare POST 403.
+  - **Next (user):** paste `supabase/002_nextgen.sql` into the Supabase SQL Editor (idempotent; adds `name`, `tries`, `board_rate`, the new
+    `board_submit` / `board_top`) so the board shows; test the duel on two phones at https://feat-dodge.mvit-world.pages.dev/?net=peer; say
+    whether to redeploy the room Worker; approve a merge to `main` separately.
 - **2026-12-21: Campus room shipped to Production on the user's approval** (after their phone + laptop test of feat-room: movement, duel
   invites, 20 s sleep/wake; the user bound `CAMPUS_ROOM` on Production). `main` (7e10bf8) merged into `feat/campus-room` (a8aa3c4), the room made
   the default on the live site too (`roomWanted`; `?net=peer` / `?chan=` keep PeerJS; fall back on unbound, 5 s, refused, 65k/70k budget, full,
