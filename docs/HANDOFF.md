@@ -1,8 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-21 (fix and popup UX pass on `feat/duel-invites`, Preview only). Update this file at the end of every session._
+_Last updated: 2026-12-21 (duels shipped to Production; `preview` synced). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Shipped `feat/duel-invites` to Production on the user's approval** (after their two-device test of `c6d8682a`).
+  - **1v1 League leave fix (`ba03679`):** in a duel, when the guest left, the host's `gone()` pushed a `netDrop` and MatchScene handed the
+    guest's athlete to a bot; when the host left, the guest took the match over locally (`ownSetup`) against bots. Nothing was sent on
+    leaving, so the other end waited for WebRTC to notice. Now `afterLeave` (squad.ts, pure) pushes no drop and no takeover in a duel and
+    records `left` (name, time); the match stands still (`dt` 0), MatchHUD shows "<Name> left the duel" with "Back to campus (n)", and App
+    leaves after `DUEL_LEFT_MS` (6 s). A `{ t: 'bye' }` (DUEL_LEAVE) goes out before the links close (`squadClose`, `leaveRoom`, `pagehide`;
+    `teardown` lingers 250 ms); either end takes it as a leave. A duel host losing the broker mid-match ends the same way. Regular rooms
+    keep the bot hand-over. `applyDrops` moved to `league/drops.ts`; verify plays host-leave and guest-leave (zero bots, 6 s back).
+  - **Merge:** `feat/duel-invites` pushed to `origin`, merged into `main` as **`25a191e`** (no conflicts). On `main`: `npx tsc --noEmit`
+    clean, `npm run verify` ALL CHECKS PASSED (508), `npm run build` exit 0. Pushed `origin/main`.
+  - **Production deployment `7b572e4f-977c-48d4-b1d2-76f0c1a64bd0`** (https://7b572e4f.mvit-world.pages.dev); https://mvit-world.pages.dev
+    serves `index-DMQ5TlxA.js`. The bare host resolves to lane '' (the live `mvit-campus-v2-hub-N`, green dot); `-pv-` only on
+    `*.mvit-world.pages.dev` subdomains and local copies.
+  - **Checks after the deploy:** `/api/config` `{"chat":{"enabled":true}}`; `CHAT_PREVIEW_ON` is not among Production's secrets, and nothing
+    under `functions/` or `wrangler.jsonc` changed in the merge. `/api/votes` 31 cards, 569 votes before and after, none missing
+    (`votes.ts` untouched). `/api/visits` 200 `{"visits":390}` from our page, a bare request 403; no test POST sent.
+  - **Rollout note:** Production phones still on the old bundle act as older hubs until they reload; cards behind one say "Hub on older app".
 - **2026-12-21: Fix and popup UX pass on `feat/duel-invites`, NOT merged, Production untouched.** Commit **`30472dc`**. Preview deploy
   **`c6d8682a`** (https://c6d8682a.mvit-world.pages.dev, alias https://feat-duels.mvit-world.pages.dev, `index-DPMHTDiu.js`);
   Production still `index-C9CGwZcH.js`. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (507: 4 new), `npm run build` exit 0
