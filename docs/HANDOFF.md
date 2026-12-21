@@ -1,8 +1,21 @@
 # Handoff
 
-_Last updated: 2026-12-21 (duels shipped to Production; `preview` synced). Update this file at the end of every session._
+_Last updated: 2026-12-21 (votes KV list fix on `fix/votes-kv-list`, Preview `b1aa1953`; not merged). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Votes KV `list()` fix, branch `fix/votes-kv-list` (cut from `main` `275b661`), commit `73f6a55`. NOT pushed, NOT merged,
+  Production untouched (`index-DMQ5TlxA.js`).** Preview `b1aa1953` (alias https://fix-votes.mvit-world.pages.dev). tsc clean, verify ALL
+  CHECKS PASSED (509: 1 new), build exit 0. (The campus room work is on `feat/campus-room`, see its own HANDOFF.)
+  - **Why lists ran ~900/day:** every open page GETs `/api/votes` every 60 s (and on each tab return); the server's 120 s list throttle lived
+    in one isolate's memory, so each fresh isolate listed at once.
+  - **Fix:** `functions/api/votes.ts`: GET serves the listed summary from `caches.default` for 5 min from its listing (per data centre and
+    host); POST writes the voter key exactly as before (same key, '' value, `{ cards }` metadata), then adds the vote to the cached copy,
+    never lists, never stretches its expiry; a vote KV refuses is left out so the device resends it. `x-votes-cache` HIT / MISS / MEM.
+    `src/core/data/voteSync.ts`: every 5 min, a tab return only past 2.5 min, a vote at once.
+  - **Preview tests:** Preview has **no `VOTES` binding** (`kept: false`, MEM: Preview never lists KV), so the cache path cannot run there.
+    A temporary probe (never committed, deployed then removed) showed `caches.default` works on `*.pages.dev`: MISS, then HIT, HIT.
+  - **Next (user):** approve merge to `main` + Production deploy; after it, `curl -sD- https://mvit-world.pages.dev/api/votes` twice:
+    MISS then HIT; KV Lists should drop to a few hundred a day at most (288 per data centre per day, only while pages are open).
 - **2026-12-21: Shipped `feat/duel-invites` to Production on the user's approval** (after their two-device test of `c6d8682a`).
   - **1v1 League leave fix (`ba03679`):** in a duel, when the guest left, the host's `gone()` pushed a `netDrop` and MatchScene handed the
     guest's athlete to a bot; when the host left, the guest took the match over locally (`ownSetup`) against bots. Nothing was sent on
