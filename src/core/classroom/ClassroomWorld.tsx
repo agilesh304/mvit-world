@@ -8,7 +8,7 @@ import { sfx } from '../audio/sfx';
 import { createClassroomScene } from './classroomScene';
 import { SKIN } from './buildClassroom';
 import { BACK_ROW, BENCH, BOARD_SCREEN, CLASS_ORIGIN, DIGITAL_BOARD, deskZ, inRoom, seatZ, toWorld } from './classroomLayout';
-import { classKnock, classPose, classReady, classSettled, classView, type ClassOptions } from './classroomState';
+import { classDuel, classKnock, classPose, classReady, classSettled, classView, type ClassOptions } from './classroomState';
 import { classShot, knockoutShot } from './framing';
 import { DodgeLayer } from './DodgeLayer';
 
@@ -92,7 +92,7 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   });
 
   const pick = (to: 'board' | 'bench') => (e: ThreeEvent<PointerEvent>) => {
-    if (classView.get() !== 'door') return;
+    if (classView.get() !== 'door' || classDuel(session.memory)) return;
     e.stopPropagation();
     sfx.unlock();
     sfx.tagged();
@@ -107,7 +107,7 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   return (
     <group>
       <primitive object={scene.group} />
-      <DodgeLayer geometry={scene.geometry} memory={session.memory as { dodge?: null }} shirt={shirt} lanyard={lanyard} bot={DODGE_BOT} />
+      <DodgeLayer geometry={scene.geometry} memory={session.memory as { dodge?: null }} shirt={shirt} lanyard={lanyard} bot={DODGE_BOT} duel={classDuel(session.memory)} />
       <mesh
         position={toWorld([BOARD_SCREEN[0], BOARD_SCREEN[1], BOARD_SCREEN[2] + 0.05])}
         material={hitMaterial}

@@ -15,5 +15,6 @@ export const duels = createDuels({
   muted: isMuted,
   pen: () => duelSelf.pen,
   hubOk: campusHubDuels,
+  dodge: () => true,
 });
 campusEvents.dueled = duels.receive;

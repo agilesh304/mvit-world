@@ -38,7 +38,7 @@ export function duelRowView(why: DuelBlock | null, cool: number, t: Copy['duel']
 }
 
 /**
- * ✏️ Pen Fight and ⚡ 1v1 League (core/duel) on every other live player's card: off while either of them is in a match, muted, on an older
+ * ✏️ Pen Fight, ⚡ 1v1 League and 🎯 Bench Dodge (core/duel) on every other live player's card: off while either of them is in a match, muted, on an older
  * app or an older hub, an invite is out or the cooldown runs. A press sends the invite and closes nothing: the bar under the strip
  * (ui/DuelBar.tsx) says "Waiting for <Name>…"
  */
@@ -47,26 +47,32 @@ export const DuelButtons: React.FC<{ id: string }> = ({ id }) => {
   const person = crowd.people.get(id);
   if (!person) return null;
   const v = duelRowView(duels.block(person), duels.cooldownLeft(person), t);
+  // 🎯 Bench Dodge came later: a player whose app takes ✏️ and ⚡ but not 🎯 gets that one button off, with the reason under the row
+  const dodge = v.off ? v : duelRowView(duels.block(person, false, 'dodge'), duels.cooldownLeft(person), t);
+  const reason = v.reason ?? (dodge.reason ? `${t.ask.dodge}: ${dodge.reason}` : null);
   return (
-    <div className="live-duels" role="group" aria-label={`${t.game.pen}, ${t.game.league}`}>
-      {DUEL_GAMES.map((game) => (
-        <button
-          key={game}
-          type="button"
-          disabled={v.off}
-          title={v.title}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            duels.invite(id, game);
-          }}
-          className="live-line live-duel"
-        >
-          {t.ask[game]}
-        </button>
-      ))}
-      {v.reason && (
+    <div className="live-duels" role="group" aria-label={DUEL_GAMES.map((g) => t.game[g]).join(', ')}>
+      {DUEL_GAMES.map((game) => {
+        const g = game === 'dodge' ? dodge : v;
+        return (
+          <button
+            key={game}
+            type="button"
+            disabled={g.off}
+            title={g.title}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              duels.invite(id, game);
+            }}
+            className="live-line live-duel"
+          >
+            {t.ask[game]}
+          </button>
+        );
+      })}
+      {reason && (
         <p className="live-duel-why" role="note">
-          {v.reason}
+          {reason}
         </p>
       )}
     </div>

@@ -1,5 +1,7 @@
 import { createStore } from '../activities/store';
+import { openDuelLink } from '../duel/duelLink';
 import type { Pose } from './classroomLayout';
+import { createDodgeDuel, type DodgeDuel, type DodgeDuelSetup } from './dodgeDuelNet';
 import type { ClassView } from './framing';
 
 /** Choices handed to the session (`start(classroom, options)`), kept in `session.memory` so a Canvas remount keeps them */
@@ -12,6 +14,21 @@ export interface ClassOptions {
   lanyard?: boolean;
   /** the player's department: the Digital Board opens on its Concept of the Day (a Visitor's opens on CSE) */
   dept?: string;
+  /** the player's name, for the global board (filtered again by the server) */
+  name?: string;
+  /** a 1v1 Last Bench Dodge duel from the campus (core/duel): straight to the bench, Throw vs Dodge over a direct link */
+  duel?: DodgeDuelSetup;
+}
+
+/**
+ * The session's duel, made the first time the scene or the overlay asks (kept in `memory.game`, so a Canvas remount keeps it and App's
+ * "an online game's link closes with its session" closes it: DUEL_LEAVE), or null outside a duel
+ */
+export function classDuel(memory: Record<string, unknown>): DodgeDuel | null {
+  const o = memory.options as ClassOptions | undefined;
+  if (!o?.duel) return null;
+  if (!memory.game) memory.game = createDodgeDuel(o.duel, openDuelLink(o.duel.room, o.duel.role));
+  return memory.game as DodgeDuel;
 }
 
 /** Where the classroom's camera is: the door (two choices and Leave), the Digital Board, or the back bench */
@@ -24,7 +41,7 @@ export const classReady = createStore(false);
 export const classSettled = createStore(false);
 
 /** What the overlay asks of App: leaving goes through the curtain (set up by App) */
-export const classActs: { leave: () => void } = { leave: () => {} };
+export const classActs: { leave: () => void; challenge: (id: string) => void } = { leave: () => {}, challenge: () => {} };
 
 /**
  * Last Bench Dodge's HUD, as the scene last left it (it changes on an event, never every frame): `idle` before a run (or away from the
@@ -46,8 +63,12 @@ export interface DodgeHud {
   newBest: boolean;
   /** a run's number: a new run re-keys the HUD's animations */
   run: number;
+  /** the run's seconds at the knockout (the global board checks the score against them) */
+  secs: number;
+  /** the perfect bot played it (`?dodge=bot`): never sent to the global board */
+  bot: boolean;
 }
-export const DODGE_IDLE: DodgeHud = { phase: 'idle', score: 0, close: 0, wave: 0, unlocked: false, charges: 0, cover: false, blocks: 0, best: 0, newBest: false, run: 0 };
+export const DODGE_IDLE: DodgeHud = { phase: 'idle', score: 0, close: 0, wave: 0, unlocked: false, charges: 0, cover: false, blocks: 0, best: 0, newBest: false, run: 0, secs: 0, bot: false };
 export const dodgeHud = createStore<DodgeHud>(DODGE_IDLE);
 
 /** What the player holds: written by the keys and the touch kit, read by the scene every frame. `cover` counts presses */

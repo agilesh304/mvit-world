@@ -100,6 +100,7 @@ import { Cutscene } from './ui/cutscene/Cutscene';
 import { groundLeague, GROUND_LEAGUE_ID } from './core/league/groundLeague';
 import { classroom, CLASSROOM_ID } from './core/classroom/classroom';
 import { classActs, classReady, classView, dodgeHud, type ClassOptions } from './core/classroom/classroomState';
+import type { DodgeDuelSetup } from './core/classroom/dodgeDuelNet';
 import { classroomMusic } from './core/classroom/classMusic';
 import type { ClassView } from './core/classroom/framing';
 import { classroomPalette } from './core/classroom/classroomPalette';
@@ -841,7 +842,7 @@ export function App() {
   // a hub that came and went with every match would send everybody looking for a new one. `?solo=1` stays off it
   const onCampus = hasArrived && !searchParams.has('solo');
   useEffect(() => {
-    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1 });
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1, dodge: 1 });
     else leaveCampus();
   }, [onCampus, profile, wear]);
   useEffect(() => {
@@ -1574,21 +1575,28 @@ export function App() {
       off();
     };
   }, [onCampus]);
-  /** ✏️ a live player picked in Pen Fight's window (PenLobby): the window closes, and once this player is back on campus the invite goes out */
-  const [challenge, setChallenge] = useState<string | null>(null);
+  /**
+   * ✏️ a live player picked in Pen Fight's window (PenLobby), or 🎯 in the classroom's "Challenge a live player": the window (or the room)
+   * closes, and once this player is back on campus the invite goes out
+   */
+  const [challenge, setChallenge] = useState<{ id: string; game: 'pen' | 'dodge' } | null>(null);
   const challengeFromLobby = useCallback((id: string) => {
-    setChallenge(id);
+    setChallenge({ id, game: 'pen' });
     setOpenWindow(null);
   }, []);
+  classActs.challenge = (id: string) => {
+    setChallenge({ id, game: 'dodge' });
+    classroomRef.current.leave();
+  };
   useEffect(() => {
     if (!challenge) return;
     if (!roaming) {
-      const id = window.setTimeout(() => setChallenge(null), 2000); // something else took the screen: forget it
+      const id = window.setTimeout(() => setChallenge(null), 4000); // something else took the screen: forget it
       return () => window.clearTimeout(id);
     }
     setChallenge(null);
-    const p = crowd.people.get(challenge);
-    const why = duels.invite(challenge, 'pen');
+    const p = crowd.people.get(challenge.id);
+    const why = duels.invite(challenge.id, challenge.game);
     if (why) sayCopy((c) => ({ title: why === 'cooldown' && p ? c.duel.again(duels.cooldownLeft(p)) : c.duel.blocked[why], body: '' }));
   }, [challenge, roaming, sayCopy]);
   /** The bar failed: whatever invite it showed ends (its own, or the one to this player) */
@@ -1610,11 +1618,15 @@ export function App() {
     if (game === 'pen') {
       const host = role === 'host';
       startPenFight({ mode: 'online', tier: 'fresher', pen: host ? mine : (rivalPen ?? mine), rivalPen: host ? (rivalPen ?? mine) : mine, side: host ? 0 : 1, names: host ? [me, card.name] : [card.name, me], room });
+    } else if (game === 'dodge') {
+      // 🎯 Last Bench Dodge, Throw vs Dodge: straight to the back bench, the one who invited throwing first
+      const host = role === 'host';
+      classroomRef.current.enter('bench', { room, role, names: host ? [me, card.name] : [card.name, me], colours: host ? [profile.color, card.colour] : [card.colour, profile.color] });
     } else {
       setDuelRival(card.name);
       league.current.enter(undefined, { room, role });
     }
-  }, [duelNow, profile.name, progress, startPenFight]);
+  }, [duelNow, profile.name, profile.color, progress, startPenFight]);
   // an online Pen Fight's link closes with its session, however it ended
   useEffect(() => {
     const s = session;
@@ -1643,7 +1655,7 @@ export function App() {
   }, [duelWaiting, duelFailed, duelRival, sayCopy]);
   // ---- The Main Block classroom (core/classroom): the same curtain, but the player never moves. They wait at the glass doors while the
   // campus sleeps with nothing kept and the room borrows the camera; leaving cuts the camera back to them, standing where they were
-  const enterClass = (view: ClassView = 'door') => {
+  const enterClass = (view: ClassView = 'door', duel?: DodgeDuelSetup) => {
     if (swapping.current || asleepRef.current || onStage.current) return;
     swapping.current = true;
     markClassNews(); // found the classroom: no need to point them to it
@@ -1665,7 +1677,7 @@ export function App() {
       setWatched(false);
       setSpot(null);
       classView.set(view);
-      const options: ClassOptions = { highDetail: quality.highDetail, touch: quality.isTouchDevice || forceTouch, shirt: profile.color, lanyard: idWorn, dept: profile.dept };
+      const options: ClassOptions = { highDetail: quality.highDetail, touch: quality.isTouchDevice || forceTouch, shirt: profile.color, lanyard: idWorn, dept: profile.dept, name: profile.name, ...(duel ? { duel } : {}) };
       start(classroom, options);
       openCurtainWhen(() => classReady.get());
     });

@@ -20,6 +20,8 @@ export interface LiveCard {
   chat?: 1;
   /** 1: this client takes duel invites (core/duel: Pen Fight and 1v1 Ground League). Older clients send none, so they are never offered one */
   duel?: 1;
+  /** 1: this client also takes Last Bench Dodge duels (`g: 'dodge'`). Older clients, rooms and hubs drop it, so they are never offered one */
+  dodge?: 1;
   /** 1: a laptop or desktop (presence/campusNet.ts `CampusIO.desk`): phones leave the hub to it (PHONE_LAG_MS) */
   desk?: 1;
 }
@@ -201,6 +203,7 @@ export function readCard(raw: unknown): LiveCard {
     wear: typeof r.wear === 'number' && Number.isInteger(r.wear) ? r.wear & WEAR_MASK : 0,
     ...(r.chat === 1 ? { chat: 1 as const } : {}),
     ...(r.duel === 1 ? { duel: 1 as const } : {}),
+    ...(r.dodge === 1 ? { dodge: 1 as const } : {}),
     ...(r.desk === 1 ? { desk: 1 as const } : {}),
   };
 }

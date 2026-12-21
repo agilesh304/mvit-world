@@ -14,6 +14,8 @@ import { DodgeFx, FX_COLOURS } from './dodgeFx';
 import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct, type LecturerRig } from './lecturerRig';
 import { COVER, DODGE, LECTURER_DOOR, newDodge, perfectWant, stepDodge, throwAt, targetOf, type DodgeEvent, type DodgeState, type Throw } from './rules';
 import { loadDodgeBest, saveDodgeBest } from './dodgeBest';
+import { dodgerOf, duelView, walkLecturer, type DuelEvent } from './duelDodge';
+import type { DodgeDuel } from './dodgeDuelNet';
 
 /**
  * Last Bench Dodge in the room (core/classroom/rules.ts drawn): the lecturers on the podium (one rig call each), the player as the hero
@@ -68,7 +70,7 @@ export function wantedPose(): Pose {
   return 'up';
 }
 
-export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry: ClassroomGeometry; memory: Memory; shirt: string; lanyard: boolean; bot: boolean }) {
+export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null }: { geometry: ClassroomGeometry; memory: Memory; shirt: string; lanyard: boolean; bot: boolean; duel?: DodgeDuel | null }) {
   const view = useStore(classView);
   // made in an effect and disposed in its cleanup, so React's development double run (StrictMode) builds a fresh set, never a cleared one
   const [parts, setParts] = useState<Parts | null>(null);
@@ -83,7 +85,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry
     };
   }, []);
   const own = useRef<THREE.Mesh | null>(null);
-  const run = useRef({ yaw: [Math.PI, Math.PI, Math.PI], stride: [0, 0, 0], flights: new Map<number, Flight>(), puffs: [] as Puff[], knock: -1, real: 0, landed: false, carded: false, hud: { ...DODGE_IDLE } as DodgeHud, best: 0, runs: 0, lean: 0, bend: 0 });
+  const run = useRef({ yaw: [Math.PI, Math.PI, Math.PI], stride: [0, 0, 0], flights: new Map<number, Flight>(), puffs: [] as Puff[], knock: -1, real: 0, landed: false, carded: false, hud: { ...DODGE_IDLE } as DodgeHud, best: 0, runs: 0, lean: 0, bend: 0, duelView: null as DodgeState | null, released: new Set<number>() });
 
 
   /** A new run: the bench back up, the floor's shadow back under it, the camera back over the shoulder */
@@ -110,12 +112,16 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry
     dodgeHud.set(h);
   };
   dodgeActs.retry = () => {
-    if (classView.get() === 'bench') start();
+    if (classView.get() === 'bench' && !duel) start();
   };
 
   // the run starts at the bench and ends when the player leaves it; everything goes back as it was
   useEffect(() => {
-    if (view === 'bench') {
+    if (view === 'bench' && duel) {
+      // a 1v1 duel plays at the bench with no run of its own: the duel (dodgeDuelNet.ts) is the run
+      memory.dodge = null;
+      publish({ ...DODGE_IDLE, run: run.current.runs });
+    } else if (view === 'bench') {
       if (!memory.dodge || memory.dodge.phase === 'out') start();
       else publish({ ...run.current.hud, phase: 'play' });
     } else {
@@ -177,8 +183,17 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry
   useFrame(({ camera }, delta) => {
     if (!parts) return;
     const r = run.current;
-    const s = memory.dodge ?? null;
     const dt = Math.min(0.1, Number.isFinite(delta) ? delta : 0);
+    // a duel: the host's (or the mirrored) duel drawn as a run, one lecturer throwing what the thrower picked
+    let s = memory.dodge ?? null;
+    let duelEvents: DuelEvent[] = [];
+    if (duel) {
+      duelEvents = duel.frame(dt, wantedPose());
+      s = r.duelView = duelView(duel.state, r.duelView, duel.body());
+      walkLecturer(s, dt);
+      const p = dodgerOf(duel.state.half) === duel.me ? s.body.to : 'up';
+      if (classPose.get() !== p) classPose.set(p);
+    }
     r.real += dt;
     const fx = parts.fx;
     fx.begin();
@@ -186,7 +201,15 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry
     // ---- the run
     let events: DodgeEvent[] = [];
     let scale = 1;
-    if (s) {
+    if (s && duel) {
+      for (const e of duelEvents) reactDuel(e, s);
+      for (const t of s.throws)
+        if (t.release <= s.time && !r.released.has(t.id)) {
+          r.released.add(t.id);
+          if (s.time - t.release < 0.3) sfx.lob();
+        }
+      if (r.released.size > 64) r.released = new Set([...r.released].slice(-32));
+    } else if (s) {
       if (r.knock >= 0) {
         r.knock += dt;
         scale = r.knock < SLOW.seconds ? SLOW.scale : 1;
@@ -362,10 +385,24 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry
     };
     parts.crowd.begin();
     // the player sits down at the bench only: from the door and at the board they are the camera
-    if (view === 'bench') parts.crowd.draw('me', _zero, Math.PI, pose, dressOf(shirt, lanyard), camera.position.distanceTo(_v.setFromMatrixPosition(_n)));
+    // in a duel the bench is the dodger's: this player's own look, or the rival's shirt when they dodge
+    const dress = duel ? dressOf(duel.setup.colours[dodgerOf(duel.state.half)], dodgerOf(duel.state.half) === duel.me && lanyard) : dressOf(shirt, lanyard);
+    if (view === 'bench') parts.crowd.draw('me', _zero, Math.PI, pose, dress, camera.position.distanceTo(_v.setFromMatrixPosition(_n)));
     parts.crowd.end();
     fx.end();
 
+    // ---- a duel's moments: the wind-up shows, a dodge, a hit (a puff and a buzz, no knockout: the half plays on), the bell and the swap
+    function reactDuel(e: DuelEvent, st: DodgeState) {
+      if (e.type === 'throw') sfx.tick();
+      else if (e.type === 'dodge') {
+        sfx.whiff();
+        if (e.close) sfx.snap();
+      } else if (e.type === 'hit') {
+        sfx.splat(true);
+        sfx.buzz(80);
+        r.puffs.push({ at: HEAD[st.body.to], t0: st.time, big: true });
+      } else if (e.type === 'phase') sfx.notice();
+    }
     // ---- what each event sounds like, and the knockout's start
     function react(e: DodgeEvent, st: DodgeState) {
       if (e.type === 'warn') sfx.tick();
@@ -389,7 +426,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot }: { geometry
         releaseDodgeInput();
         const best = r.best;
         if (st.score > best) saveDodgeBest(st.score);
-        publish({ ...r.hud, phase: 'out', score: st.score, best, newBest: st.score > best });
+        publish({ ...r.hud, phase: 'out', score: st.score, best, newBest: st.score > best, secs: st.time, bot });
       }
     }
   });
