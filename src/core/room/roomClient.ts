@@ -37,13 +37,13 @@ export const ROOM_CLIENT = {
 
 /** Whether this page asks for the room: `?net=do`, anywhere but the live site (Production stays on PeerJS until approved) */
 export function roomWanted(hostname: string, search: string): boolean {
-  let net: string | null = null;
+  let net: string[] = [];
   try {
-    net = new URLSearchParams(search).get('net');
+    net = new URLSearchParams(search).getAll('net'); // `?net=do&net=1` in either order: the room and the read-out
   } catch {
-    net = null;
+    net = [];
   }
-  return net === 'do' && hostname.toLowerCase() !== 'mvit-world.pages.dev';
+  return net.includes('do') && hostname.toLowerCase() !== 'mvit-world.pages.dev';
 }
 
 export interface RoomSocket {

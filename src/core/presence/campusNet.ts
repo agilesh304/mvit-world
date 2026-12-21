@@ -724,7 +724,7 @@ const peerCampus = createCampus({
 /**
  * `?net=1` and `?net=do`: the online pill spells out the network (ui/OnlinePill.tsx); with the room, a ping every 5 s for its latency
  */
-export const NET_DETAIL = typeof location !== 'undefined' && ['1', 'do'].includes(new URLSearchParams(location.search).get('net') ?? '');
+export const NET_DETAIL = typeof location !== 'undefined' && new URLSearchParams(location.search).getAll('net').some((v) => v === '1' || v === 'do');
 /** `?net=do` off the live site: the campus room first (room/roomClient.ts), the PeerJS channels if it cannot be had */
 const roomCampus =
   typeof location !== 'undefined' && typeof WebSocket !== 'undefined' && roomWanted(location.hostname, location.search)

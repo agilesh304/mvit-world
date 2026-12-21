@@ -8761,7 +8761,7 @@ pending.push((async () => {
   const client = readFileSync('src/core/room/roomClient.ts', 'utf8');
   const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
   check('the room is asked for only with ?net=do and never on mvit-world.pages.dev (Production stays on PeerJS); ?net=1 or ?net=do shows DO Room with its latency, or PeerJS and the channel, in both voices; the client never writes to the console',
-    !roomWanted('mvit-world.pages.dev', '?net=do') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') && !roomWanted('feat-room.mvit-world.pages.dev', '') && !roomWanted('localhost', '?net=1') &&
+    !roomWanted('mvit-world.pages.dev', '?net=do') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') && !roomWanted('feat-room.mvit-world.pages.dev', '') && !roomWanted('localhost', '?net=1') && roomWanted('localhost', '?net=1&net=do') && roomWanted('localhost', '?net=do&net=1') && !roomWanted('mvit-world.pages.dev', '?net=1&net=do') &&
     (['general', 'local'] as const).every((v) => COPY[v].hud.netRoom(85).includes('85') && COPY[v].hud.netRoom(null).length > 0 && COPY[v].hud.netPeer(0).includes('1') && COPY[v].hud.netWhy('drops').includes('drops')) &&
     /useStore\(campusVia\)/.test(pill) && /NET_DETAIL/.test(pill) && !/console\./.test(client) && /probe: async/.test(readFileSync('src/core/presence/campusNet.ts', 'utf8')));
 })());
