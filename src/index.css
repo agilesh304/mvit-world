@@ -5608,6 +5608,7 @@
   font-size: 12.5px;
   font-weight: 800;
   color: #ffd27a;
+}
 
 /* The live count in the top status strip (ui/OnlinePill.tsx): a green dot, the number, the word. Not a button. On an upright phone the strip
    has the row to itself and the word steps aside, so the strip still fits 360 px */

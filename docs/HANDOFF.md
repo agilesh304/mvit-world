@@ -3,6 +3,10 @@
 _Last updated: 2026-12-21 (main merged into preview: New Year 2027 on top of the shipped chat hotfix and Sprint 1). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: `main` merged into `preview`** (merge **`6045026`**; conflicts in `crowd.ts` (kept `sparkler` and `heldUntil`), `index.css`
+  and HANDOFF). The CSS resolution first dropped the closing brace of `.ny-card-lanterns` (fixed in the next commit); `npm run verify` does not
+  parse CSS, only `npm run build` caught it, so **always build before a deploy and stop on its exit code**. A first Preview deploy
+  (`fd3eef27`) went out with the stale `main` dist by mistake and was replaced at once. `npx tsc --noEmit` clean, verify 510 passed.
 - **2026-12-21 (New Year 2027 sprint, on `preview` only, NOT merged, Production untouched).** Commit **`ee6d8a0`**, Preview deployment
   **`cad7dd21`** (https://cad7dd21.mvit-world.pages.dev, https://preview.mvit-world.pages.dev). `npx tsc --noEmit` clean; `npm run verify`
   **ALL CHECKS PASSED, 501** (487 before). Draw calls: Full **47/60**, its worst shadow-redraw frame **51 + 7 remote heroes = 58** (the
