@@ -182,7 +182,9 @@ import { rpc, restRoot } from '../src/server/supabase';
 import { CHAT_WORD_COUNT, chatBlocked, chatTokens } from '../src/server/chatWords';
 import { CHAT, chatShape, isNoteId } from '../src/core/chat/chatShape';
 import { STUN, peerOptions, readRelays, relays, resetRelays } from '../src/core/net/iceServers';
-import { FakeWorld } from './fake-broker';
+import { FakeRoom, FakeWorld } from './fake-broker';
+import { MAX_CROWD, GLIDE } from '../src/core/presence/crowd';
+import { ROOM_CLIENT, roomWanted } from '../src/core/room/roomClient';
 import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
 import { SHARE_SIZE } from '../src/ui/shareImage';
 import { STICK, SprintStick, walkPace } from '../src/core/controller/sprintStick';
@@ -449,6 +451,8 @@ const stops: Array<{ name: string; p: readonly [number, number, number] }> = [{ 
 // and a grid over the whole map, because the dearest view is not always at a destination
 for (let x = WALKABLE_EXTENT.minX + 6; x < WALKABLE_EXTENT.maxX; x += 10) for (let z = WALKABLE_EXTENT.minZ + 6; z < WALKABLE_EXTENT.maxZ; z += 10) if (inWalkable(x, z)) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
 const heaviest: Record<string, number> = {};
+/** each tier's busiest view and busiest frame with the shadow redraw, avatars included (the 50-player room check reads them) */
+const worstCalls: Record<string, { view: number; frame: number }> = {};
 {
   // Smooth's GPU savings (phone at 950 x 426): one shadow tap, and the far trees as its casters
   check('Smooth reads the shadow map with four plain taps (three\'s five-tap Vogel PCF block was found and replaced)', SMOOTH_SHADOW !== null && !SMOOTH_SHADOW.includes('vogelDiskSample( 1') && SMOOTH_SHADOW.includes('vec2 q = radius * 0.5;'));
@@ -513,6 +517,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     }
   }
   heaviest[tier] = worst.tris;
+  worstCalls[tier] = { view: worst.calls, frame: refresh.calls };
   console.log(`INFO  ${tier} profile: busiest view ${profile.calls} calls at ${profile.at}: ${tally(profile.view)}`);
   console.log(`INFO  ${tier} profile: busiest shadow pass ${profile.shadowCalls} calls at ${profile.shadowAt}: ${tally(profile.shadow)}`);
   check(`${tier}: worst view stays within ${MAX_CALLS} draw calls`, worst.calls <= MAX_CALLS, `${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
@@ -8600,14 +8605,166 @@ pending.push((async () => {
       await status(ask('mvit-world.pages.dev', up('mvit-world.pages.dev'), '?lane=pv'), { CAMPUS_ROOM: ns }),
       await status(ask('feat-room.mvit-world.pages.dev', up('feat-room.mvit-world.pages.dev')), { CAMPUS_ROOM: ns }),
     ];
-    check('/api/room passes a WebSocket from our pages straight to its lane\'s room (Production the live room, Preview its own; a client\'s ?lane= is ignored); 426 without an upgrade, 403 from other sites, 503 { room: null } until the binding exists or for a private lane, so the game stays on PeerJS',
-      codes.join() === '426,403,503,503,200,200' && forwarded.join('|') === 'campus:live ?lane=|campus:pv ?lane=pv', `${codes.join()} ${forwarded.join('|')}`);
+    check('/api/room passes a WebSocket from our pages straight to its lane\'s room (Production the live room, Preview its own; a client\'s ?lane= is ignored); a plain GET is the probe (200), 403 from other sites, 503 { room: null } until the binding exists or for a private lane, so the game stays on PeerJS',
+      codes.join() === '200,403,503,503,200,200' && forwarded.join('|') === 'campus:live ?lane=|campus:pv ?lane=pv', `${codes.join()} ${forwarded.join('|')}`);
     check('the room is its own Worker: a SQLite-backed Durable Object (new_sqlite_classes), no workers.dev or preview address, no third-party host; the root wrangler.jsonc stays without Durable Objects or pages_build_output_dir',
       /"new_sqlite_classes": \["CampusRoom"\]/.test(wr) && /"workers_dev": false/.test(wr) && /"preview_urls": false/.test(wr) && !/"routes"|"route"/.test(wr) &&
       !/durable_objects|pages_build_output_dir/.test(root) && /"binding": "VOTES"/.test(root) &&
       !/https?:\/\/(?!127\.0\.0\.1|localhost)/.test(readFileSync('workers/campus-room/src/index.ts', 'utf8') + readFileSync('src/core/room/roomCore.ts', 'utf8') + readFileSync('src/server/roomRoute.ts', 'utf8') + readFileSync('functions/api/room.ts', 'utf8')));
   })());
 }
+
+// ---- the campus room from the browser (room/roomClient.ts, behind ?net=do): 50 on one campus, the glide, duels, the fall back to PeerJS
+pending.push((async () => {
+  const byName = (d: { campus: { crowd: LiveCrowd } }, name: string) => [...d.campus.crowd.people.values()].find((p) => p.card.name === name);
+  // fifty phones in one room: everyone placed on every screen, 🟢 50 online, nothing on the PeerJS broker
+  {
+    const w = new FakeWorld();
+    const room = new FakeRoom(w);
+    const fifty = Array.from({ length: 50 }, (_, i) => w.device(`R${i}`, 0, false, 'pv', [], room));
+    fifty.forEach((d, i) => {
+      d.campus.pose(packPose((i % 10) * 6, 0, Math.floor(i / 10) * 6, 0, false, false));
+      d.enter();
+    });
+    await w.run(12);
+    const counts = fifty.map((d) => onlineCount(d.campus.status.get()));
+    const placed = fifty.map((d) => [...d.campus.crowd.people.values()].filter((p) => p.placed).length);
+    const onRoom = fifty.every((d) => d.via.get().via === 'room' && d.campus.hubDuels());
+    check('fifty players in one campus room: every screen draws the 49 others and reads 🟢 50 online; nobody touches the PeerJS broker',
+      counts.every((n) => n === 50) && placed.every((n) => n === 49) && onRoom && w.broker.size === 0 && room.core.seats.size === 50,
+      `counts ${[...new Set(counts)].join('/')}, placed ${[...new Set(placed)].join('/')}, broker ${w.broker.size}`);
+    // their bodies: the 49 share the one instanced body and blob (as many slots as the room holds), the nearest 7 heroes one call each,
+    // name tags and bubbles for the 6 nearest only (HTML): the busiest Full frame still fits
+    const npcs = readFileSync('src/core/npcs/CampusNPCs.tsx', 'utf8');
+    const bodies = createAvatarMesh([...MOCK_NPC_ROSTER.map((n) => n.look), ...Array.from({ length: MAX_CROWD }, () => MOCK_NPC_ROSTER[0].look)]);
+    const blobs = createBlobMesh(MOCK_NPC_ROSTER.length + MAX_CROWD);
+    const full = worstCalls['full detail'];
+    check(`with 50 in the room the Full tier stays within ${MAX_CALLS} draw calls: the others share one instanced body and one blob mesh (${MOCK_NPC_ROSTER.length} + ${MAX_CROWD} slots), at most ${HERO_REMOTES} heroes, the busiest frame with its shadow redraw included`,
+      (bodies as THREE.InstancedMesh).isInstancedMesh === true && (bodies as THREE.InstancedMesh).count >= MOCK_NPC_ROSTER.length + 49 && (blobs as THREE.InstancedMesh).count >= MOCK_NPC_ROSTER.length + 49 &&
+      /Array<number>\(MAX_CROWD\)\.fill\(-1\)/.test(npcs) && /createBlobMesh\(MOCK_NPC_ROSTER\.length \+ MAX_CROWD\)/.test(npcs) && MAX_CROWD + 1 === ROOM.maxPlayers &&
+      HERO_REMOTES === 7 && /const MOST_TAGS = 6;/.test(readFileSync('src/core/presence/LiveLayer.tsx', 'utf8')) && !!full && full.frame + HERO_REMOTES <= MAX_CALLS,
+      `busiest Full frame ${full?.frame} + ${HERO_REMOTES} heroes = ${(full?.frame ?? 0) + HERO_REMOTES}`);
+    // a duel invite, a line and a wave cross the room to the one they are for
+    const [a, b, c] = fifty;
+    const bId = byName(a, 'R1')!.id;
+    a.campus.duel(bId, { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890' });
+    await w.run(0.5);
+    a.campus.act(bId, 1);
+    await w.run(1);
+    a.campus.wave(bId);
+    await w.run(0.5);
+    check('through the room a duel invite (five fields), a ready-made line and a wave reach the one they are for, signed by the room with the sender\'s card; nobody else is called',
+      b.heard.join('|') === 'duel invite abcde12345 R0|1 R0|wave R0' && !c.heard.some((h) => h.startsWith('duel')) && byName(c, 'R0')?.said === 1,
+      `${b.heard.join('|')} / ${c.heard.join('|')}`);
+    // a mover sends at most 4 places a second; a stander only pings
+    const sock = [...room.sockets.values()].find((s) => s.id === room.core.seats.get([...room.core.seats.keys()][3])?.id);
+    const sentBefore = [...room.sockets.values()].map((s) => s.sent.length);
+    for (let i = 0; i < 100; i++) {
+      a.campus.pose(packPose(i * 0.06, 0, 0, 0, false, false));
+      await w.run(0.05);
+    }
+    const sentAfter = [...room.sockets.values()].map((s) => s.sent.length);
+    const most = Math.max(...sentAfter.map((n, i) => n - sentBefore[i]));
+    check('a moving player sends its place at most 4 times a second (5 s: about 20), only when it changed', most <= 22 && most >= 15 && !!sock, `${most} in 5 s`);
+  }
+  // the glide: an update every 150 ms (the room's flush), or a far one each second rounded to a metre, reads as one steady walk
+  {
+    const card = readCard({ name: 'Glide' });
+    const walk = PLAYER_MOTION.walk;
+    const glide = (every: number, round: boolean) => {
+      const c = new LiveCrowd();
+      c.roster([{ id: 'g', card }]);
+      const p = c.people.get('g')!;
+      const steps: number[] = [];
+      const strides: number[] = [];
+      let lag = 0;
+      for (let f = 0; f <= 60 * 8; f++) {
+        const t = f / 60;
+        if (f % Math.round(every * 60) === 0) {
+          const x = walk * t;
+          c.place('g', packPose(round ? Math.round(x) : x, 0, 0, Math.PI / 2, false, false));
+        }
+        const x0 = p.x;
+        c.step(1 / 60);
+        if (t > 2.5) {
+          steps.push(p.x - x0);
+          strides.push(p.stride);
+          lag = Math.max(lag, walk * t - p.x);
+        }
+      }
+      const mean = steps.reduce((s, v) => s + v, 0) / steps.length;
+      return { back: Math.min(...steps), ratio: Math.max(...steps) / mean, lag, stride: Math.max(...strides) - Math.min(...strides) };
+    };
+    const near = glide(0.15, false);
+    const quarter = glide(0.25, false);
+    const far = glide(1, true);
+    // a turn across the back (3.0 to -3.0 rad) goes the short way round
+    const c = new LiveCrowd();
+    c.roster([{ id: 't', card }]);
+    const t = c.people.get('t')!;
+    c.place('t', packPose(0, 0, 0, 3.0, false, false));
+    let turned = 0;
+    c.place('t', packPose(0.1, 0, 0, -3.0, false, false));
+    for (let f = 0; f < 60; f++) {
+      const y0 = t.yaw;
+      c.step(1 / 60);
+      turned += Math.abs(Math.atan2(Math.sin(t.yaw - y0), Math.cos(t.yaw - y0)));
+    }
+    check('others glide between updates: at the room\'s 150 ms, a 4-a-second phone and a far player\'s 1 s rounded to a metre, the pace stays even (never backwards, no pulse), the walk steady, near ones one update (plus 0.1 s) behind and far ones one update; a turn goes the short way',
+      ([[near, 0.15], [quarter, 0.25]] as const).every(([g, gap]) => g.back > 0 && g.ratio < 1.3 && g.stride < 0.05 && g.lag / walk < gap + 0.1) && far.back > 0 && far.ratio < 1.8 && far.lag < walk * 1.25 + 0.5 && turned < 0.35 && GLIDE.maxGap >= 1.2,
+      [['150 ms', near], ['250 ms', quarter], ['1 s', far]].map(([n, g]) => { const v = g as typeof near; return `${n}: x${v.ratio.toFixed(2)} lag ${v.lag.toFixed(2)} back ${v.back.toFixed(4)} stride ±${v.stride.toFixed(3)}`; }).join('; ') + `; turn ${turned.toFixed(2)} rad`);
+  }
+  // the fall back to PeerJS: not bound here, no answer in 5 s, refused (a 503), the day's budget, or two drops; one drop only reconnects
+  {
+    const fallsTo = async (set: (r: FakeRoom) => void, limit = ROOM_LIMITS.pv) => {
+      const w = new FakeWorld();
+      const room = new FakeRoom(w, limit);
+      set(room);
+      const pair = [w.device('Ana', 0, false, 'pv', [], room), w.device('Bo', 0, false, 'pv', [], room)];
+      pair.forEach((d) => d.enter());
+      await w.run(4);
+      const early = pair.map((d) => d.via.get().via).join();
+      await w.run(16);
+      return { early, via: pair.map((d) => `${d.via.get().via}:${d.via.get().why}`).join(), met: pair[0].sees() === 'Bo · CSE' && pair[1].sees() === 'Ana · CSE', on: pair.every((d) => d.campus.status.get().on) };
+    };
+    const unbound = await fallsTo((r) => (r.bound = false));
+    const timeout = await fallsTo((r) => (r.silent = true));
+    const refused = await fallsTo((r) => (r.refuse = true));
+    const budget = await fallsTo(() => {}, { refuse: 1, close: 100 });
+    const ok = (r: typeof unbound, why: string) => r.via === `peer:${why},peer:${why}` && r.met && r.on;
+    check('the room falls back to the PeerJS channels by itself: not bound here (the probe), no socket within 5 s, refused (a 503), or past the day\'s budget (4029); the two players then meet on PeerJS',
+      ok(unbound, 'unbound') && ok(timeout, 'timeout') && timeout.early === 'room,room' && ok(refused, 'refused') && ok(budget, 'budget'),
+      [unbound, timeout, refused, budget].map((r) => `${r.via} met ${r.met}`).join(' | '));
+    // one drop: back in the room, the other never blinks out (held for the grace); a second drop: PeerJS
+    const w = new FakeWorld();
+    const room = new FakeRoom(w);
+    const [ana, bo] = [w.device('Ana', 0, false, 'pv', [], room), w.device('Bo', 0, false, 'pv', [], room)];
+    ana.enter();
+    bo.enter();
+    await w.run(3);
+    const anaId = () => [...room.sockets.values()].find((s) => s.sent.some((m) => m.includes('"Ana"')))?.id ?? '';
+    room.drop(anaId());
+    let blinks = 0;
+    for (let i = 0; i < 40; i++) {
+      await w.run(0.1);
+      if (!byName(bo, 'Ana')?.placed) blinks++;
+      if (!byName(ana, 'Bo')?.placed) blinks++;
+    }
+    const back = ana.via.get().via === 'room' && room.core.seats.size === 2 && ana.sees() === 'Bo · CSE' && bo.sees() === 'Ana · CSE';
+    room.drop(anaId());
+    await w.run(20);
+    check('one dropped link reconnects to the room with nobody blinking out (held 8 s, taken back by card); a second drop hands the campus to PeerJS',
+      back && blinks === 0 && ana.via.get().via === 'peer' && ana.via.get().why === 'drops' && ana.campus.status.get().on && ROOM_CLIENT.graceMs === GRACE_MS,
+      `back ${back} blinks ${blinks} then ${ana.via.get().via}:${ana.via.get().why}`);
+  }
+  // only with ?net=do, never on the live site; the read-out; no console output; probes, never a red 503
+  const client = readFileSync('src/core/room/roomClient.ts', 'utf8');
+  const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
+  check('the room is asked for only with ?net=do and never on mvit-world.pages.dev (Production stays on PeerJS); ?net=1 or ?net=do shows DO Room with its latency, or PeerJS and the channel, in both voices; the client never writes to the console',
+    !roomWanted('mvit-world.pages.dev', '?net=do') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') && !roomWanted('feat-room.mvit-world.pages.dev', '') && !roomWanted('localhost', '?net=1') &&
+    (['general', 'local'] as const).every((v) => COPY[v].hud.netRoom(85).includes('85') && COPY[v].hud.netRoom(null).length > 0 && COPY[v].hud.netPeer(0).includes('1') && COPY[v].hud.netWhy('drops').includes('drops')) &&
+    /useStore\(campusVia\)/.test(pill) && /NET_DETAIL/.test(pill) && !/console\./.test(client) && /probe: async/.test(readFileSync('src/core/presence/campusNet.ts', 'utf8')));
+})());
 
 Promise.all(pending).then(() => {
   console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);

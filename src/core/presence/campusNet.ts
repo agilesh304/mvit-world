@@ -7,6 +7,7 @@ import { CHAT, isNoteId } from '../chat/chatShape';
 import { AWAY, IN_MATCH, LiveCrowd, MAX_LIVE, readAct, readCard, readPose, type LiveCard, type LivePerson, type PoseRow } from './crowd';
 import { readDuel, type DuelWire } from '../duel/wire';
 import { postPresence, presenceAsked, readTotal, TALLY } from './presenceTotal';
+import { createNetSwitch, createRoomCampus, roomWanted, type NetVia, type RoomSocket, type Shared } from '../room/roomClient';
 
 /**
  * The shared campus channel: students on campus at the same time see each other walk. Browser to browser like the Ground League rooms
@@ -142,11 +143,15 @@ export interface CampusIO {
 
 const SELF_HUB = 'hub';
 
-export function createCampus(io: CampusIO) {
-  const crowd = new LiveCrowd();
+/**
+ * `shared`: the crowd, the online count and the events this campus feeds, when the campus room (room/roomClient.ts) feeds the same ones and
+ * may hand over to this campus; left out, its own
+ */
+export function createCampus(io: CampusIO, shared?: Shared) {
+  const crowd = shared?.crowd ?? new LiveCrowd();
   /** `total`: everyone on campus across channels as the server last summed it (0: not known) */
-  const status = createStore<{ on: boolean; others: number; total: number }>({ on: false, others: 0, total: 0 });
-  const events: CampusEvents = { wavedAt: () => {}, acted: () => {}, noted: () => {}, dueled: () => {} };
+  const status = shared?.status ?? createStore<{ on: boolean; others: number; total: number }>({ on: false, others: 0, total: 0 });
+  const events: CampusEvents = shared?.events ?? { wavedAt: () => {}, acted: () => {}, noted: () => {}, dueled: () => {} };
   const net = {
     wanted: false,
     /** changes with every attempt: callbacks of an older one do nothing */
@@ -697,7 +702,12 @@ export function createCampus(io: CampusIO) {
 // ---------------------------------------------------------------- this device's own place on campus
 /** The campus lane this page is on ('' the live campus; see `campusLane`) */
 export const CAMPUS_LANE = typeof location !== 'undefined' ? campusLane(location.hostname, location.search) : '';
-const here = createCampus({
+const shared: Shared = {
+  crowd: new LiveCrowd(),
+  status: createStore<{ on: boolean; others: number; total: number }>({ on: false, others: 0, total: 0 }),
+  events: { wavedAt: () => {}, acted: () => {}, noted: () => {}, dueled: () => {} },
+};
+const peerCampus = createCampus({
   peer: async () => (await loadPeer()).Peer,
   options: peerOptions,
   now: () => Date.now(),
@@ -710,7 +720,38 @@ const here = createCampus({
   ...(typeof location !== 'undefined' && presenceAsked(location.hostname, location.search) ? { tally: postPresence } : {}),
   votes: { all: () => hype.get().book, learn: learnHype },
   tree: treeChit,
-});
+}, shared);
+/**
+ * `?net=1` and `?net=do`: the online pill spells out the network (ui/OnlinePill.tsx); with the room, a ping every 5 s for its latency
+ */
+export const NET_DETAIL = typeof location !== 'undefined' && ['1', 'do'].includes(new URLSearchParams(location.search).get('net') ?? '');
+/** `?net=do` off the live site: the campus room first (room/roomClient.ts), the PeerJS channels if it cannot be had */
+const roomCampus =
+  typeof location !== 'undefined' && typeof WebSocket !== 'undefined' && roomWanted(location.hostname, location.search)
+    ? createRoomCampus(
+        {
+          open: () => new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/room`) as unknown as RoomSocket,
+          probe: async () => {
+            try {
+              const res = await fetch('/api/room', { headers: { accept: 'application/json' } });
+              return res.ok && ((await res.json()) as { room?: unknown } | null)?.room === true;
+            } catch {
+              return false; // vite dev answers the page itself: no room here
+            }
+          },
+          now: () => Date.now(),
+          after: (ms, f) => window.setTimeout(f, ms),
+          every: (ms, f) => window.setInterval(f, ms),
+          stop: (timer) => window.clearTimeout(timer),
+          tree: treeChit,
+          measure: NET_DETAIL,
+        },
+        shared,
+      )
+    : null;
+/** Which network this page plays on now, the room's latency and why it gave up (the `?net=1` read-out) */
+export const campusVia = createStore<NetVia>({ via: 'peer', ms: null, why: '' });
+const here = { ...createNetSwitch(peerCampus, roomCampus, shared.crowd, campusVia), crowd: shared.crowd, status: shared.status, events: shared.events };
 export const crowd = here.crowd;
 /** Whether this device is on a channel, and how many others are on campus */
 export const campusNet = here.status;
@@ -733,6 +774,8 @@ export const sendDuel = here.duel;
 export const setCampusBusy = here.busy;
 /** Whether duel invites get through on this channel (an older hub drops them) */
 export const campusHubDuels = here.hubDuels;
+/** The PeerJS channel this page is on, and whether it is its hub (the `?net=1` read-out) */
+export const campusWhere = here.where;
 
 let hiddenTimer = 0;
 /** A hidden tab falls asleep: it gives its place up, and comes back when it is looked at */

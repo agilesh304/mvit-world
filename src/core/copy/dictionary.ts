@@ -51,6 +51,10 @@ export interface Copy {
     onlineHint(n: number): string;
     /** the pill's hint when other channels are on campus too: on this channel, and in all */
     onlineSplit(here: number, total: number): string;
+    /** the `?net=1` read-out: on the campus room (DO) with its latency, or on the PeerJS channels (P2P) and which; `netWhy` why the room gave up */
+    netRoom(ms: number | null): string;
+    netPeer(channel: number): string;
+    netWhy(why: string): string;
     /** on a Preview or `?chan=` test lane (presence/campusNet.ts `campusLane`): only players on the same lane are here */
     testLane(lane: string): string;
     talkTo(name: string): string;
@@ -788,6 +792,9 @@ const GENERAL: Copy = {
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Only you on campus right now' : `${n} students on campus right now, you included`),
     onlineSplit: (here, total) => `${here} in this view · ${total} total`,
+    netRoom: (ms) => (ms === null ? 'DO Room' : `DO Room · ${ms} ms`),
+    netPeer: (channel) => `PeerJS · ch${channel + 1}`,
+    netWhy: (why) => `Room unavailable (${why}): on PeerJS`,
     testLane: (lane) => `Test channel "${lane}": only players on this test link are here`,
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
@@ -2048,6 +2055,9 @@ const LOCAL: Copy = {
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Ippo campus la nee mattum dhaan' : `Ippo campus la ${n} per irukaanga, nee um serthu`),
     onlineSplit: (here, total) => `Inga ${here} per · motham ${total}`,
+    netRoom: (ms) => (ms === null ? 'DO Room' : `DO Room · ${ms} ms`),
+    netPeer: (channel) => `PeerJS · ch${channel + 1}`,
+    netWhy: (why) => `Room kedaikala (${why}): PeerJS la irukom`,
     testLane: (lane) => `Test channel "${lane}": indha test link la irukaravanga mattum dhaan`,
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,

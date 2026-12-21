@@ -1,7 +1,7 @@
 import React from 'react';
 import { useStore } from '../core/activities/store';
 import { useCopy } from '../core/copy/VibeContext';
-import { CAMPUS_LANE, campusNet } from '../core/presence/campusNet';
+import { CAMPUS_LANE, NET_DETAIL, campusNet, campusVia, campusWhere } from '../core/presence/campusNet';
 
 /**
  * How many are on campus right now, this player included, or null when there is nothing to say (never on a channel, `?solo=1`, offline).
@@ -16,8 +16,6 @@ export const onlineCount = (s: { on: boolean; others: number; total?: number }):
 export const onlineSplit = (s: { on: boolean; others: number; total?: number }): { here: number; total: number } | null =>
   (s.on || s.others > 0) && (s.total ?? 0) > s.others + 1 ? { here: s.others + 1, total: s.total! } : null;
 
-/** `?net=1`: the pill spells the split out ("10 in this view · 18 total"), for a phone, where a hint never shows */
-const NET_DETAIL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('net') === '1';
 
 /** 🟢 18 online, in the top status strip: plain HTML (no draw call), in the strip's own flow so it never overlaps on a 360 px phone */
 export const OnlinePill: React.FC = () => {
@@ -26,14 +24,17 @@ export const OnlinePill: React.FC = () => {
   const n = onlineCount(s);
   if (n === null) return null;
   const split = onlineSplit(s);
+  // `?net=1` / `?net=do` (a phone test): which network, the room's latency or the channel, and the split; never in a normal game
+  const via = useStore(campusVia);
+  const net = NET_DETAIL ? (via.via === 'room' ? t.netRoom(via.ms) : split ? `${t.netPeer(campusWhere().channel)} · ${t.onlineSplit(split.here, split.total)}` : t.netPeer(campusWhere().channel)) : '';
   // a Preview or `?chan=` test lane (campusNet.ts `campusLane`): an amber dot, and the hint says only that lane's players are here
   const said = split ? `${t.onlineHint(n)} (${t.onlineSplit(split.here, split.total)})` : t.onlineHint(n);
-  const hint = CAMPUS_LANE ? `${said}. ${t.testLane(CAMPUS_LANE)}` : said;
+  const hint = [said, CAMPUS_LANE ? t.testLane(CAMPUS_LANE) : '', NET_DETAIL && via.why ? t.netWhy(via.why) : ''].filter(Boolean).join('. ');
   return (
     <span className={`hud-strip-item hud-online${CAMPUS_LANE ? ' is-test' : ''}`} role="status" aria-label={hint} title={hint}>
       <span className="hud-online-dot" aria-hidden="true" />
       <span className="hud-online-n">{n}</span>
-      <span className="hud-online-word">{NET_DETAIL && split ? t.onlineSplit(split.here, split.total) : t.online}</span>
+      <span className="hud-online-word">{net || t.online}</span>
     </span>
   );
 };

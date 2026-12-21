@@ -1,5 +1,6 @@
 import { campusLane } from '../../src/core/presence/lane';
 import { isUpgrade, roomLane, toRoom, type RoomNamespace } from '../../src/server/roomRoute';
+import { mayReadConfig } from './config';
 import { ourPage } from './turn';
 
 /**
@@ -11,6 +12,8 @@ import { ourPage } from './turn';
  * - Until the `CAMPUS_ROOM` binding exists (Cloudflare dashboard: Pages, mvit-world, Settings, Bindings, Durable Object), or for a lane
  *   without a room, the answer is 503 `{ room: null }`: the game stays on the PeerJS channels. Never a thrown error.
  * - Other sites' pages get 403 (`ourPage`: Origin, which every browser WebSocket sends).
+ * - A plain GET (no upgrade) is the game's probe before it opens a socket (room/roomClient.ts): `{ room: true }` when this page's lane has a
+ *   room, else `{ room: false }`, both 200, so a page without one goes straight to PeerJS and the console stays clean.
  */
 interface Env {
   CAMPUS_ROOM?: RoomNamespace;
@@ -24,10 +27,13 @@ const reply = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 export async function roomReply(request: Request, env: Env): Promise<Response> {
-  if (!isUpgrade(request)) return reply({ error: 'websocket only' }, 426);
-  if (!ourPage(request)) return reply({ error: 'mvit-world pages only (Origin)' }, 403);
   const url = new URL(request.url);
   const lane = roomLane(campusLane(url.hostname, url.search));
+  if (!isUpgrade(request)) {
+    if (!mayReadConfig(request)) return reply({ error: 'mvit-world pages only (Origin, Referer or Sec-Fetch-Site)' }, 403);
+    return reply({ room: Boolean(env.CAMPUS_ROOM) && lane !== null }, 200);
+  }
+  if (!ourPage(request)) return reply({ error: 'mvit-world pages only (Origin)' }, 403);
   if (!env.CAMPUS_ROOM || lane === null) return reply({ room: null }, 503);
   try {
     return await toRoom(env.CAMPUS_ROOM, lane, request);

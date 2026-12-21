@@ -1,5 +1,7 @@
-import { readCard, readPose, type LiveCard, type PoseRow } from '../presence/crowd';
+import { MAX_CROWD, readAct, readCard, readPose, type LiveCard, type PoseRow } from '../presence/crowd';
 import { readDuel } from '../duel/wire';
+import { readChit, type Chit } from '../presence/chit';
+import { CHAT, isNoteId } from '../chat/chatShape';
 
 /**
  * The campus room (workers/campus-room): ONE shared campus for ~50 players on a Cloudflare Durable Object with WebSocket Hibernation, on
@@ -18,10 +20,13 @@ import { readDuel } from '../duel/wire';
  *   `refuse` limit new players are turned away (close 4029), past `close` everyone is (the clients go back to the PeerJS channels).
  * - **No text.** Cards go through `readCard`, places through `readPose`, duels through `readDuel` (five fields, no names, no text).
  *
- * Wire, client to room: `{t:'hi',card}`, `{t:'p',p:PoseRow}`, `{t:'duel',to,d}`, and the bare text `ping` (answered `pong` by the runtime
+ * Wire, client to room: `{t:'hi',card}`, `{t:'p',p:PoseRow}`, `{t:'duel',to,d}`, `{t:'wave',to}`, `{t:'act',to,act}`, `{t:'note',to,id}` (a
+ * demo-chat note's server id, never its text), `{t:'chit',chit}`, and the bare text `ping` (answered `pong` by the runtime
  * itself, without waking the room). Room to client: `{t:'all',me,who:[[id,card,row|null]...]}` once on joining, `{t:'+',id,card}` and
  * `{t:'-',id}` as others come and go, `{t:'s',s:[[id,x,y,z,yaw,bits]...],f:[...]}` (s near and exact, f far and rounded),
- * `{t:'duel',from,d}`.
+ * `{t:'duel',from,d}`, `{t:'wave',id,you}` and `{t:'act',id,act,you}` (to everyone, `you` for the one it was for), `{t:'note',from,id}` (to the
+ * addressee alone), `{t:'chit',chit}` (signed with the sender's card). Paced as the PeerJS hub paces them; votes are not relayed (they
+ * meet through the vote server, voteSync.ts).
  */
 export const ROOM = {
   /** a move is passed on this long after it came, together with every other move of the moment */
@@ -30,16 +35,19 @@ export const ROOM = {
   farMs: 1000,
   /** each player gets this many nearest in full detail */
   near: 12,
-  /** more than this, and a newcomer is turned away (close 4030) */
-  maxPlayers: 60,
+  /** more than this, and a newcomer is turned away (close 4030): this player and the MAX_CROWD others a screen draws */
+  maxPlayers: MAX_CROWD + 1,
   /** a client sends its place at most this often while moving (4 a second) */
   moveMs: 250,
   /** a standing client says `ping` this often (auto-answered) */
   keepaliveMs: 10000,
   /** nothing from a player (message or ping) for this long: gone */
   staleMs: 45000,
-  /** one duel message per player this often at most */
+  /** one duel message per player this often at most; a wave, a line, a chit (as the PeerJS hub) */
   duelGapMs: 400,
+  waveGapMs: 1000,
+  actGapMs: 900,
+  chitGapMs: 700,
   /** units not yet saved are written this long after the last activity */
   saveMs: 5000,
   /** or at once, once this many are waiting (200 requests) */
@@ -98,7 +106,9 @@ const rough = (id: string, p: PoseRow): Wire => [id, Math.round(p[0]), Math.roun
 export class RoomCore {
   readonly seats = new Map<string, Seat>();
   /** in memory only (lost with hibernation, which is harmless: nobody sent anything meanwhile) */
-  private pace = new Map<string, { tokens: number; at: number; dueled: number }>();
+  private pace = new Map<string, { tokens: number; at: number; dueled: number; waved: number; acted: number; noted: number; pulled: number }>();
+  /** the latest Christmas chit, for newcomers (memory only) */
+  private pinned: Chit | null = null;
   private moved = new Set<string>();
   private farMoved = new Set<string>();
   private flushAt = 0;
@@ -206,6 +216,31 @@ export class RoomCore {
       if (!d || !to || to.id === id || !seat.card || !to.card || now - p.dueled < ROOM.duelGapMs) return;
       p.dueled = now;
       this.send(to.id, { t: 'duel', from: id, d });
+    } else if (msg.t === 'wave' || msg.t === 'act') {
+      // a wave or a ready-made line (a number): everyone sees it, the one it was for is told so
+      const p = this.pace.get(id)!;
+      const act = msg.t === 'act' ? readAct(msg.act) : 0;
+      const last = msg.t === 'wave' ? p.waved : p.acted;
+      if (!seat.card || act === null || now - last < (msg.t === 'wave' ? ROOM.waveGapMs : ROOM.actGapMs)) return;
+      if (msg.t === 'wave') p.waved = now;
+      else p.acted = now;
+      const to = typeof msg.to === 'string' ? msg.to : '';
+      for (const o of this.seats.values())
+        if (o.card && o.id !== id) this.send(o.id, msg.t === 'wave' ? { t: 'wave', id, you: o.id === to } : { t: 'act', id, act, you: o.id === to });
+    } else if (msg.t === 'note') {
+      // a demo-chat note: only the id the server issued, to the addressee alone
+      const p = this.pace.get(id)!;
+      const to = typeof msg.to === 'string' ? this.seats.get(msg.to) : undefined;
+      if (!isNoteId(msg.id) || !to || to.id === id || !seat.card || !to.card || now - p.noted < CHAT.relayGapMs) return;
+      p.noted = now;
+      this.send(to.id, { t: 'note', from: id, id: msg.id });
+    } else if (msg.t === 'chit') {
+      const p = this.pace.get(id)!;
+      const chit = readChit(msg.chit);
+      if (!chit || !seat.card || now - p.pulled < ROOM.chitGapMs) return;
+      p.pulled = now;
+      this.pinned = { ...chit, name: seat.card.name, dept: seat.card.dept }; // nobody pulls one in somebody else's name
+      for (const o of this.seats.values()) if (o.card && o.id !== id) this.send(o.id, { t: 'chit', chit: this.pinned });
     }
     this.arm(now);
   }
@@ -245,6 +280,7 @@ export class RoomCore {
     if (first) {
       const who = [...this.seats.values()].filter((s) => s.card && s.id !== seat.id).map((s) => [s.id, s.card, s.row ? exact(s.id, s.row).slice(1) : null]);
       this.send(seat.id, { t: 'all', me: seat.id, who });
+      if (this.pinned) this.send(seat.id, { t: 'chit', chit: this.pinned });
     }
     for (const other of this.seats.values()) if (other.card && other.id !== seat.id) this.send(other.id, { t: '+', id: seat.id, card: seat.card });
   }
@@ -299,7 +335,7 @@ export class RoomCore {
   /** A client's messages: a token bucket, ROOM.burst at once, ROOM.refill a second */
   private allow(id: string, now: number): boolean {
     let p = this.pace.get(id);
-    if (!p) this.pace.set(id, (p = { tokens: ROOM.burst, at: now, dueled: -Infinity }));
+    if (!p) this.pace.set(id, (p = { tokens: ROOM.burst, at: now, dueled: -Infinity, waved: -Infinity, acted: -Infinity, noted: -Infinity, pulled: -Infinity }));
     p.tokens = Math.min(ROOM.burst, p.tokens + ((now - p.at) / 1000) * ROOM.refill);
     p.at = now;
     p.tokens -= 1;
