@@ -55,6 +55,10 @@ export interface Copy {
     netRoom(ms: number | null): string;
     netPeer(channel: number): string;
     netWhy(why: string): string;
+    /** the Preview-only crash box (ui/crashBox.ts): what it says over the error, and its two buttons */
+    crashTitle: string;
+    crashReload: string;
+    crashClose: string;
     /** on a Preview or `?chan=` test lane (presence/campusNet.ts `campusLane`): only players on the same lane are here */
     testLane(lane: string): string;
     talkTo(name: string): string;
@@ -795,6 +799,9 @@ const GENERAL: Copy = {
     netRoom: (ms) => (ms === null ? 'DO Room' : `DO Room · ${ms} ms`),
     netPeer: (channel) => `PeerJS · ch${channel + 1}`,
     netWhy: (why) => `Room unavailable (${why}): on PeerJS`,
+    crashTitle: 'Something broke (Preview only). Screenshot this:',
+    crashReload: 'Reload',
+    crashClose: 'Close',
     testLane: (lane) => `Test channel "${lane}": only players on this test link are here`,
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
@@ -2058,6 +2065,9 @@ const LOCAL: Copy = {
     netRoom: (ms) => (ms === null ? 'DO Room' : `DO Room · ${ms} ms`),
     netPeer: (channel) => `PeerJS · ch${channel + 1}`,
     netWhy: (why) => `Room kedaikala (${why}): PeerJS la irukom`,
+    crashTitle: 'Edho odanjiduchu (Preview mattum). Screenshot edunga:',
+    crashReload: 'Reload pannu',
+    crashClose: 'Moodu',
     testLane: (lane) => `Test channel "${lane}": indha test link la irukaravanga mattum dhaan`,
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,

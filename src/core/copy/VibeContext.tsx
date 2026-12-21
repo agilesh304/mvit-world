@@ -6,7 +6,7 @@ const KEY = 'mvit_world_vibe';
 const isVibe = (v: unknown): v is Vibe => v === 'general' || v === 'local';
 
 /** `?vibe=local` wins over the saved choice, so a link can open in either voice */
-function initialVibe(): Vibe {
+export function initialVibe(): Vibe {
   if (typeof window === 'undefined') return 'general';
   const asked = new URLSearchParams(window.location.search).get('vibe');
   if (isVibe(asked)) return asked;

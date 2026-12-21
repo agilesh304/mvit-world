@@ -93,7 +93,10 @@ import {
 import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
 import { askFullscreen, enterFullscreen, fullscreenOn, isInAppBrowser, syncFullscreen } from '../src/core/fullscreen';
 import { GRACE_MS } from '../src/core/presence/campusNet';
-import { onlineCount, onlineSplit } from '../src/ui/OnlinePill';
+import { OnlinePill, onlineCount, onlineSplit } from '../src/ui/OnlinePill';
+import { campusNet as campusNetStore, campusVia as campusViaStore } from '../src/core/presence/campusNet';
+import { crashBoxOn, crashLines } from '../src/ui/crashBox';
+import { CrashBoundary } from '../src/ui/CrashBoundary';
 import { CHANNELS as CAMPUS_CHANNELS } from '../src/core/presence/campusNet';
 import { TALLY, presenceAsked, readTotal } from '../src/core/presence/presenceTotal';
 import { campusLane as laneOf, hubId as hubIdOf, readHubId } from '../src/core/presence/lane';
@@ -8764,6 +8767,108 @@ pending.push((async () => {
     !roomWanted('mvit-world.pages.dev', '?net=do') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') && !roomWanted('feat-room.mvit-world.pages.dev', '') && !roomWanted('localhost', '?net=1') && roomWanted('localhost', '?net=1&net=do') && roomWanted('localhost', '?net=do&net=1') && !roomWanted('mvit-world.pages.dev', '?net=1&net=do') &&
     (['general', 'local'] as const).every((v) => COPY[v].hud.netRoom(85).includes('85') && COPY[v].hud.netRoom(null).length > 0 && COPY[v].hud.netPeer(0).includes('1') && COPY[v].hud.netWhy('drops').includes('drops')) &&
     /useStore\(campusVia\)/.test(pill) && /NET_DETAIL/.test(pill) && !/console\./.test(client) && /probe: async/.test(readFileSync('src/core/presence/campusNet.ts', 'utf8')));
+})());
+
+// ---- Enter Campus with ?net=do (the blank phone screen of 2026-12-21): the online pill rendered nothing off campus, then on Enter Campus
+// called one hook more (useStore(campusVia) after its early return): React error #310, and with no top-level boundary the page went blank
+pending.push((async () => {
+  const hooks = (ReactStub as any).hookCount as { n: number };
+  const was = campusNetStore.get();
+  const wasVia = campusViaStore.get();
+  const draw = () => {
+    hooks.n = 0;
+    const el = OnlinePill({} as never) as any;
+    return { n: hooks.n, el };
+  };
+  const counts: string[] = [];
+  let shows = false;
+  let same = true;
+  try {
+    // the title screen (off campus), then Enter Campus on the room with 49 others, then on PeerJS after a fall back, then off again
+    const states: Array<[{ on: boolean; others: number; total: number }, { via: 'room' | 'peer'; ms: number | null; why: string }]> = [
+      [{ on: false, others: 0, total: 0 }, { via: 'peer', ms: null, why: '' }],
+      [{ on: true, others: 49, total: 0 }, { via: 'room', ms: 84, why: '' }],
+      [{ on: true, others: 9, total: 18 }, { via: 'peer', ms: null, why: 'timeout' }],
+      [{ on: false, others: 0, total: 0 }, { via: 'peer', ms: null, why: '' }],
+    ];
+    const runs = states.map(([net, via]) => {
+      campusNetStore.set(net);
+      campusViaStore.set(via as never);
+      return draw();
+    });
+    counts.push(...runs.map((r) => String(r.n)));
+    same = runs.every((r) => r.n === runs[0].n && r.n > 0);
+    shows = runs[0].el === null && runs[1].el !== null && JSON.stringify(runs[1].el).includes('50') && runs[3].el === null;
+  } finally {
+    campusNetStore.set(was);
+    campusViaStore.set(wasVia);
+  }
+  check('Enter Campus (?net=do): the online pill calls the same hooks off campus and on (room with 49 others, PeerJS after a fall back), so React never throws #310 and blanks the page; it shows 50 on campus',
+    same && shows, `hooks ${counts.join(', ')}`);
+
+  // every component in src: no hook after an early return at its own top level (the same mistake anywhere else)
+  const walkTsx = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkTsx(`${d}/${e.name}`) : e.name.endsWith('.tsx') ? [`${d}/${e.name}`] : []));
+  const hookAfterReturn = (text: string): string[] => {
+    const found: string[] = [];
+    let inComp = false;
+    let returned = 0;
+    text.replace(/\r/g, '').split('\n').forEach((l, i) => {
+      if (/^(export )?(const|function) [A-Z]\w*.*(=>|\{)\s*\{?$|^(export )?(default )?function [A-Z]/.test(l)) {
+        inComp = true;
+        returned = 0;
+        return;
+      }
+      if (/^\}[);]*$/.test(l)) {
+        inComp = false;
+        return;
+      }
+      if (!inComp) return;
+      if (/^ {2}(if \(.*\) )?return\b/.test(l) && !/^ {2}return \(/.test(l) && !returned) returned = i + 1;
+      if (returned && /^ {2}(const|let|\[|[a-z]).*\buse[A-Z]\w*\(/.test(l)) found.push(`${i + 1}`);
+    });
+    return found;
+  };
+  const offenders = walkTsx('src').flatMap((p) => hookAfterReturn(readFileSync(p, 'utf8')).map((line) => `${p}:${line}`));
+  const caught = hookAfterReturn('export const Pill: React.FC = () => {\n  const a = useStore(x);\n  if (!a) return null;\n  const b = useStore(y);\n  return <b />;\n};\n');
+  check('no component in src calls a hook after an early return (the scan catches the pill\'s old order)', offenders.length === 0 && caught.length === 1, offenders.join(', ') || 'none');
+
+  // the Preview crash box: Preview and local hosts only, never the live site; message + two stack lines; text only; wired at the top
+  const err = new Error('boom at Enter Campus');
+  err.stack = 'Error: boom at Enter Campus\n    at OnlinePill (index.js:2:31420)\n    at renderWithHooks (vendor.js:48:51808)\n    at third (x.js:1:1)';
+  const lines = crashLines(err);
+  const main = readFileSync('src/main.tsx', 'utf8');
+  const box = readFileSync('src/ui/crashBox.ts', 'utf8');
+  const boundary = new CrashBoundary({ children: 'game' } as never);
+  const caughtState = CrashBoundary.getDerivedStateFromError();
+  const before = boundary.render();
+  boundary.state = caughtState;
+  const boxTerms: Array<[string, boolean]> = [
+    ["!crashBoxOn('mvit-world.pages.dev')", !crashBoxOn('mvit-world.pages.dev')],
+    ["!crashBoxOn('MVIT-WORLD.PAGES.DEV')", !crashBoxOn('MVIT-WORLD.PAGES.DEV')],
+    ["crashBoxOn('feat-room.mvit-world.pages.dev')", crashBoxOn('feat-room.mvit-world.pages.dev')],
+    ["crashBoxOn('3b1ebf69.mvit-world.pages.dev')", crashBoxOn('3b1ebf69.mvit-world.pages.dev')],
+    ["crashBoxOn('localhost')", crashBoxOn('localhost')],
+    ["crashBoxOn('192.168.1.5')", crashBoxOn('192.168.1.5')],
+    ["!crashBoxOn('example.com')", !crashBoxOn('example.com')],
+    ["!crashBoxOn('mvit-world.pages.dev.evil.com')", !crashBoxOn('mvit-world.pages.dev.evil.com')],
+    ["lines?.message === 'boom at Enter Campus'", lines?.message === 'boom at Enter Campus'],
+    ["lines.stack.length === 2", lines.stack.length === 2],
+    ["lines.stack[0].startsWith('at OnlinePill')", lines.stack[0].startsWith('at OnlinePill')],
+    ["crashLines(new Error('ResizeObserver loop completed with und", crashLines(new Error('ResizeObserver loop completed with undelivered notifications.')) === null],
+    ["crashLines('plain text')?.message === 'plain text'", crashLines('plain text')?.message === 'plain text'],
+    ["before === 'game'", before === 'game'],
+    ["caughtState.failed", caughtState.failed],
+    ["boundary.render() === null", boundary.render() === null],
+    ["/<CrashBoundary>[\\s\\S]*<App \\/>[\\s\\S]*<\\/CrashBoundary>/.tes", /<CrashBoundary>[\s\S]*<App \/>[\s\S]*<\/CrashBoundary>/.test(main)],
+    ["/installCrashBox\\(\\)/.test(main)", /installCrashBox\(\)/.test(main)],
+    ["/'unhandledrejection'/.test(box)", /'unhandledrejection'/.test(box)],
+    ["/'error'/.test(box)", /'error'/.test(box)],
+    ["!/innerHTML|backdrop-filter/.test(box)", !/innerHTML|backdrop-filter/.test(box)],
+    ["/location\\.reload\\(\\)/.test(box)", /location\.reload\(\)/.test(box)],
+    ['both voices have the crash strings', (['general', 'local'] as const).every((v) => COPY[v].hud.crashTitle.length > 0 && COPY[v].hud.crashReload.length > 0 && COPY[v].hud.crashClose.length > 0)],
+  ];
+  check('Preview crash box: on feat-room / hash Preview deploys and local copies, never mvit-world.pages.dev; the message and the first two stack lines; harmless noise ignored; the top boundary and window errors feed it; text only, both voices',
+    boxTerms.every(([, ok]) => ok), boxTerms.filter(([, ok]) => !ok).map(([n]) => n).join(' | ') || 'all');
 })());
 
 Promise.all(pending).then(() => {
