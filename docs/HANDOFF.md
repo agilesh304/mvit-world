@@ -3,6 +3,13 @@
 _Last updated: 2026-12-21 (duels shipped to Production; `main` merged into `preview`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: `main` (`275b661`) merged into `preview`** as **`7eb7a5a`**. Conflicts: `crowd.ts` (kept both: `SPARKLER` bit 22 and the duels'
+  `IN_MATCH` bit 23, `BITS = 16777215`, `sparkler` and `inMatch` on every person), `App.tsx` imports (New Year and duels), verify's two
+  BITS checks (2**24, plus `SPARKLER` 2**22 and `IN_MATCH` 2**23), AGENTS.md's sleigh row and this file. `npx tsc --noEmit` clean,
+  `npm run verify` ALL CHECKS PASSED (522), clean `npm run build` exit 0 (`.ny-card-lanterns` intact). Pushed `origin/preview`.
+  Preview deployment **`ce6bc219`** (https://ce6bc219.mvit-world.pages.dev, https://preview.mvit-world.pages.dev, `index-B4fzgnd2.js`);
+  Production untouched (`index-DMQ5TlxA.js`). Preview players meet on the `-pv-` lane (amber dot), not Production's campus.
+  - **Next:** the user tests New Year 2027 on Preview (and runs `004_lanterns.sql`), then approves merging `preview` into `main` before Dec 30.
 - **2026-12-21: Shipped `feat/duel-invites` to Production on the user's approval** (after their two-device test of `c6d8682a`).
   - **1v1 League leave fix (`ba03679`):** in a duel, when the guest left, the host's `gone()` pushed a `netDrop` and MatchScene handed the
     guest's athlete to a bot; when the host left, the guest took the match over locally (`ownSetup`) against bots. Nothing was sent on
