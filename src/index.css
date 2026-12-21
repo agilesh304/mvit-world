@@ -5461,3 +5461,142 @@
   display: flex;
   gap: 0.45rem;
 }
+
+/* ---- New Year (seasons/newYear): the Celebrate bar (ui/festive/CelebrateBar.tsx) sits where the reaction bar does */
+.celebrate-bar {
+  border-color: rgb(255 196 90 / 0.4);
+}
+.celebrate-bar-title {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #ffd27a;
+}
+.celebrate-back {
+  color: var(--color-steel-dim);
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .celebrate-bar {
+    max-width: min(560px, calc(100vw - 15rem));
+    padding: 6px;
+    gap: 4px;
+  }
+  .celebrate-bar .say-pill {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+}
+/* the chip: the countdown from 23:00 on the eve, or the next fireworks; small, under the top strip, never in the way of a tap */
+.ny-chip {
+  position: fixed;
+  z-index: 24;
+  left: 50%;
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 54px);
+  translate: -50% 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgb(20 25 29 / 0.82);
+  border: 1px solid rgb(255 196 90 / 0.55);
+  color: #ffe2a0;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .ny-chip {
+    top: calc(max(0.4rem, env(safe-area-inset-top)) + 44px);
+    font-size: 11.5px;
+    padding: 3px 10px;
+  }
+}
+/* the last ten seconds, big over the sky; nothing to tap */
+.ny-ten {
+  position: fixed;
+  z-index: 26;
+  left: 50%;
+  top: 30%;
+  translate: -50% -50%;
+  font-size: clamp(72px, 18vmin, 168px);
+  font-weight: 900;
+  line-height: 1;
+  color: #fff3d0;
+  text-shadow: 0 0 24px rgb(255 190 80 / 0.85), 0 4px 18px rgb(0 0 0 / 0.5);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: ny-ten-in 900ms ease-out;
+}
+@keyframes ny-ten-in {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+.ny-card {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  top: 22%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 2rem));
+  padding: 16px 20px 12px;
+  border-radius: 18px;
+  text-align: center;
+  background: linear-gradient(160deg, rgb(48 20 60 / 0.94), rgb(20 25 29 / 0.94));
+  border: 1px solid rgb(255 210 120 / 0.7);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  color: #fbfaf6;
+  animation: say-bar-in 260ms ease-out;
+}
+.ny-card-title {
+  margin: 0;
+  font-size: clamp(22px, 5.5vmin, 34px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ffd27a;
+  text-shadow: 0 0 18px rgb(255 180 60 / 0.6);
+}
+.ny-card-body {
+  margin: 6px 0 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ny-card-close {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  background: rgb(255 255 255 / 0.08);
+  font-weight: 800;
+  font-size: 13px;
+  color: #fbfaf6;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .ny-card {
+    top: 14%;
+    padding: 10px 16px 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ny-ten {
+    animation: none;
+  }
+}
+.ny-card-lanterns {
+  margin: -4px 0 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffd27a;
+}

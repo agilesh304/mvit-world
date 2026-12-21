@@ -20,6 +20,8 @@ import { createFairyLights, fairyBulbs } from './lights';
 import { LANTERNS, TREE, TREE_TAP_DISTANCE } from './site';
 import { CATCH, newTreasure, stepTreasure, type Treasure } from './treasure';
 import SleighLayer from './SleighLayer';
+import NewYearLayer from '../newYear/NewYearLayer';
+import { nyMeshYear } from '../newYear/bridge';
 
 /**
  * Decor and lights are campus-wide, so they are drawn whenever the campus core is in reach, and always from the drone: the festive
@@ -37,10 +39,14 @@ const BY_TREE = 8;
 /** The tree drops treasures only with someone this near */
 const DROP_REACH = 12;
 
-/** `highDetail`: the campus's tier, so the decor shares the campus's compiled building shader instead of compiling the other variant */
+/**
+ * `highDetail`: the campus's tier, so the decor shares the campus's compiled building shader instead of compiling the other variant, and
+ * Fast draws only New Year's Fast slots. `newYear`: the year New Year's instances spell (0: none; seasons/newYear/bridge.ts nyMeshYear)
+ */
 export function createChristmasMeshes(
   anchors: Pick<CampusAnchors, 'MAIN_ROOF_EDGE'>,
-  highDetail = false
+  highDetail = false,
+  newYear = 0
 ): { decor: THREE.Mesh; lights: THREE.InstancedMesh } {
   const decor = new THREE.Mesh(createDecorGeometry(), createSurfaceMaterial(highDetail));
   decor.name = 'christmas-decor';
@@ -48,7 +54,7 @@ export function createChristmasMeshes(
   decor.castShadow = true;
   decor.receiveShadow = true;
   decor.layers.enable(SHADOW_LAYER); // the tree casts on the plaza: the one extra call of the shadow pass
-  const lights = createFairyLights(fairyBulbs(anchors));
+  const lights = createFairyLights(fairyBulbs(anchors), { fast: !highDetail, year: newYear || undefined });
   lights.matrixAutoUpdate = false;
   return { decor: tagZone(decor, CHRISTMAS_ZONE), lights: tagZone(lights, CHRISTMAS_ZONE) };
 }
@@ -74,7 +80,8 @@ const PinnedChit: React.FC = () => {
 
 const ChristmasCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }> = ({ anchors, highDetail = false }) => {
   const copy = useCopy();
-  const { decor, lights } = useMemo(() => createChristmasMeshes(anchors, highDetail), [anchors, highDetail]);
+  const { decor, lights } = useMemo(() => createChristmasMeshes(anchors, highDetail, nyMeshYear()), [anchors, highDetail]);
+  const calm = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true, []);
   const campus = useMemo(() => new DetailZone(CHRISTMAS_ZONE), []);
   const tree = useMemo(() => new DetailZone(TREE_ZONE), []);
   const [near, setNear] = useState(false);
@@ -206,6 +213,7 @@ const ChristmasCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }
         </mesh>
       </StaticCollider>
       <SleighLayer highDetail={highDetail} />
+      {lights.userData.newYear?.year > 0 && <NewYearLayer lights={lights} fast={!highDetail} reducedMotion={calm} />}
       {near && <PinnedChit />}
       {(near || wish !== null) && (
         <Html center position={[TREE.x, TREE.starY + 0.9, TREE.z]} zIndexRange={[9, 0]} pointerEvents="none">

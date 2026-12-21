@@ -1,4 +1,5 @@
 import type { SeasonId } from './types';
+import { nyWantsChristmas } from './newYear/schedule';
 
 /**
  * When each season is on, in IST. One table, no React: the season registry, the canteen menu and verify all read it.
@@ -31,9 +32,12 @@ export function seasonOn(now: Date = new Date()): SeasonId {
   return SEASON_CALENDAR.find((s) => s.on && within(md, s.from, s.to))?.id ?? 'default';
 }
 
-/** `?season=` first, then a friend's wish link (`?xmas=1`, festive.ts) or a sleigh preview (`?sleigh=`, christmas/sleighRide.ts), then the calendar */
+/**
+ * `?season=` first, then a friend's wish link (`?xmas=1`, festive.ts), a sleigh preview (`?sleigh=`, christmas/sleighRide.ts) or a New Year
+ * preview (`?newyear=1`, `&nycountdown=1`, `&nyshow=N`: newYear/schedule.ts; New Year lives in the Christmas season's meshes), then the calendar
+ */
 export function requestedSeason(search?: string, now?: Date): SeasonId {
   const params = new URLSearchParams(search ?? (typeof window !== 'undefined' ? window.location.search : ''));
   const raw = params.get('season')?.toLowerCase() as SeasonId | undefined;
-  return raw && SEASON_IDS.includes(raw) ? raw : params.get('xmas') === '1' || (params.has('sleigh') && params.get('sleigh') !== '0') ? 'christmas' : seasonOn(now);
+  return raw && SEASON_IDS.includes(raw) ? raw : params.get('xmas') === '1' || (params.has('sleigh') && params.get('sleigh') !== '0') || nyWantsChristmas(params.toString()) ? 'christmas' : seasonOn(now);
 }

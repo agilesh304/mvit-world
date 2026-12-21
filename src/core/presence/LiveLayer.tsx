@@ -9,7 +9,9 @@ import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
 import { isMuted, mutedCards } from '../chat/chatClient';
-import { BELL, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
+import { BELL, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, NY_CHEER_ACT, NY_CHEERS, NY_CRACKER_ACT, NY_LANTERN_ACT, NY_WISHES, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
+import { nyYear } from '../../seasons/newYear/schedule';
+import { nyLocal } from '../../seasons/newYear/bridge';
 import { pillionLive } from './pillion';
 import { sleighLive } from '../../seasons/christmas/sleighRide';
 import { SELFIE, SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
@@ -49,6 +51,11 @@ export function actLine(t: Copy['person'], act: number): string {
   if (act === BELL) return t.bell;
   if (act === HOP_ACT) return t.hop;
   if (act === GIFT_ACT) return t.gift;
+  if (act >= NY_LANTERN_ACT && act < NY_LANTERN_ACT + NY_WISHES) return t.ny.wishes[act - NY_LANTERN_ACT] ?? '';
+  if (act === NY_CRACKER_ACT.chakkar) return t.ny.chakkar;
+  if (act === NY_CRACKER_ACT.pot) return t.ny.pot;
+  if (act === NY_CRACKER_ACT.rocket) return t.ny.rocket;
+  if (act >= NY_CHEER_ACT && act < NY_CHEER_ACT + NY_CHEERS) return t.ny.cheers[act - NY_CHEER_ACT]?.(nyYear(Date.now())) ?? '';
   const g = act <= LAST_ACT ? greetOf(act) : null;
   return g ? (g.yes ? t.greet[g.kind].yes : t.greet[g.kind].offer) : '';
 }
@@ -116,7 +123,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
     for (const p of crowd.people.values())
       if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) sfx.cycleBell(true);
     steerGreeting();
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1));
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);
