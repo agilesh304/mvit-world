@@ -1,8 +1,23 @@
 # Handoff
 
-_Last updated: 2026-12-21 (campus room on Pages Preview `feat-room` (`3b1ebf69`), bound to the room; Production untouched). Update this file at the end of every session._
+_Last updated: 2026-12-21 (Enter Campus blank screen fixed on `feat/campus-room`, Preview `d00dd3da`; Preview crash box). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Blank screen on Enter Campus fixed, branch `feat/campus-room`, commit `2148cfd`. NOT pushed, NOT merged. Preview deploy
+  `d00dd3da`** (https://d00dd3da.mvit-world.pages.dev, alias https://feat-room.mvit-world.pages.dev, `index-c0H0-yYW.js`). Production
+  untouched (`index-DMQ5TlxA.js`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (537: 3 new), `npm run build` exit 0.
+  - **Cause (from this branch, Sprint 2):** `OnlinePill` called `useStore(campusVia)` after `if (n === null) return null`. Off campus the
+    pill renders nothing; on Enter Campus it appears and calls one hook more, React throws #310 and, with no top-level boundary, unmounts the
+    whole page. Every page of the branch, not only `?net=do`, and nothing to do with 50 players. Reproduced headless (Edge via
+    playwright-core, phone size, tapping Enter Campus) on the old deploy; the fixed one loads campus on the room ("DO Room · 230 ms").
+  - **Audit:** a scan of every component in `src` found no other hook after an early return; the 50-player paths are capped (CampusNPCs
+    `MAX_CROWD` slots, bikes `BIKE_MAX`, 7 heroes).
+  - **Added:** verify counts hooks (React stub `hookCount`) for the pill off campus and on (room with 49 others, PeerJS fall back), and
+    scans `src` for hooks after early returns. Preview-only crash box (AGENTS.md row `crashBox.ts`): window errors, unhandled rejections
+    and the top-level `CrashBoundary`, red box with message + 2 stack lines + Reload/Close; never on `mvit-world.pages.dev`. With
+    `?net=1` / `?net=do` an upright phone shows the read-out as a bottom-centre badge (the strip had no room at 360 px).
+  - **Next:** the user taps Enter Campus on https://feat-room.mvit-world.pages.dev/?net=do; then (on their word) the 5-minute bot run
+    `node scripts/room-bots.mjs --url https://feat-room.mvit-world.pages.dev` (the first run was stopped after 49/50 joined).
 - **2026-12-21: Campus room on Pages Preview, branch `feat/campus-room`, commit `63a784d`. NOT pushed, NOT merged.** The user bound
   `CAMPUS_ROOM` (Preview) in the dashboard and ran `005_presence.sql`. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED
   (534), `npm run build` exit 0, then **Preview deploy `3b1ebf69`** (https://3b1ebf69.mvit-world.pages.dev, alias
