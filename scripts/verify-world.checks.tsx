@@ -28,8 +28,8 @@ import {
 } from '../src/core/world/foliage';
 import { pointInPolygon } from '../src/core/world/geo';
 import {
-  APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
-  ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints,
+  APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, APJ_GATEWAY, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
+  ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints, NUMBERED_TREES, ROCK_BEACH_BUS, ROTUNDA_SPEC,
 } from '../src/core/world/layout';
 import { SMOOTH_SHADOW, sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
@@ -57,13 +57,14 @@ import { WEARABLES, WEAR_MASK, buyWear, ownsWear, toggleWear, wearBits } from '.
 import { LocalProgressRepository } from '../src/core/data/progressStore';
 import { createNewsFlags, poseNewsFlags } from '../src/core/world/NewsStandLayer';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen } from '../src/core/world/newsStands';
-import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, SPOTS, spotNear } from '../src/core/world/spots';
+import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, CRICKET_DEV_SPOT, SPOTS, spotNear } from '../src/core/world/spots';
+import { devFlagsOf } from '../src/core/devFlags';
 import { createSteam } from '../src/core/world/CanteenLayer';
 import { FLAG_SIZE } from '../src/core/world/NewsStandLayer';
 import { JUMP, JUMP_MAX_STEP, PLAYER_MOTION, jumpArc, jumpFor, jumpKeep } from '../src/core/controller/motion';
 import { createBeacon } from '../src/core/activities/MissionScene';
 import { MAX_FRAME, advanceRun, newRun } from '../src/core/activities/mission';
-import { getActivity, listActivities, registerActivity } from '../src/core/activities/registry';
+import { boardActivities, getActivity, listActivities, registerActivity } from '../src/core/activities/registry';
 import { createStore } from '../src/core/activities/store';
 import { TEA_RUN_ROUTES, TEA_RUN_SPEC } from '../src/core/activities/teaRun';
 import { LOST_ELEPHANT_ID, LOST_ELEPHANT_ROUTES, RETURN_REACH, lostElephant } from '../src/core/activities/lostElephant';
@@ -129,15 +130,22 @@ import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { drawChitCard } from '../src/ui/festive/chitCard';
 import { syncVotes, type Ask } from '../src/core/data/voteSync';
-import { FULL_CHAT_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
+import { FULL_CHAT_CARD, ROCK_BEACH_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
 import { onRequestGet, onRequestPost } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
 import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
+import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
+import { forgetVisitsAsk, loadVisits, visits } from '../src/core/data/visits';
 import * as ReactStub from 'react';
 import { ChatSheet } from '../src/ui/chat/ChatSheet';
 import { CONFIG_RECHECK_MS, chatConfig, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
 import { OverlayBoundary } from '../src/ui/OverlayBoundary';
+import { actionSlot } from '../src/ui/actionSlot';
+import { setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
+import { surroundingsOutside, surroundingsPoints } from '../src/core/world/build/surroundings';
+import { strokeGlyphs } from '../src/core/world/build/strokeText';
+import { BEACH_SPOT } from '../src/core/world/teases';
 import { crowd as liveCrowd } from '../src/core/presence/campusNet';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
@@ -204,6 +212,14 @@ import { SKYLINE_SHELL } from '../src/core/world/campusScene';
 import * as CL from '../src/core/classroom/classroomLayout';
 import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
+import { HALL_ID, auditoriumStage } from '../src/core/auditorium/hall';
+import { createHallScene } from '../src/core/auditorium/hallScene';
+import { HALL, HALL_ORIGIN, HALL_SCREEN, hallShot, inHall, toHallWorld, type HallView, type V3 as HallV3 } from '../src/core/auditorium/hallLayout';
+import * as HY from '../src/core/auditorium/hypeRules';
+import { SUPER_OVER_ID, superOver } from '../src/core/activities/superOver';
+import * as SO from '../src/core/activities/superOver/rules';
+import { CRICKET_SPOT, overShot, STUMPS_NEAR_Z, STUMPS_FAR_Z } from '../src/core/activities/superOver/layout';
+import { HALL_DOOR_SPOT } from '../src/core/world/teases';
 import { createClassroomScene } from '../src/core/classroom/classroomScene';
 import { CLASS_ATLAS, getClassroomTexture, setClassScreen } from '../src/core/world/textures';
 import conceptFile from '../src/core/data/concepts.json';
@@ -809,6 +825,8 @@ for (const path of [COMPOUND_WALL_PATHS.left, COMPOUND_WALL_PATHS.right]) {
     const z = path[i][1] + (path[i + 1][1] - path[i][1]) * t;
     fenceMin = Math.min(fenceMin, roadClearance(x, z));
     if (inEntrance(x, z)) continue;
+    // APJ Space's east gateway (overnight realism pass) is an opening on purpose: checked on its own below
+    if (Math.abs(x - APJ_GATEWAY.x) < 0.5 && z > APJ_GATEWAY.gap[0] && z < APJ_GATEWAY.gap[1]) continue;
     if (!solids.some((s) => (s.tag === 'fence' || s.tag === 'gate' || s.tag === 'building') && s.y1 >= 1.5 && distToSolid(x, z, s) === 0)) gaps.push([x, z]);
   }
 }
@@ -819,6 +837,19 @@ for (let x = -10; x <= 12.5; x += 0.05) {
   let open = true;
   for (let z = 10.6; z <= 16 && open; z += 0.1) open = !blocking.some((s) => distToSolid(x, z, s) === 0);
   if (open) opening += 0.05;
+}
+{
+  // the APJ gateway: open between the piers (a person walks through at shoulder height), solid piers either side, nothing overhead
+  const G = APJ_GATEWAY;
+  let clear = 0;
+  for (let z = G.gap[0] - 1.5; z <= G.gap[1] + 1.5; z += 0.05) {
+    let open = true;
+    for (let x = G.x - 1.2; x <= G.x + 1.2 && open; x += 0.1) open = !blocking.some((s) => distToSolid(x, z, s) < 0.3);
+    if (open) clear += 0.05;
+  }
+  const overhead = solids.filter((s) => s.y0 > 1.8 && Math.abs(G.x - (s.pts.reduce((a, p) => a + p[0], 0) / s.pts.length)) < 1.5 && s.pts.some((p) => p[1] > G.gap[0] && p[1] < G.gap[1]));
+  check('APJ Space opens to the east road through a gateway like the Main Gate, without an arch', clear > 3.4 && clear <= G.gap[1] - G.gap[0] + 0.1 && overhead.length === 0,
+    `${clear.toFixed(1)} units clear for a body, ${overhead.length} pieces overhead`);
 }
 check('the gate is the only way through the front wall', opening > 4.5 && opening <= ENTRANCE_ARCH_SPEC.opening + 0.1, `${opening.toFixed(1)} units wide between the open leaves`);
 check('sign wall stands beside the gate, not across it', SIGN_WALL.x - SIGN_WALL.width / 2 > ENTRANCE_ARCH_SPEC.width / 2);
@@ -2321,11 +2352,17 @@ console.log('\n== Live students and votes ==');
         const x = els.find((e) => e.type === 'button' && String(e.props.className).includes('person-close'));
         x?.props.onClick?.({ currentTarget: { blur() {} } });
         (listeners.get('keydown') ?? new Set()).forEach((f) => f({ key: 'Escape' }));
+        // a tap outside the card, on the layer under it
+        const backdrop = els.find((e) => e.type === 'div' && String(e.props.className).includes('chat-backdrop'));
+        let stopped = 0;
+        backdrop?.props.onPointerDown?.({ stopPropagation: () => stopped++ });
+        backdrop?.props.onClick?.({ stopPropagation: () => stopped++ });
         rets.forEach((r) => typeof r === 'function' && (r as () => void)());
         const left = [...listeners.values()].reduce((n, set) => n + set.size, 0);
-        if (!tree || tree.type !== 'section') sheetFaults.push('the sheet did not draw');
+        if (!tree || !els.some((e) => e.type === 'section' && String(e.props.className).includes('chat-sheet'))) sheetFaults.push('the sheet did not draw');
         if (!x) sheetFaults.push('no ✕ button');
-        if (closes !== 2) sheetFaults.push(`closed ${closes} times by ✕ and Escape`);
+        if (!backdrop || stopped !== 2) sheetFaults.push('no tap-outside layer, or it lets the press through');
+        if (closes !== 3) sheetFaults.push(`closed ${closes} times by ✕, Escape and a tap outside`);
         if (left) sheetFaults.push(`${left} listener(s) left after close`);
         if (opened.length < 2) sheetFaults.push(`${opened.length} effects seen`);
       } catch (e) {
@@ -2374,7 +2411,7 @@ console.log('\n== Live students and votes ==');
       // a new device has its five notes: nothing saved is the full quota (Number(null) is 0, which once showed every newcomer the locked card)
       const quotaOk = savedLeft(null) === CHAT.quota && savedLeft(undefined) === CHAT.quota && savedLeft('') === CHAT.quota && savedLeft('0') === 0 && savedLeft('3') === 3 && savedLeft('9') === CHAT.quota && savedLeft('x') === CHAT.quota;
       check('a device that never sent a note opens the sheet with all five (nothing saved is the full quota, not 0); a saved count is kept', quotaOk);
-      check('the message sheet opens and closes (✕, Escape) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
+      check('the message sheet opens and closes (✕, Escape, a tap outside) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
         [...sheetFaults, ...bare.map((b) => `expression effect at ${b}`), boundaryOk ? '' : 'the boundary does not recover', wrapped ? '' : 'the sheet is not wrapped'].filter(Boolean).slice(0, 4).join('; '));
     }
   }
@@ -6113,7 +6150,7 @@ console.log('\n== Campus teases ==');
   }
   check('every tease stands on free ground anyone can walk to, clear of every other spot and the Main Block tease', placeFaults.length === 0, [...new Set(placeFaults)].slice(0, 5).join('; ') || `${TEASE_SPOTS.length} spots`);
   check('every closed door has its tease, and every tease card is one the vote server keeps',
-    DOOR_IDS.every((id) => DOOR_SPOTS.some((s) => s.tease.kind === 'door' && s.tease.id === id)) && TEASE_CARDS.every((c) => VOTE_CARDS.includes(c)) && TEASE_CARDS.length === DOOR_IDS.length + BUS_COUNT + RIDE_IDS.length,
+    DOOR_IDS.every((id) => DOOR_SPOTS.some((s) => s.tease.kind === 'door' && s.tease.id === id)) && TEASE_CARDS.every((c) => VOTE_CARDS.includes(c)) && TEASE_CARDS.length === DOOR_IDS.length + BUS_COUNT + RIDE_IDS.length + 1 /* the Rock Beach bus */,
     `${TEASE_CARDS.length} cards`);
 
   const copyFaults: string[] = [];
@@ -6790,6 +6827,390 @@ console.log('\n== The gameplay films ==');
   // the 3D canvas is read back only by the selfie shutter (captureFrame), never per frame, and never with preserveDrawingBuffer
   const readers = srcFiles.filter(({ code }) => /readPixels|readRenderTargetPixels|preserveDrawingBuffer\s*[:=]\s*true/.test(code)).map(({ f }) => f);
   check('no readPixels or preserveDrawingBuffer in the game (the selfie shutter copies one frame with drawImage)', readers.length === 0, readers.join(', '));
+}
+
+// ---- Campus realism pass (overnight Phase 2): the numbered trees, the Rock Beach bus, the slanted rotunda, the far surroundings
+console.log('\n== Realism pass: walk, bus, rotunda, surroundings ==');
+{
+  const plan = buildFoliagePlan(context);
+  const missing = NUMBERED_TREES.filter((t) => !plan.near.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 0.01 && p.s === 1 && p.rot === 0));
+  const crowded = NUMBERED_TREES.filter((t) => [...plan.near, ...plan.palms].some((p) => Math.hypot(p.x - t.x, p.z - t.z) > 0.01 && Math.hypot(p.x - t.x, p.z - t.z) < 2.2));
+  check('the five numbered shade trees (241-245) stand on the Black Steps walk at their own size, nobody crowding them',
+    missing.length === 0 && crowded.length === 0 && NUMBERED_TREES.map((t) => t.n).join() === '241,242,243,244,245',
+    `${missing.map((t) => t.n).join(', ') || 'all'} planted, ${crowded.length} crowded`);
+  const signs = ['ROCK BEACH', 'COMING SOON', 'SPEED', 'LIMIT', '10', 'KMPH', ...NUMBERED_TREES.map((t) => String(t.n))];
+  const glyphs = new Set(strokeGlyphs());
+  const unknown = [...new Set(signs.join('').split(''))].filter((c) => !glyphs.has(c));
+  check('every painted sign letter has a stroke in the font', unknown.length === 0, unknown.join(' '));
+  const B = ROCK_BEACH_BUS;
+  const roadsNear = roads.filter((r) => r.pts.some(([x, z]) => Math.hypot(x - B.x, z - B.z) < 30));
+  const busOnRoad = [-B.length / 2, 0, B.length / 2].some((u) => {
+    const [x, z] = [B.x + u * Math.cos(B.rotY), B.z - u * Math.sin(B.rotY)];
+    return roadsNear.some((r) => r.pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < r.half + B.width / 2 - 0.05));
+  });
+  const spotFree = !blocking.some((s) => distToSolid(BEACH_SPOT.x, BEACH_SPOT.z, s) < 0.35) && inWalkable(BEACH_SPOT.x, BEACH_SPOT.z);
+  check('the Rock Beach bus parks off the asphalt, its card shows on open ground in front of its nose, and its vote is in VOTE_CARDS',
+    !busOnRoad && spotFree && VOTE_CARDS.includes(ROCK_BEACH_CARD) && TEASE_CARDS.includes(ROCK_BEACH_CARD) && SPOTS.every((sp) => Math.hypot(sp.x - BEACH_SPOT.x, sp.z - BEACH_SPOT.z) > sp.reach + BEACH_SPOT.reach),
+    `bus at (${B.x}, ${B.z}), card at (${BEACH_SPOT.x}, ${BEACH_SPOT.z})`);
+  const R = ROTUNDA_SPEC;
+  const slantR = Math.hypot(R.slantTo[0] - R.position[0], R.slantTo[1] - R.position[2]);
+  check('the rotunda\'s right flank is a flat slanted face into the white wing, still under the halo', R.slantFrom > 0.3 && R.slantFrom < 1.2 && slantR < R.haloRadius && R.slantTo[0] > R.radius && R.slantTo[1] < R.position[2],
+    `round nose to ${(R.slantFrom * 180 / Math.PI).toFixed(0)} degrees, the slant ends ${slantR.toFixed(2)} from the axis`);
+  check('the distant surroundings (fields, treeline, the far hall, pond and block) all lie outside the walkable map, with no collider',
+    surroundingsOutside() && surroundingsPoints().length > 20, `${surroundingsPoints().length} points checked`);
+}
+
+// ---- HUD (overnight Phase 1): the contextual action slot and sheet focus
+console.log('\n== HUD: action slot and sheet focus ==');
+{
+  const live = { kind: 'live' as const, name: 'Asha' };
+  const npc = { kind: 'npc' as const, name: 'Divya' };
+  const cases: Array<[Parameters<typeof actionSlot>[0], string]> = [
+    [{ spot: null, talk: null, wave: null }, '-/-'],
+    [{ spot: 'board', talk: null, wave: null }, 'spot/-'],
+    [{ spot: 'board', talk: 'Divya', wave: npc }, 'spot/wave'],
+    [{ spot: 'board', talk: null, wave: live }, 'spot/meet'],
+    [{ spot: null, talk: null, wave: live }, 'meet/wave'],
+    [{ spot: null, talk: 'Divya', wave: npc }, 'talk/wave'],
+    [{ spot: null, talk: 'Divya', wave: live }, 'talk/meet'],
+    [{ spot: null, talk: null, wave: npc }, 'wave/-'],
+  ];
+  const wrong = cases.filter(([input, want]) => {
+    const got = actionSlot(input);
+    return `${got.primary ?? '-'}/${got.secondary ?? '-'}` !== want;
+  });
+  check('the action slot ranks place > student > live player > wave, one primary and at most one chip, never two places', wrong.length === 0,
+    wrong.map(([i, w]) => `${JSON.stringify(i)} wanted ${w}`).join('; ') || `${cases.length} cases`);
+  const steps = [setSheetOpen('chat', true), setSheetOpen('settings', true), setSheetOpen('chat', false), sheetFocus.get(), setSheetOpen('settings', false), sheetFocus.get()];
+  check('sheet focus stays on while any sheet is open and lets go when the last one closes', steps.join(',') === 'true,true,true,true,false,false', steps.join(','));
+  const mc = readFileSync('src/core/controller/MobileControls.tsx', 'utf8');
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
+  const focusWired = mc.includes('useSheetFocused()') && /const visible = shown && !focused/.test(mc) &&
+    ['chat', 'live-card', 'profile'].every((id) => app.includes(`useSheetFocus('${id}'`)) && ['settings', 'map'].every((id) => hud.includes(`useSheetFocus('${id}'`));
+  check('the thumb stick and the action slot hide while the chat, a card, the settings or the map is open', focusWired);
+}
+
+// ================================================================ The MVIT Auditorium and its Hype Stage (overnight Phase 3)
+console.log('\n== The MVIT Auditorium: Hype Stage ==');
+{
+  const plugin = getActivity(HALL_ID);
+  check('the Hype Stage is registered (open, immersive, the campus asleep with nothing kept, a lazy hall and its overlay, a small daily reward) but parked: on the board only with ?play=hall',
+    !!plugin && plugin === auditoriumStage && plugin.status === 'open' && plugin.hibernate === 'indoor' && plugin.immersive === true && !!plugin.Scene && !!plugin.Overlay &&
+    !!plugin.startsAt && !!plugin.reward && plugin.reward.coins > 0 && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3 && !plugin.lobby &&
+    !boardActivities(devFlagsOf('')).includes(plugin) && boardActivities(devFlagsOf('?play=hall')).includes(plugin) && !boardActivities(devFlagsOf('?cricket=1')).includes(plugin));
+  const { x: hx, z: hz } = HALL_DOOR_SPOT;
+  const audDoors = DOOR_SPOTS.filter((d) => d.tease.kind === 'door' && d.tease.id === 'auditorium');
+  const middle = audDoors.find((d) => Math.hypot(d.x - hx, d.z - hz) < 0.01);
+  const appSrc = readFileSync('src/App.tsx', 'utf8');
+  check('on foot the auditorium is as before the Hype Stage: no spot enters the hall, the middle and east doorways both take votes (reach 3 and 2.2), and only ?play=hall goes in',
+    spotNear(hx, hz) === null && audDoors.length === 2 && middle?.reach === 3 && audDoors.some((d) => d !== middle && d.reach === 2.2) &&
+    !/which === 'auditorium'/.test(appSrc) && /searchParams\.get\('play'\) === 'hall'/.test(appSrc) &&
+    [COPY.general, COPY.local].every((c) => !/hype stage/i.test(c.teases.doors.auditorium.body)),
+    `middle doorway (${hx.toFixed(1)}, ${hz.toFixed(1)})`);
+
+  // the framing: every view on every screen stands inside the hall, the door and the seat look at the stage, the stage looks at the crowd
+  const HSCREENS: Array<[string, number, number]> = [['phone upright', 390, 844], ['phone sideways', 844, 390], ['small sideways', 800, 360], ['tablet', 1024, 768], ['laptop', 1920, 1080]];
+  const badShots: string[] = [];
+  for (const [name, w, h] of HSCREENS)
+    for (const view of ['door', 'stage', 'seat'] as HallView[]) {
+      const shot = hallShot(view, w / h);
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shot.quaternion);
+      const p = shot.position;
+      const facing = view === 'stage' ? fwd.z > 0.6 : fwd.z < -0.6;
+      if (!inHall([p.x, p.y, p.z], 0.4) || !facing || !(shot.fov > 30 && shot.fov <= 80)) badShots.push(`${name} ${view}`);
+      // the LED screen is in the door's and the seat's picture
+      if (view !== 'stage') {
+        const cam = new THREE.PerspectiveCamera(shot.fov, w / h, 0.1, 80);
+        cam.position.copy(p);
+        cam.quaternion.copy(shot.quaternion);
+        cam.updateMatrixWorld();
+        const c = new THREE.Vector3(HALL_SCREEN.x, HALL_SCREEN.y, HALL_SCREEN.z).project(cam);
+        if (Math.abs(c.x) > 0.9 || Math.abs(c.y) > 0.9 || c.z > 1) badShots.push(`${name} ${view}: screen off the picture`);
+      }
+    }
+  check('the hall\'s framing: door, stage and seat stand inside the hall on 5 screens, the door and the seat see the LED screen, the stage faces the crowd', badShots.length === 0, badShots.join(', ') || '15 shots');
+
+  // the cost: both tiers, from every shot; the campus asleep (indoor shell) draws nothing meanwhile
+  const hallTris: Record<string, number> = {};
+  for (const hd of [true, false]) {
+    const tier = hd ? 'Full' : 'Fast';
+    const hall = createHallScene({ highDetail: hd });
+    const meshes = meshesOf(hall.group);
+    let lights = 0;
+    hall.group.traverse((o) => { if ((o as THREE.Light).isLight) lights++; });
+    let worst = { calls: 0, tris: 0, at: '' };
+    for (const [name, w, h] of HSCREENS)
+      for (const view of ['door', 'stage', 'seat'] as HallView[]) {
+        const shot = hallShot(view, w / h);
+        const cam = new THREE.PerspectiveCamera(shot.fov, w / h, 0.12, 80);
+        cam.position.set(...toHallWorld(shot.position.toArray() as HallV3));
+        cam.quaternion.copy(shot.quaternion);
+        cam.updateMatrixWorld();
+        const c = cost(hall.group, cam);
+        if (c.calls > worst.calls || (c.calls === worst.calls && c.tris > worst.tris)) worst = { ...c, at: `${name} ${view}` };
+      }
+    hallTris[tier] = meshes.reduce((n, m) => n + trisOf(m), 0);
+    check(`${tier}: the auditorium is ${meshes.length} draw calls from any shot (${worst.calls} at most), no lights, no shadows cast or taken, every mesh finite`,
+      meshes.length <= 6 && worst.calls <= 6 && lights === 0 && meshes.every((m) => !m.castShadow && !m.receiveShadow) &&
+      meshes.every((m) => { m.geometry.computeBoundingSphere(); return Number.isFinite(m.geometry.boundingSphere!.radius); }),
+      `${meshes.map((m) => `${m.name} ${num(trisOf(m))}`).join(', ')}; worst ${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
+    // nothing of the hall pokes out of its walls
+    const box = new THREE.Box3().setFromObject(hall.group);
+    const [ox, , oz] = HALL_ORIGIN;
+    check(`${tier}: the auditorium stays inside its own walls and roof`,
+      box.min.x >= ox - HALL.w / 2 - 0.01 && box.max.x <= ox + HALL.w / 2 + 0.01 && box.min.z >= oz - 0.01 && box.max.z <= oz + HALL.d + 0.01 && box.min.y >= -0.01 && box.max.y <= HALL.ridgeH + 0.5,
+      `x ${box.min.x.toFixed(1)}..${box.max.x.toFixed(1)}, y ${box.min.y.toFixed(1)}..${box.max.y.toFixed(1)}, z ${box.min.z.toFixed(1)}..${box.max.z.toFixed(1)}`);
+    hall.dispose();
+  }
+  check('Fast\'s auditorium is clearly lighter than Full\'s (<= 90% of its triangles), and both are small next to the campus',
+    hallTris.Fast <= hallTris.Full * 0.9 && hallTris.Full < 60000, `Full ${num(hallTris.Full)}, Fast ${num(hallTris.Fast)} (${((100 * hallTris.Fast) / hallTris.Full).toFixed(1)}%)`);
+
+  // the rules: a perfect performer passes every act with an S; one who never presses, or presses all the time, does not
+  const DAY = '2026-12-21';
+  const play = (act: HY.ActId, how: 'perfect' | 'idle' | 'spam' | 'late') => {
+    const run = HY.newRun(act, DAY);
+    const dt = 1 / 60;
+    let frame = 0;
+    while (!run.done) {
+      if (how === 'perfect') {
+        const next = run.cues.findIndex((c, i) => run.judged[i] === null && c.t <= run.t + dt);
+        if (next >= 0) HY.press(run, run.cues[next].t);
+      } else if (how === 'spam' && frame % 3 === 0) HY.press(run);
+      else if (how === 'late') {
+        const due = run.cues.findIndex((c, i) => run.judged[i] === null && c.t + 0.12 <= run.t);
+        if (due >= 0) HY.press(run, run.t);
+      }
+      HY.stepRun(run, dt);
+      frame++;
+    }
+    return run;
+  };
+  const results = HY.ACT_IDS.map((act) => ({ act, perfect: play(act, 'perfect'), idle: play(act, 'idle'), spam: play(act, 'spam'), late: play(act, 'late') }));
+  const ruleFaults = results.flatMap(({ act, perfect, idle, spam, late }) => [
+    ...(HY.passed(perfect) && HY.letter(perfect) === 'S' && HY.hits(perfect) === perfect.cues.length ? [] : [`${act}: the perfect run ${HY.letter(perfect)}`]),
+    ...(HY.passed(idle) ? [`${act}: never pressing passed`] : []),
+    ...(HY.passed(spam) ? [`${act}: pressing all the time passed (${Math.round(spam.hype)} hype, ${HY.hits(spam)} hits)`] : []),
+    ...(HY.letter(late) === 'S' ? [`${act}: always late still scored an S`] : []),
+  ]);
+  check('the Hype Stage: a perfect performer passes every act with an S; never pressing, or pressing all the time, fails; always late is never an S', ruleFaults.length === 0,
+    ruleFaults.join('; ') || results.map((r) => `${r.act} ${r.perfect.score}`).join(', '));
+  const cueFaults = HY.ACT_IDS.flatMap((act) => {
+    const cues = HY.cuesFor(act, DAY);
+    const gaps = cues.slice(1).map((c, i) => c.t - cues[i].t);
+    const same = JSON.stringify(cues) === JSON.stringify(HY.cuesFor(act, DAY));
+    const other = JSON.stringify(cues) !== JSON.stringify(HY.cuesFor(act, '2026-12-22'));
+    return [
+      ...(cues.length >= 18 && cues.length <= 60 ? [] : [`${act}: ${cues.length} cues`]),
+      ...(gaps.every((g) => g >= HY.HYPE.minGap - 1e-6) ? [] : [`${act}: two cues closer than ${HY.HYPE.minGap} s`]),
+      ...(cues[0].t >= HY.HYPE.travel && cues[cues.length - 1].t <= HY.HYPE.seconds - HY.HYPE.tail ? [] : [`${act}: a cue outside the run`]),
+      ...(same && other ? [] : [`${act}: not the same all day, or the same every day`]),
+    ];
+  });
+  check('every act\'s beats: 18 to 60 a run, never closer than a thumb can tap, each seen sliding in, the same for everyone all day and new tomorrow', cueFaults.length === 0, cueFaults.join('; '));
+
+  // the coins: only the activity's own reward, paid once on leaving with an act passed, under its daily limit (progressRules)
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const sceneSrc = readFileSync('src/core/auditorium/HallWorld.tsx', 'utf8') + readFileSync('src/ui/auditorium/HallOverlay.tsx', 'utf8');
+  check('the Hype Stage pays only through the activity\'s reward when the player leaves with an act passed; the hall never pays coins itself',
+    /finish\(passedAct \? \{ outcome: 'won', seconds: HYPE\.seconds \} : \{ outcome: 'left' \}\)/.test(app) && !/coins|win\(|gift\(/.test(sceneSrc.replace(/\/\/.*$/gm, '')));
+  // the copy: both voices, every act
+  const hallCopy = [COPY.general.hall, COPY.local.hall];
+  check('the auditorium\'s copy in both voices: every act named and described, the door, the play HUD and the scorecard',
+    hallCopy.every((c) => HY.ACT_IDS.every((a) => c.pick.acts[a].name && c.pick.acts[a].line) && c.door.perform && c.card.pass && c.card.fail && c.play.grade.stray) &&
+    COPY.general.hall.card.pass !== COPY.local.hall.card.pass);
+}
+
+// ================================================================ Gully Cricket: Super Over (overnight Phase 4)
+console.log('\n== Gully Cricket: Super Over ==');
+{
+  const plugin = getActivity(SUPER_OVER_ID);
+  check('the Super Over is registered (open, started in person at the stumps, the player waiting beside the strip, a small daily reward) but parked: on the board only with ?cricket=1',
+    !!plugin && plugin === superOver && plugin.status === 'open' && plugin.immersive === true && !plugin.hibernate && !!plugin.Scene && !!plugin.Overlay && !!plugin.startsAt &&
+    !!plugin.reward && plugin.reward.coins <= 25 && plugin.reward.paidPerDay <= 3 &&
+    !boardActivities(devFlagsOf('')).includes(plugin) && boardActivities(devFlagsOf('?cricket=1')).includes(plugin) && !boardActivities(devFlagsOf('?cricket=0&play=hall')).includes(plugin));
+  const { x: cx, z: cz, reach } = CRICKET_SPOT;
+  const clear = Math.min(...blocking.map((b) => distToSolid(cx, cz, b)));
+  check('Bat a Super Over is a dev-only spot (?cricket=1): absent for ordinary players, and where the flag puts it, beside the batter\'s stumps on open ground, clear of every other spot',
+    !SPOTS.some((sp) => sp.action === 'cricket') && spotNear(cx, cz) !== 'cricket' && CRICKET_DEV_SPOT.x === cx && CRICKET_DEV_SPOT.z === cz &&
+    inWalkable(cx, cz) && clear > 0.3 && SPOTS.every((sp) => Math.hypot(sp.x - cx, sp.z - cz) > sp.reach + reach - 0.5),
+    `(${cx.toFixed(1)}, ${cz.toFixed(1)}), ${clear.toFixed(2)} clear`);
+  const lensFaults: string[] = [];
+  for (const aspect of [390 / 844, 844 / 390, 1920 / 1080]) {
+    const sh = overShot(aspect);
+    const [ex, ey, ez] = sh.eye;
+    if (blocking.some((b) => distToSolid(ex, ez, b) < 0.2 && b.y1 > ey - 0.3 && b.y0 < ey + 0.3)) lensFaults.push(`${aspect.toFixed(2)}: lens in a solid`);
+    if (!(ez > STUMPS_NEAR_Z && sh.look[2] < STUMPS_NEAR_Z && sh.look[2] > STUMPS_FAR_Z - 1)) lensFaults.push(`${aspect.toFixed(2)}: not down the strip`);
+  }
+  check('the Super Over\'s lens stands behind the batter\'s stumps, in the open, looking down the strip on 3 screens', lensFaults.length === 0, lensFaults.join('; '));
+
+  const DAYS = ['2026-12-21', '2026-12-22', '2027-01-01', '2027-02-14'];
+  const bat = (day: string, how: 'loft' | 'ground' | 'none' | 'early' | 'late') => {
+    const o = SO.newOver(day);
+    const dt = 1 / 60;
+    for (let n = 0; n < 5000 && o.phase !== 'done'; n++) {
+      if (o.phase === 'bowling') {
+        const travel = SO.DELIVERY[o.balls[o.ball].kind].travel;
+        if ((how === 'loft' || how === 'ground') && o.t + dt >= travel) SO.swing(o, how, travel);
+        else if (how === 'early' && o.t >= 0.05) SO.swing(o, 'loft', o.t);
+        else if (how === 'late' && o.t >= travel + 0.2) SO.swing(o, 'ground', o.t);
+      }
+      SO.stepOver(o, dt);
+    }
+    return o;
+  };
+  const faults = DAYS.flatMap((day) => {
+    const runs = { loft: bat(day, 'loft'), ground: bat(day, 'ground'), none: bat(day, 'none'), early: bat(day, 'early'), late: bat(day, 'late') };
+    const { target, balls } = SO.overFor(day);
+    return [
+      ...(SO.won(runs.loft) && runs.loft.wickets === 0 ? [] : [`${day}: perfect lofts lost`]),
+      ...(SO.won(runs.ground) && runs.ground.wickets === 0 ? [] : [`${day}: perfect ground shots lost (${runs.ground.runs}/${target})`]),
+      ...(SO.won(runs.none) || SO.won(runs.early) || SO.won(runs.late) ? [`${day}: no swing, a swing at the release or a late one won`] : []),
+      ...(runs.none.phase === 'done' && runs.early.phase === 'done' ? [] : [`${day}: an over that never ended`]),
+      ...(target >= SO.OVER.target[0] && target <= SO.OVER.target[1] && balls.length === SO.OVER.balls && balls.filter((b) => b.kind === 'yorker').length <= 1 && balls[0].kind !== 'yorker' ? [] : [`${day}: the over is malformed`]),
+      ...(JSON.stringify(SO.overFor(day)) === JSON.stringify({ target, balls }) ? [] : [`${day}: not the same all day`]),
+    ];
+  });
+  const loftEdge = SO.judge({ kind: 'medium', onStumps: false, line: 0 }, 'loft', 0.12);
+  const groundSafe = [0, 0.04, 0.09, 0.15, 0.3].every((e) => !SO.judge({ kind: 'medium', onStumps: false, line: 0 }, 'ground', e).out);
+  check('the Super Over\'s rules: perfect timing chases every day\'s target with either shot; no swing, a swing at the release or a late one never does; a mistimed loft is caught, a ground shot never is',
+    faults.length === 0 && loftEdge.label === 'caught' && groundSafe, faults.join('; ') || `${DAYS.length} days`);
+  const ovl = readFileSync('src/ui/superOver/SuperOverOverlay.tsx', 'utf8');
+  check('the Super Over pays only through the activity\'s reward, on leaving after a won over',
+    /onFinish\(overHud\.get\(\)\.wonAny \? \{ outcome: 'won', seconds: OVER\.balls \} : \{ outcome: 'left' \}\)/.test(ovl) && !/coins|gift\(/.test(readFileSync('src/core/activities/superOver/SuperOverScene.tsx', 'utf8')));
+  const sc = [COPY.general.superOver, COPY.local.superOver];
+  check('the Super Over\'s copy in both voices: the calls, the shots, the lines and the card',
+    sc.every((c) => Object.values(c.calls).every(Boolean) && c.ground && c.loft && c.lines.big.length >= 3 && c.lines.out.length >= 3 && c.card.won && c.card.lost) && COPY.general.superOver.ground !== COPY.local.superOver.ground);
+}
+
+// ================================================================ Polish pass: the visit counter, the chat's tap-outside, the sleigh sign
+console.log('\n== Polish: visits, chat backdrop, sleigh sign ==');
+const earlierChecks = [...pending]; // the client test below stubs fetch: it waits for the other async checks, which stub it too
+pending.push((async () => {
+  await Promise.all(earlierChecks);
+  // the endpoint: counts on POST, reads on GET, our pages only (a typed URL reads but never counts), null (200) when Supabase is not there
+  const SB = { SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_TESTKEY0000' };
+  const at = (method: 'GET' | 'POST', headers: Record<string, string>, host = 'mvit-world.pages.dev') => new Request(`https://${host}/api/visits`, { method, headers });
+  const ours = { origin: 'https://mvit-world.pages.dev' };
+  let total = 100;
+  const rpcs: string[] = [];
+  let broken = false;
+  const sb = (async (url: string, init: RequestInit) => {
+    const name = String(url).split('/rpc/')[1];
+    rpcs.push(name);
+    if ((init.headers as Record<string, string>).apikey !== SB.SUPABASE_SECRET_KEY) return new Response('{}', { status: 401 });
+    if (broken) return new Response('{"message":"function public.increment_visit() does not exist"}', { status: 404 });
+    if (name === 'increment_visit') total++;
+    return new Response(JSON.stringify(name === 'visit_count' ? String(total) : total), { status: 200 }); // a bigint may come as a string
+  }) as unknown as typeof fetch;
+  const body = async (r: Promise<Response>) => { const x = await r; return { status: x.status, cache: x.headers.get('cache-control'), json: (await x.json()) as { visits?: unknown; error?: unknown } }; };
+  const faults: string[] = [];
+  forgetVisits();
+  const first = await body(visitsReply(at('POST', ours), SB, sb));
+  const second = await body(visitsReply(at('POST', { 'sec-fetch-site': 'same-origin' }), SB, sb));
+  const read = await body(visitsReply(at('GET', ours), SB, sb));
+  if (first.json.visits !== 101 || second.json.visits !== 102 || read.json.visits !== 102 || first.status !== 200 || first.cache !== 'no-store') faults.push(`count ${JSON.stringify([first.json, second.json, read.json])}`);
+  // Preview shares Production's Supabase: a POST there reads, never counts
+  forgetVisits();
+  const pv = 'preview.mvit-world.pages.dev';
+  const pvPost = await body(visitsReply(at('POST', { origin: `https://${pv}` }, pv), SB, sb));
+  const pvSame = await body(visitsReply(at('POST', { 'sec-fetch-site': 'same-origin' }, 'e83cb7aa.mvit-world.pages.dev'), SB, sb));
+  if (pvPost.status !== 200 || pvPost.json.visits !== 102 || pvSame.json.visits !== 102 || total !== 102) faults.push(`a preview deploy counted (${total})`);
+  forgetVisits();
+  const typed = await body(visitsReply(at('GET', { 'sec-fetch-site': 'none' }), SB, sb));
+  if (typed.status !== 200 || typed.json.visits !== 102) faults.push(`a typed URL cannot read: ${typed.status}`);
+  for (const [method, headers, host] of [
+    ['POST', { origin: 'https://evil.example' }], ['POST', { 'sec-fetch-site': 'cross-site' }], ['POST', { 'sec-fetch-site': 'none' }], ['POST', {}],
+    ['GET', { origin: 'https://evil.example' }], ['GET', { 'sec-fetch-site': 'cross-site' }], ['GET', {}], ['POST', { 'sec-fetch-site': 'same-origin' }, 'evil.example'],
+    ['POST', { origin: 'https://mvit-world.pages.dev.evil.example' }],
+  ] as Array<['GET' | 'POST', Record<string, string>, string?]>) {
+    const r = await body(visitsReply(at(method, headers, host), SB, sb));
+    if (r.status !== 403 || 'visits' in r.json) faults.push(`${method} ${JSON.stringify(headers)} ${host ?? ''}: ${r.status}`);
+  }
+  if (total !== 102) faults.push(`a refused request counted (${total})`);
+  forgetVisits();
+  const off = await body(visitsReply(at('POST', ours), {}, sb));
+  broken = true;
+  const unrun = await body(visitsReply(at('POST', ours), SB, sb));
+  broken = false;
+  if (off.status !== 200 || off.json.visits !== null || unrun.status !== 200 || unrun.json.visits !== null) faults.push(`off ${JSON.stringify(off)}, before 003 ${JSON.stringify(unrun)}`);
+  if (rpcs.some((n) => n !== 'increment_visit' && n !== 'visit_count')) faults.push(`called ${rpcs.join(', ')}`);
+  if (!['12', '0', 7, '1e3', -1, 1.5, null, {}, '99999999999999999999'].every((v, i) => (readVisits(v) === null) === (i >= 3))) faults.push('readVisits takes a bad total');
+  check('/api/visits: POST counts one visit and answers the total, GET reads it, both 200 and never kept; foreign pages and bare requests get 403 and never count; a typed URL reads but never counts; a Preview deploy only reads (it shares the live Supabase); without Supabase or before 003_visits.sql the total is null, still 200',
+    faults.length === 0, faults.slice(0, 4).join('; ') || `101, 102, read 102, ${rpcs.length} calls`);
+
+  // the client: once a session it counts, a refresh in the same tab only reads, nothing asked off our hosts, a null total stays hidden
+  const realFetch = globalThis.fetch;
+  const g = globalThis as Record<string, unknown>;
+  const had = { location: g.location, sessionStorage: g.sessionStorage };
+  const bag = new Map<string, string>();
+  const methods: string[] = [];
+  let answer: unknown = { visits: 101 };
+  const clientFaults: string[] = [];
+  try {
+    g.sessionStorage = { getItem: (k: string) => bag.get(k) ?? null, setItem: (k: string, v: string) => void bag.set(k, v) };
+    (globalThis as any).fetch = (url: unknown, init?: RequestInit) => {
+      if (String(url) !== '/api/visits') return realFetch(url as RequestInfo, init);
+      methods.push(init?.method ?? 'GET');
+      return Promise.resolve(new Response(JSON.stringify(answer), { status: 200 }));
+    };
+    const settle = async () => { for (let k = 0; k < 6; k++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 5)); };
+    const load = async (host: string, search = '') => { g.location = { hostname: host, search }; forgetVisitsAsk(); visits.set(null); loadVisits(); loadVisits(); await settle(); return visits.get(); };
+    answer = { visits: null };
+    const hidden = await load('preview.mvit-world.pages.dev');
+    answer = { visits: 101 };
+    const firstLoad = await load('preview.mvit-world.pages.dev');
+    const refresh = await load('preview.mvit-world.pages.dev');
+    const local = await load('localhost');
+    const wrangler = await load('localhost', '?visits=1');
+    if (hidden !== null) clientFaults.push('a null total shows');
+    if (firstLoad !== 101 || refresh !== 101) clientFaults.push(`totals ${firstLoad}, ${refresh}`);
+    // before 003 the tab was not marked, so it counted again once the counter answered; then the refresh only read
+    if (methods.join(',') !== 'POST,POST,GET,GET') clientFaults.push(`asked ${methods.join(',')}`);
+    if (local !== null || wrangler !== 101) clientFaults.push(`vite dev ${local}, wrangler with ?visits=1 ${wrangler}`);
+  } finally {
+    (globalThis as any).fetch = realFetch;
+    g.location = had.location;
+    g.sessionStorage = had.sessionStorage;
+  }
+  check('the game counts a visit once per browser session (sessionStorage) and a refresh in the same tab only reads; it asks only on our Pages hosts (or ?visits=1), and a null total never shows',
+    clientFaults.length === 0, clientFaults.join('; ') || 'POST once, then GET');
+})());
+{
+  // the migration: idempotent, seeded at 100 once, an atomic SECURITY DEFINER increment, the service role only
+  const sql = readFileSync('supabase/003_visits.sql', 'utf8');
+  check('supabase/003_visits.sql: site_stats created if missing, campus_visits seeded at 100 ON CONFLICT DO NOTHING (never reset), increment_visit() one atomic SECURITY DEFINER upsert, EXECUTE only for the service role',
+    /create table if not exists public\.site_stats \(\s*key text primary key,\s*count bigint not null default 0/.test(sql) &&
+    /values \('campus_visits', 100\) on conflict \(key\) do nothing;/.test(sql) &&
+    /create or replace function public\.increment_visit\(\)\s*returns bigint[\s\S]*?security definer\s*set search_path = ''[\s\S]*?on conflict \(key\) do update set count = s\.count \+ 1[\s\S]*?returning s\.count;/.test(sql) &&
+    /revoke execute on function public\.increment_visit\(\) from public, anon, authenticated;/.test(sql) && /revoke execute on function public\.visit_count\(\) from public, anon, authenticated;/.test(sql) &&
+    /alter table public\.site_stats enable row level security;/.test(sql) && /revoke all on public\.site_stats from anon, authenticated;/.test(sql) &&
+    !/drop |delete |truncate |update public\.site_stats/i.test(sql));
+  // no badge service, and the pill is plain HTML: its client never names a host
+  const client = ['src/core/data/visits.ts', 'src/ui/VisitPill.tsx', 'src/ui/title/TitleScreen.tsx', 'index.html'].map((p) => readFileSync(p, 'utf8')).join('\n');
+  check('the visit pill makes no third-party request (no komarev, hits or badge host; only our /api/visits) and draws no mesh',
+    !/komarev|hits\.|shields\.io|visitor-badge|counterapi|https?:\/\/(?!mvit-world)/i.test(readFileSync('src/core/data/visits.ts', 'utf8') + readFileSync('src/ui/VisitPill.tsx', 'utf8')) &&
+    !/komarev|visitor-badge|hits\.seeyoufarm/i.test(client) && !/three|@react-three/.test(readFileSync('src/ui/VisitPill.tsx', 'utf8')) &&
+    /<VisitPill \/>/.test(readFileSync('src/ui/title/TitleScreen.tsx', 'utf8')));
+
+  // the chat card closes on a tap outside it: a full-screen layer under the card takes the press (down, up, the click), presses on the card
+  // never reach it, and it lies over the thumb stick and the canvas
+  const chat = readFileSync('src/ui/chat/ChatSheet.tsx', 'utf8');
+  const css = readFileSync('src/index.css', 'utf8');
+  const layer = /<div\s+data-ui-control="true"\s+aria-hidden="true"\s+className="chat-backdrop"\s+onPointerDown=\{swallow\}\s+onPointerUp=\{swallow\}\s+onTouchStart=\{swallow\}[\s\S]*?onClick=\{\(e\) => \{\s*e\.stopPropagation\(\);\s*onClose\(\);/.test(chat);
+  const before = chat.indexOf('className="chat-backdrop"') < chat.indexOf('className="chat-sheet');
+  const z = (sel: string) => [...css.matchAll(new RegExp(`\\${sel} \\{[^}]*?z-index: (\\d+)`, 'g'))].map((m) => Number(m[1]));
+  const [bz, sz] = [z('.chat-backdrop'), z('.chat-sheet')];
+  check('the demo chat closes on a tap or click outside its card: a transparent full-screen layer just under the card swallows the press, so the thumb stick, camera, a player pick or the world never get it',
+    layer && before && bz.length === 2 && sz.length === 2 && bz.every((v, i) => v <= sz[i] && v > 30) && /\.chat-backdrop \{\s*position: fixed;\s*inset: 0;/.test(css) && /pointer-events: auto/.test(css.slice(css.indexOf('.chat-backdrop {'), css.indexOf('.chat-backdrop {') + 200)),
+    `layer z ${bz.join('/')}, card z ${sz.join('/')}`);
+
+  // the sleigh's sign: one line that ellipsises inside the middle of the screen, and never above the HUD's status strip
+  const sign = readFileSync('src/seasons/christmas/SleighLayer.tsx', 'utf8');
+  const signCss = css.slice(css.indexOf('.sleigh-sign {'), css.indexOf('.sleigh-sign {') + 600);
+  check('the sleigh\'s sign by APJ Space never reaches the top-right HUD: capped width with an ellipsis (narrower on a 360-430 px tall landscape phone), placed no higher than under the status strip',
+    /className="name-plate sleigh-sign"/.test(sign) && /calculatePosition=\{signPlace\}/.test(sign) && /hud-top-strip/.test(sign) && /Math\.max\(/.test(sign) &&
+    /max-width: min\(56vw, 420px\);\s*overflow: hidden;\s*text-overflow: ellipsis;/.test(signCss) && /max-height: 430px\)[\s\S]*?max-width: min\(40vw, 300px\)/.test(signCss));
 }
 
 Promise.all(pending).then(() => {

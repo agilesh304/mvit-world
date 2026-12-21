@@ -1,8 +1,57 @@
 # Handoff
 
-_Last updated: 2026-12-20 (late night). Update this file at the end of every session._
+_Last updated: 2026-12-21 (polish pass). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21 (polish pass, on `preview` only, NOT merged, Production untouched).** Commits **`c9c289a`** (the four changes) and
+  **`52b9bf4`** (only Production counts visits). Preview deployment **`ea80708f`** (https://ea80708f.mvit-world.pages.dev,
+  https://preview.mvit-world.pages.dev). `npx tsc --noEmit` clean; `npm run verify` **ALL CHECKS PASSED, 487** (481 before; the hall and
+  cricket checks rewritten for the flags). Draw calls unchanged: Full **47/60**, Fast **43/60**. `functions/api/votes.ts` and the
+  `VOTES` KV untouched; `dist/` scanned: no `supabase.co`, `sb_` key, badge service or OSM host.
+  - **Auditorium as before `46ff0b0`:** both veranda doorways keep the vote tease (original copy, reach 3 and 2.2), no spot enters the hall.
+    The interior and Hype Stage are **parked** (`core/devFlags.ts`): only `?play=hall` goes in (and only then is it on the board), until
+    it is rebuilt as a spectator show.
+  - **Super Over parked** for its real 3D cricket sprint: the stumps spot (`CRICKET_DEV_SPOT`) and the board card only with `?cricket=1`.
+  - **Visit counter:** `supabase/003_visits.sql` (**not yet run**: the user pastes it), `functions/api/visits.ts`, `core/data/visits.ts`,
+    `ui/VisitPill.tsx` (👀 pill on the title screen and in the ⚙ drawer). POST once per browser session, GET on a refresh; **only
+    `mvit-world.pages.dev` counts** (Preview shares the live Supabase, so a Preview POST only reads). Until 003 is run the endpoint answers
+    `{"visits":null}` (200) and the pill stays hidden; checked live on Preview: our origin 200 null, a foreign origin 403.
+  - **Chat:** a tap or click outside the card closes it (`.chat-backdrop`).
+  - **Sleigh sign** (the "Santa's Sleigh · takes off Dec 24" plate by APJ Space, a world-anchored `Html`, not the HUD's place header):
+    width capped with an ellipsis, never placed above the HUD's status strip.
+  - **Not seen in a browser** (no-visible-browser rule): the pill, the backdrop and the sign are checked by verify's source, CSS and
+    endpoint checks only. **Next:** the user runs 003, tests Preview, then approves the merge to `main` and the Production deploy.
+- **2026-12-21 (overnight autonomous run): five phases on `preview`, deployed to Preview only, NOT merged, Production untouched.**
+  Preview deployment **`bda10a10`** (https://bda10a10.mvit-world.pages.dev, https://preview.mvit-world.pages.dev), built from
+  `77aab73`. `functions/api/votes.ts` and the live KV votes were not touched; no third-party browser request (dist scanned for
+  `supabase.co`, OSM hosts, `sb_` keys: none). `npx tsc --noEmit` clean; `npm run verify` **ALL CHECKS PASSED, 481** (454 before the run).
+  Draw calls unchanged outdoors: Full worst view **47/60** (58 with the shadow frame and 7 remote heroes), Fast **43/60**; the Auditorium
+  is a scene of its own at **5** calls (Full 34.9k triangles, Fast 25.8k = 74%); the Super Over adds **0**.
+  - **`7617df6` Phase 1, HUD:** one contextual action slot bottom-right (`ui/actionSlot.ts`: place > student > live player > wave, one
+    primary plus at most one chip); **sheet focus** (`ui/hudFocus.ts`): the joystick and action pills step aside while the chat, a live
+    card, a student's profile, Settings or the map is open; clamp() sizes for short landscape phones (360-430 px tall).
+  - **`cb4c514` Phase 2, realism** (from the user's photos and videos in `refs/`, gitignored; the extracted frames were deleted): APJ
+    Space's dwarf wall is now an open **gateway** to the east road (Tea Run route 2 tightened to 40 s for the shortcut); the rotunda's
+    right flank is a **flat slanted face** into the white wing; Black Steps to Main Gate: terracotta pavers, **numbered trees 241-245** with
+    white plates, lamps on plinths with yellow bands, a red-white **boom barrier**, SPEED LIMIT 10 KMPH lettering (stroke glyphs as
+    geometry); the **Bus to Rock Beach** with its boards, card and new vote `rock-beach` (additive in `VOTE_CARDS`); a distant
+    **surroundings** ring (fields, treelines, the long white hall, the oval pond, a rear block). All merged into existing chunks.
+  - **`46ff0b0` Phase 3, the MVIT Auditorium + Hype Stage** (`core/auditorium`, AGENTS.md row): the middle veranda doorway is now
+    **Enter the Auditorium** (the east doorway keeps its vote tease, reworded); Perform (four acts, 24 s rhythm, lights and crowd react),
+    Find a seat (the LED screen shows the top real votes), Leave. Coins: 20, twice a day, only when leaving with an act passed.
+  - **`6dfa20c` Phase 4, Gully Cricket: Super Over** (solo v1) at the batter's stumps on the Sports Ground's strip: ground shot or loft,
+    six balls, two wickets, the day's target. Coins: 20, twice a day, on leaving after a won over. Lagori is queued (roadmap).
+  - **`77aab73` Phase 5:** `docs/NEXT_GEN_ROADMAP.md` (Campus Snitch, Daily Missions, Story Quests, two-player Super Over and boards,
+    Culturals Calendar, Rock Beach trip, the Supabase tables and RPCs) and **`supabase/002_nextgen.sql`**, a draft that nothing calls yet:
+    idempotent, safe to paste any time (`board_scores`, `snitch_matches`, three service-role functions, an `app_config` row `hall`).
+  - **New Year 2027 not started** (left queued, `NEW_YEAR_PLAN.md` unchanged).
+  - **Not seen in a browser** (the no-visible-browser rule; no screenshots were taken): the new geometry, the Auditorium interior, both
+    overlays and the HUD focus mode are checked by verify's geometry, framing and rules checks only. **Test on Preview:**
+    `?play=hall` (straight into the Auditorium; add `&hype=bot` to watch a perfect run), the Super Over at the Sports Ground's cricket strip
+    (north end, "Bat a Super Over"), the Black Steps walk and the Rock Beach bus west of it, the APJ gateway behind the terrace, the
+    rotunda from the east, the HUD on a phone with the chat or the map open.
+  - **Next:** the user tests Preview on phones; nothing goes to `main` or Production without their explicit approval (Preview-First).
+    Then the roadmap's order (§6).
 - **2026-12-21: Chat switch fix shipped to Production on the user's approval (after their Preview test of `bf14618b`).** `preview`
   merged into `main` with the merge commit **`ec22dbf`**, pushed. Production deployment **`99fefff3-26c7-4551-98dd-79b6bf5f887c`**
   (https://99fefff3.mvit-world.pages.dev).

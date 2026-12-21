@@ -8,6 +8,7 @@ import { SoundButton } from '../SoundButton';
 import { ScreenButton } from '../ScreenButton';
 import { MusicSlider } from '../MusicSlider';
 import { soundtrack } from '../../core/audio/soundtrack';
+import { VisitPill } from '../VisitPill';
 
 type Item = 'enter' | 'league' | 'customize' | 'settings' | 'credits' | 'teaser';
 const ITEMS: readonly Item[] = ['enter', 'league', 'customize', 'settings', 'credits', 'teaser'];
@@ -153,7 +154,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
             {seasonBadge ? `${seasonBadge}. ` : ''}
             {copy.arrival.intro}
           </p>
-          <span className="title-version">{t.version}</span>
+          <div className="title-foot-end">
+            <VisitPill />
+            <span className="title-version">{t.version}</span>
+          </div>
         </div>
       </div>
 

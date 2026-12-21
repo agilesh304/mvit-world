@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SURF, type GeoBuilder } from '../geo';
-import { BLACK_STEPS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, splinePoints, stepsApron, stepsPoint, stepsSector } from '../layout';
+import { BLACK_STEPS, BOOM_BARRIER, NUMBERED_TREES, ROCK_BEACH_BUS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, splinePoints, stepsApron, stepsPoint, stepsSector } from '../layout';
+import { strokeText } from './strokeText';
 import type { CampusContext } from './context';
 import { circle, ribbonOutline } from './terrain';
 
@@ -15,13 +16,16 @@ export function buildFrontCampus(ctx: CampusContext): void {
     buildGlobe(ctx);
     buildParkWalks(ctx);
     buildRoadSigns(ctx);
+    buildWalkDetails(ctx);
+    buildRockBeachBus(ctx);
   });
 }
 
 // ---------------------------------------------------------------- Black granite steps
 const BLACK = '#1d2125';
 const BLACK_TREAD = '#363d44';
-const PAVING = '#c0b6a5';
+/** the terracotta pavers of the walk past the steps (the user's walk video) */
+const PAVING = '#b3654c';
 const SEG = 20;
 
 function buildBlackSteps(ctx: CampusContext): void {
@@ -154,6 +158,15 @@ function buildRoadSigns(ctx: CampusContext): void {
     b.push(s.x, 0, s.z, s.facing);
     b.mat(SURF.GLOSS, STEEL).bar([0, 0, -0.09], [0, s.bottom + s.height + 0.1, -0.09], 0.09);
     b.mat(SURF.PAINT, BOARD).box(0, s.bottom, 0, s.width, s.height, 0.05, { bottom: true });
+    if (s.id === 'speed') {
+      // SPEED LIMIT 10 KMPH in white, as on the real board by the gate (the walk video), painted on the face that looks down the road
+      const f = 0.026;
+      b.mat(SURF.PAINT, '#f6f1e6');
+      strokeText(b, 'SPEED', [0, s.bottom + s.height - 0.2, f], [1, 0, 0], [0, 1, 0], { h: 0.12, stroke: 0.022 });
+      strokeText(b, 'LIMIT', [0, s.bottom + s.height - 0.4, f], [1, 0, 0], [0, 1, 0], { h: 0.12, stroke: 0.022 });
+      strokeText(b, '10', [0, s.bottom + s.height * 0.42, f], [1, 0, 0], [0, 1, 0], { h: 0.44, w: 0.24, gap: 0.08, stroke: 0.06 });
+      strokeText(b, 'KMPH', [0, s.bottom + 0.16, f], [1, 0, 0], [0, 1, 0], { h: 0.1, stroke: 0.02 });
+    }
     b.pop();
     ctx.thin.cyl('prop', s.x, s.z, 0.07, 0, 3.4, 4);
     ctx.pave(circle(s.x, s.z, 0.9, 6));
@@ -169,4 +182,125 @@ function buildRoadSigns(ctx: CampusContext): void {
     b.mat(SURF.PAINT, i % 2 === 0 ? '#ece6d4' : '#3b3a3a').box(0, 0.05, (i - (bands - 1) / 2) * depth, B.width, 0.065, depth);
   }
   b.pop();
+}
+
+// ---------------------------------------------------------------- The walk from the Black Steps to the Main Gate
+/**
+ * From the user's walk video: a painted white plate with a black number on each shade tree along the park's edge (241 by the steps to 245
+ * by the gate; the trees themselves are planted in foliage.ts), and the red-and-white boom barrier beside the Main Gate, its arm raised. All
+ * in the props chunk: no draw call. The trees' trunk lean is +x at rot 0 (foliage.ts `createNearTreeGeometry`), so the plate follows it
+ */
+function buildWalkDetails(ctx: CampusContext): void {
+  const b = ctx.chunks.props;
+  for (const t of NUMBERED_TREES) {
+    const y = 1.62;
+    // the trunk's centre and radius at the plate's height (0.27 at the foot to 0.17 at 2.3, leaning 0.12 in x over that)
+    const k = (y + 0.1) / 2.4;
+    const [cx, cz, r] = [t.x + 0.12 * k, t.z + 0.05 * k, 0.27 - 0.1 * k];
+    const [fx, fz] = [Math.sin(t.face), Math.cos(t.face)];
+    const d = r + 0.012;
+    b.push(cx + fx * d, 0, cz + fz * d, t.face);
+    b.mat(SURF.PAINT, '#f4f2ea').box(0, y - 0.13, 0, 0.36, 0.26, 0.03);
+    b.mat(SURF.PAINT, '#15171a');
+    strokeText(b, String(t.n), [0, y, 0.017], [1, 0, 0], [0, 1, 0], { h: 0.15, w: 0.075, gap: 0.03, stroke: 0.024 });
+    b.pop();
+    // the plate stands proud of the trunk's own collider: a slim post round both, so nobody walks through it (and the camera ignores it)
+    ctx.thin.cyl('prop', cx, cz, r + 0.2, 0.9, 2.1, 6);
+  }
+
+  // the boom barrier: a squat steel housing on a plinth, the arm in red and white bands, raised high (open), a counterweight behind
+  const B = BOOM_BARRIER;
+  b.push(B.x, 0, B.z, 0);
+  b.mat(SURF.CONCRETE, '#b9b3a7').box(0, 0, 0, 0.6, 0.12, 0.5);
+  b.mat(SURF.GLOSS, '#e9e5da').box(0, 0.12, 0, 0.36, 0.86, 0.32);
+  b.mat(SURF.PAINT, '#c8202c').box(0, 0.6, 0, 0.37, 0.12, 0.33, { top: false, bottom: false });
+  const pivot: P3c = [-0.22, 0.86, 0];
+  const dir: P3c = [-Math.cos(B.raised), Math.sin(B.raised), 0];
+  const n = 10;
+  for (let i = 0; i < n; i++) {
+    const [a, e] = [(B.arm * i) / n, (B.arm * (i + 1)) / n];
+    b.mat(SURF.PAINT, i % 2 ? '#f3efe6' : '#d32631').bar([pivot[0] + dir[0] * a, pivot[1] + dir[1] * a, 0], [pivot[0] + dir[0] * e, pivot[1] + dir[1] * e, 0], 0.07, 4);
+  }
+  b.mat(SURF.GLOSS, '#3a3f44').bar([pivot[0] - dir[0] * 0.55, pivot[1] - dir[1] * 0.55, 0], pivot, 0.12, 4);
+  b.pop();
+  ctx.thin.cyl('prop', B.x, B.z, 0.26, 0, 1.2, 6);
+  ctx.pave(circle(B.x, B.z, 0.7, 6));
+  ctx.shade.blob(B.x, B.z, 0.5, 0.35, 0.07, 6);
+}
+type P3c = [number, number, number];
+
+// ---------------------------------------------------------------- The Rock Beach tourist bus (a tease)
+/**
+ * A white Pondy tourist coach with a teal skirt and a sea-blue and orange sweep down its sides, parked on the kerb across the west road from
+ * the Black Steps, nose to the junction. Its black destination board reads ROCK BEACH over COMING SOON in amber, front and back. The card and
+ * the vote are HTML (world/teases.ts BEACH_SPOT). Merged into the props chunk: no draw call. Nose towards local +x, its left (door) side -z
+ */
+function buildRockBeachBus(ctx: CampusContext): void {
+  const b = ctx.chunks.props;
+  const R = ROCK_BEACH_BUS;
+  const L = R.length;
+  const W = R.width - 0.15;
+  const [hw, hl] = [W / 2, L / 2];
+  b.push(R.x, 0.03, R.z, R.rotY);
+  // body: teal skirt, white sides, a curved-looking roof in two steps, the sweep along both sides
+  b.mat(SURF.GLOSS, '#17777c').box(0, 0.34, 0, L, 0.62, W, { bottom: true, top: false });
+  b.mat(SURF.GLOSS, '#f1f1ec').box(0, 0.96, 0, L, 2.1, W, { bottom: false, top: false });
+  b.mat(SURF.PAINT, '#e9e9e3').box(0, 3.06, 0, L - 0.2, 0.12, W - 0.12).box(0, 3.18, 0, L - 1.2, 0.14, W - 0.6);
+  b.mat(SURF.GLOSS, '#2b84c6');
+  for (const s of [-1, 1]) {
+    const z = s * (hw + 0.012);
+    const q = (x0: number, y0: number, x1: number, y1: number, rise: number) =>
+      s > 0 ? b.quad([x0, y0, z], [x1, y0 + rise, z], [x1, y1 + rise, z], [x0, y1, z]) : b.quad([x1, y0 + rise, z], [x0, y0, z], [x0, y1, z], [x1, y1 + rise, z]);
+    q(-hl, 0.98, hl - 0.6, 1.22, 0.32);
+  }
+  b.mat(SURF.GLOSS, '#f08a24');
+  for (const s of [-1, 1]) {
+    const z = s * (hw + 0.014);
+    const q = (x0: number, y0: number, x1: number, y1: number, rise: number) =>
+      s > 0 ? b.quad([x0, y0, z], [x1, y0 + rise, z], [x1, y1 + rise, z], [x0, y1, z]) : b.quad([x1, y0 + rise, z], [x0, y0, z], [x0, y1, z], [x1, y1 + rise, z]);
+    q(-hl, 1.24, hl - 1.2, 1.34, 0.26);
+  }
+  // tinted side windows, the driver's windscreen and the door on the left (-z) side
+  b.mat(SURF.GLOSS, '#1a2630');
+  const panes = 6;
+  for (let i = 0; i < panes; i++) {
+    const [x0, x1] = [-hl + 0.4 + (i * (L - 2.0)) / panes + 0.05, -hl + 0.4 + ((i + 1) * (L - 2.0)) / panes - 0.05];
+    b.quad([x0, 1.7, hw + 0.016], [x1, 1.7, hw + 0.016], [x1, 2.78, hw + 0.016], [x0, 2.78, hw + 0.016]);
+    b.quad([x1, 1.7, -hw - 0.016], [x0, 1.7, -hw - 0.016], [x0, 2.78, -hw - 0.016], [x1, 2.78, -hw - 0.016]);
+  }
+  b.quad([hl - 0.35, 0.42, -hw - 0.018], [hl - 1.25, 0.42, -hw - 0.018], [hl - 1.25, 2.78, -hw - 0.018], [hl - 0.35, 2.78, -hw - 0.018]);
+  b.quad([hl + 0.012, 1.35, hw - 0.12], [hl + 0.012, 1.35, -hw + 0.12], [hl + 0.012, 2.5, -hw + 0.12], [hl + 0.012, 2.5, hw - 0.12]);
+  b.quad([-hl - 0.012, 1.7, -hw + 0.2], [-hl - 0.012, 1.7, hw - 0.2], [-hl - 0.012, 2.6, hw - 0.2], [-hl - 0.012, 2.6, -hw + 0.2]);
+  // bumpers, head lamps and a grille
+  b.mat(SURF.GLOSS, '#c9cdd1').box(hl + 0.06, 0.32, 0, 0.14, 0.26, W + 0.04).box(-hl - 0.06, 0.32, 0, 0.14, 0.26, W + 0.04);
+  b.mat(SURF.LAMP, '#fff4d6');
+  for (const s of [-1, 1]) {
+    // facing +x, so left to right is +z to -z
+    const [zHi, zLo] = s > 0 ? [hw - 0.18, hw - 0.58] : [-(hw - 0.58), -(hw - 0.18)];
+    b.quad([hl + 0.02, 0.7, zHi], [hl + 0.02, 0.7, zLo], [hl + 0.02, 0.92, zLo], [hl + 0.02, 0.92, zHi]);
+  }
+  b.mat(SURF.PAINT, '#3a3f44').box(hl, 0.66, 0, 0.05, 0.44, 0.9);
+  // the destination board, front and back: black, amber letters
+  for (const end of [1, -1]) {
+    const x = end * (hl + 0.02);
+    b.mat(SURF.PAINT, '#121416').box(x - end * 0.03, 2.6, 0, 0.06, 0.52, W - 0.3);
+    b.mat(SURF.LAMP, '#ffb31f');
+    const right: [number, number, number] = [0, 0, -end];
+    strokeText(b, 'ROCK BEACH', [x + end * 0.004, 2.98, 0], right, [0, 1, 0], { h: 0.2, stroke: 0.04 });
+    strokeText(b, 'COMING SOON', [x + end * 0.004, 2.72, 0], right, [0, 1, 0], { h: 0.11, stroke: 0.024 });
+  }
+  // wheels
+  b.mat(SURF.PAINT, '#1b1c1e');
+  for (const s of [-1, 1]) for (const x of [-hl + 1.5, hl - 1.9]) {
+    b.pushMatrix(new THREE.Matrix4().makeTranslation(x, 0.47, s * (hw - 0.12)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)));
+    b.cyl(0, -0.16, 0, 0.47, 0.47, 0.32, 8);
+    b.pop();
+  }
+  b.pop();
+  const c = Math.cos(R.rotY);
+  const sn = Math.sin(R.rotY);
+  const q = (u: number, v: number): [number, number] => [R.x + u * c + v * sn, R.z - u * sn + v * c];
+  ctx.colliders.box('car', R.x, R.z, L, W, 0, 3.2, R.rotY);
+  ctx.shade.skirt([q(-hl, -hw), q(-hl, hw), q(hl, hw), q(hl, -hw)], 1.1, 0.7, 0.06);
+  ctx.pave([q(-hl - 0.5, -hw - 0.5), q(-hl - 0.5, hw + 0.5), q(hl + 0.5, hw + 0.5), q(hl + 0.5, -hw - 0.5)]);
 }

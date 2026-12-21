@@ -1,6 +1,6 @@
-import { AUDITORIUM_SPEC, BUS_YARD, COLLEGE_BUS, PARKING_LOT, RIGHT_FRONT, RIGHT_FRONT_SEGMENTS, STAIR_TOWERS } from './layout';
+import { AUDITORIUM_SPEC, BUS_YARD, COLLEGE_BUS, PARKING_LOT, RIGHT_FRONT, RIGHT_FRONT_SEGMENTS, ROCK_BEACH_BUS, STAIR_TOWERS } from './layout';
 import { AUD, DINING } from './build/auditorium';
-import { TRIP_ORDER, doorCard, rideCard, tripCard, type DoorId, type RideId, type TripId } from '../data/hypeBook';
+import { ROCK_BEACH_CARD, TRIP_ORDER, doorCard, rideCard, tripCard, type DoorId, type RideId, type TripId } from '../data/hypeBook';
 
 export type { DoorId, RideId, TripId };
 
@@ -9,7 +9,7 @@ export type { DoorId, RideId, TripId };
  * (ui/classroom/MainBlockTease.tsx) at more places. Walk up and a card says what is coming and takes a vote (data/hype.ts). HTML only:
  * nothing is added to the campus's geometry, colliders or draw calls. Pure: verify checks every point.
  */
-export type Tease = { kind: 'door'; id: DoorId; card: string } | { kind: 'bus'; id: TripId; card: string } | { kind: 'ride'; id: RideId; card: string };
+export type Tease = { kind: 'door'; id: DoorId; card: string } | { kind: 'bus'; id: TripId; card: string } | { kind: 'ride'; id: RideId; card: string } | { kind: 'beach'; card: string };
 export interface TeaseSpot {
   tease: Tease;
   /** where the card shows: the nearest spot within `reach` */
@@ -49,6 +49,15 @@ const labsDoor = ((): [number, number] => {
 const rearTower = STAIR_TOWERS.find((t) => t.z < -40)!;
 
 const doorSpot = (id: DoorId, [x, z]: [number, number], reach: number): TeaseSpot => ({ tease: door(id), x, z, reach });
+
+/**
+ * The auditorium's middle doorway, out on its steps: where `?play=hall` (core/devFlags.ts) stands the player before the parked Hype Stage
+ * prototype. Not a spot: on foot this doorway keeps its vote tease (DOOR_SPOTS)
+ */
+export const HALL_DOOR_SPOT = (() => {
+  const [x, z] = onHall(hallBays[AUD.veranda.stepBays[1]], 3.6);
+  return { x, z, reach: 2.6 };
+})();
 
 export const DOOR_SPOTS: TeaseSpot[] = [
   // the middle and east doorways of the auditorium's veranda (the west one is by the campus board and the canteen, busy enough)
@@ -96,7 +105,9 @@ export const RIDE_SPOTS: TeaseSpot[] = (() => {
   ];
 })();
 
-export const TEASE_SPOTS: readonly TeaseSpot[] = [...DOOR_SPOTS, ...BUS_SPOTS, ...RIDE_SPOTS];
+/** The Rock Beach tourist bus across the west road from the Black Steps: its card shows in front of its nose */
+export const BEACH_SPOT: TeaseSpot = { tease: { kind: 'beach', card: ROCK_BEACH_CARD }, x: ROCK_BEACH_BUS.spot[0], z: ROCK_BEACH_BUS.spot[1], reach: ROCK_BEACH_BUS.reach, face: [ROCK_BEACH_BUS.x, ROCK_BEACH_BUS.z] };
+export const TEASE_SPOTS: readonly TeaseSpot[] = [...DOOR_SPOTS, ...BUS_SPOTS, ...RIDE_SPOTS, BEACH_SPOT];
 /** Every card a tease takes a vote for: the server must know them all (hypeBook.ts VOTE_CARDS) */
 export const TEASE_CARDS: readonly string[] = [...new Set(TEASE_SPOTS.map((s) => s.tease.card))];
 
@@ -119,7 +130,7 @@ export const busLink = (base: string, id: TripId): string => `${base}/?bus=${id}
 /** The bus a link asks for: only a trip that has a bus in the yard, anything else is ignored */
 export function readBus(search: string): TeaseSpot | null {
   const id = new URLSearchParams(search).get('bus');
-  return BUS_SPOTS.find((s) => s.tease.id === id) ?? null;
+  return BUS_SPOTS.find((s) => s.tease.kind === 'bus' && s.tease.id === id) ?? null;
 }
 /** Where a bus link's friend arrives: on the card's spot, facing the bus (the player's yaw, as `movePlayer` takes it) */
 export function busArrival(spot: TeaseSpot): { position: [number, number, number]; yaw: number } {

@@ -5,21 +5,24 @@ import { HORN_SPOT, PATTANI } from './pattani';
 import { LEAGUE_SPOT } from '../league/arenaLayout';
 import { SHERU_AT, SHERU_TALK_RANGE, VIP_BOX, VIP_ON, vipWorld } from './vipCorner';
 import { CLASS_DOOR_SPOT } from '../classroom/classroomLayout';
+import { CRICKET_SPOT } from '../activities/superOver/layout';
+import { DEV_FLAGS } from '../devFlags';
 
 /**
  * Everything on campus that answers when you walk up to it. `sit` takes a seat (seats.ts), `horn` and `pattani` belong to Prof. Bora's
  * car in West Parking (pattani.ts), the others open a window (`league`: the Ground League desk on the Sports Ground's west rim)
  */
-export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift';
+export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift';
 /**
  * `wear-id` is never a place: App offers it while a guard asks for the ID (guardWatch.ts). `feed` and `pat` follow Biscuit, the canteen
  * dog, wherever it is (world/dog.ts): App offers them next to it. `wish` (the day's first star) and `bell` are the Christmas tree's, offered
  * while the season's layer says the player is at it (seasons/festive.ts). `rain` (Make It Rain, for show only) and `petition` (the locked box)
  * are Sheru Bhai's VIP corner: him on his sofa in the gazebo, the box at the garden's front steps (vipCorner.ts). `classroom` is the Main
- * Block's glass doors: Go to Class (core/classroom), beside the "Opening soon" tease. `ride` is offered next to a cycle the player can take
+ * Block's glass doors: Go to Class (core/classroom), beside the "Opening soon" tease. `cricket` is the parked Super Over's stumps, only with `?cricket=1`
+ * (core/devFlags.ts). `ride` is offered next to a cycle the player can take
  * (world/bicycle.ts: the West Parking stand, or their own left somewhere), `get-off` all the while they ride
  */
-export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift'>;
+export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift'>;
 
 export interface Spot {
   action: SpotAction;
@@ -49,6 +52,9 @@ export const REGULAR_SPOT: [number, number, number] = [2.35, SY - 0.06, -68.05];
 /** On the veranda wall, in the last bay before the canteen */
 export const CAMPUS_BOARD = { position: onVeranda(-16.15, 2.2), rotationY: 0, width: 1.6, height: 1.2, bottom: 0.85 };
 
+/** Bat a Super Over, at the batter's stumps: a dev-only spot (`?cricket=1`) */
+export const CRICKET_DEV_SPOT: Spot = { action: 'cricket', x: CRICKET_SPOT.x, z: CRICKET_SPOT.z, reach: CRICKET_SPOT.reach };
+
 export const SPOTS: Spot[] = [
   ...NEWS_STANDS.map(({ position: [x, , z] }): Spot => ({ action: 'paper', x, z, reach: STAND_REACH })),
   { action: 'canteen', x: COUNTER_X, z: COUNTER_Z, reach: 2.2 },
@@ -59,6 +65,8 @@ export const SPOTS: Spot[] = [
   { action: 'pattani', x: PATTANI.x, z: PATTANI.z, reach: PATTANI.reach },
   { action: 'league', x: LEAGUE_SPOT.x, z: LEAGUE_SPOT.z, reach: LEAGUE_SPOT.reach },
   { action: 'classroom', x: CLASS_DOOR_SPOT.x, z: CLASS_DOOR_SPOT.z, reach: CLASS_DOOR_SPOT.reach },
+  // the Super Over prototype is parked for its 3D rebuild: its stumps answer only with `?cricket=1` (core/devFlags.ts)
+  ...(DEV_FLAGS.cricket ? [CRICKET_DEV_SPOT] : []),
   ...(VIP_ON
     ? [
         { action: 'rain', x: SHERU_AT[0], z: SHERU_AT[1], reach: SHERU_TALK_RANGE } as Spot,

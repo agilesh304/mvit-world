@@ -82,7 +82,8 @@ const stop = {
 /** Each with its own limit, measured by `npm run verify` */
 export const TEA_RUN_ROUTES: readonly MissionSpec[] = [
   { seconds: 45, steps: [stop.sanjay, stop.imran, stop.harish] },
-  { seconds: 45, steps: [stop.rohit, stop.vignesh, stop.harish] },
+  // 40, not 45: APJ Space's east gateway (overnight realism pass) made this route shorter, and a stroll must still run out of time
+  { seconds: 40, steps: [stop.rohit, stop.vignesh, stop.harish] },
   { seconds: 41, steps: [stop.imran, stop.karthik, stop.harish] },
   { seconds: 42, steps: [stop.meera, stop.kavya, stop.harish] },
 ];

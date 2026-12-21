@@ -27,6 +27,8 @@ import { IdChip } from './conduct/IdChip';
 import { PtWarningChip, type PtWarning } from './conduct/PtWarningChip';
 import { conductTier } from '../core/data/conduct';
 import type { WaveTarget } from '../core/presence/LiveLayer';
+import { useSheetFocus, useSheetFocused } from './hudFocus';
+import { actionSlot } from './actionSlot';
 
 interface CampusHUDProps {
   cameraMode: CameraMode;
@@ -169,6 +171,11 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   useEffect(() => {
     if (mapOpen || settingsOpen) thumbStick.release();
   }, [mapOpen, settingsOpen]);
+  // sheet focus (hudFocus.ts): the stick and the action slot step aside while either is open
+  useSheetFocus('settings', visible && settingsOpen);
+  useSheetFocus('map', visible && mapOpen);
+  const focused = useSheetFocused();
+  const slot = actionSlot({ spot, talk: nearestNpc ? nearestNpc.name.split(' ')[0] : null, wave });
   // a window, a seat's picture or a match closes the settings along with the HUD
   useEffect(() => {
     if (!visible) setSettingsOpen(false);
@@ -374,51 +381,51 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
 
         <div className="flex flex-col items-center gap-2">
-          {wave && !isTouchDevice && (
-            <div className="flex items-center gap-2">
+          {/* the contextual action slot (ui/actionSlot.ts): at most one chip, then one primary; E, F and T all keep working */}
+          {slot.secondary && wave && !isTouchDevice && !focused && (
             <button
               type="button"
               data-ui-control="true"
               onClick={(e) => {
                 e.currentTarget.blur(); // or Space would press it again instead of jumping
-                onWave();
+                if (slot.secondary === 'meet') onChat();
+                else onWave();
               }}
-              className="hud-chip pointer-events-auto px-3.5"
+              className={`hud-chip pointer-events-auto px-3.5${slot.secondary === 'meet' ? ' hud-chip-chat' : ''}`}
             >
-              {copy.hud.waveAt(wave.name)}
-              <kbd className="key">F</kbd>
+              {slot.secondary === 'meet' ? copy.hud.chatWith(wave.name) : copy.hud.waveAt(wave.name)}
+              <kbd className="key">{slot.secondary === 'meet' ? 'T' : 'F'}</kbd>
             </button>
-            {wave.kind === 'live' && (
-              <button
-                type="button"
-                data-ui-control="true"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onChat();
-                }}
-                className="hud-chip hud-chip-chat pointer-events-auto px-3.5"
-              >
-                {copy.hud.chatWith(wave.name)}
-                <kbd className="key">T</kbd>
-              </button>
-            )}
-            </div>
           )}
-          {kickHint && !isTouchDevice && (
+          {kickHint && !isTouchDevice && !focused && (
             <div className="hud-chip pointer-events-none px-3.5">
               <kbd className="key">K</kbd>
               {copy.hud.kickHint}
             </div>
           )}
-          {(spot || nearestNpc) && !isTouchDevice && (
+          {slot.primary && !isTouchDevice && !focused && (
             <button
               type="button"
               data-ui-control="true"
-              onClick={() => (spot ? onSpot() : nearestNpc && onInspectNpc(nearestNpc))}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                if (slot.primary === 'spot') onSpot();
+                else if (slot.primary === 'talk') nearestNpc && onInspectNpc(nearestNpc);
+                else if (slot.primary === 'meet') onChat();
+                else onWave();
+              }}
               className="hud-action pointer-events-auto"
             >
-              <kbd className="key">E</kbd>
-              {spot ? copy.hud.spots[spot] : copy.hud.talkTo(nearestNpc!.name.split(' ')[0])}
+              <kbd className="key">{slot.primary === 'spot' || slot.primary === 'talk' ? 'E' : slot.primary === 'meet' ? 'T' : 'F'}</kbd>
+              {slot.primary === 'spot' && spot
+                ? copy.hud.spots[spot]
+                : slot.primary === 'talk' && nearestNpc
+                  ? copy.hud.talkTo(nearestNpc.name.split(' ')[0])
+                  : slot.primary === 'meet' && wave
+                    ? copy.hud.chatWith(wave.name)
+                    : wave
+                      ? copy.hud.waveAt(wave.name)
+                      : null}
             </button>
           )}
           {showHint && !isTouchDevice && (

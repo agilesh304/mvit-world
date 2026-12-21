@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SURF, type P2, type P3 } from '../geo';
-import { COMPOUND_WALL_PATHS, ENTRANCE_ARCH_SPEC, GAZEBO_ENTRANCE, GAZEBO_RAILING, GAZEBO_SPEC } from '../layout';
+import { APJ_GATEWAY, COMPOUND_WALL_PATHS, ENTRANCE_ARCH_SPEC, GAZEBO_ENTRANCE, GAZEBO_RAILING, GAZEBO_SPEC, wallRuns } from '../layout';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -114,8 +114,7 @@ export function buildGate(ctx: CampusContext): void {
   }
 
   // ---- Compound wall: rendered base, dark pickets, pillars
-  const left = COMPOUND_WALL_PATHS.left;
-  for (const path of [left.slice(0, GAZEBO_RAILING[0] + 1), left.slice(GAZEBO_RAILING[1]), COMPOUND_WALL_PATHS.right]) {
+  for (const path of wallRuns().plain) {
     b.mat(SURF.PLASTER, '#c3c5c3').wallAlong(path, 0.3, 0, 0.85);
     ctx.rails.mat(0, '#363c40');
     ctx.railing(path, 0.85, 1.25);
@@ -135,6 +134,48 @@ export function buildGate(ctx: CampusContext): void {
     b.box(end[0], 0, end[1], 0.42, 2.25, 0.42);
     ctx.shade.skirt(path, 0.7, 0.35, 0.065, false);
   }
+  apjGateway(ctx);
+}
+
+/**
+ * APJ Space's east gateway (`APJ_GATEWAY`, real photo): an open way through the compound wall from the brick terrace by Santa's Sleigh to the
+ * east road, in the Main Gate's dress: slate-grey composite piers with the crimson reveal on the opening's edge, a cap, and two iron leaves
+ * swung in against the terrace. **No arch, no lintel.** All in the courtyard chunk and the shared rails (0 draw calls); the brick threshold
+ * outside is laid `later`, so the trees roll as before and only what stood on it is dropped
+ */
+function apjGateway(ctx: CampusContext): void {
+  const b = ctx.chunks.courtyard;
+  const G = APJ_GATEWAY;
+  const x = G.x;
+  const [z0, z1] = G.gap;
+  const P = G.pier;
+  const H = G.height;
+  for (const [edge, out] of [[z0, -1], [z1, 1]] as const) {
+    const zc = edge + (out * P) / 2;
+    // the dark core, then four grey panels proud of it (the Main Gate's posts), a crimson reveal down the opening's edge and a cap
+    b.mat(SURF.PLASTER, JOINT).box(x, 0, zc, P + 0.1, H, P - 0.06, { top: false });
+    b.mat(SURF.PLASTER, PANEL);
+    for (let k = 0; k < 4; k++) b.box(x, 0.02 + (k * (H - 0.2)) / 4, zc, P + 0.16, (H - 0.2) / 4 - 0.04, P, { top: false, bottom: false });
+    b.mat(SURF.PAINT, CRIMSON).box(x, 0, edge - out * 0.06, P + 0.24, H - 0.25, 0.12, { top: false });
+    b.mat(SURF.PLASTER, PANEL).box(x, H - 0.2, zc, P + 0.34, 0.22, P + 0.22);
+    b.mat(SURF.PLASTER, JOINT).box(x, H + 0.02, zc, P + 0.12, 0.08, P);
+    ctx.colliders.box('gate', x, zc, P + 0.24, P, 0, H);
+    // the iron leaf, swung in to lie open against the terrace, a little splayed (the Main Gate's leaves)
+    const hinge: P2 = [x - 0.2, edge - out * 0.1];
+    const tip: P2 = [hinge[0] - 2.05, hinge[1] + out * 0.55];
+    ctx.rails.mat(0, STEEL);
+    ctx.railing([hinge, tip], 0.12, 2.05, 0.85);
+    b.mat(SURF.GLOSS, STEEL);
+    const p = (t: number, y: number): P3 => [hinge[0] + (tip[0] - hinge[0]) * t, y, hinge[1] + (tip[1] - hinge[1]) * t];
+    b.bar(p(0, 0.1), p(0, 2.3), 0.09).bar(p(1, 0.1), p(1, 2.15), 0.09).bar(p(0, 0.25), p(1, 0.25), 0.07).bar(p(0, 2.05), p(1, 2.05), 0.07).bar(p(0, 1.15), p(1, 1.15), 0.05);
+    ctx.colliders.path('gate', [hinge, tip], 0.12, 0, 2.2);
+  }
+  ctx.later(() => {
+    // the brick threshold through the gap and out over the verge to the road's edge
+    const T: P2[] = [[x - 0.6, z0], [x + 1.1, z0], [x + 1.1, z1], [x - 0.6, z1]];
+    ctx.chunks.ground.mat(SURF.PAVER, '#b4553d').poly(T, 0.045);
+    ctx.pave(T);
+  });
 }
 
 /** Low white classical balustrade (real-gazebo.jpg): a plinth, vase balusters cut out of the railing texture, a hand rail and square piers */

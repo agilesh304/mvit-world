@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type * as THREE from 'three';
+import { Vector3 } from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { sfx } from '../../core/audio/sfx';
@@ -47,6 +48,24 @@ const BELL_REACH = 48;
 const JINGLE_EVERY = 9;
 /** The sign: behind the sleigh's tail, a little up */
 const SIGN_AT = sleighPoint(newSleighPose(), 0, 2.7, SLEIGH_SIZE.back - 0.9, { x: 0, y: 0, z: 0 });
+
+/**
+ * Where the sign's plate goes on the screen: over its point on the sleigh, as drei does, but never above the HUD's status strip (coins,
+ * sound, settings), so on a short landscape phone it can't ride up into the top bar. The strip's edge is read twice a second, not every frame
+ */
+const _sign = new Vector3();
+const hudFloor = { y: 0, at: -1e9 };
+const SIGN_GAP = 22; // half the plate's height and a little air
+function signPlace(el: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }): [number, number] {
+  _sign.setFromMatrixPosition(el.matrixWorld).project(camera);
+  const now = performance.now();
+  if (now - hudFloor.at > 500) {
+    hudFloor.at = now;
+    const strip = typeof document === 'undefined' ? null : document.querySelector('.hud-top-strip');
+    hudFloor.y = strip ? strip.getBoundingClientRect().bottom + SIGN_GAP : 0;
+  }
+  return [((_sign.x + 1) * size.width) / 2, Math.max(((1 - _sign.y) * size.height) / 2, hudFloor.y)];
+}
 
 /**
  * Santa's Sleigh Ride on the campus (sleighRide.ts): the sleigh (one draw call, never in the shadow pass), its riders seated on it on this
@@ -206,8 +225,10 @@ const SleighLayer: React.FC<{ highDetail?: boolean }> = ({ highDetail = false })
     <group>
       <primitive object={sleigh.mesh} />
       {signNear && (
-        <Html center position={[SIGN_AT.x, SIGN_AT.y, SIGN_AT.z]} zIndexRange={[9, 0]} pointerEvents="none">
-          <span className="name-plate">{line}</span>
+        <Html center position={[SIGN_AT.x, SIGN_AT.y, SIGN_AT.z]} calculatePosition={signPlace} zIndexRange={[9, 0]} pointerEvents="none">
+          <span className="name-plate sleigh-sign" title={line}>
+            {line}
+          </span>
         </Html>
       )}
     </group>

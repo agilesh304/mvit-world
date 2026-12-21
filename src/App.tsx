@@ -103,10 +103,15 @@ import { classActs, classReady, classView, dodgeHud, type ClassOptions } from '.
 import { classroomMusic } from './core/classroom/classMusic';
 import type { ClassView } from './core/classroom/framing';
 import { classroomPalette } from './core/classroom/classroomPalette';
+import { auditoriumStage, HALL_ID } from './core/auditorium/hall';
+import { hallActs, hallHud, hallReady, hallView, HALL_IDLE, type HallOptions } from './core/auditorium/hallState';
+import { hallPalette } from './core/auditorium/hallPalette';
+import { HYPE } from './core/auditorium/hypeRules';
+import { superOver } from './core/activities/superOver';
 import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
 import { MainBlockTease } from './ui/classroom/MainBlockTease';
 import { CampusTease } from './ui/CampusTease';
-import { busArrival, classNewsSeen, markClassNews, readBus, teaseNear, type TeaseSpot } from './core/world/teases';
+import { HALL_DOOR_SPOT, busArrival, classNewsSeen, markClassNews, readBus, teaseNear, type TeaseSpot } from './core/world/teases';
 import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
 import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
 import { leaguePalette } from './core/league/leaguePalette';
@@ -143,6 +148,7 @@ import { joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, val
 import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
+import { useSheetFocus } from './ui/hudFocus';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -332,6 +338,7 @@ export function App() {
       if (which === 'petition') return sheruActs.current.petition();
       if (which === 'canteen') return openCanteen();
       if (which === 'classroom') return classroomRef.current.enter();
+      if (which === 'cricket') return cricketRef.current();
       if (which === 'ride') return cycleActs.current.mount();
       if (which === 'get-off') return cycleActs.current.end('off');
       if (which === 'hop-on') return pillionActs.current.on();
@@ -398,7 +405,7 @@ export function App() {
   const [curtain, setCurtain] = useState<CurtainPhase>('off');
   const [curtainBack, setCurtainBack] = useState(false);
   /** Whose card the curtain shows: Ground League's or the classroom's */
-  const [curtainScene, setCurtainScene] = useState<'league' | 'class'>('league');
+  const [curtainScene, setCurtainScene] = useState<'league' | 'class' | 'hall'>('league');
   /** A window, the cut-scene or the curtain covers the campus: the player waits and the HUD steps aside */
   const busy = spawnModalOpen || openWindow !== null || cutOn || curtain !== 'off';
   // Windows, matches and benches let go of the thumb stick in MobileControls, the map in CampusHUD. A student's card does it here
@@ -465,6 +472,8 @@ export function App() {
   leagueRef.current = leagueOn;
   /** The Main Block classroom has the screen (core/classroom): its morning light, its overlay, the curtain's class card */
   const classOn = session?.plugin.id === CLASSROOM_ID;
+  /** The MVIT Auditorium has the screen (core/auditorium): its Culturals evening, its overlay, the curtain's hall card */
+  const hallOn = session?.plugin.id === HALL_ID;
   /** Ground League's Squad Lobby is up on the pitch (before a match, or back from one) */
   const room = useStore(squad);
   const lobbyOn = leagueOn && room.phase === 'lobby';
@@ -475,10 +484,11 @@ export function App() {
   }, [leagueOn]);
   const nightPalette = useMemo(() => leaguePalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   const classPalette = useMemo(() => classroomPalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
+  const stagePalette = useMemo(() => hallPalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   /** The live title screen at the gate, before the first arrival: at night unless the URL names an hour */
   const titleOn = spawnModalOpen && !hasArrived;
   const titlePalette = useMemo(() => buildWorldPalette(timeParam ?? TITLE_HOUR, activeSeason.palettePatch), [timeParam, activeSeason.palettePatch]);
-  const worldPalette = leagueOn ? nightPalette : classOn ? classPalette : titleOn ? titlePalette : palette;
+  const worldPalette = leagueOn ? nightPalette : classOn ? classPalette : hallOn ? stagePalette : titleOn ? titlePalette : palette;
   // The windows wake by the live IST clock, not the hour the page loaded at (that froze a few rooms mid-blink for good). Only on the live
   // palette: `?time=`, the films, the title's night and the arena keep their own hour's wake. A uniform, no React state; every 5 s also
   // puts it back after a scene rebuild re-applies the palette
@@ -519,6 +529,7 @@ export function App() {
   const pickActivity = useCallback(
     (plugin: ActivityPlugin) => {
       if (plugin.id === GROUND_LEAGUE_ID) return league.current.enter();
+      if (plugin.id === HALL_ID) return hallRef.current.enter();
       if (plugin.lobby) return setOpenWindow(plugin.lobby);
       standUp();
       start(plugin);
@@ -1301,7 +1312,7 @@ export function App() {
         league: leagueOn,
         chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID,
         watch: ptWarning === 'patrol' || ptWarning === 'night',
-        lounge: inLounge && roaming,
+        lounge: (inLounge && roaming) || hallOn,
         classroom: classOn ? classMood : undefined,
         hour,
       });
@@ -1583,6 +1594,62 @@ export function App() {
   classroomRef.current = { enter: enterClass, leave: leaveClass };
   classActs.leave = () => classroomRef.current.leave();
   const goToClass = useCallback(() => classroomRef.current.enter(), []);
+  // ---- The MVIT Auditorium (core/auditorium): the classroom's way in and out. Leaving with an act passed this visit pays the Hype Stage's
+  // reward once, under its daily limit (useActivity: `win`)
+  const enterHall = () => {
+    if (swapping.current || asleepRef.current || onStage.current) return;
+    swapping.current = true;
+    thumbStick.release();
+    sfx.unlock(); // inside a tap or a key press
+    setSelectedNpc(null);
+    setOpenWindow(null);
+    standUp();
+    setCurtainScene('hall');
+    setCurtainBack(false);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      if (sessionRef.current && sessionRef.current.plugin.id !== HALL_ID) finish({ outcome: 'lost', reason: 'travel' }); // an errand does not come along
+      if (dog.following) dog.sendHome(); // Biscuit waits outside
+      liveNpcPositionsRef.current = [];
+      setNearestNpc(null);
+      setDogNear(false);
+      setWatched(false);
+      setSpot(null);
+      hallView.set('door');
+      hallHud.set(HALL_IDLE);
+      const options: HallOptions = { highDetail: quality.highDetail, touch: quality.isTouchDevice || forceTouch, day };
+      start(auditoriumStage, options);
+      openCurtainWhen(() => hallReady.get());
+    });
+  };
+  const leaveHall = () => {
+    if (swapping.current || sessionRef.current?.plugin.id !== HALL_ID) return;
+    swapping.current = true;
+    thumbStick.release();
+    setCurtainScene('hall');
+    setCurtainBack(true);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      const passedAct = sessionRef.current?.memory.passed === true;
+      finish(passedAct ? { outcome: 'won', seconds: HYPE.seconds } : { outcome: 'left' });
+      openCurtainWhen(() => !hallReady.get());
+    });
+  };
+  const hallRef = useRef({ enter: enterHall, leave: leaveHall });
+  hallRef.current = { enter: enterHall, leave: leaveHall };
+  hallActs.leave = () => hallRef.current.leave();
+  // ---- Gully Cricket: Super Over (core/activities/superOver): at the batter's stumps on the Sports Ground's strip, if nothing else runs
+  const cricketRef = useRef(() => {});
+  cricketRef.current = () => {
+    if (sessionRef.current || onStage.current || asleepRef.current) return;
+    thumbStick.release();
+    sfx.unlock(); // inside a tap or a key press
+    standUp();
+    setSelectedNpc(null);
+    start(superOver, { day });
+  };
   /** Near the Main Block's glass doors: the "Opening soon" tease and Go to Class */
   const [atMainBlock, setAtMainBlock] = useState(false);
   /** At a closed door or a bus in the yard: its "Opening soon" or trip card (world/teases.ts). The same object while it stays, so no re-render */
@@ -1803,9 +1870,15 @@ export function App() {
       if (!at) later(1000, () => movePlayer([x, 1.1, z], 0, true));
       later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => classroomRef.current.enter(view)));
     }
-    // `?curtain=class|league`: the swap's curtain, held shut over the campus (for the shots)
+    // `?play=hall`: straight into the MVIT Auditorium, from its middle doors
+    if (searchParams.get('play') === 'hall') {
+      const { x, z } = HALL_DOOR_SPOT;
+      if (!at) later(1000, () => movePlayer([x, 1.1, z], 0, true));
+      later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => hallRef.current.enter()));
+    }
+    // `?curtain=class|league|hall`: the swap's curtain, held shut over the campus (for the shots)
     const shut = searchParams.get('curtain');
-    if (shut === 'class' || shut === 'league')
+    if (shut === 'class' || shut === 'league' || shut === 'hall')
       later(1500, () => {
         setCurtainScene(shut);
         setCurtain('held');
@@ -1979,6 +2052,12 @@ export function App() {
     // films: Sheru Bhai's Make It Rain on the frame asked for (seated it is a button, with no key)
     if (CINE) cineStage.cues.rain = () => sheruActs.current.rain();
   }, []);
+
+  // Sheet focus (ui/hudFocus.ts): while a sheet or card is open the thumb stick and the action slot step aside
+  const sheetsShown = roaming && !hudHidden && !selfieMode;
+  useSheetFocus('chat', sheetsShown && !asleep && chatWith !== null);
+  useSheetFocus('live-card', sheetsShown && livePeer !== null);
+  useSheetFocus('profile', selectedNpc !== null);
 
   return (
     <div className="relative h-full w-full overflow-hidden touch-none select-none">

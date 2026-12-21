@@ -85,6 +85,10 @@ export const REACTIONS = [
  *  vote on it is an upvote for the game too (castHype), no entry is rewritten */
 export const FULL_CHAT_CARD = 'full-chat';
 
+/** The Rock Beach trip (overnight realism pass): the tourist bus parked across the west road from the Black Steps, "Coming soon".
+ *  Additive: a new card, no entry rewritten */
+export const ROCK_BEACH_CARD = 'rock-beach';
+
 /** The Main Block's interiors, "Opening soon": the tease at its glass doors takes this vote (ui/classroom/MainBlockTease.tsx) */
 export const MAIN_BLOCK_CARD = 'main-block-interiors';
 /** Closed doors with an "Opening soon" tease (world/teases.ts places them): each takes a vote as `open-<id>` */
@@ -136,4 +140,5 @@ export const VOTE_CARDS: readonly string[] = [
   ...DOOR_IDS.map(doorCard),
   ...TRIP_ORDER.map(tripCard),
   ...RIDE_IDS.map(rideCard),
+  ROCK_BEACH_CARD,
 ];

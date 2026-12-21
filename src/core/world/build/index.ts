@@ -12,6 +12,7 @@ import { buildMainBlock } from './mainBlock';
 import { buildNeighbours } from './neighbours';
 import { buildNewsStands } from './newsStands';
 import { buildProps } from './props';
+import { buildSurroundings } from './surroundings';
 import { buildTerrain, offsetPolygon } from './terrain';
 import { buildVipCorner } from './vipCorner';
 
@@ -77,6 +78,8 @@ export function buildCampus(): CampusGeometry {
   buildProps(ctx);
   buildNewsStands(ctx);
   buildCanteen(ctx);
+  // the distant fields, treeline and far blocks (no paving, no colliders: they move no tree)
+  buildSurroundings(ctx);
   const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
   const rails = ctx.rails.build();
   rails.deleteAttribute('surf');

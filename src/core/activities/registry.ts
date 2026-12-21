@@ -1,10 +1,15 @@
 import { groundLeague } from '../league/groundLeague';
 import { classroom } from '../classroom/classroom';
+import { auditoriumStage } from '../auditorium/hall';
+import { superOver } from './superOver';
 import { lostElephant } from './lostElephant';
 import { oruKal } from './oruKal';
 import { penFight } from './penFight';
 import { teaRun } from './teaRun';
 import type { ActivityPlugin } from './types';
+import { DEV_FLAGS, type DevFlags } from '../devFlags';
+import { HALL_ID } from '../auditorium/hall';
+import { SUPER_OVER_ID } from './superOver';
 
 /**
  * In the order of the board. To add an errand, write it like teaRun.ts and list it here. MVIT Ground League (core/league) took the place of
@@ -18,8 +23,10 @@ const ACTIVITIES: ActivityPlugin[] = [
   teaRun,
   lostElephant,
   oruKal,
+  superOver,
   groundLeague,
   classroom,
+  auditoriumStage,
   {
     id: 'campus-tasks',
     kind: 'errand',
@@ -38,6 +45,11 @@ const ACTIVITIES: ActivityPlugin[] = [
 ];
 
 export const listActivities = (): readonly ActivityPlugin[] => ACTIVITIES;
+
+/** Parked prototypes (core/devFlags.ts): registered, so a session and verify still find them, but on the board only behind their flag */
+const PARKED: Readonly<Record<string, keyof DevFlags>> = { [HALL_ID]: 'hall', [SUPER_OVER_ID]: 'cricket' };
+/** What the Campus Board shows: every activity but a parked prototype whose flag is off */
+export const boardActivities = (flags: DevFlags = DEV_FLAGS): readonly ActivityPlugin[] => ACTIVITIES.filter((a) => !(a.id in PARKED) || flags[PARKED[a.id]]);
 export const getActivity = (id: string): ActivityPlugin | undefined => ACTIVITIES.find((a) => a.id === id);
 
 export function registerActivity(plugin: ActivityPlugin): void {
