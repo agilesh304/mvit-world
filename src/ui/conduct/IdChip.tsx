@@ -31,7 +31,7 @@ export const IdChip: React.FC<{ worn: boolean; score: number; tier: ConductTier;
       aria-pressed={worn}
       aria-label={label}
       title={label}
-      className="panel pointer-events-auto inline-flex min-h-[32px] items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-[13px] font-semibold"
+      className="hud-id-chip panel pointer-events-auto inline-flex min-h-[32px] items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-[13px] font-semibold"
     >
       <LanyardIcon on={worn} />
       <span>{worn ? copy.conduct.idOn : copy.conduct.idOff}</span>

@@ -1,8 +1,27 @@
 # Handoff
 
-_Last updated: 2026-12-21 (chat Send soft-lock hotfix, on `hotfix/chat-send-lock`, NOT merged). Update this file at the end of every session._
+_Last updated: 2026-12-21 (merged the chat hotfix and Sprint 1 into main). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Sprint 1 on branch `fix/fullscreen-presence` (cut from `main` `5db16c0`; no New Year work, no chat hotfix), NOT merged,
+  Production untouched.** Commit **`e297451`**. Preview deploy **`dd0c60cc`** (https://dd0c60cc.mvit-world.pages.dev, alias
+  https://fix-presence.mvit-world.pages.dev). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (492); draw calls unchanged
+  (Full worst 47, Fast 43).
+  - **Fullscreen:** the "turn your phone" helper (`.screen-help`, z 70) sat over the top status strip on an upright phone and took every
+    later tap on ⛶ and ⚙; it now sits 3rem lower. The handler itself was already synchronous. Also: a rejected `{ navigationUI }` request
+    is retried plainly, exit falls back to WebKit's, and the icon resyncs from the document on resize, focus and visibility too.
+  - **Presence:** every reconnect called `crowd.clear()` and every connection gets new ids, so all remote players vanished together and
+    respawned. Now `drop(true)` holds the crowd for `GRACE_MS` (8 s, crowd.ts `hold`/`expire`), the next roster adopts each by their card
+    onto the new id; `leave`/`sleep` still clear. Lost-hub reconnects use `relink()` (jitter + back-off up to 1.6^4); `CONNECT_MS` 10 s.
+    React effects never restart PeerJS (`joinCampus` re-runs only re-send the card).
+  - **🟢 X online:** `ui/OnlinePill.tsx` in the status strip (`onlineCount`: others + 1, hidden off-channel).
+  - **Polish + docs lock (`6afcc61`, deploy `337ae1ee`, same alias, verify 495):** strip hairlines instead of arrows; touch: gear only,
+    no key hints, quick buttons as an icon cluster beside the minimap; tighter short-landscape sizes; ⛶ arrows outward/inward;
+    `--strip-clear` for the help, toasts and every tap-outside backdrop; AGENTS.md **Fullscreen & Top-Strip Invariants** + verify guard;
+    a newcomer finding all 4 channels full waits 30-60 s per lap. Capacity: 16 a channel (hub + `MAX_LIVE` 15), 4 channels;
+    7 remote heroes drawn (58 calls on Full's shadow frame), the rest on the shared instanced body (0 calls).
+  - **Merge order:** `hotfix/chat-send-lock` first (a re-keyed peer would close an open chat sheet; with the hotfix it closes cleanly).
+  - **Next (on approval):** merge both branches into `main`, deploy Production; later merge `main` into `preview`.
 - **2026-12-21: chat Send soft-lock hotfix, on branch `hotfix/chat-send-lock` (cut from `main` `5db16c0`; no New Year work in it), NOT
   merged, Production untouched.** Commit **`b3e40d6`**. Preview deploy **`1f5cc746`** (https://1f5cc746.mvit-world.pages.dev,
   alias https://hotfix-chat.mvit-world.pages.dev, wrangler `--branch=hotfix-chat`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS

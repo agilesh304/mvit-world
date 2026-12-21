@@ -3339,9 +3339,14 @@
 .hud-strip-item:hover {
   background: rgb(255 255 255 / 0.08);
 }
-.hud-strip-arrow {
-  color: rgb(255 255 255 / 0.4);
-  font-size: 12px;
+/* between the strip's groups (who you are | the coins | who is online | sound, full screen, settings): a 1px hairline, never an arrow */
+.hud-strip-sep {
+  flex-shrink: 0;
+  align-self: center;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: rgb(255 255 255 / 0.16);
 }
 .hud-settings {
   margin-left: 2px;
@@ -4659,10 +4664,12 @@
   }
 }
 /* ---- The ⛶ button's helper (ui/ScreenHelp.tsx): one line at the top, inside Instagram's browser how to get landscape, with Copy Link and ✕ */
+/* Under the top status strip, never over it: once it sat on the strip (z 70, nearly full width on an upright phone) and took every later tap
+   on the ⛶ button and the settings until it was closed or the phone turned. The strip is at most 42 px tall below the HUD's own padding */
 .screen-help {
   position: fixed;
   z-index: 70;
-  top: calc(max(0.5rem, env(safe-area-inset-top)) + 0.25rem);
+  top: var(--strip-clear);
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -4779,9 +4786,11 @@
   opacity: 0.45;
 }
 /* the tap-outside layer under the chat card (ChatSheet.tsx): one step below the card, above the HUD, the thumb stick (z 30) and the canvas */
+/* from the line under the status strip down: the strip stays reachable (AGENTS.md "Fullscreen & Top-Strip Invariants") */
 .chat-backdrop {
   position: fixed;
   inset: 0;
+  top: var(--strip-clear);
   z-index: 49;
   pointer-events: auto;
   background: transparent;
@@ -5460,4 +5469,142 @@
   margin-top: 0.55rem;
   display: flex;
   gap: 0.45rem;
+}
+
+/* The live count in the top status strip (ui/OnlinePill.tsx): a green dot, the number, the word. Not a button. On an upright phone the strip
+   has the row to itself and the word steps aside, so the strip still fits 360 px */
+.hud-online {
+  gap: 0.3rem;
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+  color: #d7dee0;
+}
+.hud-online:hover {
+  background: none;
+}
+.hud-online-dot {
+  width: clamp(7px, 2.2vh, 9px);
+  height: clamp(7px, 2.2vh, 9px);
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #3ddc84;
+  box-shadow: 0 0 0 2px rgb(61 220 132 / 0.22);
+}
+.hud-online-word {
+  font-weight: 600;
+  color: rgb(215 222 224 / 0.78);
+}
+@media (max-width: 430px) and (orientation: portrait) {
+  .hud-online-word {
+    display: none;
+  }
+}
+
+/*
+ * The top HUD, tightened (Sprint 1 polish). A touch screen: the gear alone, no key hints, and the quick buttons (view, selfie, bell, say) as
+ * icons in a tight cluster against the minimap's left edge (CampusHUD hud-quick), filled from the minimap outwards three to a column.
+ * Short landscape phones (360 to 430 px tall): smaller padding, type and pills, so the corners hug the edges as on a laptop.
+ * AGENTS.md "Fullscreen & Top-Strip Invariants": nothing here may cover the status strip
+ */
+.hud-settings.is-icon {
+  padding: 0 0.45rem;
+}
+@media (pointer: coarse) {
+  .hud-settings-word,
+  .hud-top .hud-keytag {
+    display: none;
+  }
+}
+.hud-top-map-touch {
+  gap: 6px;
+}
+.hud-quick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  gap: 4px;
+  direction: rtl;
+}
+.hud-quick-btn {
+  direction: ltr;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--color-steel);
+  background: rgb(20 25 29 / 0.86);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow: 0 3px 12px rgb(12 16 19 / 0.22);
+}
+.hud-quick-btn:active {
+  transform: scale(0.94);
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  .hud-root {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
+  }
+  .hud-loc {
+    gap: 0.4rem;
+    padding: clamp(0.2rem, 1vh, 0.35rem) 1rem clamp(0.2rem, 1vh, 0.35rem) 0.5rem;
+  }
+  .hud-loc-title {
+    font-size: clamp(12px, 3.5vh, 15px);
+  }
+  .hud-loc-sub {
+    font-size: clamp(9px, 2.5vh, 10.5px);
+  }
+  .hud-strip {
+    padding: 1px 3px;
+    border-radius: 9px;
+  }
+  .hud-strip-item {
+    min-height: clamp(26px, 7.6vh, 32px);
+    font-size: clamp(11px, 3vh, 12.5px);
+    padding: 0 0.35rem;
+  }
+  .hud-strip-sep {
+    height: clamp(12px, 3.6vh, 15px);
+    margin: 0 2px;
+  }
+  .hud-id-chip {
+    min-height: clamp(26px, 7.6vh, 30px);
+    padding-top: 0;
+    padding-bottom: 0;
+    font-size: clamp(11px, 3vh, 12.5px);
+  }
+  .hud-top-chips {
+    gap: 0.3rem;
+  }
+  .hud-top-right {
+    gap: 0.35rem;
+  }
+  .hud-quick {
+    gap: 3px;
+  }
+  .hud-quick-btn {
+    width: clamp(28px, 8.2vh, 32px);
+    height: clamp(28px, 8.2vh, 32px);
+    border-radius: 8px;
+  }
+}
+
+/*
+ * AGENTS.md "Fullscreen & Top-Strip Invariants": the line under the top status strip (⛶, ⚙, sound). Helpers, toasts and every tap-outside
+ * backdrop start here, never above: the strip is at most 42 px tall under the HUD's own top padding
+ */
+:root {
+  --strip-clear: calc(max(0.75rem, env(safe-area-inset-top)) + 3rem);
+}
+.clear-strip {
+  top: var(--strip-clear);
+}
+.clear-strip > .settings-drawer {
+  top: 0.25rem;
+  max-height: calc(100dvh - var(--strip-clear) - 0.75rem);
+}
+.clear-strip .map-panel {
+  max-height: min(88dvh, calc(100dvh - var(--strip-clear) - 0.5rem));
 }

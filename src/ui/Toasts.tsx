@@ -80,7 +80,7 @@ export const Toasts: React.FC<{ toasts: Toast[]; onDrop: (key: number) => void; 
   <div
     role="status"
     aria-live="polite"
-    className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto flex w-[min(88vw,340px)] flex-col items-center gap-2 ${low ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+96px)]' : 'top-[max(0.75rem,env(safe-area-inset-top))]'}`}
+    className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto flex w-[min(88vw,340px)] flex-col items-center gap-2 ${low ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+96px)]' : 'top-[var(--strip-clear)]'}`}
   >
     {toasts[0] && <ToastItem key={toasts[0].key} toast={toasts[0]} queued={toasts.length > 1} onDrop={onDrop} />}
     {children}

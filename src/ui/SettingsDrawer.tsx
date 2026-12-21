@@ -85,7 +85,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ lowSpec, onToggl
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div data-ui-control="true" className="pointer-events-auto fixed inset-0 z-40" onClick={onClose}>
+    <div data-ui-control="true" className="clear-strip pointer-events-auto fixed inset-0 z-40" onClick={onClose}>
       <section role="dialog" aria-label={t.settings.title} onClick={(e) => e.stopPropagation()} className="settings-drawer panel toast-in">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-[16px] font-extrabold">⚙ {t.settings.title}</h2>
