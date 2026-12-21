@@ -1,8 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-21 (campus room Sprint 2 on `feat/campus-room`: `?net=do` client, room Worker deployed, Pages Preview waiting on the dashboard binding). Update this file at the end of every session._
+_Last updated: 2026-12-21 (campus room on Pages Preview `feat-room` (`3b1ebf69`), bound to the room; Production untouched). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Campus room on Pages Preview, branch `feat/campus-room`, commit `63a784d`. NOT pushed, NOT merged.** The user bound
+  `CAMPUS_ROOM` (Preview) in the dashboard and ran `005_presence.sql`. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED
+  (534), `npm run build` exit 0, then **Preview deploy `3b1ebf69`** (https://3b1ebf69.mvit-world.pages.dev, alias
+  https://feat-room.mvit-world.pages.dev). Production, `main`, `preview`, root `wrangler.jsonc`, `votes.ts`, KV untouched.
+  - **Changes:** `scripts/room-bots.mjs --url https://feat-room.mvit-world.pages.dev` (Preview mode: our Origin, the game's probe first,
+    bots round the spawn, 300 s default, at most 600 s / 55 bots, progress every 30 s, live host refused; walkers now face the way they
+    walk). `?net=do&net=1` works in either order (`getAll('net')`); `?net=do` alone already shows the read-out.
+  - **Smoke after the deploy:** Preview `GET /api/room` `{"room":true}`, another site's Origin 403; `wss://feat-room…/api/room` opened
+    in 637 ms, got `all` (0 others), ping 54 ms from this laptop; no Origin: refused. `/api/presence` GET 200 `{"total":null}` (no hub
+    yet); Supabase `presence_total('pv')` answers 200 `{total 0}` (005 installed). **Production `/api/room` answers 200 text/html (the
+    SPA page), not 503:** Production's build (`main` 275b661) has no `/api/room` function at all, so nothing reaches the room;
+    bundle still `index-DMQ5TlxA.js`.
+  - **Next:** the user's phone on https://feat-room.mvit-world.pages.dev/?net=do, then (on their "go") `node scripts/room-bots.mjs --url
+    https://feat-room.mvit-world.pages.dev` for 5 min; watch mvit-campus-room Metrics. Production only after approval.
 - **2026-12-21: Campus room Sprint 2, branch `feat/campus-room`. Commit `e798b7f`. NOT pushed, NOT merged. Deployed: ONLY the room
   Worker `mvit-campus-room`** (version `ae8080d5-1eef-4078-8089-0cded859de1f`, no route, no workers.dev: reachable only through a
   binding). No Pages deploy (Preview or Production), root `wrangler.jsonc`, `votes.ts`, `VOTES` KV, `/api/visits`, Demo Chat and
