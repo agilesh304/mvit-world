@@ -1,8 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-21 (votes KV list fix on `fix/votes-kv-list`, Preview `b1aa1953`; not merged). Update this file at the end of every session._
+_Last updated: 2026-12-21 (votes KV list fix shipped to Production: merge `0f54cb6`, deployment `8af7d099`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Votes KV `list()` fix shipped to Production on the user's approval.** `fix/votes-kv-list` merged into `main` as **`0f54cb6`**
+  (on `main`: tsc clean, verify ALL CHECKS PASSED (509), build exit 0), pushed `origin/main`. **Production deployment
+  `8af7d099-0957-4ab7-95e6-665d47e18388`** (https://8af7d099.mvit-world.pages.dev); https://mvit-world.pages.dev serves `index-DEJjMLlR.js`.
+  - **Checks after the deploy (read-only, no test votes):** `/api/votes` twice: `x-votes-cache` MISS then HIT (MAA); 31 cards, 663 votes before
+    the deploy and 666 after (3 live votes in between), none of the 663 missing, `kept: true`. `/api/config` `{"chat":{"enabled":true}}`;
+    `/api/visits` 200 `{"visits":486}` from our page, a bare request 403.
+  - **Watch:** Workers KV, VOTES, Metrics: Lists should fall from ~900/day to at most 288 per data centre per day.
+  - **Untouched:** `feat/campus-room` (room work, Preview `feat-room`), `preview` (New Year 2027).
 - **2026-12-21: Votes KV `list()` fix, branch `fix/votes-kv-list` (cut from `main` `275b661`), commit `73f6a55`. NOT pushed, NOT merged,
   Production untouched (`index-DMQ5TlxA.js`).** Preview `b1aa1953` (alias https://fix-votes.mvit-world.pages.dev). tsc clean, verify ALL
   CHECKS PASSED (509: 1 new), build exit 0. (The campus room work is on `feat/campus-room`, see its own HANDOFF.)
