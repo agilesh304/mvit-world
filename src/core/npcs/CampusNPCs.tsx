@@ -10,7 +10,7 @@ import { SELFIE } from '../selfie/selfie';
 import { heroEnabled, type HeroPose } from '../characters/heroRig';
 import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
-import { MAX_LIVE } from '../presence/crowd';
+import { MAX_CROWD } from '../presence/crowd';
 import { npcWaveNow, waveAmount } from '../presence/flair';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
 import { theirGreeting } from '../presence/greetHere';
@@ -68,12 +68,12 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
   const plateRef = useRef<THREE.Group>(null);
 
   /** instance slot -> roster index, or -1 for a live student (`dress` says who, and in what). The slots after the roster's are theirs */
-  const slots = useMemo(() => [...MOCK_NPC_ROSTER.map((_, i) => i), ...Array<number>(MAX_LIVE).fill(-1)], []);
-  const dress = useMemo(() => Array<string>(MOCK_NPC_ROSTER.length + MAX_LIVE).fill(''), []);
-  const liveIds = useMemo(() => Array<string>(MOCK_NPC_ROSTER.length + MAX_LIVE).fill(''), []);
+  const slots = useMemo(() => [...MOCK_NPC_ROSTER.map((_, i) => i), ...Array<number>(MAX_CROWD).fill(-1)], []);
+  const dress = useMemo(() => Array<string>(MOCK_NPC_ROSTER.length + MAX_CROWD).fill(''), []);
+  const liveIds = useMemo(() => Array<string>(MOCK_NPC_ROSTER.length + MAX_CROWD).fill(''), []);
   const { bodies, blobs } = useMemo(() => {
-    const mesh = createAvatarMesh([...MOCK_NPC_ROSTER.map((n) => n.look), ...Array.from({ length: MAX_LIVE }, () => MOCK_NPC_ROSTER[0].look)]);
-    const shadow = createBlobMesh(MOCK_NPC_ROSTER.length + MAX_LIVE);
+    const mesh = createAvatarMesh([...MOCK_NPC_ROSTER.map((n) => n.look), ...Array.from({ length: MAX_CROWD }, () => MOCK_NPC_ROSTER[0].look)]);
+    const shadow = createBlobMesh(MOCK_NPC_ROSTER.length + MAX_CROWD);
     // Instances move every frame: one campus-sized sphere instead of recomputing bounds for culling and raycasts
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(4, 1, -44), 220); // live students walk everywhere
     shadow.frustumCulled = false;

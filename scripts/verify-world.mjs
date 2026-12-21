@@ -13,20 +13,22 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const stubs = {
   react: `
     export const effects = [];
-    export const useMemo = (f) => f();
-    export const useCallback = (f) => f;
-    export const useRef = (v) => ({ current: v });
-    export const useState = (v) => [typeof v === 'function' ? v() : v, () => {}];
+    // every hook call counted, so a check can see a component call the same hooks off campus and on (React error #310 otherwise)
+    export const hookCount = { n: 0 };
+    export const useMemo = (f) => (hookCount.n++, f());
+    export const useCallback = (f) => (hookCount.n++, f);
+    export const useRef = (v) => (hookCount.n++, { current: v });
+    export const useState = (v) => (hookCount.n++, [typeof v === 'function' ? v() : v, () => {}]);
     // effects are never run by the stub; the last ones are kept so a check can play a component's open and close (the chat sheet)
     export const effectLog = [];
-    export const useEffect = (f) => { effectLog.push(f); if (effectLog.length > 400) effectLog.splice(0, 200); };
-    export const useSyncExternalStore = (_subscribe, get) => get();
-    export const useLayoutEffect = (f) => { effects.push(f); };
+    export const useEffect = (f) => { hookCount.n++; effectLog.push(f); if (effectLog.length > 400) effectLog.splice(0, 200); };
+    export const useSyncExternalStore = (_subscribe, get) => (hookCount.n++, get());
+    export const useLayoutEffect = (f) => { hookCount.n++; effects.push(f); };
     export const memo = (c) => c;
     export const Fragment = 'fragment';
     export const Suspense = 'suspense';
     export const createContext = (value) => ({ value });
-    export const useContext = (c) => c.value;
+    export const useContext = (c) => (hookCount.n++, c.value);
     export const lazy = (load) => Object.assign(() => null, { load });
     export class Component {
       constructor(props) { this.props = props; this.state = {}; }

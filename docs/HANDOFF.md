@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-21 (votes KV list fix shipped to Production: merge `0f54cb6`, deployment `8af7d099`). Update this file at the end of every session._
+_Last updated: 2026-12-21 (room default on Preview `feat-room` `1a9b8e9f`; room Worker `c15ac43e`; KV list audit, no votes change). Update this file at the end of every session._
 
 ## Status
 - **2026-12-21: Votes KV `list()` fix shipped to Production on the user's approval.** `fix/votes-kv-list` merged into `main` as **`0f54cb6`**
@@ -24,6 +24,104 @@ _Last updated: 2026-12-21 (votes KV list fix shipped to Production: merge `0f54c
     A temporary probe (never committed, deployed then removed) showed `caches.default` works on `*.pages.dev`: MISS, then HIT, HIT.
   - **Next (user):** approve merge to `main` + Production deploy; after it, `curl -sD- https://mvit-world.pages.dev/api/votes` twice:
     MISS then HIT; KV Lists should drop to a few hundred a day at most (288 per data centre per day, only while pages are open).
+- **2026-12-21: Room default on Preview, dashboard "errors" explained, KV list audit. Branch `feat/campus-room`, commit `2543b8c`. NOT pushed,
+  NOT merged.** Room Worker redeployed (version `c15ac43e-7bfd-4ccb-a335-bc41182f5e0f`); Pages Preview `1a9b8e9f` (alias feat-room,
+  `index-0w13_wwF.js`). Production untouched (`index-DMQ5TlxA.js`); `votes.ts` and KV untouched. tsc clean, verify ALL CHECKS PASSED
+  (538), build exit 0.
+  - **The 51 "Errors" on CampusRoom:** `wrangler tail` while one socket closed cleanly and one process was killed: the clean one's upgrade
+    request ends `ok`, the killed one's `canceled` (counted in Errors). 51 = the first, interrupted bot run's 50 (killed mid-run) + one
+    phone tab; the 5-minute run's 50 clean closes added none. No exception in the room's code. Hardened anyway: `guardSockets` and
+    `closeReply` in roomCore.ts (the Worker uses both; no close answer for a dead line), bots close on Ctrl+C; verify: 50 of 51 sockets
+    die at once on a runtime that throws, 0 escape (49 would without the guard). Phones already close on `pagehide` / `freeze`; an OS kill
+    or lost signal will always show as `canceled`.
+  - **Room default on Preview:** `roomWanted`: Preview deploys use the room with no flag; `?net=peer` or `?chan=` keeps PeerJS; local
+    needs `?net=do`; never `mvit-world.pages.dev`. Headless check on the deploy: `?net=1` "DO Room · 138 ms", `?net=peer` "PeerJS · ch1".
+  - **KV `list()` audit (read-only, nothing changed):** `functions/api/votes.ts` lists all `voter:` keys whenever its 120 s throttle has run
+    out, but the throttle (`listedAt`) lives in one isolate's memory: every fresh isolate (cold start, another data centre) lists at once,
+    and every GET and POST can trigger it. Every open page GETs `/api/votes` on opening, every 60 s while visible, on each return to the tab
+    and after a vote (`src/core/data/voteSync.ts`), so one open tab keeps an isolate listing about every 2 min (~30/hour). Proposed (for
+    approval, its own commit): GET served from the Cache API for 5 min per data centre (fallback: today's path if the cache is unavailable on
+    pages.dev), POST never lists (adds to the book and refreshes the cached copy), client polls every 3-5 min. Zero data loss: votes are
+    still written per voter key on POST; only how fresh others' counts look changes.
+  - **Next:** user approval for the votes change; Production room only after the Production `CAMPUS_ROOM` binding and merge approval.
+- **2026-12-21: Blank screen on Enter Campus fixed, branch `feat/campus-room`, commit `2148cfd`. NOT pushed, NOT merged. Preview deploy
+  `d00dd3da`** (https://d00dd3da.mvit-world.pages.dev, alias https://feat-room.mvit-world.pages.dev, `index-c0H0-yYW.js`). Production
+  untouched (`index-DMQ5TlxA.js`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (537: 3 new), `npm run build` exit 0.
+  - **Cause (from this branch, Sprint 2):** `OnlinePill` called `useStore(campusVia)` after `if (n === null) return null`. Off campus the
+    pill renders nothing; on Enter Campus it appears and calls one hook more, React throws #310 and, with no top-level boundary, unmounts the
+    whole page. Every page of the branch, not only `?net=do`, and nothing to do with 50 players. Reproduced headless (Edge via
+    playwright-core, phone size, tapping Enter Campus) on the old deploy; the fixed one loads campus on the room ("DO Room · 230 ms").
+  - **Audit:** a scan of every component in `src` found no other hook after an early return; the 50-player paths are capped (CampusNPCs
+    `MAX_CROWD` slots, bikes `BIKE_MAX`, 7 heroes).
+  - **Added:** verify counts hooks (React stub `hookCount`) for the pill off campus and on (room with 49 others, PeerJS fall back), and
+    scans `src` for hooks after early returns. Preview-only crash box (AGENTS.md row `crashBox.ts`): window errors, unhandled rejections
+    and the top-level `CrashBoundary`, red box with message + 2 stack lines + Reload/Close; never on `mvit-world.pages.dev`. With
+    `?net=1` / `?net=do` an upright phone shows the read-out as a bottom-centre badge (the strip had no room at 360 px).
+  - **User confirmed on their phone:** campus loads, "DO Room" badge at the bottom.
+  - **Preview 50-bot run (5 min, real Cloudflare room):** 50/50 joined and stayed open, closed by the room: none. In 61.6 msg/s (3.5
+    pings), out 263 msg/s; per player 41 B/s up, 905 B/s down; a move reaches the others in 177 ms median, 247 ms 95th (208,334 rows,
+    laptop to Cloudflare and back). ~11,100 req/hour = ~6 h/day of 50 players at the live 65k limit (this run ~1,000 of pv's 8k). Duel
+    relay OK. (The earlier 49/50 was the join count taken 20 ms after the last open; now counted after the 2 s settle.)
+  - **Next:** the user reviews mvit-campus-room Metrics (requests, duration, errors) and the phone feel; Production only on approval
+    (bind `CAMPUS_ROOM` on Production, merge, then `?net=do` still opt-in until approved as default).
+- **2026-12-21: Campus room on Pages Preview, branch `feat/campus-room`, commit `63a784d`. NOT pushed, NOT merged.** The user bound
+  `CAMPUS_ROOM` (Preview) in the dashboard and ran `005_presence.sql`. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED
+  (534), `npm run build` exit 0, then **Preview deploy `3b1ebf69`** (https://3b1ebf69.mvit-world.pages.dev, alias
+  https://feat-room.mvit-world.pages.dev). Production, `main`, `preview`, root `wrangler.jsonc`, `votes.ts`, KV untouched.
+  - **Changes:** `scripts/room-bots.mjs --url https://feat-room.mvit-world.pages.dev` (Preview mode: our Origin, the game's probe first,
+    bots round the spawn, 300 s default, at most 600 s / 55 bots, progress every 30 s, live host refused; walkers now face the way they
+    walk). `?net=do&net=1` works in either order (`getAll('net')`); `?net=do` alone already shows the read-out.
+  - **Smoke after the deploy:** Preview `GET /api/room` `{"room":true}`, another site's Origin 403; `wss://feat-room…/api/room` opened
+    in 637 ms, got `all` (0 others), ping 54 ms from this laptop; no Origin: refused. `/api/presence` GET 200 `{"total":null}` (no hub
+    yet); Supabase `presence_total('pv')` answers 200 `{total 0}` (005 installed). **Production `/api/room` answers 200 text/html (the
+    SPA page), not 503:** Production's build (`main` 275b661) has no `/api/room` function at all, so nothing reaches the room;
+    bundle still `index-DMQ5TlxA.js`.
+  - **Next:** the user's phone on https://feat-room.mvit-world.pages.dev/?net=do, then (on their "go") `node scripts/room-bots.mjs --url
+    https://feat-room.mvit-world.pages.dev` for 5 min; watch mvit-campus-room Metrics. Production only after approval.
+- **2026-12-21: Campus room Sprint 2, branch `feat/campus-room`. Commit `e798b7f`. NOT pushed, NOT merged. Deployed: ONLY the room
+  Worker `mvit-campus-room`** (version `ae8080d5-1eef-4078-8089-0cded859de1f`, no route, no workers.dev: reachable only through a
+  binding). No Pages deploy (Preview or Production), root `wrangler.jsonc`, `votes.ts`, `VOTES` KV, `/api/visits`, Demo Chat and
+  `preview` untouched. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (534: 8 new), `npm run build` exit 0.
+  - **Client (AGENTS.md row `roomClient.ts`):** only with `?net=do`, never on `mvit-world.pages.dev`. One shared crowd for both
+    campuses; `createNetSwitch` uses the room while it runs and hands over to PeerJS (8 s hold) on: probe unbound, no open in 5 s, 503 /
+    closed before open, 4029 budget, 4030 full, or a second drop. Room now relays duel invites, waves, acts, notes, chits (match stays P2P).
+    Up to 59 others (`MAX_CROWD`); still 7 heroes + one instanced body: Full outdoor 58 calls with 50 in the room. Glide interpolation
+    (`GLIDE`): steady at 150 ms, 250 ms and 1 s rounded updates. `?net=1`: "DO Room · N ms" / "PeerJS · chN" and the fallback reason.
+  - **Local bot re-run after the relay changes** (50 bots, 30 s): in 61.5 msg/s, out 257 msg/s, 44 B/s up / 952 B/s down per player,
+    118 ms median / 182 ms 95th, ~11,000 req/hour (~6 h/day at 65k), duel relay OK, empty room no timer, rebuild INTACT.
+  - **Waiting on the user (Cloudflare dashboard):** Workers & Pages → mvit-world → Settings → Bindings → **Preview** → Add → Durable Object
+    namespace: variable `CAMPUS_ROOM`, Worker `mvit-campus-room`, class `CampusRoom`; Save. Also run `supabase/005_presence.sql` in the
+    Supabase SQL Editor (for the PeerJS total).
+  - **Next (only on the user's word):** `npx wrangler pages deploy dist --branch=feat-room`, check `/api/room` GET `{"room":true}` and a
+    101 upgrade on Preview, then the short Preview 50-bot test (room-bots needs a Preview-host mode first: it refuses non-local hosts today)
+    and a two-phone `?net=do` walk (it shows the read-out too); watch mvit-campus-room Metrics for a day before Production.
+- **2026-12-21: Campus room Sprint 1 + true online count, branch `feat/campus-room` (cut from `main` `275b661`; no New Year work). Commit
+  `9a62fd4`. NOT pushed, NOT merged, NOTHING deployed** (no Pages deploy, no Worker deploy, no Supabase SQL run, root `wrangler.jsonc`,
+  `votes.ts`, `VOTES` KV, `/api/visits` and Demo Chat untouched). `npx tsc --noEmit` clean (now also checks `workers/`), `npm run verify`
+  ALL CHECKS PASSED (526: 18 new), `npm run build` exit 0 (the room's code is not in the game's bundle).
+  - **Room (AGENTS.md row `src/core/room/`):** `workers/campus-room/` (own wrangler.jsonc, SQLite DO `CampusRoom`, Hibernation API, no route,
+    no workers.dev), rules in `src/core/room/roomCore.ts`, `functions/api/room.ts` (503 `{ room: null }` until bound). The game does not use
+    it yet (Sprint 2: `?net=do` client with PeerJS fallback).
+  - **Measured locally** (`wrangler dev` + `node scripts/room-bots.mjs`, 50 bots for 120 s: 15 moving at 4/s, 35 standing with a ping every 10 s):
+    in 61.3 msg/s (3.5 pings), out 255 msg/s; per player 44 B/s up, 939 B/s down; a move reaches the others in 135 ms median, 243 ms 95th
+    (no network); 5.2 flushes/s; 23 SQLite writes in 120 s. **About 11,000 requests/hour** (10,400 if pings are not billed) = **about 6 hours
+    a day** of 50 players at the live room's 65k limit. Duel relay OK (addressee alone, 4 fields). Empty and one-player rooms: no timer pending.
+    A standing player's place survived `/__test/forget` (the room rebuilt from its sockets, as after hibernation), and the socket still got
+    messages. Real hibernation and request billing can only be seen on Cloudflare (Sprint 2: Preview dashboard).
+  - **Online count audit:** the pill already counted the whole channel (`others + 1`, up to 16; `MOST_TAGS = 6` and `HERO_REMOTES = 7` only
+    limit name tags and heroes). The real "stuck at 6" cause: a phone whose path to the hub takes longer than `CONNECT_MS` (10 s, slow TURN)
+    goes to the next channel and its knock back is as slow, so the channels stay split and each pill counted only its own.
+  - **Fix:** `/api/presence` + `supabase/005_presence.sql` (AGENTS.md row `presenceTotal.ts`): hubs report every 45 s, the summed total goes
+    to guests over PeerJS (`tot`), pill = `max(channel, total)`, hint / `?net=1` "10 in this view · 18 total". Until 005 is run, nothing
+    changes on screen (`{ total: null }`).
+  - **To turn the total on (needs the user):** run `supabase/005_presence.sql` in the Supabase SQL Editor (idempotent), then a Preview deploy;
+    Preview hubs write only the `pv` lane.
+  - **Sprint 2 binding steps (user, Cloudflare dashboard, Preview first):** 1) deploy the room Worker once: `npx wrangler deploy -c
+    workers/campus-room/wrangler.jsonc` (only on approval); 2) Workers & Pages, mvit-world, Settings, Bindings, **Preview** environment, Add,
+    Durable Object namespace: variable name `CAMPUS_ROOM`, Worker `mvit-campus-room`, class `CampusRoom`; save; 3) redeploy Preview; 4) check
+    `wss://<preview>/api/room` answers 101 (and Production still 503); 5) watch Workers & Pages, mvit-campus-room, Metrics (requests,
+    duration) for a day before Production.
+  - **Next:** Sprint 2: client adapter behind `?net=do` (room first, PeerJS on 503 / close 4029 / no answer in 5 s), Preview two-phone test.
 - **2026-12-21: Shipped `feat/duel-invites` to Production on the user's approval** (after their two-device test of `c6d8682a`).
   - **1v1 League leave fix (`ba03679`):** in a duel, when the guest left, the host's `gone()` pushed a `netDrop` and MatchScene handed the
     guest's athlete to a bot; when the host left, the guest took the match over locally (`ownSetup`) against bots. Nothing was sent on

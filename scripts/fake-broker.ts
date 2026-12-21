@@ -2,7 +2,9 @@ import { createStore } from '../src/core/activities/store';
 import { mergeHype, type HypeBook } from '../src/core/data/hypeBook';
 import { createCampus, type CampusIO } from '../src/core/presence/campusNet';
 import type { Chit } from '../src/core/presence/chit';
-import { packPose } from '../src/core/presence/crowd';
+import { LiveCrowd, packPose } from '../src/core/presence/crowd';
+import { ROOM_LIMITS, RoomCore } from '../src/core/room/roomCore';
+import { createNetSwitch, createRoomCampus, type NetVia, type RoomSocket, type Shared } from '../src/core/room/roomClient';
 
 /**
  * A PeerJS broker and a few devices in one process, on a clock of their own, for verify: the campus channel (presence/campusNet.ts) is played
@@ -24,6 +26,11 @@ export class FakeWorld {
   private jobs: Array<{ at: number; id: number; f: () => void; every?: number }> = [];
   private ids = 0;
   readonly broker = new Map<string, FakePeer>();
+  /**
+   * The campus-wide total (functions/api/presence.ts, supabase/005_presence.sql) played in memory, for worlds that turn it on: each hub's
+   * report keeps its lane and channel's count; the answer is the sum of those heard in the last 100 s. `down`: Supabase off or 005 not run
+   */
+  presence: { rows: Map<string, { count: number; at: number }>; calls: Array<{ by: string; channel: number; hub: string; count: number; at: number }>; down: boolean } | null = null;
 
   after = (ms: number, f: () => void, every?: number): number => {
     this.jobs.push({ at: this.now + ms, id: ++this.ids, f, every });
@@ -49,8 +56,11 @@ export class FakeWorld {
     this.now = end;
   }
 
-  /** `desk`: a laptop (CampusIO.desk), which goes for the hub's id before any phone. `lane`: its campus lane (CampusIO.lane) */
-  device(name: string, loads = 0, desk = false, lane = '') {
+  /**
+   * `desk`: a laptop (CampusIO.desk), which goes for the hub's id before any phone. `lane`: its campus lane (CampusIO.lane).
+   * `slowTo`: peer ids this device reaches only after 11 s (a slow mobile relay: longer than CONNECT_MS, so it never opens)
+   */
+  device(name: string, loads = 0, desk = false, lane = '', slowTo: string[] = [], room: FakeRoom | null = null) {
     const votes = { book: {} as HypeBook };
     const peers: FakePeer[] = [];
     const heard: string[] = [];
@@ -59,6 +69,7 @@ export class FakeWorld {
     class Peer extends FakePeer {
       constructor(a?: unknown) {
         super(world, typeof a === 'string' ? a : `${name}-${++world.ids}`);
+        this.slowTo = slowTo;
         peers.push(this);
       }
     }
@@ -79,8 +90,34 @@ export class FakeWorld {
       tree: createStore<Chit | null>(null),
       desk,
       lane,
+      ...(this.presence
+        ? {
+            tally: (beat: { channel: number; hub: string; count: number }) => {
+              const pr = this.presence!;
+              pr.calls.push({ by: name, ...beat, at: this.now });
+              if (pr.down) return Promise.resolve(null);
+              pr.rows.set(`${lane}:${beat.channel}`, { count: beat.count, at: this.now });
+              const total = [...pr.rows].filter(([k, r]) => k.startsWith(`${lane}:`) && this.now - r.at < 100000).reduce((a, [, r]) => a + r.count, 0);
+              return Promise.resolve(total || null);
+            },
+          }
+        : {}),
     };
-    const campus = createCampus(io);
+    // with `room`: the campus room first (room/roomClient.ts) over the switch, the PeerJS campus as its fallback, as App's own page does
+    const shared: Shared = {
+      crowd: new LiveCrowd(),
+      status: createStore({ on: false, others: 0, total: 0 }),
+      events: { wavedAt: () => {}, acted: () => {}, noted: () => {}, dueled: () => {} },
+    };
+    const via = createStore<NetVia>({ via: 'peer', ms: null, why: '' });
+    const peerCampus = createCampus(io, shared);
+    const roomCampus = room
+      ? createRoomCampus(
+          { open: () => room.open(), probe: () => Promise.resolve(room.bound), now: () => this.now, after: (ms, f) => this.after(ms, f), every: (ms, f) => this.after(ms, f, ms), stop: this.stop, tree: io.tree, measure: true },
+          shared,
+        )
+      : null;
+    const campus = room ? { ...createNetSwitch(peerCampus, roomCampus, shared.crowd, via), crowd: shared.crowd, status: shared.status, events: shared.events } : peerCampus;
     campus.events.wavedAt = (p) => void heard.push(`wave ${p.card.name}`);
     campus.events.acted = (p, act) => void heard.push(`${act} ${p.card.name}`);
     campus.events.noted = (p, id) => void heard.push(`note ${id} ${p.card.name}`);
@@ -88,6 +125,7 @@ export class FakeWorld {
     campus.pose(packPose(0, 0, 0, 0, false, false));
     return {
       campus,
+      via,
       votes,
       heard,
       tree: io.tree,
@@ -129,6 +167,8 @@ export class FakePeer extends Emitter {
   destroyed = false;
   disconnected = false;
   frozen = false;
+  /** ids this peer reaches only after 11 s (see `device`) */
+  slowTo: string[] = [];
   private conns: FakeConn[] = [];
   constructor(readonly world: FakeWorld, readonly id: string) {
     super();
@@ -158,7 +198,7 @@ export class FakePeer extends Emitter {
   connect(to: string, o: { metadata?: unknown } = {}): FakeConn {
     const mine = new FakeConn(this, to, o.metadata);
     this.conns.push(mine);
-    this.world.after(200, () => {
+    this.world.after(this.slowTo.includes(to) ? 11000 : 200, () => {
       const host = this.world.broker.get(to);
       if (this.destroyed) return;
       if (!host) return this.emit('error', { type: 'peer-unavailable' });
@@ -179,5 +219,116 @@ export class FakePeer extends Emitter {
     this.destroyed = true;
     if (this.world.broker.get(this.id) === this) this.world.broker.delete(this.id);
     for (const c of this.conns) c.close();
+  }
+}
+
+/**
+ * The campus room (room/roomCore.ts) in this process, on the world's clock, for verify: the real RoomCore behind made-up sockets. `bound`:
+ * /api/room's probe answers yes; `silent`: sockets never open (no way through); `refuse`: they close before opening (a 503)
+ */
+export class FakeRoom {
+  readonly core: RoomCore;
+  readonly sockets = new Map<string, FakeSocket>();
+  bound = true;
+  silent = false;
+  refuse = false;
+  opened = 0;
+  private ids = 0;
+  private timer = 0;
+  private due = 0;
+  constructor(readonly world: FakeWorld, limit = ROOM_LIMITS.pv) {
+    this.core = new RoomCore(
+      {
+        send: (id, text) => void world.after(30, () => this.sockets.get(id)?.deliver(text)),
+        close: (id, code) => {
+          const s = this.sockets.get(id);
+          this.sockets.delete(id);
+          world.after(30, () => s?.closedBy(code));
+        },
+        keep: () => {},
+        lastPing: (id) => this.sockets.get(id)?.pinged ?? 0,
+        later: (at) => {
+          if (this.timer && this.due <= at) return;
+          world.stop(this.timer);
+          this.due = at;
+          this.timer = world.after(Math.max(0, at - world.now), () => {
+            this.timer = this.due = 0;
+            this.core.tick();
+          });
+        },
+        save: () => {},
+      },
+      () => world.now,
+      [],
+      null,
+      limit,
+    );
+  }
+  open(): RoomSocket {
+    const socket = new FakeSocket(this);
+    if (this.silent) return socket;
+    if (this.refuse) {
+      this.world.after(50, () => socket.closedBy(1006));
+      return socket;
+    }
+    this.world.after(80, () => {
+      if (socket.readyState !== 0) return;
+      const id = `r${++this.ids}`;
+      socket.id = id;
+      socket.readyState = 1;
+      this.sockets.set(id, socket);
+      this.opened++;
+      socket.onopen?.();
+      this.core.open(id);
+    });
+    return socket;
+  }
+  /** The line breaks under one player (a phone between towers): their socket closes, the room lets them go */
+  drop(id: string): void {
+    const s = this.sockets.get(id);
+    if (!s) return;
+    this.sockets.delete(id);
+    this.core.leave(id);
+    s.closedBy(1006);
+  }
+}
+class FakeSocket implements RoomSocket {
+  readyState = 0;
+  id = '';
+  pinged = 0;
+  sent: string[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(private room: FakeRoom) {}
+  send(text: string): void {
+    if (this.readyState !== 1) return;
+    this.sent.push(text);
+    const w = this.room.world;
+    if (text === 'ping') {
+      this.pinged = w.now; // answered by the runtime, never the room
+      w.after(30, () => this.deliver('pong'));
+      return;
+    }
+    w.after(30, () => {
+      if (this.room.sockets.get(this.id) === this) this.room.core.message(this.id, text);
+    });
+  }
+  close(): void {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    if (this.room.sockets.get(this.id) === this) {
+      this.room.sockets.delete(this.id);
+      this.room.world.after(30, () => this.room.core.leave(this.id));
+    }
+  }
+  deliver(text: string): void {
+    if (this.readyState === 1) this.onmessage?.({ data: text });
+  }
+  closedBy(code: number): void {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.onclose?.({ code });
   }
 }
