@@ -1,8 +1,13 @@
 # Handoff
 
-_Last updated: 2026-12-21 (main with the campus room and the votes fix merged into preview; New Year kept). Update this file at the end of every session._
+_Last updated: 2026-12-21 (main `92f7028` merged into preview as `8292898`, Preview `907ffe19`; New Year kept). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: `main` (`92f7028`: campus room + votes edge cache) merged into `preview` as `8292898`, pushed `origin/preview`; Preview-only
+  deploy `907ffe19`** (https://907ffe19.mvit-world.pages.dev, alias https://preview.mvit-world.pages.dev, `index-BiofvFqM.js`). Conflicts: `crowd.ts`
+  (the new person keeps `sparkler: false` plus the glide fields and the room cap; `BITS = 16777215` on both sides, so sparklers pass the room),
+  verify (New Year and room sections both kept), HANDOFF (both kept). tsc clean, verify ALL CHECKS PASSED (553), build exit 0. Headless check:
+  Enter Campus loads, "DO Room" (pv lane). Production not touched by this step.
 - **2026-12-21: Campus room shipped to Production on the user's approval** (after their phone + laptop test of feat-room: movement, duel
   invites, 20 s sleep/wake; the user bound `CAMPUS_ROOM` on Production). `main` (7e10bf8) merged into `feat/campus-room` (a8aa3c4), the room made
   the default on the live site too (`roomWanted`; `?net=peer` / `?chan=` keep PeerJS; fall back on unbound, 5 s, refused, 65k/70k budget, full,
