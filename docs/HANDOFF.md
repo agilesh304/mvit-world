@@ -1,8 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-21 (polish pass). Update this file at the end of every session._
+_Last updated: 2026-12-21 (shipped the overnight run and the polish pass). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Shipped to Production on the user's approval** (after their phone test of Preview `ea80708f`; they ran
+  `supabase/003_visits.sql` first). `preview` pushed to `origin/preview`, merged into `main` with the merge commit **`624f4ef`**, pushed
+  to `origin/main` (same tree as `preview` `65012fb`). Production deployment **`eed5d1aa-dbc8-4261-a532-733c41882561`**
+  (https://eed5d1aa.mvit-world.pages.dev, `main`); https://mvit-world.pages.dev serves the new bundle (`index-DFLr0v_T.js`).
+  - **Production variables**, names only (Cloudflare API): `CHAT_SALT`, `METERED_API_KEY`, `SUPABASE_SECRET_KEY` (secrets), `METERED_DOMAIN`,
+    `SUPABASE_URL`. **No `CHAT_PREVIEW_ON`** (Preview only). `VOTES` KV bound to the same namespace (`489cb39e…`); Preview has no KV.
+  - **Chat still on:** `/api/config` answers `200 {"chat":{"enabled":true}}`.
+  - **Votes untouched:** `/api/votes` read 29 cards and 271 votes before and after the deploy, no voter missing; `rock-beach` is a new card
+    in `VOTE_CARDS` only (no entry yet until someone votes), `functions/api/votes.ts` unchanged.
+  - **`/api/visits` live:** GET from our page and from a typed URL `200 {"visits":102}` (`no-store`): the seed of 100 plus two real visits
+    since the deploy. A foreign Origin's POST and a typed URL's POST get 403 and did not count. No test POST from our origin was sent (it
+    would have added a fake visit).
+  - **Next:** keep to Preview-First; the Auditorium spectator-show rebuild (`?play=hall`) and the real 3D cricket sprint (`?cricket=1`);
+    New Year 2027 ([NEW_YEAR_PLAN.md](NEW_YEAR_PLAN.md)).
 - **2026-12-21 (polish pass, on `preview` only, NOT merged, Production untouched).** Commits **`c9c289a`** (the four changes) and
   **`52b9bf4`** (only Production counts visits). Preview deployment **`ea80708f`** (https://ea80708f.mvit-world.pages.dev,
   https://preview.mvit-world.pages.dev). `npx tsc --noEmit` clean; `npm run verify` **ALL CHECKS PASSED, 487** (481 before; the hall and
