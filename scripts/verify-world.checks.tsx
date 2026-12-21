@@ -91,7 +91,9 @@ import {
   SEAT_COUNT as SLEIGH_SEAT_COUNT, SLEIGH_SIZE, TOP_SPEED, captionAt, daysToTakeOff, flightAt, freeSeat, pointAt, seatPlace, sleighPhase, sleighPoint, stepOffSpot as sleighStepOff, type CaptionKey,
 } from '../src/seasons/christmas/sleighRide';
 import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
-import { enterFullscreen, isInAppBrowser } from '../src/core/fullscreen';
+import { askFullscreen, enterFullscreen, fullscreenOn, isInAppBrowser, syncFullscreen } from '../src/core/fullscreen';
+import { GRACE_MS } from '../src/core/presence/campusNet';
+import { onlineCount } from '../src/ui/OnlinePill';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
 import { SAY_COOLDOWN } from '../src/ui/SayBar';
@@ -2542,6 +2544,164 @@ console.log('\n== Live students and votes ==');
     await many.run(60);
     check('a full channel sends the next ones to another one, where they stay', crowdOf.every((d) => d.campus.crowd.people.size > 0) && crowdOf.filter((d) => d.campus.where().channel === 0).length === MAX_LIVE + 1, crowdOf.map((d) => d.campus.where().channel).join(''));
   }
+
+  // ---- Presence stability (Dec 2026, live): as more players came, everyone on screen vanished at once and popped back seconds later. Every
+  // reconnect (the hub left, slept or went quiet; a channel move) cleared the whole crowd, and each player's id changes with every connection,
+  // so all of them respawned together. Now a reconnect holds everyone where they stood for GRACE_MS and the new roster takes them back by
+  // their card; somebody who really left goes when the grace runs out; leaving the campus still clears at once
+  {
+    // the crowd's own bookkeeping
+    const lc = new LiveCrowd();
+    const card = (name: string, colour = '#123456') => readCard({ name, dept: 'CSE', colour, style: 'neutral' });
+    lc.roster([{ id: 'hub', card: card('Agi') }, { id: 'k-1', card: card('Kavya') }, { id: 'r-1', card: card('Rohit') }]);
+    for (const id of ['hub', 'k-1', 'r-1']) lc.place(id, packPose(1, 0, 1, 0, false, false));
+    const kavya = lc.people.get('k-1')!;
+    const held = lc.hold(5000);
+    const stillDrawn = [...lc.people.values()].every((p) => p.placed && p.heldUntil === 5000);
+    // the new hub is Kavya (now `hub` on this screen); Rohit is on a new id; Agi (the old hub) has not come back yet
+    lc.roster([{ id: 'hub', card: card('Kavya') }, { id: 'r-2', card: card('Rohit') }]);
+    const adopted = lc.people.get('hub') === kavya && kavya.placed && kavya.heldUntil === 0 && lc.people.get('r-2')?.placed === true && !lc.people.has('r-1');
+    const agiWaits = [...lc.people.values()].filter((p) => p.card.name === 'Agi' && p.heldUntil === 5000).length === 1;
+    const early = lc.expire(4999);
+    const late = lc.expire(5000);
+    const crowdOk = held === 3 && stillDrawn && adopted && agiWaits && !early && late && [...lc.people.values()].map((p) => p.card.name).sort().join() === 'Kavya,Rohit';
+    // somebody else's card under a held id is not them
+    lc.hold(9000);
+    lc.roster([{ id: 'hub', card: card('Priya') }]);
+    const notThem = lc.people.get('hub')?.card.name === 'Priya' && lc.people.get('hub') !== kavya && [...lc.people.values()].some((p) => p === kavya && p.heldUntil === 9000);
+    check('the crowd holds everyone over a reconnect: the new roster takes each back by their card on their new id (the same avatar, where it stood), and whoever never comes back goes when the grace runs out', crowdOk && notThem,
+      `held ${held} drawn ${stillDrawn} adopted ${adopted} waits ${agiWaits} early ${early} late ${late} other ${notThem}`);
+
+    // a real hand-over on the fake broker: the hub's page goes away; the two guests must never see each other blink, nor the count drop to 1
+    const w = new FakeWorld();
+    const [a, b, c] = [w.device('Agi'), w.device('Divya'), w.device('Kavya')];
+    a.enter();
+    await w.run(3);
+    b.enter();
+    c.enter();
+    await w.run(6);
+    const hub = [a, b, c].find((d) => d.campus.where().hub)!;
+    const guests = [a, b, c].filter((d) => d !== hub);
+    const nameOf = (d: typeof a) => (d === a ? 'Agi' : d === b ? 'Divya' : 'Kavya');
+    const objOf = (from: typeof a, name: string) => [...from.campus.crowd.people.values()].find((p) => p.card.name === name);
+    const before = guests.map((g) => objOf(g, nameOf(guests.find((o) => o !== g)!)));
+    const met = guests.every((g) => g.campus.crowd.people.size === 2) && before.every(Boolean);
+    hub.campus.sleep(); // pagehide: the id goes back, every link to it closes at once
+    let blinks = 0;
+    let lowest = Infinity;
+    for (let i = 0; i < 60; i++) {
+      await w.run(0.1);
+      guests.forEach((g, k) => {
+        const other = objOf(g, nameOf(guests.find((o) => o !== g)!));
+        if (!other || !other.placed) blinks++;
+        lowest = Math.min(lowest, onlineCount(g.campus.status.get()) ?? 0);
+        void k;
+      });
+    }
+    const after = guests.map((g) => objOf(g, nameOf(guests.find((o) => o !== g)!)));
+    const sameAvatar = after.every((p, k) => p === before[k]);
+    const newHub = guests.some((g) => g.campus.where().hub);
+    await w.run(GRACE_MS / 1000 + 1);
+    const leftGone = guests.every((g) => g.sees() === `${nameOf(guests.find((o) => o !== g)!)} · CSE`);
+    // leaving the campus (not a reconnect) clears at once
+    guests[0].campus.leave();
+    const cleared = guests[0].campus.crowd.people.size === 0;
+    check('the hub\'s page goes away: the others take over without anybody on screen blinking out (the same avatars, the count never 1), the one who left goes after the grace, and leaving clears at once',
+      met && blinks === 0 && lowest >= 2 && sameAvatar && newHub && leftGone && cleared,
+      `met ${met} blinks ${blinks} lowest ${lowest} same ${sameAvatar} hub ${newHub} gone ${leftGone} cleared ${cleared} | ${guests.map((g) => g.sees()).join(' / ')}`);
+
+    // the reconnect itself: jittered, backing off when it keeps breaking, and nothing but `leave` and `sleep` clears the crowd
+    const net = readFileSync('src/core/presence/campusNet.ts', 'utf8');
+    const relinkBody = net.slice(net.indexOf('function relink()'), net.indexOf('/** No broker'));
+    const backoff = /Math\.random\(\)/.test(relinkBody) && /\*\* net\.flaps/.test(relinkBody) && /Math\.min\(net\.flaps \+ 1, 4\)/.test(relinkBody);
+    const lostHub = /const gone = \(\) => \{\s*if \(live\(\)\) relink\(\);/.test(net) && /SILENT_MS\) return relink\(\);/.test(net);
+    const holds = /function again\([^)]*\): void \{\s*drop\(true\);/.test(net) && /const sleep = \(\): void => drop\(\);/.test(net) && (net.match(/crowd\.clear\(\)/g) ?? []).length === 1;
+    const timeouts = /const CONNECT_MS = 10000;/.test(net) && /const SILENT_MS = 10000;/.test(net) && GRACE_MS > 3000 && GRACE_MS <= 10000;
+    check('a lost hub is rejoined after a random pause that grows while the link keeps breaking (no storm of resets), the crowd is cleared only on leave and sleep, and the timeouts allow a slow mobile relay', backoff && lostHub && holds && timeouts,
+      `backoff ${backoff} lost ${lostHub} holds ${holds} timeouts ${timeouts}`);
+  }
+
+  // ---- 🟢 X online: plain HTML in the top status strip, from the presence state (this player included), steady over a reconnect
+  {
+    const counts = [onlineCount({ on: false, others: 0 }), onlineCount({ on: true, others: 0 }), onlineCount({ on: true, others: 5 }), onlineCount({ on: false, others: 3 })];
+    const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
+    const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
+    const css = readFileSync('src/index.css', 'utf8');
+    const inStrip = /className="hud-strip hud-top-strip[^"]*"[\s\S]*?<OnlinePill \/>[\s\S]*?<ScreenButton/.test(hud);
+    const plain = !/@react-three|<mesh|useFrame/.test(pill) && pill.includes('useStore(campusNet)');
+    const words = (['general', 'local'] as const).every((v) => {
+      const t = COPY[v].hud;
+      return t.online.length > 0 && t.onlineHint(1) !== t.onlineHint(6) && t.onlineHint(6).includes('6');
+    });
+    const fits = /@media \(max-width: 430px\) and \(orientation: portrait\) \{\s*\.hud-online-word \{\s*display: none;/.test(css) && /\.hud-online-dot \{[^}]*clamp\(/.test(css);
+    check('the top strip shows 🟢 X online (this player included; nothing while off the channel), plain HTML in the strip\'s own row so it never overlaps a 360 px phone, in both voices',
+      counts.join() === ',1,6,4' && inStrip && plain && words && fits, `${counts.join()} strip ${inStrip} plain ${plain} words ${words} fits ${fits}`);
+  }
+
+  // ---- the ⛶ button (Dec 2026, live: tapping it did nothing). The request leaves in the tap itself; a browser that rejects the option gets a
+  // plain request; leaving goes through, WebKit's way if need be; the icon follows the document; and the "turn your phone" helper sits under
+  // the status strip, never over it (on an upright phone it covered the strip at z 70 and took every later tap on ⛶ and ⚙). Awaited here, so
+  // no other check's stand-in document runs between its steps
+  await (async () => {
+    const g = globalThis as any;
+    const d = g.document;
+    const log: string[] = [];
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => unhandled.push(e);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      // a browser that rejects { navigationUI } (a promise, not a throw), then takes the plain request
+      d.fullscreenElement = null;
+      d.documentElement = {
+        requestFullscreen: (o?: { navigationUI?: string }) => {
+          log.push(o ? 'hide' : 'plain');
+          if (o) return Promise.reject(new TypeError('no options here'));
+          d.fullscreenElement = d.documentElement;
+          return Promise.resolve();
+        },
+      };
+      askFullscreen();
+      const inTap = log.join() === 'hide';
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      const retried = log.join() === 'hide,plain' && syncFullscreen() === true && fullscreenOn.get() === true;
+      // out again: the standard exit refused, WebKit's taken; the icon follows
+      d.exitFullscreen = () => {
+        log.push('exit');
+        return Promise.reject(new Error('refused'));
+      };
+      d.webkitExitFullscreen = () => {
+        log.push('webkit-exit');
+        d.fullscreenElement = null;
+      };
+      askFullscreen();
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      const out = log.slice(2).join() === 'exit,webkit-exit' && fullscreenOn.get() === false;
+      // the icon from the document, whatever was asked (WebKit's own element too)
+      d.webkitFullscreenElement = {};
+      const wk = syncFullscreen() === true && fullscreenOn.get() === true;
+      delete d.webkitFullscreenElement;
+      const back = syncFullscreen() === false && fullscreenOn.get() === false;
+      const btn = readFileSync('src/ui/ScreenButton.tsx', 'utf8');
+      const click = btn.slice(btn.indexOf('onClick='), btn.indexOf('aria-label='));
+      const direct = click.includes('askFullscreen()') && !/await|setTimeout|\.then\(|requestAnimationFrame/.test(click);
+      const fs = readFileSync('src/core/fullscreen.ts', 'utf8');
+      const resync = ['resize', 'focus'].every((e) => fs.includes(`window.addEventListener('${e}', sync)`)) && fs.includes("document.addEventListener('visibilitychange', sync)");
+      const css = readFileSync('src/index.css', 'utf8');
+      const help = css.slice(css.indexOf('.screen-help {'), css.indexOf('}', css.indexOf('.screen-help {')));
+      const clear = /top: calc\(max\(0\.75rem, env\(safe-area-inset-top\)\) \+ 3rem\)/.test(help);
+      check('the ⛶ button asks for full screen in the tap itself, asks plainly when the option is refused, leaves even where the standard exit is refused, keeps its icon on the document\'s word, and its helper never covers it',
+        inTap && retried && out && wk && back && direct && resync && clear && unhandled.length === 0,
+        `tap ${inTap} retry ${retried} out ${out} webkit ${wk} back ${back} direct ${direct} resync ${resync} clear ${clear} | ${log.join('>')}${unhandled.length ? ` | ${unhandled.length} unhandled` : ''}`);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      delete d.fullscreenElement;
+      delete d.webkitFullscreenElement;
+      delete d.documentElement;
+      delete d.exitFullscreen;
+      delete d.webkitExitFullscreen;
+      fullscreenOn.set(false);
+    }
+  })();
 
   // ---- the TURN relay (functions/api/turn.ts, net/iceServers.ts): players who cannot reach each other directly meet through it
   {

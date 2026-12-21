@@ -15,6 +15,7 @@ import { MapPanel, MiniMap } from './CampusMap';
 import { ActivityCard } from './ActivityCard';
 import { SoundButton } from './SoundButton';
 import { ScreenButton } from './ScreenButton';
+import { OnlinePill } from './OnlinePill';
 import type { Vitals } from '../core/data/freshness';
 import { FreshnessChip } from './FreshnessChip';
 import { PerkChips } from './canteen/PerkChips';
@@ -267,6 +268,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 </span>
               </button>
               <span className="hud-strip-arrow hidden sm:inline" aria-hidden="true">→</span>
+              <OnlinePill />
               <SoundButton className="hud-strip-item px-2" />
               <ScreenButton className="hud-strip-item px-2" />
               <button

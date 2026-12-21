@@ -4659,10 +4659,12 @@
   }
 }
 /* ---- The ⛶ button's helper (ui/ScreenHelp.tsx): one line at the top, inside Instagram's browser how to get landscape, with Copy Link and ✕ */
+/* Under the top status strip, never over it: once it sat on the strip (z 70, nearly full width on an upright phone) and took every later tap
+   on the ⛶ button and the settings until it was closed or the phone turned. The strip is at most 42 px tall below the HUD's own padding */
 .screen-help {
   position: fixed;
   z-index: 70;
-  top: calc(max(0.5rem, env(safe-area-inset-top)) + 0.25rem);
+  top: calc(max(0.75rem, env(safe-area-inset-top)) + 3rem);
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -5460,4 +5462,33 @@
   margin-top: 0.55rem;
   display: flex;
   gap: 0.45rem;
+}
+
+/* The live count in the top status strip (ui/OnlinePill.tsx): a green dot, the number, the word. Not a button. On an upright phone the strip
+   has the row to itself and the word steps aside, so the strip still fits 360 px */
+.hud-online {
+  gap: 0.3rem;
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+  color: #d7dee0;
+}
+.hud-online:hover {
+  background: none;
+}
+.hud-online-dot {
+  width: clamp(7px, 2.2vh, 9px);
+  height: clamp(7px, 2.2vh, 9px);
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #3ddc84;
+  box-shadow: 0 0 0 2px rgb(61 220 132 / 0.22);
+}
+.hud-online-word {
+  font-weight: 600;
+  color: rgb(215 222 224 / 0.78);
+}
+@media (max-width: 430px) and (orientation: portrait) {
+  .hud-online-word {
+    display: none;
+  }
 }

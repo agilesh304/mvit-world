@@ -33,11 +33,20 @@ const SILENT_MS = 10000;
 const HIDDEN_MS = 25000;
 /** The broker never said a word, or the hub did not pick up: on to the next attempt */
 const BROKER_MS = 12000;
-const CONNECT_MS = 8000;
+/** For the link to the hub to open: ICE through a TURN relay on a busy mobile network can take a few seconds (a miss moves to the next channel) */
+const CONNECT_MS = 10000;
 /** Without a network: the first pause, and the longest one */
 const RETRY_MS = [2000, 30000] as const;
 /** A later channel's hub knocks on the earlier ones this often, less often while nobody answers */
 const PROBE_MS = [10000, 60000] as const;
+/**
+ * Reconnecting (the hub left, slept or went quiet; a channel move): the others stay drawn where they stood this long, until the new hub's
+ * roster shows them again (crowd.ts `hold`). Longer than a hub hand-over takes (a jittered retry, the broker, ICE), short enough that
+ * somebody who really left does not linger
+ */
+export const GRACE_MS = 8000;
+/** A link that lasted this long was a good one: the next loss starts the back-off again from the shortest pause */
+const STEADY_MS = 30000;
 
 type PeerCtor = typeof import('peerjs').Peer;
 type Peer = import('peerjs').Peer;
@@ -129,6 +138,9 @@ export function createCampus(io: CampusIO) {
     sentAt: 0,
     retry: 0,
     timer: 0,
+    /** losses of the hub in a row, each soon after the last: the next attempt waits longer (`relink`) */
+    flaps: 0,
+    linkedAt: 0,
   };
 
   const publish = () => {
@@ -143,7 +155,11 @@ export function createCampus(io: CampusIO) {
     for (const [id, g] of net.guests) if (id !== except) post(g.conn, msg);
   };
 
-  function drop(): void {
+  /**
+   * Off the channel. `keep`: only for a moment (a reconnect), so everyone stays drawn for GRACE_MS and is matched up again by their card
+   * (all on screen used to vanish together and pop back seconds later). Leaving the campus or a hidden tab clears them at once
+   */
+  function drop(keep = false): void {
     net.run++;
     io.stop(net.retry);
     io.stop(net.timer);
@@ -155,7 +171,8 @@ export function createCampus(io: CampusIO) {
     net.guests.clear();
     net.sent = '';
     net.sentAt = 0;
-    crowd.clear();
+    if (!keep) crowd.clear();
+    else if (crowd.hold(io.now() + GRACE_MS)) io.after(GRACE_MS + 50, () => crowd.expire(io.now()) && publish());
     publish();
     try {
       peer?.destroy(); // closes its connections too
@@ -164,9 +181,17 @@ export function createCampus(io: CampusIO) {
     }
   }
   function again(ms: number, channel = net.channel): void {
-    drop();
+    drop(true);
     net.channel = channel % CHANNELS;
     if (net.wanted) net.retry = io.after(ms, () => void claim());
+  }
+  /**
+   * The hub closed or went quiet. Everyone on the channel learns it at the same moment, so each waits its own random pause before going for
+   * the hub's id (one gets it, the rest visit); and a link that keeps breaking waits longer each time, never a storm of resets
+   */
+  function relink(): void {
+    net.flaps = net.linkedAt && io.now() - net.linkedAt < STEADY_MS ? Math.min(net.flaps + 1, 4) : 0;
+    again((300 + Math.random() * 1500) * 1.6 ** net.flaps);
   }
   /** No broker: soon again, then less and less often */
   function offline(): void {
@@ -334,6 +359,7 @@ export function createCampus(io: CampusIO) {
       net.probeGap = PROBE_MS[0];
       net.probeAt = io.now() + 2500; // the first knock soon
       net.probeNext = 0;
+      net.linkedAt = io.now();
       startTicking();
       publish();
     });
@@ -382,7 +408,7 @@ export function createCampus(io: CampusIO) {
       conn.on('open', () => {
         if (!live()) return;
         net.misses = 0;
-        net.hostHeard = io.now();
+        net.hostHeard = net.linkedAt = io.now();
         post(conn, { t: 'hi', card: net.card });
         for (const book of hypeChunks(io.votes.all())) post(conn, { t: 'hype', book });
         startTicking();
@@ -416,12 +442,12 @@ export function createCampus(io: CampusIO) {
           const p = typeof msg.from === 'string' ? crowd.people.get(msg.from) : undefined;
           if (p && isNoteId(msg.id)) events.noted(p, msg.id);
         } else if (msg.t === 'hype') takeHype(msg.book);
-        else if (msg.t === 'full') again(400, net.channel + 1);
+        else if (msg.t === 'full') again(400 + Math.random() * 800, net.channel + 1);
         // the hub that sent us goes first; spread out, so that one of us does not take the place before it is needed
         else if (msg.t === 'move' && Number.isInteger(msg.channel) && msg.channel >= 0) again(700 + Math.random() * 1200, msg.channel);
       });
       const gone = () => {
-        if (live()) again(300 + Math.random() * 1500);
+        if (live()) relink();
       };
       conn.on('close', gone);
       conn.on('error', gone);
@@ -436,7 +462,7 @@ export function createCampus(io: CampusIO) {
       const mine = JSON.stringify(pose);
       const due = mine !== net.sent || now - net.sentAt > ALIVE_MS;
       if (!net.hub) {
-        if (now - net.hostHeard > SILENT_MS) return again(300 + Math.random() * 2200);
+        if (now - net.hostHeard > SILENT_MS) return relink();
         if (due) post(net.host, { t: 'p', p: pose });
       } else {
         if (net.channel > 0 && now >= net.probeAt) {
@@ -465,13 +491,13 @@ export function createCampus(io: CampusIO) {
     });
   }
 
-  /** Gives the place on the channel up, until `wake` */
-  const sleep = drop;
+  /** Gives the place on the channel up, until `wake`: nobody is drawn meanwhile (a hidden tab, a page going away) */
+  const sleep = (): void => drop();
   /** Back: on the channel again if we are not (or no longer) on one */
   function wake(): void {
     if (!net.wanted || net.peer) return; // on a channel, or on the way to one
     net.fails = 0;
-    again(200);
+    again(200 + Math.random() * 600); // `online` comes to every phone on a Wi-Fi at once
   }
   /** On campus: join the channel, or change the card shown on it */
   function join(card: LiveCard): void {

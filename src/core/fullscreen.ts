@@ -63,19 +63,32 @@ function landscapeDue(): void {
 
 /** True while full screen; follows Esc and the system back gesture too */
 export const fullscreenOn = createStore(false);
-if (typeof document !== 'undefined') {
-  const sync = () => {
-    const on = isFullscreen();
-    fullscreenOn.set(on);
-    if (on) landscapeDue(); // also where the request gives no promise (older WebKit)
-  };
+/**
+ * The ⛶ icon from the document itself (`fullscreenElement`, WebKit's too), never from what was asked. On the change events, and also on a
+ * resize, a return to the tab and focus: a phone's keyboard going up and down, or a browser that skipped the event, can never leave the
+ * icon saying the wrong thing
+ */
+export function syncFullscreen(): boolean {
+  const on = isFullscreen();
+  if (fullscreenOn.get() !== on) fullscreenOn.set(on);
+  if (on) landscapeDue(); // also where the request gives no promise (older WebKit)
+  return on;
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  const sync = () => void syncFullscreen();
   document.addEventListener('fullscreenchange', sync);
   document.addEventListener('webkitfullscreenchange', sync);
+  document.addEventListener('visibilitychange', sync);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', sync);
+    window.addEventListener('focus', sync);
+  }
 }
 
 /** The request itself, synchronous: with `navigationUI: 'hide'`, plain where a browser refuses that option, or WebKit's own */
-function requestOn(el: FsEl): Promise<void> | void {
+function requestOn(el: FsEl, plain = false): Promise<void> | void {
   if (typeof el.requestFullscreen === 'function') {
+    if (plain) return el.requestFullscreen();
     try {
       return el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
     } catch {
@@ -106,7 +119,19 @@ export function enterFullscreen(landscape = true): void {
   }
   if (asked && typeof (asked as Promise<void>).then === 'function') {
     (asked as Promise<void>).then(landscapeDue, () => {
-      wantLandscape = false; // full screen refused: no lock to ask for
+      // a browser that refuses the option by rejecting (not throwing) still has the tap's activation (a refusal never uses it): once more, plain
+      if (isFullscreen()) return;
+      let again: Promise<void> | void = undefined;
+      try {
+        again = requestOn(d.documentElement as FsEl, true);
+      } catch {
+        /* refused */
+      }
+      if (again && typeof (again as Promise<void>).then === 'function')
+        (again as Promise<void>).then(landscapeDue, () => {
+          wantLandscape = false; // full screen refused: no lock to ask for
+        });
+      else wantLandscape = false;
     });
   }
 }
@@ -115,11 +140,28 @@ export function exitFullscreen(): void {
   const d = doc();
   if (!d || !isFullscreen()) return;
   try {
+    // the standard way where there is one, WebKit's own if that is refused or missing; the icon follows whatever the document says after
     const out = d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.();
-    if (out && typeof (out as Promise<void>).catch === 'function') (out as Promise<void>).catch(() => undefined);
+    if (out && typeof (out as Promise<void>).then === 'function')
+      (out as Promise<void>).then(
+        () => void syncFullscreen(),
+        () => {
+          try {
+            if (isFullscreen()) d.webkitExitFullscreen?.();
+          } catch {
+            /* already out */
+          }
+          syncFullscreen();
+        }
+      );
   } catch {
-    /* already out */
+    try {
+      d.webkitExitFullscreen?.();
+    } catch {
+      /* already out */
+    }
   }
+  syncFullscreen();
 }
 
 export const toggleFullscreen = (): void => (isFullscreen() ? exitFullscreen() : enterFullscreen());

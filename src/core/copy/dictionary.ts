@@ -44,6 +44,9 @@ export interface Copy {
     fastHint: string;
     fullHint: string;
     profileHint: string;
+    /** the top strip's live count: the word after the number, and what it means */
+    online: string;
+    onlineHint(n: number): string;
     talkTo(name: string): string;
     /** the chip next to another player or a student (F) */
     waveAt(name: string): string;
@@ -741,6 +744,8 @@ const GENERAL: Copy = {
     fastHint: 'Lighter graphics, steadier frames. Best on phones',
     fullHint: 'Full detail. Pick Smooth if the campus stutters',
     profileHint: 'Your profile and progress',
+    online: 'online',
+    onlineHint: (n) => (n === 1 ? 'Only you on campus right now' : `${n} students on campus right now, you included`),
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
     chatWith: (name) => `💬 Chat with ${name}`,
@@ -1947,6 +1952,8 @@ const LOCAL: Copy = {
     fastHint: 'Lag illaama odum. Phone ku idhu thaan best',
     fullHint: 'Full gethu detail. Phone heat aagudha? Smooth ku maathu',
     profileHint: 'Un profile, un attendance',
+    online: 'online',
+    onlineHint: (n) => (n === 1 ? 'Ippo campus la nee mattum dhaan' : `Ippo campus la ${n} per irukaanga, nee um serthu`),
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,
     chatWith: (name) => `💬 ${name} kitta pesu`,
