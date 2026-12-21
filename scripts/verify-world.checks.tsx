@@ -167,7 +167,8 @@ import { Sheet } from '../src/ui/Sheet';
 import { ScrollArea } from '../src/ui/ScrollArea';
 import { VibeToggle } from '../src/ui/VibeToggle';
 import { PenLobby } from '../src/ui/penFight/PenLobby';
-import { validDuelCode } from '../src/core/league/squad';
+import { DUEL_LEFT_MS, afterLeave, duelLeftIn, validDuelCode } from '../src/core/league/squad';
+import { applyDrops } from '../src/core/league/drops';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
 import { reportReply } from '../functions/api/chat/report';
@@ -2975,6 +2976,52 @@ console.log('\n== Live students and votes ==');
       check('a Preview deploy (and a test copy here) meets only Preview players on a lane of its own, so no Production hub on an older build strips the duel flag; ?chan=live joins the live campus, ?chan=<name> a private lane; the hub tells its guests it passes duels on',
         faults.length === 0, faults.slice(0, 4).join('; ') || `${hubId(0)} / ${hubId(0, 'pv')}`);
     }
+  }
+  // ---- A 1v1 Ground League duel when one of them leaves (host or guest, a bye, a dropped link): no bot takes the seat, the match stops,
+  // "<Name> left the duel", back to campus after 6 s. A regular room still hands the seat to a bot
+  {
+    const faults: string[] = [];
+    const setup: LeagueSetup = { seed: 7, teamSize: 1, target: 5, humans: [{ team: 'blue', slot: 0, name: 'Agi', peer: 'local' }, { team: 'orange', slot: 0, name: 'Divya', peer: 'g1' }], bots: false, nonce: 1 };
+    const base = { ...squad.get(), phase: 'match' as const, mode: 'showdown' as const, code: 'room123456', net: 'open' as const, error: null, bots: false, setup, duel: true, left: null };
+    const hostSide = { ...base, role: 'host' as const, self: 'local', members: [{ id: 'local', name: 'Agi', colour: '#123456', host: true, team: 'blue' as const, slot: 0 }, { id: 'g1', name: 'Divya', colour: '#654321', host: false, team: 'orange' as const, slot: 0 }] };
+    const guestSetup: LeagueSetup = { ...setup, humans: [{ ...setup.humans[0], peer: 'host-peer' }, { ...setup.humans[1], peer: 'me-peer' }] };
+    const guestSide = { ...base, role: 'guest' as const, self: 'me-peer', setup: guestSetup, members: [{ ...hostSide.members[0], id: 'host-peer' }, { ...hostSide.members[1], id: 'me-peer' }] };
+    const botsAfter = (s: typeof hostSide, leaver: string, me: number) => {
+      const r = afterLeave(s, leaver, 1000);
+      const m = createMatch(matchWorld(false), { seed: 7, teamSize: 1, target: 5, humans: (r.next.setup ?? s.setup!).humans, bots: false, countdown: 0 });
+      const drops = r.bot ? [{ peer: leaver }] : [];
+      const made = applyDrops(m, r.next.setup ?? s.setup, me, drops, {});
+      return { r, made, bots: m.athletes.filter((a) => a.bot).length, athletes: m.athletes.length };
+    };
+    // the guest leaves (bye or a dropped link): on the host, no bot, the match stops with Divya's name
+    const g = botsAfter(hostSide, 'g1', 0);
+    if (g.r.bot || g.made !== 0 || g.bots !== 0 || g.r.next.left?.name !== 'Divya' || g.r.next.left?.at !== 1000 || g.athletes !== 2) faults.push(`guest left: bot ${g.r.bot} made ${g.made} bots ${g.bots} left ${JSON.stringify(g.r.next.left)}`);
+    // the host leaves: on the guest, no bot and no match run on alone (no ownSetup, still the host's setup), Agi's name
+    const h = botsAfter(guestSide, 'host', 1);
+    if (h.r.bot || h.made !== 0 || h.bots !== 0 || h.r.next.left?.name !== 'Agi' || h.r.next.setup !== guestSetup || h.r.next.net !== 'off' || h.r.next.error !== null) faults.push(`host left: bot ${h.r.bot} made ${h.made} bots ${h.bots} left ${JSON.stringify(h.r.next.left)}`);
+    // a second word (the bye, then the link closing) keeps the first moment; somebody unknown changes nothing
+    if (afterLeave(g.r.next, 'g1', 5000).next.left?.at !== 1000 || afterLeave(h.r.next, 'host', 5000).next.left?.at !== 1000 || afterLeave(hostSide, 'nobody', 1000).next !== hostSide) faults.push('a second leave moved the clock');
+    // a regular room: the guest's seat still goes to a bot, a guest left by its host plays on against bots
+    const reg = botsAfter({ ...hostSide, duel: false }, 'g1', 0);
+    const regHost = afterLeave({ ...guestSide, duel: false }, 'host', 1000);
+    if (!reg.r.bot || reg.made !== 1 || reg.r.next.left !== null || !regHost.bot || regHost.next.error !== 'hostLeft' || regHost.next.role !== 'solo') faults.push(`regular room: bot ${reg.r.bot} made ${reg.made} hostLeft ${regHost.next.error}`);
+    // the way back: "Back to campus (6)" counting down, home at 6 s; App leaves after DUEL_LEFT_MS; the match stands still meanwhile
+    const counts = [0, 1, 5999, 6000, 9000].map((t) => duelLeftIn({ at: 1000 }, 1000 + t)).join();
+    if (DUEL_LEFT_MS !== 6000 || counts !== '6,6,1,0,0' || duelLeftIn(null, 0) !== 0) faults.push(`countdown ${counts}`);
+    const app = readFileSync('src/App.tsx', 'utf8');
+    const hud = readFileSync('src/ui/league/MatchHUD.tsx', 'utf8');
+    const scene = readFileSync('src/core/league/MatchScene.tsx', 'utf8');
+    const sq = readFileSync('src/core/league/squad.ts', 'utf8');
+    if (!/league\.current\.leave\(\), Math\.max\(0, duelLeft\.at \+ DUEL_LEFT_MS - Date\.now\(\)\)/.test(app)) faults.push('App does not go back after 6 s');
+    if (!hud.includes('copy.duel.left(left.name)') || !hud.includes('copy.duel.backIn(duelLeftIn(left, Date.now()))') || !hud.includes('{view.over && !left && (')) faults.push('no "left the duel" card');
+    if (!scene.includes('const dt = paused || room.left ? 0 :') || !scene.includes('applyDrops(m, setup, meId, netDrops, remoteInputs)')) faults.push('the match does not stop');
+    // DUEL_LEAVE: a bye goes out before the links close (leaving, leaving the room, the page going), and either end takes it as a leave
+    if (!sq.includes('teardown(sayBye());\n  patch({ role: \'solo\', code: null, net: \'off\', members: [selfMember(true)], self: \'local\', phase: \'lobby\', setup: null, duel: false, left: null });'.replace(/\n/g, sq.includes('\r\n') ? '\r\n' : '\n')) ||
+      (sq.match(/teardown\(sayBye\(\)\)/g) ?? []).length !== 2 || !sq.includes("addEventListener?.('pagehide', () => void sayBye())") || !sq.includes("if (msg.t === 'bye') {\n        gone();".replace(/\n/g, sq.includes('\r\n') ? '\r\n' : '\n')) || !sq.includes("else if (msg.t === 'bye') gone();"))
+      faults.push('no bye before the link closes');
+    for (const c of [COPY.general, COPY.local]) if (!c.duel.left('Divya').includes('Divya') || !c.duel.backIn(6).includes('6')) faults.push('copy');
+    check('a 1v1 Ground League duel: the guest or the host leaving (a bye first, or the link dropping) never puts a bot in their seat or plays on alone; the match stops, "<Name> left the duel" (both voices), back to campus after 6 s; a regular room still fills the seat with a bot',
+      faults.length === 0, faults.slice(0, 4).join('; ') || `countdown ${counts}`);
   }
   // the hub passes a duel message to its addressee alone, checked, one per 0.4 s per guest
   {

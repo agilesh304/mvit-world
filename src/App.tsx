@@ -144,7 +144,7 @@ import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
-import { DUEL_JOIN_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
+import { DUEL_JOIN_MS, DUEL_LEFT_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { duelSelf, duels } from './core/duel/duelLive';
 import { DuelBar } from './ui/DuelBar';
 import { DuelWait } from './ui/league/DuelWait';
@@ -1622,7 +1622,14 @@ export function App() {
   }, [session]);
   // a 1v1 League duel that never starts (the other player never came, or their room could not be reached): back to campus with a word
   const duelWaiting = leagueOn && room.duel && room.phase === 'lobby' && curtain === 'off';
-  const duelFailed = duelWaiting && room.error !== null;
+  const duelFailed = duelWaiting && (room.error !== null || room.left !== null);
+  // the other player left mid-match (squad.ts afterLeave: no bot takes over): "<Name> left the duel", then back to campus after 6 s
+  const duelLeft = leagueOn && room.duel && room.phase === 'match' ? room.left : null;
+  useEffect(() => {
+    if (!duelLeft) return;
+    const id = window.setTimeout(() => league.current.leave(), Math.max(0, duelLeft.at + DUEL_LEFT_MS - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [duelLeft]);
   useEffect(() => {
     if (!duelWaiting) return;
     const name = duelRival ?? '';

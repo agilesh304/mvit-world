@@ -6,7 +6,7 @@ import { thumbStick } from '../../core/controller/sprintStick';
 import { mobileControlState } from '../../core/controller/MobileControls';
 import { GEAR_ORDER, MATCH, type GearId } from '../../core/league/leagueRules';
 import { TEAM_COLOURS, type Team } from '../../core/league/arenaLayout';
-import { squad, squadToLobby } from '../../core/league/squad';
+import { duelLeftIn, squad, squadToLobby } from '../../core/league/squad';
 import { askFullscreen } from '../../core/fullscreen';
 import { setDrum } from '../../core/audio/worldAmbience';
 import { hudEditing, hudStyle, useHudLayout } from '../../core/league/hudLayout';
@@ -143,8 +143,17 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   useEffect(() => {
     if (over && duel && backIn <= 0) leaveRef.current();
   }, [over, duel, backIn]);
+  // a duel's other player left (squad.ts afterLeave): the match stands still, a card says who, and App takes this player back after 6 s
+  const left = room.duel ? room.left : null;
+  const [, setTick] = useState(0);
   useEffect(() => {
-    if (!over) return;
+    if (!left) return;
+    const id = window.setInterval(() => setTick((n) => n + 1), 500);
+    return () => window.clearInterval(id);
+  }, [left]);
+  const stopped = over || !!left;
+  useEffect(() => {
+    if (!stopped) return;
     thumbStick.release();
     leagueInput.fire = false;
     leagueInput.highFive = false;
@@ -156,7 +165,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
     setJumping(false);
     setZoomOn(false);
     if (document.pointerLockElement) document.exitPointerLock?.();
-  }, [over]);
+  }, [stopped]);
   // kneeling drops the zoom
   useEffect(() => {
     if (!kneeling || !touch) return;
@@ -431,8 +440,22 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
         </div>
       )}
 
+      {/* a duel's other player left: no bot takes their place, the match ends here */}
+      {left && (
+        <div className="league-end-wrap pointer-events-auto" data-ui-control="true">
+          <div className="league-end panel" role="dialog" aria-label={copy.duel.left(left.name)}>
+            <div className="px-5 pt-5 pb-5 text-center">
+              <div className="font-display text-[22px] leading-tight font-extrabold">{copy.duel.left(left.name)}</div>
+              <button type="button" onClick={onLeave} className="action-button mt-4 w-full px-4 text-[15px]">
+                {copy.duel.backIn(duelLeftIn(left, Date.now()))}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* the end */}
-      {view.over && (
+      {view.over && !left && (
         <div className="league-end-wrap pointer-events-auto" data-ui-control="true">
           <div className="league-end panel" role="dialog" aria-label={view.over.winner === 'draw' ? t.end.draw : t.end[view.over.winner]}>
             <div className="flex">

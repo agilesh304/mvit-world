@@ -16,9 +16,9 @@ import { drumSolid, matchWorld } from './matchWorld';
 import { createMatchVisuals } from './matchVisuals';
 import { GEAR, GEAR_ORDER, MATCH, SPLASH } from './leagueRules';
 import { LOCK, lockTurn, newLock, updateLock } from './aimLock';
-import { athleteAt, sameSeat } from './seats';
+import { athleteAt } from './seats';
 import { createMatch, crosshairTarget, flightPath, handAt, handY, launchAim, liftable, lob, mvpOf, nextGear, stepMatch, type MatchEvent, type MatchState, type PlayerInput } from './leagueMatch';
-import { createBrain } from './leagueBots';
+import { applyDrops } from './drops';
 import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from './matchNet';
 import { netDrops, remoteInputs, sendInput, sendSnapshot, snapInbox, squad, squadToLobby, startSquadMatch, type LeagueSetup } from './squad';
 import { leagueAim, leagueBody, leagueInput, leagueMove, leagueView, lookBy, pointerLock, type IncomingSplash, type LeagueMove, type MatchFeedLine, type MatchView } from './leagueLive';
@@ -323,20 +323,12 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       if (inLobby) lobbyShot(size.width / Math.max(1, size.height));
       return;
     }
-    const dt = paused ? 0 : Math.min(delta, 0.05);
+    const dt = paused || room.left ? 0 : Math.min(delta, 0.05);
     const me = m.athletes[meId] ?? m.athletes[0];
 
-    // somebody left mid-match: a guest's seat goes to a bot (host); the host gone, every other seat does and this screen runs on (guest)
-    while (netDrops.length) {
-      const drop = netDrops.shift()!;
-      for (const a of m.athletes) {
-        const h = setup?.humans.find((x) => x.peer === drop.peer && sameSeat(x, a));
-        if (a.id === meId || a.bot || (drop.peer !== 'host' && !h)) continue;
-        a.bot = true;
-        a.brain = createBrain(m, a);
-        delete remoteInputs[a.id];
-      }
-    }
+    // somebody left mid-match: a guest's seat goes to a bot (host); the host gone, every other seat does and this screen runs on (guest).
+    // Never in a duel (squad.ts afterLeave): there the match stops where it stands and the HUD says who left
+    applyDrops(m, setup, meId, netDrops, remoteInputs);
     const runsHere = squad.get().role !== 'guest';
     // shots only: kneel (the pill above the gear bar) and a full feed (three lines) once the match is on
     // (a teammate's High-Five would lift the staged kneel: it is held down for the shot)
