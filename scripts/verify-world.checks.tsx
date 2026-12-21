@@ -103,7 +103,16 @@ import {
 import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
 import { askFullscreen, enterFullscreen, fullscreenOn, isInAppBrowser, syncFullscreen } from '../src/core/fullscreen';
 import { GRACE_MS } from '../src/core/presence/campusNet';
-import { onlineCount } from '../src/ui/OnlinePill';
+import { OnlinePill, onlineCount, onlineSplit } from '../src/ui/OnlinePill';
+import { campusNet as campusNetStore, campusVia as campusViaStore } from '../src/core/presence/campusNet';
+import { crashBoxOn, crashLines } from '../src/ui/crashBox';
+import { CrashBoundary } from '../src/ui/CrashBoundary';
+import { CHANNELS as CAMPUS_CHANNELS } from '../src/core/presence/campusNet';
+import { TALLY, presenceAsked, readTotal } from '../src/core/presence/presenceTotal';
+import { campusLane as laneOf, hubId as hubIdOf, readHubId } from '../src/core/presence/lane';
+import { PRESENCE_CHANNELS, forgetPresence, presenceReply, readBeat } from '../functions/api/presence';
+import { CLOSE, ROOM, ROOM_LIMITS, RoomCore, closeReply, guardSockets, type Budget, type RoomPort, type Seat } from '../src/core/room/roomCore';
+import { roomReply } from '../functions/api/room';
 import { SCREEN_ICON, ScreenButton } from '../src/ui/ScreenButton';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
@@ -142,10 +151,10 @@ import { linesFor, readingTime } from '../src/core/scenic/subtitles';
 import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { drawChitCard } from '../src/ui/festive/chitCard';
-import { syncVotes, type Ask } from '../src/core/data/voteSync';
+import { EVERY_MS as VOTE_EVERY_MS, FRESH_MS as VOTE_FRESH_MS, syncVotes, type Ask } from '../src/core/data/voteSync';
 import { FULL_CHAT_CARD, ROCK_BEACH_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
-import { onRequestGet, onRequestPost } from '../functions/api/votes';
+import { VOTES_CACHE_S, forgetVotes, onRequestGet, onRequestPost, votesGet, votesPost, type EdgeCache } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
 import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
 import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
@@ -186,7 +195,9 @@ import { rpc, restRoot } from '../src/server/supabase';
 import { CHAT_WORD_COUNT, chatBlocked, chatTokens } from '../src/server/chatWords';
 import { CHAT, chatShape, isNoteId } from '../src/core/chat/chatShape';
 import { STUN, peerOptions, readRelays, relays, resetRelays } from '../src/core/net/iceServers';
-import { FakeWorld } from './fake-broker';
+import { FakeRoom, FakeWorld } from './fake-broker';
+import { MAX_CROWD, GLIDE } from '../src/core/presence/crowd';
+import { ROOM_CLIENT, roomWanted } from '../src/core/room/roomClient';
 import { bragKind, drawBragCard, type Brag } from '../src/ui/penFight/bragCard';
 import { SHARE_SIZE } from '../src/ui/shareImage';
 import { STICK, SprintStick, walkPace } from '../src/core/controller/sprintStick';
@@ -458,6 +469,8 @@ const stops: Array<{ name: string; p: readonly [number, number, number] }> = [{ 
 // and a grid over the whole map, because the dearest view is not always at a destination
 for (let x = WALKABLE_EXTENT.minX + 6; x < WALKABLE_EXTENT.maxX; x += 10) for (let z = WALKABLE_EXTENT.minZ + 6; z < WALKABLE_EXTENT.maxZ; z += 10) if (inWalkable(x, z)) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
 const heaviest: Record<string, number> = {};
+/** each tier's busiest view and busiest frame with the shadow redraw, avatars included (the 50-player room check reads them) */
+const worstCalls: Record<string, { view: number; frame: number }> = {};
 {
   // Smooth's GPU savings (phone at 950 x 426): one shadow tap, and the far trees as its casters
   check('Smooth reads the shadow map with four plain taps (three\'s five-tap Vogel PCF block was found and replaced)', SMOOTH_SHADOW !== null && !SMOOTH_SHADOW.includes('vogelDiskSample( 1') && SMOOTH_SHADOW.includes('vec2 q = radius * 0.5;'));
@@ -524,6 +537,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     }
   }
   heaviest[tier] = worst.tris;
+  worstCalls[tier] = { view: worst.calls, frame: refresh.calls };
   console.log(`INFO  ${tier} profile: busiest view ${profile.calls} calls at ${profile.at}: ${tally(profile.view)}`);
   console.log(`INFO  ${tier} profile: busiest shadow pass ${profile.shadowCalls} calls at ${profile.shadowAt}: ${tally(profile.shadow)}`);
   check(`${tier}: worst view stays within ${MAX_CALLS} draw calls`, worst.calls <= MAX_CALLS, `${worst.calls} calls, ${num(worst.tris)} triangles at ${worst.at}`);
@@ -3687,6 +3701,8 @@ console.log('\n== Live students and votes ==');
     for (const c of real) if (!VOTE_CARDS.includes(c)) faults.push(`the server does not know ${c}`);
     if (JSON.stringify({ cards: VOTE_CARDS }).length > 1000) faults.push('one voter\'s cards do not fit KV metadata (1024 bytes)');
     store.set('voter:oldoldold0', { cards: [UPVOTE] }); // voted last week
+    forgetVotes();
+    await onRequestGet({ request: new Request('https://x/api/votes'), env: { VOTES: kv } }); // a device asks first (syncVotes), as every one does
     await post(JSON.stringify({ me: 'firstfirst', cards: [UPVOTE, 'nonsense'] }), kv);
     const second = (await (await post(JSON.stringify({ me: 'secondseco', cards: [UPVOTE, STORY_CARD] }), kv)).json()) as { book: Record<string, string[]>; kept: boolean };
     await post(JSON.stringify({ me: 'secondseco', cards: ['gate-sprint'] }), kv);
@@ -3722,6 +3738,97 @@ console.log('\n== Live students and votes ==');
     const same = hypeCount(hype.get().book, UPVOTE);
     hype.set(kept);
     check('an upvote reaches a device that opens the site later; without the server or a network nothing is lost', sent === 'synced' && later === 4 && store.has('voter:thirdthird') && absent === 'absent' && down === 'offline' && same === 4, `${later} upvotes`);
+  }
+
+  // ---- the vote server's KV lists (1,000 a day): one listing per data centre per 5 minutes through the edge cache, none for a vote
+  {
+    const store = new Map<string, unknown>([['voter:alreadyher', { cards: [UPVOTE] }]]);
+    const writes: Array<[string, string, unknown]> = [];
+    let lists = 0;
+    let refuse = false;
+    const kv = {
+      list: async () => {
+        lists++;
+        return { keys: [...store].map(([name, metadata]) => ({ name, metadata })), list_complete: true };
+      },
+      getWithMetadata: async (k: string) => ({ metadata: store.get(k) ?? null }),
+      put: async (k: string, v: string, o: { metadata: unknown }) => {
+        if (refuse) throw new Error('KV: daily write limit');
+        writes.push([k, v, structuredClone(o)]);
+        store.set(k, o.metadata);
+      },
+    };
+    // caches.default as Cloudflare runs it: a response kept for its max-age, on this test's clock
+    let now = Date.UTC(2026, 11, 22, 10, 0, 0);
+    const clock = () => now;
+    const shelf = new Map<string, { body: string; until: number }>();
+    const cache: EdgeCache = {
+      match: async (r) => {
+        const e = shelf.get(r.url);
+        return e && e.until > now ? new Response(e.body) : undefined;
+      },
+      put: async (r, res) => {
+        const age = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')?.[1] ?? 0);
+        shelf.set(r.url, { body: await res.text(), until: now + age * 1000 });
+      },
+    };
+    const PV = 'fix-votes.mvit-world.pages.dev';
+    const get = async (c: EdgeCache | null = cache, host = PV) => {
+      const r = await votesGet(new Request(`https://${host}/api/votes`), kv, c, clock);
+      return { src: r.headers.get('x-votes-cache'), book: ((await r.json()) as { book: Record<string, string[]> }).book };
+    };
+    const vote = async (me: string) => {
+      const r = await votesPost(new Request(`https://${PV}/api/votes`, { method: 'POST', body: JSON.stringify({ me, cards: [UPVOTE] }) }), kv, cache, clock);
+      return { src: r.headers.get('x-votes-cache'), body: (await r.json()) as { book: Record<string, string[]>; kept: boolean } };
+    };
+    const seen: string[] = [];
+    forgetVotes();
+    const first = await get(); // a cold data centre: one listing, kept at the edge
+    forgetVotes(); // another isolate, same data centre
+    const second = await get();
+    const listsAfterTwo = lists;
+    const cast = await vote('newvoter01');
+    forgetVotes();
+    const third = await get(); // the vote is in the edge copy, still no listing
+    seen.push(first.src!, second.src!, cast.src!, third.src!);
+    const written = JSON.stringify(writes[0]) === JSON.stringify(['voter:newvoter01', '', { metadata: { cards: [UPVOTE] } }]);
+    now += (VOTES_CACHE_S - 1) * 1000; // the vote did not stretch the copy's life: it ends 5 minutes after its listing
+    forgetVotes();
+    const late = await get();
+    now += 2000;
+    forgetVotes();
+    const fresh = await get();
+    seen.push(late.src!, fresh.src!);
+    const listsAt5 = lists;
+    // a vote KV refuses is left out (the device sees it missing and sends it again), and never reaches the edge copy
+    refuse = true;
+    const refused = await vote('refusedone');
+    refuse = false;
+    forgetVotes();
+    const after = await get();
+    // no edge cache (a host without one): an isolate lists once, then serves its memory for LIST_MS
+    forgetVotes();
+    const bare1 = await get(null);
+    const bare2 = await get(null);
+    // Production's summary and Preview's are kept apart
+    forgetVotes();
+    const prod = await get(cache, 'mvit-world.pages.dev');
+    const voters = (b: Record<string, string[]>) => (b[UPVOTE] ?? []).slice().sort().join(',');
+    const voteTerms: Array<[string, boolean]> = [
+      ["sequence", seen.join() === 'MISS,HIT,HIT,HIT,HIT,MISS'],
+      ["lists", listsAfterTwo === 1 && listsAt5 === 2],
+      ["written as before", written],
+      ["old key kept", store.has('voter:alreadyher')],
+      ["vote in edge copy", voters(third.book) === 'alreadyher,newvoter01'],
+      ["vote answered", voters(cast.body.book).includes('newvoter01') && cast.body.kept],
+      ["refused left out", !refused.body.kept && !voters(refused.body.book).includes('refusedone') && !voters(after.book).includes('refusedone') && !store.has('voter:refusedone')],
+      ["no cache", bare1.src === 'MISS' && bare2.src === 'MEM'],
+      ["prod apart", prod.src === 'MISS'],
+      ["client pace", VOTE_EVERY_MS === 300_000 && VOTE_FRESH_MS >= 120_000 && VOTE_FRESH_MS <= 180_000 && /hypeLink\.keep = \(\) => void round\(true\)/.test(readFileSync('src/core/data/voteSync.ts', 'utf8'))],
+    ];
+    check('votes: a data centre lists KV once per 5 minutes (edge cache), a second ask is a HIT with no listing, a vote is written to its voter key exactly as before and added to the edge copy without listing, the copy still ends 5 min after its listing, a refused vote is left out to be sent again, Production and Preview kept apart; the client asks every 5 min and not on quick tab switches',
+      voteTerms.every(([, ok]) => ok),
+      `${seen.join(' ')}; lists ${listsAfterTwo} then ${listsAt5}; no cache ${bare1.src} ${bare2.src}${voteTerms.some(([, ok]) => !ok) ? '; failing: ' + voteTerms.filter(([, ok]) => !ok).map(([n]) => n).join(', ') : ''}`);
   }
   })());
 
@@ -8547,6 +8654,697 @@ pending.push((async () => {
     faults.length === 0 && parsed, faults.join('; ') || `${released} counted, all for 2027`);
   check('004_lanterns.sql is idempotent and locked down like 003: RLS with no policies, service-role functions only (security definer, empty search_path), nothing seeded, nothing dropped', sqlOk);
 })());
+
+// ================================================================ ₹0 multiplayer: the true online count (PeerJS) and the campus room (Sprint 1)
+console.log('\n== Online count across channels, campus room ==');
+// ---- 🟢 X online on PeerJS: the whole channel, not the name tags; and the hubs' summed total across channels (presenceTotal.ts)
+pending.push((async () => {
+  // ten on one channel: every pill says 10 (MOST_TAGS = 6 name tags and HERO_REMOTES = 7 heroes are drawing caps, not the count)
+  {
+    const w = new FakeWorld();
+    const ten = Array.from({ length: 10 }, (_, i) => w.device(`P${i}`));
+    ten.forEach((d) => d.enter());
+    await w.run(30);
+    const counts = ten.map((d) => onlineCount(d.campus.status.get()));
+    const live = readFileSync('src/core/presence/LiveLayer.tsx', 'utf8');
+    const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
+    check('🟢 X online counts the whole channel (hub and every guest, up to 16): ten players on one channel read 10 on every screen, never the 6 name tags or 7 heroes drawn',
+      counts.every((n) => n === 10) && ten.every((d) => d.campus.where().channel === 0) && /MOST_TAGS = 6/.test(live) && !/MOST_TAGS|HERO_REMOTES/.test(pill),
+      counts.join(','));
+  }
+  // a slow mobile path to the first hub (11 s, past CONNECT_MS): players 11-18 hop to the next channel and stay there (their knock back is as
+  // slow), so channel 0 alone would look stuck at 10. With the hubs' reports every screen reads 18; only the hubs ask, about every 45 s
+  {
+    const w = new FakeWorld();
+    w.presence = { rows: new Map(), calls: [], down: false };
+    const near = Array.from({ length: 10 }, (_, i) => w.device(`N${i}`));
+    const far = Array.from({ length: 8 }, (_, i) => w.device(`F${i}`, 0, false, '', [hubIdOf(0)]));
+    near.forEach((d) => d.enter());
+    await w.run(10);
+    far.forEach((d) => d.enter());
+    await w.run(90);
+    const all = [...near, ...far];
+    const where = all.map((d) => d.campus.where().channel).join('');
+    const split = near.every((d) => d.campus.where().channel === 0) && far.every((d) => d.campus.where().channel === 1);
+    const locals = all.map((d) => d.campus.status.get().others + 1);
+    const pills = all.map((d) => onlineCount(d.campus.status.get()));
+    const splits = all.map((d) => onlineSplit(d.campus.status.get()));
+    const callers = new Set(w.presence.calls.map((c) => c.by));
+    const hubNames = all.filter((d) => d.campus.where().hub).map((d) => w.presence!.calls.find((c) => c.channel === d.campus.where().channel)?.by);
+    const perHour = (w.presence.calls.length / 100) * 3600;
+    check('split channels (10 on the first, 8 on a slow path to the next) each read 18: their own count is 10 and 8, the hubs\' summed total 18; "10 in this view · 18 total" in the hint',
+      split && locals.slice(0, 10).every((n) => n === 10) && locals.slice(10).every((n) => n === 8) && pills.every((n) => n === 18) &&
+      splits[0]?.here === 10 && splits[0]?.total === 18 && splits[10]?.here === 8 && COPY.general.hud.onlineSplit(10, 18) === '10 in this view · 18 total',
+      `channels ${where}, local ${locals.join(',')}, pills ${pills.join(',')}`);
+    check('only a channel\'s hub reports (guests make no request): 2 callers here, about 80 requests an hour per channel, the channel and count it sends are its own',
+      callers.size === 2 && hubNames.every((n) => n && callers.has(n)) && w.presence.calls.length <= 6 && perHour <= 2 * (3600 / (TALLY.everyMs / 1000)) * 1.5 &&
+      w.presence.calls.every((c) => readHubId(c.hub)?.channel === c.channel && c.count >= 1 && c.count <= 16),
+      `callers ${[...callers].join(',')}, ${w.presence.calls.length} calls in 100 s, counts ${w.presence.calls.map((c) => `${c.channel}:${c.count}`).join(' ')}`);
+    // the first channel's hub leaves: through the hand-over its old guests never read less than the 17 still here
+    const hub0 = near.find((d) => d.campus.where().hub)!;
+    const rest = near.filter((d) => d !== hub0);
+    hub0.campus.sleep();
+    let lowest = Infinity;
+    for (let i = 0; i < 80; i++) {
+      await w.run(0.1);
+      for (const d of rest) lowest = Math.min(lowest, onlineCount(d.campus.status.get()) ?? 0);
+    }
+    // Supabase off or 005 never run: no total comes, and after TALLY.keepMs each channel reads its own count again
+    w.presence.down = true;
+    await w.run(TALLY.keepMs / 1000 + 50);
+    const back = [...rest, ...far].map((d) => onlineCount(d.campus.status.get()));
+    check('through a hub hand-over the pill never drops below the players still here (the total is kept, the max taken); with no total (no Supabase, 005 not run) it falls back to the channel\'s own count',
+      lowest >= 17 && back.slice(0, rest.length).every((n) => n === 9) && back.slice(rest.length).every((n) => n === 8),
+      `lowest ${lowest}, after ${back.join(',')}`);
+  }
+  // the pill's sums: the larger of the two, so a stale or low total never hides the players next to you
+  const floor = [onlineCount({ on: true, others: 9, total: 5 }), onlineCount({ on: true, others: 9, total: 18 }), onlineCount({ on: true, others: 0 }), onlineCount({ on: false, others: 0, total: 18 })];
+  check('the pill shows max(this channel, total): 10 with a stale total of 5, 18 with 18, nothing off campus; totals outside 1..64 are never taken',
+    floor.join() === '10,18,1,' && onlineSplit({ on: true, others: 9, total: 5 }) === null && [0, 65, 1.5, '18', null, -1].every((v) => readTotal(v) === null) && readTotal(64) === 64 &&
+    presenceAsked('mvit-world.pages.dev', '') && presenceAsked('e83cb7aa.mvit-world.pages.dev', '') && !presenceAsked('localhost', '') && presenceAsked('localhost', '?presence=1') &&
+    (['general', 'local'] as const).every((v) => COPY[v].hud.onlineSplit(10, 18).includes('10') && COPY[v].hud.onlineSplit(10, 18).includes('18')) &&
+    /\?net=1|get\('net'\) === '1'/.test(readFileSync('src/ui/OnlinePill.tsx', 'utf8')));
+})());
+
+// ---- /api/presence and 005_presence.sql: lanes never mix, only our pages write, null (200) when Supabase is not ready
+pending.push((async () => {
+  const SB = { SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_TESTKEY0000' };
+  const rows = new Map<string, { players: number; at: number }>();
+  const calls: string[] = [];
+  let broken = false;
+  let clock = 5_000_000;
+  const sum = (lane: string) => {
+    const fresh = [...rows].filter(([k, r]) => k.startsWith(`${lane}:`) && clock - r.at < 100000);
+    return { total: fresh.reduce((a, [, r]) => a + r.players, 0), channels: fresh.length };
+  };
+  const sb = (async (url: string, init: RequestInit) => {
+    const name = String(url).split('/rpc/')[1];
+    const args = JSON.parse(String(init.body)) as { p_lane: string; p_channel?: number; p_players?: number };
+    calls.push(`${name}(${args.p_lane}${args.p_channel !== undefined ? `,${args.p_channel},${args.p_players}` : ''})`);
+    if ((init.headers as Record<string, string>).apikey !== SB.SUPABASE_SECRET_KEY) return new Response('{}', { status: 401 });
+    if (broken) return new Response('{"message":"function public.presence_beat does not exist"}', { status: 404 });
+    if (name === 'presence_beat') rows.set(`${args.p_lane}:${args.p_channel}`, { players: args.p_players!, at: clock });
+    return new Response(JSON.stringify(sum(args.p_lane)), { status: 200 });
+  }) as unknown as typeof fetch;
+  const post = async (host: string, body: unknown, headers: Record<string, string> = { origin: `https://${host}` }, env = SB) => {
+    const r = await presenceReply(new Request(`https://${host}/api/presence`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }), env, sb, () => clock);
+    return { status: r.status, json: (await r.json()) as { total?: unknown; channels?: unknown; error?: unknown } };
+  };
+  const live = 'mvit-world.pages.dev';
+  const pv = 'feat-room.mvit-world.pages.dev';
+  const faults: string[] = [];
+  forgetPresence();
+  const a = await post(live, { channel: 0, hubId: hubIdOf(0), count: 10 }, { origin: `https://${live}`, 'cf-connecting-ip': '1.1.1.1' });
+  const b = await post(live, { channel: 1, hubId: hubIdOf(1), count: 8 }, { 'sec-fetch-site': 'same-origin', 'cf-connecting-ip': '1.1.1.1' });
+  if (a.json.total !== 10 || b.json.total !== 18 || b.json.channels !== 2) faults.push(`live ${JSON.stringify([a.json, b.json])}`);
+  const p = await post(pv, { channel: 0, hubId: hubIdOf(0, 'pv'), count: 3 });
+  if (p.json.total !== 3 || sum('live').total !== 18) faults.push(`preview wrote ${JSON.stringify(p.json)} / live ${sum('live').total}`);
+  const before = calls.length;
+  const pvLive = await post(pv, { channel: 2, hubId: hubIdOf(2), count: 16 }); // `?chan=live` on a Preview deploy: reads the live total only
+  const livePv = await post(live, { channel: 1, hubId: hubIdOf(1, 'pv'), count: 16 });
+  if (pvLive.json.total !== 18 || livePv.json.total !== 3 || calls.slice(before).some((c) => c.startsWith('presence_beat')) || rows.has('live:2') || rows.get('pv:1')) faults.push(`crossed lanes ${calls.slice(before).join(' ')}`);
+  const priv = await post(pv, { channel: 0, hubId: hubIdOf(0, 'duel1'), count: 4 });
+  if (priv.status !== 200 || priv.json.total !== null) faults.push(`a private lane ${JSON.stringify(priv.json)}`);
+  // the count is clamped, the channel must be the hub id's own, junk writes nothing
+  clock += 30000;
+  const big = await post(live, { channel: 0, hubId: hubIdOf(0), count: 99 });
+  clock += 30000;
+  const small = await post(live, { channel: 0, hubId: hubIdOf(0), count: 0 });
+  const junk = await Promise.all([
+    post(live, { channel: 1, hubId: hubIdOf(0), count: 5 }), post(live, { channel: 4, hubId: 'mvit-campus-v2-hub-4', count: 5 }), post(live, { channel: 0, hubId: hubIdOf(0), count: 'ten' }),
+    post(live, { channel: 0, hubId: 'somebody-else', count: 5 }), post(live, 'not json'),
+  ]);
+  if (big.json.total !== 16 + 8 || small.json.total !== 1 + 8 || junk.some((j) => j.status !== 200 || j.json.total !== null)) faults.push(`clamp ${JSON.stringify([big.json, small.json, junk.map((j) => j.json)])}`);
+  // a caller writing the same channel again within PRESENCE_GAP_S only reads
+  forgetPresence();
+  const n0 = calls.length;
+  await post(live, { channel: 3, hubId: hubIdOf(3), count: 2 }, { origin: `https://${live}`, 'cf-connecting-ip': '9.9.9.9' });
+  await post(live, { channel: 3, hubId: hubIdOf(3), count: 12 }, { origin: `https://${live}`, 'cf-connecting-ip': '9.9.9.9' });
+  if (calls.slice(n0).join() !== 'presence_beat(live,3,2),presence_total(live)' || rows.get('live:3')?.players !== 2) faults.push(`spun ${calls.slice(n0).join(' ')}`);
+  // other sites and bare calls: 403, nothing written
+  for (const h of [{ origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'none' }, {}, { origin: 'https://mvit-world.pages.dev.evil.example' }]) {
+    const r = await post(live, { channel: 2, hubId: hubIdOf(2), count: 5 }, h);
+    if (r.status !== 403 || 'total' in r.json) faults.push(`${JSON.stringify(h)} ${r.status}`);
+  }
+  if (rows.has('live:2')) faults.push('a refused call wrote');
+  // Supabase not set up, or 005 not run: { total: null }, 200, and the pill keeps its own count
+  const off = await post(live, { channel: 0, hubId: hubIdOf(0), count: 5 }, { origin: `https://${live}` }, {});
+  broken = true;
+  clock += 30000;
+  const unrun = await post(live, { channel: 0, hubId: hubIdOf(0), count: 5 });
+  broken = false;
+  if (off.status !== 200 || off.json.total !== null || unrun.status !== 200 || unrun.json.total !== null) faults.push(`not ready ${JSON.stringify([off, unrun])}`);
+  const read = await presenceReply(new Request(`https://${live}/api/presence`, { headers: { origin: `https://${live}` } }), SB, sb, () => clock);
+  const readJson = (await read.json()) as { total: unknown };
+  if (read.status !== 200 || typeof readJson.total !== 'number') faults.push(`GET ${read.status} ${JSON.stringify(readJson)}`);
+  if (calls.some((c) => !/^presence_(beat|total)\((live|pv)/.test(c))) faults.push(`called ${calls.join(' ')}`);
+  check('/api/presence: a hub\'s POST writes its channel and answers the lane\'s summed total; Production writes only the live lane and a Preview deploy only its own pv lane (each reads the other), private lanes nothing; counts clamped to 1..16, a channel must be its hub id\'s own, one write per caller and channel in 20 s; foreign pages 403; without Supabase or before 005_presence.sql { total: null } with 200',
+    faults.length === 0, faults.slice(0, 4).join('; ') || `${calls.length} calls`);
+})());
+{
+  const sql = readFileSync('supabase/005_presence.sql', 'utf8');
+  const fn = readFileSync('functions/api/presence.ts', 'utf8');
+  check('supabase/005_presence.sql: idempotent (created if missing, nothing seeded), RLS on with no policy, nothing for anon or authenticated, both functions SECURITY INVOKER with an empty search_path, EXECUTE only for the service role, no IP or player stored',
+    /create table if not exists public\.campus_presence \(/.test(sql) && /alter table public\.campus_presence enable row level security;/.test(sql) &&
+    /revoke all on public\.campus_presence from anon, authenticated;/.test(sql) && !/create policy/i.test(sql) && !/security definer/i.test(sql) &&
+    (sql.match(/security invoker\s*set search_path = ''/g) ?? []).length === 2 &&
+    /revoke execute on function public\.presence_total\(text\) from public, anon, authenticated;/.test(sql) &&
+    /revoke execute on function public\.presence_beat\(text, integer, integer\) from public, anon, authenticated;/.test(sql) &&
+    /grant execute on function public\.presence_beat\(text, integer, integer\) to service_role;/.test(sql) &&
+    /players between 1 and 16/.test(sql) && /channel between 0 and 3/.test(sql) && /interval '100 seconds'/.test(sql) && !/\bip\b|device|peer|name text|drop |truncate /i.test(sql.replace(/--[^\n]*/g, '')));
+  check('/api/presence agrees with the game: 4 channels, a beat clamped to 16, the hub id read back to its lane and channel; it never touches votes, visits or chat',
+    PRESENCE_CHANNELS === CAMPUS_CHANNELS && readHubId(hubIdOf(2))?.channel === 2 && readHubId(hubIdOf(1, 'pv'))?.lane === 'pv' && readHubId('mvit-campus-v2-hub-12') === null &&
+    readBeat({ channel: 0, hubId: hubIdOf(0), count: 40 })?.count === TALLY.maxChannel && readBeat({ channel: 1, hubId: hubIdOf(0), count: 3 }) === null &&
+    !/VOTES|votes|visit_count|increment_visit|chat_/.test(fn.replace(/\/\*\*[\s\S]*?\*\//g, '').replace(/import[^\n]*\n/g, '')) && laneOf('feat-room.mvit-world.pages.dev', '') === 'pv');
+}
+
+// ---- the campus room (workers/campus-room, src/core/room/roomCore.ts): played on a made-up runtime
+{
+  const T0 = Date.UTC(2026, 11, 21, 6, 0, 0);
+  const makeRoom = (o: { seats?: Seat[]; budget?: Budget | null; limit?: { refuse: number; close: number } } = {}) => {
+    const box = {
+      t: T0,
+      timerAt: 0,
+      inbox: new Map<string, Array<Record<string, any>>>(),
+      closed: new Map<string, number>(),
+      kept: new Map<string, Seat>(),
+      saves: [] as Budget[],
+      pings: new Map<string, number>(),
+      room: null as unknown as RoomCore,
+    };
+    const port: RoomPort = {
+      send: (id, text) => void (box.inbox.get(id) ?? box.inbox.set(id, []).get(id)!).push(JSON.parse(text)),
+      close: (id, code) => void box.closed.set(id, code),
+      keep: (s) => void box.kept.set(s.id, structuredClone(s)),
+      lastPing: (id) => box.pings.get(id) ?? 0,
+      later: (at) => void (box.timerAt = box.timerAt && box.timerAt <= at ? box.timerAt : at),
+      save: (b) => void box.saves.push({ ...b }),
+    };
+    box.room = new RoomCore(port, () => box.t, o.seats ?? [], o.budget ?? null, o.limit ?? ROOM_LIMITS['']);
+    const run = (ms: number) => {
+      const end = box.t + ms;
+      while (box.timerAt && box.timerAt <= end) {
+        box.t = box.timerAt;
+        box.timerAt = 0;
+        box.room.tick();
+      }
+      box.t = end;
+    };
+    const say = (id: string, msg: unknown) => box.room.message(id, typeof msg === 'string' ? msg : JSON.stringify(msg));
+    const join = (id: string, name = id, at: [number, number] | null = null) => {
+      box.room.open(id);
+      say(id, { t: 'hi', card: { name, dept: 'CSE', colour: '#123456', style: 'neutral', duel: 1 } });
+      if (at) say(id, { t: 'p', p: [at[0], 0, at[1], 0, 0] });
+    };
+    const got = (id: string, t?: string) => (box.inbox.get(id) ?? []).filter((m) => !t || m.t === t);
+    return { box, run, say, join, got };
+  };
+
+  // joining: the newcomer gets everyone (cards read through readCard), the others a '+'; a move is batched with others of the moment
+  {
+    const r = makeRoom();
+    r.join('a', 'Agi<script>');
+    r.join('b', 'Bala');
+    const all = r.got('b', 'all')[0];
+    const plus = r.got('a', '+');
+    r.say('a', { t: 'p', p: [1, 0, 1, 0, 0] });
+    r.box.t += 50;
+    r.say('a', { t: 'p', p: [2, 0, 1, 0, 0] });
+    r.box.t += 50;
+    r.say('b', { t: 'p', p: [5, 0, 5, 0, 0] });
+    r.say('a', { t: 'p', p: [3, 0, 1, 0, 0] });
+    const sentBefore = r.box.room.stats.out;
+    r.run(200);
+    const toB = r.got('b', 's');
+    const flushes = r.box.room.stats.flushes;
+    check('the room: a newcomer gets everyone here once (cards through readCard: no markup), the others a "+"; three moves inside 150 ms go out as one combined update with the latest place',
+      all?.me === 'b' && all.who.length === 1 && all.who[0][1].name === 'Agiscript' && plus.length === 1 && plus[0].id === 'b' &&
+      toB.length === 1 && JSON.stringify(toB[0].s) === JSON.stringify([['a', 3, 0, 1, 0, 0]]) && flushes === 1 && r.box.room.stats.out - sentBefore === 2,
+      `${JSON.stringify(toB)} flushes ${flushes}`);
+    // quiet: the flush, the far rows' second and the save run out, then no timer is left (the runtime can hibernate)
+    r.run(10000);
+    const quiet = !r.box.timerAt && !r.box.room.wantsTimer() && r.box.saves.length >= 1;
+    // a seat on the socket carries the place: a room rebuilt from the sockets alone (after hibernation) shows it to the next newcomer exactly
+    const seats = [...r.box.kept.values()];
+    const woke = makeRoom({ seats, budget: r.box.saves.at(-1) ?? null });
+    woke.box.t = r.box.t + 60000;
+    for (const s of seats) woke.box.pings.set(s.id, woke.box.t); // standing, still saying ping (answered by the runtime)
+    woke.join('c', 'Chitra');
+    const seen = woke.got('c', 'all')[0]?.who.map((w: any[]) => `${w[0]}:${w[1].name}:${JSON.stringify(w[2])}`).sort().join(' ');
+    check('a quiet room holds no timer (one-shot flushes only, nothing repeating), and a room rebuilt from its sockets\' seats after hibernation shows every standing player where they stood, with no SQLite write per move',
+      quiet && seen === 'a:Agiscript:[3,0,1,0,0] b:Bala:[5,0,5,0,0]' && woke.box.room.counted() >= (r.box.saves.at(-1)?.units ?? 0),
+      `quiet ${quiet} (timer ${r.box.timerAt}), saw ${seen}`);
+    const src = readFileSync('src/core/room/roomCore.ts', 'utf8') + readFileSync('workers/campus-room/src/index.ts', 'utf8');
+    check('the room never runs a repeating timer: no setInterval anywhere in it, one setTimeout (re-armed only when the core asks), the keepalive answered by the runtime (setWebSocketAutoResponse ping/pong), sockets accepted for hibernation and seats kept on them',
+      !/setInterval/.test(src) && (src.match(/setTimeout\(/g) ?? []).length === 1 && /setWebSocketAutoResponse\(new runtime\.WebSocketRequestResponsePair\('ping', 'pong'\)\)/.test(src) &&
+      /this\.ctx\.acceptWebSocket\(server\)/.test(src) && /serializeAttachment\(seat\)/.test(src) && /deserializeAttachment\(\)/.test(src) && /getWebSocketAutoResponseTimestamp/.test(src));
+  }
+  // nearby in full, everyone else rounded and at most once a second
+  {
+    const r = makeRoom();
+    for (let i = 0; i < 30; i++) r.join(`p${i}`, `P${i}`, [i * 10.123, 0]);
+    r.run(1100);
+    r.box.inbox.clear();
+    for (let i = 0; i < 30; i++) r.say(`p${i}`, { t: 'p', p: [i * 10.123, 0, 0.5, 0, 0] });
+    r.run(160);
+    const first = r.got('p0', 's');
+    const nearIds = (first[0]?.s ?? []).map((w: any[]) => w[0]);
+    const farRows = first[0]?.f ?? [];
+    r.box.inbox.clear();
+    for (let i = 0; i < 30; i++) r.say(`p${i}`, { t: 'p', p: [i * 10.123, 0, 0.75, 0, 0] });
+    r.run(160);
+    const second = r.got('p0', 's');
+    r.run(1000);
+    const third = r.got('p0', 's');
+    const rounded = farRows.every((w: any[]) => Number.isInteger(w[1]) && Number.isInteger(w[3]));
+    check(`each player gets the moves of their ${ROOM.near} nearest in full every flush, and everyone else's rounded at most once a second`,
+      nearIds.length === ROOM.near && nearIds.every((id: string, k: number) => id === `p${k + 1}`) && farRows.length === 30 - 1 - ROOM.near && rounded &&
+      second.length === 1 && !second[0].f && third.length === 2 && third[1].f?.length === 30 - 1 - ROOM.near && !third[1].s.length,
+      `near ${nearIds.length}, far ${farRows.length} rounded ${rounded}, then ${second.length}/${third.length} messages`);
+  }
+  // duels: five fields to the addressee alone, paced; no text, no names
+  {
+    const r = makeRoom();
+    ['a', 'b', 'c'].forEach((id) => r.join(id));
+    r.say('a', { t: 'duel', to: 'b', d: { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890', text: 'hello there' } });
+    r.say('a', { t: 'duel', to: 'b', d: { k: 'cancel', id: 'abcde12345', g: 'pen', room: 'fghij67890' } }); // too soon
+    r.box.t += ROOM.duelGapMs;
+    r.say('a', { t: 'duel', to: 'nobody', d: { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890' } });
+    r.say('a', { t: 'duel', to: 'a', d: { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890' } });
+    r.box.t += ROOM.duelGapMs;
+    r.say('a', { t: 'duel', to: 'b', d: { k: 'invite', id: 'NOT VALID', g: 'pen', room: 'fghij67890' } });
+    const b = r.got('b', 'duel');
+    check('a duel crosses the room to its addressee alone with its five checked fields (typed text dropped, the sender is the room\'s id), one per 0.4 s; to nobody, to oneself or malformed it goes nowhere',
+      b.length === 1 && b[0].from === 'a' && Object.keys(b[0].d).sort().join() === 'g,id,k,room' && r.got('c', 'duel').length === 0 && r.got('a', 'duel').length === 0,
+      JSON.stringify(b));
+    // a client that floods is closed, before it can eat the day's requests
+    for (let i = 0; i < 40; i++) r.say('c', { t: 'p', p: [1, 0, 1, 0, 0] });
+    check('a client sending faster than 8 a second (a burst of 16) is closed (4002); moves at 4 a second never are', r.box.closed.get('c') === CLOSE.fast && !r.box.closed.has('a'));
+  }
+  // the budget: counted per connect and message (pings too), saved now and then, new players refused past `refuse`, all closed past `close`
+  {
+    const r = makeRoom({ limit: { refuse: 3, close: 5 } });
+    r.join('a');
+    r.box.room.open('b'); // 4 requests counted (two connects): past 3
+    const refused = r.box.closed.get('b') === CLOSE.budget && !r.box.room.seats.has('b');
+    for (let i = 0; i < 25; i++) {
+      r.box.t += 200;
+      r.say('a', { t: 'p', p: [i, 0, 0, 0, 0] });
+    }
+    const allClosed = r.box.closed.get('a') === CLOSE.budget && r.box.room.seats.size === 0;
+    r.box.t = Date.UTC(2026, 11, 22, 0, 0, 1); // a new UTC day
+    r.join('c');
+    const nextDay = !r.box.closed.has('c') && r.box.room.seats.has('c');
+    check('the room counts its own requests (a connect 2, a message 1/20): past the lane\'s refuse limit a newcomer is closed with 4029 (back to PeerJS), past close everyone is; the count starts again at 00:00 UTC',
+      refused && allClosed && nextDay, `refused ${refused} closed ${allClosed} next day ${nextDay}`);
+    const s = makeRoom();
+    s.join('a', 'A', [0, 0]);
+    s.run(10000);
+    const u0 = s.box.room.counted();
+    s.box.t += 60000; // standing 70 s in all: seven pings answered by the runtime
+    s.box.pings.set('a', s.box.t);
+    s.join('b');
+    const pinged = s.box.room.counted() - u0 - ROOM.connectUnits - 1;
+    // a busy minute: hundreds of messages, a handful of SQLite writes
+    const w0 = s.box.saves.length;
+    for (let i = 0; i < 240; i++) {
+      s.box.t += 250;
+      s.say('a', { t: 'p', p: [i / 10, 0, 0, 0, 0] });
+      s.run(0);
+    }
+    const writes = s.box.saves.length - w0;
+    check('a standing player\'s auto-answered pings are counted as if billed (one per 10 s standing), and the count is saved to SQLite now and then, never per message (240 moves: at most 14 writes)',
+      pinged === 7 && writes >= 1 && writes <= 14 && ROOM_LIMITS[''].close + ROOM_LIMITS.pv.close <= 80000, `pings ${pinged}, writes ${writes}`);
+  }
+  // the room's files: a separate Worker with SQLite, no public address; the root wrangler.jsonc untouched; the way in answers 503 until bound
+  pending.push((async () => {
+    const wr = readFileSync('workers/campus-room/wrangler.jsonc', 'utf8');
+    const root = readFileSync('wrangler.jsonc', 'utf8');
+    const ask = (host: string, headers: Record<string, string>, search = '') => new Request(`https://${host}/api/room${search}`, { headers });
+    const up = (host: string) => ({ upgrade: 'websocket', origin: `https://${host}` });
+    const forwarded: string[] = [];
+    const ns = { idFromName: (n: string) => n, get: (id: unknown) => ({ fetch: async (req: Request) => (forwarded.push(`${id} ${new URL(req.url).search}`), new Response('ok', { status: 200 })) }) };
+    const status = async (req: Request, env: object) => (await roomReply(req, env)).status;
+    const codes = [
+      await status(ask('mvit-world.pages.dev', { origin: 'https://mvit-world.pages.dev' }), { CAMPUS_ROOM: ns }),
+      await status(ask('mvit-world.pages.dev', { upgrade: 'websocket', origin: 'https://evil.example' }), { CAMPUS_ROOM: ns }),
+      await status(ask('mvit-world.pages.dev', up('mvit-world.pages.dev')), {}),
+      await status(ask('feat-room.mvit-world.pages.dev', up('feat-room.mvit-world.pages.dev'), '?chan=duel1'), { CAMPUS_ROOM: ns }),
+      await status(ask('mvit-world.pages.dev', up('mvit-world.pages.dev'), '?lane=pv'), { CAMPUS_ROOM: ns }),
+      await status(ask('feat-room.mvit-world.pages.dev', up('feat-room.mvit-world.pages.dev')), { CAMPUS_ROOM: ns }),
+    ];
+    check('/api/room passes a WebSocket from our pages straight to its lane\'s room (Production the live room, Preview its own; a client\'s ?lane= is ignored); a plain GET is the probe (200), 403 from other sites, 503 { room: null } until the binding exists or for a private lane, so the game stays on PeerJS',
+      codes.join() === '200,403,503,503,200,200' && forwarded.join('|') === 'campus:live ?lane=|campus:pv ?lane=pv', `${codes.join()} ${forwarded.join('|')}`);
+    check('the room is its own Worker: a SQLite-backed Durable Object (new_sqlite_classes), no workers.dev or preview address, no third-party host; the root wrangler.jsonc stays without Durable Objects or pages_build_output_dir',
+      /"new_sqlite_classes": \["CampusRoom"\]/.test(wr) && /"workers_dev": false/.test(wr) && /"preview_urls": false/.test(wr) && !/"routes"|"route"/.test(wr) &&
+      !/durable_objects|pages_build_output_dir/.test(root) && /"binding": "VOTES"/.test(root) &&
+      !/https?:\/\/(?!127\.0\.0\.1|localhost)/.test(readFileSync('workers/campus-room/src/index.ts', 'utf8') + readFileSync('src/core/room/roomCore.ts', 'utf8') + readFileSync('src/server/roomRoute.ts', 'utf8') + readFileSync('functions/api/room.ts', 'utf8')));
+  })());
+}
+
+// ---- the campus room from the browser (room/roomClient.ts, behind ?net=do): 50 on one campus, the glide, duels, the fall back to PeerJS
+pending.push((async () => {
+  const byName = (d: { campus: { crowd: LiveCrowd } }, name: string) => [...d.campus.crowd.people.values()].find((p) => p.card.name === name);
+  // fifty phones in one room: everyone placed on every screen, 🟢 50 online, nothing on the PeerJS broker
+  {
+    const w = new FakeWorld();
+    const room = new FakeRoom(w);
+    const fifty = Array.from({ length: 50 }, (_, i) => w.device(`R${i}`, 0, false, 'pv', [], room));
+    fifty.forEach((d, i) => {
+      d.campus.pose(packPose((i % 10) * 6, 0, Math.floor(i / 10) * 6, 0, false, false));
+      d.enter();
+    });
+    await w.run(12);
+    const counts = fifty.map((d) => onlineCount(d.campus.status.get()));
+    const placed = fifty.map((d) => [...d.campus.crowd.people.values()].filter((p) => p.placed).length);
+    const onRoom = fifty.every((d) => d.via.get().via === 'room' && d.campus.hubDuels());
+    check('fifty players in one campus room: every screen draws the 49 others and reads 🟢 50 online; nobody touches the PeerJS broker',
+      counts.every((n) => n === 50) && placed.every((n) => n === 49) && onRoom && w.broker.size === 0 && room.core.seats.size === 50,
+      `counts ${[...new Set(counts)].join('/')}, placed ${[...new Set(placed)].join('/')}, broker ${w.broker.size}`);
+    // their bodies: the 49 share the one instanced body and blob (as many slots as the room holds), the nearest 7 heroes one call each,
+    // name tags and bubbles for the 6 nearest only (HTML): the busiest Full frame still fits
+    const npcs = readFileSync('src/core/npcs/CampusNPCs.tsx', 'utf8');
+    const bodies = createAvatarMesh([...MOCK_NPC_ROSTER.map((n) => n.look), ...Array.from({ length: MAX_CROWD }, () => MOCK_NPC_ROSTER[0].look)]);
+    const blobs = createBlobMesh(MOCK_NPC_ROSTER.length + MAX_CROWD);
+    const full = worstCalls['full detail'];
+    check(`with 50 in the room the Full tier stays within ${MAX_CALLS} draw calls: the others share one instanced body and one blob mesh (${MOCK_NPC_ROSTER.length} + ${MAX_CROWD} slots), at most ${HERO_REMOTES} heroes, the busiest frame with its shadow redraw included`,
+      (bodies as THREE.InstancedMesh).isInstancedMesh === true && (bodies as THREE.InstancedMesh).count >= MOCK_NPC_ROSTER.length + 49 && (blobs as THREE.InstancedMesh).count >= MOCK_NPC_ROSTER.length + 49 &&
+      /Array<number>\(MAX_CROWD\)\.fill\(-1\)/.test(npcs) && /createBlobMesh\(MOCK_NPC_ROSTER\.length \+ MAX_CROWD\)/.test(npcs) && MAX_CROWD + 1 === ROOM.maxPlayers &&
+      HERO_REMOTES === 7 && /const MOST_TAGS = 6;/.test(readFileSync('src/core/presence/LiveLayer.tsx', 'utf8')) && !!full && full.frame + HERO_REMOTES <= MAX_CALLS,
+      `busiest Full frame ${full?.frame} + ${HERO_REMOTES} heroes = ${(full?.frame ?? 0) + HERO_REMOTES}`);
+    // a duel invite, a line and a wave cross the room to the one they are for
+    const [a, b, c] = fifty;
+    const bId = byName(a, 'R1')!.id;
+    a.campus.duel(bId, { k: 'invite', id: 'abcde12345', g: 'pen', room: 'fghij67890' });
+    await w.run(0.5);
+    a.campus.act(bId, 1);
+    await w.run(1);
+    a.campus.wave(bId);
+    await w.run(0.5);
+    check('through the room a duel invite (five fields), a ready-made line and a wave reach the one they are for, signed by the room with the sender\'s card; nobody else is called',
+      b.heard.join('|') === 'duel invite abcde12345 R0|1 R0|wave R0' && !c.heard.some((h) => h.startsWith('duel')) && byName(c, 'R0')?.said === 1,
+      `${b.heard.join('|')} / ${c.heard.join('|')}`);
+    // a mover sends at most 4 places a second; a stander only pings
+    const sock = [...room.sockets.values()].find((s) => s.id === room.core.seats.get([...room.core.seats.keys()][3])?.id);
+    const sentBefore = [...room.sockets.values()].map((s) => s.sent.length);
+    for (let i = 0; i < 100; i++) {
+      a.campus.pose(packPose(i * 0.06, 0, 0, 0, false, false));
+      await w.run(0.05);
+    }
+    const sentAfter = [...room.sockets.values()].map((s) => s.sent.length);
+    const most = Math.max(...sentAfter.map((n, i) => n - sentBefore[i]));
+    check('a moving player sends its place at most 4 times a second (5 s: about 20), only when it changed', most <= 22 && most >= 15 && !!sock, `${most} in 5 s`);
+  }
+  // the glide: an update every 150 ms (the room's flush), or a far one each second rounded to a metre, reads as one steady walk
+  {
+    const card = readCard({ name: 'Glide' });
+    const walk = PLAYER_MOTION.walk;
+    const glide = (every: number, round: boolean) => {
+      const c = new LiveCrowd();
+      c.roster([{ id: 'g', card }]);
+      const p = c.people.get('g')!;
+      const steps: number[] = [];
+      const strides: number[] = [];
+      let lag = 0;
+      for (let f = 0; f <= 60 * 8; f++) {
+        const t = f / 60;
+        if (f % Math.round(every * 60) === 0) {
+          const x = walk * t;
+          c.place('g', packPose(round ? Math.round(x) : x, 0, 0, Math.PI / 2, false, false));
+        }
+        const x0 = p.x;
+        c.step(1 / 60);
+        if (t > 2.5) {
+          steps.push(p.x - x0);
+          strides.push(p.stride);
+          lag = Math.max(lag, walk * t - p.x);
+        }
+      }
+      const mean = steps.reduce((s, v) => s + v, 0) / steps.length;
+      return { back: Math.min(...steps), ratio: Math.max(...steps) / mean, lag, stride: Math.max(...strides) - Math.min(...strides) };
+    };
+    const near = glide(0.15, false);
+    const quarter = glide(0.25, false);
+    const far = glide(1, true);
+    // a turn across the back (3.0 to -3.0 rad) goes the short way round
+    const c = new LiveCrowd();
+    c.roster([{ id: 't', card }]);
+    const t = c.people.get('t')!;
+    c.place('t', packPose(0, 0, 0, 3.0, false, false));
+    let turned = 0;
+    c.place('t', packPose(0.1, 0, 0, -3.0, false, false));
+    for (let f = 0; f < 60; f++) {
+      const y0 = t.yaw;
+      c.step(1 / 60);
+      turned += Math.abs(Math.atan2(Math.sin(t.yaw - y0), Math.cos(t.yaw - y0)));
+    }
+    check('others glide between updates: at the room\'s 150 ms, a 4-a-second phone and a far player\'s 1 s rounded to a metre, the pace stays even (never backwards, no pulse), the walk steady, near ones one update (plus 0.1 s) behind and far ones one update; a turn goes the short way',
+      ([[near, 0.15], [quarter, 0.25]] as const).every(([g, gap]) => g.back > 0 && g.ratio < 1.3 && g.stride < 0.05 && g.lag / walk < gap + 0.1) && far.back > 0 && far.ratio < 1.8 && far.lag < walk * 1.25 + 0.5 && turned < 0.35 && GLIDE.maxGap >= 1.2,
+      [['150 ms', near], ['250 ms', quarter], ['1 s', far]].map(([n, g]) => { const v = g as typeof near; return `${n}: x${v.ratio.toFixed(2)} lag ${v.lag.toFixed(2)} back ${v.back.toFixed(4)} stride ±${v.stride.toFixed(3)}`; }).join('; ') + `; turn ${turned.toFixed(2)} rad`);
+  }
+  // the fall back to PeerJS: not bound here, no answer in 5 s, refused (a 503), the day's budget, or two drops; one drop only reconnects
+  {
+    const fallsTo = async (set: (r: FakeRoom) => void, limit = ROOM_LIMITS.pv) => {
+      const w = new FakeWorld();
+      const room = new FakeRoom(w, limit);
+      set(room);
+      const pair = [w.device('Ana', 0, false, 'pv', [], room), w.device('Bo', 0, false, 'pv', [], room)];
+      pair.forEach((d) => d.enter());
+      await w.run(4);
+      const early = pair.map((d) => d.via.get().via).join();
+      await w.run(16);
+      return { early, via: pair.map((d) => `${d.via.get().via}:${d.via.get().why}`).join(), met: pair[0].sees() === 'Bo · CSE' && pair[1].sees() === 'Ana · CSE', on: pair.every((d) => d.campus.status.get().on) };
+    };
+    const unbound = await fallsTo((r) => (r.bound = false));
+    const timeout = await fallsTo((r) => (r.silent = true));
+    const refused = await fallsTo((r) => (r.refuse = true));
+    const budget = await fallsTo(() => {}, { refuse: 1, close: 100 });
+    const ok = (r: typeof unbound, why: string) => r.via === `peer:${why},peer:${why}` && r.met && r.on;
+    check('the room falls back to the PeerJS channels by itself: not bound here (the probe), no socket within 5 s, refused (a 503), or past the day\'s budget (4029); the two players then meet on PeerJS',
+      ok(unbound, 'unbound') && ok(timeout, 'timeout') && timeout.early === 'room,room' && ok(refused, 'refused') && ok(budget, 'budget'),
+      [unbound, timeout, refused, budget].map((r) => `${r.via} met ${r.met}`).join(' | '));
+    // one drop: back in the room, the other never blinks out (held for the grace); a second drop: PeerJS
+    const w = new FakeWorld();
+    const room = new FakeRoom(w);
+    const [ana, bo] = [w.device('Ana', 0, false, 'pv', [], room), w.device('Bo', 0, false, 'pv', [], room)];
+    ana.enter();
+    bo.enter();
+    await w.run(3);
+    const anaId = () => [...room.sockets.values()].find((s) => s.sent.some((m) => m.includes('"Ana"')))?.id ?? '';
+    room.drop(anaId());
+    let blinks = 0;
+    for (let i = 0; i < 40; i++) {
+      await w.run(0.1);
+      if (!byName(bo, 'Ana')?.placed) blinks++;
+      if (!byName(ana, 'Bo')?.placed) blinks++;
+    }
+    const back = ana.via.get().via === 'room' && room.core.seats.size === 2 && ana.sees() === 'Bo · CSE' && bo.sees() === 'Ana · CSE';
+    room.drop(anaId());
+    await w.run(20);
+    check('one dropped link reconnects to the room with nobody blinking out (held 8 s, taken back by card); a second drop hands the campus to PeerJS',
+      back && blinks === 0 && ana.via.get().via === 'peer' && ana.via.get().why === 'drops' && ana.campus.status.get().on && ROOM_CLIENT.graceMs === GRACE_MS,
+      `back ${back} blinks ${blinks} then ${ana.via.get().via}:${ana.via.get().why}`);
+  }
+  // only with ?net=do, never on the live site; the read-out; no console output; probes, never a red 503
+  const client = readFileSync('src/core/room/roomClient.ts', 'utf8');
+  const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
+  check('the room is the default on the live site and Preview deploys (?net=peer or a ?chan= lane: PeerJS), with ?net=do elsewhere (local); ?net=1 or ?net=do shows DO Room with its latency, or PeerJS and the channel, in both voices; the client never writes to the console',
+    roomWanted('mvit-world.pages.dev', '?net=do') && roomWanted('mvit-world.pages.dev', '') && roomWanted('MVIT-WORLD.pages.dev', '') && !roomWanted('mvit-world.pages.dev', '?net=peer') && !roomWanted('mvit-world.pages.dev', '?chan=live') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') &&
+    roomWanted('feat-room.mvit-world.pages.dev', '') && roomWanted('d00dd3da.mvit-world.pages.dev', '?net=1') && !roomWanted('feat-room.mvit-world.pages.dev', '?net=peer') && !roomWanted('feat-room.mvit-world.pages.dev', '?net=do&net=peer') &&
+    !roomWanted('feat-room.mvit-world.pages.dev', '?chan=live') && !roomWanted('feat-room.mvit-world.pages.dev', '?chan=test1') && roomWanted('feat-room.mvit-world.pages.dev', '?chan=live&net=do') && !roomWanted('localhost', '') && !roomWanted('192.168.1.5', '') && !roomWanted('mvit-world.pages.dev.evil.com', '') &&
+    !roomWanted('localhost', '?net=1') && roomWanted('localhost', '?net=1&net=do') && roomWanted('localhost', '?net=do&net=1') && roomWanted('mvit-world.pages.dev', '?net=1&net=do') &&
+    (['general', 'local'] as const).every((v) => COPY[v].hud.netRoom(85).includes('85') && COPY[v].hud.netRoom(null).length > 0 && COPY[v].hud.netPeer(0).includes('1') && COPY[v].hud.netWhy('drops').includes('drops')) &&
+    /useStore\(campusVia\)/.test(pill) && /NET_DETAIL/.test(pill) && !/console\./.test(client) && /probe: async/.test(readFileSync('src/core/presence/campusNet.ts', 'utf8')));
+})());
+
+// ---- Enter Campus with ?net=do (the blank phone screen of 2026-12-21): the online pill rendered nothing off campus, then on Enter Campus
+// called one hook more (useStore(campusVia) after its early return): React error #310, and with no top-level boundary the page went blank
+pending.push((async () => {
+  const hooks = (ReactStub as any).hookCount as { n: number };
+  const was = campusNetStore.get();
+  const wasVia = campusViaStore.get();
+  const draw = () => {
+    hooks.n = 0;
+    const el = OnlinePill({} as never) as any;
+    return { n: hooks.n, el };
+  };
+  const counts: string[] = [];
+  let shows = false;
+  let same = true;
+  try {
+    // the title screen (off campus), then Enter Campus on the room with 49 others, then on PeerJS after a fall back, then off again
+    const states: Array<[{ on: boolean; others: number; total: number }, { via: 'room' | 'peer'; ms: number | null; why: string }]> = [
+      [{ on: false, others: 0, total: 0 }, { via: 'peer', ms: null, why: '' }],
+      [{ on: true, others: 49, total: 0 }, { via: 'room', ms: 84, why: '' }],
+      [{ on: true, others: 9, total: 18 }, { via: 'peer', ms: null, why: 'timeout' }],
+      [{ on: false, others: 0, total: 0 }, { via: 'peer', ms: null, why: '' }],
+    ];
+    const runs = states.map(([net, via]) => {
+      campusNetStore.set(net);
+      campusViaStore.set(via as never);
+      return draw();
+    });
+    counts.push(...runs.map((r) => String(r.n)));
+    same = runs.every((r) => r.n === runs[0].n && r.n > 0);
+    shows = runs[0].el === null && runs[1].el !== null && JSON.stringify(runs[1].el).includes('50') && runs[3].el === null;
+  } finally {
+    campusNetStore.set(was);
+    campusViaStore.set(wasVia);
+  }
+  check('Enter Campus (?net=do): the online pill calls the same hooks off campus and on (room with 49 others, PeerJS after a fall back), so React never throws #310 and blanks the page; it shows 50 on campus',
+    same && shows, `hooks ${counts.join(', ')}`);
+
+  // every component in src: no hook after an early return at its own top level (the same mistake anywhere else)
+  const walkTsx = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkTsx(`${d}/${e.name}`) : e.name.endsWith('.tsx') ? [`${d}/${e.name}`] : []));
+  const hookAfterReturn = (text: string): string[] => {
+    const found: string[] = [];
+    let inComp = false;
+    let returned = 0;
+    text.replace(/\r/g, '').split('\n').forEach((l, i) => {
+      if (/^(export )?(const|function) [A-Z]\w*.*(=>|\{)\s*\{?$|^(export )?(default )?function [A-Z]/.test(l)) {
+        inComp = true;
+        returned = 0;
+        return;
+      }
+      if (/^\}[);]*$/.test(l)) {
+        inComp = false;
+        return;
+      }
+      if (!inComp) return;
+      if (/^ {2}(if \(.*\) )?return\b/.test(l) && !/^ {2}return \(/.test(l) && !returned) returned = i + 1;
+      if (returned && /^ {2}(const|let|\[|[a-z]).*\buse[A-Z]\w*\(/.test(l)) found.push(`${i + 1}`);
+    });
+    return found;
+  };
+  const offenders = walkTsx('src').flatMap((p) => hookAfterReturn(readFileSync(p, 'utf8')).map((line) => `${p}:${line}`));
+  const caught = hookAfterReturn('export const Pill: React.FC = () => {\n  const a = useStore(x);\n  if (!a) return null;\n  const b = useStore(y);\n  return <b />;\n};\n');
+  check('no component in src calls a hook after an early return (the scan catches the pill\'s old order)', offenders.length === 0 && caught.length === 1, offenders.join(', ') || 'none');
+
+  // the Preview crash box: Preview and local hosts only, never the live site; message + two stack lines; text only; wired at the top
+  const err = new Error('boom at Enter Campus');
+  err.stack = 'Error: boom at Enter Campus\n    at OnlinePill (index.js:2:31420)\n    at renderWithHooks (vendor.js:48:51808)\n    at third (x.js:1:1)';
+  const lines = crashLines(err);
+  const main = readFileSync('src/main.tsx', 'utf8');
+  const box = readFileSync('src/ui/crashBox.ts', 'utf8');
+  const boundary = new CrashBoundary({ children: 'game' } as never);
+  const caughtState = CrashBoundary.getDerivedStateFromError();
+  const before = boundary.render();
+  boundary.state = caughtState;
+  const boxTerms: Array<[string, boolean]> = [
+    ["!crashBoxOn('mvit-world.pages.dev')", !crashBoxOn('mvit-world.pages.dev')],
+    ["!crashBoxOn('MVIT-WORLD.PAGES.DEV')", !crashBoxOn('MVIT-WORLD.PAGES.DEV')],
+    ["crashBoxOn('feat-room.mvit-world.pages.dev')", crashBoxOn('feat-room.mvit-world.pages.dev')],
+    ["crashBoxOn('3b1ebf69.mvit-world.pages.dev')", crashBoxOn('3b1ebf69.mvit-world.pages.dev')],
+    ["crashBoxOn('localhost')", crashBoxOn('localhost')],
+    ["crashBoxOn('192.168.1.5')", crashBoxOn('192.168.1.5')],
+    ["!crashBoxOn('example.com')", !crashBoxOn('example.com')],
+    ["!crashBoxOn('mvit-world.pages.dev.evil.com')", !crashBoxOn('mvit-world.pages.dev.evil.com')],
+    ["lines?.message === 'boom at Enter Campus'", lines?.message === 'boom at Enter Campus'],
+    ["lines.stack.length === 2", lines.stack.length === 2],
+    ["lines.stack[0].startsWith('at OnlinePill')", lines.stack[0].startsWith('at OnlinePill')],
+    ["crashLines(new Error('ResizeObserver loop completed with und", crashLines(new Error('ResizeObserver loop completed with undelivered notifications.')) === null],
+    ["crashLines('plain text')?.message === 'plain text'", crashLines('plain text')?.message === 'plain text'],
+    ["before === 'game'", before === 'game'],
+    ["caughtState.failed", caughtState.failed],
+    ["boundary.render() === null", boundary.render() === null],
+    ["/<CrashBoundary>[\\s\\S]*<App \\/>[\\s\\S]*<\\/CrashBoundary>/.tes", /<CrashBoundary>[\s\S]*<App \/>[\s\S]*<\/CrashBoundary>/.test(main)],
+    ["/installCrashBox\\(\\)/.test(main)", /installCrashBox\(\)/.test(main)],
+    ["/'unhandledrejection'/.test(box)", /'unhandledrejection'/.test(box)],
+    ["/'error'/.test(box)", /'error'/.test(box)],
+    ["!/innerHTML|backdrop-filter/.test(box)", !/innerHTML|backdrop-filter/.test(box)],
+    ["/location\\.reload\\(\\)/.test(box)", /location\.reload\(\)/.test(box)],
+    ['both voices have the crash strings', (['general', 'local'] as const).every((v) => COPY[v].hud.crashTitle.length > 0 && COPY[v].hud.crashReload.length > 0 && COPY[v].hud.crashClose.length > 0)],
+  ];
+  check('Preview crash box: on feat-room / hash Preview deploys and local copies, never mvit-world.pages.dev; the message and the first two stack lines; harmless noise ignored; the top boundary and window errors feed it; text only, both voices',
+    boxTerms.every(([, ok]) => ok), boxTerms.filter(([, ok]) => !ok).map(([n]) => n).join(' | ') || 'all');
+})());
+
+// ---- 50 phones vanish at once (the 51 "errors" on the Preview room's dashboard were 51 connections that ended without a close frame,
+// Cloudflare's `canceled`, not exceptions): on a runtime that throws for a dead socket, the Worker's guarded port lets nothing escape
+{
+  const playVanish = (guard: boolean) => {
+    let t = Date.UTC(2026, 11, 21, 9, 0, 0);
+    let timerAt = 0;
+    const alive = new Map<string, boolean>();
+    const heard = new Map<string, string[]>();
+    let thrownAt = 0;
+    // as the runtime: a socket that is gone throws on send, close and its attachment
+    const raw = {
+      send: (id: string, text: string) => {
+        if (!alive.get(id)) {
+          thrownAt++;
+          throw new Error("WebSocket send() after close");
+        }
+        (heard.get(id) ?? heard.set(id, []).get(id)!).push(text);
+      },
+      close: (id: string) => {
+        if (!alive.get(id)) {
+          thrownAt++;
+          throw new Error('WebSocket already closed');
+        }
+        alive.set(id, false);
+      },
+      keep: (seat: Seat) => {
+        if (!alive.get(seat.id)) {
+          thrownAt++;
+          throw new Error('attachment on a closed socket');
+        }
+      },
+    };
+    const port: RoomPort = {
+      ...(guard ? guardSockets(raw) : raw),
+      lastPing: () => t,
+      later: (at) => void (timerAt = timerAt && timerAt <= at ? timerAt : at),
+      save: () => {},
+    };
+    const room = new RoomCore(port, () => t, [], null, ROOM_LIMITS.pv);
+    const run = (ms: number) => {
+      const end = t + ms;
+      while (timerAt && timerAt <= end) {
+        t = timerAt;
+        timerAt = 0;
+        room.tick();
+      }
+      t = end;
+    };
+    let escaped = 0;
+    const tryIt = (f: () => void) => {
+      try {
+        f();
+      } catch {
+        escaped++;
+      }
+    };
+    const ids = Array.from({ length: 51 }, (_, i) => `v${i}`);
+    for (const [i, id] of ids.entries()) {
+      alive.set(id, true);
+      tryIt(() => room.open(id));
+      tryIt(() => room.message(id, JSON.stringify({ t: 'hi', card: { name: `Bot ${i}`, dept: 'CSE', colour: '#123456', style: 'neutral' } })));
+      tryIt(() => room.message(id, JSON.stringify({ t: 'p', p: [i % 10, 0, Math.floor(i / 10), 0, 0] })));
+    }
+    tryIt(() => run(2000));
+    // the 50 lines die together; the runtime notices them one by one (each close event a broadcast to sockets that are already dead)
+    for (const id of ids.slice(1)) alive.set(id, false);
+    tryIt(() => run(200));
+    for (const id of ids.slice(1)) {
+      tryIt(() => room.leave(id));
+      tryIt(() => run(40));
+    }
+    tryIt(() => run(3000));
+    const gone = (heard.get('v0') ?? []).filter((m) => m.includes('"t":"-"')).length;
+    return { escaped, thrownAt, seats: room.seats.size, gone };
+  };
+  const guarded = playVanish(true);
+  const bare = playVanish(false);
+  const replies = [closeReply(1000, true), closeReply(1001, true), closeReply(4030, true), closeReply(1005, true), closeReply(1015, true), closeReply(1004, true), closeReply(1006, false), closeReply(1000, false)];
+  const worker = readFileSync('workers/campus-room/src/index.ts', 'utf8');
+  const bots = readFileSync('scripts/room-bots.mjs', 'utf8');
+  check('50 of 51 phones vanish at once: the runtime throws on every dead socket, the Worker\'s guarded port lets 0 errors escape, the room empties to the one left, who hears all 50 go; a line that died gets no close answer, a real close its own code (else 1000); a stopped bot run closes its sockets',
+    guarded.escaped === 0 && guarded.thrownAt > 0 && guarded.seats === 1 && guarded.gone === 50 && bare.escaped > 0 &&
+    replies.join() === '1000,1001,4030,1000,1000,1000,,' &&
+    /\.\.\.guardSockets\(/.test(worker) && /closeReply\(code, wasClean\)/.test(worker) && /process\.on\('SIGINT', quitClean\)/.test(bots),
+    `guarded: ${guarded.escaped} escaped of ${guarded.thrownAt} throws, ${guarded.seats} left, ${guarded.gone} told; unguarded: ${bare.escaped} escaped`);
+}
 
 Promise.all(pending).then(() => {
   console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);

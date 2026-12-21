@@ -141,6 +141,18 @@ export interface LivePerson {
    * drawn where they were, waiting to be seen again (`hold`, `roster`, `expire`)
    */
   heldUntil: number;
+  /**
+   * The glide (`step`): every place heard starts a straight run from where they are drawn now (`fromX`, `fromZ`) to it, `seg` seconds
+   * into `segDur`, about as long as the gap between their messages; `gap` that gap, smoothed; `heardAt` the crowd's clock at the
+   * last one; `speed` how fast they are drawn going (smoothed), which drives the walk
+   */
+  fromX: number;
+  fromZ: number;
+  seg: number;
+  segDur: number;
+  gap: number;
+  heardAt: number;
+  speed: number;
 }
 
 /** The same student on a new connection: everything on their card alike (their channel id changes with every connection) */
@@ -180,6 +192,14 @@ export const readAct = (raw: unknown): number | null => (Number.isInteger(raw) &
 
 /** Others on one campus channel; the hub sends the next one on to the next channel */
 export const MAX_LIVE = 15;
+/** Others in the campus room (room/roomCore.ts ROOM.maxPlayers less this player): the most this screen ever draws */
+export const MAX_CROWD = 59;
+/**
+ * The glide between messages: a run lasts the gap between them (at least `minGap`, at most `maxGap` s: a gap longer than that, a
+ * player who stood, takes the usual gap instead), smoothed by `ease` a second so the turns between runs are round; the walk follows the
+ * drawn speed, smoothed by `speedEase`. A campus room's 4 to 8 updates a second (and a far player's one) read as one steady walk
+ */
+export const GLIDE = { minGap: 1 / 30, maxGap: 1.25, firstGap: 0.15, ease: 18, speedEase: 8 } as const;
 const STYLES: readonly AvatarStyle[] = ['boy', 'girl', 'neutral'];
 
 /** Letters, digits and a little punctuation of any script, on one line */
@@ -259,6 +279,10 @@ const _sleigh: SleighSpot = { x: 0, y: 0, z: 0, yaw: 0 };
 
 export class LiveCrowd {
   readonly people = new Map<string, LivePerson>();
+  /** the most people kept: a PeerJS channel's MAX_LIVE, the campus room's MAX_CROWD */
+  cap: number = MAX_LIVE;
+  /** seconds of `step` so far: when each place was heard (the glide) */
+  private clock = 0;
   /** numbers the ids of held people whose id somebody else took (`roster`) */
   private spare = 0;
   /** Santa's sleigh flies on this screen today (the season's layer says so): only then are its riders shown */
@@ -296,11 +320,11 @@ export class LiveCrowd {
         continue;
       }
       // full with people still held: the one waiting longest makes room for somebody really here
-      if (this.people.size >= MAX_LIVE) {
+      if (this.people.size >= this.cap) {
         const spare = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id));
         if (spare) this.people.delete(spare.id);
       }
-      if (this.people.size < MAX_LIVE) this.people.set(id, { id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, inMatch: false, heldUntil: 0 });
+      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, inMatch: false, heldUntil: 0 });
     }
   }
 
@@ -316,6 +340,14 @@ export class LiveCrowd {
       held++;
     }
     return held;
+  }
+
+  /** One player left (the campus room said so): drawn where they stood until `until`, taken back by their card if they come back */
+  holdOne(id: string, until: number): boolean {
+    const p = this.people.get(id);
+    if (!p) return false;
+    p.heldUntil = until;
+    return true;
   }
 
   /** Whoever was held past `now` and never came back has really gone. Whether anybody went */
@@ -343,7 +375,24 @@ export class LiveCrowd {
       return;
     }
     const first = !p.placed;
-    if (first || Math.hypot(row[0] - p.x, row[2] - p.z) > JUMP) [p.x, p.y, p.z, p.yaw] = row;
+    const now = this.clock;
+    const heard = now - p.heardAt;
+    p.heardAt = now;
+    if (first || Math.hypot(row[0] - p.x, row[2] - p.z) > JUMP) {
+      [p.x, p.y, p.z, p.yaw] = row;
+      p.fromX = row[0];
+      p.fromZ = row[2];
+      p.seg = p.segDur = 0;
+    } else if (Math.hypot(row[0] - p.to[0], row[2] - p.to[2]) > 1e-4) {
+      // a new run starts where the glide is now, and lasts about as long as their messages are apart
+      const u = p.segDur > 0 ? Math.min(1, p.seg / p.segDur) : 1;
+      p.fromX += (p.to[0] - p.fromX) * u;
+      p.fromZ += (p.to[2] - p.fromZ) * u;
+      const gap = heard > GLIDE.maxGap ? p.gap : Math.max(GLIDE.minGap, heard);
+      p.gap += (gap - p.gap) * 0.3;
+      p.seg = 0;
+      p.segDur = Math.max(GLIDE.minGap, (gap + p.gap) / 2);
+    }
     p.placed = true;
     const snap = readSnap(row[4]);
     // a shutter press flashes; the count heard first (a newcomer, the phone just raised) is only where it stands
@@ -447,22 +496,30 @@ export class LiveCrowd {
   step(delta: number, me: RiderPose | null = null): void {
     const dt = Math.min(delta, 0.1);
     if (!(dt > 0)) return;
+    this.clock += dt;
     const k = 1 - Math.exp(-EASE.ground * dt);
     const ky = 1 - Math.exp(-EASE.height * dt);
+    const kg = 1 - Math.exp(-GLIDE.ease * dt);
+    const ks = 1 - Math.exp(-GLIDE.speedEase * dt);
     for (const p of this.people.values()) {
       p.waved += dt;
       p.saidAgo += dt;
       p.snapAgo += dt;
       p.snap = Math.min(1, Math.max(0, p.snap + ((p.snapOn ? 1 : -1) * dt) / SNAP_BLEND));
       const [px, pz] = [p.x, p.z];
-      p.x += (p.to[0] - p.x) * k;
+      // the glide: along the run from where the last message found them to where it says, at an even pace, gently rounded
+      p.seg += dt;
+      const u = p.segDur > 0 ? Math.min(1, p.seg / p.segDur) : 1;
+      p.x += (p.fromX + (p.to[0] - p.fromX) * u - p.x) * kg;
       // never past the place they were last at: a hop eases up and down and lands, it never floats over or sinks under
       p.y += (p.to[1] - p.y) * ky;
-      p.z += (p.to[2] - p.z) * k;
+      p.z += (p.fromZ + (p.to[2] - p.fromZ) * u - p.z) * kg;
+      // the shortest way round to the way they face
       const turned = Math.atan2(Math.sin(p.to[3] - p.yaw), Math.cos(p.to[3] - p.yaw)) * k;
       p.yaw += turned;
-      // the legs follow the ground that really went by: a walk, then a run; on a cycle they pedal instead, and the wheels roll with it
-      const speed = Math.hypot(p.x - px, p.z - pz) / dt;
+      // the legs follow the ground that really went by (smoothed): a walk, then a run; on a cycle they pedal instead, the wheels roll with it
+      p.speed += (Math.hypot(p.x - px, p.z - pz) / dt - p.speed) * ks;
+      const speed = p.speed;
       p.rideOn = Math.min(1, Math.max(0, p.rideOn + ((p.ride ? 1 : -1) * dt) / RIDE_BLEND));
       p.rideSpeed += ((p.ride ? Math.min(12, speed) : 0) - p.rideSpeed) * (1 - Math.exp(-6 * dt));
       p.rideTurn += (turned / dt - p.rideTurn) * (1 - Math.exp(-6 * dt));

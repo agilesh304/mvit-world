@@ -49,6 +49,16 @@ export interface Copy {
     /** the top strip's live count: the word after the number, and what it means */
     online: string;
     onlineHint(n: number): string;
+    /** the pill's hint when other channels are on campus too: on this channel, and in all */
+    onlineSplit(here: number, total: number): string;
+    /** the `?net=1` read-out: on the campus room (DO) with its latency, or on the PeerJS channels (P2P) and which; `netWhy` why the room gave up */
+    netRoom(ms: number | null): string;
+    netPeer(channel: number): string;
+    netWhy(why: string): string;
+    /** the Preview-only crash box (ui/crashBox.ts): what it says over the error, and its two buttons */
+    crashTitle: string;
+    crashReload: string;
+    crashClose: string;
     /** on a Preview or `?chan=` test lane (presence/campusNet.ts `campusLane`): only players on the same lane are here */
     testLane(lane: string): string;
     talkTo(name: string): string;
@@ -816,6 +826,13 @@ const GENERAL: Copy = {
     profileHint: 'Your profile and progress',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Only you on campus right now' : `${n} students on campus right now, you included`),
+    onlineSplit: (here, total) => `${here} in this view · ${total} total`,
+    netRoom: (ms) => (ms === null ? 'DO Room' : `DO Room · ${ms} ms`),
+    netPeer: (channel) => `PeerJS · ch${channel + 1}`,
+    netWhy: (why) => `Room unavailable (${why}): on PeerJS`,
+    crashTitle: 'Something broke (Preview only). Screenshot this:',
+    crashReload: 'Reload',
+    crashClose: 'Close',
     testLane: (lane) => `Test channel "${lane}": only players on this test link are here`,
     talkTo: (name) => `Talk to ${name}`,
     waveAt: (name) => `👋 Wave at ${name}`,
@@ -2105,6 +2122,13 @@ const LOCAL: Copy = {
     profileHint: 'Un profile, un attendance',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Ippo campus la nee mattum dhaan' : `Ippo campus la ${n} per irukaanga, nee um serthu`),
+    onlineSplit: (here, total) => `Inga ${here} per · motham ${total}`,
+    netRoom: (ms) => (ms === null ? 'DO Room' : `DO Room · ${ms} ms`),
+    netPeer: (channel) => `PeerJS · ch${channel + 1}`,
+    netWhy: (why) => `Room kedaikala (${why}): PeerJS la irukom`,
+    crashTitle: 'Edho odanjiduchu (Preview mattum). Screenshot edunga:',
+    crashReload: 'Reload pannu',
+    crashClose: 'Moodu',
     testLane: (lane) => `Test channel "${lane}": indha test link la irukaravanga mattum dhaan`,
     talkTo: (name) => `${name} kitta pesu`,
     waveAt: (name) => `👋 ${name} ku kai aattu`,

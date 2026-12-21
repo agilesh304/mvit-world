@@ -5650,6 +5650,28 @@
     display: none;
   }
 }
+/* `?net=1` / `?net=do` (a phone test only): an upright phone has no room for the read-out in the strip (360 px), so it sits at the
+   bottom centre, between the stick and Jump, small and on one line; it never takes a touch */
+.hud-net-badge {
+  display: none;
+}
+@media (max-width: 430px) and (orientation: portrait) {
+  .hud-net-badge {
+    display: block;
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgb(10 14 18 / 0.72);
+    color: #d7dee0;
+    font: 600 10px/1.2 system-ui, sans-serif;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+}
 
 /*
  * The top HUD, tightened (Sprint 1 polish). A touch screen: the gear alone, no key hints, and the quick buttons (view, selfie, bell, say) as
