@@ -1,8 +1,67 @@
 # Handoff
 
-_Last updated: 2026-12-21 (main merged into preview: New Year 2027 on top of the shipped chat hotfix and Sprint 1). Update this file at the end of every session._
+_Last updated: 2026-12-21 (duels shipped to Production; `main` merged into `preview`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Shipped `feat/duel-invites` to Production on the user's approval** (after their two-device test of `c6d8682a`).
+  - **1v1 League leave fix (`ba03679`):** in a duel, when the guest left, the host's `gone()` pushed a `netDrop` and MatchScene handed the
+    guest's athlete to a bot; when the host left, the guest took the match over locally (`ownSetup`) against bots. Nothing was sent on
+    leaving, so the other end waited for WebRTC to notice. Now `afterLeave` (squad.ts, pure) pushes no drop and no takeover in a duel and
+    records `left` (name, time); the match stands still (`dt` 0), MatchHUD shows "<Name> left the duel" with "Back to campus (n)", and App
+    leaves after `DUEL_LEFT_MS` (6 s). A `{ t: 'bye' }` (DUEL_LEAVE) goes out before the links close (`squadClose`, `leaveRoom`, `pagehide`;
+    `teardown` lingers 250 ms); either end takes it as a leave. A duel host losing the broker mid-match ends the same way. Regular rooms
+    keep the bot hand-over. `applyDrops` moved to `league/drops.ts`; verify plays host-leave and guest-leave (zero bots, 6 s back).
+  - **Merge:** `feat/duel-invites` pushed to `origin`, merged into `main` as **`25a191e`** (no conflicts). On `main`: `npx tsc --noEmit`
+    clean, `npm run verify` ALL CHECKS PASSED (508), `npm run build` exit 0. Pushed `origin/main`.
+  - **Production deployment `7b572e4f-977c-48d4-b1d2-76f0c1a64bd0`** (https://7b572e4f.mvit-world.pages.dev); https://mvit-world.pages.dev
+    serves `index-DMQ5TlxA.js`. The bare host resolves to lane '' (the live `mvit-campus-v2-hub-N`, green dot); `-pv-` only on
+    `*.mvit-world.pages.dev` subdomains and local copies.
+  - **Checks after the deploy:** `/api/config` `{"chat":{"enabled":true}}`; `CHAT_PREVIEW_ON` is not among Production's secrets, and nothing
+    under `functions/` or `wrangler.jsonc` changed in the merge. `/api/votes` 31 cards, 569 votes before and after, none missing
+    (`votes.ts` untouched). `/api/visits` 200 `{"visits":390}` from our page, a bare request 403; no test POST sent.
+  - **Rollout note:** Production phones still on the old bundle act as older hubs until they reload; cards behind one say "Hub on older app".
+- **2026-12-21: Fix and popup UX pass on `feat/duel-invites`, NOT merged, Production untouched.** Commit **`30472dc`**. Preview deploy
+  **`c6d8682a`** (https://c6d8682a.mvit-world.pages.dev, alias https://feat-duels.mvit-world.pages.dev, `index-DPMHTDiu.js`);
+  Production still `index-C9CGwZcH.js`. `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (507: 4 new), `npm run build` exit 0
+  before the deploy. No 3D change (draw calls as before). `votes.ts`, KV and `preview` untouched.
+  - **Why the duel buttons were missing on the user's phone:** (1) the card only drew them for `duel: 1` cards; (2) Preview and Production
+    shared the hub ids `mvit-campus-v2-hub-N`, and a Production hub (older build) rebuilds every card in its roster with the fields it knows
+    (`readCard` on `main` has no `duel`), so even two Preview phones lost the flag behind it, and it has no `'duel'` relay case, so invites
+    were dropped too. The other players (`fayas · IT`, `Explorer · CSE`) were most likely on Production anyway.
+  - **Fix:** Preview deploys and local copies use their own lane `mvit-campus-v2-pv-hub-N` (`campusLane`, amber online dot);
+    `?chan=live` joins the live campus, `?chan=<name>` a private lane. The hub's roster says `duel: 1`, so a card tells an older hub
+    (`'hub'`) from an older app (`'old'`). The Duel row is always on another player's card, off with a short reason in both voices.
+  - **Pen Fight:** "Challenge a live player" in Choose a match (closes the window, then invites from the campus). On a phone on its side: one
+    header row (title, General | Local, coins, ✕), two columns, Start on a pinned footer (`Sheet` `compact` / `pinFooter`).
+  - **Live card:** `rgb(20 24 30 / 0.97)` (no blur: the no-backdrop-filter rule), the place title and chips hidden while it, a student's card
+    or the chat is open (`body.sheet-<id>`), 👋 Wave labelled, compact rows so the Duel row, Message and Mute fit at 360 px tall.
+  - **Your progress:** head (title, ✕) / scrolling body / slim footer; two columns on a phone on its side (progress and Daily Tasks left;
+    Conduct, ID and Wardrobe right). It uses the full height: the HUD and its strip are off while it is open. **Squad Lobby:** Start moved
+    out of the scroll into its own footer (it was sticky over the rows). Settings was fine (one scroll, no footer).
+  - **Not tried on devices.** Test with two phones on https://feat-duels.mvit-world.pages.dev (both on the same link, or both with
+    `?chan=duel1` for a private lane). Production players are not visible there by design.
+  - **Before merging to `main`:** the lane rule keeps `mvit-world.pages.dev` on the old hub ids, so Production is unaffected; until every
+    Production client has updated, cards behind an older hub say "Hub on older app".
+- **2026-12-21: Sprint 2 on branch `feat/duel-invites` (cut from `main` `62bd48c`; no New Year work), NOT merged, Production untouched.**
+  Commit **`8128e68`**. Preview deploy **`2606ee09`** (https://2606ee09.mvit-world.pages.dev, alias https://feat-duels.mvit-world.pages.dev,
+  `index-COUnYbXm.js`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (503), `npm run build` exit 0 before the deploy;
+  draw calls unchanged (Full worst 47, 58 with 7 remote heroes on a shadow frame). `functions/api/votes.ts` and KV untouched.
+  - **Duels** (AGENTS.md row `src/core/duel/`): ✏️ Pen Fight / ⚡ 1v1 League on a live player's card (`duel: 1` cards only), off while
+    either is in a match (`IN_MATCH` pose bit 8388608, `BITS` now 2**24-1), muted, busy, an invite is out, or the 18 s per-player
+    cooldown runs. `{ t: 'duel' }` relayed by the hub to the addressee alone, 5 checked fields (`readDuel`), no names or text; the
+    sender's name is the hub's roster card. 15 s answer; decline / busy (auto) / timeout / cancel / gone / in a match / hub hand-over
+    (same card, new id) all handled in `duel.ts` `tick()`. `DuelBar` at `top: var(--strip-clear)` (in the invariants scan).
+  - **Pen Fight online:** `mode: 'online'`, both deal from `duelSeed(room)`, flicks over a direct link `mvit-duel-<room>` (`duelLink.ts`,
+    numbers only, `penWire.ts`), the host's settle snapshot is taken by the guest so the two never drift; booked as `duo` (no coins).
+    Result card: only *Back to campus*, by itself after 12 s; the other leaving shows "<Name> left the duel" and goes back after 6 s.
+  - **1v1 League:** `hostDuel`/`joinDuel` (squad.ts: showdown room on the 10-char duel code, bots off, auto-start once both are in, the
+    guest knocks for 20 s); `DuelWait` replaces the lobby; never started in 25 s → back to campus with a note. End card: only Back, 12 s.
+  - **Hub load:** `tickFor` 110 ms up to 6 guests → 200 ms at 15; phones defer a re-election to a laptop known on the channel
+    (`desk: 1` on its card, `PHONE_LAG_MS` 1.6-2.4 s scaled by the same back-off; 40/40 runs); phone-only channels re-elect as before.
+  - **Not tried on devices** (no browser in these sessions): the two-phone flow (invite, accept, both into Pen Fight / 1v1 League, back) is
+    covered by verify on fake brokers only. Please test on two devices: https://feat-duels.mvit-world.pages.dev
+  - **Merge note for `preview`:** crowd.ts `BITS` conflicts with the New Year `SPARKLER` (bit 22): keep both, `BITS = 16777215`.
+  - **Next (on approval):** merge `feat/duel-invites` into `main` and deploy Production; then merge `main` into `preview`.
 - **2026-12-21: `main` merged into `preview`** (merge **`6045026`**; conflicts in `crowd.ts` (kept `sparkler` and `heldUntil`), `index.css`
   and HANDOFF). The CSS resolution first dropped the closing brace of `.ny-card-lanterns` (fixed in the next commit); `npm run verify` does not
   parse CSS, only `npm run build` caught it, so **always build before a deploy and stop on its exit code**. A first Preview deploy

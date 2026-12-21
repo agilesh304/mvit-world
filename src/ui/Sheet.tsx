@@ -24,6 +24,10 @@ interface SheetProps {
   sections?: SheetSection[];
   /** a phone shows this under the tabs' content instead of `footer` (it has a tab of its own there) */
   footerOnWide?: boolean;
+  /** a phone on its side: the title, the voice switch, `aside` and ✕ on one slim row (the intro goes) */
+  compact?: boolean;
+  /** the footer always stays under the body, also on a phone on its side (where it otherwise scrolls with the body) */
+  pinFooter?: boolean;
   onClose: () => void;
   children?: React.ReactNode;
 }
@@ -50,7 +54,7 @@ export const useShortLandscape = (): boolean => useMedia('(min-width: 600px) and
  * Window over the campus, in the tactical V2 frame: an angled banner with the title, the voice switch beside the intro, dark slate cards
  * with gold trim. Full height with tabs on a phone, a roomy centred panel on a larger screen. Escape or a tap outside closes it
  */
-export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = 'slate', aside, footer, sections, footerOnWide = false, onClose, children }) => {
+export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = 'slate', aside, footer, sections, footerOnWide = false, compact = false, pinFooter = false, onClose, children }) => {
   const dialog = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
   const short = useShortLandscape();
@@ -64,6 +68,9 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const tabbed = narrow && sections && sections.length > 1;
+  const oneRow = compact && short;
+  /** on a phone on its side the footer scrolls with the body, unless it is pinned */
+  const footInBody = short && !pinFooter;
   const current = sections?.find((s) => s.id === tab) ?? sections?.[0];
 
   return (
@@ -77,22 +84,25 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
         onClick={(e) => e.stopPropagation()}
         className="tac-panel tac-sheet sheet-in flex w-full flex-col overflow-hidden outline-none"
       >
-        <header className="tac-head shrink-0">
-          <div className="flex items-start justify-between gap-3">
+        <header className={`tac-head shrink-0${oneRow ? ' tac-head-row' : ''}`}>
+          <div className={`flex justify-between gap-3 ${oneRow ? 'items-center' : 'items-start'}`}>
             <div className={`tac-banner tac-banner-${tone}`}>
               <h2 className="tac-title">{title}</h2>
             </div>
-            <div className="flex shrink-0 items-center gap-1 pt-1">
+            <div className={`flex shrink-0 items-center gap-1 ${oneRow ? 'gap-2' : 'pt-1'}`}>
+              {oneRow && <VibeToggle className="tac-vibe shrink-0" />}
               {aside}
               <button type="button" onClick={onClose} aria-label={closeLabel} className="tac-close">
                 ✕
               </button>
             </div>
           </div>
-          <div className="tac-introrow">
-            <p className="tac-intro">{intro}</p>
-            <VibeToggle className="tac-vibe shrink-0" />
-          </div>
+          {!oneRow && (
+            <div className="tac-introrow">
+              <p className="tac-intro">{intro}</p>
+              <VibeToggle className="tac-vibe shrink-0" />
+            </div>
+          )}
           {tabbed && (
             <div className="tac-tabs" role="tablist">
               {sections.map((s) => (
@@ -120,10 +130,10 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
               children
             )}
             {/* on a phone on its side the footer scrolls with the body, so the list keeps the height */}
-            {short && footer && (!footerOnWide || !narrow) && <div className="tac-short-foot mt-3">{footer}</div>}
+            {footInBody && footer && (!footerOnWide || !narrow) && <div className="tac-short-foot mt-3">{footer}</div>}
           </ScrollArea>
         </div>
-        {(!footerOnWide || !narrow) && !short && footer && <div className="shrink-0 pb-[env(safe-area-inset-bottom)]">{footer}</div>}
+        {(!footerOnWide || !narrow) && !footInBody && footer && <div className="tac-pinned-foot shrink-0 pb-[env(safe-area-inset-bottom)]">{footer}</div>}
         {footerOnWide && narrow && <div className="shrink-0 pb-[env(safe-area-inset-bottom)]" />}
       </div>
     </div>

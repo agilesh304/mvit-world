@@ -49,7 +49,8 @@ export class FakeWorld {
     this.now = end;
   }
 
-  device(name: string, loads = 0) {
+  /** `desk`: a laptop (CampusIO.desk), which goes for the hub's id before any phone. `lane`: its campus lane (CampusIO.lane) */
+  device(name: string, loads = 0, desk = false, lane = '') {
     const votes = { book: {} as HypeBook };
     const peers: FakePeer[] = [];
     const heard: string[] = [];
@@ -76,11 +77,14 @@ export class FakeWorld {
         },
       },
       tree: createStore<Chit | null>(null),
+      desk,
+      lane,
     };
     const campus = createCampus(io);
     campus.events.wavedAt = (p) => void heard.push(`wave ${p.card.name}`);
     campus.events.acted = (p, act) => void heard.push(`${act} ${p.card.name}`);
     campus.events.noted = (p, id) => void heard.push(`note ${id} ${p.card.name}`);
+    campus.events.dueled = (p, d) => void heard.push(`duel ${d.k} ${d.id} ${p.card.name}`);
     campus.pose(packPose(0, 0, 0, 0, false, false));
     return {
       campus,

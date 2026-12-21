@@ -8,15 +8,28 @@ import { thumbStick } from '../core/controller/sprintStick';
  * already stop the player (`busy` in App: the board, the paper, the canteen, the wardrobe on the profile card) hide them anyway.
  *
  * Each sheet registers itself by id while it is open; the focus is on while at least one is. The body also gets `sheet-focus`, which
- * index.css uses for the pieces that are plain HTML outside React's reach (none today, kept for seasonal layers).
+ * index.css uses for the pieces that are plain HTML outside React's reach (none today, kept for seasonal layers), and `sheet-<id>` for
+ * each open sheet: the cards that stand in the top-left corner (`PERSON_SHEETS`) put the place's name and the chips under them away
+ * (index.css `.sheet-live-card .hud-top-loc`), so nothing of the HUD reads through them.
  */
+/** The sheets drawn down the left edge, over the place's name and the ID chip: those two step aside while one is open */
+export const PERSON_SHEETS = ['live-card', 'profile', 'chat'] as const;
+/** The body's classes for the sheets open now (verify) */
+export const sheetClasses = (ids: Iterable<string>): string[] => [...ids].map((id) => `sheet-${id}`);
 const open = new Set<string>();
 export const sheetFocus = createStore(false);
 
+let shown: string[] = [];
 function publish() {
   const on = open.size > 0;
   sheetFocus.set(on);
-  if (typeof document !== 'undefined') document.body?.classList?.toggle('sheet-focus', on);
+  if (typeof document === 'undefined') return;
+  const list = document.body?.classList;
+  list?.toggle('sheet-focus', on);
+  const next = sheetClasses(open);
+  for (const c of shown) if (!next.includes(c)) list?.remove(c);
+  for (const c of next) list?.add(c);
+  shown = next;
 }
 
 /** Pure bookkeeping, shared with verify: open or close one sheet and say whether the focus is on */

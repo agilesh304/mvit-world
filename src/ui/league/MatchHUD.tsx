@@ -6,7 +6,7 @@ import { thumbStick } from '../../core/controller/sprintStick';
 import { mobileControlState } from '../../core/controller/MobileControls';
 import { GEAR_ORDER, MATCH, type GearId } from '../../core/league/leagueRules';
 import { TEAM_COLOURS, type Team } from '../../core/league/arenaLayout';
-import { squad, squadToLobby } from '../../core/league/squad';
+import { duelLeftIn, squad, squadToLobby } from '../../core/league/squad';
 import { askFullscreen } from '../../core/fullscreen';
 import { setDrum } from '../../core/audio/worldAmbience';
 import { hudEditing, hudStyle, useHudLayout } from '../../core/league/hudLayout';
@@ -15,6 +15,9 @@ interface MatchHUDProps {
   touch: boolean;
   onLeave: () => void;
 }
+
+/** A duel's end card goes back to campus by itself after this many seconds */
+export const DUEL_END_S = 12;
 
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 const teamText = (t: Team) => (t === 'blue' ? '#8fb6f5' : '#ffb27a');
@@ -126,8 +129,31 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
   // the end card covers the screen: let go of the stick and the held buttons under it
   const over = !!view?.over;
   const kneeling = view ? view.you.state !== 'play' : false;
+  // a duel from the campus is one match: its end card counts down and takes both back (core/duel)
+  const duel = room.duel;
+  const [backIn, setBackIn] = useState(DUEL_END_S);
   useEffect(() => {
-    if (!over) return;
+    if (!over || !duel) return;
+    setBackIn(DUEL_END_S);
+    const id = window.setInterval(() => setBackIn((s) => s - 1), 1000);
+    return () => window.clearInterval(id);
+  }, [over, duel]);
+  const leaveRef = useRef(onLeave);
+  leaveRef.current = onLeave;
+  useEffect(() => {
+    if (over && duel && backIn <= 0) leaveRef.current();
+  }, [over, duel, backIn]);
+  // a duel's other player left (squad.ts afterLeave): the match stands still, a card says who, and App takes this player back after 6 s
+  const left = room.duel ? room.left : null;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!left) return;
+    const id = window.setInterval(() => setTick((n) => n + 1), 500);
+    return () => window.clearInterval(id);
+  }, [left]);
+  const stopped = over || !!left;
+  useEffect(() => {
+    if (!stopped) return;
     thumbStick.release();
     leagueInput.fire = false;
     leagueInput.highFive = false;
@@ -139,7 +165,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
     setJumping(false);
     setZoomOn(false);
     if (document.pointerLockElement) document.exitPointerLock?.();
-  }, [over]);
+  }, [stopped]);
   // kneeling drops the zoom
   useEffect(() => {
     if (!kneeling || !touch) return;
@@ -414,8 +440,22 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
         </div>
       )}
 
+      {/* a duel's other player left: no bot takes their place, the match ends here */}
+      {left && (
+        <div className="league-end-wrap pointer-events-auto" data-ui-control="true">
+          <div className="league-end panel" role="dialog" aria-label={copy.duel.left(left.name)}>
+            <div className="px-5 pt-5 pb-5 text-center">
+              <div className="font-display text-[22px] leading-tight font-extrabold">{copy.duel.left(left.name)}</div>
+              <button type="button" onClick={onLeave} className="action-button mt-4 w-full px-4 text-[15px]">
+                {copy.duel.backIn(duelLeftIn(left, Date.now()))}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* the end */}
-      {view.over && (
+      {view.over && !left && (
         <div className="league-end-wrap pointer-events-auto" data-ui-control="true">
           <div className="league-end panel" role="dialog" aria-label={view.over.winner === 'draw' ? t.end.draw : t.end[view.over.winner]}>
             <div className="flex">
@@ -441,16 +481,18 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
               </div>
               <div className="mt-4 flex gap-2">
                 <button type="button" onClick={onLeave} className="panel panel-button flex-1 justify-center">
-                  {t.end.back}
+                  {duel ? copy.duel.backIn(Math.max(0, backIn)) : t.end.back}
                 </button>
-                {!guest && (
+                {!guest && !duel && (
                   <button type="button" onClick={squadToLobby} className="panel panel-button justify-center px-3">
                     {t.end.lobby}
                   </button>
                 )}
-                <button type="button" disabled={guest} onClick={() => leagueInput.again++} className="action-button flex-1 px-4 text-[15px]">
-                  {guest ? t.end.waitHost : t.end.again}
-                </button>
+                {!duel && (
+                  <button type="button" disabled={guest} onClick={() => leagueInput.again++} className="action-button flex-1 px-4 text-[15px]">
+                    {guest ? t.end.waitHost : t.end.again}
+                  </button>
+                )}
               </div>
             </div>
           </div>

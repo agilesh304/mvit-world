@@ -129,7 +129,8 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
   return (
     <div className="squad-wrap pointer-events-none fixed inset-0 z-[36]" data-ui-control="true">
       <section className="squad-panel panel pointer-events-auto" aria-label={t.title}>
-        <header className="flex items-start justify-between gap-2">
+        {/* the head stays put, the body scrolls, and Start sits on a footer of its own under it, never over a row */}
+        <header className="squad-head flex items-start justify-between gap-2">
           <div className="min-w-0 leading-tight">
             <div className="text-[11px] font-bold tracking-wider text-[#ffd75a] uppercase">{t.title}</div>
             <div className="font-display truncate text-[19px] font-extrabold">{copy.league.name}</div>
@@ -140,6 +141,7 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
           </button>
         </header>
 
+        <div className="squad-body">
         {/* the mode */}
         <div className="squad-modes" role="radiogroup" aria-label={t.title}>
           {SQUAD_MODE_ORDER.map((id) => (
@@ -244,7 +246,13 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
             {status}
           </p>
         )}
+        <button type="button" onClick={() => hudEditing.set(true)} title={copy.league.menu.customHint} className="squad-hud-button">
+          {copy.league.menu.customHud}
+        </button>
+        <p className="text-steel-dim hidden text-[11px] leading-snug sm:block">{t.how}</p>
+        </div>
 
+        <div className="squad-foot">
         <button
           type="button"
           data-squad-start="true"
@@ -258,10 +266,7 @@ export const LeagueLobby: React.FC<LeagueLobbyProps> = ({ onLeave, onStart }) =>
         >
           {guest ? t.waitHost : t.start}
         </button>
-        <button type="button" onClick={() => hudEditing.set(true)} title={copy.league.menu.customHint} className="squad-hud-button">
-          {copy.league.menu.customHud}
-        </button>
-        <p className="text-steel-dim hidden text-[11px] leading-snug sm:block">{t.how}</p>
+        </div>
       </section>
     </div>
   );
