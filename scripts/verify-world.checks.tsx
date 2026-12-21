@@ -101,7 +101,7 @@ import { CHANNELS as CAMPUS_CHANNELS } from '../src/core/presence/campusNet';
 import { TALLY, presenceAsked, readTotal } from '../src/core/presence/presenceTotal';
 import { campusLane as laneOf, hubId as hubIdOf, readHubId } from '../src/core/presence/lane';
 import { PRESENCE_CHANNELS, forgetPresence, presenceReply, readBeat } from '../functions/api/presence';
-import { CLOSE, ROOM, ROOM_LIMITS, RoomCore, type Budget, type RoomPort, type Seat } from '../src/core/room/roomCore';
+import { CLOSE, ROOM, ROOM_LIMITS, RoomCore, closeReply, guardSockets, type Budget, type RoomPort, type Seat } from '../src/core/room/roomCore';
 import { roomReply } from '../functions/api/room';
 import { SCREEN_ICON, ScreenButton } from '../src/ui/ScreenButton';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
@@ -8763,8 +8763,11 @@ pending.push((async () => {
   // only with ?net=do, never on the live site; the read-out; no console output; probes, never a red 503
   const client = readFileSync('src/core/room/roomClient.ts', 'utf8');
   const pill = readFileSync('src/ui/OnlinePill.tsx', 'utf8');
-  check('the room is asked for only with ?net=do and never on mvit-world.pages.dev (Production stays on PeerJS); ?net=1 or ?net=do shows DO Room with its latency, or PeerJS and the channel, in both voices; the client never writes to the console',
-    !roomWanted('mvit-world.pages.dev', '?net=do') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') && !roomWanted('feat-room.mvit-world.pages.dev', '') && !roomWanted('localhost', '?net=1') && roomWanted('localhost', '?net=1&net=do') && roomWanted('localhost', '?net=do&net=1') && !roomWanted('mvit-world.pages.dev', '?net=1&net=do') &&
+  check('the room is the default on Preview deploys (?net=peer or a ?chan= lane: PeerJS), with ?net=do elsewhere, and never on mvit-world.pages.dev (Production stays on PeerJS); ?net=1 or ?net=do shows DO Room with its latency, or PeerJS and the channel, in both voices; the client never writes to the console',
+    !roomWanted('mvit-world.pages.dev', '?net=do') && !roomWanted('mvit-world.pages.dev', '') && !roomWanted('MVIT-WORLD.pages.dev', '') && roomWanted('feat-room.mvit-world.pages.dev', '?net=do') && roomWanted('localhost', '?net=do') &&
+    roomWanted('feat-room.mvit-world.pages.dev', '') && roomWanted('d00dd3da.mvit-world.pages.dev', '?net=1') && !roomWanted('feat-room.mvit-world.pages.dev', '?net=peer') && !roomWanted('feat-room.mvit-world.pages.dev', '?net=do&net=peer') &&
+    !roomWanted('feat-room.mvit-world.pages.dev', '?chan=live') && !roomWanted('feat-room.mvit-world.pages.dev', '?chan=test1') && roomWanted('feat-room.mvit-world.pages.dev', '?chan=live&net=do') && !roomWanted('localhost', '') && !roomWanted('192.168.1.5', '') && !roomWanted('mvit-world.pages.dev.evil.com', '') &&
+    !roomWanted('localhost', '?net=1') && roomWanted('localhost', '?net=1&net=do') && roomWanted('localhost', '?net=do&net=1') && !roomWanted('mvit-world.pages.dev', '?net=1&net=do') &&
     (['general', 'local'] as const).every((v) => COPY[v].hud.netRoom(85).includes('85') && COPY[v].hud.netRoom(null).length > 0 && COPY[v].hud.netPeer(0).includes('1') && COPY[v].hud.netWhy('drops').includes('drops')) &&
     /useStore\(campusVia\)/.test(pill) && /NET_DETAIL/.test(pill) && !/console\./.test(client) && /probe: async/.test(readFileSync('src/core/presence/campusNet.ts', 'utf8')));
 })());
@@ -8870,6 +8873,93 @@ pending.push((async () => {
   check('Preview crash box: on feat-room / hash Preview deploys and local copies, never mvit-world.pages.dev; the message and the first two stack lines; harmless noise ignored; the top boundary and window errors feed it; text only, both voices',
     boxTerms.every(([, ok]) => ok), boxTerms.filter(([, ok]) => !ok).map(([n]) => n).join(' | ') || 'all');
 })());
+
+// ---- 50 phones vanish at once (the 51 "errors" on the Preview room's dashboard were 51 connections that ended without a close frame,
+// Cloudflare's `canceled`, not exceptions): on a runtime that throws for a dead socket, the Worker's guarded port lets nothing escape
+{
+  const playVanish = (guard: boolean) => {
+    let t = Date.UTC(2026, 11, 21, 9, 0, 0);
+    let timerAt = 0;
+    const alive = new Map<string, boolean>();
+    const heard = new Map<string, string[]>();
+    let thrownAt = 0;
+    // as the runtime: a socket that is gone throws on send, close and its attachment
+    const raw = {
+      send: (id: string, text: string) => {
+        if (!alive.get(id)) {
+          thrownAt++;
+          throw new Error("WebSocket send() after close");
+        }
+        (heard.get(id) ?? heard.set(id, []).get(id)!).push(text);
+      },
+      close: (id: string) => {
+        if (!alive.get(id)) {
+          thrownAt++;
+          throw new Error('WebSocket already closed');
+        }
+        alive.set(id, false);
+      },
+      keep: (seat: Seat) => {
+        if (!alive.get(seat.id)) {
+          thrownAt++;
+          throw new Error('attachment on a closed socket');
+        }
+      },
+    };
+    const port: RoomPort = {
+      ...(guard ? guardSockets(raw) : raw),
+      lastPing: () => t,
+      later: (at) => void (timerAt = timerAt && timerAt <= at ? timerAt : at),
+      save: () => {},
+    };
+    const room = new RoomCore(port, () => t, [], null, ROOM_LIMITS.pv);
+    const run = (ms: number) => {
+      const end = t + ms;
+      while (timerAt && timerAt <= end) {
+        t = timerAt;
+        timerAt = 0;
+        room.tick();
+      }
+      t = end;
+    };
+    let escaped = 0;
+    const tryIt = (f: () => void) => {
+      try {
+        f();
+      } catch {
+        escaped++;
+      }
+    };
+    const ids = Array.from({ length: 51 }, (_, i) => `v${i}`);
+    for (const [i, id] of ids.entries()) {
+      alive.set(id, true);
+      tryIt(() => room.open(id));
+      tryIt(() => room.message(id, JSON.stringify({ t: 'hi', card: { name: `Bot ${i}`, dept: 'CSE', colour: '#123456', style: 'neutral' } })));
+      tryIt(() => room.message(id, JSON.stringify({ t: 'p', p: [i % 10, 0, Math.floor(i / 10), 0, 0] })));
+    }
+    tryIt(() => run(2000));
+    // the 50 lines die together; the runtime notices them one by one (each close event a broadcast to sockets that are already dead)
+    for (const id of ids.slice(1)) alive.set(id, false);
+    tryIt(() => run(200));
+    for (const id of ids.slice(1)) {
+      tryIt(() => room.leave(id));
+      tryIt(() => run(40));
+    }
+    tryIt(() => run(3000));
+    const gone = (heard.get('v0') ?? []).filter((m) => m.includes('"t":"-"')).length;
+    return { escaped, thrownAt, seats: room.seats.size, gone };
+  };
+  const guarded = playVanish(true);
+  const bare = playVanish(false);
+  const replies = [closeReply(1000, true), closeReply(1001, true), closeReply(4030, true), closeReply(1005, true), closeReply(1015, true), closeReply(1004, true), closeReply(1006, false), closeReply(1000, false)];
+  const worker = readFileSync('workers/campus-room/src/index.ts', 'utf8');
+  const bots = readFileSync('scripts/room-bots.mjs', 'utf8');
+  check('50 of 51 phones vanish at once: the runtime throws on every dead socket, the Worker\'s guarded port lets 0 errors escape, the room empties to the one left, who hears all 50 go; a line that died gets no close answer, a real close its own code (else 1000); a stopped bot run closes its sockets',
+    guarded.escaped === 0 && guarded.thrownAt > 0 && guarded.seats === 1 && guarded.gone === 50 && bare.escaped > 0 &&
+    replies.join() === '1000,1001,4030,1000,1000,1000,,' &&
+    /\.\.\.guardSockets\(/.test(worker) && /closeReply\(code, wasClean\)/.test(worker) && /process\.on\('SIGINT', quitClean\)/.test(bots),
+    `guarded: ${guarded.escaped} escaped of ${guarded.thrownAt} throws, ${guarded.seats} left, ${guarded.gone} told; unguarded: ${bare.escaped} escaped`);
+}
 
 Promise.all(pending).then(() => {
   console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);

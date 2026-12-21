@@ -1,5 +1,5 @@
 import { DurableObject, type DurableObjectState, type HibernatingSocket } from 'cloudflare:workers';
-import { ROOM_LIMITS, RoomCore, type Budget, type RoomPort, type Seat } from '../../../src/core/room/roomCore';
+import { ROOM_LIMITS, RoomCore, closeReply, guardSockets, type Budget, type RoomPort, type Seat } from '../../../src/core/room/roomCore';
 import { isUpgrade, roomLane, toRoom, type RoomNamespace } from '../../../src/server/roomRoute';
 
 /**
@@ -38,29 +38,16 @@ export class CampusRoom extends DurableObject<Env> {
   private boots = 0;
 
   private port: RoomPort = {
-    send: (id, text) => {
-      try {
-        this.socks.get(id)?.send(text);
-      } catch {
-        /* closing */
-      }
-    },
-    close: (id, code, reason) => {
-      const ws = this.socks.get(id);
-      this.socks.delete(id);
-      try {
+    // every socket call tried alone (roomCore.ts guardSockets, played by verify with 50 sockets dying at once)
+    ...guardSockets({
+      send: (id, text) => this.socks.get(id)?.send(text),
+      close: (id, code, reason) => {
+        const ws = this.socks.get(id);
+        this.socks.delete(id);
         ws?.close(code, reason);
-      } catch {
-        /* already closed */
-      }
-    },
-    keep: (seat) => {
-      try {
-        this.socks.get(seat.id)?.serializeAttachment(seat);
-      } catch {
-        /* closed */
-      }
-    },
+      },
+      keep: (seat) => this.socks.get(seat.id)?.serializeAttachment(seat),
+    }),
     lastPing: (id) => {
       const ws = this.socks.get(id);
       return (ws && this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime()) || 0;
@@ -166,14 +153,17 @@ export class CampusRoom extends DurableObject<Env> {
     if (id) this.core.message(id, typeof message === 'string' ? message : null);
   }
 
-  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+  async webSocketClose(ws: WebSocket, code: number, _reason: string, wasClean: boolean): Promise<void> {
     const id = this.idOf(ws);
     if (id) {
       this.socks.delete(id);
       this.core.leave(id);
     }
+    // answer a real close frame (roomCore.ts closeReply); a line that just died has nothing to answer
+    const reply = closeReply(code, wasClean);
+    if (reply === null) return;
     try {
-      ws.close(code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000, 'bye');
+      ws.close(reply, 'bye');
     } catch {
       /* the runtime already answered the close */
     }

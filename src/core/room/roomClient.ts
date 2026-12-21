@@ -35,15 +35,27 @@ export const ROOM_CLIENT = {
   graceMs: 8000,
 } as const;
 
-/** Whether this page asks for the room: `?net=do`, anywhere but the live site (Production stays on PeerJS until approved) */
+/**
+ * Whether this page asks for the room. Never on the live site (`mvit-world.pages.dev`: Production stays on PeerJS until approved).
+ * - `?net=peer` anywhere: the PeerJS channels (a test of the fall back path); it wins over everything else;
+ * - `?net=do`: the room (also on this laptop and the LAN, where `wrangler pages dev` may have one);
+ * - a Preview deploy (`<branch>.` / `<hash>.mvit-world.pages.dev`): the room by default, unless `?chan=` asks for a PeerJS lane (`live` or private);
+ * - anywhere else (local copies): PeerJS.
+ * Each value of `net` is read, so `?net=do&net=1` works in either order.
+ */
 export function roomWanted(hostname: string, search: string): boolean {
-  let net: string[] = [];
+  const host = hostname.toLowerCase();
+  if (host === 'mvit-world.pages.dev') return false;
+  let q: URLSearchParams;
   try {
-    net = new URLSearchParams(search).getAll('net'); // `?net=do&net=1` in either order: the room and the read-out
+    q = new URLSearchParams(search);
   } catch {
-    net = [];
+    return false;
   }
-  return net.includes('do') && hostname.toLowerCase() !== 'mvit-world.pages.dev';
+  const net = q.getAll('net');
+  if (net.includes('peer')) return false;
+  if (net.includes('do')) return true;
+  return /^[a-z0-9-]+\.mvit-world\.pages\.dev$/.test(host) && !q.has('chan');
 }
 
 export interface RoomSocket {

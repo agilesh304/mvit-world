@@ -48,6 +48,20 @@ const pct = (xs, p) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.min(xs.le
 
 /** Room ids to bots, and each mover's recent sends (to time how long a move takes to reach the others) */
 const byId = new Map();
+/** every bot made, so a stopped run (Ctrl+C, a kill signal) still closes each socket with a close frame: a socket that just dies shows on
+ *  Cloudflare as a canceled request, counted in the Durable Object's Errors */
+const everyBot = new Set();
+let quitting = false;
+const quitClean = () => {
+  if (quitting) process.exit(130);
+  quitting = true;
+  console.log(`\nstopping: closing ${everyBot.size} sockets cleanly`);
+  for (const b of everyBot) b.stop?.();
+  setTimeout(() => process.exit(130), 1000);
+};
+process.on('SIGINT', quitClean);
+process.on('SIGTERM', quitClean);
+process.on('SIGBREAK', quitClean);
 const latencies = [];
 
 function bot(i, { moving, at = null, name = `Bot ${i}` }) {
@@ -121,8 +135,9 @@ function bot(i, { moving, at = null, name = `Bot ${i}` }) {
     });
   b.stop = () => {
     clearInterval(b.timer);
-    if (b.ws.readyState === WebSocket.OPEN) b.ws.close(1000, 'done');
+    if (b.ws && b.ws.readyState === WebSocket.OPEN) b.ws.close(1000, 'done');
   };
+  everyBot.add(b);
   return b;
 }
 

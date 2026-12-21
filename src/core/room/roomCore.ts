@@ -97,6 +97,47 @@ export interface RoomPort {
   save(budget: Budget): void;
 }
 
+/**
+ * The Worker's socket calls, made safe: the runtime throws on a socket that is closing or gone (a phone that vanished, not yet noticed),
+ * and one dead socket must never stop a broadcast half way or fail the event that runs it. Every send, close and seat write is tried alone.
+ */
+export function guardSockets(raw: Pick<RoomPort, 'send' | 'close' | 'keep'>): Pick<RoomPort, 'send' | 'close' | 'keep'> {
+  return {
+    send(id, text) {
+      try {
+        raw.send(id, text);
+      } catch {
+        /* closing or gone: its close event lets the player go */
+      }
+    },
+    close(id, code, reason) {
+      try {
+        raw.close(id, code, reason);
+      } catch {
+        /* already closed */
+      }
+    },
+    keep(seat) {
+      try {
+        raw.keep(seat);
+      } catch {
+        /* closed */
+      }
+    },
+  };
+}
+
+/**
+ * How the room answers a client's close: with the client's own code when it may be sent back, else 1000; null when the line simply died
+ * (no close frame came: 1006, or not clean), as nothing is left to answer. (A connection that ends without a close frame shows on
+ * Cloudflare as a `canceled` request, counted in the Durable Object's Errors: a phone that lost signal or a killed process, not a fault here.)
+ */
+export const closeReply = (code: number, clean: boolean): number | null => {
+  if (!clean || code === 1006) return null;
+  const sendable = code === 1000 || (code >= 1001 && code <= 1003) || (code >= 1007 && code <= 1014) || (code >= 3000 && code <= 4999);
+  return sendable ? code : 1000;
+};
+
 const utcDay = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 type Wire = [string, number, number, number, number, number];
