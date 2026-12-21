@@ -1,8 +1,18 @@
 # Handoff
 
-_Last updated: 2026-12-21 (merged the chat hotfix and Sprint 1 into main). Update this file at the end of every session._
+_Last updated: 2026-12-21 (shipped the chat hotfix and Sprint 1 to Production, chat back on). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Shipped the chat hotfix and Sprint 1 to Production on the user's approval** (after their check of `fix-presence` `337ae1ee`).
+  Merges into `main`, in order: **`6c69f49`** (`hotfix/chat-send-lock`), then **`9b977b3`** (`fix/fullscreen-presence`; only HANDOFF conflicted).
+  `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (496) on `main`. Pushed `origin/main`. Production deployment
+  **`754a40cf-9543-4262-8017-423bdcac3a32`** (https://754a40cf.mvit-world.pages.dev); https://mvit-world.pages.dev serves `index-C9CGwZcH.js`.
+  - **`CHAT_PREVIEW_ON` not on Production:** with the row still off after the deploy, Production `/api/config` answered `{"chat":{"enabled":false}}`.
+  - **Votes untouched:** `/api/votes` 457 before, 458 after (one real new vote), 31 cards, no earlier vote missing; `votes.ts` unchanged.
+  - **`/api/visits`:** `200 {"visits":278}` from our page (277 before: one real visit); a bare request still 403. No test POST sent.
+  - **Demo Chat back on:** `app_config` `chat` PATCHed to `enabled: true` (cap 5, gap_s 3, max_len 60, per_ip_day 40 kept); `/api/config`
+    answers `{"chat":{"enabled":true}}` (after its 60 s memo).
+  - **Next:** merge `main` into `preview` (New Year 2027) and redeploy Preview only.
 - **2026-12-21: Sprint 1 on branch `fix/fullscreen-presence` (cut from `main` `5db16c0`; no New Year work, no chat hotfix), NOT merged,
   Production untouched.** Commit **`e297451`**. Preview deploy **`dd0c60cc`** (https://dd0c60cc.mvit-world.pages.dev, alias
   https://fix-presence.mvit-world.pages.dev). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (492); draw calls unchanged
