@@ -1,8 +1,28 @@
 # Handoff
 
-_Last updated: 2026-12-21 (shipped the chat hotfix and Sprint 1 to Production, chat back on). Update this file at the end of every session._
+_Last updated: 2026-12-21 (Sprint 2: direct 1v1 duel invites and hub-load safeguards on `feat/duel-invites`, Preview only). Update this file at the end of every session._
 
 ## Status
+- **2026-12-21: Sprint 2 on branch `feat/duel-invites` (cut from `main` `62bd48c`; no New Year work), NOT merged, Production untouched.**
+  Commit **`8128e68`**. Preview deploy **`2606ee09`** (https://2606ee09.mvit-world.pages.dev, alias https://feat-duels.mvit-world.pages.dev,
+  `index-COUnYbXm.js`). `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (503), `npm run build` exit 0 before the deploy;
+  draw calls unchanged (Full worst 47, 58 with 7 remote heroes on a shadow frame). `functions/api/votes.ts` and KV untouched.
+  - **Duels** (AGENTS.md row `src/core/duel/`): ✏️ Pen Fight / ⚡ 1v1 League on a live player's card (`duel: 1` cards only), off while
+    either is in a match (`IN_MATCH` pose bit 8388608, `BITS` now 2**24-1), muted, busy, an invite is out, or the 18 s per-player
+    cooldown runs. `{ t: 'duel' }` relayed by the hub to the addressee alone, 5 checked fields (`readDuel`), no names or text; the
+    sender's name is the hub's roster card. 15 s answer; decline / busy (auto) / timeout / cancel / gone / in a match / hub hand-over
+    (same card, new id) all handled in `duel.ts` `tick()`. `DuelBar` at `top: var(--strip-clear)` (in the invariants scan).
+  - **Pen Fight online:** `mode: 'online'`, both deal from `duelSeed(room)`, flicks over a direct link `mvit-duel-<room>` (`duelLink.ts`,
+    numbers only, `penWire.ts`), the host's settle snapshot is taken by the guest so the two never drift; booked as `duo` (no coins).
+    Result card: only *Back to campus*, by itself after 12 s; the other leaving shows "<Name> left the duel" and goes back after 6 s.
+  - **1v1 League:** `hostDuel`/`joinDuel` (squad.ts: showdown room on the 10-char duel code, bots off, auto-start once both are in, the
+    guest knocks for 20 s); `DuelWait` replaces the lobby; never started in 25 s → back to campus with a note. End card: only Back, 12 s.
+  - **Hub load:** `tickFor` 110 ms up to 6 guests → 200 ms at 15; phones defer a re-election to a laptop known on the channel
+    (`desk: 1` on its card, `PHONE_LAG_MS` 1.6-2.4 s scaled by the same back-off; 40/40 runs); phone-only channels re-elect as before.
+  - **Not tried on devices** (no browser in these sessions): the two-phone flow (invite, accept, both into Pen Fight / 1v1 League, back) is
+    covered by verify on fake brokers only. Please test on two devices: https://feat-duels.mvit-world.pages.dev
+  - **Merge note for `preview`:** crowd.ts `BITS` conflicts with the New Year `SPARKLER` (bit 22): keep both, `BITS = 16777215`.
+  - **Next (on approval):** merge `feat/duel-invites` into `main` and deploy Production; then merge `main` into `preview`.
 - **2026-12-21: Shipped the chat hotfix and Sprint 1 to Production on the user's approval** (after their check of `fix-presence` `337ae1ee`).
   Merges into `main`, in order: **`6c69f49`** (`hotfix/chat-send-lock`), then **`9b977b3`** (`fix/fullscreen-presence`; only HANDOFF conflicted).
   `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (496) on `main`. Pushed `origin/main`. Production deployment
