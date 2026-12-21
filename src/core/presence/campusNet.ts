@@ -140,6 +140,8 @@ export function createCampus(io: CampusIO) {
     timer: 0,
     /** losses of the hub in a row, each soon after the last: the next attempt waits longer (`relink`) */
     flaps: 0,
+    /** channels in a row that answered "full": after every one of them, a long pause before the next lap (`full`) */
+    fulls: 0,
     linkedAt: 0,
   };
 
@@ -192,6 +194,15 @@ export function createCampus(io: CampusIO) {
   function relink(): void {
     net.flaps = net.linkedAt && io.now() - net.linkedAt < STEADY_MS ? Math.min(net.flaps + 1, 4) : 0;
     again((300 + Math.random() * 1500) * 1.6 ** net.flaps);
+  }
+  /**
+   * This channel's hub is full: the next channel soon. Once every channel has said so (CHANNELS x (MAX_LIVE + 1) players, 64), wait 30 to 60 s
+   * before another lap instead of knocking on the broker every second for ever
+   */
+  function full(): void {
+    const lap = ++net.fulls >= CHANNELS;
+    if (lap) net.fulls = 0;
+    again(lap ? 30000 + Math.random() * 30000 : 400 + Math.random() * 800, net.channel + 1);
   }
   /** No broker: soon again, then less and less often */
   function offline(): void {
@@ -355,7 +366,7 @@ export function createCampus(io: CampusIO) {
       net.lost = 0;
       if (net.hub) return; // back at the broker, the same hub as before
       net.hub = true;
-      net.misses = net.fails = 0;
+      net.misses = net.fails = net.fulls = 0;
       net.probeGap = PROBE_MS[0];
       net.probeAt = io.now() + 2500; // the first knock soon
       net.probeNext = 0;
@@ -419,6 +430,7 @@ export function createCampus(io: CampusIO) {
         if (!live() || !msg || typeof msg !== 'object') return;
         net.hostHeard = io.now();
         if (msg.t === 'who' && Array.isArray(msg.who)) {
+          net.fulls = 0; // taken in: this channel had room
           crowd.roster(msg.who.slice(0, MAX_LIVE).flatMap((w) => (typeof w?.id === 'string' ? [{ id: w.id.slice(0, 64), card: readCard(w.card) }] : [])));
           net.sent = ''; // somebody new: say again where we are
           publish();
@@ -442,7 +454,7 @@ export function createCampus(io: CampusIO) {
           const p = typeof msg.from === 'string' ? crowd.people.get(msg.from) : undefined;
           if (p && isNoteId(msg.id)) events.noted(p, msg.id);
         } else if (msg.t === 'hype') takeHype(msg.book);
-        else if (msg.t === 'full') again(400 + Math.random() * 800, net.channel + 1);
+        else if (msg.t === 'full') full();
         // the hub that sent us goes first; spread out, so that one of us does not take the place before it is needed
         else if (msg.t === 'move' && Number.isInteger(msg.channel) && msg.channel >= 0) again(700 + Math.random() * 1200, msg.channel);
       });

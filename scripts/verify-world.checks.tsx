@@ -94,6 +94,7 @@ import { createSleighMesh } from '../src/seasons/christmas/sleighMesh';
 import { askFullscreen, enterFullscreen, fullscreenOn, isInAppBrowser, syncFullscreen } from '../src/core/fullscreen';
 import { GRACE_MS } from '../src/core/presence/campusNet';
 import { onlineCount } from '../src/ui/OnlinePill';
+import { SCREEN_ICON, ScreenButton } from '../src/ui/ScreenButton';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
 import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
 import { SAY_COOLDOWN } from '../src/ui/SayBar';
@@ -2619,6 +2620,12 @@ console.log('\n== Live students and votes ==');
     const timeouts = /const CONNECT_MS = 10000;/.test(net) && /const SILENT_MS = 10000;/.test(net) && GRACE_MS > 3000 && GRACE_MS <= 10000;
     check('a lost hub is rejoined after a random pause that grows while the link keeps breaking (no storm of resets), the crowd is cleared only on leave and sleep, and the timeouts allow a slow mobile relay', backoff && lostHub && holds && timeouts,
       `backoff ${backoff} lost ${lostHub} holds ${holds} timeouts ${timeouts}`);
+    // capacity: a channel holds a hub and MAX_LIVE guests; once every channel has said "full", the next lap waits 30 to 60 s (it once
+    // knocked on the broker every second for ever); being taken in (a roster) starts the count again
+    const fullBody = net.slice(net.indexOf('function full()'), net.indexOf('/** No broker'));
+    const capped = /\+\+net\.fulls >= CHANNELS/.test(fullBody) && /lap \? 30000 \+ Math\.random\(\) \* 30000 : 400 \+ Math\.random\(\) \* 800/.test(fullBody) &&
+      /else if \(msg\.t === 'full'\) full\(\);/.test(net) && /msg\.t === 'who'[^\n]*\n\s*net\.fulls = 0;/.test(net) && /net\.guests\.size >= MAX_LIVE/.test(net) && MAX_LIVE === 15;
+    check('a channel holds its hub and 15 guests; a newcomer finding every channel full waits 30 to 60 s before trying again, never a loop on the broker', capped);
   }
 
   // ---- 🟢 X online: plain HTML in the top status strip, from the presence state (this player included), steady over a reconnect
@@ -2688,7 +2695,7 @@ console.log('\n== Live students and votes ==');
       const resync = ['resize', 'focus'].every((e) => fs.includes(`window.addEventListener('${e}', sync)`)) && fs.includes("document.addEventListener('visibilitychange', sync)");
       const css = readFileSync('src/index.css', 'utf8');
       const help = css.slice(css.indexOf('.screen-help {'), css.indexOf('}', css.indexOf('.screen-help {')));
-      const clear = /top: calc\(max\(0\.75rem, env\(safe-area-inset-top\)\) \+ 3rem\)/.test(help);
+      const clear = /top: var\(--strip-clear\);/.test(help);
       check('the ⛶ button asks for full screen in the tap itself, asks plainly when the option is refused, leaves even where the standard exit is refused, keeps its icon on the document\'s word, and its helper never covers it',
         inTap && retried && out && wk && back && direct && resync && clear && unhandled.length === 0,
         `tap ${inTap} retry ${retried} out ${out} webkit ${wk} back ${back} direct ${direct} resync ${resync} clear ${clear} | ${log.join('>')}${unhandled.length ? ` | ${unhandled.length} unhandled` : ''}`);
@@ -2702,6 +2709,103 @@ console.log('\n== Live students and votes ==');
       fullscreenOn.set(false);
     }
   })();
+
+  // ---- AGENTS.md "Fullscreen & Top-Strip Invariants", guarded for good: the request in the gesture, the strip never covered, the icon from
+  // the document (outward arrows enter, inward arrows exit)
+  {
+    const g = globalThis as any;
+    const d = g.document;
+    const faults: string[] = [];
+    // 1. in the gesture: ⛶ and the match's rotate prompt call askFullscreen first, with nothing async before it
+    const btn = readFileSync('src/ui/ScreenButton.tsx', 'utf8');
+    const click = btn.slice(btn.indexOf('onClick={(e) => {') + 17, btn.indexOf('}}', btn.indexOf('onClick={(e) => {')));
+    if (!/^\s*askFullscreen\(\);/.test(click) || /await|setTimeout|\.then\(|requestAnimationFrame|queueMicrotask/.test(click)) faults.push('⛶ does not call askFullscreen first and directly');
+    const match = readFileSync('src/ui/league/MatchHUD.tsx', 'utf8');
+    if (!/onClick=\{\(\) => \{\s*askFullscreen\(false\);/.test(match)) faults.push('the rotate prompt does not call askFullscreen first');
+    const fsSrc = readFileSync('src/core/fullscreen.ts', 'utf8');
+    const enter = fsSrc.slice(fsSrc.indexOf('export function enterFullscreen'), fsSrc.indexOf('export function exitFullscreen'));
+    const reqAt = enter.indexOf('requestOn(d.documentElement');
+    if (reqAt < 0 || /await/.test(enter) || enter.slice(0, reqAt).includes('.then(')) faults.push('enterFullscreen does not request synchronously');
+    if (/\basync\b/.test(fsSrc.slice(fsSrc.indexOf('export function askFullscreen'), fsSrc.indexOf('export const showsScreenButton')))) faults.push('askFullscreen is async');
+    // 2. the strip stays reachable: one line under it, and every helper, toast and tap-outside layer starts there
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = (sel: string) => {
+      const at = css.indexOf(`${sel} {`);
+      return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+    };
+    if (!/--strip-clear: calc\(max\(0\.75rem, env\(safe-area-inset-top\)\) \+ 3rem\);/.test(css)) faults.push('no --strip-clear line');
+    for (const sel of ['.screen-help', '.chat-backdrop', '.clear-strip']) if (!/top: var\(--strip-clear\)/.test(rule(sel))) faults.push(`${sel} does not start under the strip`);
+    const toasts = readFileSync('src/ui/Toasts.tsx', 'utf8');
+    if (!toasts.includes("'top-[var(--strip-clear)]'")) faults.push('toasts start over the strip');
+    // every full-screen layer that takes taps either starts under the strip, or is a window that replaces the HUD (App's `busy`,
+    // `immersive` or before arrival: the HUD is not drawn then)
+    const REPLACES_HUD = ['HallOverlay', 'CanteenMenu', 'Cutscene', 'Newspaper', 'HudEditor', 'LeagueCurtain', 'PenFightOverlay', 'Sheet', 'SpawnModal', 'TitleScreen'];
+    const tsxIn = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(`${dir}/${n}`).isDirectory() ? tsxIn(`${dir}/${n}`) : n.endsWith('.tsx') ? [`${dir}/${n}`] : []));
+    const uiFiles = tsxIn('src/ui');
+    for (const p of uiFiles) {
+      const base = p.replace(/\\/g, '/').split('/').pop()!.replace('.tsx', '');
+      for (const m of readFileSync(p, 'utf8').matchAll(/className=\{?["`]([^"`]*\bfixed\b[^"`]*\binset-0\b[^"`]*)["`]/g)) {
+        const cls = m[1];
+        if (/pointer-events-none/.test(cls) || /clear-strip/.test(cls) || REPLACES_HUD.includes(base)) continue;
+        faults.push(`${base}: a full-screen layer over the strip (${cls.slice(0, 40)}…)`);
+      }
+    }
+    // 3. the icon is the document's state: outward arrows (bracket corners on the frame's corners) to enter, inward to exit
+    const corners = (path: string) => [...path.matchAll(/M(\d+) (\d+)h(-?\d+)v(-?\d+)/g)].map((m) => [Number(m[1]) + Number(m[3]), Number(m[2])]);
+    const edge = (pts: number[][]) => Math.max(...pts.map(([x, y]) => Math.min(x, 24 - x) + Math.min(y, 24 - y)));
+    if (!(corners(SCREEN_ICON.enter).length === 2 && edge(corners(SCREEN_ICON.enter)) <= 6 && corners(SCREEN_ICON.exit).length === 2 && Math.min(...corners(SCREEN_ICON.exit).map(([x, y]) => Math.min(x, 24 - x) + Math.min(y, 24 - y))) >= 14))
+      faults.push('the icons are not outward to enter, inward to exit');
+    const draw = () => {
+      const walk = (n: any): any[] => (!n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(walk) : [n, ...walk(n.props?.children)]);
+      const els = walk((ScreenButton as any)({ className: 'x' }));
+      return { mode: els.find((e) => e.type === 'button')?.props['data-fullscreen'], path: els.find((e) => e.type === 'path')?.props.d };
+    };
+    const hadEl = 'documentElement' in d;
+    const oldEl = d.documentElement;
+    try {
+      d.documentElement = { requestFullscreen: () => Promise.resolve() };
+      d.fullscreenElement = null;
+      syncFullscreen();
+      const off = draw();
+      d.fullscreenElement = d.documentElement;
+      syncFullscreen();
+      const on = draw();
+      d.fullscreenElement = null;
+      d.webkitFullscreenElement = {};
+      syncFullscreen();
+      const wk = draw();
+      if (!(off.mode === 'enter' && off.path === SCREEN_ICON.enter && on.mode === 'exit' && on.path === SCREEN_ICON.exit && wk.mode === 'exit')) faults.push(`icon off ${off.mode} on ${on.mode} webkit ${wk.mode}`);
+    } catch (e) {
+      faults.push(`the button threw: ${(e as Error).message}`);
+    } finally {
+      delete d.fullscreenElement;
+      delete d.webkitFullscreenElement;
+      if (hadEl) d.documentElement = oldEl;
+      else delete d.documentElement;
+      fullscreenOn.set(false);
+    }
+    const events = ['fullscreenchange', 'webkitfullscreenchange', 'visibilitychange'].every((e) => fsSrc.includes(`document.addEventListener('${e}', sync)`)) && ['resize', 'focus'].every((e) => fsSrc.includes(`window.addEventListener('${e}', sync)`));
+    if (!events || !/useEffect\(\(\) => \{\s*syncFullscreen\(\);/.test(btn)) faults.push('the icon does not resync on every event and on mount');
+    const agents = readFileSync('AGENTS.md', 'utf8');
+    if (!agents.includes('## Fullscreen & Top-Strip Invariants')) faults.push('AGENTS.md lost the invariants');
+    check('Fullscreen & Top-Strip Invariants (AGENTS.md): ⛶ requests in the gesture, no helper, toast or backdrop covers the status strip, and the icon is the document\'s state (outward to enter, inward to exit) on every event',
+      faults.length === 0, faults.slice(0, 4).join('; '));
+  }
+
+  // ---- the cleaned top HUD: hairlines between the strip's groups (no arrows), the gear alone and no key hints on a touch screen, the quick
+  // buttons as icons against the minimap, and the short-landscape sizes
+  {
+    const hud = readFileSync('src/ui/CampusHUD.tsx', 'utf8');
+    const css = readFileSync('src/index.css', 'utf8');
+    const strip = hud.slice(hud.indexOf('className="hud-strip hud-top-strip'), hud.indexOf('hud-top-map'));
+    const noArrows = !strip.includes('→') && !css.includes('.hud-strip-arrow') && (strip.match(/hud-strip-sep/g) ?? []).length === 2 && /\.hud-strip-sep \{[^}]*width: 1px;[^}]*background: rgb\(255 255 255 \/ 0\.16\)/.test(css);
+    const gear = /\{!isTouchDevice && <span className="hud-settings-word/.test(hud) && /\{!isTouchDevice && <span className="hud-keytag hidden sm:inline">\[V\]<\/span>\}/.test(hud) && /@media \(pointer: coarse\) \{\s*\.hud-settings-word,\s*\.hud-top \.hud-keytag \{\s*display: none;/.test(css);
+    const quick = (hud.match(/isTouchDevice \? 'hud-quick-btn pointer-events-auto'/g) ?? []).length === 4 && hud.includes("<div className={isTouchDevice ? 'hud-quick' : 'contents'}>") && /\.hud-quick \{[^}]*grid-template-rows: repeat\(3, auto\)/.test(css);
+    const tail = css.slice(css.lastIndexOf('@media (orientation: landscape) and (max-height: 430px) {\r\n  .hud-root'));
+    const short = tail.length > 0 && ['.hud-loc {', '.hud-strip-item {', '.hud-id-chip {', '.hud-quick-btn {'].every((s) => tail.includes(s)) && /\.hud-strip-item \{\s*min-height: clamp\(26px, 7\.6vh, 32px\)/.test(tail);
+    check('the top HUD is clean: hairlines (no arrows) in the strip, the gear alone and no key hints on a touch screen, the quick buttons as icons against the minimap, tighter on short landscape phones',
+      noArrows && gear && quick && short, `arrows gone ${noArrows} gear ${gear} quick ${quick} short ${short}`);
+  }
 
   // ---- the TURN relay (functions/api/turn.ts, net/iceServers.ts): players who cannot reach each other directly meet through it
   {

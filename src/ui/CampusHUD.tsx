@@ -215,7 +215,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:p-4 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))]">
+      <div className="hud-root pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:p-4 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))]">
         {/* On an upright phone (<= 430 px, index.css .hud-top) this becomes a grid: the status strip on its own row, then the place beside the
             minimap, so the two never overlap */}
         <div className="hud-top flex items-start justify-between gap-3">
@@ -261,14 +261,14 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: profile.color }} />
                 <span className="hud-strip-name font-display max-w-[64px] truncate font-extrabold uppercase sm:max-w-[120px]">{profile.name || copy.arrival.fallbackName}</span>
-                <span className="hud-strip-arrow" aria-hidden="true">→</span>
+                <span className="hud-strip-sep" aria-hidden="true" />
                 <span className="text-canary inline-flex items-center gap-1 font-extrabold">
                   <CoinIcon size={13} />
                   {progress.coins}
                 </span>
               </button>
-              <span className="hud-strip-arrow hidden sm:inline" aria-hidden="true">→</span>
               <OnlinePill />
+              <span className="hud-strip-sep" aria-hidden="true" />
               <SoundButton className="hud-strip-item px-2" />
               <ScreenButton className="hud-strip-item px-2" />
               <button
@@ -280,15 +280,18 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 aria-expanded={settingsOpen}
                 aria-label={copy.hud.settings.title}
                 title={copy.hud.settings.title}
-                className="hud-strip-item hud-settings"
+                className={`hud-strip-item hud-settings${isTouchDevice ? ' is-icon' : ''}`}
               >
                 <span className="text-[17px] leading-none" aria-hidden="true">⚙</span>
-                <span className="hidden sm:inline">{copy.hud.settings.title}</span>
+                {/* a touch screen: the gear alone (its name is the label) */}
+                {!isTouchDevice && <span className="hud-settings-word hidden sm:inline">{copy.hud.settings.title}</span>}
               </button>
             </div>
-            {/* stacked, or side by side on a phone held sideways, where the action buttons need the height */}
-            <div className="hud-top-map flex flex-col items-end gap-2 [@media(max-height:480px)]:flex-row-reverse [@media(max-height:480px)]:items-start">
+            {/* a laptop: stacked under the minimap, or side by side when the window is short. A touch screen: the quick buttons are icons in
+                a tight cluster against the minimap's left edge (hud-quick), never a row of wide chips across the top */}
+            <div className={isTouchDevice ? 'hud-top-map hud-top-map-touch flex flex-row-reverse items-start' : 'hud-top-map flex flex-col items-end gap-2 [@media(max-height:480px)]:flex-row-reverse [@media(max-height:480px)]:items-start'}>
             <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} session={session} onOpen={() => setMapOpen(true)} />
+            <div className={isTouchDevice ? 'hud-quick' : 'contents'}>
             <button
               type="button"
               data-ui-control="true"
@@ -298,13 +301,13 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               }}
               aria-label={copy.hud.nextView(copy.views[cameraMode].label, copy.views[nextCameraMode(cameraMode)].label)}
               title={copy.hud.viewKey(copy.views[cameraMode].hint)}
-              className="hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[104px]"
+              className={isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[104px]'}
             >
               <svg key={cameraMode} width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {VIEW_ICONS[cameraMode]}
               </svg>
-              <span className="font-display font-extrabold uppercase">{copy.views[cameraMode].label}</span>
-              <span className="hud-keytag hidden sm:inline">[V]</span>
+              {!isTouchDevice && <span className="font-display font-extrabold uppercase">{copy.views[cameraMode].label}</span>}
+              {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[V]</span>}
             </button>
             {onSelfie && (
               <button
@@ -316,13 +319,13 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 }}
                 aria-label={copy.selfie.buttonHint}
                 title={copy.selfie.buttonHint}
-                className="hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]"
+                className={isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}
               >
                 <svg width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M3 7.5h3.4l1.6-2.5h6l1.6 2.5H19v10.5H3z" />
                   <circle cx="11" cy="12.6" r="3.2" />
                 </svg>
-                <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.selfie.button}</span>
+                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.selfie.button}</span>}
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[P]</span>}
               </button>
             )}
@@ -336,10 +339,10 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 }}
                 aria-label={copy.cycle.bell}
                 title={copy.cycle.bell}
-                className="hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]"
+                className={isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}
               >
                 <span className="text-[16px] leading-none" aria-hidden="true">🔔</span>
-                <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.cycle.bell}</span>
+                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.cycle.bell}</span>}
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[H]</span>}
               </button>
             )}
@@ -354,10 +357,10 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 aria-expanded={sayOpen}
                 aria-label={copy.person.sayHint}
                 title={copy.person.sayHint}
-                className={`hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]${sayOpen ? ' hud-chip-on' : ''}`}
+                className={`${isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}${sayOpen ? ' hud-chip-on' : ''}`}
               >
                 <span className="text-[16px] leading-none" aria-hidden="true">💬</span>
-                <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.person.sayBar}</span>
+                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.person.sayBar}</span>}
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[B]</span>}
               </button>
             )}
@@ -378,6 +381,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 <kbd className="key">R</kbd>
               </button>
             )}
+            </div>
             </div>
           </div>
         </div>
