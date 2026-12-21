@@ -132,10 +132,10 @@ import { linesFor, readingTime } from '../src/core/scenic/subtitles';
 import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { drawChitCard } from '../src/ui/festive/chitCard';
-import { syncVotes, type Ask } from '../src/core/data/voteSync';
+import { EVERY_MS as VOTE_EVERY_MS, FRESH_MS as VOTE_FRESH_MS, syncVotes, type Ask } from '../src/core/data/voteSync';
 import { FULL_CHAT_CARD, ROCK_BEACH_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
-import { onRequestGet, onRequestPost } from '../functions/api/votes';
+import { VOTES_CACHE_S, forgetVotes, onRequestGet, onRequestPost, votesGet, votesPost, type EdgeCache } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
 import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
 import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
@@ -3670,6 +3670,8 @@ console.log('\n== Live students and votes ==');
     for (const c of real) if (!VOTE_CARDS.includes(c)) faults.push(`the server does not know ${c}`);
     if (JSON.stringify({ cards: VOTE_CARDS }).length > 1000) faults.push('one voter\'s cards do not fit KV metadata (1024 bytes)');
     store.set('voter:oldoldold0', { cards: [UPVOTE] }); // voted last week
+    forgetVotes();
+    await onRequestGet({ request: new Request('https://x/api/votes'), env: { VOTES: kv } }); // a device asks first (syncVotes), as every one does
     await post(JSON.stringify({ me: 'firstfirst', cards: [UPVOTE, 'nonsense'] }), kv);
     const second = (await (await post(JSON.stringify({ me: 'secondseco', cards: [UPVOTE, STORY_CARD] }), kv)).json()) as { book: Record<string, string[]>; kept: boolean };
     await post(JSON.stringify({ me: 'secondseco', cards: ['gate-sprint'] }), kv);
@@ -3705,6 +3707,97 @@ console.log('\n== Live students and votes ==');
     const same = hypeCount(hype.get().book, UPVOTE);
     hype.set(kept);
     check('an upvote reaches a device that opens the site later; without the server or a network nothing is lost', sent === 'synced' && later === 4 && store.has('voter:thirdthird') && absent === 'absent' && down === 'offline' && same === 4, `${later} upvotes`);
+  }
+
+  // ---- the vote server's KV lists (1,000 a day): one listing per data centre per 5 minutes through the edge cache, none for a vote
+  {
+    const store = new Map<string, unknown>([['voter:alreadyher', { cards: [UPVOTE] }]]);
+    const writes: Array<[string, string, unknown]> = [];
+    let lists = 0;
+    let refuse = false;
+    const kv = {
+      list: async () => {
+        lists++;
+        return { keys: [...store].map(([name, metadata]) => ({ name, metadata })), list_complete: true };
+      },
+      getWithMetadata: async (k: string) => ({ metadata: store.get(k) ?? null }),
+      put: async (k: string, v: string, o: { metadata: unknown }) => {
+        if (refuse) throw new Error('KV: daily write limit');
+        writes.push([k, v, structuredClone(o)]);
+        store.set(k, o.metadata);
+      },
+    };
+    // caches.default as Cloudflare runs it: a response kept for its max-age, on this test's clock
+    let now = Date.UTC(2026, 11, 22, 10, 0, 0);
+    const clock = () => now;
+    const shelf = new Map<string, { body: string; until: number }>();
+    const cache: EdgeCache = {
+      match: async (r) => {
+        const e = shelf.get(r.url);
+        return e && e.until > now ? new Response(e.body) : undefined;
+      },
+      put: async (r, res) => {
+        const age = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')?.[1] ?? 0);
+        shelf.set(r.url, { body: await res.text(), until: now + age * 1000 });
+      },
+    };
+    const PV = 'fix-votes.mvit-world.pages.dev';
+    const get = async (c: EdgeCache | null = cache, host = PV) => {
+      const r = await votesGet(new Request(`https://${host}/api/votes`), kv, c, clock);
+      return { src: r.headers.get('x-votes-cache'), book: ((await r.json()) as { book: Record<string, string[]> }).book };
+    };
+    const vote = async (me: string) => {
+      const r = await votesPost(new Request(`https://${PV}/api/votes`, { method: 'POST', body: JSON.stringify({ me, cards: [UPVOTE] }) }), kv, cache, clock);
+      return { src: r.headers.get('x-votes-cache'), body: (await r.json()) as { book: Record<string, string[]>; kept: boolean } };
+    };
+    const seen: string[] = [];
+    forgetVotes();
+    const first = await get(); // a cold data centre: one listing, kept at the edge
+    forgetVotes(); // another isolate, same data centre
+    const second = await get();
+    const listsAfterTwo = lists;
+    const cast = await vote('newvoter01');
+    forgetVotes();
+    const third = await get(); // the vote is in the edge copy, still no listing
+    seen.push(first.src!, second.src!, cast.src!, third.src!);
+    const written = JSON.stringify(writes[0]) === JSON.stringify(['voter:newvoter01', '', { metadata: { cards: [UPVOTE] } }]);
+    now += (VOTES_CACHE_S - 1) * 1000; // the vote did not stretch the copy's life: it ends 5 minutes after its listing
+    forgetVotes();
+    const late = await get();
+    now += 2000;
+    forgetVotes();
+    const fresh = await get();
+    seen.push(late.src!, fresh.src!);
+    const listsAt5 = lists;
+    // a vote KV refuses is left out (the device sees it missing and sends it again), and never reaches the edge copy
+    refuse = true;
+    const refused = await vote('refusedone');
+    refuse = false;
+    forgetVotes();
+    const after = await get();
+    // no edge cache (a host without one): an isolate lists once, then serves its memory for LIST_MS
+    forgetVotes();
+    const bare1 = await get(null);
+    const bare2 = await get(null);
+    // Production's summary and Preview's are kept apart
+    forgetVotes();
+    const prod = await get(cache, 'mvit-world.pages.dev');
+    const voters = (b: Record<string, string[]>) => (b[UPVOTE] ?? []).slice().sort().join(',');
+    const voteTerms: Array<[string, boolean]> = [
+      ["sequence", seen.join() === 'MISS,HIT,HIT,HIT,HIT,MISS'],
+      ["lists", listsAfterTwo === 1 && listsAt5 === 2],
+      ["written as before", written],
+      ["old key kept", store.has('voter:alreadyher')],
+      ["vote in edge copy", voters(third.book) === 'alreadyher,newvoter01'],
+      ["vote answered", voters(cast.body.book).includes('newvoter01') && cast.body.kept],
+      ["refused left out", !refused.body.kept && !voters(refused.body.book).includes('refusedone') && !voters(after.book).includes('refusedone') && !store.has('voter:refusedone')],
+      ["no cache", bare1.src === 'MISS' && bare2.src === 'MEM'],
+      ["prod apart", prod.src === 'MISS'],
+      ["client pace", VOTE_EVERY_MS === 300_000 && VOTE_FRESH_MS >= 120_000 && VOTE_FRESH_MS <= 180_000 && /hypeLink\.keep = \(\) => void round\(true\)/.test(readFileSync('src/core/data/voteSync.ts', 'utf8'))],
+    ];
+    check('votes: a data centre lists KV once per 5 minutes (edge cache), a second ask is a HIT with no listing, a vote is written to its voter key exactly as before and added to the edge copy without listing, the copy still ends 5 min after its listing, a refused vote is left out to be sent again, Production and Preview kept apart; the client asks every 5 min and not on quick tab switches',
+      voteTerms.every(([, ok]) => ok),
+      `${seen.join(' ')}; lists ${listsAfterTwo} then ${listsAt5}; no cache ${bare1.src} ${bare2.src}${voteTerms.some(([, ok]) => !ok) ? '; failing: ' + voteTerms.filter(([, ok]) => !ok).map(([n]) => n).join(', ') : ''}`);
   }
   })());
 
