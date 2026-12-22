@@ -361,6 +361,11 @@ const SHOTS = [
   { name: 'ny-night-drone', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&view=drone&zoom=48&dpitch=0.35&at=4,20,0&time=21:00&nyshow=21&nyfreeze=1', wait: 10 },
   { name: 'ny-night-fast', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&lowspec=1&newyear=1&at=2,24,0&time=21:00&nyshow=14&nyfreeze=1', wait: 10, overlap: true },
   { name: 'ny-day', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&at=-3,4.5,0&time=11:00&nyshow=14&nyfreeze=1', wait: 10, overlap: true },
+  // Pongal (Jan 14 to 17, `?pongal=1` early): the courtyard from the south, the pot, the Main Gate; and the three Spider-Men with two made-up friends
+  { name: 'pongal-court', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&pongal=1&at=0,10.4,0&time=07:30', wait: 10, overlap: true },
+  { name: 'pongal-gate', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&pongal=1&at=0,17.2,0&time=07:30', wait: 10, overlap: true },
+  { name: 'pongal-top', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&pongal=1&view=drone&zoom=9&dpitch=1.4&at=0,9.6,0&time=09:00', wait: 10 },
+  { name: 'spiderman', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&emote=spiderman&time=10:00', wait: 10, overlap: true },
   { name: 'ny-count', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&nycountdown=1&at=2,24,0&time=23:59', wait: 14, overlap: true },
   // Instagram's own browser: the line on the title screen, and the postcard that is kept by a long press
   { name: 'inapp-title', device: LANDSCAPE, query: 'touch=1&inapp=1&time=20:40', wait: 9 },

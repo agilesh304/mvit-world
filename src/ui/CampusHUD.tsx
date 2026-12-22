@@ -363,11 +363,11 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                   onSay();
                 }}
                 aria-expanded={sayOpen}
-                aria-label={copy.person.sayHint}
-                title={copy.person.sayHint}
+                aria-label={copy.person.reactHint}
+                title={copy.person.reactHint}
                 className={`${isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}${sayOpen ? ' hud-chip-on' : ''}`}
               >
-                <span className="text-[16px] leading-none" aria-hidden="true">💬</span>
+                <span className="text-[16px] leading-none" aria-hidden="true">👉</span>
                 {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.person.sayBar}</span>}
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[B]</span>}
               </button>

@@ -284,6 +284,8 @@ import { offsetPolygon } from '../src/core/world/build/terrain';
 import { dodgeDuelChecks } from './verify-dodge.checks';
 import { updateChecks } from './verify-update.checks';
 import { dailyChecks } from './verify-daily.checks';
+import { emoteChecks, pongalChecks } from './verify-pongal.checks';
+import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -439,6 +441,11 @@ const christmas = createChristmasMeshes(CAMPUS_ANCHORS);
 // dearest case, in place of December's
 const nyTiers = { full: createChristmasMeshes(CAMPUS_ANCHORS, true, 2027).lights, fast: createChristmasMeshes(CAMPUS_ANCHORS, false, 2027).lights };
 for (const m of Object.values(nyTiers)) m.boundingSphere = NEW_YEAR_SPHERE.clone();
+// Pongal (seasons/pongal): the decor and the pot's steam, on the ordinary campus with nothing of December or New Year on it. In a group of its
+// own, so the sweep counts it for the Pongal campus only
+const pongalTiers = { full: createPongalMeshes(true), fast: createPongalMeshes(false) };
+const pongalGroups = { full: new THREE.Group().add(pongalTiers.full.decor, pongalTiers.full.steam), fast: new THREE.Group().add(pongalTiers.fast.decor, pongalTiers.fast.steam) };
+const pongalTris: Record<string, number> = {};
 // Biscuit the canteen dog may be anywhere with the player, and the snack in the hand rides along: both counted in every view
 const dogBudget = createDogMesh().mesh;
 // PT Sir can be anywhere the player is (a chase, the start line): one rig call, counted in every view
@@ -497,7 +504,8 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   const refresh = { calls: 0, tris: 0 };
   const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
   // the same frames on an ordinary day (nothing of a season) and on the New Year campus (its lights, no tree, no sleigh)
-  const seasonal = { plain: 0, newYear: 0 };
+  const seasonal = { plain: 0, newYear: 0, pongal: 0, pongalAt: '', pongalParts: 0, pongalTris: 0 };
+  const pongalGroup = pongalGroups[scene === full ? 'full' : 'fast'];
   const less = (names: string[], out: string[]) => names.filter((n) => out.includes(n)).length;
   sheruTiers.full.visible = scene === full;
   sheruTiers.fast.visible = scene === low;
@@ -512,6 +520,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
     let shadow: { calls: number; tris: number; names?: string[] } = { calls: 0, tris: 0 };
+    const pongalShadow = cost(pongalGroup, sun.shadow.camera, true).calls;
     // dist 0 is the view from the eyes, with its wider lens
     for (const dist of [0, 8.5, 40, 62, 115]) for (let yaw = 0; yaw < 16; yaw++) {
       const a = (yaw / 16) * Math.PI * 2;
@@ -548,10 +557,16 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       const names = [...x2.names, ...(shadow.names ?? [])];
       seasonal.newYear = Math.max(seasonal.newYear, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh']) + HERO_REMOTES);
       seasonal.plain = Math.max(seasonal.plain, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + HERO_REMOTES);
+      const harvest = cost(pongalGroup, cam);
+      const onPongal = calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + harvest.calls + pongalShadow + HERO_REMOTES;
+      if (onPongal > seasonal.pongal) Object.assign(seasonal, { pongal: onPongal, pongalAt: `${name}, ${dist} back` });
+      seasonal.pongalParts = Math.max(seasonal.pongalParts, harvest.calls + pongalShadow);
+      seasonal.pongalTris = Math.max(seasonal.pongalTris, tris + harvest.tris); // over the Christmas campus's own: more than the day has
       refresh.tris = Math.max(refresh.tris, tris + shadow.tris);
     }
   }
   heaviest[tier] = worst.tris;
+  pongalTris[tier] = seasonal.pongalTris;
   worstCalls[tier] = { view: worst.calls, frame: refresh.calls };
   console.log(`INFO  ${tier} profile: busiest view ${profile.calls} calls at ${profile.at}: ${tally(profile.view)}`);
   console.log(`INFO  ${tier} profile: busiest shadow pass ${profile.shadowCalls} calls at ${profile.shadowAt}: ${tally(profile.shadow)}`);
@@ -566,8 +581,12 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   check(`${tier}: an ordinary day and the New Year campus (Dec 30 to Jan 2) both stay within ${ROOMY_CALLS} draw calls at worst, the daily boards adding none`,
     seasonal.newYear <= ROOMY_CALLS && seasonal.plain < seasonal.newYear && seasonal.newYear < refresh.calls + HERO_REMOTES,
     `ordinary ${seasonal.plain}, New Year ${seasonal.newYear}, Christmas with New Year switched on as well ${refresh.calls + HERO_REMOTES}`);
+  check(`${tier}: Pongal (Jan 14 to 17) stays within ${ROOMY_CALLS} draw calls at worst, with ${HERO_REMOTES} other players near, a shadow redraw, and a reaction or a standoff on every one of them (poses add none)`,
+    seasonal.pongalParts === 3 && seasonal.pongal > seasonal.plain && seasonal.pongal <= ROOMY_CALLS && seasonal.pongal <= seasonal.plain + 3,
+    `${seasonal.pongal} at ${seasonal.pongalAt}: the ordinary day's ${seasonal.plain} and up to ${seasonal.pongalParts} of its own (decor, its shadow, the pot's steam)`);
 }
 check(`the Fast setting draws at most ${FAST_SHARE * 100}% of the Full detail triangles`, heaviest['low-spec'] <= heaviest['full detail'] * FAST_SHARE, `${num(heaviest['low-spec'])} against ${num(heaviest['full detail'])}`);
+check('and on Pongal too', pongalTris['low-spec'] <= pongalTris['full detail'] * FAST_SHARE, `${num(pongalTris['low-spec'])} against ${num(pongalTris['full detail'])}`);
 
 {
   const near = meshesOf(full.group).find((m) => m.name === 'trees-near') as THREE.InstancedMesh;
@@ -9290,6 +9309,9 @@ pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
 // The daily autopilot: the paper, the concept, the switches and the morning robot (scripts/verify-daily.checks.ts)
 pending.push(dailyChecks(check));
+// Pongal 2027, the quick reactions and the three Spider-Men (scripts/verify-pongal.checks.ts)
+pongalChecks(check);
+emoteChecks(check);
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
 pending.push(Promise.all([...pending]).then(() => launchChecks(check)));
 

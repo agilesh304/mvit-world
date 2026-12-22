@@ -19,6 +19,8 @@ export const FESTIVE_PAY = {
   catch: { id: 'xmas-catch', coins: 15, paidPerDay: 10 },
   /** New Year (seasons/newYear): the day's first wish lantern */
   lantern: { id: 'ny-lantern', coins: 10, paidPerDay: 1 },
+  /** Pongal (seasons/pongal): the day's first shout at the pot */
+  pot: { id: 'pongal-pot', coins: 10, paidPerDay: 1 },
 } as const;
 export const HAT_SECONDS = 240;
 

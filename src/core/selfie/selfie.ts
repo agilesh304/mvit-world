@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createStore } from '../activities/store';
-import { CARD, cardAspect, cardRig, inCardWay, snapMode, type CardFormat } from './postcard';
+import { CARD, STAND_VIEW, cardAspect, cardRig, cardView, inCardWay, snapMode, standView, type CardFormat } from './postcard';
 
 /**
  * Selfie Mode: the lens is the phone in the hero's stretched hand, the hero low in one corner, the place behind them. Works anywhere on the open campus (App says where it may
@@ -69,7 +69,11 @@ export const selfieRig = {
  *  while the selfie camera is out: they are not part of the place, and would be in the photo */
 export const selfieHidesOverlays = (): boolean => selfieRig.shown > 0;
 /** A campus student who would stand in the postcard's way (postcard.ts) */
-export const outOfPicture = (x: number, z: number): boolean => selfieRig.shown > 0.4 && selfieRig.lensOk && snapMode.get() === 'card' && inCardWay(selfieRig.lens, selfieRig.head, x, z);
+export function outOfPicture(x: number, z: number): boolean {
+  // a standoff (presence/emotes.ts): nobody of the campus stands among them, or between them and the lens
+  if (standView.k > 0.25 && (Math.hypot(x - standView.x, z - standView.z) < STAND_VIEW.clear || Math.hypot(x - standView.lens.x, z - standView.lens.z) < STAND_VIEW.lensClear || inCardWay(standView.lens, standView, x, z))) return true;
+  return selfieRig.shown > 0.4 && selfieRig.lensOk && snapMode.get() === 'card' && inCardWay(selfieRig.lens, selfieRig.head, x, z);
+}
 
 export function setSelfieReach(reach: SelfieReach): void {
   selfieReach.set(reach);
@@ -111,7 +115,6 @@ export interface LensView {
   fov: number;
   place: readonly [number, number];
 }
-const CARD_VIEW: Record<CardFormat, LensView> = { story: { fov: CARD.fov.story, place: CARD.place.story }, wide: { fov: CARD.fov.wide, place: CARD.place.wide } };
 
 /**
  * The lens: `pos` at `reach` from the face at `head`, bearing `yaw`, `pitch` above it; `look` a point straight ahead of the lens. The view
@@ -141,7 +144,7 @@ export function selfieLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.
 
 /** The postcard's lens for one of its shapes: the finished picture's own frame, whatever the screen it is lined up on */
 export function cardLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.Vector3, yaw: number, pitch: number, reach: number, format: CardFormat, quat?: THREE.Quaternion): void {
-  selfieLens(pos, look, head, yaw, pitch, reach, cardAspect(format), quat, CARD_VIEW[format]);
+  selfieLens(pos, look, head, yaw, pitch, reach, cardAspect(format), quat, cardView(format));
 }
 
 const _l = new THREE.Vector3();

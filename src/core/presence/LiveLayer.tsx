@@ -9,13 +9,18 @@ import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
 import { isMuted, mutedCards } from '../chat/chatClient';
-import { BELL, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, NY_CHEER_ACT, NY_CHEERS, NY_CRACKER_ACT, NY_LANTERN_ACT, NY_WISHES, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
+import { BELL, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, ME, NY_CHEER_ACT, NY_CHEERS, NY_CRACKER_ACT, NY_LANTERN_ACT, NY_WISHES, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
 import { nyYear } from '../../seasons/newYear/schedule';
 import { nyLocal } from '../../seasons/newYear/bridge';
+import { pongal, pongalPlace } from '../../seasons/pongal/bridge';
 import { pillionLive } from './pillion';
 import { sleighLive } from '../../seasons/christmas/sleighRide';
 import { SELFIE, SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
-import { dropGreeting, greetMove, liveBody, liveSeat, playerAct, playerSay, santaHat } from './flair';
+import { dropGreeting, emoteAgo, emoteNow, emoteState, endEmote, greetMove, liveBody, liveSeat, playerAct, playerEmote, playerSay, santaHat } from './flair';
+import { EMOTE_KINDS, emoteKind } from './emotes';
+import { inStandoff, pointReply, standoffsHere, steerEmote } from './emoteHere';
+import { StandoffCallout } from '../../ui/StandoffCallout';
+import { cardRig } from '../selfie/postcard';
 import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
 import { greetingNear, myGreeting } from './greetHere';
 import type { Copy } from '../copy/dictionary';
@@ -36,7 +41,8 @@ export interface WaveTarget {
 /** Selfie Mode as the others see it: the phone up, the pose and the stick, and every shutter press (selfieRig.shots) */
 const mySnap: SnapState = { pose: 0, stick: false, shots: 0 };
 function snapNow(): SnapState | null {
-  if (!selfieOn.get()) return null;
+  // (a standoff's picture is taken from a few steps off, both hands busy pointing: nobody sees a phone)
+  if (!selfieOn.get() || cardRig.group) return null;
   mySnap.pose = Math.max(0, SELFIE_POSES.indexOf(selfiePose.get()));
   mySnap.stick = selfieReach.get() === 'stick';
   mySnap.shots = selfieRig.shots;
@@ -60,11 +66,15 @@ export function actLine(t: Copy['person'], act: number): string {
   return g ? (g.yes ? t.greet[g.kind].yes : t.greet[g.kind].offer) : '';
 }
 
-/** What somebody just said, over their head, in the reader's own voice */
-const SayBubble: React.FC<{ act: number }> = ({ act }) => {
-  const t = useCopy().person;
-  return <span className="say-bubble">{actLine(t, act)}</span>;
-};
+/** A quick reaction's bubble is up this long, seconds */
+const EMOTE_BUBBLE = 2.8;
+/**
+ * The bubbles over a head: what somebody just said, and the word that goes with a quick reaction, in the reader's own voice. The words are
+ * handed in: drei's Html draws its children in a React root of its own, where the voice chosen in the settings is not known (they came out in
+ * the General voice for everybody)
+ */
+const Bubble: React.FC<{ text: string }> = ({ text }) => <span className="say-bubble">{text}</span>;
+const emoteWord = (t: Copy['person'], code: number): string => t.emotes[emoteKind(code) ?? EMOTE_KINDS[0]].say;
 
 const _mine: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
 /**
@@ -75,6 +85,7 @@ function steerGreeting(): void {
   if (greetMove.left) {
     greetMove.left = false;
     dropGreeting();
+    endEmote();
   }
   const g = myGreeting(_mine);
   greetMove.on = false;
@@ -95,6 +106,11 @@ function steerGreeting(): void {
   } else Object.assign(greetMove, { on: g.t < GREET.together[g.kind], walk: false, yaw: Math.atan2(partner.x - livePlayer.x, partner.z - livePlayer.z) });
 }
 
+/** Is this one's reaction to be named over their head? In a standoff the callout speaks for them */
+const reacts = (p: LivePerson): boolean => p.emote > 0 && p.emoteAgo < EMOTE_BUBBLE && !inStandoff(p.id);
+
+/** Another player's quick reaction carries this far */
+const EMOTE_HEARD = 12;
 /** Another player's cycle bell carries this far */
 const BELL_HEARD = 24;
 
@@ -113,17 +129,31 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
   const mine = useStore(playerSay);
   useStore(mutedCards); // a mute hides their bubbles at once
   const own = useRef<THREE.Group>(null);
-  const s = useRef({ clock: 0, key: '', near: '' });
+  const standing = useStore(standoffsHere);
+  const reply = useStore(pointReply);
+  const framing = useStore(selfieOn);
+  const t = useCopy().person;
+  /** the player's own reaction while its bubble is up: its code and count */
+  const [reaction, setReaction] = useState<{ code: number; turn: number } | null>(null);
+  const s = useRef({ clock: 0, key: '', near: '', emote: '' });
   useEffect(() => () => onNear(null), [onNear]);
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
     // this screen's own bike while riding: a passenger on its back seat is seated on it as it is drawn (presence/pillion.ts)
     crowd.step(delta, bikeLive.on ? bikeLive.pose : null);
     // a cycle's bell rung near you (crowd.act has just put it in): heard, a little softer than your own
     for (const p of crowd.people.values())
       if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) sfx.cycleBell(true);
+    // somebody near has just begun a quick reaction: heard softly, and a shout at the Pongal pot boils it over here too
+    for (const p of crowd.people.values()) {
+      if (!p.emote || !p.placed || p.emoteAgo > Math.min(delta, 0.1) + 1e-4 || isMuted(p.card) || Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) > EMOTE_HEARD) continue;
+      const kind = emoteKind(p.emote);
+      if (kind) sfx.emote(kind, 0.45);
+      if (kind === 'pongal' && pongalPlace.get() !== 'away') pongal.boil(true);
+    }
     steerGreeting();
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler));
+    steerEmote(liveNpcPositionsRef.current, camera.position);
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState()));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);
@@ -133,8 +163,15 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
     if (s.current.clock < 0.2) return;
     s.current.clock = 0;
     const away = (p: { x: number; z: number }) => Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z);
-    const around = [...crowd.people.values()].filter((p) => p.placed && away(p) < TAG_REACH).sort((a, b) => away(a) - away(b)).slice(0, MOST_TAGS);
-    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}${p.saidAgo < SAY_SECONDS ? p.said : ''}${p.snapOn ? 's' : ''}${p.snapAgo < SNAP_FLASH ? `f${p.snapShots}` : ''}`).sort().join();
+    // (in a standoff nobody wears a name plate: the callout speaks for them, and the plates would hide the faces)
+    const around = [...crowd.people.values()].filter((p) => p.placed && !inStandoff(p.id) && away(p) < TAG_REACH).sort((a, b) => away(a) - away(b)).slice(0, MOST_TAGS);
+    // (nor over the player's own head at the Pongal pot: the shout is over the pot already)
+    const mineNow = emoteNow() && emoteAgo() < EMOTE_BUBBLE && !inStandoff(ME) && !pointReply.get() && emoteKind(playerEmote.code) !== 'pongal' ? `${playerEmote.code}:${playerEmote.turn}` : '';
+    if (mineNow !== s.current.emote) {
+      s.current.emote = mineNow;
+      setReaction(mineNow ? { code: playerEmote.code, turn: playerEmote.turn } : null);
+    }
+    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}${p.saidAgo < SAY_SECONDS ? p.said : ''}${reacts(p) ? `e${p.emote}${p.emoteTurn}` : ''}${p.snapOn ? 's' : ''}${p.snapAgo < SNAP_FLASH ? `f${p.snapShots}` : ''}`).sort().join();
     if (key !== s.current.key) {
       s.current.key = key;
       setTags(around);
@@ -171,7 +208,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
         >
           <Html center zIndexRange={[8, 0]} pointerEvents="none">
             <span className={`name-plate relative${isMuted(p.card) ? ' is-muted' : ''}`}>
-              {p.saidAgo < SAY_SECONDS && !isMuted(p.card) && <SayBubble act={p.said} />}
+              {isMuted(p.card) ? null : reacts(p) ? <Bubble key={`${p.emote}${p.emoteTurn}`} text={emoteWord(t, p.emote)} /> : p.saidAgo < SAY_SECONDS && <Bubble text={actLine(t, p.said)} />}
               {p.snapOn && <span key={p.snapAgo < SNAP_FLASH ? `flash${p.snapShots}` : 'up'} className={`name-plate-snap${p.snapAgo < SNAP_FLASH ? ' is-flash' : ''}`} aria-hidden>📸</span>}
               <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
               <span className="font-semibold">{p.card.name}</span>
@@ -180,13 +217,30 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
           </Html>
         </group>
       ))}
-      {mine && (
+      {(mine || reaction) && !framing && (
         <group ref={own}>
           <Html zIndexRange={[9, 0]} pointerEvents="none">
-            <SayBubble act={mine.act} />
+            {reaction ? <Bubble key={reaction.turn} text={emoteWord(t, reaction.code)} /> : mine && <Bubble text={actLine(t, mine.act)} />}
           </Html>
         </group>
       )}
+      {/* a lone point's answer, over PT Sir or over whichever student it is at */}
+      {reply && !framing && (
+        <group position={[reply.x, reply.y + 1.95, reply.z]}>
+          <Html zIndexRange={[9, 0]} pointerEvents="none">
+            <span className="say-bubble">{reply.who === 'sir' ? t.pointed.sir : t.pointed.students[reply.line % t.pointed.students.length]}</span>
+          </Html>
+        </group>
+      )}
+      {/* the shout over a standoff: one for everybody in it */}
+      {!framing &&
+        standing.map((g) => (
+          <group key={g.key} position={[g.plan.x, g.y + (g.mine ? 2.02 : 2.3), g.plan.z]}>
+            <Html center zIndexRange={[10, 9]} pointerEvents="none">
+              <StandoffCallout text={t.standoff.shout} />
+            </Html>
+          </group>
+        ))}
     </>
   );
 };

@@ -4,6 +4,7 @@ import { CARRY, carryArm } from './avatarMesh';
 import { sharedUniforms } from '../world/materials';
 import { registerDataTexture } from '../world/textures';
 import { BIKE, RIDER, pedalAt } from '../world/bicycle';
+import { emotePose, newEmotePose } from './emotePose';
 
 /**
  * The playable hero: one low-poly body lofted from the turnaround's silhouette (scripts/hero-atlas.py writes the rings and the atlas),
@@ -768,6 +769,11 @@ export interface HeroPose {
   ride?: number;
   rideCrank?: number;
   rideSteer?: number;
+  /** A quick reaction (presence/emotes.ts): its code, how far in the body is (0..1) and the seconds since it began. emotePose.ts has the pose;
+   *  Selfie Mode's arms win over it, a stride keeps its legs */
+  emote?: number;
+  emoteW?: number;
+  emoteT?: number;
 }
 
 /**
@@ -959,6 +965,7 @@ function setRot(bone: THREE.Bone, x: number, y = 0, z = 0): void {
 /** The sole sits this far over the pedal's axle (the pedal's own thickness) */
 const RIDE_SOLE = 0.012;
 const _bar = new THREE.Vector3();
+const _emote = newEmotePose();
 /**
  * An arm on its grip (side +1 the left, P; -1 the right, N): the grip taken into the arms' rest frame (the hips `hipsY` high, the back bent
  * `forward` about them), then reached as a greeting's hand is
@@ -978,9 +985,18 @@ function rideArm(side: 1 | -1, steer: number, hipsY: number, forward: number): r
 export function poseHero(rig: HeroRig, p: HeroPose): void {
   const B = rig.bones;
   const J = heroJoints();
-  const amt = Number.isFinite(p.amount) ? p.amount : 0;
-  const run = smooth(4.5, 8, p.speed) * Math.min(1, amt);
-  const sprint = smooth(8.6, 10.4, p.speed) * Math.min(1, amt);
+  const inEmote = Number.isFinite(p.emoteW) ? Math.min(1, Math.max(0, p.emoteW as number)) * (1 - Math.min(1, Math.max(0, p.selfie || 0))) : 0;
+  const em = inEmote > 0 ? emotePose(p.emote ?? 0, p.emoteT ?? 0, _emote) : null;
+  const ew = em ? inEmote * inEmote * (3 - 2 * inEmote) : 0;
+  // running on the spot (PT Sir!): the reaction's own stride
+  const phase = em?.run ? em.run.phase : p.phase;
+  const speed = em?.run ? Math.max(p.speed, em.run.speed * ew) : p.speed;
+  const own = Number.isFinite(p.amount) ? p.amount : 0;
+  const amt = em?.run ? Math.max(own, em.run.amount * ew) : own;
+  // the feet of a reaction are planted where its pose has them, unless they are walking
+  const planted = em?.feet ? ew * (1 - Math.min(1, own * 1.6)) : 0;
+  const run = smooth(4.5, 8, speed) * Math.min(1, amt);
+  const sprint = smooth(8.6, 10.4, speed) * Math.min(1, amt);
   const breath = Math.sin(p.time * 1.9 + p.idle);
   const kick = p.kick > 0 && p.kick < 1 ? p.kick : 0;
   const kw = kick ? smooth(0, 0.08, kick) * (1 - smooth(0.88, 1, kick)) : 0;
@@ -993,14 +1009,14 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
   const rd = Math.min(1, Math.max(0, Number.isFinite(p.ride) ? (p.ride as number) : 0));
   const crank = Number.isFinite(p.rideCrank) ? (p.rideCrank as number) : 0;
   const steer = Number.isFinite(p.rideSteer) ? (p.rideSteer as number) : 0;
-  const bob = Math.abs(Math.cos(p.phase)) * (0.035 + 0.025 * run) * amt - 0.025 * run - 0.03 * kw;
-  const hipsY = J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat + RIDER.lift * rd;
-  const forward = 0.07 * Math.min(1, amt) + 0.12 * run + 0.14 * sprint + p.lean + kLean * kw + 0.012 * breath * (1 - Math.min(1, amt)) + RIDER.lean * rd;
+  const bob = Math.abs(Math.cos(phase)) * (0.035 + 0.025 * run) * amt - 0.025 * run - 0.03 * kw;
+  const hipsY = J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat + RIDER.lift * rd + (em ? (em.hop - em.drop) * ew : 0);
+  const forward = 0.07 * Math.min(1, amt) + 0.12 * run + 0.14 * sprint + p.lean + kLean * kw + 0.012 * breath * (1 - Math.min(1, amt)) + RIDER.lean * rd + (em ? em.lean * ew : 0);
 
   // legs, as the old shader: side +1 is N (-X), -1 is P
   for (const side of [1, -1] as const) {
-    const st = Math.sin(p.phase) * side;
-    const ct = Math.cos(p.phase) * side;
+    const st = Math.sin(phase) * side;
+    const ct = Math.cos(phase) * side;
     let thigh = -(0.62 + 0.22 * run + 0.16 * sprint) * st * amt - 1.36 * sit;
     let knee = (0.12 + 0.12 * run + (1.05 + 0.55 * run + 0.35 * sprint) * Math.max(0, ct)) * amt + 1.36 * sit;
     if (rd > 0) {
@@ -1020,13 +1036,23 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
         knee = lerp(knee, 0.28, kw);
       }
     }
-    setRot(B[side > 0 ? HERO_BONE.thighN : HERO_BONE.thighP], thigh);
+    if (em && planted > 0) {
+      const [t, k] = rideLeg(hipsY, 0, (side > 0 ? em.feet!.right : em.feet!.left) + FOOT_BALL.z);
+      thigh = lerp(thigh, t, planted);
+      knee = lerp(knee, k, planted);
+    } else if (em && em.drop > 0) {
+      // the knees take a bounce that has no feet of its own
+      const [t, k] = rideLeg(hipsY, 0, FOOT_BALL.z);
+      thigh = lerp(thigh, t, ew * (1 - Math.min(1, amt)));
+      knee = lerp(knee, k, ew * (1 - Math.min(1, amt)));
+    }
+    setRot(B[side > 0 ? HERO_BONE.thighN : HERO_BONE.thighP], thigh, 0, em ? -side * em.spread * ew * (1 - Math.min(1, amt)) : 0);
     setRot(B[side > 0 ? HERO_BONE.shinN : HERO_BONE.shinP], knee);
   }
 
   // arms: the P arm carries and waves (CARRY in avatarMesh.ts)
   for (const side of [1, -1] as const) {
-    const st = Math.sin(p.phase) * side;
+    const st = Math.sin(phase) * side;
     const carryArmSide = side < 0;
     const a = carryArm(carryArmSide ? p.arm : 0);
     // a walk keeps the forward hand low and relaxed (no tray-carry forearm); the run's and sprint's pump is the old value, eased in by `run`
@@ -1080,6 +1106,15 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
       elbow = lerp(elbow, meet[3], gr);
       elbowOut = lerp(elbowOut, meet[4], gr);
     }
+    if (em && !em.run && !(carryArmSide && wave > 0)) {
+      // a quick reaction: both arms are its own (running for it, they are the run's; a wave keeps its hand)
+      const to = side > 0 ? em.right : em.left;
+      shoulder = lerp(shoulder, to[0], ew);
+      twist = lerp(twist, to[1], ew);
+      out = lerp(out, to[2], ew);
+      elbow = lerp(elbow, to[3], ew);
+      elbowOut = lerp(elbowOut, to[4], ew);
+    }
     if (sel > 0) {
       // Selfie Mode: the phone in the P hand, the N arm in the chosen pose
       // (a postcard: the P arm is free too. It rests at the side, or mirrors the N arm's flex)
@@ -1097,11 +1132,11 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
 
   // body: the stride's lean and bob, the match's lean and hip turn, the kick's lean back, a rider's lean to the bars
   setRot(B[HERO_BONE.hips], 0, p.hip, 0);
-  setRot(B[HERO_BONE.spine], forward, -p.hip, 0);
-  const look = p.steady ? 0 : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * (1 - Math.min(1, amt)) * (1 - Math.min(1, wave)) * (1 - kw);
+  setRot(B[HERO_BONE.spine], forward, -p.hip + (em ? em.twist * ew : 0), 0);
+  const look = p.steady ? 0 : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * (1 - Math.min(1, amt)) * (1 - Math.min(1, wave)) * (1 - kw) * (1 - ew);
   // the head keeps the eyes level through a sprint's lean; in a selfie it turns to the lens over the left shoulder and tips up to it
   const lensPitch = Number.isFinite(p.selfiePitch) ? (p.selfiePitch as number) : 0;
-  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel) - 0.75 * RIDER.lean * rd, lerp(look, p.selfieTurn ?? 0.3, sel), lerp(0, p.selfieFree ? 0 : 0.06, sel));
+  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel) - 0.75 * RIDER.lean * rd + (em ? em.nod * ew : 0), lerp(look, p.selfieTurn ?? 0.3, sel) + (em ? em.turn * ew : 0), lerp(0, p.selfieFree ? 0 : 0.06, sel) + (em ? em.tilt * ew : 0));
   B[HERO_BONE.hips].position.set(0, hipsY, 0);
 }
 

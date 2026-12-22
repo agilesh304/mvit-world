@@ -195,6 +195,50 @@ class Sfx {
     }
   }
 
+  /**
+   * The Pongal pot boils over (seasons/pongal): fat bubbles, then the women's kulavai, two voices trilling high with the tongue. `level` 0..1:
+   * softer for somebody else's shout
+   */
+  boil(level = 1): void {
+    for (let i = 0; i < 11; i++) {
+      const f = 190 + Math.random() * 260;
+      this.ping(f, 0.09, 0.11 * level, i * 0.085 + Math.random() * 0.05, 'sine', f * 1.9);
+    }
+    this.burst(5200, 0.6, 1.3, 0.035 * level, 0.25, 'highpass'); // milk on the fire
+    if (!this.ready) return;
+    duckMusic(MUSIC_DUCKS.bell.depth, 2.6);
+    const ctx = this.ctx!;
+    ([[930, 11.6, 0.35], [1115, 12.9, 0.55]] as const).forEach(([pitch, rate, delay]) => {
+      const t = ctx.currentTime + delay;
+      const seconds = 1.75;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch * 0.92, t);
+      osc.frequency.linearRampToValueAtTime(pitch * 1.07, t + seconds);
+      const trill = ctx.createOscillator();
+      trill.frequency.value = rate;
+      const bend = ctx.createGain();
+      bend.gain.value = pitch * 0.11;
+      trill.connect(bend).connect(osc.frequency);
+      // the tongue shuts the note off as often as it bends it
+      const flutter = ctx.createGain();
+      flutter.gain.value = 0.55;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.45;
+      trill.connect(depth).connect(flutter.gain);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(1e-4, t);
+      g.gain.exponentialRampToValueAtTime(0.055 * level, t + 0.12);
+      g.gain.setValueAtTime(0.055 * level, t + seconds - 0.4);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + seconds);
+      osc.connect(flutter).connect(g).connect(this.out!);
+      osc.start(t);
+      trill.start(t);
+      osc.stop(t + seconds + 0.03);
+      trill.stop(t + seconds + 0.03);
+    });
+  }
+
   /** A small, indignant car horn: meep-meep, the second a touch flat and longer */
   horn(): void {
     ([[0, 0.12, 1], [0.18, 0.27, 0.97]] as const).forEach(([delay, seconds, bend]) => {
@@ -371,6 +415,28 @@ class Sfx {
   /** You soaked someone: a cheerful little rise */
   tagged(): void {
     [523, 784].forEach((f, i) => this.ping(f, 0.12, 0.08, i * 0.08, 'triangle'));
+  }
+
+  /** The three Spider-Men (presence/emotes.ts): three low brass hits going down, the last one held, as a comic's reveal */
+  standoff(): void {
+    ([[196, 0, 0.16], [185, 0.17, 0.16], [131, 0.36, 0.6]] as const).forEach(([f, at, long]) => {
+      this.ping(f, long, 0.09, at, 'sawtooth', f * 0.985);
+      this.ping(f * 1.5, long * 0.8, 0.045, at, 'square', f * 1.48);
+      this.burst(900, 0.9, 0.05, 0.12, at, 'lowpass');
+    });
+  }
+
+  /** A quick reaction's own little sound (presence/emotes.ts); `level` 0..1: softer for somebody else's */
+  emote(kind: 'point' | 'wave' | 'laugh' | 'hype' | 'pt' | 'duel' | 'pongal', level = 1): void {
+    const v = 0.07 * level;
+    if (kind === 'point') {
+      this.burst(1500, 1.2, 0.09, 1.6 * v, 0.06, 'highpass'); // the arm through the air
+      this.ping(140, 0.16, 3 * v, 0.2, 'triangle', 70);
+    } else if (kind === 'wave') [659, 880].forEach((f, i) => this.ping(f, 0.22, v, i * 0.09, 'triangle'));
+    else if (kind === 'laugh') [520, 610, 500, 580, 470, 540].forEach((f, i) => this.ping(f, 0.09, v, i * 0.115, 'triangle', f * 0.82));
+    else if (kind === 'hype') [392, 523, 659, 784].forEach((f, i) => this.ping(f, 0.16, v, i * 0.07, 'square', f * 1.02));
+    else if (kind === 'pt') [0, 0.26].forEach((at) => this.ping(2350, at ? 0.42 : 0.16, 0.9 * v, at, 'square', 2280)); // his whistle
+    else if (kind === 'duel') [0, 0.13].forEach((at) => this.ping(1850, 0.2, v, at, 'triangle', 1500));
   }
 
   /** A hand raised hello: two warm notes going up; `back` for someone waving at you, a third lower */

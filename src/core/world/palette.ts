@@ -347,9 +347,12 @@ export interface PaletteLook {
   cinematic?: boolean;
 }
 
+/** A season's touch on the light: fixed values, or worked out from the hour's own palette (a golden morning that leaves the night alone) */
+export type PalettePatch = Partial<WorldPalette> | ((base: WorldPalette, hour: number) => Partial<WorldPalette>);
+
 export function buildWorldPalette(
   timeParam?: string | null,
-  patch?: Partial<WorldPalette>,
+  patch?: PalettePatch,
   look: PaletteLook = {}
 ): WorldPalette {
   const { hourFloat, label } = parseTimeParam(timeParam);
@@ -429,5 +432,6 @@ export function buildWorldPalette(
     timeLabel: label,
   };
 
-  return patch ? { ...base, ...patch } : base;
+  if (!patch) return base;
+  return { ...base, ...(typeof patch === 'function' ? patch(base, hourFloat) : patch) };
 }

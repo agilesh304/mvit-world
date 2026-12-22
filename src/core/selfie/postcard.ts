@@ -40,6 +40,26 @@ export const CARD = {
   room: 2.7,
 } as const;
 
+/**
+ * A postcard of a standoff (presence/emotes.ts, the three Spider-Men): the lens stands off the group's middle instead of the hero, everybody in
+ * the middle of the picture with room for the shout over their heads, and nobody lets go of their pose. `bearings` (the best first) are tried
+ * with `sidestep` and `climb` round them for one with room
+ */
+export interface CardGroup {
+  x: number;
+  z: number;
+  bearings: number[];
+  /** the shout printed over them, in the player's own voice */
+  shout: string;
+}
+export const CARD_GROUP = {
+  reach: 4.1,
+  sidestep: [0, 0.22, -0.22, 0.45, -0.45, 0.75, -0.75],
+  climb: [0.05, 0.26],
+  fov: { story: 60, wide: 41 } as Record<CardFormat, number>,
+  place: { story: [0, 0.25], wide: [0.14, 0.1] } as Record<CardFormat, readonly [number, number]>,
+} as const;
+
 // ---- What the camera button opens, and the shape, kept on this device
 const MODE_KEY = 'mvit_world_snap_mode';
 const FORMAT_KEY = 'mvit_world_card_format';
@@ -86,7 +106,7 @@ export function guideFrame(screenW: number, screenH: number, format: CardFormat)
 /** The live camera's vertical field of view: the frame inside the screen shows exactly what the shutter takes */
 export function guideFov(screenW: number, screenH: number, format: CardFormat): number {
   const share = guideFrame(screenW, screenH, format).height / Math.max(1, screenH);
-  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(CARD.fov[format]) / 2) / Math.max(0.05, share)));
+  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cardView(format).fov) / 2) / Math.max(0.05, share)));
 }
 
 // ---- What the picture is of
@@ -192,6 +212,37 @@ export function cardPlace(x: number, z: number, christmas: boolean): CardPlace {
   return detectDistrict(x, z).id;
 }
 
-/** The postcard while it is on: how far out the lens stands (the wheel moves it), a landmark asked for by name (the courtyard's photo spot), and
- *  whether the Christmas tree is up (App) */
-export const cardRig: { reach: number; want: LandmarkId | null; christmas: boolean } = { reach: CARD.reach.start, want: null, christmas: false };
+/** The postcard while it is on: how far out the lens stands (the wheel moves it), a landmark asked for by name (the courtyard's photo spot),
+ *  whether the Christmas tree is up (App), and the standoff it is of, if it is (App sets it; Player lets go of it once the camera is back) */
+export const cardRig: { reach: number; want: LandmarkId | null; christmas: boolean; group: CardGroup | null } = { reach: CARD.reach.start, want: null, christmas: false, group: null };
+/**
+ * The player's own standoff on the screen (presence/emoteHere.ts switches it on, Player.tsx moves the lens): the follow camera comes in on
+ * everybody in it, round to a side the pointing reads from, and goes back when it is over. `k` 0..1 how far in; the campus's own students step out
+ * of the way of it (selfie.ts outOfPicture)
+ */
+export const standView = { on: false, x: 0, z: 0, bearings: [] as number[], k: 0, lens: { x: 0, z: 0 } };
+export const STAND_VIEW = {
+  /** seconds to come in and to go back */
+  blend: 0.75,
+  reach: 4,
+  minReach: 1.7,
+  pitch: 0.1,
+  /** degrees, a wide screen's; a narrow one opens up until `half` units either side of the middle are in */
+  fov: 48,
+  half: 1.3,
+  /** where their faces are on the screen (-1..1, y up): room for the shout over them and the button under them */
+  place: { wide: [-0.04, 0.2], tall: [0, 0.2] },
+  /** a campus student this near the middle is standing in it, units; this near the lens, they are a big shoulder at the edge of it */
+  clear: 1.3,
+  lensClear: 2.4,
+} as const;
+/** The lens's field of view and place for a screen of this shape */
+export function standLens(aspect: number): { fov: number; place: readonly [number, number] } {
+  const tan = Math.max(Math.tan(THREE.MathUtils.degToRad(STAND_VIEW.fov / 2)), STAND_VIEW.half / STAND_VIEW.reach / Math.max(0.2, aspect));
+  return { fov: THREE.MathUtils.radToDeg(2 * Math.atan(tan)), place: aspect < 1 ? STAND_VIEW.place.tall : STAND_VIEW.place.wide };
+}
+/** The finished picture's field of view, and where the face (a group: their middle, at the height of a face) is in it */
+export function cardView(format: CardFormat): { fov: number; place: readonly [number, number] } {
+  const c = cardRig.group ? CARD_GROUP : CARD;
+  return { fov: c.fov[format], place: c.place[format] };
+}
