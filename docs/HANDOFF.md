@@ -1,9 +1,24 @@
 # Handoff
 
-_Last updated: 2026-12-22 (daily autopilot and self-scheduled New Year built on `feat/daily-autopilot`, Preview only; Production is still merge `84fca5d`, deployment `e77368c4`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (daily autopilot, self-scheduled New Year and five fixes from a real phone on `feat/daily-autopilot`, Preview only; Production is still merge `84fca5d`, deployment `e77368c4`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-22 (latest): the daily autopilot and New Year on its own dates, branch `feat/daily-autopilot` (cut from `main`, New Year 2027 merged in from
+- **2026-12-22 (latest): five fixes from the user's phone on `feat/daily-autopilot`, commit `98ae7ee`. PREVIEW ONLY: not merged, not pushed.**
+  Preview deploy `0bf50057` (alias https://feat-autopilot.mvit-world.pages.dev). tsc clean, verify 609 PASS, 0 FAIL, build clean. Draw calls on
+  Full 48 on an ordinary day, 49 at New Year, 52 at Christmas (the flags were one call); Fast 45 / 46 / 49.
+  - **Toasts never lie on an open window.** `ui/toastSpot.ts` (pure, played by verify on eight screens) puts the column beside the window, else
+    under or over it, 10 px clear, words whole and wrapped. A window over the whole screen: the toast waits until it closes.
+  - **The MVIT Daily is four pages, all today's:** campus lead, three tech bytes, the concept, the back page (notices, events, campus in numbers,
+    a tip, the poll). The stories of 11 December, their categories, share card and `editions.json` are gone; `backPage.json` keeps the polls and
+    one real event (Hackcelerate, off the page after Jan 29). Dashes = pages, all gold once the briefing (3 pages) is done.
+  - **"More below"** has its own strip under the words and goes at the end or when all fits.
+  - **NEW EDITION flags deleted** (the board says NEW). Behind the title screen no name tag, bubble or sign of the world shows.
+  - **Classroom TV:** the words are as large as the screen has room for and spread to the bottom edge, on the wall and on the card. CIVIL is gone:
+    the six departments are the landing screen's, held by verify. Nobody checked whether MVIT offers Civil.
+  - **Cron `17 0 * * *`** (about 05:47 IST).
+  - **Next:** the user looks at it on a phone, then says whether to merge and ship. **New Year reaches players only if this is on Production before
+    Dec 30 00:00 IST.** The switch-on steps are in the entry below.
+- **2026-12-22 (earlier): the daily autopilot and New Year on its own dates, branch `feat/daily-autopilot` (cut from `main`, New Year 2027 merged in from
   `preview` as `7e1899f`), commit `ecc0fa6`. PREVIEW ONLY: not merged, not pushed, Production and `preview` untouched.** Preview deploy
   `fb1b7a86` (alias https://feat-autopilot.mvit-world.pages.dev, `?newyear=1` for the party). tsc clean, verify 608 PASS, 0 FAIL, build clean.
   How it all works, and how to post from a phone: **[DAILY_AUTOPILOT.md](DAILY_AUTOPILOT.md)**.
