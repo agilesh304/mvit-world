@@ -1,4 +1,5 @@
 import { createStore } from './activities/store';
+import { isPreviewHost } from './net/host';
 
 /**
  * Full screen on a phone: the browser's bars go away and the game has the whole glass. Browsers allow it only inside a tap or a key press,
@@ -33,6 +34,10 @@ export const canFullscreen = (): boolean => {
  */
 const IN_APP_UA = /\bInstagram \d|\bFBAN\/|\bFBAV\/|\bFB_IAB\//;
 export const isInAppBrowser = (ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): boolean => IN_APP_UA.test(ua);
+
+/** This page is inside one of them. `?inapp=1` shows what it changes in any browser, on Preview and local hosts only (for pictures) */
+export const inAppHere = (): boolean =>
+  isInAppBrowser() || (typeof window !== 'undefined' && isPreviewHost() && new URLSearchParams(window.location.search).get('inapp') === '1');
 
 /** The ⛶ helper line: `inapp` (Instagram's browser: open it outside), `turn` (full screen asked, still upright), or none */
 export const screenHelp = createStore<'inapp' | 'turn' | null>(null);

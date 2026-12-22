@@ -1,19 +1,20 @@
 /**
- * New Year's Eve on campus (docs/NEW_YEAR_PLAN.md): when everything happens, in IST, from one clock every screen shares. Pure: no React,
+ * New Year on campus (docs/NEW_YEAR_PLAN.md): when everything happens, in IST, from one clock every screen shares. Pure: no React,
  * no three.js, no network, so verify plays every moment of it.
  *
- * - `soon` Dec 27 to Dec 31 17:59:59: a sign and a toast
- * - `eve` Dec 31 18:00 on: the 2027 bulbs, lanterns, crackers, cheers, mini-shows; the countdown chip from 23:00
+ * - off until Dec 30 00:00: Christmas has the campus to itself (seasons/calendar.ts)
+ * - `eve` Dec 30 00:00 on: the 2027 bulbs, lanterns, crackers, cheers; mini-shows at night only (18:00 to 05:59); the countdown chip from
+ *   23:00 on Dec 31
  * - `countdown` the last 60 s of the year: the Red Tower's halo ring counts down, the 10-to-1 overlay from 23:59:50
  * - `midnight` Jan 1 00:00:00 to 00:03:00: HAPPY NEW YEAR and the grand show
- * - `day1` to Jan 1 23:59:59: everything but the countdown; mini-shows at night only (18:00 to 05:59)
- * - off from Jan 2, with Christmas (seasons/calendar.ts ends it on [1, 1])
+ * - `day1` to Jan 2 23:59:59: everything but the countdown, mini-shows at night
+ * - off from Jan 3 00:00
  *
  * The year shown is computed (the Jan 1 that follows), so this reads 2027 now and works next year too.
  */
 export const NEW_YEAR_ON = true;
 
-export type NyPhase = 'off' | 'soon' | 'eve' | 'countdown' | 'midnight' | 'day1';
+export type NyPhase = 'off' | 'eve' | 'countdown' | 'midnight' | 'day1';
 
 const IST = 5.5 * 3600e3;
 const MIN = 60e3;
@@ -21,10 +22,9 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 export const NY = {
-  /** the sign goes up this many days before Jan 1 (Dec 27) */
-  soonDays: 5,
-  /** the party starts this long before midnight (Dec 31 18:00) */
-  eveHours: 6,
+  /** on this many days before Jan 1 00:00 (from Dec 30 00:00), and this many after it (to the end of Jan 2) */
+  before: 2,
+  after: 2,
   /** the countdown chip shows from 23:00 */
   chipFrom: HOUR,
   /** the halo ring counts the last minute, the overlay the last ten seconds */
@@ -52,12 +52,11 @@ export function nyPhaseAt(ms: number): NyPhase {
   if (!NEW_YEAR_ON) return 'off';
   const t = nyTarget(ms);
   const d = ms - t;
-  if (d >= DAY || d < -NY.soonDays * DAY) return 'off';
+  if (d >= NY.after * DAY || d < -NY.before * DAY) return 'off';
   if (d >= NY.grand * 1000) return 'day1';
   if (d >= 0) return 'midnight';
   if (d >= -NY.ring * 1000) return 'countdown';
-  if (d >= -NY.eveHours * HOUR) return 'eve';
-  return 'soon';
+  return 'eve';
 }
 /** The phases when the party is on (lanterns, crackers, cheers, the 2027 bulbs) */
 export const nyLive = (p: NyPhase): boolean => p === 'eve' || p === 'countdown' || p === 'midnight' || p === 'day1';
@@ -76,8 +75,8 @@ export interface ShowSlot {
 const istHour = (ms: number): number => new Date(ms + IST).getUTCHours();
 
 /**
- * Whether a mini-show begins at this quarter hour (a whole multiple of 15 minutes). On the eve: 18:00 to 23:30 (23:45 is skipped so midnight
- * stays special). On Jan 1: after the grand show, at night only (00:15 to 05:45 and 18:00 to 23:45): fireworks look weak on a bright sky.
+ * Whether a mini-show begins at this quarter hour (a whole multiple of 15 minutes): at night only (18:00 to 05:45), on every night New Year is
+ * on, as fireworks look weak on a bright sky. The one at 23:45 on Dec 31 is skipped so midnight stays special.
  * `preview`: any quarter hour of any day (`?newyear=1` outside the dates)
  */
 export function showBeginsAt(start: number, preview = false): boolean {
@@ -85,12 +84,9 @@ export function showBeginsAt(start: number, preview = false): boolean {
   if (preview) return true;
   const t = nyTarget(start);
   const d = start - t;
-  if (d >= -NY.eveHours * HOUR && d < 0) return t - start > NY.every * MIN; // not the one at 23:45
-  if (d > 0 && d < DAY) {
-    const h = istHour(start);
-    return h >= 18 || h < 6;
-  }
-  return false;
+  if (d < -NY.before * DAY || d >= NY.after * DAY || d === 0 || d === -NY.every * MIN) return false;
+  const h = istHour(start);
+  return h >= 18 || h < 6;
 }
 
 /** The show playing at this moment, if any: the grand one at midnight, else the quarter hour's mini-show */
@@ -214,28 +210,29 @@ export const burstLife = (p: ShellPattern): number => (p === 2 ? 3.6 : 2.4);
 // ---------------------------------------------------------------- the clock and the preview flags
 
 /**
- * `?newyear=1` live whatever the date (it also turns Christmas on: the meshes live there), `soon` the sign, `0` off. `&nycountdown=1`: the
+ * `?newyear=1` live whatever the date (the New Year season, or inside Christmas with `&season=christmas`), `0` off. `&nycountdown=1`: the
  * clock starts at Dec 31 23:59:30 on load, so the halo ring, the 10-to-1, HAPPY NEW YEAR and the grand show play within half a minute (pair
  * with `?time=23:59` for a night sky). `&nyshow=N`: a mini-show plays from its second N on arrival and again every minute, to watch it;
- * `&nyfreeze=1` also holds it at that second (shots). Never kept on the device
+ * `&nyfreeze=1` also holds it at that second (shots). Never kept on the device, and only on Preview and local hosts (`preview`): the live site
+ * goes by the date and by Supabase's switch
  */
 export interface NyFlags {
-  force: 'on' | 'soon' | 'off' | null;
+  force: 'on' | 'off' | null;
   countdown: boolean;
   show: number | null;
   freeze: boolean;
 }
-export function readNyFlags(search: string): NyFlags {
-  const q = new URLSearchParams(search);
+export function readNyFlags(search: string, preview = true): NyFlags {
+  const q = new URLSearchParams(preview ? search : '');
   const raw = q.get('newyear');
-  const force = raw === '1' ? 'on' : raw === 'soon' ? 'soon' : raw === '0' ? 'off' : null;
+  const force = raw === '0' ? 'off' : raw === '1' || q.get('season')?.toLowerCase() === 'newyear' ? 'on' : null;
   const n = Number(q.get('nyshow'));
   const show = q.has('nyshow') && Number.isFinite(n) ? Math.min(NY.show - 1, Math.max(0, n)) : null;
   const on = force === 'on' || (force === null && (q.get('nycountdown') === '1' || show !== null));
   return { force: on ? 'on' : force, countdown: on && q.get('nycountdown') === '1', show: on ? show : null, freeze: on && show !== null && q.get('nyfreeze') === '1' };
 }
-/** Whether the flags turn the Christmas season on (the New Year draws in its meshes) */
-export const nyWantsChristmas = (search: string): boolean => readNyFlags(search).force === 'on' || readNyFlags(search).force === 'soon';
+/** Whether the flags ask for the New Year season */
+export const nyPreview = (f: NyFlags): boolean => f.force === 'on';
 
 /** What a screen shows at a moment: the phase, the show, the seconds to midnight, the year */
 export interface NyMoment {
@@ -261,14 +258,15 @@ export class NyClock {
     readonly loadMs: number
   ) {}
 
-  at(realMs: number): NyMoment {
+  /** `mode`: Supabase's switch (seasons/calendar.ts), `on` or `off` whatever the date; this page's own flags go first */
+  at(realMs: number, mode: 'auto' | 'on' | 'off' = 'auto'): NyMoment {
     const f = this.flags;
+    const force = f.force ?? (mode === 'auto' ? null : mode);
     const since = realMs - this.loadMs;
     const now = f.countdown ? nyTarget(Date.UTC(new Date(this.loadMs + IST).getUTCFullYear(), 11, 15)) - 30e3 + since : realMs;
-    let phase = f.force === 'off' ? 'off' : nyPhaseAt(now);
-    const preview = f.force === 'on' && !nyLive(phase);
+    let phase = force === 'off' ? 'off' : nyPhaseAt(now);
+    const preview = force === 'on' && !nyLive(phase);
     if (preview) phase = 'eve';
-    if (f.force === 'soon') phase = 'soon';
     const live = nyLive(phase);
     let show = live ? showAt(now, preview) : null;
     let showT = show ? (now - show.start) / 1000 : 0;

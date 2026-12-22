@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { voice } from '../../core/copy/dictionary';
 import { useVibe } from '../../core/copy/VibeContext';
+import { formatPressDay } from '../../core/data/pressDay';
 import type { NewsStory, PressDay } from '../../core/data/types';
 import { CATEGORY_INK } from './categories';
 import { shareStory } from './shareCard';
@@ -8,12 +9,14 @@ import { shareStory } from './shareCard';
 interface StoryCardProps {
   story: NewsStory;
   editionDate: PressDay;
+  /** from an earlier edition: the card says which day's */
+  archived?: boolean;
   isTouchDevice: boolean;
 }
 
 type ShareState = 'idle' | 'busy' | 'shared' | 'saved' | 'failed';
 
-export const StoryCard: React.FC<StoryCardProps> = ({ story, editionDate, isTouchDevice }) => {
+export const StoryCard: React.FC<StoryCardProps> = ({ story, editionDate, archived = false, isTouchDevice }) => {
   const { vibe, copy } = useVibe();
   const [share, setShare] = useState<ShareState>('idle');
   const daily = copy.daily;
@@ -35,6 +38,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({ story, editionDate, isTouc
       <p className="self-start rounded-[5px] px-2 py-0.5 text-[12px] font-bold text-white" style={{ backgroundColor: CATEGORY_INK[story.category] }}>
         {daily.categories[story.category]}
       </p>
+      {archived && <p className="text-steel-dim mt-2 text-[12px]">{daily.today.archive(formatPressDay(editionDate, false))}</p>}
       <h3 className="mt-3 text-[27px] leading-[1.06] font-extrabold tracking-[-0.015em] text-balance sm:text-[32px]">{voice(story.headline, vibe)}</h3>
       {vibe === 'local' && (
         <div className="bg-canary mt-4 rounded-[8px] px-3.5 py-3 text-[#231d05]">

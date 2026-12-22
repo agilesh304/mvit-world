@@ -20,6 +20,11 @@ export interface NewsStand {
 
 /** Body of the stand, shared by geometry, collider and tap target */
 export const STAND_SIZE = { width: 0.84, depth: 0.5, height: 1.72 };
+/**
+ * The headline board over the masthead, above a reader's head, so it is seen from behind whoever stands at the rack (8 by 5, as its picture:
+ * textures.ts NEWS_SHEET.poster). `rim`: the board round the print
+ */
+export const STAND_POSTER = { width: 1.2, y0: 1.77, y1: 2.52, rim: 0.03 } as const;
 /** How close you have to be for the prompt and the E key */
 export const STAND_REACH = 2.6;
 

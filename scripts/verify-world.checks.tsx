@@ -77,7 +77,7 @@ import { requestedSeason, seasonOn } from '../src/seasons/calendar';
 import { resolveActiveSeason } from '../src/seasons/registry';
 import { CHRISTMAS_ZONE, createChristmasMeshes } from '../src/seasons/christmas';
 import { NEW_YEAR_SPHERE, SPARKS, fairyBulbs } from '../src/seasons/christmas/lights';
-import { NY, NyClock, SHELL_RISE, SHOW_SKY, nyLive, nyPhaseAt, nySecondsLeft, nyTarget, nyWantsChristmas, nyYear, readNyFlags, showAt, showBeginsAt, showShells, nextShow, type NyPhase } from '../src/seasons/newYear/schedule';
+import { NY, NyClock, SHELL_RISE, SHOW_SKY, nyLive, nyPhaseAt, nySecondsLeft, nyPreview, nyTarget, nyYear, readNyFlags, showAt, showBeginsAt, showShells, nextShow, type NyPhase } from '../src/seasons/newYear/schedule';
 import { CRACKER, LANTERN, NY_LIMITS, NY_POOLS, NY_SPOTS, NyLimiter, SHELL_SLOTS, SlotPool, crackerSpot, lanternAt, lanternUp, nySpotAt } from '../src/seasons/newYear/sky';
 import { COUNTDOWN_RING, NY_KIND, YEAR_SIGN, newYearBulbs, ringBulbs, yearBulbs } from '../src/seasons/newYear/nyLights';
 import { forgetLanterns, lanternsReply } from '../functions/api/lanterns';
@@ -87,6 +87,8 @@ import { SKY_LOOK, lookUp, skyLook, skyLookWanted } from '../src/core/controller
 import { actLine } from '../src/core/presence/LiveLayer';
 import { chipFor, countdownText } from '../src/ui/festive/NewYearCountdown';
 import { sparklerTip } from '../src/seasons/newYear/NewYearLayer';
+import { createNewYearMesh } from '../src/seasons/newYear';
+import { roofBulbs } from '../src/seasons/christmas/lights';
 import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treasure';
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
 import { EASE, LiveCrowd, MAX_LIVE, RIDE, RIDE_BLEND, SNAP_FLASH, packPose, readCard, readPose, readSeat, readSnap } from '../src/core/presence/crowd';
@@ -283,6 +285,7 @@ import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 import { dodgeDuelChecks } from './verify-dodge.checks';
 import { updateChecks } from './verify-update.checks';
+import { dailyChecks } from './verify-daily.checks';
 import { launchChecks, voteChecks } from './verify-launch.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -496,6 +499,9 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   const worst = { calls: 0, tris: 0, at: '' };
   const refresh = { calls: 0, tris: 0 };
   const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
+  // the same frames on an ordinary day (nothing of a season) and on the New Year campus (its lights, no tree, no sleigh)
+  const seasonal = { plain: 0, newYear: 0 };
+  const less = (names: string[], out: string[]) => names.filter((n) => out.includes(n)).length;
   sheruTiers.full.visible = scene === full;
   sheruTiers.fast.visible = scene === low;
   bikeTiers.full.visible = scene === full;
@@ -508,7 +514,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     stoneAtWorst(x);
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
-    let shadow = { calls: 0, tris: 0 };
+    let shadow: { calls: number; tris: number; names?: string[] } = { calls: 0, tris: 0 };
     // dist 0 is the view from the eyes, with its wider lens
     for (const dist of [0, 8.5, 40, 62, 115]) for (let yaw = 0; yaw < 16; yaw++) {
       const a = (yaw / 16) * Math.PI * 2;
@@ -537,11 +543,14 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       if (!yaw) {
         scene.refreshShadows(sun.shadow.camera); // as Lookdev does before each redraw
         shadow = cost(scene.group, sun.shadow.camera, true);
-        const seasonal = cost(extras, sun.shadow.camera, true);
-        shadow = { calls: shadow.calls + seasonal.calls, tris: shadow.tris + seasonal.tris, names: [...shadow.names, ...seasonal.names] };
+        const more = cost(extras, sun.shadow.camera, true);
+        shadow = { calls: shadow.calls + more.calls, tris: shadow.tris + more.tris, names: [...shadow.names, ...more.names] };
       }
       if (!yaw && shadow.calls > profile.shadowCalls) Object.assign(profile, { shadowCalls: shadow.calls, shadowAt: name, shadow: shadow.names });
       refresh.calls = Math.max(refresh.calls, calls + shadow.calls);
+      const names = [...x2.names, ...(shadow.names ?? [])];
+      seasonal.newYear = Math.max(seasonal.newYear, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh']) + HERO_REMOTES);
+      seasonal.plain = Math.max(seasonal.plain, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + HERO_REMOTES);
       refresh.tris = Math.max(refresh.tris, tris + shadow.tris);
     }
   }
@@ -557,6 +566,9 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     `${worst.calls} + ${HERO_REMOTES} = ${worst.calls + HERO_REMOTES} calls; on a shadow frame ${refresh.calls} + ${HERO_REMOTES} = ${refresh.calls + HERO_REMOTES}`
   );
   check(`${tier}: room is left under the limit for what comes next (${ROOMY_CALLS} of ${MAX_CALLS} at most, all of the above counted)`, refresh.calls + HERO_REMOTES <= ROOMY_CALLS, `${refresh.calls + HERO_REMOTES}`);
+  check(`${tier}: an ordinary day and the New Year campus (Dec 30 to Jan 2) both stay within ${ROOMY_CALLS} draw calls at worst, the daily boards adding none`,
+    seasonal.newYear <= ROOMY_CALLS && seasonal.plain < seasonal.newYear && seasonal.newYear < refresh.calls + HERO_REMOTES,
+    `ordinary ${seasonal.plain}, New Year ${seasonal.newYear}, Christmas with New Year switched on as well ${refresh.calls + HERO_REMOTES}`);
 }
 check(`the Fast setting draws at most ${FAST_SHARE * 100}% of the Full detail triangles`, heaviest['low-spec'] <= heaviest['full detail'] * FAST_SHARE, `${num(heaviest['low-spec'])} against ${num(heaviest['full detail'])}`);
 
@@ -2234,9 +2246,9 @@ console.log('\n== Live students and votes ==');
     forgetConfig();
     const cfgOff = await jsonOf(configReply(req('/api/config', ours), {}, sb));
     if (JSON.stringify(cfgOff.body) !== JSON.stringify(CONFIG_OFF)) endpointFaults.push('config is not off without env');
-    answer = { chat: { enabled: true }, secret: 'x', notice: 'hi' };
+    answer = { chat: { enabled: true }, secret: 'x', notice: 'hi' }; // (both reads get it: 003 has not been run, so no seasons and no notice)
     const cfgOn = await jsonOf(configReply(req('/api/config', ours), SB, sb));
-    if (JSON.stringify(cfgOn.body) !== '{"chat":{"enabled":true}}') endpointFaults.push(`config lets through ${JSON.stringify(cfgOn.body)}`);
+    if (JSON.stringify(cfgOn.body) !== '{"chat":{"enabled":true},"seasons":null,"notice":null}') endpointFaults.push(`config lets through ${JSON.stringify(cfgOn.body)}`);
     if (readConfig({ chat: { enabled: 'true' } }).chat.enabled) endpointFaults.push('config takes a string for true');
     forgetConfig();
     for (const h of [{ origin: 'https://evil.example' }, { referer: 'https://mvit-world.pages.dev.evil.example/' }, {}]) {
@@ -4781,9 +4793,9 @@ console.log('\n== Pondicherry Christmas ==');
 {
   const ist = (iso: string) => new Date(`${iso}+05:30`);
   check(
-    "Christmas is on for all of December and New Year's Day (IST), off either side, and ?season= overrides the calendar",
-    seasonOn(ist('2026-12-01T00:10:00')) === 'christmas' && seasonOn(ist('2026-12-31T23:50:00')) === 'christmas' && seasonOn(ist('2027-01-01T20:00:00')) === 'christmas' &&
-      seasonOn(ist('2026-11-30T23:50:00')) === 'default' && seasonOn(ist('2027-01-02T06:00:00')) === 'default' &&
+    'Christmas is on from December 1 to the end of December 29 (IST), then goes home by itself, and ?season= overrides the calendar',
+    seasonOn(ist('2026-12-01T00:10:00')) === 'christmas' && seasonOn(ist('2026-12-25T10:00:00')) === 'christmas' && seasonOn(ist('2026-12-29T23:59:59')) === 'christmas' && seasonOn(ist('2026-12-30T00:00:00')) !== 'christmas' &&
+      seasonOn(ist('2026-11-30T23:50:00')) === 'default' && seasonOn(ist('2027-01-03T00:00:00')) === 'default' &&
       requestedSeason('?season=default', ist('2026-12-13T10:00:00')) === 'default' && requestedSeason('?season=christmas', ist('2026-06-01T10:00:00')) === 'christmas' &&
       resolveActiveSeason('?season=christmas').plugin.id === 'christmas' && resolveActiveSeason('?season=default').plugin.id === 'default'
   );
@@ -4844,9 +4856,9 @@ console.log('\n== Pondicherry Christmas ==');
       if (!said.some((s) => s.includes('AI&DS'))) chitFaults.push(`${voiceName}: no fortune names the department`);
       if (!c.festive.shareText(said[3], 'LINK').includes(said[3]) || !c.festive.shareText(said[3], 'LINK').endsWith('LINK')) chitFaults.push(`${voiceName}: the share text misses the fortune or the link`);
     }
-    for (const random of [() => 0, () => 0.999, Math.random]) {
+    for (const day of ['2026-12-22', '2026-12-29', '2027-01-02']) {
       const box = new ChitBox();
-      const drawn = Array.from({ length: CHIT_COUNT * 4 }, () => box.draw(random));
+      const drawn = Array.from({ length: CHIT_COUNT * 4 }, () => box.draw(day));
       if (new Set(drawn.slice(0, CHIT_COUNT)).size !== CHIT_COUNT || drawn.some((n, i) => i > 0 && n === drawn[i - 1])) chitFaults.push('a fortune comes back too soon');
     }
     const pinned = readChit({ name: '<i>Agi</i>', dept: 'CSE', n: 3 });
@@ -4869,7 +4881,7 @@ console.log('\n== Pondicherry Christmas ==');
     const edges = sleighPhase(ist(12, 23, 23.99)) === 'soon' && sleighPhase(ist(12, 24, 0.01)) === 'live' && sleighPhase(ist(12, 26, 23.99)) === 'live' && sleighPhase(ist(12, 27, 0.01)) === 'parked';
     const flags = sleighPhase(ist(7, 9), '?sleigh=1') === 'live' && sleighPhase(ist(12, 25), '?sleigh=0') === 'off' && sleighPhase(ist(7, 9), '?sleigh=soon') === 'soon' && sleighPhase(ist(7, 9), '?sleigh=parked') === 'parked';
     const season = requestedSeason('?sleigh=1', new Date(ist(7, 9))) === 'christmas' && requestedSeason('?sleigh=0', new Date(ist(7, 9))) !== 'christmas';
-    check('the sleigh counts down through December, flies Dec 24-26 (IST), stands parked to Jan 1, and ?sleigh= previews it (Christmas on)',
+    check('the sleigh counts down through December, flies Dec 24-26 (IST), stands parked until Christmas goes home, and ?sleigh= previews it (Christmas on)',
       wrongDays.length === 0 && edges && flags && season && daysToTakeOff(ist(12, 23)) === 1 && daysToTakeOff(ist(12, 20)) === 4 && daysToTakeOff(ist(12, 25)) === 0,
       wrongDays.join(', ') || `boarding ${BOARD} s, lift ${LIFT} s, flight ${FLY} s, landing ${LAND} s`);
 
@@ -7823,6 +7835,7 @@ console.log('\n== The Digital Board ==');
     getClassroomTexture(false);
     const c = boards[0].ECE.concept;
     setClassScreen({ depts: CONCEPT_DEPTS, dept: 'ECE', subject: c.subject, title: c.title.local, gist: c.gist.local });
+    setClassScreen({ depts: ['TODAY', ...CONCEPT_DEPTS], dept: 'TODAY', subject: 'DSA', title: 'Hash maps', gist: c.gist.general, code: 'index = hash(key) % size', tip: { label: 'Exam tip', text: 'Average O(1), worst O(n).' }, fresh: 'NEW' });
     setClassScreen(null);
   } catch (e) {
     painted = false;
@@ -8325,24 +8338,26 @@ console.log('\n== New Year 2027 ==');
 {
   const IST = 5.5 * 3600e3;
   const at = (y: number, mo: number, d: number, h = 0, mi = 0, s = 0) => Date.UTC(y, mo - 1, d, h, mi, s) - IST;
-  // ---- when: the phases by IST, the year computed, and off with Christmas from Jan 2
+  // ---- when: the phases by IST, the year computed, on from Dec 30 and off from Jan 3
   const phases: Array<[number, NyPhase]> = [
-    [at(2026, 12, 26, 23, 59, 59), 'off'], [at(2026, 12, 27), 'soon'], [at(2026, 12, 31, 17, 59, 59), 'soon'], [at(2026, 12, 31, 18), 'eve'],
+    [at(2026, 12, 23), 'off'], [at(2026, 12, 29, 23, 59, 59), 'off'], [at(2026, 12, 30), 'eve'], [at(2026, 12, 31, 18), 'eve'],
     [at(2026, 12, 31, 23, 58, 59), 'eve'], [at(2026, 12, 31, 23, 59), 'countdown'], [at(2026, 12, 31, 23, 59, 59), 'countdown'], [at(2027, 1, 1), 'midnight'],
-    [at(2027, 1, 1, 0, 2, 59), 'midnight'], [at(2027, 1, 1, 0, 3), 'day1'], [at(2027, 1, 1, 23, 59, 59), 'day1'], [at(2027, 1, 2), 'off'], [at(2027, 6, 1), 'off'],
+    [at(2027, 1, 1, 0, 2, 59), 'midnight'], [at(2027, 1, 1, 0, 3), 'day1'], [at(2027, 1, 2, 23, 59, 59), 'day1'], [at(2027, 1, 3), 'off'], [at(2027, 6, 1), 'off'],
   ];
   const wrong = phases.filter(([t, p]) => nyPhaseAt(t) !== p).map(([t, p]) => `${new Date(t + IST).toISOString().slice(5, 19)} ${nyPhaseAt(t)}, not ${p}`);
   const years = nyYear(at(2026, 12, 31, 20)) === 2027 && nyYear(at(2027, 1, 1, 12)) === 2027 && nyYear(at(2027, 12, 31, 20)) === 2028 && nyTarget(at(2026, 12, 31, 23)) === at(2027, 1, 1);
-  const withXmas = seasonOn(new Date(at(2027, 1, 1, 23, 59))) === 'christmas' && seasonOn(new Date(at(2027, 1, 2, 0, 1))) !== 'christmas' && seasonOn(new Date(at(2026, 12, 31, 20))) === 'christmas';
-  check('New Year runs by IST: the sign from Dec 27, the party from Dec 31 18:00, the ring the last minute, HAPPY NEW YEAR and the grand show for 3 minutes, then Jan 1 to 23:59, retired with Christmas',
-    wrong.length === 0 && years && withXmas && nySecondsLeft(at(2026, 12, 31, 23, 59, 30)) === 30 && nyLive('eve') && nyLive('day1') && !nyLive('soon') && !nyLive('off'), wrong.join('; ') || '2027, then 2028 next December');
+  // the season and the party turn on and off at the same second, in every year
+  const sameEdges = [2026, 2027, 2030].every((y) => [at(y, 12, 29, 23, 59, 59), at(y, 12, 30), at(y, 12, 31, 20), at(y + 1, 1, 1), at(y + 1, 1, 2, 23, 59, 59), at(y + 1, 1, 3)].every((t) => (seasonOn(new Date(t)) === 'newyear') === nyLive(nyPhaseAt(t))));
+  check('New Year runs by itself in IST: on at Dec 30 00:00 as Christmas goes, the ring the last minute, HAPPY NEW YEAR and the grand show for 3 minutes, then on to the end of Jan 2; nothing from Jan 3',
+    wrong.length === 0 && years && sameEdges && nySecondsLeft(at(2026, 12, 31, 23, 59, 30)) === 30 && nyLive('eve') && nyLive('day1') && !nyLive('off'), wrong.join('; ') || '2027, then 2028 next December');
 
-  // ---- the shows: every quarter hour of the eve but 23:45; on Jan 1 at night only (18:00 to 05:59); the grand one at midnight
+  // ---- the shows: every quarter hour at night only (18:00 to 05:59), but 23:45 on the eve; the grand one at midnight
   const quarter = (h: number, mi: number, d = 31, mo = 12, y = 2026) => showBeginsAt(at(y, mo, d, h, mi));
   const showFaults: string[] = [];
   for (const [h, mi, want] of [[18, 0, true], [18, 15, true], [21, 30, true], [23, 30, true], [23, 45, false], [17, 45, false]] as const) if (quarter(h, mi) !== want) showFaults.push(`eve ${h}:${mi}`);
   for (const [h, mi, want] of [[0, 15, true], [3, 0, true], [5, 45, true], [6, 0, false], [12, 0, false], [17, 45, false], [18, 0, true], [23, 45, true]] as const) if (quarter(h, mi, 1, 1, 2027) !== want) showFaults.push(`Jan 1 ${h}:${mi}`);
-  if (quarter(18, 0, 2, 1, 2027) || showBeginsAt(at(2026, 12, 31, 20, 7)) || !showBeginsAt(at(2026, 6, 1, 12, 15), true)) showFaults.push('off days, odd minutes or the preview');
+  for (const [d, h, mi, want] of [[29, 21, 0, false], [30, 0, 15, true], [30, 12, 0, false], [30, 23, 45, true], [31, 3, 0, true]] as const) if (quarter(h, mi, d) !== want) showFaults.push(`Dec ${d} ${h}:${mi}`);
+  if (!quarter(18, 0, 2, 1, 2027) || quarter(0, 15, 3, 1, 2027) || showBeginsAt(at(2026, 12, 31, 20, 7)) || !showBeginsAt(at(2026, 6, 1, 12, 15), true)) showFaults.push('off days, odd minutes or the preview');
   const grand = showAt(at(2027, 1, 1, 0, 0, 10));
   const mini = showAt(at(2026, 12, 31, 21, 0, 20));
   if (!grand?.grand || grand.seconds !== NY.grand || !mini || mini.grand || mini.seconds !== NY.show || showAt(at(2026, 12, 31, 21, 0, 45)) !== null || showAt(at(2027, 1, 1, 12, 0, 5)) !== null) showFaults.push('showAt');
@@ -8358,7 +8373,7 @@ console.log('\n== New Year 2027 ==');
     if (shells.some((s) => s.y < SHOW_SKY.floor || s.y > 50 || s.rise !== SHELL_RISE || s.size >= 10 || Math.hypot(s.x - 4, s.z + 2) > 60)) showFaults.push('a shell out of the sky box');
     if (shells.length < (isGrand ? 150 : 20)) showFaults.push(`only ${shells.length} shells`);
   }
-  check('fireworks every 15 minutes on the eve (not 23:45: midnight stays special), on Jan 1 only at night, the grand show at midnight; never more than three bursts a second, the same show on every screen',
+  check('fireworks every 15 minutes on all four nights, never by day (nor at 23:45 on the eve: midnight stays special), the grand show at midnight; never more than three bursts a second, the same show on every screen',
     showFaults.length === 0 && busiest <= SHOW_SKY.perSecond, showFaults.join('; ') || `${bursts} bursts in four shows, at most ${busiest} in a second`);
 
   // ---- the flags and the clock
@@ -8372,10 +8387,11 @@ console.log('\n== New Year 2027 ==');
   const off = new NyClock(readNyFlags('?newyear=0'), at(2026, 12, 31, 21)).at(at(2026, 12, 31, 21));
   const flagsOk = ring.phase === 'countdown' && Math.round(ring.secondsLeft) === 25 && mid.phase === 'midnight' && mid.show?.grand === true && s0.show !== null && s0.showT === 15 && prev.phase === 'eve' && prev.live && prev.preview &&
     off.phase === 'off' && readNyFlags('?nyshow=15').force === 'on' && readNyFlags('').force === null && readNyFlags('?nyshow=99').show === NY.show - 1 && readNyFlags('?newyear=1&nyshow=5&nyfreeze=1').freeze &&
-    requestedSeason('?newyear=1', new Date(load)) === 'christmas' && requestedSeason('?nycountdown=1', new Date(load)) === 'christmas' && requestedSeason('', new Date(load)) === 'default' && nyWantsChristmas('?newyear=soon') && !nyWantsChristmas('?newyear=0');
+    requestedSeason('?newyear=1', new Date(load), undefined, true) === 'newyear' && requestedSeason('?nycountdown=1', new Date(load), undefined, true) === 'newyear' && requestedSeason('', new Date(load), undefined, true) === 'default' &&
+    nyPreview(readNyFlags('?nyshow=3')) && !nyPreview(readNyFlags('?newyear=0')) && !nyPreview(readNyFlags('?newyear=soon'));
   const clockOk = offsetFrom(new Date(load + 60_000).toUTCString(), load, load + 200) !== null && Math.abs(offsetFrom(new Date(load + 60_000).toUTCString(), load, load + 200)! - 60_000) < 1500 &&
     offsetFrom(new Date(load).toUTCString(), load, load + 100) === 0 && offsetFrom(null, load, load) === null && offsetFrom(new Date(load).toUTCString(), load, load + 5000) === null;
-  check('?newyear=1 previews the party any day (it turns Christmas on), &nycountdown=1 plays the last 30 s and midnight, &nyshow=N a mini-show from second N; the server\'s Date fixes a phone clock that is off',
+  check('?newyear=1 previews the party any day (the New Year campus), &nycountdown=1 plays the last 30 s and midnight, &nyshow=N a mini-show from second N; the server\'s Date fixes a phone clock that is off',
     flagsOk && clockOk, `countdown ${Math.round(ring.secondsLeft)} s left, then ${mid.phase}; show at ${s0.showT} s`);
 
   // ---- the instances: all in the Christmas lights' one draw call; Fast a real subset; Full's sized pools
@@ -8390,8 +8406,12 @@ console.log('\n== New Year 2027 ==');
   const subset = nyFast.every((b) => b.wake >= 10 || Math.round((b.wake % 1) * 100) < (b.wake < 6 ? NY_POOLS.lantern.fast : b.wake < 7 ? 99 : b.wake < 8 ? NY_POOLS.chakkar.fast : b.wake < 9 ? NY_POOLS.pot.fast : NY_POOLS.sparkler.fast));
   const instOk = meshesOf(fullTier).length === 1 && fullTier.count === xmasCount + nyFast.length + nyExtra.length && fastTier.count === xmasCount + nyFast.length && fullTier.name === 'fairy-lights' && !fullTier.castShadow &&
     yearBulbs(2027).length > 40 && ringBulbs().length === COUNTDOWN_RING.count && fastSlots.length > 0 && subset && slotsOk && christmas.lights.count === xmasCount && christmas.lights.userData.newYear.year === 0;
-  check('New Year draws no call of its own: every lantern, shell, rocket, chakkar, pot, sparkler, the 2027 bulbs and the 60-bulb ring are instances of the Christmas lights, Fast a real subset of Full\'s',
-    instOk, `${nyFast.length + nyExtra.length} instances in Full, ${nyFast.length} in Fast; ${num(trisOf(fullTier) - trisOf(christmas.lights))} triangles more in Full`);
+  // the New Year campus itself (Dec 30 to Jan 2, without the tree): the roof's lights and the party, one mesh, one call
+  const roofOnly = roofBulbs(CAMPUS_ANCHORS).length + SPARKS.length;
+  const [ownFull, ownFast] = [createNewYearMesh(CAMPUS_ANCHORS, true, 2027), createNewYearMesh(CAMPUS_ANCHORS, false, 2027)];
+  const ownOk = ownFull.count === roofOnly + nyFast.length + nyExtra.length && ownFast.count === roofOnly + nyFast.length && !ownFull.castShadow && ownFull.children.length === 0 && ownFull.count < fullTier.count;
+  check('New Year draws one call in all, and none of its own inside Christmas: every lantern, shell, rocket, chakkar, pot, sparkler, the 2027 bulbs and the 60-bulb ring are instances of the Christmas lights, Fast a real subset of Full\'s',
+    instOk && ownOk, `${nyFast.length + nyExtra.length} instances in Full, ${nyFast.length} in Fast; ${num(trisOf(fullTier) - trisOf(christmas.lights))} triangles more in Full`);
 
   // ---- the shader: the uniforms fit an old phone's 128 vertex vectors, and every New Year uniform is declared and given
   const mat = fullTier.material as THREE.ShaderMaterial;
@@ -8445,6 +8465,12 @@ console.log('\n== New Year 2027 ==');
     const f = follow(x, z, 0, true);
     return f.containsPoint(new THREE.Vector3(COUNTDOWN_RING.r * 0 + ROTUNDA_SPEC.position[0], COUNTDOWN_RING.y, ROTUNDA_SPEC.position[2] + COUNTDOWN_RING.r)) && f.containsPoint(new THREE.Vector3(YEAR_SIGN.x, YEAR_SIGN.bottom + 1, YEAR_SIGN.z));
   });
+  // and nothing of the tower is in front of it: from eye level the lowest row clears the halo's front edge
+  const [ringY, ringFront] = [COUNTDOWN_RING.y, ROTUNDA_SPEC.position[2] + COUNTDOWN_RING.r];
+  const overEdge = [2, 10, 16.2, 27, 46, 60].every((z) => {
+    const k = (z - ringFront) / (z - YEAR_SIGN.z);
+    return 1.7 + (YEAR_SIGN.bottom - 1.7) * k > ringY + 0.25;
+  });
   // a lantern of one's own: in frame for its first seconds from every way the player faces
   let lanternMiss = 0;
   for (const s of NY_SPOTS)
@@ -8455,8 +8481,8 @@ console.log('\n== New Year 2027 ==');
       for (const t of [1, 2, 3, 4]) if (!f.containsPoint(new THREE.Vector3(...lanternAt(t, x, LANTERN.from, s.z)))) lanternMiss++;
     }
   check('from eye level at every celebration spot the sky look puts the show in the frame (the level follow view sees its bottom edge at best), the 2027 bulbs and the ring face the courtyard and the gate, a lantern stays in view as it rises',
-    up.least >= 0.2 && up.mean >= 0.3 && up.mean > level.mean * 1.5 && towerSeen && lanternMiss === 0,
-    `with the sky look ${up.per.join(', ')}; level ${level.per.join(', ')}; tower ${towerSeen}; lantern misses ${lanternMiss}`);
+    up.least >= 0.2 && up.mean >= 0.3 && up.mean > level.mean * 1.5 && towerSeen && overEdge && lanternMiss === 0,
+    `with the sky look ${up.per.join(', ')}; level ${level.per.join(', ')}; tower ${towerSeen}, over its edge ${overEdge}; lantern misses ${lanternMiss}`);
   // the sky look: on with a show or one's own lantern, off once a hand moves the camera, never pulling past the follow view's range
   skyLook.hold = false;
   skyLook.until = 0;
@@ -8529,11 +8555,11 @@ console.log('\n== New Year 2027 ==');
   const app = readFileSync('src/App.tsx', 'utf8');
   const payOk = FESTIVE_PAY.lantern.coins === 10 && FESTIVE_PAY.lantern.paidPerDay === 1 && FESTIVE_PAY.lantern.id === 'ny-lantern' && /gift\(day, FESTIVE_PAY\.lantern\)/.test(app) &&
     /dogNear \? 'pat' : nyOn && nySpot && !seat && !nearestNpc \? 'celebrate' : null/.test(app);
-  const nySrc = ['src/seasons/newYear/schedule.ts', 'src/seasons/newYear/sky.ts', 'src/seasons/newYear/nyLights.ts', 'src/seasons/newYear/bridge.ts', 'src/seasons/newYear/NewYearLayer.tsx', 'src/ui/festive/CelebrateBar.tsx', 'src/ui/festive/NewYearCountdown.tsx', 'src/core/net/serverClock.ts', 'src/core/data/lanterns.ts', 'src/core/controller/skyLook.ts'].map((p) => readFileSync(p, 'utf8')).join('\n');
+  const nySrc = ['src/seasons/newYear/schedule.ts', 'src/seasons/newYear/sky.ts', 'src/seasons/newYear/nyLights.ts', 'src/seasons/newYear/bridge.ts', 'src/seasons/newYear/index.tsx', 'src/seasons/newYear/NewYearLayer.tsx', 'src/ui/festive/CelebrateBar.tsx', 'src/ui/festive/NewYearCountdown.tsx', 'src/core/net/serverClock.ts', 'src/core/data/lanterns.ts', 'src/core/controller/skyLook.ts'].map((p) => readFileSync(p, 'utf8')).join('\n');
   const cleanOk = !/https?:\/\//.test(nySrc) && !/votes|VOTES|\/api\/votes|localStorage\.setItem\('mvit-vote/.test(nySrc) && !/new THREE\.(Mesh|Points|Line|InstancedMesh)\(/.test(nySrc) && !/CanvasTexture|createElement\('canvas'\)/.test(nySrc);
   const m0 = new NyClock(readNyFlags('?newyear=1'), load).at(load);
   const chipOk = chipFor(new NyClock(readNyFlags(''), at(2026, 12, 31, 23, 20)).at(at(2026, 12, 31, 23, 20)))?.kind === 'count' && chipFor(new NyClock(readNyFlags(''), at(2026, 12, 31, 21, 5)).at(at(2026, 12, 31, 21, 5)))?.kind === 'show' &&
-    chipFor(new NyClock(readNyFlags(''), at(2026, 12, 31, 20, 0, 10)).at(at(2026, 12, 31, 20, 0, 10))) === null && chipFor(new NyClock(readNyFlags(''), at(2026, 12, 29)).at(at(2026, 12, 29))) === null && m0.live;
+    chipFor(new NyClock(readNyFlags(''), at(2026, 12, 31, 20, 0, 10)).at(at(2026, 12, 31, 20, 0, 10))) === null && !new NyClock(readNyFlags(''), at(2026, 12, 29)).at(at(2026, 12, 29)).live && chipFor(new NyClock(readNyFlags(''), at(2026, 12, 29)).at(at(2026, 12, 29))) === null && m0.live;
   check('🎆 Celebrate is the action slot\'s last choice at a spot (a student to talk to comes first); the day\'s first lantern pays 10 Canteen Coins once a day with no vote or KV write; no URL, mesh or canvas in New Year\'s code; the chip shows the countdown from 23:00, else the next show',
     copyOk && payOk && cleanOk && chipOk, `copy ${copyOk}, pay ${payOk}, clean ${cleanOk}, chip ${chipOk}`);
 }
@@ -9289,6 +9315,8 @@ pending.push((async () => {
 // ---- Last Bench Dodge 1v1 (Throw vs Dodge) and its global scorecard (scripts/verify-dodge.checks.ts)
 pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
+// The daily autopilot: the paper, the concept, the switches and the 06:00 robot (scripts/verify-daily.checks.ts)
+pending.push(dailyChecks(check));
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
 pending.push(Promise.all([...pending]).then(() => launchChecks(check)));
 

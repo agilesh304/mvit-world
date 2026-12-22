@@ -1,7 +1,9 @@
 import React from 'react';
 import { voice } from '../../core/copy/dictionary';
 import { useVibe } from '../../core/copy/VibeContext';
+import type { LiveNotice } from '../../core/data/daily';
 import type { CampusNotice, DailyPaper } from '../../core/data/types';
+import { NoticeList } from './TodayCards';
 
 const RIM = Array.from({ length: 10 }, (_, i) => {
   const a = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -60,11 +62,13 @@ const Notice: React.FC<{ notice: CampusNotice }> = ({ notice }) => {
 
 interface BackPageProps {
   paper: DailyPaper;
+  /** the announcements that are on (Supabase campus_notices) */
+  notices: readonly LiveNotice[];
   votedFor: string | undefined;
   onVote: (optionId: string) => void;
 }
 
-export const BackPage: React.FC<BackPageProps> = ({ paper, votedFor, onVote }) => {
+export const BackPage: React.FC<BackPageProps> = ({ paper, notices, votedFor, onVote }) => {
   const { vibe, copy } = useVibe();
   const { poll } = paper;
   const optionStyle = (mine: boolean) => {
@@ -99,6 +103,7 @@ export const BackPage: React.FC<BackPageProps> = ({ paper, votedFor, onVote }) =
         {votedFor && <p className="mt-2 text-[12px] leading-snug text-[#4a4f52]">{copy.daily.voted}</p>}
       </section>
 
+      <NoticeList notices={notices} className="mt-3" />
       <ul className="mt-3">
         {paper.edition.notices.map((n) => (
           <Notice key={n.id} notice={n} />

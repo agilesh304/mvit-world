@@ -111,6 +111,9 @@ export interface Copy {
   title: {
     menu: { enter: string; league: string; customize: string; settings: string; credits: string; teaser: string };
     leagueTag: string;
+    /** inside Instagram's or Facebook's own browser: the way to a smooth game, and the label of its ✕ */
+    inApp: string;
+    inAppHide: string;
     name: string;
     dept: string;
     avatar: string;
@@ -202,6 +205,24 @@ export interface Copy {
     loading: string;
     categories: Record<StoryCategory, string>;
     cardFooter: string;
+    /**
+     * Today's edition (core/data/daily.ts): its cards in the paper. `fresh` is the word on the NEW dots (stand, classroom board, buttons),
+     * `slip` the heading of the notice of the day on the campus board
+     */
+    today: {
+      fresh: string;
+      slip: string;
+      note: string;
+      notices: string;
+      bytes: string;
+      bytesIntro: string;
+      read(source: string): string;
+      concept: string;
+      tip: string;
+      code: string;
+      wall: string;
+      archive(date: string): string;
+    };
   };
   /** On any card that continues below the edge */
   more: string;
@@ -407,6 +428,8 @@ export interface Copy {
     saved: string;
     /** under the buttons on a phone whose share sheet takes the picture */
     shareHint: string;
+    /** on the picture itself, where the browser can neither share nor save a file (Instagram's own) */
+    longPress: string;
     alt(place: string): string;
     /** the two places with a name of their own on the card; every other one is the campus's own (places) */
     places: Record<'tower' | 'tree', string>;
@@ -594,7 +617,9 @@ export interface Copy {
     showNow: { title: string; body: string };
     chip(left: string, year: number): string;
     nextShow(minutes: number): string;
-    soon(days: number, year: number): { title: string; body: string };
+    /** once a day while New Year is on, before the last evening's countdown chip takes over */
+    on(year: number): { title: string; body: string };
+    onAfter(year: number): { title: string; body: string };
     card: { title(year: number): string; body: string; close: string };
     /** the selfie's place line while New Year is on */
     stamp(year: number, place: string): string;
@@ -732,7 +757,8 @@ export interface Copy {
     door: { title: string; hint(touch: boolean): string; board: string; bench: string; leave: string; challenge: string };
     back: string;
     /** the Digital Board: Concept of the Day (core/data/concepts.ts holds the concepts themselves, in both voices) */
-    board: { title: string; depts: string; example: string; loading: string; keys: string };
+    /** `today`: the first pill, the concept everyone gets that day */
+    board: { title: string; today: string; depts: string; example: string; loading: string; keys: string };
     /** Last Bench Dodge (core/classroom/rules.ts): the HUD, the touch kit, the moments, the scorecard */
     dodge: {
       score: string;
@@ -977,6 +1003,8 @@ const GENERAL: Copy = {
   title: {
     menu: { enter: 'Enter campus', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits', teaser: '▶ Teaser' },
     leagueTag: '4v4',
+    inApp: 'Tap ⋯ → Open in Chrome/Safari for smooth play',
+    inAppHide: 'Hide this tip',
     name: 'Name',
     dept: 'Dept',
     avatar: 'Look',
@@ -990,7 +1018,7 @@ const GENERAL: Copy = {
         'A fan-made walk around MVIT, Puducherry, made by students for students. Not an official app of the college.',
         'Every character is original: no real person is portrayed.',
         'Built with three.js, React and Web Audio. No ads, no logins.',
-        'The MVIT Daily carries real tech news, checked at the source.',
+        'Tech bytes in The MVIT Daily are headlines from Hacker News and DEV, each with its link.',
       ],
     },
     customize: { title: 'Customize', intro: 'Your name, your department colour and your look. The avatar at the gate changes as you pick.' },
@@ -1205,6 +1233,20 @@ const GENERAL: Copy = {
     loading: 'Fetching the paper',
     categories: { security: 'Security', ai: 'AI', dev: 'Developer tools', chips: 'Chips', campus: 'Campus' },
     cardFooter: 'Find the paper stands at mvit-world.pages.dev',
+    today: {
+      fresh: 'NEW',
+      slip: 'NOTICE',
+      note: 'On campus today',
+      notices: 'Notice board',
+      bytes: 'Tech bytes',
+      bytesIntro: 'Three lines and you are up to date.',
+      read: (source) => `Read at ${source}`,
+      concept: 'Concept of the Day',
+      tip: 'Exam tip',
+      code: 'Remember',
+      wall: 'Also on the Digital Board, in the Main Block classroom.',
+      archive: (date) => `Long read, from ${date}`,
+    },
   },
   more: 'More below',
   canteen: {
@@ -1415,6 +1457,7 @@ const GENERAL: Copy = {
     shared: 'Shared!',
     saved: 'Postcard saved',
     shareHint: 'Ready for Instagram Stories and WhatsApp Status',
+    longPress: 'Long-press to save for Story',
     alt: (place) => `Campus postcard: ${place}`,
     places: { tower: 'Red Tower', tree: 'Christmas Tree' },
   },
@@ -1853,7 +1896,8 @@ const GENERAL: Copy = {
     showNow: { title: 'Fireworks now 🎆', body: 'Look up! Over the Red Tower and the Main Block.' },
     chip: (left, year) => `🎆 ${year} in ${left}`,
     nextShow: (minutes) => (minutes <= 1 ? '🎆 Fireworks in a minute' : `🎆 Fireworks in ${minutes} min`),
-    soon: (days, year) => ({ title: `New Year's Eve on campus ${days <= 1 ? 'is tomorrow' : `in ${days} days`} 🎆`, body: `Dec 31 from 6 PM: lanterns, crackers and the countdown to ${year} on the Red Tower.` }),
+    on: (year) => ({ title: `New Year ${year} is on 🎆`, body: 'Lanterns and crackers at the Celebrate spots, fireworks from 6 PM, and the countdown on Dec 31 at the Red Tower.' }),
+    onAfter: (year) => ({ title: `Happy New Year ${year} 🎆`, body: 'Lanterns and crackers till Jan 2, fireworks from 6 PM.' }),
     card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'From everyone at MVIT World. Light a lantern for the year ahead!', close: 'Close' },
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 ${n} ${n === 1 ? 'lantern' : 'lanterns'} tonight`,
@@ -2051,7 +2095,7 @@ const GENERAL: Copy = {
       challenge: 'Challenge a live player',
     },
     back: 'Back',
-    board: { title: 'Concept of the Day', depts: 'Departments', example: 'For example', loading: "Loading today's concept…", keys: '← → department' },
+    board: { title: 'Concept of the Day', today: 'Today', depts: 'Today and the departments', example: 'For example', loading: "Loading today's concept…", keys: '← → department' },
     dodge: {
       score: 'Score',
       best: 'Best',
@@ -2349,6 +2393,8 @@ const LOCAL: Copy = {
   title: {
     menu: { enter: 'Campus ulla po', league: 'Ground League', customize: 'Customize', settings: 'Settings', credits: 'Credits', teaser: '▶ Teaser' },
     leagueTag: '4v4',
+    inApp: '⋯ tap pannu → Chrome/Safari la open pannu, game smooth ah odum',
+    inAppHide: 'Idha maraichudu',
     name: 'Peru',
     dept: 'Dept',
     avatar: 'Look',
@@ -2362,7 +2408,7 @@ const LOCAL: Copy = {
         'MVIT, Puducherry ah suthi paakka students senja fan game. College oda official app illa.',
         'Ella character um original: yaarayum copy pannala.',
         'three.js, React, Web Audio vechu senjadhu. Ads illa, login illa.',
-        'MVIT Daily la real tech news, source la check panni podrom.',
+        'MVIT Daily la vara tech bytes: Hacker News, DEV headlines, link oda.',
       ],
     },
     customize: { title: 'Customize', intro: 'Peru, department colour, un look. Pick panna gate la nikkura avatar udane maarum.' },
@@ -2526,6 +2572,20 @@ const LOCAL: Copy = {
     loading: 'Paper varudhu, oru nimisham',
     categories: { security: 'Security', ai: 'AI', dev: 'Dev tools', chips: 'Chips', campus: 'Campus' },
     cardFooter: 'Paper stand enga? mvit-world.pages.dev',
+    today: {
+      fresh: 'NEW',
+      slip: 'NOTICE',
+      note: 'Inniku campus la',
+      notices: 'Notice board',
+      bytes: 'Tech bytes',
+      bytesIntro: 'Moonu line podhum, nee up to date.',
+      read: (source) => `${source} la padi`,
+      concept: 'Indha naal Concept',
+      tip: 'Exam tip',
+      code: 'Nyabagam vechuko',
+      wall: 'Main Block class la Digital Board layum idhu irukku.',
+      archive: (date) => `Pazhaya long read, ${date}`,
+    },
   },
   more: 'Keezha innum irukku',
   canteen: {
@@ -2736,6 +2796,7 @@ const LOCAL: Copy = {
     shared: 'Share aachu!',
     saved: 'Postcard save aachu',
     shareHint: 'Insta Story, WhatsApp Status, rendukkum ready',
+    longPress: 'Long-press panni Story ku save pannu',
     alt: (place) => `Campus postcard: ${place}`,
     places: { tower: 'Red Tower', tree: 'Christmas Tree' },
   },
@@ -3174,7 +3235,8 @@ const LOCAL: Copy = {
     showNow: { title: 'Fireworks aarambam 🎆', body: 'Mela paaru! Red Tower um Main Block um mela.' },
     chip: (left, year) => `🎆 ${year} ku ${left}`,
     nextShow: (minutes) => (minutes <= 1 ? '🎆 Innum oru nimisham la fireworks' : `🎆 ${minutes} min la fireworks`),
-    soon: (days, year) => ({ title: `Campus la New Year's Eve ${days <= 1 ? 'naalaikke!' : `innum ${days} naal la`} 🎆`, body: `Dec 31 saayangaalam 6 manikku: lantern, pattaasu, Red Tower la ${year} countdown.` }),
+    on: (year) => ({ title: `New Year ${year} aarambam 🎆`, body: 'Celebrate spot la lantern, pattaasu; saayangaalam 6 manikku fireworks; Dec 31 Red Tower la countdown.' }),
+    onAfter: (year) => ({ title: `Happy New Year ${year} 🎆`, body: 'Jan 2 varaikkum lantern, pattaasu; saayangaalam 6 manikku fireworks.' }),
     card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'MVIT World gang kitta irundhu. Pudhu varushathukku oru lantern vidu!', close: 'Close' },
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 Inniku ${n} ${n === 1 ? 'lantern' : 'lanterns'}`,
@@ -3372,7 +3434,7 @@ const LOCAL: Copy = {
       challenge: 'Live player ah koopdu',
     },
     back: 'Back',
-    board: { title: 'Indha naal Concept', depts: 'Departments', example: 'Udhaaranam', loading: 'Innaiku concept load aagudhu…', keys: '← → dept maathu' },
+    board: { title: 'Indha naal Concept', today: 'Inniku', depts: 'Inniku, apram departments', example: 'Udhaaranam', loading: 'Innaiku concept load aagudhu…', keys: '← → dept maathu' },
     dodge: {
       score: 'Score',
       best: 'Best',

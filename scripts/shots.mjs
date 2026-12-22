@@ -327,6 +327,33 @@ const SHOTS = [
   { name: 'selfie-preview-story', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=18:40&selfie=1&pose=wave&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'story', mvit_world_selfie_look: 'polaroid' } },
   { name: 'selfie-preview-square', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=12:10&selfie=1&pose=chill&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'square', mvit_world_selfie_look: 'clean' } },
   { name: 'selfie-preview-wide', device: DESKTOP, query: 'autospawn&time=11:00&selfie=1&pose=flex&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'stamp' } },
+  // the daily autopilot (docs/DAILY_AUTOPILOT.md) on a phone's side, `day-*`: the paper's front page, bytes and concept, the stand's headline board by day and
+  // from where a player stops, the slip on the campus board, the classroom wall from the door and its card, the window with the tasks
+  { name: 'day-paper', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 8, overlap: true },
+  { name: 'day-paper-bytes', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 9, overlap: true, hold: ['ArrowRight'] },
+  { name: 'day-paper-concept', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 9, overlap: true, hold: ['ArrowRight', 'ArrowRight'] },
+  { name: 'day-paper-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 8, overlap: true },
+  { name: 'day-stand', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&at=4.6,-8.4,-0.48&time=10:00', wait: 8, overlap: true },
+  { name: 'day-stand-close', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=first&at=4.3,-7.9,-0.48&time=10:00', wait: 8 },
+  { name: 'day-stand-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=first&at=4.3,-7.9,-0.48&time=21:00', wait: 8 },
+  { name: 'day-slip', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=first&at=8.27,-72.4,0&time=11:00', wait: 8 },
+  { name: 'day-wall', device: LANDSCAPE, query: 'autospawn&touch=1&play=class', wait: 12, overlap: true },
+  { name: 'day-wall-print', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=board', wait: 12, css: '.class-board-card { visibility: hidden }' },
+  { name: 'day-wall-card', device: LANDSCAPE, query: 'autospawn&touch=1&play=class&class=board', wait: 12, overlap: true },
+  { name: 'day-wall-card-phone', device: PHONE, query: 'autospawn&touch=1&play=class&class=board', wait: 12, overlap: true },
+  { name: 'day-board', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=board&time=10:00', wait: 8 },
+  // New Year on its own dates (`ny-*`): the night campus with a show held in the sky, by day, the last seconds of the year, and Smooth
+  { name: 'ny-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&at=2,24,0&time=21:00&nyshow=21&nyfreeze=1', wait: 10, overlap: true },
+  { name: 'ny-night-court', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&at=-3,4.5,0&time=21:00&nyshow=21&nyfreeze=1', wait: 10, overlap: true },
+  { name: 'ny-night-plaza', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&at=20,2,0.9&time=21:00&nyshow=14&nyfreeze=1', wait: 10, overlap: true },
+  { name: 'ny-night-drone', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&view=drone&zoom=48&dpitch=0.35&at=4,20,0&time=21:00&nyshow=21&nyfreeze=1', wait: 10 },
+  { name: 'ny-night-fast', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&lowspec=1&newyear=1&at=2,24,0&time=21:00&nyshow=14&nyfreeze=1', wait: 10, overlap: true },
+  { name: 'ny-day', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&at=-3,4.5,0&time=11:00&nyshow=14&nyfreeze=1', wait: 10, overlap: true },
+  { name: 'ny-count', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&nycountdown=1&at=2,24,0&time=23:59', wait: 14, overlap: true },
+  // Instagram's own browser: the line on the title screen, and the postcard that is kept by a long press
+  { name: 'inapp-title', device: LANDSCAPE, query: 'touch=1&inapp=1&time=20:40', wait: 9 },
+  { name: 'inapp-title-phone', device: PHONE, query: 'touch=1&inapp=1&time=20:40', wait: 9 },
+  { name: 'inapp-card', device: LANDSCAPE, query: 'autospawn&touch=1&lowspec=1&inapp=1&time=17:10&at=0,7.8,0&selfie=card&fmt=story&snap=1', wait: 17 },
   // the campus postcard: lined up, then printed in both shapes; and what can be played now: rings, minimap dots, the first visit's nudge
   { name: 'card-aim-upright', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=17:10&at=0,7.8,0&selfie=card&fmt=story', wait: 11, overlap: true },
   { name: 'card-story-courtyard', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=17:10&at=0,7.8,0&selfie=card&fmt=story&snap=1', wait: 17 },
@@ -526,6 +553,8 @@ try {
     if (gl.lost) said.push('WebGL context lost or missing');
     // the frame meter (`?fps=1`), read before the keys are let go: printed with the shot's line
     const meter = await page.evaluate(() => document.getElementById('frame-meter')?.textContent ?? '');
+    // `css`: a rule for the picture only (the classroom's screen without the card that lies on it)
+    if (shot.css) await page.addStyleTag({ content: shot.css });
     const file = path.join(out, `${shot.name}.png`);
     await page.screenshot({ path: file });
     for (const key of shot.hold ?? []) await page.keyboard.up(key);

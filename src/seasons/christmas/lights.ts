@@ -28,11 +28,30 @@ const MULTI = ['#ff4a4a', '#41d17a', '#ffc24a', '#5a9bff', '#ffe9c8'];
 /** Night factor at which the first bulbs come on, and the spread to the last */
 const WAKE = [0.2, 0.22] as const;
 
+const strungBulb = (p: P3, colour: string, size = 0.13, chase = 0): Bulb => ({
+  p,
+  colour,
+  size,
+  wake: WAKE[0] + WAKE[1] * Math.min(1, Math.hypot(p[0] - TREE.x, p[1] - TREE.starY, p[2] - TREE.z) / 60),
+  phase: chase || Math.random(),
+});
+
+/** The Main Block parapet: a festoon from the west nose over the rotunda to the east end, the campus's skyline from the drone. New Year keeps it */
+export function roofBulbs(anchors: Pick<CampusAnchors, 'MAIN_ROOF_EDGE'>): Bulb[] {
+  const out: Bulb[] = [];
+  const roof = anchors.MAIN_ROOF_EDGE;
+  for (let k = 0; k + 1 < roof.length; k++) {
+    const a: P3 = [roof[k][0], roof[k][1] + 0.12, roof[k][2] + 0.25];
+    const b: P3 = [roof[k + 1][0], roof[k + 1][1] + 0.12, roof[k + 1][2] + 0.25];
+    const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.8));
+    for (let i = 0; i < n; i++) out.push(strungBulb(sagAt([a, b], i / n, 0.35), i % 4 ? WARM : GOLD, 0.16));
+  }
+  return out;
+}
+
 export function fairyBulbs(anchors: Pick<CampusAnchors, 'MAIN_ROOF_EDGE'>): Bulb[] {
   const out: Bulb[] = [];
-  const at = (p: P3) => Math.hypot(p[0] - TREE.x, p[1] - TREE.starY, p[2] - TREE.z);
-  const add = (p: P3, colour: string, size = 0.13, chase = 0) =>
-    out.push({ p, colour, size, wake: WAKE[0] + WAKE[1] * Math.min(1, at(p) / 60), phase: chase || Math.random() });
+  const add = (p: P3, colour: string, size = 0.13, chase = 0) => out.push(strungBulb(p, colour, size, chase));
 
   // The tree: a garland spiralling up seven times, in the colours of a Pondicherry shop front
   const N = 150;
@@ -69,14 +88,7 @@ export function fairyBulbs(anchors: Pick<CampusAnchors, 'MAIN_ROOF_EDGE'>): Bulb
       }
     }
   }
-  // the Main Block parapet: a festoon from the west nose over the rotunda to the east end, the campus's skyline from the drone
-  const roof = anchors.MAIN_ROOF_EDGE;
-  for (let k = 0; k + 1 < roof.length; k++) {
-    const a: P3 = [roof[k][0], roof[k][1] + 0.12, roof[k][2] + 0.25];
-    const b: P3 = [roof[k + 1][0], roof[k + 1][1] + 0.12, roof[k + 1][2] + 0.25];
-    const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.8));
-    for (let i = 0; i < n; i++) add(sagAt([a, b], i / n, 0.35), i % 4 ? WARM : GOLD, 0.16);
-  }
+  out.push(...roofBulbs(anchors));
   // a halo inside every paper star, so they read as lanterns from across the campus
   for (const l of LANTERNS) out.push({ p: l.at, colour: l.colours[1], size: l.r * 1.3, wake: WAKE[0], phase: 0.25 });
   out.push({ p: [TREE.x, TREE.starY, TREE.z], colour: '#ffe08a', size: 0.9, wake: WAKE[0], phase: 0.25 });
@@ -239,10 +251,10 @@ const VERTEX = /* glsl */ `
         size = iBulb.w * (iTint.a > 0.0 ? 1.2 - ph : 1.0);
         least = 0.003;
       } else {
-        // a plain bulb: the year on the Red Tower's roof, or the countdown ring on its halo
+        // a plain bulb: the year over the Red Tower's halo, or the countdown ring on it
         float lit = max(smoothstep(0.12, 0.4, uNight), 0.4);
         if (kind < 11.5) {
-          glow = lit * (0.78 + 0.22 * sin(uTime * 3.0 - iTint.a * 12.0));
+          glow = lit * (1.1 + 0.25 * sin(uTime * 3.0 - iTint.a * 12.0));
         } else {
           float i = iTint.a * 60.0;
           float counting = step(0.0, uNY.y);

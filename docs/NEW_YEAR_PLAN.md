@@ -1,5 +1,10 @@
 # New Year 2027 on MVIT World: Event Plan
 
+> **As built (2026-12-22, `feat/daily-autopilot`), where it differs from the plan below:** New Year is a season of its own that comes and goes by
+> itself in IST, **December 30 00:00 to January 2 23:59**, every year; Christmas goes home at the end of December 29. There is no `soon` sign.
+> Mini-shows run at night only (18:00 to 05:59) on all four nights. `?newyear=1` and its companions answer on Preview and local hosts only;
+> Supabase's `campus_seasons` can hold it on or off (docs/DAILY_AUTOPILOT.md). The code is `src/seasons/newYear/schedule.ts` and `calendar.ts`.
+
 _Written 2026-12-20 for execution by a fresh session. **Plan only: nothing here is built yet.** Read `AGENTS.md` and `docs/HANDOFF.md`
 first, as always. Ask the user the four questions in section 9 before writing code._
 

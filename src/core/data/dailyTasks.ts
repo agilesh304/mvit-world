@@ -21,8 +21,8 @@ export const TASK_FOR_ACTIVITY: Readonly<Record<string, TaskId>> = { 'tea-run': 
 
 export const isTaskId = (v: unknown): v is TaskId => TASK_IDS.includes(v as TaskId);
 
-/** FNV-1a of the day, then mulberry32: the same day gives the same tasks on every device */
-function seeded(day: PressDay): () => number {
+/** FNV-1a of the day, then mulberry32: the same day gives the same tasks (and the same first fortune, presence/chit.ts) on every device */
+export function seeded(day: PressDay): () => number {
   let h = 2166136261;
   for (let i = 0; i < day.length; i++) h = Math.imul(h ^ day.charCodeAt(i), 16777619);
   let a = h >>> 0;

@@ -10,7 +10,7 @@ import { countsHere, mayCountVisit, readVisits } from './visits';
  *
  * - who may count: our pages by Origin or Referer, or the game's same-origin fetch on our hosts (`mayCountVisit`); others get 403
  * - only Production counts (`mvit-world.pages.dev`): a Preview deploy shares its Supabase, so there a POST only reads
- * - only while the party is on by the server's own clock (Dec 31 18:00 to Jan 1 23:59 IST): `?newyear=1` on another day never counts
+ * - only while the party is on by the server's own clock (Dec 30 00:00 to Jan 2 23:59 IST): `?newyear=1` on another day never counts
  * - the year is the server's (the New Year that midnight begins), never the browser's
  * - one count per caller in a few seconds on this instance, so a script cannot spin it
  *

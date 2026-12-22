@@ -12,7 +12,7 @@ import { NY_POOLS } from './sky';
  *   7 chakkar           iBulb.xyz (angle, reach, lift)
  *   8 flower pot        iBulb.xyz a direction up the cone
  *   9 sparkler          iBulb.xyz a direction
- *  11 the year in bulbs on the Red Tower's roof (a plain bulb: iBulb.xyz is its place)
+ *  11 the year in bulbs on the Red Tower's halo (a plain bulb: iBulb.xyz is its place)
  *  12 the countdown ring on the Red Tower's halo, bulb i of 60 (iTint.a = i / 60)
  */
 export interface NyBulb {
@@ -38,11 +38,14 @@ const DIGITS: Record<string, string[]> = {
   '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
 };
 
-/** The year sign stands on the Red Tower's flat top (y 19.35, radius 3.8), facing the gate (+z): 23 columns by 7 rows */
+/**
+ * The year sign stands on the front of the Red Tower's halo, facing the gate (+z): 23 columns by 7 rows. At the front, not on the middle of the
+ * roof: from the ground the halo's front edge would cover it there (verify holds the line of sight from the courtyard to Central Park)
+ */
 export const YEAR_SIGN = {
-  pitch: 0.29,
-  bottom: ROTUNDA_SPEC.lanternTopY + 0.5 + 0.3,
-  z: ROTUNDA_SPEC.position[2] + 1.1,
+  pitch: 0.36,
+  bottom: ROTUNDA_SPEC.lanternTopY + 1.05,
+  z: ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius - 0.15,
   x: ROTUNDA_SPEC.position[0],
 } as const;
 /** The halo's ring of 60, just over the steel (build/mainBlock.ts: the halo at lanternTopY + 0.28) */
@@ -61,7 +64,7 @@ export function yearBulbs(year: number): NyBulb[] {
         out.push({
           p: [YEAR_SIGN.x + (col - (cols - 1) / 2) * YEAR_SIGN.pitch, YEAR_SIGN.bottom + (6 - r) * YEAR_SIGN.pitch, YEAR_SIGN.z],
           colour: k % 2 ? '#ffe7b0' : '#ffc24a',
-          size: 0.24,
+          size: 0.29,
           wake: NY_KIND.year,
           phase: (col / cols) % 1,
         });

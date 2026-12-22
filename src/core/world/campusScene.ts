@@ -17,9 +17,9 @@ import {
   createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
-import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_SIZE, atCanteen } from './newsStands';
+import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_POSTER, STAND_SIZE, atCanteen } from './newsStands';
 import { CAMPUS_BOARD } from './spots';
-import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture } from './textures';
+import { NEWS_SHEET, getCanteenTexture, getDiningSignTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture } from './textures';
 
 export interface CampusSceneOptions {
   /** Bump detail, the larger texture array, and full models further out (DETAIL_REACH) */
@@ -231,14 +231,19 @@ function diningSigns(): THREE.BufferGeometry {
   return g;
 }
 
-/** Masthead lettering on the front and back of every news stand board */
+/** Masthead lettering on the front and back of every news stand board, and today's headline on the board over it */
 function standSigns(): THREE.BufferGeometry {
   const b = new GeoBuilder();
   const w = STAND_SIZE.width / 2 + 0.03;
   const [y0, y1] = [STAND_SIZE.height - 0.28, STAND_SIZE.height - 0.02];
-  const uv = [[0, 0.5], [1, 0.5], [1, 1], [0, 1]] as const;
+  const corners = ([u0, v0, u1, v1]: readonly [number, number, number, number]) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as const;
+  const uv = corners(NEWS_SHEET.mast);
+  const { width: pw, y0: p0, y1: p1 } = STAND_POSTER;
+  const poster = corners(NEWS_SHEET.poster);
   for (const { position: [x, y, z], rotationY } of NEWS_STANDS) {
     b.push(x, y, z, rotationY);
+    b.quad([-pw / 2, p0, -0.1], [pw / 2, p0, -0.1], [pw / 2, p1, -0.1], [-pw / 2, p1, -0.1], poster);
+    b.quad([pw / 2, p0, -0.2], [-pw / 2, p0, -0.2], [-pw / 2, p1, -0.2], [pw / 2, p1, -0.2], poster);
     b.quad([-w, y0, -0.1], [w, y0, -0.1], [w, y1, -0.1], [-w, y1, -0.1], uv);
     b.quad([w, y0, -0.2], [-w, y0, -0.2], [-w, y1, -0.2], [w, y1, -0.2], uv);
     b.pop();

@@ -3,12 +3,15 @@ import { boardActivities } from '../core/activities/registry';
 import type { ActivityPlugin } from '../core/activities/types';
 import { voice } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
+import { useStore } from '../core/activities/store';
+import { daily } from '../core/data/dailyLive';
 import { paidRunsLeft } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
 import { CoinIcon } from './ProgressCard';
 import { ChaiJar } from './ChaiJar';
 import { HypeTotal } from './HypeTotal';
 import { TodayOnCampus } from './TodayOnCampus';
+import { NoticeList } from './daily/TodayCards';
 import { HypeCount, HypeVote } from './HypeVote';
 import { Sheet } from './Sheet';
 
@@ -25,8 +28,10 @@ interface CampusBoardProps {
 export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running, onStart, onClose }) => {
   const { vibe, copy } = useVibe();
   const text = copy.board;
+  const notices = useStore(daily)?.notices ?? [];
   return (
     <Sheet title={text.title} intro={text.intro} closeLabel={text.close} tone="slate" onClose={onClose}>
+      <NoticeList notices={notices} className="mb-2.5" />
       <TodayOnCampus progress={progress} day={day} className="tac-card mb-2.5" />
       <HypeTotal />
       <ul className="tac-grid flex flex-col gap-2.5">

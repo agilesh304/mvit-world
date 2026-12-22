@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { NEWS_STANDS, STAND_SIZE } from './newsStands';
-import { getNewsTexture } from './textures';
+import { NEWS_STANDS, STAND_POSTER } from './newsStands';
+import { NEWS_SHEET, getNewsTexture } from './textures';
 import { selfieHidesOverlays } from '../selfie/selfie';
 
-const FLAG_HEIGHT = STAND_SIZE.height + 0.5;
+/** clear of the headline board, also at its largest */
+const FLAG_HEIGHT = STAND_POSTER.y1 + 0.44;
 /** Past this the flag is a speck and the stand cannot be tapped by accident */
 const FLAG_DISTANCE = 70;
 const TAP_DISTANCE = 18;
@@ -22,7 +23,8 @@ export const FLAG_SIZE: [number, number] = [1.3, 0.325];
 export function createNewsFlags(): THREE.InstancedMesh {
   const geometry = new THREE.PlaneGeometry(...FLAG_SIZE);
   const uv = geometry.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.5);
+  const [u0, v0, u1, v1] = NEWS_SHEET.flag;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
   const material = new THREE.MeshBasicMaterial({ map: getNewsTexture(), transparent: true, alphaTest: 0.5, toneMapped: false });
   const mesh = new THREE.InstancedMesh(geometry, material, NEWS_STANDS.length);
   mesh.name = 'news-flags';
@@ -88,8 +90,8 @@ export const NewsStandLayer: React.FC<NewsStandLayerProps> = ({ unread, onOpen }
       <primitive object={flags} visible={unread} />
       {NEWS_STANDS.map(({ id, position: [x, y, z], rotationY }) => (
         // Tap targets: never drawn, a little larger than the rack and tall enough to include the flag
-        <mesh key={id} visible={false} position={[x, y + 1.2, z]} rotation={[0, rotationY, 0]} onClick={onClick}>
-          <boxGeometry args={[1.2, 2.4, 0.8]} />
+        <mesh key={id} visible={false} position={[x, y + 1.6, z]} rotation={[0, rotationY, 0]} onClick={onClick}>
+          <boxGeometry args={[1.3, 3.2, 0.8]} />
         </mesh>
       ))}
     </group>

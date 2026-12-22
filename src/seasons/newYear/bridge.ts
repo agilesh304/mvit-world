@@ -1,5 +1,7 @@
 import { createStore } from '../../core/activities/store';
+import { isPreviewHost } from '../../core/net/host';
 import { serverNow } from '../../core/net/serverClock';
+import { seasonModes } from '../calendar';
 import { NyClock, readNyFlags, type NyMoment, type NyPhase } from './schedule';
 import type { NyFire, NySpot } from './sky';
 
@@ -7,14 +9,13 @@ import type { NyFire, NySpot } from './sky';
  * Between New Year's layer (NewYearLayer.tsx, inside the Canvas) and App (the Celebrate bar, coins, toasts, the acts sent to everyone near).
  * App decides whether something may be lit and where; the layer flies it. Without the season nothing here ever happens.
  */
-export const nyFlags = readNyFlags(typeof window !== 'undefined' ? window.location.search : '');
+export const nyFlags = readNyFlags(typeof window !== 'undefined' ? window.location.search : '', isPreviewHost());
 export const nyClock = new NyClock(nyFlags, typeof window !== 'undefined' ? Date.now() : 0);
-/** This moment of New Year, by the server's clock (core/net/serverClock.ts) and the preview flags */
-export const nyMoment = (): NyMoment => nyClock.at(serverNow());
+/** This moment of New Year, by the server's clock (core/net/serverClock.ts), the preview flags and Supabase's switch */
+export const nyMoment = (): NyMoment => nyClock.at(serverNow(), seasonModes.get().newyear);
 
-/** The year the Christmas fairy-lights mesh builds New Year's instances for, or 0 for none (outside Dec 27 to Jan 1 and without a flag) */
+/** The year the fairy-lights mesh builds New Year's instances for, or 0 for none (outside Dec 30 to Jan 2, without a flag or the switch) */
 export function nyMeshYear(): number {
-  if (nyFlags.force === 'off') return 0;
   const m = nyMoment();
   return m.phase === 'off' ? 0 : m.year;
 }

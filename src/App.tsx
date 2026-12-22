@@ -25,9 +25,14 @@ import { ADAPT_OFF, FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
 import { BootCompile } from './core/perf/BootCompile';
 import { BASE_EXPOSURE, CINE, cineStage, clockText, installCine } from './teaser/cine';
 import { stageMate } from './teaser/mate';
-import { resolveActiveSeason } from './seasons/registry';
+import { seasonPlugin } from './seasons/registry';
+import { activeSeasonId, refreshSeason, seasonModes } from './seasons/calendar';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
+import { daily, editionIsNew, markEditionSeen, seenEdition, watchDaily } from './core/data/dailyLive';
+import { formatStandDate } from './core/data/pressDay';
+import { topNotice } from './core/net/siteConfig';
+import { setBoardSlip, setNewsFront } from './core/world/textures';
 import { briefingDoneOn, paidRunsLeft, penInHand } from './core/data/progressRules';
 import { NUDGE, markNudge, nudgeSeen, playablesNow } from './core/world/playables';
 import { PlayableLayer } from './core/world/PlayableLayer';
@@ -156,7 +161,7 @@ import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/Festive
 import { CelebrateBar, type CelebratePick } from './ui/festive/CelebrateBar';
 import { NewYearCountdown } from './ui/festive/NewYearCountdown';
 import { newYear, nyHere, nyLocal, nyMoment, nyPhase, watchNyPhase } from './seasons/newYear/bridge';
-import { nyLive as nyPartyOn } from './seasons/newYear/schedule';
+import { NY, nyLive as nyPartyOn } from './seasons/newYear/schedule';
 import { LANTERN, NyLimiter, crackerSpot } from './seasons/newYear/sky';
 import { countLantern } from './core/data/lanterns';
 import { livePlayer } from './core/controller/livePlayer';
@@ -214,7 +219,17 @@ export function App() {
   const timeParam = cineTime ?? searchParams.get('time');
   const forceTouch = searchParams.get('touch') === '1';
 
-  const { plugin: activeSeason } = useMemo(() => resolveActiveSeason(), []);
+  // The season by the calendar and Supabase's switches (seasons/calendar.ts): looked at again when the switches come in and as the date turns
+  const activeSeason = seasonPlugin(useStore(activeSeasonId));
+  useEffect(() => {
+    const off = seasonModes.subscribe(refreshSeason);
+    const timer = window.setInterval(refreshSeason, 30_000);
+    refreshSeason();
+    return () => {
+      off();
+      window.clearInterval(timer);
+    };
+  }, []);
   const palette = useMemo(
     () => buildWorldPalette(timeParam, activeSeason.palettePatch, { cinematic: CINE }),
     [timeParam, activeSeason.palettePatch]
@@ -251,6 +266,14 @@ export function App() {
   const { toasts, push: pushToasts, drop: dropToast } = useToasts();
   const day = usePressDay(searchParams.get('day'));
   const paper = useDailyPaper(day);
+  // Today's edition, concept and announcements (core/data/dailyLive.ts, docs/DAILY_AUTOPILOT.md): on the stands' posters, the campus board's
+  // slip, the Digital Board and in the paper
+  useEffect(() => {
+    return watchDaily(searchParams.get('day'));
+  }, [searchParams]);
+  const today = useStore(daily);
+  const paperNew = editionIsNew(today, useStore(seenEdition));
+  const announced = useStore(topNotice);
   // Campus Conduct moves show as a stamp, not a toast; a finished briefing also counts towards it
   const [banner, setBanner] = useState<BannerShot | null>(null);
   const bannerTurns = useRef<Record<string, number>>({});
@@ -278,18 +301,18 @@ export function App() {
     ensureToday, task, buyWearable, toggleWearable,
   } = useProgress(onProgressEvents);
   conductRef.current = (reason) => conduct(day, reason);
-  // Today on Campus (data/dailyTasks.ts): the day's three are picked once the paper says whether it is fresh, or after a few seconds
-  // without it (a feed that will not load must not hold the day up). Tasks whose moment is in the scene come in through taskSignals.ts
+  // Today on Campus (data/dailyTasks.ts): the day's three are picked once the paper is in (there is a fresh edition every day), or after a few
+  // seconds without it, and then the paper is not asked for (a feed that will not load must not hold the day up). Tasks whose moment is in the scene come in through taskSignals.ts
   const [paperWait, setPaperWait] = useState(true);
   useEffect(() => {
     setPaperWait(true);
     const id = window.setTimeout(() => setPaperWait(false), 6000);
     return () => window.clearTimeout(id);
   }, [day]);
-  const paperFresh = paper !== null && paper.day === day && paper.isToday;
+  const paperFresh = paper !== null && paper.day === day && today !== null;
   useEffect(() => {
-    if (ready && (paper?.day === day || !paperWait)) ensureToday(day, paperFresh);
-  }, [ready, paper, paperWait, paperFresh, day, ensureToday]);
+    if (ready && (paperFresh || !paperWait)) ensureToday(day, paperFresh);
+  }, [ready, paperWait, paperFresh, day, ensureToday]);
   useEffect(() => onTaskSignal((id) => task(day, id)), [task, day]);
   // The wardrobe dresses the hero only (the 'boy' look with the hero on); other players see it through the card
   const wear = heroEnabled() && profile.style === 'boy' ? wearBits(progress) : 0;
@@ -403,6 +426,10 @@ export function App() {
     [open, honkPattani, talkToPattani]
   );
   const openPaper = useCallback(() => open('paper'), [open]);
+  // read: the NEW dot on the stands goes when the paper is closed
+  useEffect(() => {
+    if (openWindow === 'paper') return () => markEditionSeen();
+  }, [openWindow]);
   /** At the counter (E, the action button or a tap on the stall): a step back and face it first, then the menu */
   const openCanteen = useCallback(() => {
     if (onStage.current) return;
@@ -462,6 +489,14 @@ export function App() {
 
   // Errands and matches (core/activities)
   const { vibe } = useVibe();
+  // today on the stands' posters and on the campus board's slip (the textures are painted again, nothing is built)
+  useEffect(() => {
+    if (!today) return;
+    const words = COPY[vibe].daily.today;
+    setNewsFront({ headline: today.edition.headline, date: formatStandDate(today.edition.date), number: `No. ${today.edition.number}`, fresh: paperNew ? words.fresh : '' });
+    const note = today.notices[0] ?? announced;
+    setBoardSlip(note ? { title: words.slip, text: note.text } : { title: formatStandDate(today.edition.date), text: today.edition.headline });
+  }, [today, paperNew, announced, vibe]);
   /** PT Sir's lap books its own result (conduct, cooldown, his reaction): set up further down */
   const ptLapEnded = useRef<(result: ActivityResult) => void>(() => {});
   const { session, start, finish } = useActivity((plugin, result) => {
@@ -937,8 +972,9 @@ export function App() {
   }, []);
   const closeChat = useCallback(() => setChatWith(null), []);
   const liveNotice = useCallback((n: { title: string; body: string }) => say({ general: n.title, local: n.title }, { general: n.body, local: n.body }), [say]);
+  // asked on the title screen too: the same answer holds the season switches and the top notice (core/net/siteConfig.ts)
   useEffect(() => {
-    if (hasArrived) loadChatConfig();
+    loadChatConfig();
   }, [hasArrived]);
   useEffect(() => {
     if (busy || seat || asleep) setChatWith(null);
@@ -1138,14 +1174,19 @@ export function App() {
   // on a cycle the action button is Get off; next to one it is Ride Cycle
   /** The sleigh boards and the player stands by it */
   const sleighBoards = sleigh.phase === 'live' && sleigh.near && sleigh.stage === 'board' && sleigh.left > 0 && !riding && !pillion;
-  // ---- New Year's Eve (seasons/newYear, through newYear/bridge.ts): 🎆 Celebrate at a celebration spot, the day's first lantern, the shows
+  // ---- New Year (seasons/newYear, through newYear/bridge.ts): 🎆 Celebrate at a celebration spot, the day's first lantern, the shows. From
+  // Dec 30 it is the season; inside Christmas only when Supabase's switches hold both on. Watched from Christmas too, so it opens at midnight
   const nyPh = useStore(nyPhase);
+  const festiveSeason = activeSeason.id === 'christmas' || activeSeason.id === 'newyear';
   useEffect(() => {
-    if (activeSeason.id !== 'christmas') return;
+    if (!festiveSeason) return;
     syncServerClock();
     return watchNyPhase();
-  }, [activeSeason.id]);
-  const nyOn = activeSeason.id === 'christmas' && nyPartyOn(nyPh);
+  }, [festiveSeason]);
+  useEffect(() => {
+    refreshSeason();
+  }, [nyPh]);
+  const nyOn = festiveSeason && nyPartyOn(nyPh);
   const nySpot = useStore(nyHere);
   const [celebrateOpen, setCelebrateOpen] = useState(false);
   const closeCelebrate = useCallback(() => setCelebrateOpen(false), []);
@@ -1218,19 +1259,29 @@ export function App() {
       if (roaming && once('ny-show', 300)) sayCopy((c) => c.newYear.showNow);
     } else sfx.buzz(80);
   };
-  // the sign before the eve: once a day, a toast on campus
+  // what is on, once a day, as you come onto the campus (not while the last hour's countdown is up)
   useEffect(() => {
-    if (nyPh !== 'soon' || !roaming || !hasArrived) return;
+    if (!nyOn || !roaming || !hasArrived || titleOn) return;
     const m = nyMoment();
-    const days = Math.max(1, Math.ceil(m.secondsLeft / 86400 - 0.25));
+    if (m.show || (m.phase !== 'day1' && (m.phase !== 'eve' || m.secondsLeft <= NY.chipFrom / 1000))) return;
     try {
-      if (window.localStorage.getItem('mvit-ny-soon') === String(day)) return;
-      window.localStorage.setItem('mvit-ny-soon', String(day));
+      if (window.localStorage.getItem('mvit-ny-told') === String(day)) return;
+      window.localStorage.setItem('mvit-ny-told', String(day));
     } catch {
       // private browsing: it may say it again
     }
-    sayCopy((c) => c.newYear.soon(days, m.year));
-  }, [nyPh, roaming, hasArrived, day, sayCopy]);
+    sayCopy((c) => (m.phase === 'day1' ? c.newYear.onAfter(m.year) : c.newYear.on(m.year)));
+  }, [nyOn, nyPh, roaming, hasArrived, titleOn, day, sayCopy]);
+  // the announcement from Supabase (campus_notices), once a visit for each, a few seconds after arriving
+  const noticeSaid = useRef('');
+  useEffect(() => {
+    if (CINE || !announced || !hasArrived || titleOn || !roaming || noticeSaid.current === announced.id + announced.text) return;
+    const timer = window.setTimeout(() => {
+      noticeSaid.current = announced.id + announced.text;
+      sayCopy((c) => ({ title: `📌 ${c.daily.today.notices}`, body: announced.text }));
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [announced, hasArrived, titleOn, roaming, sayCopy]);
   const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
@@ -2625,6 +2676,7 @@ export function App() {
         {openWindow === 'paper' && (
           <Newspaper
             paper={paper}
+            today={today}
             day={day}
             progress={progress}
             isTouchDevice={quality.isTouchDevice || forceTouch}
@@ -2685,6 +2737,7 @@ export function App() {
           lowSpec={lowSpec}
           onToggleLowSpec={handleToggleLowSpec}
           seasonBadge={activeSeason.badgeText}
+          notice={announced?.text}
           onTap={() => {
             sfx.unlock();
             fullscreenOnTouch(quality.isTouchDevice || forceTouch); // the Play tap itself: the one moment a browser allows full screen

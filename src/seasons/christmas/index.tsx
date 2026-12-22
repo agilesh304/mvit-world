@@ -21,7 +21,7 @@ import { LANTERNS, TREE, TREE_TAP_DISTANCE } from './site';
 import { CATCH, newTreasure, stepTreasure, type Treasure } from './treasure';
 import SleighLayer from './SleighLayer';
 import NewYearLayer from '../newYear/NewYearLayer';
-import { nyMeshYear } from '../newYear/bridge';
+import { nyMeshYear, nyPhase } from '../newYear/bridge';
 
 /**
  * Decor and lights are campus-wide, so they are drawn whenever the campus core is in reach, and always from the drone: the festive
@@ -80,7 +80,10 @@ const PinnedChit: React.FC = () => {
 
 const ChristmasCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }> = ({ anchors, highDetail = false }) => {
   const copy = useCopy();
-  const { decor, lights } = useMemo(() => createChristmasMeshes(anchors, highDetail, nyMeshYear()), [anchors, highDetail]);
+  // New Year inside Christmas: only when Supabase's switches (or `?season=christmas&newyear=1`) hold the two on together
+  useStore(nyPhase);
+  const year = nyMeshYear();
+  const { decor, lights } = useMemo(() => createChristmasMeshes(anchors, highDetail, year), [anchors, highDetail, year]);
   const calm = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true, []);
   const campus = useMemo(() => new DetailZone(CHRISTMAS_ZONE), []);
   const tree = useMemo(() => new DetailZone(TREE_ZONE), []);

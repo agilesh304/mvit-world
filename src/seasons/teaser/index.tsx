@@ -5,6 +5,7 @@ import { StaticCollider } from 'bvhecctrl';
 import { useCopy } from '../../core/copy/VibeContext';
 import { BVH_OPTIONS } from '../../core/world/bvhOptions';
 import { createSurfaceMaterial } from '../../core/world/materials';
+import { seasonModes } from '../calendar';
 import { STAR_SITE, createStarGeometry, isStarUp } from './star';
 
 const LABEL_DISTANCE = 11;
@@ -51,4 +52,5 @@ const CourtyardStar: React.FC<{ highDetail: boolean }> = ({ highDetail }) => {
   );
 };
 
-export const SeasonTeaser: React.FC<{ highDetail?: boolean }> = ({ highDetail = false }) => (isStarUp() ? <CourtyardStar highDetail={highDetail} /> : null);
+export const SeasonTeaser: React.FC<{ highDetail?: boolean }> = ({ highDetail = false }) => 
+  isStarUp() && seasonModes.get().christmas !== 'off' ? <CourtyardStar highDetail={highDetail} /> : null;
