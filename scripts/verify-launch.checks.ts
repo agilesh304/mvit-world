@@ -30,11 +30,14 @@ const LIVE = 'mvit-world.pages.dev';
 const PV = 'feat-launch.mvit-world.pages.dev';
 
 /** A KV namespace on a clock of its own: listings counted, writes logged, daily limits on request, and a summary that reads stale on request */
-function fakeKV(voters: Record<string, string[]>) {
+function fakeKV(voters: Record<string, string[]>, clock: () => number = Date.now) {
   const keys = new Map<string, unknown>(Object.entries(voters).map(([id, cards]) => [`voter:${id}`, { cards }]));
   const texts = new Map<string, string>();
   const n = { lists: 0, gets: 0, puts: [] as Array<[string, string, unknown]>, pages: 2 };
-  const refuse = { list: false, put: '' as '' | 'voter' | 'summary', get: false, midList: false };
+  // `perSecond`: KV's own limit, one write a second to the same key (429 for the next one)
+  const refuse = { list: false, put: '' as '' | 'voter' | 'summary', get: false, midList: false, perSecond: false };
+  const wroteAt = new Map<string, number>();
+  let refused = 0;
   let stale: string | null | undefined;
   const kv = {
     list: async ({ prefix, cursor }: { prefix: string; cursor?: string }) => {
@@ -55,13 +58,18 @@ function fakeKV(voters: Record<string, string[]>) {
     put: async (k: string, v: string, o?: { metadata: unknown }) => {
       const voter = k.startsWith('voter:');
       if (refuse.put === (voter ? 'voter' : 'summary')) throw new Error('KV: daily write limit');
+      if (refuse.perSecond && clock() - (wroteAt.get(k) ?? -Infinity) < 1000) {
+        refused++;
+        throw new Error('KV PUT failed: 429 Too Many Requests');
+      }
+      wroteAt.set(k, clock());
       n.puts.push([k, v, structuredClone(o)]);
       if (voter) keys.set(k, o?.metadata);
       else texts.set(k, v);
     },
   };
   const summary = (): HypeBook | null => (texts.has(SUMMARY_KEY) ? (JSON.parse(texts.get(SUMMARY_KEY)!) as { book: HypeBook }).book : null);
-  return { kv, keys, texts, n, refuse, summary, readStale: (t: string | null | undefined) => void (stale = t) };
+  return { kv, keys, texts, n, refuse, summary, tooMany: () => refused, readStale: (t: string | null | undefined) => void (stale = t) };
 }
 
 /** caches.default as Cloudflare runs it: a response kept for its max-age, on this test's clock */
@@ -91,7 +99,7 @@ export async function voteChecks(check: Check): Promise<void> {
   type Answer = { src: string | null; book: HypeBook; kept: boolean };
   const read = async (r: Response): Promise<Answer> => ({ src: r.headers.get('x-votes-cache'), ...((await r.json()) as { book: HypeBook; kept: boolean }) });
   const world = (voters: Record<string, string[]>) => {
-    const s = fakeKV(voters);
+    const s = fakeKV(voters, clock);
     const edge = fakeEdge(clock);
     const get = async (c: EdgeCache | null = edge, host = LIVE) => (forgetVotes(), read(await votesGet(new Request(`https://${host}/api/votes`), s.kv, c, clock)));
     const vote = async (me: string, cards: string[] = [UPVOTE], c: EdgeCache | null = edge) =>
@@ -257,6 +265,70 @@ export async function voteChecks(check: Check): Promise<void> {
     if ([...w.keys.keys()].some((k) => !w.summary()![UPVOTE].includes(k.slice(6)) && (w.keys.get(k) as { cards: string[] }).cards.includes(UPVOTE))) faults.push('a voter key the summary does not count');
     check('votes: no summary is made before the seed or from half a listing; a read KV refuses never turns into a listing; votes two data centres write over each other, and ones KV refuses, are put back without a listing',
       faults.length === 0, faults.join('; '));
+  }
+
+  // ---- 4b. Many at once, and the summary key refusing (one write a second to a key; then no write at all): a vote never fails for it, the
+  // voter keys hold everything, a duplicate stays one vote, and the summary catches up by itself
+  {
+    const w = world(today);
+    w.refuse.perSecond = true;
+    const base = count((await w.get()).book);
+    const lists = w.n.lists;
+    const centres = [w.edge, fakeEdge(clock), fakeEdge(clock), fakeEdge(clock)];
+    for (const c of centres) {
+      pass(2);
+      await w.get(c);
+    }
+    pass(SAVE_GAP_MS / 1000 + 1);
+    // 16 voters in the same second at four data centres: each centre wants to write the one summary key, KV takes one of them
+    const crowd = Array.from({ length: 16 }, (_, i) => `rushvote${String(i).padStart(2, '0')}`);
+    // (each centre's four votes really overlap; the centres take turns on a clock that stands still, as each has a memory of its own)
+    const atOnce = async (ids: string[]) => {
+      const got: Answer[] = [];
+      for (let c = 0; c < 4; c++) got.push(...(await Promise.all(ids.slice((c * ids.length) / 4, ((c + 1) * ids.length) / 4).map((id) => w.vote(id, [UPVOTE], centres[c])))));
+      return got;
+    };
+    const answers = await atOnce(crowd);
+    const limited = w.tooMany();
+    const own = (id: string) => JSON.stringify(w.keys.get(`voter:${id}`)) === JSON.stringify({ cards: [UPVOTE] });
+    const safeAtOnce = crowd.every(own);
+    const lateInSummary = crowd.filter((id) => !has(w.summary(), id)).length;
+    // now the summary takes no write at all, while more vote and some of the first vote again, twice at once too
+    w.refuse.put = 'summary';
+    pass(SAVE_GAP_MS / 1000 + 1);
+    const more = ['downvote01', 'downvote02', 'downvote03', 'downvote04'];
+    const down = await atOnce(more);
+    pass(2);
+    const voterWrites = () => w.n.puts.filter(([k]) => k.startsWith('voter:')).length;
+    const written = voterWrites();
+    const again = await atOnce([...crowd, ...crowd, ...more, ...more].sort());
+    const noExtraWrite = voterWrites() === written;
+    // KV takes writes again: each centre's next asks put in what it still owes, a second or more apart
+    w.refuse.put = '';
+    for (let round = 0; round < 2; round++) {
+      pass(SAVE_GAP_MS / 1000 + 1);
+      for (const c of centres) {
+        pass(2);
+        await w.get(c);
+      }
+    }
+    const everyone = [...crowd, ...more];
+    const book = w.summary()!;
+    pass(VOTES_CACHE_S + 1);
+    const seen: Answer[] = [];
+    for (const c of centres) seen.push(await w.get(c));
+    const terms: Terms = [
+      ['the limit was never met: the test proves nothing', limited > 0 && lateInSummary > 0],
+      ['a vote failed because of the summary', [...answers, ...down, ...again].every((a) => a.kept)],
+      ['a voter does not see their own vote', crowd.every((id, i) => has(answers[i].book, id)) && more.every((id, i) => has(down[i].book, id))],
+      ['a voter key missing or wrong', safeAtOnce && everyone.every(own) && Object.entries(today).every(([id, cards]) => JSON.stringify(w.keys.get(`voter:${id}`)) === JSON.stringify({ cards }))],
+      ['a duplicate written again', noExtraWrite],
+      ['the summary did not catch up, or counts someone twice', count(book) === base + everyone.length && new Set(book[UPVOTE]).size === book[UPVOTE].length],
+      ['a data centre still short', seen.every((a) => count(a.book) === base + everyone.length)],
+      ['a listing after the seed', w.n.lists === lists],
+    ];
+    check('votes: 20 voters at once at four data centres while KV answers 429 for the summary key, then refuses it altogether: every vote is kept in its voter key, votes sent again stay one vote and write nothing, and the summary catches up without a listing',
+      terms.every(([, ok]) => ok), failing(terms) || `${limited} summary writes refused in that second, ${lateInSummary} votes late in the summary, all ${everyone.length} in it after`);
   }
 
   // ---- 5. Hosts apart, no edge cache, and the client's pace

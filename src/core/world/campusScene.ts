@@ -14,7 +14,7 @@ import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
 import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
-  createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
+  createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_SIZE, atCanteen } from './newsStands';
@@ -73,6 +73,16 @@ const DETAIL_REACH = {
 const FLAT = 0.12;
 const LOD_BAND = 5;
 
+/**
+ * Light chunks that are on screen in nearly every wide view anyway share one mesh (`chunk-props`): one draw call in place of four. The rest
+ * stay apart: big enough for culling to pay, kept by a shell (`neighboursEast`), or dropped with distance (`canteen`, `vehicles`).
+ */
+const JOINED_CHUNKS: readonly string[] = ['props', 'apj', 'neighboursNorth', 'neighboursSouth'];
+
+/** The printed signs, one mesh and one draw call (`createSignMaterial`): the order of their textures, glows and `aSheet` numbers */
+export const SIGN_SHEETS = ['lettering', 'dining', 'news', 'canteen', 'road'] as const;
+export type SignSheet = (typeof SIGN_SHEETS)[number];
+
 type Plant = PlantPlacement & { y?: number; sy?: number };
 
 function placePlant(mesh: THREE.InstancedMesh, i: number, p: Plant): void {
@@ -95,12 +105,11 @@ function instance(
   return mesh;
 }
 
-/** The zone of a mesh, from its bounding sphere: drawn within `reach` of the camera */
-function zoneOf(mesh: THREE.Mesh, reach: ZoneSpec['reach'], skyline = false): ZoneSpec {
-  const g = mesh.geometry;
+/** The zone of a geometry in world space, from its bounding sphere: drawn within `reach` of the camera */
+function zoneOf(g: THREE.BufferGeometry, reach: ZoneSpec['reach'], skyline = false): ZoneSpec {
   if (!g.boundingSphere) g.computeBoundingSphere();
-  const c = g.boundingSphere!.center.clone().applyMatrix4(mesh.matrix);
-  return { x: c.x, y: c.y, z: c.z, radius: g.boundingSphere!.radius, reach, skyline };
+  const { center: { x, y, z }, radius } = g.boundingSphere!;
+  return { x, y, z, radius, reach, skyline };
 }
 
 /**
@@ -136,6 +145,34 @@ export function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE
   return g;
 }
 
+/** Several geometries as one, with the attributes named (every part must have them) and, for the signs, each part's number in `aSheet` */
+function join(parts: readonly THREE.BufferGeometry[], names: readonly string[], numbered = false): THREE.BufferGeometry {
+  const count = parts.reduce((n, g) => n + g.attributes.position.count, 0);
+  const g = new THREE.BufferGeometry();
+  for (const name of names) {
+    const size = parts[0].attributes[name].itemSize;
+    const all = new Float32Array(count * size);
+    let at = 0;
+    for (const p of parts) {
+      all.set(p.attributes[name].array, at);
+      at += p.attributes[name].array.length;
+    }
+    g.setAttribute(name, new THREE.BufferAttribute(all, size));
+  }
+  const idx: number[] = [];
+  const sheet = new Float32Array(numbered ? count : 0);
+  let from = 0;
+  parts.forEach((p, k) => {
+    for (const i of p.index!.array) idx.push(from + i);
+    if (numbered) sheet.fill(k, from, from + p.attributes.position.count);
+    from += p.attributes.position.count;
+  });
+  if (numbered) g.setAttribute('aSheet', new THREE.BufferAttribute(sheet, 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** Building skirts and every tree's ground blob in one mesh (the blobs were a second, instanced draw call) */
 function contactShade(skirts: THREE.BufferGeometry, blobs: Plant[]): THREE.BufferGeometry {
   const SEG = 6;
@@ -160,6 +197,12 @@ function contactShade(skirts: THREE.BufferGeometry, blobs: Plant[]): THREE.Buffe
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
+}
+
+/** The steel letters on the gate's sign wall */
+function gateLettering(): THREE.BufferGeometry {
+  const w = SIGN_WALL.width - 0.5;
+  return new THREE.PlaneGeometry(w, w / 4).translate(SIGN_WALL.x, SIGN_WALL.height * 0.64, SIGN_WALL.z + 0.02);
 }
 
 /** Door sign and banner on the dining hall wall, facing down the corridor (-X) */
@@ -268,13 +311,17 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   };
 
   const surface = own(createSurfaceMaterial(highDetail));
-  for (const [id, geometry] of Object.entries(campus.chunks)) {
+  const chunks: Record<string, THREE.BufferGeometry> = { ...campus.chunks };
+  const joined = own(join(JOINED_CHUNKS.map((id) => chunks[id]), ['position', 'normal', 'uv', 'color', 'surf']));
+  for (const id of JOINED_CHUNKS) delete chunks[id];
+  chunks[JOINED_CHUNKS[0]] = joined;
+  for (const [id, geometry] of Object.entries(chunks)) {
     // The ground fills most of the screen, so it draws after the buildings that hide it
     const mesh = add(new THREE.Mesh(geometry, surface), id === 'ground' ? 2 : 0);
     mesh.name = `chunk-${id}`;
     mesh.receiveShadow = shadows; // the shadow proxy below casts for every chunk
   }
-  const proxy = add(new THREE.Mesh(own(shadowProxy(campus.chunks as unknown as Record<string, THREE.BufferGeometry>)), own(new THREE.MeshBasicMaterial())));
+  const proxy = add(new THREE.Mesh(own(shadowProxy(chunks)), own(new THREE.MeshBasicMaterial())));
   proxy.name = 'shadow-proxy';
   proxy.layers.set(SHADOW_LAYER);
   proxy.castShadow = shadows;
@@ -344,28 +391,16 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const water = add(new THREE.Mesh(campus.water, own(createWaterMaterial())), 3);
   water.name = 'pond';
 
-  const signMaterial = own(new THREE.MeshLambertMaterial({ map: getSignLetteringTexture(), emissive: '#ffe9c8', emissiveMap: getSignLetteringTexture(), emissiveIntensity: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-  const signW = SIGN_WALL.width - 0.5;
-  const sign = new THREE.Mesh(own(new THREE.PlaneGeometry(signW, signW / 4)), signMaterial);
-  sign.position.set(SIGN_WALL.x, SIGN_WALL.height * 0.64, SIGN_WALL.z + 0.02);
-  sign.name = 'sign-lettering';
-  add(sign, 5);
-
-  const diningMaterial = own(new THREE.MeshLambertMaterial({ map: getDiningSignTexture(), emissive: '#ffffff', emissiveMap: getDiningSignTexture(), emissiveIntensity: 0.12 }));
-  const dining = add(new THREE.Mesh(own(diningSigns()), diningMaterial));
-  dining.name = 'dining-signs';
-
-  const newsMaterial = own(new THREE.MeshLambertMaterial({ map: getNewsTexture(), emissive: '#ffffff', emissiveMap: getNewsTexture(), emissiveIntensity: 0.1 }));
-  const news = add(new THREE.Mesh(own(standSigns()), newsMaterial));
-  news.name = 'news-signs';
-
-  const canteenMaterial = own(new THREE.MeshLambertMaterial({ map: getCanteenTexture(), emissive: '#ffffff', emissiveMap: getCanteenTexture(), emissiveIntensity: 0.12 }));
-  const canteen = add(new THREE.Mesh(own(canteenSigns()), canteenMaterial));
-  canteen.name = 'canteen-signs';
-
-  const roadMaterial = own(new THREE.MeshLambertMaterial({ map: getRoadSignTexture(), emissive: '#ffffff', emissiveMap: getRoadSignTexture(), emissiveIntensity: 0.08, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-  const roadSign = add(new THREE.Mesh(own(roadSigns()), roadMaterial));
-  roadSign.name = 'road-signs';
+  // Every printed sign in one mesh. First of the blended things (their order is above the solid ones'), so steam and lights pass in front
+  const sheets: Record<SignSheet, THREE.BufferGeometry> = {
+    lettering: gateLettering(), dining: diningSigns(), news: standSigns(), canteen: canteenSigns(), road: roadSigns(),
+  };
+  const { material: signMaterial, glow: signGlow, shown: signShown } = createSignMaterial([
+    getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture(), getRoadSignTexture(),
+  ]);
+  own(signMaterial);
+  const signs = add(new THREE.Mesh(own(join(SIGN_SHEETS.map((k) => sheets[k]), ['position', 'normal', 'uv'], true)), signMaterial), -1);
+  signs.name = 'signs';
 
   const sky = add(new THREE.Mesh(own(new THREE.SphereGeometry(1, 12, 8)), own(createSkyMaterial())), 10);
   sky.name = 'sky';
@@ -393,16 +428,18 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   // ---- Level of detail
   const reach = highDetail ? DETAIL_REACH.full : DETAIL_REACH.fast;
   const part = (name: string) => group.children.find((o) => o.name === name) as THREE.Mesh;
-  const stall = zoneOf(part('chunk-canteen'), reach.stall);
-  // Zones (perf/detailZones.ts): the same rule as every layer's props. The gate's lettering is a landmark from the drone
+  const stall = zoneOf(campus.chunks.canteen, reach.stall);
+  // Zones (perf/detailZones.ts): the same rule as every layer's props
   const zoned: Array<[THREE.Mesh, ZoneSpec]> = [
-    [part('chunk-vehicles'), zoneOf(part('chunk-vehicles'), reach.vehicle)],
+    [part('chunk-vehicles'), zoneOf(campus.chunks.vehicles, reach.vehicle)],
     [part('chunk-canteen'), stall],
-    [canteen, stall],
-    [dining, zoneOf(dining, reach.sign)],
-    [sign, zoneOf(sign, reach.sign, true)],
-    [roadSign, zoneOf(roadSign, reach.sign)],
   ];
+  // The signs share a mesh, so each sheet comes and goes on its own (`shown`); the news stands' always show. The gate's lettering is a
+  // landmark from the drone
+  const sheetZones: Partial<Record<SignSheet, ZoneSpec>> = {
+    lettering: zoneOf(sheets.lettering, reach.sign, true), dining: zoneOf(sheets.dining, reach.sign), canteen: stall, road: zoneOf(sheets.road, reach.sign),
+  };
+  signs.userData.sheets = { zones: sheetZones, glow: signGlow, shown: signShown };
   for (const [mesh, spec] of zoned) tagZone(mesh, spec);
   const view = { camera: new THREE.Vector3(), focus: detailView.focus, drone: false, fast: !highDetail };
   /** The shell kept while asleep; null when awake */
@@ -418,6 +455,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     view.camera.copy(camera);
     view.drone = detailView.drone;
     for (const [mesh, spec] of zoned) mesh.visible = !keep && zoneDrawn(spec, view);
+    SIGN_SHEETS.forEach((k, i) => { signShown[i] = !sheetZones[k] || zoneDrawn(sheetZones[k], view) ? 1 : 0; });
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
@@ -496,11 +534,9 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     setHibernate,
     applyPalette(palette) {
       applyPaletteToUniforms(palette);
-      signMaterial.emissiveIntensity = palette.nightFactor * 0.85; // backlit steel letters after dark
-      diningMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.35;
-      newsMaterial.emissiveIntensity = 0.1 + palette.nightFactor * 0.5;
-      canteenMaterial.emissiveIntensity = 0.12 + palette.nightFactor * 0.6;
-      roadMaterial.emissiveIntensity = 0.08 + palette.nightFactor * 0.2; // reflective sheeting catching a lamp
+      const n = palette.nightFactor;
+      // in SIGN_SHEETS order: the letters are backlit steel after dark (warm), the road boards reflective sheeting catching a lamp
+      [n * 0.85, 0.12 + n * 0.35, 0.1 + n * 0.5, 0.12 + n * 0.6, 0.08 + n * 0.2].forEach((k, i) => signGlow[i].set(i ? '#ffffff' : '#ffe9c8').multiplyScalar(k));
       lampsOn = palette.lampBulbIntensity > 0.2;
       pools.visible = lampsOn && !keep;
     },

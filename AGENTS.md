@@ -22,7 +22,8 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 ## Hard constraints (low-end Windows laptop)
 - NEVER open a visible browser window, run Chrome QA, or use browser subagents. The user checks in one Chrome tab.
   The one exception: **headless** screenshots with `npm run shots`, on demand (see Verify and deploy). No window opens.
-- `dpr <= 1.15`, draw calls `<= 60`. The user can read live numbers with `?debug`.
+- `dpr <= 1.15`, draw calls `<= 60`. The user can read live numbers with `?debug`. Verify also keeps 5 spare: the dearest frame (shadow redraw,
+  7 remote heroes near) must stay `<= 55` (`ROOMY_CALLS`; 53 on Full, 50 on Fast), so a season or a new prop has room.
 - Triangles have no fixed ceiling. Spend them where players stand close, and keep the practical habits: merge into chunks, instance repeats,
   drop or simplify what is far away (`DETAIL_REACH` in `campusScene.ts`). **Fast must stay clearly lighter than Full**: `npm run verify`
   fails when Fast draws more than 90% of Full's triangles.
@@ -36,7 +37,7 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
 | `src/core/world/build/` | One builder per area (gate, main block, auditorium...). Each adds its geometry **and** its colliders to a `CampusContext`. `frontCampus.ts` holds the black steps, the Central Park globe and walks, and the entry-road signs (all inside `ctx.later`) |
 | `src/core/world/geo.ts` | `GeoBuilder` (merged geometry), `ColliderSet`, surface ids (`SURF`) |
 | `src/core/world/materials.ts`, `surfaces.ts` | All GLSL (surface, foliage, water, sky, lamp pools) and the generated texture array |
-| `src/core/world/campusScene.ts` | `createCampusScene()`: the static world as plain three.js objects, used by the app and by `npm run verify` |
+| `src/core/world/campusScene.ts` | `createCampusScene()`: the static world as plain three.js objects, used by the app and by `npm run verify`. The light chunks share one mesh (`JOINED_CHUNKS`, drawn as `chunk-props`), and **every printed sign** is one mesh, `signs` (`SIGN_SHEETS`; `createSignMaterial` picks the texture per vertex): a new sign gets a sheet there, never a mesh of its own. Each sheet still has its own reach, so the canteen's board goes with its stall. Look with `npm run shots -- signs-` |
 | `src/core/world/CampusWorld.tsx` | Mounts that scene, the three `StaticCollider`s (world, slim posts, tree trunks), lights and the season layers |
 | `src/core/world/palette.ts` | IST time-of-day keyframes: sky, fog, lights. Blue hour at 19:12 (teal sky and ambient, amber windows and lamps, `afterglow`: a thin warm band low over the sunset side). Windows: `windowWake` (0..1 through the evening) lights each room at its own moment with a brief blink (`wakeLight` in the surface shader), all in one lamp colour; `windowEmissive*` no longer drive the shader |
 | `src/core/world/foliage.ts` | Tree placement with site rules, and the canopy spheres used by the camera |

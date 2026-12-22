@@ -241,7 +241,7 @@ import { BENCH, athleteAt, reseat, sameSeat, seatsOf, takeSeat } from '../src/co
 import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
-import { SKYLINE_SHELL } from '../src/core/world/campusScene';
+import { SIGN_SHEETS, SKYLINE_SHELL, type SignSheet } from '../src/core/world/campusScene';
 import * as CL from '../src/core/classroom/classroomLayout';
 import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
@@ -278,6 +278,8 @@ import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
 
 const MAX_CALLS = 60;
+/** The dearest frame there is (shadow redraw, seven other players near) keeps this many spare under the limit */
+const ROOMY_CALLS = 55;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
 const FAST_SHARE = 0.9;
 /** Player body, its blob shadow, NPC bodies and their blob shadows */
@@ -537,6 +539,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     worst.calls + HERO_REMOTES <= MAX_CALLS && refresh.calls + HERO_REMOTES <= MAX_CALLS,
     `${worst.calls} + ${HERO_REMOTES} = ${worst.calls + HERO_REMOTES} calls; on a shadow frame ${refresh.calls} + ${HERO_REMOTES} = ${refresh.calls + HERO_REMOTES}`
   );
+  check(`${tier}: room is left under the limit for what comes next (${ROOMY_CALLS} of ${MAX_CALLS} at most, all of the above counted)`, refresh.calls + HERO_REMOTES <= ROOMY_CALLS, `${refresh.calls + HERO_REMOTES}`);
 }
 check(`the Fast setting draws at most ${FAST_SHARE * 100}% of the Full detail triangles`, heaviest['low-spec'] <= heaviest['full detail'] * FAST_SHARE, `${num(heaviest['low-spec'])} against ${num(heaviest['full detail'])}`);
 
@@ -4750,11 +4753,11 @@ for (let minute = 0; minute < 1440; minute++) {
 }
 check('all 1,440 minutes of the day give valid light', badMinutes === 0, `${badMinutes} bad`);
 const pools = meshesOf(full.group).find((m) => m.name === 'lamp-pools')!;
-const sign = meshesOf(full.group).find((m) => m.name === 'sign-lettering')!.material as THREE.MeshLambertMaterial;
+const gateGlow = (meshesOf(full.group).find((m) => m.name === 'signs')!.userData.sheets.glow as THREE.Color[])[SIGN_SHEETS.indexOf('lettering')];
 full.applyPalette(buildWorldPalette('00:30'));
-const litAtNight = pools.visible && sign.emissiveIntensity > 0.5 && sharedUniforms.uNight.value === 1;
+const litAtNight = pools.visible && gateGlow.r > 0.5 && sharedUniforms.uNight.value === 1;
 full.applyPalette(buildWorldPalette('12:00'));
-check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !pools.visible && sign.emissiveIntensity === 0);
+check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !pools.visible && gateGlow.r === 0);
 
 // ================================================================ Texture recovery
 console.log('\n== Pondicherry Christmas ==');
@@ -5131,8 +5134,23 @@ console.log('\n== Front campus ==');
   // Entry road: boards on posts at the verge, a speed breaker across the carriageway
   const badSigns = ROAD_SIGNS.filter((q) => roadClearance(q.x, q.z) < 0.5 || solids.some((b) => (b.tag === 'building' || b.tag === 'fence' || b.tag === 'gate') && distToSolid(q.x, q.z, b) < 0.3));
   check('the road signs stand on the verge, clear of the asphalt and the walls', badSigns.length === 0 && ROAD_SIGNS.length === 2, badSigns.map((q) => q.id).join(', ') || ROAD_SIGNS.map((q) => `${q.id} ${roadClearance(q.x, q.z).toFixed(1)} off`).join(', '));
-  const roadMesh = (full.group.children.find((o) => o.name === 'road-signs') as THREE.Mesh | undefined);
-  check('the sign faces are in the zone system, drawn within reach only', !!roadMesh?.userData.zone);
+  // all the printed signs are one mesh; each sheet still comes and goes with its own zone, so no board floats where its stall is not drawn
+  const signMesh = full.group.children.find((o) => o.name === 'signs') as THREE.Mesh;
+  const { zones, shown } = signMesh.userData.sheets as { zones: Partial<Record<SignSheet, ZoneSpec>>; shown: number[] };
+  const canteenChunk = full.group.children.find((o) => o.name === 'chunk-canteen')!;
+  const wasDrone = detailView.drone;
+  detailView.drone = false;
+  const showing = (p: { x: number; z: number }, off: number) => { full.updateDetail(new THREE.Vector3(p.x, 2, p.z + off)); return SIGN_SHEETS.filter((_, i) => shown[i] === 1); };
+  const farOff = showing(zones.canteen!, 2000);
+  const farHides = !canteenChunk.visible;
+  const byCanteen = showing(zones.canteen!, 6);
+  const nearShows = canteenChunk.visible;
+  const byRoad = showing(zones.road!, 6);
+  detailView.drone = wasDrone;
+  const sheetNo = signMesh.geometry.attributes.aSheet.array as Float32Array;
+  check('the printed signs share one draw call, and each still shows within its own reach only (the canteen board with its stall)',
+    SIGN_SHEETS.every((_, i) => sheetNo.includes(i)) && farOff.join() === 'news' && farHides && byCanteen.includes('canteen') && nearShows && byRoad.includes('road'),
+    `far off: ${farOff.join(', ')}; at the canteen: ${byCanteen.join(', ')}; at the road boards: ${byRoad.join(', ')}`);
   const ends = [-1, 1].map((k): [number, number] => [SPEED_BREAKER.x + SPEED_BREAKER.across[0] * k * (SPEED_BREAKER.width / 2 - 0.1), SPEED_BREAKER.z + SPEED_BREAKER.across[1] * k * (SPEED_BREAKER.width / 2 - 0.1)]);
   check('the speed breaker spans the carriageway, kerb to kerb', ends.every(([x, z]) => roadClearance(x, z) < 0.15) && roadClearance(SPEED_BREAKER.x, SPEED_BREAKER.z) < -2.2);
 

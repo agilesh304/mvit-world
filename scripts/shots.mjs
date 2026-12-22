@@ -117,6 +117,13 @@ const SHOTS = [
   { name: 'stone-run', device: PHONE, query: 'autospawn&touch=1&id=1&play=stone&stone=8,-60.6&at=3.5,-61.2,-1.5708&time=16:00', wait: 8 },
   { name: 'stone-dusk', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=18:40', wait: 7 },
   // the rotunda's entrance from the courtyard (the reel's flare cut lands here): glass lobby by interior mapping, magenta canopy and columns
+  // every printed sign shares one mesh and one shader (materials.ts createSignMaterial): each sheet once, the gate and the canteen after dark too
+  { name: 'signs-gate-day', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=11:00', wait: 7 },
+  { name: 'signs-gate-night', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=21:00', wait: 7 },
+  { name: 'signs-canteen-day', device: DESKTOP, query: 'autospawn&id=1&view=first&at=4.4,-72.35,1.5708&time=11:00', wait: 7 },
+  { name: 'signs-canteen-night', device: DESKTOP, query: 'autospawn&id=1&view=first&at=4.4,-72.35,1.5708&time=21:00', wait: 7 },
+  { name: 'signs-news', device: DESKTOP, query: 'autospawn&id=1&view=first&at=4.5,-8.2,-0.48&time=16:30', wait: 7 },
+  { name: 'signs-dining', device: DESKTOP, query: 'autospawn&id=1&view=first&at=38.6,-72.5,-1.5708&time=16:30', wait: 7 },
   { name: 'entrance-noon', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=12:00', wait: 7 },
   { name: 'entrance-dusk', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=18:45', wait: 7 },
   { name: 'entrance-night', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
