@@ -273,6 +273,7 @@ import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 import { dodgeDuelChecks } from './verify-dodge.checks';
 import { updateChecks } from './verify-update.checks';
+import { reelChecks } from './verify-reels.checks';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -7976,7 +7977,9 @@ console.log('\n== The gameplay films ==');
     fontFaults.join('; ') || `${fontUrls.length} faces`);
 
   // the 3D canvas is read back only by the selfie shutter (captureFrame), never per frame, and never with preserveDrawingBuffer
-  const readers = srcFiles.filter(({ code }) => /readPixels|readRenderTargetPixels|preserveDrawingBuffer\s*[:=]\s*true/.test(code)).map(({ f }) => f);
+  // (the promo reels' recorder does, `?reel=`: two files of a lazy chunk the game never loads, allowed only while nothing else imports them)
+  const recorder = srcFiles.filter(({ f }) => /^reel[\\/](BetaReelLayer\.tsx|passes\.ts)$/.test(f));
+  const readers = srcFiles.filter((s) => (recorder.includes(s) ? false : /readPixels|readRenderTargetPixels|preserveDrawingBuffer\s*[:=]\s*true|from '[^']*(BetaReelLayer|\/passes)'/.test(s.code))).map(({ f }) => f);
   check('no readPixels or preserveDrawingBuffer in the game (the selfie shutter copies one frame with drawImage)', readers.length === 0, readers.join(', '));
 }
 
@@ -9059,6 +9062,8 @@ pending.push((async () => {
 // ---- Last Bench Dodge 1v1 (Throw vs Dodge) and its global scorecard (scripts/verify-dodge.checks.ts)
 pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
+// ---- the two Beta promo reels and their Colab notebook (scripts/verify-reels.checks.ts)
+reelChecks(check, campus.collider, campus.thinCollider);
 
 Promise.all(pending).then(() => {
   console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);

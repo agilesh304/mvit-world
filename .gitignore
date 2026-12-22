@@ -17,6 +17,9 @@ tmp_hero/
 tmp_teaser/
 tmp_trailer/
 tmp_reel/
+# the Beta promo reels' frame packs (scripts/reels/capture.py) and what Python leaves behind
+tmp_beta_reels/
+__pycache__/
 # the gameplay film's frames and cut (npm run film)
 tmp_launch/
 

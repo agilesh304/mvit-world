@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { heroEnabled, heroKick } from './core/characters/heroRig';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
@@ -25,6 +25,7 @@ import { ADAPT_OFF, FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
 import { BootCompile } from './core/perf/BootCompile';
 import { BASE_EXPOSURE, CINE, cineStage, clockText, installCine } from './teaser/cine';
 import { stageMate } from './teaser/mate';
+import { REEL, REEL_DPR } from './reel/boot';
 import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
@@ -182,6 +183,8 @@ function leagueShotOptions(): Partial<LeagueOptions> {
   if (q.get('feed') === 'demo') out.feedDemo = true;
   return out;
 }
+
+const BetaReelLayer = REEL ? lazy(() => import('./reel/BetaReelLayer')) : null;
 
 /** The title screen's hour at the gate (IST): the blocks lit, the stars out */
 const TITLE_HOUR = '20:40';
@@ -2190,7 +2193,7 @@ export function App() {
         <Canvas
           key={canvasKey}
           shadows="percentage"
-          dpr={quality.dpr}
+          dpr={REEL_DPR ?? quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
           onCreated={CINE ? ({ gl, camera }) => void Object.assign(cineStage, { gl, camera }) : undefined}
           gl={{
@@ -2291,6 +2294,13 @@ export function App() {
           />
 
           {!CINE && !ADAPT_OFF && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} smooth={lowSpec} hold={selfieMode} />}
+
+          {/* the Beta promo reels (`?reel=santa|xmas`, Preview and local copies only): their own chunk, never on the live site */}
+          {BetaReelLayer && REEL && (
+            <Suspense fallback={null}>
+              <BetaReelLayer reel={REEL} />
+            </Suspense>
+          )}
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
           {FRAME_METER && <FrameMeter />}

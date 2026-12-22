@@ -1,3 +1,5 @@
+// first: a promo reel's flag becomes its staging params before anything reads the address (Preview and local copies only)
+import './reel/boot';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
