@@ -17,6 +17,8 @@ _Last updated: 2026-12-22 (daily autopilot, self-scheduled New Year and five pho
   - **To do (user): the morning robot is on `main` now and starts at about 05:47 IST each day. Until `supabase/003_daily_autopilot.sql` has been run
     and the GitHub Actions secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are there, each run fails on purpose and GitHub may mail about it.** The
     site is not affected: it shows the bank's pages. Then: Actions, "Run workflow" once, and look at `/api/daily`.
+  - **`preview` synced:** it had nothing `main` lacked, so it moved up to `main` (`a59252e`); tsc clean, verify 609 PASS, 0 FAIL, build clean, pushed;
+    Preview-only deploy `9501aafa` (alias https://preview.mvit-world.pages.dev, the same `index-sWjMqb7a.js`; `?newyear=1` works there).
   - **Pongal** (January) has its dates and its switch but no decor yet.
   - **Branches:** `main` = Production; `feat/daily-autopilot` merged and pushed; `chore/mvit-beta-christmas-reels` `834cb5c` still NOT merged; the
     others as in the beta-launch entry below.
