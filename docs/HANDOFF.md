@@ -1,8 +1,27 @@
 # Handoff
 
-_Last updated: 2026-12-22 (Last Bench Dodge 1v1 + global board on `feat/dodge-duel-board`, Preview `c1e15dd6`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (Bench Dodge 1v1 phone fixes on `feat/dodge-duel-board`, Preview `955119ce`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-22 (later): Bench Dodge 1v1 fixes from the user's phone test, branch `feat/dodge-duel-board`, commit `336a077`. NOT pushed, NOT
+  merged; Production (still `index-BFq41iXo.js`), `preview`, `workers/campus-room`, root `wrangler.jsonc`, `votes.ts` and VOTES KV untouched.**
+  Preview deploy **`955119ce`** (https://955119ce.mvit-world.pages.dev, alias https://feat-dodge.mvit-world.pages.dev, `index-D3Ij17YQ.js`).
+  tsc clean, verify ALL CHECKS PASSED (551: 4 new in `duelViewChecks`), build exit 0. The local branch `feat/main-block-interior` (never pushed)
+  was deleted at the user's request; its Preview alias feat-interior still exists.
+  - **Thrower's view** (`framing.ts` `throwerShot`, `THROW_EYE`/`THROW_SAFE`; `classThrower` store; `ClassroomWorld` cuts on a role change):
+    from the front over the lecturer's shoulder facing the back bench; swaps automatically in Half 2. Lanes: `THROWER_SCREEN` maps the kit's
+    screen Left/Middle/Right (and A W D) to the dodger's right/centre/left, so a throw lands on the side of the thrower's screen it was aimed at.
+    The dodger's duel shot frames below the top HUD (`DUEL_BENCH_SAFE`).
+  - **Hits and the knockout on both screens:** each hit flinches the dodger (`HIT`, `flinchAt` in `DodgeLayer.tsx`), a red/white burst, a
+    callout ("Hit!" / "Hit! +2"), a red edge flash for the dodger. The third hit sets `outAt` (sent in the snapshot, `v` now 11 numbers) and the
+    solo knockout fall plays on both (the knockout camera for both, `DUEL_SLOW`), held `DUEL_DODGE.outHold` 1.4 s before the swap or result; no
+    throws meanwhile.
+  - **Top HUD:** one `.dduel-top` column under `--strip-clear`: the bar, one role line with 3 lives, the callout. The half-start banner is gone.
+    Headless Edge at 844x390, 800x360, 932x430: zero box overlaps, the block ends at 109 px (138 with a callout).
+  - **Headless pictures:** `?play=class&duel=throw|dodge` runs a local bot duel (`duelLoopback.ts`, no network); the temp shot script and
+    screenshots were deleted.
+  - **Still pending:** the `mvit-campus-room` Worker is NOT redeployed (invites on the default room show "Needs updated app"; test the duel with
+    `?net=peer` on both phones). Next: the user tests on two phones; then says whether to redeploy the Worker and whether to merge to `main`.
 - **2026-12-22: Last Bench Dodge 1v1 (Throw vs Dodge) + global scorecard. Branch `feat/dodge-duel-board` (cut from `main` `92f7028`), commit
   `94dcdb2`. NOT pushed, NOT merged; Production, `preview` (New Year 2027), root `wrangler.jsonc`, `votes.ts` and VOTES KV untouched.**
   Preview deploy **`c1e15dd6`** (https://c1e15dd6.mvit-world.pages.dev, alias https://feat-dodge.mvit-world.pages.dev, `index-Gsk4k94e.js`).
