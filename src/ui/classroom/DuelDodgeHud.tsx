@@ -3,7 +3,7 @@ import { useStore } from '../../core/activities/store';
 import { useCopy } from '../../core/copy/VibeContext';
 import { sfx } from '../../core/audio/sfx';
 import { classActs } from '../../core/classroom/classroomState';
-import { DUEL_DODGE, DUEL_KINDS, DUEL_LANES, dodgerOf, duelTotal, throwerOf } from '../../core/classroom/duelDodge';
+import { DUEL_DODGE, DUEL_KINDS, SCREEN_SIDES, THROWER_SCREEN, dodgerOf, duelTotal, throwerOf } from '../../core/classroom/duelDodge';
 import { DUEL_LEFT_MS, RESULT_BACK_MS, backIn, type DodgeDuel } from '../../core/classroom/dodgeDuelNet';
 import type { ScreenKind } from '../../core/classroom/framing';
 import type { Lane, ThrowKind } from '../../core/classroom/rules';
@@ -32,8 +32,9 @@ function useSecondsTo(from: number | null, ms: number): number {
 }
 
 /**
- * The 1v1 Last Bench Dodge HUD (core/classroom/dodgeDuelNet.ts): the bar under the strip (both names and totals, the half and its clock,
- * lives), the thrower's kit (kind, lane, the swinging power meter; keys 1 2 3 and A W D) or the dodger's pads, the swap, and the result
+ * The 1v1 Last Bench Dodge HUD (core/classroom/dodgeDuelNet.ts): one block under the strip, stacked so nothing in it can overlap (the bar:
+ * both names and totals, the half and its clock; the one role line with the lives; a callout for a hit, the knockout or the swap), the
+ * thrower's kit (kind, lane as the thrower sees it from the lecturer's side, the power meter; keys 1 2 3 and A W D) or the dodger's pads, and the result
  * card with only "Back to campus", which goes by itself after 12 s. The other player leaving: "<Name> left the duel", back after 6 s.
  * Never a bot, never coins
  */
@@ -43,10 +44,11 @@ export const DuelDodgeHud: React.FC<{ duel: DodgeDuel; touch: boolean; kind: Scr
   const hud = useStore(duel.hud);
   const [pick, setPick] = useState<ThrowKind>('straight');
   const born = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
-  const [note, setNote] = useState<{ text: string; key: number } | null>(null);
+  const [note, setNote] = useState<{ text: string; key: number; tone: 'info' | 'hit' | 'out' } | null>(null);
   const me = hud.me;
   const rival = hud.names[me === 0 ? 1 : 0];
-  const throwing = hud.phase === 'play' && throwerOf(hud.half) === me;
+  // (the kit steps aside while a knockout plays: nothing can be thrown then)
+  const throwing = hud.phase === 'play' && throwerOf(hud.half) === me && !hud.out;
   const dodging = hud.phase === 'play' && dodgerOf(hud.half) === me;
 
   // the meter's sweep starts when the kit appears (its CSS animation with it): the press reads the same moment of the sweep the needle shows
@@ -58,7 +60,7 @@ export const DuelDodgeHud: React.FC<{ duel: DodgeDuel; touch: boolean; kind: Scr
     sfx.unlock();
     const power = sweepAt((typeof performance !== 'undefined' ? performance.now() : 0) - born.current);
     const why = duel.throwNow(pick, lane, power);
-    if (why) setNote({ text: t.refused[why], key: Date.now() });
+    if (why) setNote({ text: t.refused[why], key: Date.now(), tone: 'info' });
   };
   const fireRef = useRef(fire);
   fireRef.current = fire;
@@ -70,7 +72,9 @@ export const DuelDodgeHud: React.FC<{ duel: DodgeDuel; touch: boolean; kind: Scr
       const k = e.code;
       const n = k === 'Digit1' || k === 'Numpad1' ? 0 : k === 'Digit2' || k === 'Numpad2' ? 1 : k === 'Digit3' || k === 'Numpad3' ? 2 : -1;
       if (n >= 0) return setPick(DUEL_KINDS[n]);
-      const lane: Lane | null = k === 'KeyA' || k === 'ArrowLeft' ? 'left' : k === 'KeyW' || k === 'ArrowUp' ? 'centre' : k === 'KeyD' || k === 'ArrowRight' ? 'right' : null;
+      // the keys as the thrower sees the room: A the left of the screen (the rival's right), D its right
+      const side = k === 'KeyA' || k === 'ArrowLeft' ? 'left' : k === 'KeyW' || k === 'ArrowUp' ? 'centre' : k === 'KeyD' || k === 'ArrowRight' ? 'right' : null;
+      const lane: Lane | null = side ? THROWER_SCREEN[side] : null;
       const h = duel.hud.get();
       if (lane && h.phase === 'play' && throwerOf(h.half) === h.me) fireRef.current(lane);
     };
@@ -78,18 +82,27 @@ export const DuelDodgeHud: React.FC<{ duel: DodgeDuel; touch: boolean; kind: Scr
     return () => window.removeEventListener('keydown', onKey);
   }, [duel]);
 
-  // the swap and each half's start, as a banner for a moment
+  // the swap as a callout for a moment (each half's start needs none: the role line under the bar says who throws)
   const lastPhase = useRef(hud.phase);
   useEffect(() => {
     const was = lastPhase.current;
     lastPhase.current = hud.phase;
-    if (hud.phase === was) return;
-    if (hud.phase === 'swap') setNote({ text: t.swap, key: Date.now() });
-    else if (hud.phase === 'play') setNote({ text: `${t.half(hud.half + 1)} · ${throwerOf(hud.half) === me ? t.youThrow : t.youDodge}`, key: Date.now() });
-  }, [hud.phase, hud.half, me, t]);
+    if (hud.phase === 'swap' && was !== 'swap') setNote({ text: t.swap, key: Date.now(), tone: 'info' });
+  }, [hud.phase, t]);
+  // a hit, on both screens: the dodger's "Hit!" (and a red flash round the edge), the thrower's points; the third the knockout's "Out!"
+  const lastHits = useRef(hud.hits);
+  const [flash, setFlash] = useState(0);
+  useEffect(() => {
+    if (hud.hits <= lastHits.current) return void (lastHits.current = hud.hits);
+    lastHits.current = hud.hits;
+    const mine = dodgerOf(hud.half) === me;
+    const out = hud.hitLives <= 0;
+    setNote({ text: out ? (mine ? t.out : t.outRival(rival)) : mine ? t.hit : t.hitRival(DUEL_DODGE.hitPoints), key: Date.now(), tone: out ? 'out' : 'hit' });
+    if (mine) setFlash(Date.now());
+  }, [hud.hits, hud.hitLives, hud.half, me, rival, t]);
   useEffect(() => {
     if (!note) return;
-    const id = window.setTimeout(() => setNote(null), 1500);
+    const id = window.setTimeout(() => setNote(null), note.tone === 'out' ? DUEL_DODGE.outHold * 1000 + 300 : 1300);
     return () => window.clearTimeout(id);
   }, [note]);
 
@@ -179,32 +192,35 @@ export const DuelDodgeHud: React.FC<{ duel: DodgeDuel; touch: boolean; kind: Scr
 
   return (
     <>
-      <div className={`dduel-bar dduel-${kind}`} aria-live="polite">
-        <span className={`dduel-side ${me === 0 ? 'dduel-me' : ''}`}>
-          <b>{hud.names[0]}</b> {totals[0]}
-        </span>
-        <span className="dduel-mid">
-          {hud.phase === 'wait' ? all.duel.connecting(rival) : hud.phase === 'swap' ? t.swap : `${t.half(hud.half + 1)} · ${hud.clock}s`}
-        </span>
-        <span className={`dduel-side ${me === 1 ? 'dduel-me' : ''}`}>
-          {totals[1]} <b>{hud.names[1]}</b>
-        </span>
-      </div>
-      {hud.phase !== 'wait' && hud.phase !== 'over' && (
-        <div className={`dduel-role dduel-${kind}`}>
-          <span>{throwerOf(hud.half) === me ? t.youThrow : t.throws(rival)}</span>
-          <span className="dduel-lives" aria-label={`${t.lives} ${hud.lives}`}>
-            {lives.map((on, i) => (
-              <i key={i} className={on ? 'on' : ''} />
-            ))}
+      <div className={`dduel-top dduel-${kind}`}>
+        <div className="dduel-bar" aria-live="polite">
+          <span className={`dduel-side ${me === 0 ? 'dduel-me' : ''}`}>
+            <b>{hud.names[0]}</b> {totals[0]}
+          </span>
+          <span className="dduel-mid">
+            {hud.phase === 'wait' ? all.duel.connecting(rival) : hud.phase === 'swap' ? t.swap : `${t.half(hud.half + 1)} · ${hud.clock}s`}
+          </span>
+          <span className={`dduel-side ${me === 1 ? 'dduel-me' : ''}`}>
+            {totals[1]} <b>{hud.names[1]}</b>
           </span>
         </div>
-      )}
-      {note && (
-        <p key={note.key} className={`dodge-toast dodge-toast-wave dodge-toast-${kind}`} role="status">
-          {note.text}
-        </p>
-      )}
+        {hud.phase !== 'wait' && hud.phase !== 'over' && (
+          <div key={`role-${hud.half}`} className={`dduel-role ${throwerOf(hud.half) === me ? 'dduel-role-throw' : 'dduel-role-dodge'}`}>
+            <span>{throwerOf(hud.half) === me ? t.youThrow : t.youDodge}</span>
+            <span className="dduel-lives" aria-label={`${t.lives} ${hud.lives}`}>
+              {lives.map((on, i) => (
+                <i key={i} className={on ? 'on' : ''} />
+              ))}
+            </span>
+          </div>
+        )}
+        {note && (
+          <p key={note.key} className={`dduel-call dduel-call-${note.tone}`} role="status">
+            {note.text}
+          </p>
+        )}
+      </div>
+      {flash > 0 && <div key={flash} className="dduel-flash" aria-hidden="true" />}
       {throwing && (
         <div className={`dduel-kit dduel-kit-${kind} pointer-events-auto`}>
           <div className="dduel-kinds" role="radiogroup" aria-label={t.power}>
@@ -219,21 +235,23 @@ export const DuelDodgeHud: React.FC<{ duel: DodgeDuel; touch: boolean; kind: Scr
             </span>
           </div>
           <div className="dduel-lanes">
-            {DUEL_LANES.map((l) => (
+            {/* laid out as the thrower sees the room: the left button throws at the left of the screen (THROWER_SCREEN) */}
+            {SCREEN_SIDES.map((side) => (
               <button
-                key={l}
+                key={side}
                 type="button"
                 data-ui-control="true"
+                data-lane={THROWER_SCREEN[side]}
                 disabled={!hud.ready}
                 className={`dduel-lane ${hud.ready ? '' : 'dduel-lane-off'}`}
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  fire(l);
+                  fire(THROWER_SCREEN[side]);
                 }}
                 onContextMenu={(e) => e.preventDefault()}
               >
-                {t.lanes[l]}
-                {!touch && <span className="hud-keytag">[{l === 'left' ? 'A' : l === 'centre' ? 'W' : 'D'}]</span>}
+                {t.lanes[side]}
+                {!touch && <span className="hud-keytag">[{side === 'left' ? 'A' : side === 'centre' ? 'W' : 'D'}]</span>}
               </button>
             ))}
           </div>

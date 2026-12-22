@@ -2,6 +2,7 @@ import { createStore } from '../activities/store';
 import { openDuelLink } from '../duel/duelLink';
 import type { Pose } from './classroomLayout';
 import { createDodgeDuel, type DodgeDuel, type DodgeDuelSetup } from './dodgeDuelNet';
+import { LOOPBACK_ROOM, openLoopbackDuel } from './duelLoopback';
 import type { ClassView } from './framing';
 
 /** Choices handed to the session (`start(classroom, options)`), kept in `session.memory` so a Canvas remount keeps them */
@@ -27,7 +28,8 @@ export interface ClassOptions {
 export function classDuel(memory: Record<string, unknown>): DodgeDuel | null {
   const o = memory.options as ClassOptions | undefined;
   if (!o?.duel) return null;
-  if (!memory.game) memory.game = createDodgeDuel(o.duel, openDuelLink(o.duel.room, o.duel.role));
+  // (the headless pictures' bot rival in the same page: `?play=class&duel=`, never a real invite's room)
+  if (!memory.game) memory.game = createDodgeDuel(o.duel, o.duel.room === LOOPBACK_ROOM ? openLoopbackDuel(o.duel) : openDuelLink(o.duel.room, o.duel.role));
   return memory.game as DodgeDuel;
 }
 
@@ -80,3 +82,5 @@ export function releaseDodgeInput(): void {
 export const dodgeActs: { retry: () => void } = { retry: () => {} };
 /** The knockout's camera has the screen (the bench going over) */
 export const classKnock = createStore(false);
+/** In a 1v1 duel this player throws (this half): the camera stands on the lecturer's side looking down the room at the rival (framing.ts) */
+export const classThrower = createStore(false);

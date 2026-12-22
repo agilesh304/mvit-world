@@ -35,8 +35,17 @@ export const DUEL_DODGE = {
   surviveBonus: 5,
   /** a remote dodger's landings are judged this late */
   lag: 0.22,
+  /** the knockout (the third hit) plays this long on both screens, the half on hold, before the swap or the result */
+  outHold: 1.4,
   coins: 0,
 } as const;
+
+/**
+ * The thrower sees the room from the lecturer's side, looking down it at the back bench (+z), so their screen's left is the room's +x: the
+ * dodger's right. The kit's buttons (and A W D) are laid out as the thrower sees them; this turns a button into the lane it throws at
+ */
+export const THROWER_SCREEN: Readonly<Record<'left' | 'centre' | 'right', Lane>> = { left: 'right', centre: 'centre', right: 'left' };
+export const SCREEN_SIDES = ['left', 'centre', 'right'] as const;
 
 export const DUEL_KINDS: readonly ThrowKind[] = ['lob', 'straight', 'duster'];
 export const DUEL_LANES: readonly Lane[] = ['left', 'centre', 'right'];
@@ -83,6 +92,8 @@ export interface DuelDodge {
   lag: [number, number];
   /** how the last half ended */
   endedBy: 'time' | 'out' | null;
+  /** the knockout under way (host clock), or -1: the half holds for `outHold`, then ends; the bench stays over until the next half */
+  outAt: number;
 }
 
 export type DuelEvent =
@@ -116,6 +127,7 @@ export function newDuelDodge(seed: number, lag: [number, number] = [0, DUEL_DODG
     poses: [{ at: 0, pose: 'up' }],
     lag,
     endedBy: null,
+    outAt: -1,
   };
 }
 
@@ -147,7 +159,7 @@ export function throwFrom(lane: Lane, jitter: number): number {
 export type ThrowWhy = 'phase' | 'side' | 'busy' | 'desk' | 'late';
 /** Why a throw is refused now, or null: not playing, not the thrower, the lecturer's arm still busy, too close to the last landing, past the clock */
 export function throwBlock(s: DuelDodge, side: Side, kind: ThrowKind, power: number): ThrowWhy | null {
-  if (s.phase !== 'play') return 'phase';
+  if (s.phase !== 'play' || s.outAt >= 0) return 'phase';
   if (side !== throwerOf(s.half)) return 'side';
   if (s.time < s.busyUntil) return 'busy';
   const impact = s.time + DUEL_DODGE.windup + flightOf(kind, power);
@@ -241,9 +253,15 @@ export function stepDuel(s: DuelDodge, dt: number): DuelEvent[] {
     s.busyUntil = s.time;
     s.poses = [{ at: s.time, pose: 'up' }];
     s.endedBy = null;
+    s.outAt = -1;
     setPhase(s, 'play', ev);
   }
   if (s.phase !== 'play') return ev;
+  // the knockout plays out on both screens (nothing thrown or judged meanwhile), then the half ends
+  if (s.outAt >= 0) {
+    if (s.time - s.outAt >= DUEL_DODGE.outHold) endHalf(s, 'out', ev);
+    return ev;
+  }
   const thrower = throwerOf(s.half);
   const dodger = dodgerOf(s.half);
   // an idle thrower: the lecturer throws by themself (seeded, so both screens of a test agree), scoring nothing for the thrower
@@ -267,7 +285,8 @@ export function stepDuel(s: DuelDodge, dt: number): DuelEvent[] {
       if (!t.auto) s.sides[thrower].hits++;
       ev.push({ type: 'hit', throw: t, lives: s.lives });
       if (s.lives <= 0) {
-        endHalf(s, 'out', ev);
+        s.outAt = s.time;
+        s.throws = s.throws.filter((o) => o.state !== 'coming'); // what was still in the air counts for nobody
         return ev;
       }
     } else {
@@ -330,6 +349,10 @@ export function duelView(s: DuelDodge, out: DodgeState | null, body?: { from: Po
   v.throws = s.throws;
   const b = body ?? bodyAt(s.poses, s.time);
   v.body = { from: b.from, to: b.to, t: b.k, movedAt: b.at };
+  // the knockout: the room draws a run's 'out' (the bench goes over); it stays over through the swap (or under the result) until the next half
+  const knocked = s.outAt >= 0;
+  v.phase = knocked ? 'out' : 'play';
+  v.outAt = knocked ? s.outAt : -1;
   v.cover.until = -1;
   return v;
 }

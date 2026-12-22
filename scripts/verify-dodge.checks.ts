@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createStore } from '../src/core/activities/store';
-import { DODGE, MOVE, hitPoses, newDodge, perfectWant, safePoses, stepDodge } from '../src/core/classroom/rules';
+import { DODGE, MOVE, hitPoses, newDodge, perfectWant, safePoses, stepDodge, targetOf } from '../src/core/classroom/rules';
 import {
   DUEL_DODGE,
   DUEL_KINDS,
@@ -21,7 +21,15 @@ import {
   throwBlock,
   throwerOf,
   type DuelSide,
+  SCREEN_SIDES,
+  THROWER_SCREEN,
+  duelView,
 } from '../src/core/classroom/duelDodge';
+import * as THREE from 'three';
+import * as CL from '../src/core/classroom/classroomLayout';
+import * as CF from '../src/core/classroom/framing';
+import { TUMBLE } from '../src/core/classroom/classroomLayout';
+import { DUEL_SLOW, HIT, flinchAt } from '../src/core/classroom/DodgeLayer';
 import { DUEL_LEFT_MS, RESULT_BACK_MS, createDodgeDuel, packSnap, readDodgeMsg } from '../src/core/classroom/dodgeDuelNet';
 import type { DuelLink, LinkStatus } from '../src/core/duel/duelLink';
 import { DUEL_GAMES, readDuel } from '../src/core/duel/wire';
@@ -224,7 +232,8 @@ export async function dodgeDuelChecks(check: Check): Promise<void> {
       { t: 'P', p: 'duck', a: 1 },
       { t: 'T', k: 0, l: 1, w: 2 },
       { t: 'T', k: 'lob', l: 1, w: 0.5 },
-      { t: 'S', v: [1, 0, 0, 3, 0, 0, -1, 0, 0, 0], d: Array(10).fill(0), th: [[1, 0, 0, 0, 1, 0.5, 2, 0, 0, 0]], p: [] },
+      { t: 'S', v: [1, 0, 0, 3, 0, 0, -1, 0, 0, 0, -1], d: Array(10).fill(0), th: [[1, 0, 0, 0, 1, 0.5, 2, 0, 0, 0]], p: [] },
+      { t: 'S', v: [1, 0, 0, 3, 0, 0, -1, 0, 0, 0], d: Array(10).fill(0), th: [], p: [] },
       { t: 'chat', text: 'hello' },
       { t: 'S', v: ['x'], d: [], th: [], p: [] },
     ].filter((m) => readDodgeMsg(m) !== null);
@@ -339,7 +348,7 @@ export async function dodgeDuelChecks(check: Check): Promise<void> {
     if (!/\.dodge-pick-list \{\s*grid-template-columns: 1fr 1fr;/.test(land)) faults.push('no two columns on its side');
     const block = css.slice(css.indexOf('/* ---- Last Bench Dodge 1v1, Throw vs Dodge'));
     if (/position: sticky|backdrop-filter/.test(block)) faults.push('sticky or backdrop-filter');
-    if (!/top: var\(--strip-clear\)/.test(rule('.dduel-bar'))) faults.push('the duel bar is not under the strip');
+    if (!/top: var\(--strip-clear\)/.test(rule('.dduel-top'))) faults.push('the duel bar is not under the strip');
     const overlay = readFileSync('src/ui/classroom/ClassroomOverlay.tsx', 'utf8');
     if (!overlay.includes('{copy.door.challenge}') || !overlay.includes('{!picking && (')) faults.push('no Challenge choice, or the choices stay under the window');
     check('Compact layout: the live card\'s Duel row holds ✏️ ⚡ 🎯 in one row (no wrap, no clip); "Challenge a live player" is a head row, a body that scrolls on its own (two columns on a phone on its side) and a slim flex: 0 0 auto foot, under the strip; no sticky, no backdrop-filter',
@@ -438,4 +447,161 @@ export async function dodgeDuelChecks(check: Check): Promise<void> {
   }
   void hitPoses;
   void BOARD;
+  duelViewChecks(check);
+}
+
+/**
+ * The duel as the two players see it (the phone test's four fixes): the thrower's lens on the lecturer's side facing the back bench; the
+ * kit's lanes as the thrower sees them; the hit and the knockout on both screens, held before the swap; one top block that never overlaps
+ */
+function duelViewChecks(check: Check): void {
+  const SCREENS: Array<[string, number, number, boolean]> = [
+    ['phone sideways 844x390', 844, 390, true], ['phone sideways 800x360', 800, 360, true], ['phone sideways 932x430', 932, 430, true],
+    ['phone sideways 950x426', 950, 426, true], ['phone upright 390x844', 390, 844, true], ['laptop 1280x800', 1280, 800, false],
+  ];
+  const project = (shot: { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number }, aspect: number, p: readonly number[]) => {
+    const cam = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 50);
+    cam.position.copy(shot.position);
+    cam.quaternion.copy(shot.quaternion);
+    cam.updateMatrixWorld();
+    return new THREE.Vector3(p[0], p[1], p[2]).project(cam);
+  };
+  // ---- 1. The thrower's lens: teacher side, facing the back bench, every pose of the rival in its free rectangle, over the lecturer's head
+  {
+    const faults: string[] = [];
+    const boxes = CL.furnitureBoxes();
+    const fovs: string[] = [];
+    for (const [name, w, h, touch] of SCREENS) {
+      const aspect = w / h;
+      const kind = CF.screenKind(aspect, touch);
+      const shot = CF.throwerShot(aspect, touch);
+      const rect = CF.THROW_SAFE[kind];
+      const e = shot.position;
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shot.quaternion);
+      if (!shot.ok) faults.push(`${name}: not fitted (${shot.worst.toFixed(3)})`);
+      if (!CL.inRoom([e.x, e.y, e.z], 0.15) || boxes.some(([x0, y0, z0, x1, y1, z1]) => e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && e.z > z0 && e.z < z1)) faults.push(`${name}: the lens is in a wall or the furniture`);
+      if (!(e.z < CL.LECTURER_WALK.z) || !(fwd.z > 0.9)) faults.push(`${name}: the lens is not on the lecturer's side facing the back bench (z ${e.z.toFixed(2)}, facing ${fwd.z.toFixed(2)})`);
+      for (const p of CL.POSES) {
+        const head = CL.HEAD[p];
+        const v = project(shot, aspect, head);
+        if (v.z > 1 || v.x < rect.x0 - 0.03 || v.x > rect.x1 + 0.03 || v.y < rect.y0 - 0.03 || v.y > rect.y1 + 0.03) faults.push(`${name}: the rival's ${p} head lands at (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
+        // the sight line to the head passes over the lecturer, wherever on the podium they stand
+        const k = (CL.LECTURER_WALK.z - e.z) / (head[2] - e.z);
+        const y = e.y + (head[1] - e.y) * k;
+        if (y < CL.LECTURER_WALK.head + 0.15) faults.push(`${name}: the lecturer's head is in the way of the ${p} head (${y.toFixed(2)} m)`);
+      }
+      fovs.push(`${name.split(' ').pop()} ${shot.fov.toFixed(0)}`);
+    }
+    check('Bench Dodge duel, the thrower\'s view: on the lecturer\'s side (behind and over the lecturer\'s shoulder) facing straight down the room at the back bench; the rival\'s every pose (up, both leans, the duck) in the picture between the top HUD and the kit on 6 screens, over the lecturer\'s head; the lens in the room, clear of the furniture',
+      faults.length === 0, faults.slice(0, 5).join('; ') || `lens ${fovs.join(', ')} deg`);
+  }
+  // ---- 2. The lanes as the thrower sees them: the left button throws at the left of their screen (the dodger's right), never inverted
+  {
+    const faults: string[] = [];
+    for (const [name, w, h, touch] of SCREENS) {
+      const aspect = w / h;
+      const shot = CF.throwerShot(aspect, touch);
+      const at = SCREEN_SIDES.map((side) => project(shot, aspect, targetOf({ kind: 'straight', lane: THROWER_SCREEN[side] })).x);
+      if (!(at[0] < at[1] - 0.02 && at[1] < at[2] - 0.02 && at[0] < 0 && at[2] > 0)) faults.push(`${name}: left, middle, right land at ${at.map((x) => x.toFixed(2)).join(', ')}`);
+      // and the dodger's own pads stay their own: a lean to the left goes to the left of their over-the-shoulder picture
+      const bench = CF.classShot('bench', aspect, touch, 'up', true);
+      if (!(project(bench, aspect, CL.HEAD.left).x < project(bench, aspect, CL.HEAD.right).x)) faults.push(`${name}: the dodger's leans are mirrored`);
+    }
+    const hudSrc = readFileSync('src/ui/classroom/DuelDodgeHud.tsx', 'utf8');
+    if (!/SCREEN_SIDES\.map/.test(hudSrc) || !/fire\(THROWER_SCREEN\[side\]\)/.test(hudSrc) || !/THROWER_SCREEN\[side\] : null/.test(hudSrc)) faults.push('the kit or the keys do not go through THROWER_SCREEN');
+    if (THROWER_SCREEN.left !== 'right' || THROWER_SCREEN.right !== 'left' || THROWER_SCREEN.centre !== 'centre') faults.push('THROWER_SCREEN');
+    check('Bench Dodge duel lanes from the lecturer\'s side: LEFT, MIDDLE and RIGHT (and A W D) throw at the thrower\'s own screen left, middle and right on 6 screens (the dodger\'s right, middle, left); the dodger\'s leans stay their own',
+      faults.length === 0, faults.slice(0, 5).join('; ') || 'left < middle < right on every screen');
+  }
+  // ---- 3. A hit and the knockout on both screens (90 ms each way): the flinch and callout on each hit, the fall held before the swap
+  {
+    const faults: string[] = [];
+    const pair = linkPair(90);
+    const host = createDodgeDuel({ room: 'abcde12345', role: 'host', names: ['Agi', 'Divya'], colours: ['#123456', '#654321'] }, pair.ends[0], pair.now);
+    const guest = createDodgeDuel({ room: 'abcde12345', role: 'guest', names: ['Agi', 'Divya'], colours: ['#123456', '#654321'] }, pair.ends[1], pair.now);
+    pair.open();
+    const dt = 1 / 60;
+    let t = 0;
+    const seen = { host: [] as number[], guest: [] as number[] };
+    const outFrom = { host: -1, guest: -1 };
+    const outTo = { host: -1, guest: -1 };
+    let swapAt = -1;
+    let heldThrow = false;
+    let viewOut = { host: false, guest: false };
+    let viewBack = false;
+    for (let f = 0; f < 60 * 20 && swapAt < 0; f++, t += dt) {
+      // the host throws straight at the middle; the guest sits still: three hits
+      if (host.state.phase === 'play' && host.state.outAt < 0 && !throwBlock(host.state, 0, 'straight', 0)) host.throwNow('straight', 'centre', 0);
+      if (host.state.outAt >= 0 && host.throwNow('lob', 'left', 0.5) === null) heldThrow = true;
+      const he = host.frame(dt, 'up');
+      const ge = guest.frame(dt, 'up');
+      pair.run(1000 * dt);
+      for (const [who, ev] of [['host', he], ['guest', ge]] as const) for (const e of ev) if (e.type === 'hit') seen[who].push(t);
+      for (const [who, d] of [['host', host], ['guest', guest]] as const) {
+        const out = d.hud.get().out;
+        if (out && outFrom[who] < 0) outFrom[who] = t;
+        if (!out && outFrom[who] >= 0 && outTo[who] < 0) outTo[who] = t;
+        if (out && duelView(d.state, null).phase === 'out') viewOut = { ...viewOut, [who]: true };
+      }
+      if (host.state.phase === 'swap') swapAt = t;
+    }
+    // into Half 2: the bench back up (the view plays again) on both
+    for (let f = 0; f < 60 * 6; f++) {
+      host.frame(dt, 'up');
+      guest.frame(dt, 'up');
+      pair.run(1000 * dt);
+    }
+    viewBack = duelView(host.state, null).phase === 'play' && duelView(guest.state, null).phase === 'play' && host.state.half === 1 && guest.state.half === 1;
+    const held = outTo.host - outFrom.host;
+    if (seen.host.length !== 3 || seen.guest.length !== 3) faults.push(`hits seen: host ${seen.host.length}, guest ${seen.guest.length}`);
+    if (host.hud.get().hits < 3 || guest.hud.get().hits < 3) faults.push(`HUD hits ${host.hud.get().hits}/${guest.hud.get().hits}`);
+    if (!(held >= 1.2 && held <= 1.55) || swapAt - seen.host[2] < 1.2) faults.push(`the knockout held ${held.toFixed(2)} s, swap ${(swapAt - seen.host[2]).toFixed(2)} s after the third hit`);
+    if (outFrom.guest < 0 || Math.abs(outFrom.guest - outFrom.host) > 0.35) faults.push(`the guest saw the knockout at ${outFrom.guest.toFixed(2)} (host ${outFrom.host.toFixed(2)})`);
+    if (!viewOut.host || !viewOut.guest) faults.push(`the room's fall: host ${viewOut.host}, guest ${viewOut.guest}`);
+    if (heldThrow) faults.push('a throw went in during the knockout');
+    if (!viewBack) faults.push('the bench did not come back up for Half 2');
+    // the animation's own timings: the flinch at once and gone in time, the fall over within the hold
+    if (!(DUEL_DODGE.outHold >= 1.2 && DUEL_DODGE.outHold <= 1.5) || TUMBLE.seconds / DUEL_SLOW > DUEL_DODGE.outHold || !(flinchAt(0) > 0.95) || flinchAt(HIT.seconds) !== 0 || !(flinchAt(0.2) > 0)) faults.push('timings');
+    const layer = readFileSync('src/core/classroom/DodgeLayer.tsx', 'utf8');
+    if (!/r\.hitAt = r\.real/.test(layer) || !/classKnock\.set\(knocked\)/.test(layer) || !/HIT\.recoil \* flinch/.test(layer)) faults.push('the scene does not play the flinch or the knockout in a duel');
+    check('Bench Dodge duel hits and the knockout on both screens: each hit flinches the rival (snap back, jolt aside, red burst) with "Hit!" for the dodger and "Hit! +2" for the thrower; the third plays the solo knockout\'s fall on both screens for ' + DUEL_DODGE.outHold + ' s (nothing thrown meanwhile) before the swap or the result; the bench back up for Half 2',
+      faults.length === 0, faults.join('; ') || `knockout held ${held.toFixed(2)} s on the host, the guest ${(outFrom.guest - outFrom.host).toFixed(2)} s behind`);
+  }
+  // ---- 4. One top block on a phone on its side: the bar, one role line, a callout, stacked (never positioned apart), clear of the rival
+  {
+    const faults: string[] = [];
+    const css = readFileSync('src/index.css', 'utf8');
+    const rule = (sel: string) => {
+      const i = css.indexOf(`\n${sel} {`);
+      return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+    };
+    const top = rule('.dduel-top');
+    if (!/position: absolute/.test(top) || !/top: var\(--strip-clear\)/.test(top) || !/flex-direction: column/.test(top)) faults.push('the top block is not one column under the strip');
+    for (const sel of ['.dduel-bar', '.dduel-role', '.dduel-call']) if (/position:|top:/.test(rule(sel))) faults.push(`${sel} is positioned on its own`);
+    const hudSrc = readFileSync('src/ui/classroom/DuelDodgeHud.tsx', 'utf8');
+    const block = hudSrc.slice(hudSrc.indexOf('className={`dduel-top'), hudSrc.indexOf('dduel-flash'));
+    if (!block.includes('dduel-bar') || !block.includes('dduel-role') || !block.includes('dduel-call')) faults.push('the bar, role line or callout outside the block');
+    if ((hudSrc.match(/t\.youThrow/g) ?? []).length !== 1 || /dodge-toast/.test(hudSrc) || /t\.half\(hud\.half \+ 1\)\} · \$\{throwerOf/.test(hudSrc)) faults.push('the role is said twice, or a banner over the bar');
+    if ((css.match(/\.dduel[^{]*\{[^}]*\}/g) ?? []).some((r) => /backdrop-filter/.test(r))) faults.push('backdrop-filter');
+    // the block's height on a short phone (strip-clear 60 px, the bar 26, the role line 22, the callout 24, gaps 3; headless Edge measured the
+    // bar and role line ending at 109 px on 800x360, 844x390 and 932x430): on a 360-430 px tall phone the rival (the thrower's back bench,
+    // the dodger's lecturer) is framed below it
+    const bottom = 60 + 26 + 3 + 22 + 3 + 24;
+    for (const hgt of [360, 390, 430]) {
+      const ndc = 1 - (2 * bottom) / hgt;
+      if (CF.THROW_SAFE.landscape.y1 > ndc || CF.DUEL_BENCH_SAFE.landscape.y1 > ndc) faults.push(`${hgt} px tall: the rival framed up to ${Math.max(CF.THROW_SAFE.landscape.y1, CF.DUEL_BENCH_SAFE.landscape.y1)}, the block down to ${ndc.toFixed(2)}`);
+    }
+    const kit = 12 + 30 + 5 + 44;
+    for (const hgt of [360, 390, 430]) if (CF.THROW_SAFE.landscape.y0 < -1 + (2 * kit) / hgt) faults.push(`${hgt} px tall: the rival framed into the kit`);
+    // the dodger's lecturer (both ends of the beat) under the block
+    for (const [name, w, h, touch] of SCREENS.filter((x) => x[3] && x[1] > x[2])) {
+      const shot = CF.classShot('bench', w / h, touch, 'up', true);
+      for (const x of [CL.LECTURER_WALK.x0, CL.LECTURER_WALK.x1]) {
+        const v = project(shot, w / h, [x, CL.LECTURER_WALK.head + 0.12, CL.LECTURER_WALK.z]);
+        if (v.y > 1 - (2 * bottom) / h) faults.push(`${name}: the lecturer's head at ${v.y.toFixed(2)}, under the block`);
+      }
+    }
+    check('Bench Dodge duel top HUD: one block under the strip, stacked in a column (the bar with names, totals, half and clock; one role line with the 3 lives; the callout), nothing in it positioned apart, the role said once, no banner over the bar; on 360-430 px tall phones the rival (back bench or lecturer) is framed below it and above the kit; no backdrop-filter',
+      faults.length === 0, faults.slice(0, 5).join('; ') || `block ${bottom} px, rival framed below it`);
+  }
 }

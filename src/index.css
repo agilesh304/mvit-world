@@ -6018,12 +6018,21 @@ body.sheet-chat .hud-top-chips {
   }
 }
 
-/* ---- Last Bench Dodge 1v1, Throw vs Dodge (ui/classroom/DuelDodgeHud.tsx). The bar starts under the strip (--strip-clear), never over it */
-.dduel-bar {
+/* ---- Last Bench Dodge 1v1, Throw vs Dodge (ui/classroom/DuelDodgeHud.tsx). One block under the strip (--strip-clear), never over it: the
+   bar, the one role line with the lives, a callout, stacked in a column so no row can sit on another */
+.dduel-top {
   position: absolute;
   top: var(--strip-clear);
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+}
+.dduel-bar {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -6063,10 +6072,6 @@ body.sheet-chat .hud-top-chips {
   color: #e9b949;
 }
 .dduel-role {
-  position: absolute;
-  top: calc(var(--strip-clear) + 38px);
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -6078,6 +6083,67 @@ body.sheet-chat .hud-top-chips {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+.dduel-role-throw {
+  border-left: 3px solid #e9b949;
+}
+.dduel-role-dodge {
+  border-left: 3px solid #4fa3d8;
+}
+/* a hit, the knockout, the swap or a refused throw: in the block's column under the role line */
+.dduel-call {
+  margin: 0;
+  padding: 0.25rem 0.8rem;
+  border-radius: 8px;
+  background: rgb(20 25 29 / 0.86);
+  color: #f0c51c;
+  font: 900 15px/1.15 var(--font-display, inherit);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: dduel-call 0.9s ease-out both;
+}
+.dduel-call-hit {
+  color: #fff;
+  background: rgb(194 35 73 / 0.92);
+}
+.dduel-call-out {
+  color: #fff;
+  background: rgb(163 23 58 / 0.95);
+  font-size: 20px;
+  padding: 0.3rem 1.1rem;
+}
+@keyframes dduel-call {
+  0% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 1;
+  }
+}
+/* the dodger hit: a red glow round the screen's edge for a moment (no filter, nothing to tap) */
+.dduel-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 70px 18px rgb(220 30 60 / 0.75);
+  animation: dduel-flash 0.5s ease-out both;
+}
+@keyframes dduel-flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 .dduel-lives {
   display: inline-flex;
@@ -6367,8 +6433,11 @@ body.sheet-chat .hud-top-chips {
   .dduel-bar {
     padding: 0.2rem 0.7rem;
   }
-  .dduel-role {
-    top: calc(var(--strip-clear) + 32px);
+  .dduel-top {
+    gap: 3px;
+  }
+  .dduel-call {
+    font-size: 13px;
   }
 }
 /* the global scorecard on Last Bench Dodge's card: Personal Best, Global #1 and the Top 10, Today or All-Time */

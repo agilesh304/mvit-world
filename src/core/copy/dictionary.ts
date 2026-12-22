@@ -735,6 +735,11 @@ export interface Copy {
       dodgeKeys: string;
       refused: Record<ThrowWhy, string>;
       hit: string;
+      /** the thrower's callout on a hit: the points it scores */
+      hitRival(points: number): string;
+      /** the third hit: on the dodger's screen, and on the thrower's */
+      out: string;
+      outRival(name: string): string;
       dodged: string;
       result: {
         title: string;
@@ -1988,6 +1993,9 @@ const GENERAL: Copy = {
       dodgeKeys: 'A / D lean · S duck',
       refused: { phase: 'Not yet', side: 'Not your turn to throw', busy: 'Arm still coming down', desk: 'Too close to the last one', late: 'The bell is about to ring' },
       hit: 'Hit!',
+      hitRival: (points) => `Hit! +${points}`,
+      out: 'Out!',
+      outRival: (name) => `${name} is out!`,
       dodged: 'Dodged!',
       result: {
         title: 'Bench Dodge duel',
@@ -3245,6 +3253,9 @@ const LOCAL: Copy = {
       dodgeKeys: 'A / D saayu · S kuni',
       refused: { phase: 'Innum illa', side: 'Un turn illa', busy: 'Kai innum keezha varala', desk: 'Mudhal chalk ku romba pakkam', late: 'Bell adikka pogudhu' },
       hit: 'Pattuchu!',
+      hitRival: (points) => `Pattuchu! +${points}`,
+      out: 'Out!',
+      outRival: (name) => `${name} out!`,
       dodged: 'Thappichaa!',
       result: {
         title: 'Bench Dodge duel',

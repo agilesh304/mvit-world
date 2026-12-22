@@ -59,6 +59,8 @@ export interface DuelSnap {
   phaseAt: number;
   halfAt: number;
   endedBy: 'time' | 'out' | null;
+  /** the knockout under way, or -1 */
+  outAt: number;
   sides: [DuelSide, DuelSide];
   throws: DuelThrow[];
   poses: Array<{ at: number; pose: Pose }>;
@@ -75,7 +77,7 @@ export function packSnap(s: DuelDodge): unknown {
   const recent = s.throws.filter((t) => t.state === 'coming' || s.time - t.impact < 1.5).slice(-8);
   return {
     t: 'S',
-    v: [r3(s.time), DUEL_PHASES.indexOf(s.phase), s.half, s.lives, r3(s.x), r3(s.busyUntil), Number.isFinite(s.lastImpact) ? r3(s.lastImpact) : -1, r3(s.phaseAt), r3(s.halfAt), s.endedBy === 'time' ? 1 : s.endedBy === 'out' ? 2 : 0],
+    v: [r3(s.time), DUEL_PHASES.indexOf(s.phase), s.half, s.lives, r3(s.x), r3(s.busyUntil), Number.isFinite(s.lastImpact) ? r3(s.lastImpact) : -1, r3(s.phaseAt), r3(s.halfAt), s.endedBy === 'time' ? 1 : s.endedBy === 'out' ? 2 : 0, s.outAt >= 0 ? r3(s.outAt) : -1],
     d: [...side(s.sides[0]), ...side(s.sides[1])],
     th: recent.map((t) => [t.id, DUEL_KINDS.indexOf(t.kind), DUEL_LANES.indexOf(t.lane), r3(t.from), r3(t.warn), r3(t.release), r3(t.impact), STATES.indexOf(t.state), t.auto ? 1 : 0, t.close ? 1 : 0]),
     p: s.poses.slice(-4).flatMap((p) => [r3(p.at), DUEL_POSES.indexOf(p.pose)]),
@@ -95,9 +97,9 @@ export function readDodgeMsg(raw: unknown): DodgeMsg | null {
   if (!r || typeof r !== 'object') return null;
   if (r.t === 'P') return int(r.p, 0, 3) && num(r.a, 0, T_MAX) ? { t: 'P', p: DUEL_POSES[r.p], a: r.a } : null;
   if (r.t === 'T') return int(r.k, 0, 2) && int(r.l, 0, 2) && num(r.w, 0, 1) ? { t: 'T', k: DUEL_KINDS[r.k], l: DUEL_LANES[r.l], w: r.w } : null;
-  if (r.t !== 'S' || !Array.isArray(r.v) || r.v.length !== 10 || !Array.isArray(r.d) || r.d.length !== 10 || !Array.isArray(r.th) || r.th.length > 8 || !Array.isArray(r.p) || r.p.length > 8 || r.p.length % 2) return null;
-  const [time, phase, half, lives, x, busyUntil, lastImpact, phaseAt, halfAt, ended] = r.v;
-  if (!num(time, 0, T_MAX) || !int(phase, 0, 3) || !int(half, 0, 1) || !int(lives, 0, DUEL_DODGE.lives) || !num(x, -10, 10) || !num(busyUntil, 0, T_MAX) || !num(lastImpact, -1, T_MAX) || !num(phaseAt, 0, T_MAX) || !num(halfAt, 0, T_MAX) || !int(ended, 0, 2)) return null;
+  if (r.t !== 'S' || !Array.isArray(r.v) || r.v.length !== 11 || !Array.isArray(r.d) || r.d.length !== 10 || !Array.isArray(r.th) || r.th.length > 8 || !Array.isArray(r.p) || r.p.length > 8 || r.p.length % 2) return null;
+  const [time, phase, half, lives, x, busyUntil, lastImpact, phaseAt, halfAt, ended, outAt] = r.v;
+  if (!num(time, 0, T_MAX) || !int(phase, 0, 3) || !int(half, 0, 1) || !int(lives, 0, DUEL_DODGE.lives) || !num(x, -10, 10) || !num(busyUntil, 0, T_MAX) || !num(lastImpact, -1, T_MAX) || !num(phaseAt, 0, T_MAX) || !num(halfAt, 0, T_MAX) || !int(ended, 0, 2) || !num(outAt, -1, T_MAX)) return null;
   const a = readSide(r.d, 0);
   const b = readSide(r.d, 5);
   if (!a || !b) return null;
@@ -116,7 +118,7 @@ export function readDodgeMsg(raw: unknown): DodgeMsg | null {
   }
   return {
     t: 'S',
-    snap: { time, phase: DUEL_PHASES[phase], half: half as Side, lives, x, busyUntil, lastImpact: lastImpact < 0 ? -Infinity : lastImpact, phaseAt, halfAt, endedBy: ended === 1 ? 'time' : ended === 2 ? 'out' : null, sides: [a, b], throws, poses: poses.length ? poses : [{ at: 0, pose: 'up' }] },
+    snap: { time, phase: DUEL_PHASES[phase], half: half as Side, lives, x, busyUntil, lastImpact: lastImpact < 0 ? -Infinity : lastImpact, phaseAt, halfAt, endedBy: ended === 1 ? 'time' : ended === 2 ? 'out' : null, outAt: outAt < 0 ? -1 : outAt, sides: [a, b], throws, poses: poses.length ? poses : [{ at: 0, pose: 'up' }] },
   };
 }
 
@@ -140,6 +142,11 @@ export interface DuelHud {
   refused: ThrowWhy | null;
   /** the lecturer's arm is free for the next throw */
   ready: boolean;
+  /** hits seen so far (on both screens: the host's own landings, the guest's from the host's word), and the lives left after the last */
+  hits: number;
+  hitLives: number;
+  /** the knockout is playing (DUEL_DODGE.outHold) */
+  out: boolean;
 }
 
 /** The duel ends this long after "<Name> left the duel", and the result card goes back by itself after RESULT_BACK_MS */
@@ -196,6 +203,9 @@ export function createDodgeDuel(setup: DodgeDuelSetup, link: DuelLink, now: () =
     noShow: false,
     refused: null,
     ready: true,
+    hits: 0,
+    hitLives: DUEL_DODGE.lives,
+    out: false,
   });
   const rival = setup.names[host ? 1 : 0];
   const ev: DuelEvent[] = [];
@@ -244,7 +254,7 @@ export function createDodgeDuel(setup: DodgeDuelSetup, link: DuelLink, now: () =
     if (!heard || Math.abs(n.time - s.time) > 0.5) s.time = n.time;
     else s.time += (n.time - s.time) * 0.3;
     heard = true;
-    Object.assign(s, { phase: n.phase, half: n.half, lives: n.lives, x: n.x, busyUntil: n.busyUntil, lastImpact: n.lastImpact, phaseAt: n.phaseAt, halfAt: n.halfAt, endedBy: n.endedBy, sides: n.sides, poses: n.poses });
+    Object.assign(s, { phase: n.phase, half: n.half, lives: n.lives, x: n.x, busyUntil: n.busyUntil, lastImpact: n.lastImpact, phaseAt: n.phaseAt, halfAt: n.halfAt, endedBy: n.endedBy, outAt: n.outAt, sides: n.sides, poses: n.poses });
     if (n.half !== wasHalf) mine = [{ at: n.halfAt, pose: 'up' }];
     // the throws: new ones show, landings play their sound once
     const keep = new Map(s.throws.map((t) => [t.id, t]));
@@ -300,6 +310,8 @@ export function createDodgeDuel(setup: DodgeDuelSetup, link: DuelLink, now: () =
         }
       }
       for (const e of out) if (e.type === 'phase' && e.phase === 'play' && e.half === 1) mine = [{ at: s.time, pose: 'up' }];
+      const struck = out.filter((e): e is Extract<DuelEvent, { type: 'hit' }> => e.type === 'hit');
+      if (struck.length) publish({ hits: hud.get().hits + struck.length, hitLives: struck[struck.length - 1].lives });
       publish({
         phase: host || heard ? s.phase : 'wait',
         half: s.half,
@@ -307,7 +319,8 @@ export function createDodgeDuel(setup: DodgeDuelSetup, link: DuelLink, now: () =
         lives: s.lives,
         sides: tallies(),
         result: s.phase === 'over' ? (hud.get().result ?? duelResult(s.sides)) : null,
-        ready: s.phase === 'play' && throwerOf(s.half) === me && s.time >= s.busyUntil,
+        ready: s.phase === 'play' && throwerOf(s.half) === me && s.time >= s.busyUntil && s.outAt < 0,
+        out: s.outAt >= 0 && s.phase === 'play',
       });
       return out;
     },

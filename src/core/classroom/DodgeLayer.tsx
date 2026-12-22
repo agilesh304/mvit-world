@@ -9,12 +9,12 @@ import { SEATED_LIFT } from '../characters/avatarMesh';
 import { playerWear, santaHat } from '../presence/flair';
 import { setOwnFloor, type ClassroomGeometry } from './buildClassroom';
 import { BENCH, HEAD, LECTURER_WALK, PODIUM, TUMBLE, toWorld, type Pose, type V3 } from './classroomLayout';
-import { classKnock, classPose, classView, dodgeActs, dodgeHud, dodgeInput, DODGE_IDLE, releaseDodgeInput, type DodgeHud } from './classroomState';
+import { classKnock, classPose, classThrower, classView, dodgeActs, dodgeHud, dodgeInput, DODGE_IDLE, releaseDodgeInput, type DodgeHud } from './classroomState';
 import { DodgeFx, FX_COLOURS } from './dodgeFx';
 import { LECTURER_COUNT, createLecturer, poseLecturer, type LecturerAct, type LecturerRig } from './lecturerRig';
 import { COVER, DODGE, LECTURER_DOOR, newDodge, perfectWant, stepDodge, throwAt, targetOf, type DodgeEvent, type DodgeState, type Throw } from './rules';
 import { loadDodgeBest, saveDodgeBest } from './dodgeBest';
-import { dodgerOf, duelView, walkLecturer, type DuelEvent } from './duelDodge';
+import { dodgerOf, duelView, throwerOf, walkLecturer, type DuelEvent } from './duelDodge';
 import type { DodgeDuel } from './dodgeDuelNet';
 
 /**
@@ -31,6 +31,15 @@ export const SLOW = { scale: 0.3, seconds: 1.5, card: 2.1 } as const;
 const NEAR_DOTS = 0.9;
 /** The hero's lean and duck, radians: the roll out to a side (the head lands on HEAD.left/right) and the bend onto the desk */
 const LEAN = { side: 0.52, duck: 0.82 } as const;
+/**
+ * A duel's hit and knockout, the same on both screens (the guest's from the host's word). A hit: the hero snaps back and jolts aside
+ * (`HIT.recoil`, `HIT.jolt`, gone in `HIT.seconds`), red chalk bursts at the head. The third: the solo knockout's tumble, its time slowed
+ * by `DUEL_SLOW` (the duel's clock is shared, so the room slows the fall itself), within DUEL_DODGE.outHold
+ */
+export const HIT = { recoil: 0.5, jolt: 0.22, seconds: 0.6, decay: 6 } as const;
+export const DUEL_SLOW = 0.45;
+/** How far a hit's flinch has come at `t` seconds after it: 1 at once, eased out to 0 by HIT.seconds */
+export const flinchAt = (t: number): number => (t < 0 || t >= HIT.seconds ? 0 : Math.exp(-t * HIT.decay) * (1 - t / HIT.seconds));
 
 interface Memory {
   dodge?: DodgeState | null;
@@ -45,6 +54,7 @@ interface Puff {
   at: V3;
   t0: number;
   big: boolean;
+  colour?: string;
 }
 
 const _v = new THREE.Vector3();
@@ -85,7 +95,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
     };
   }, []);
   const own = useRef<THREE.Mesh | null>(null);
-  const run = useRef({ yaw: [Math.PI, Math.PI, Math.PI], stride: [0, 0, 0], flights: new Map<number, Flight>(), puffs: [] as Puff[], knock: -1, real: 0, landed: false, carded: false, hud: { ...DODGE_IDLE } as DodgeHud, best: 0, runs: 0, lean: 0, bend: 0, duelView: null as DodgeState | null, released: new Set<number>() });
+  const run = useRef({ yaw: [Math.PI, Math.PI, Math.PI], stride: [0, 0, 0], flights: new Map<number, Flight>(), puffs: [] as Puff[], knock: -1, real: 0, landed: false, carded: false, hud: { ...DODGE_IDLE } as DodgeHud, best: 0, runs: 0, lean: 0, bend: 0, duelView: null as DodgeState | null, released: new Set<number>(), hitAt: -1, duelOut: false });
 
 
   /** A new run: the bench back up, the floor's shadow back under it, the camera back over the shoulder */
@@ -140,6 +150,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
       releaseDodgeInput();
       setOwnFloor(geometry, 'up');
       classKnock.set(false);
+      classThrower.set(false);
       dodgeHud.set(DODGE_IDLE);
     },
     [geometry, memory]
@@ -193,6 +204,18 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
       walkLecturer(s, dt);
       const p = dodgerOf(duel.state.half) === duel.me ? s.body.to : 'up';
       if (classPose.get() !== p) classPose.set(p);
+      const throwing = throwerOf(duel.state.half) === duel.me;
+      if (classThrower.get() !== throwing) classThrower.set(throwing);
+      // the knockout begins (the bench's floor patch goes bare; both screens' cameras go to the aisle, as in a solo run, where the whole fall
+      // shows: from the lecturer's side the bench tips away behind the desk) and, at the next half, ends: the bench back up, the cameras back
+      const knocked = s.phase === 'out';
+      if (knocked !== r.duelOut) {
+        r.duelOut = knocked;
+        r.landed = false;
+        setOwnFloor(geometry, knocked ? 'bare' : 'up');
+        classKnock.set(knocked);
+        if (knocked) releaseDodgeInput();
+      }
     }
     r.real += dt;
     const fx = parts.fx;
@@ -332,14 +355,16 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
         const a = (i / n) * Math.PI * 2 + p.t0 * 7;
         const rad = (p.big ? 0.34 : 0.2) * (1 - (1 - k) * (1 - k));
         const size = (p.big ? 0.07 : 0.05) * (1 - k * 0.7);
-        fx.add(_v.set(...toWorld([p.at[0] + Math.cos(a) * rad, p.at[1] + Math.sin(a) * rad * 0.7 + k * 0.08, p.at[2] + Math.sin(a * 1.7) * rad * 0.4])), [size, size, size], FX_COLOURS.puff, 0.9 * (1 - k), [a, a, 0]);
+        fx.add(_v.set(...toWorld([p.at[0] + Math.cos(a) * rad, p.at[1] + Math.sin(a) * rad * 0.7 + k * 0.08, p.at[2] + Math.sin(a * 1.7) * rad * 0.4])), [size, size, size], p.colour ?? FX_COLOURS.puff, 0.9 * (1 - k), [a, a, 0]);
       }
     }
 
     // ---- the bench and the hero on it: the tumble after a hit
-    const tumble = s && s.phase === 'out' ? tumbleAngle(Math.max(0, s.time - s.outAt)) : 0;
+    // seconds into the knockout, in the fall's own time (a duel slows it itself: its clock is shared)
+    const outT = s && s.phase === 'out' ? Math.max(0, s.time - s.outAt) * (duel ? DUEL_SLOW : 1) : 0;
+    const tumble = s && s.phase === 'out' ? tumbleAngle(outT) : 0;
     if (s && s.phase === 'out') {
-      const landed = s.time - s.outAt >= TUMBLE.seconds;
+      const landed = outT >= TUMBLE.seconds;
       if (landed && !r.landed) {
         r.landed = true;
         setOwnFloor(geometry, 'fallen');
@@ -360,14 +385,17 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
     const e = smooth(b.t);
     const roll = (p: Pose) => (p === 'left' ? LEAN.side : p === 'right' ? -LEAN.side : 0);
     const bendOf = (p: Pose) => (p === 'duck' ? LEAN.duck : 0);
-    r.lean = roll(b.from) + (roll(b.to) - roll(b.from)) * e;
-    r.bend = bendOf(b.from) + (bendOf(b.to) - bendOf(b.from)) * e;
+    // a duel's hit: snapped back and jolted aside for a moment
+    const since = r.hitAt >= 0 ? r.real - r.hitAt : -1;
+    const flinch = flinchAt(since);
+    r.lean = roll(b.from) + (roll(b.to) - roll(b.from)) * e + HIT.jolt * flinch * Math.sin(since * 28);
+    r.bend = bendOf(b.from) + (bendOf(b.to) - bendOf(b.from)) * e - HIT.recoil * flinch;
     const seatTop = BENCH.seat.top;
     _n.copy(_w).multiply(_m.makeTranslation(0, seatTop, 0)).multiply(_m.makeRotationZ(r.lean)).multiply(_m.makeTranslation(0, SEATED_LIFT, 0));
     parts.crowd.group.matrix.copy(_n);
     parts.crowd.group.matrixWorldNeedsUpdate = true;
     const knocked = s?.phase === 'out';
-    const kk = knocked ? Math.min(1, (s!.time - s!.outAt) / TUMBLE.seconds) : 0;
+    const kk = knocked ? Math.min(1, outT / TUMBLE.seconds) : 0;
     const pose: HeroPose = {
       phase: 0,
       amount: 0,
@@ -375,7 +403,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
       sit: 1 - 0.35 * kk,
       seat: 1,
       arm: s && time < s.cover.until ? 4.5 : 0,
-      wave: knocked ? kk : 0,
+      wave: knocked ? kk : flinch * 0.7,
       lean: r.bend - 0.25 * kk,
       hip: 0,
       kick: 0,
@@ -398,9 +426,12 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
         sfx.whiff();
         if (e.close) sfx.snap();
       } else if (e.type === 'hit') {
+        // the flinch, a white puff and a red flash at the head; the third hit a harder buzz (the tumble follows: DuelDodge.outAt)
         sfx.splat(true);
-        sfx.buzz(80);
+        sfx.buzz(e.lives <= 0 ? 140 : 80);
+        r.hitAt = r.real;
         r.puffs.push({ at: HEAD[st.body.to], t0: st.time, big: true });
+        r.puffs.push({ at: HEAD[st.body.to], t0: st.time, big: false, colour: FX_COLOURS.duster });
       } else if (e.type === 'phase') sfx.notice();
     }
     // ---- what each event sounds like, and the knockout's start

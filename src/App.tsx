@@ -101,6 +101,7 @@ import { groundLeague, GROUND_LEAGUE_ID } from './core/league/groundLeague';
 import { classroom, CLASSROOM_ID } from './core/classroom/classroom';
 import { classActs, classReady, classView, dodgeHud, type ClassOptions } from './core/classroom/classroomState';
 import type { DodgeDuelSetup } from './core/classroom/dodgeDuelNet';
+import { LOOPBACK_ROOM } from './core/classroom/duelLoopback';
 import { classroomMusic } from './core/classroom/classMusic';
 import type { ClassView } from './core/classroom/framing';
 import { classroomPalette } from './core/classroom/classroomPalette';
@@ -1967,13 +1968,19 @@ export function App() {
     }
     // `?arena=1` or `?play=league`: straight onto the floodlit Sports Ground (MVIT Ground League)
     // (with `at`, the player stands there on the ground instead of at Blue's spawn)
-    // `?play=class` (with `&class=board|bench`): straight into the Main Block classroom, from its glass doors
+    // `?play=class` (with `&class=board|bench`): straight into the Main Block classroom, from its glass doors. For the pictures,
+    // `&duel=throw|dodge`: a 1v1 Bench Dodge duel at the bench against a bot in this page (duelLoopback.ts: no network), throwing or dodging first
     if (searchParams.get('play') === 'class') {
       const want = searchParams.get('class');
-      const view: ClassView = want === 'board' || want === 'bench' ? want : 'door';
+      const duelAs = searchParams.get('duel');
+      const view: ClassView = want === 'board' || want === 'bench' || duelAs ? (duelAs ? 'bench' : (want as ClassView)) : 'door';
+      const botDuel: DodgeDuelSetup | undefined =
+        duelAs === 'throw' || duelAs === 'dodge'
+          ? { room: LOOPBACK_ROOM, role: duelAs === 'throw' ? 'host' : 'guest', names: duelAs === 'throw' ? [profile.name, 'Bot'] : ['Bot', profile.name], colours: duelAs === 'throw' ? [profile.color, '#d9534f'] : ['#d9534f', profile.color] }
+          : undefined;
       const { x, z } = CLASS_DOOR_SPOT;
       if (!at) later(1000, () => movePlayer([x, 1.1, z], 0, true));
-      later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => classroomRef.current.enter(view)));
+      later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => classroomRef.current.enter(view, botDuel)));
     }
     // `?play=hall`: straight into the MVIT Auditorium, from its middle doors
     if (searchParams.get('play') === 'hall') {
