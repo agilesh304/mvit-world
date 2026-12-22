@@ -1,9 +1,33 @@
 # Handoff
 
-_Last updated: 2026-12-22 (beta launch polish live: Production is merge `84fca5d`, deployment `e77368c4`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (daily autopilot and self-scheduled New Year built on `feat/daily-autopilot`, Preview only; Production is still merge `84fca5d`, deployment `e77368c4`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-22 (latest): Beta launch polish SHIPPED to Production on the user's word.** `feat/beta-launch-polish` (tip `e18c455`, pushed)
+- **2026-12-22 (latest): the daily autopilot and New Year on its own dates, branch `feat/daily-autopilot` (cut from `main`, New Year 2027 merged in from
+  `preview` as `7e1899f`), commit `ecc0fa6`. PREVIEW ONLY: not merged, not pushed, Production and `preview` untouched.** Preview deploy
+  `fb1b7a86` (alias https://feat-autopilot.mvit-world.pages.dev, `?newyear=1` for the party). tsc clean, verify 608 PASS, 0 FAIL, build clean.
+  How it all works, and how to post from a phone: **[DAILY_AUTOPILOT.md](DAILY_AUTOPILOT.md)**.
+  - **To switch it on (user):** run `supabase/003_daily_autopilot.sql`; add the GitHub Actions secrets `SUPABASE_URL` and
+    `SUPABASE_SERVICE_ROLE_KEY`; approve the merge to `main` (GitHub runs a schedule only from the default branch) and a Production deploy.
+    **For New Year to reach players this must be on Production before Dec 30 00:00 IST**: Production today still ends Christmas on Jan 1 and has no
+    New Year.
+  - **Daily:** `/api/daily` (today's rows from Supabase, 15 min edge copy) over a bank of 64 concepts, 32 + 17 editions and 60 tips that ships with
+    the app, so nothing is ever blank. Shown on a new headline board over each newspaper stand (same meshes and sheet), as the first three cards
+    of The MVIT Daily, on the classroom wall (new TODAY pill), on one slip of the campus board. NEW dots until read on the device. The tree's
+    fortunes turn by the date too. `editions.json`'s long reads stay for 14 days after their date, then leave the paper by themselves.
+  - **Robot:** `scripts/daily-autopilot.mjs` + `.github/workflows/daily-mvit-update.yml`, 06:00 IST; manual rows are never touched. A live
+    `--dry-run` fetched real headlines (2 Hacker News, 1 DEV) and planned both days.
+  - **`/api/config`** also carries `seasons` (campus_seasons: auto / on / off) and `notice` (the newest announcement); an outage changes nothing.
+  - **Seasons:** Christmas now ends Dec 29 23:59 IST; New Year is a season of its own, Dec 30 00:00 to Jan 2 23:59 IST, every year; the `soon` sign is
+    gone; `?newyear=1` works on Preview and local hosts only. **Pongal has its dates and its switch but no decor yet.**
+  - **Bug fixed on the way:** the glowing 2027 stood on the middle of the tower's roof, where the halo's edge hid it from everyone on the ground. It
+    now stands on the halo's front, larger; verify holds the line of sight.
+  - **Instagram's browser:** a small dismissible line on the title screen; the postcard says "Long-press to save for Story" and is a `data:` picture
+    there. `?inapp=1` shows both on Preview.
+  - **Draw calls (Full, dearest shadow frame with 7 remote heroes):** Christmas 53, New Year 50, an ordinary day 49; Fast 50 / 47 / 46.
+  - **Not tested:** a real phone, the real Instagram browser, the SQL and the robot against the live Supabase (the SQL ran three times over on a local
+    Postgres), the workflow on GitHub.
+- **2026-12-22 (earlier): Beta launch polish SHIPPED to Production on the user's word.** `feat/beta-launch-polish` (tip `e18c455`, pushed)
   merged into `main` as **`84fca5d`**; tsc / verify 571 / build clean on the branch and again on `main`. **Production deployment `e77368c4`**
   (https://e77368c4.mvit-world.pages.dev), serving `index-BQ4aorUS.js`. Root `wrangler.jsonc` and `workers/campus-room` untouched; no voter key
   in VOTES KV was written, changed or deleted by us.
