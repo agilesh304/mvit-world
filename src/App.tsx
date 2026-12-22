@@ -154,7 +154,7 @@ import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
 import { useSheetFocus } from './ui/hudFocus';
-import { startUpdateCheck, typingNow } from './core/pwa/updateCheck';
+import { startUpdateCheck, typingNow, updateDemoAllowed } from './core/pwa/updateCheck';
 import { UpdatePill } from './ui/UpdatePill';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
@@ -495,10 +495,11 @@ export function App() {
   /** The live title screen at the gate, before the first arrival: at night unless the URL names an hour */
   const titleOn = spawnModalOpen && !hasArrived;
   // A newer build (core/pwa/updateCheck.ts, no service worker): one clean reload while still on the title screen (nothing started, nothing
-  // typed), the pill anywhere else, never a reload in campus, a game, a duel or a window. `?update=1` shows the pill for the pictures only
+  // typed), the pill anywhere else, never a reload in campus, a game, a duel or a window. `?update=1` shows the pill for the pictures only (Preview
+  // and local: never on the live site)
   const updateOnTitle = useRef(false);
   updateOnTitle.current = titleOn && !session;
-  const [updateFound] = useState(() => createStore<string | null>(searchParams.get('update') === '1' ? '/assets/index-shown.js' : null));
+  const [updateFound] = useState(() => createStore<string | null>(searchParams.get('update') === '1' && updateDemoAllowed(window.location.hostname) ? '/assets/index-shown.js' : null));
   useEffect(() => {
     if (updateFound.get()) return;
     const run = startUpdateCheck(() => ({ onTitle: updateOnTitle.current, typing: typingNow() }), updateFound);

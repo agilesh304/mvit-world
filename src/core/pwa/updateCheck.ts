@@ -25,6 +25,10 @@ export const UPDATE = {
 
 const ENTRY = /\/assets\/index-[A-Za-z0-9_-]+\.js/;
 
+/** `?update=1` (the pill shown for pictures) answers on Preview and local hosts only: never on the live site, where it would show a pill for a
+ * build that does not exist and a tap would reload for nothing */
+export const updateDemoAllowed = (host: string): boolean => host !== 'mvit-world.pages.dev';
+
 /** The entry bundle a page's HTML loads (the module script Vite writes), or null */
 export function entryOf(html: string): string | null {
   for (const tag of html.match(/<script\b[^>]*>/gi) ?? []) {

@@ -5,7 +5,7 @@
  */
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { UPDATE, createUpdateCheck, entryOf, runningEntry, updateAction } from '../src/core/pwa/updateCheck';
+import { UPDATE, createUpdateCheck, entryOf, runningEntry, updateAction, updateDemoAllowed } from '../src/core/pwa/updateCheck';
 import { PILL_SPOTS, pickSpot, type PillSpot } from '../src/ui/UpdatePill';
 import { COPY } from '../src/core/copy/dictionary';
 
@@ -150,5 +150,12 @@ export async function updateChecks(check: Check): Promise<void> {
     if (COPY.general.update.found === COPY.local.update.found) faults.push('one voice');
     check('Update pill: "Update available · Tap to reload" with ×, under the strip\'s line (--strip-clear) at the first spot that covers nothing tapped or the HUD (top centre, left, right, the middle, the foot), re-placed the frame something mounts and every 1.5 s; strings in both voices; no backdrop-filter (headless Edge: 0 overlaps in campus, the duel both ways, the bench, the lobby; 844x390, 800x360, 932x430, 390x844)',
       faults.length === 0, faults.join('; ') || 'tc free, tl in a duel, mc in campus with a toast');
+  }
+  {
+    // `?update=1` is for pictures: Preview and local only, never the live site
+    const app = readFileSync('src/App.tsx', 'utf8');
+    const gated = /searchParams\.get\('update'\) === '1' && updateDemoAllowed\(window\.location\.hostname\)/.test(app);
+    const hosts = !updateDemoAllowed('mvit-world.pages.dev') && updateDemoAllowed('preview.mvit-world.pages.dev') && updateDemoAllowed('fix-pwa.mvit-world.pages.dev') && updateDemoAllowed('localhost') && updateDemoAllowed('127.0.0.1');
+    check('Update pill demo: `?update=1` shows the pill on Preview and local hosts only, never on the live site', gated && hosts, gated ? (hosts ? 'off on mvit-world.pages.dev' : 'the host rule is wrong') : 'App does not gate ?update=1');
   }
 }
