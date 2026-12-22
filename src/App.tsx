@@ -154,6 +154,8 @@ import { fullscreenOnTouch } from './core/fullscreen';
 import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
 import { useSheetFocus } from './ui/hudFocus';
+import { startUpdateCheck, typingNow } from './core/pwa/updateCheck';
+import { UpdatePill } from './ui/UpdatePill';
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -492,6 +494,16 @@ export function App() {
   const stagePalette = useMemo(() => hallPalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   /** The live title screen at the gate, before the first arrival: at night unless the URL names an hour */
   const titleOn = spawnModalOpen && !hasArrived;
+  // A newer build (core/pwa/updateCheck.ts, no service worker): one clean reload while still on the title screen (nothing started, nothing
+  // typed), the pill anywhere else, never a reload in campus, a game, a duel or a window. `?update=1` shows the pill for the pictures only
+  const updateOnTitle = useRef(false);
+  updateOnTitle.current = titleOn && !session;
+  const [updateFound] = useState(() => createStore<string | null>(searchParams.get('update') === '1' ? '/assets/index-shown.js' : null));
+  useEffect(() => {
+    if (updateFound.get()) return;
+    const run = startUpdateCheck(() => ({ onTitle: updateOnTitle.current, typing: typingNow() }), updateFound);
+    return run.stop;
+  }, [updateFound]);
   const titlePalette = useMemo(() => buildWorldPalette(timeParam ?? TITLE_HOUR, activeSeason.palettePatch), [timeParam, activeSeason.palettePatch]);
   const worldPalette = leagueOn ? nightPalette : classOn ? classPalette : hallOn ? stagePalette : titleOn ? titlePalette : palette;
   // The windows wake by the live IST clock, not the hour the page loaded at (that froze a few rooms mid-blink for good). Only on the live
@@ -2467,6 +2479,7 @@ export function App() {
           festiveCard && <FestiveCard name={profile.name} dept={profile.dept} isTouchDevice={quality.isTouchDevice || forceTouch} onPull={pullChit} onRing={() => festive.light()} onSnap={() => setHudHidden(true)} onClose={() => setFestiveCard(false)} />
         ))}
       <LeagueCurtain phase={curtain} leaving={curtainBack} scene={curtainScene} />
+      {!hudHidden && <UpdatePill found={updateFound} />}
       {cutOn && <Cutscene view={cutView} onSkip={skipCut} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
       {titleOn && (
