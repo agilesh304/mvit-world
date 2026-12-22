@@ -281,6 +281,7 @@ import { racePlace } from '../src/ui/CampusTease';
 import { CHAI_URL } from '../src/ui/ChaiJar';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
+import { dodgeDuelChecks } from './verify-dodge.checks';
 
 const MAX_CALLS = 60;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
@@ -2873,7 +2874,7 @@ console.log('\n== Live students and votes ==');
       seq.push(d.block(nw), d.block(nw, true));
       busy = false;
       if (seq.join() !== 'hub,old,,muted,busy,') faults.push(`reasons ${seq.join()}`);
-      // on the live card: both buttons there and off, the reason under them (this campus has no hub: "Hub on older app"), and 👋 says Wave
+      // on the live card: all three buttons (✏️ ⚡ 🎯) there and off, the reason under them (this campus has no hub: "Hub on older app"), and 👋 says Wave
       g.window = { addEventListener() {}, removeEventListener() {}, setTimeout: () => 0, clearTimeout() {} };
       let rowOk = false;
       let waveOk = false;
@@ -2883,7 +2884,7 @@ console.log('\n== Live students and votes ==');
         liveCrowd.place('old-peer', packPose(1, 0, 1, 0, false, false));
         const els = walk(DuelButtons({ id: 'old-peer' }));
         const btns = els.filter((e) => e.type === 'button');
-        rowOk = btns.length === 2 && btns.every((b) => b.props.disabled === true && !!b.props.title) && els.some((e) => cls(e).includes('live-duel-why') && textOf(e) === COPY.general.duel.why.hub);
+        rowOk = btns.length === 3 && btns.every((b) => b.props.disabled === true && !!b.props.title) && els.some((e) => cls(e).includes('live-duel-why') && textOf(e) === COPY.general.duel.why.hub);
         const card = walk((LiveCard as any)({ id: 'old-peer', onAct() {}, onGreet() {}, invited: null, onWave() {}, onClose() {}, onMessage() {}, onNotice() {} }));
         const wave = card.find((e) => cls(e).includes('live-wave'));
         waveOk = !!wave && textOf(wave).includes(COPY.general.person.wave) && COPY.local.person.wave.length > 0;
@@ -2892,7 +2893,7 @@ console.log('\n== Live students and votes ==');
         liveCrowd.roster([]);
         restoreWindow();
       }
-      if (!rowOk) faults.push('the row on an older app is not two buttons off with its reason');
+      if (!rowOk) faults.push('the row on an older app is not three buttons off with its reason');
       if (!rowInCard) faults.push('the card has no Duel row for an older app');
       if (!waveOk) faults.push('👋 has no Wave label');
       check('the Duel row is on every other live player\'s card, never hidden: off with a word or two why (an older hub, "Needs updated app", Away, In a match, Muted, Busy, Invite out, the seconds left) in both voices; 👋 reads Wave',
@@ -9345,6 +9346,9 @@ pending.push((async () => {
     /\.\.\.guardSockets\(/.test(worker) && /closeReply\(code, wasClean\)/.test(worker) && /process\.on\('SIGINT', quitClean\)/.test(bots),
     `guarded: ${guarded.escaped} escaped of ${guarded.thrownAt} throws, ${guarded.seats} left, ${guarded.gone} told; unguarded: ${bare.escaped} escaped`);
 }
+
+// ---- Last Bench Dodge 1v1 (Throw vs Dodge) and its global scorecard (scripts/verify-dodge.checks.ts)
+pending.push(dodgeDuelChecks(check));
 
 Promise.all(pending).then(() => {
   console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);

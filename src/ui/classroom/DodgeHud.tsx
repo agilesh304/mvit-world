@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../core/activities/store';
 import { useCopy } from '../../core/copy/VibeContext';
 import { sfx } from '../../core/audio/sfx';
-import { classView, dodgeActs, dodgeHud, dodgeInput, type DodgeHud as Hud } from '../../core/classroom/classroomState';
+import { DODGE_IDLE, classView, dodgeActs, dodgeHud, dodgeInput, type DodgeHud as Hud } from '../../core/classroom/classroomState';
 import { COVER } from '../../core/classroom/rules';
 import type { ScreenKind } from '../../core/classroom/framing';
+import { dodgeBoard, loadBoard, sendDodgeRun, type BoardScope } from '../../core/data/board';
 
 /** How long a toast stays, ms, and how long the touch hint shows at the start of a run */
 const TOAST_MS = 1300;
@@ -54,7 +55,7 @@ function useHold(key: Hold, onChange: (key: Hold, on: boolean) => void) {
  * The touch kit, laid for the thumbs: upright, a bar along the bottom (lean, duck, lean) with the notebook above its middle; on its side,
  * the leans under the left thumb and duck and the notebook under the right
  */
-const DodgeTouch: React.FC<{ kind: ScreenKind; hud: Hud }> = ({ kind, hud }) => {
+export const DodgeTouch: React.FC<{ kind: ScreenKind; hud?: Hud; cover?: boolean }> = ({ kind, hud = DODGE_IDLE, cover = true }) => {
   const copy = useCopy().classroom.dodge;
   const [held, setHeld] = useState<Record<Hold, boolean>>({ left: false, right: false, duck: false });
   const change = (key: Hold, on: boolean) => setHeld((h) => (h[key] === on ? h : { ...h, [key]: on }));
@@ -103,7 +104,7 @@ const DodgeTouch: React.FC<{ kind: ScreenKind; hud: Hud }> = ({ kind, hud }) => 
   if (kind === 'portrait')
     return (
       <div className="dodge-touch dodge-touch-portrait pointer-events-auto">
-        <div className="dodge-touch-cover">{notebook}</div>
+        {cover && <div className="dodge-touch-cover">{notebook}</div>}
         <div className="dodge-touch-row">
           {pad('left', copy.left, left)}
           {pad('duck', copy.duck, duck)}
@@ -118,7 +119,7 @@ const DodgeTouch: React.FC<{ kind: ScreenKind; hud: Hud }> = ({ kind, hud }) => 
         {pad('right', copy.right, right)}
       </div>
       <div className="dodge-touch dodge-touch-rthumb pointer-events-auto">
-        {notebook}
+        {cover && notebook}
         {pad('duck', copy.duck, duck)}
       </div>
     </>
@@ -156,10 +157,20 @@ function useToast(hud: Hud): { text: string; key: number; tone: string } | null 
  * for each moment that matters; after a knockout, the scorecard with Retry and Back. Everything reads `dodgeHud`, which the scene changes
  * only on an event
  */
-export const DodgeHud: React.FC<{ touch: boolean; kind: ScreenKind }> = ({ touch, kind }) => {
+export const DodgeHud: React.FC<{ touch: boolean; kind: ScreenKind; who?: { name: string; dept: string } }> = ({ touch, kind, who = { name: '', dept: '' } }) => {
   const copy = useCopy().classroom.dodge;
   const hud = useStore(dodgeHud);
   const toast = useToast(hud);
+  // the global board: read when the bench opens (so "New Global #1!" knows the score to beat), and each run sent once at its knockout
+  useEffect(() => {
+    void loadBoard();
+  }, []);
+  const sent = useRef(0);
+  useEffect(() => {
+    if (hud.phase !== 'out' || hud.bot || sent.current === hud.run) return;
+    sent.current = hud.run;
+    void sendDodgeRun({ score: hud.score, secs: hud.secs, close: hud.close, blocks: hud.blocks }, who);
+  }, [hud.phase, hud.run, hud.bot, hud.score, hud.secs, hud.close, hud.blocks, who]);
   // the touch hint at the start of each run, gone after a few seconds
   const [hint, setHint] = useState(false);
   useEffect(() => {
@@ -233,6 +244,7 @@ export const DodgeHud: React.FC<{ touch: boolean; kind: ScreenKind }> = ({ touch
               <dd>{hud.wave + 1}</dd>
             </div>
           </dl>
+          <GlobalBoard score={hud.score} />
           <p className="class-card-body">{line.text}</p>
           <div className="dodge-card-actions">
             <button
@@ -256,5 +268,50 @@ export const DodgeHud: React.FC<{ touch: boolean; kind: ScreenKind }> = ({ touch
         </section>
       )}
     </>
+  );
+};
+
+/**
+ * The global scorecard on the card (core/data/board.ts): "New Global #1!" when this run beat it, the #1 itself, and the Top 10 with a Today |
+ * All-Time toggle. Nothing at all where there is no board (no server, 002_nextgen.sql not run): the Personal Best above still shows
+ */
+export const GlobalBoard: React.FC<{ score: number }> = ({ score }) => {
+  const copy = useCopy().classroom.dodge.board;
+  const board = useStore(dodgeBoard);
+  const [scope, setScope] = useState<BoardScope>('today');
+  const rows = board[scope];
+  if (!board.today && !board.all) return null;
+  const top = board.all && board.all.length ? board.all[0] : null;
+  return (
+    <div className="dodge-board">
+      <div className="dodge-board-head" role="tablist" aria-label={copy.title}>
+        <span className="dodge-board-title">{copy.title}</span>
+        {(['today', 'all'] as const).map((s) => (
+          <button key={s} type="button" role="tab" aria-selected={scope === s} data-ui-control="true" className="dodge-board-tab" onClick={() => setScope(s)}>
+            {s === 'today' ? copy.today : copy.all}
+          </button>
+        ))}
+      </div>
+      {board.newTop && score > 0 && <p className="dodge-board-new">{copy.newTop}</p>}
+      {top && (
+        <p className="dodge-board-top">
+          {`${copy.top}: ${top.name || copy.explorer}${top.dept ? ` · ${top.dept}` : ''} · ${top.score}`}
+        </p>
+      )}
+      {rows && rows.length > 0 ? (
+        <ol className="dodge-board-list">
+          {rows.map((r) => (
+            <li key={r.rank}>
+              <b>{r.rank}</b>
+              <span>{`${r.name || copy.explorer}${r.dept ? ` · ${r.dept}` : ''}`}</span>
+              <em>{r.score}</em>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="dodge-board-note">{copy.empty}</p>
+      )}
+      {board.preview && <p className="dodge-board-note">{copy.preview}</p>}
+    </div>
   );
 };

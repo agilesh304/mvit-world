@@ -2,14 +2,14 @@ import { PENS, type PenId } from '../data/pens';
 
 /**
  * A duel invite on the campus channel (presence/campusNet.ts): structured, addressed to one player, relayed by the hub to them alone. Never any
- * text: who sent it is the hub's word (the sender's card on the roster), the game is one of two, the ids are random letters and digits.
+ * text: who sent it is the hub's word (the sender's card on the roster), the game is one of three, the ids are random letters and digits.
  *
  * - `invite`: play `g` with me in room `room` (the room's code is the duel's shared secret: both build the same match from it), with my pen
  * - `accept`: yes, with the pen I play with (Pen Fight: each side draws the other's pen)
  * - `decline`: no thanks; `busy`: I am in a match, a window or another invite (said for me, without a tap)
  * - `cancel`: never mind (the one who invited)
  */
-export type DuelGame = 'pen' | 'league';
+export type DuelGame = 'pen' | 'league' | 'dodge';
 export type DuelKind = 'invite' | 'accept' | 'decline' | 'busy' | 'cancel';
 export interface DuelWire {
   k: DuelKind;
@@ -23,7 +23,8 @@ export interface DuelWire {
 }
 
 export const DUEL_KINDS: readonly DuelKind[] = ['invite', 'accept', 'decline', 'busy', 'cancel'];
-export const DUEL_GAMES: readonly DuelGame[] = ['pen', 'league'];
+/** `dodge` (Last Bench Dodge, Throw vs Dodge) came later: offered only to cards with `dodge: 1`, so an older app is never sent one */
+export const DUEL_GAMES: readonly DuelGame[] = ['pen', 'league', 'dodge'];
 /** An invite id or a room code: ten lower-case letters and digits */
 export const DUEL_TOKEN = /^[a-z0-9]{10}$/;
 
