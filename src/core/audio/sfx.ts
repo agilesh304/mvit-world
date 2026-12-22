@@ -258,6 +258,20 @@ class Sfx {
     this.ping(700, 0.12, 0.08, 0.1, 'triangle');
   }
 
+  /** PT Sir has you in his sight: a hard two-note sting, over his whistle */
+  spotted(): void {
+    this.ping(622, 0.09, 0.1, 0, 'square');
+    this.ping(932, 0.26, 0.11, 0.08, 'square');
+    this.burst(160, 1.2, 0.18, 0.16, 0.08, 'lowpass');
+  }
+
+  /** and he has lost it, or his hand closed on air: a rush of air past you, and two light notes */
+  slipAway(): void {
+    this.burst(1500, 0.8, 0.24, 0.07, 0, 'bandpass');
+    this.ping(988, 0.12, 0.06, 0.07, 'triangle');
+    this.ping(1319, 0.2, 0.06, 0.16, 'triangle');
+  }
+
   tick(): void {
     this.ping(1200, 0.03, 0.08, 0, 'triangle');
   }

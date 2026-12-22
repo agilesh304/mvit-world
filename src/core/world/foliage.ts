@@ -17,6 +17,15 @@ export interface CanopySphere {
   foot?: readonly [number, number];
 }
 export const liveCanopies: CanopySphere[] = [];
+/** The drawn shrubs as posts (radius, top): a postcard's lens does not stand in one (selfie/postcard.ts) */
+export interface ShrubPost {
+  x: number;
+  z: number;
+  r: number;
+  top: number;
+}
+export const liveShrubs: ShrubPost[] = [];
+export const shrubPosts = (plan: FoliagePlan): ShrubPost[] => plan.shrubs.map((p) => ({ x: p.x, z: p.z, r: 0.62 * p.s, top: p.y + 0.8 * p.s * p.sy }));
 
 /** Spheres enclosing the rendered crowns at scale 1 (checked against the real geometry by scripts/verify-world) */
 export const BROADLEAF_CANOPY = { y: 4.95, r: 2.8 };

@@ -14,6 +14,9 @@ import type { DoorId, RideId, TripId } from '../data/hypeBook';
 import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
+import type { CardFormat } from '../selfie/postcard';
+import type { PtCallout } from '../world/ptSight';
+import type { PlayableId } from '../world/playables';
 import type { SelfieFrame, SelfieLook } from '../../ui/selfie/selfieCard';
 import type { CaptionKey } from '../../seasons/christmas/sleighRide';
 import type { ChatRefusal } from '../chat/chatShape';
@@ -90,6 +93,8 @@ export interface Copy {
     viewKey(hint: string): string;
   };
   map: { title: string; intro: string; open: string; close: string };
+  /** What can be played now (core/world/playables.ts): the map's list, and the first visit's nudge */
+  play: { now: string; places: string; names: Record<PlayableId, string>; meet(name: string): string; close: string };
   arrival: {
     title: string;
     intro: string;
@@ -361,8 +366,7 @@ export interface Copy {
   /** Selfie Mode (core/selfie, ui/selfie): the HUD chip, the selfie controls, and the preview with its frames, looks and the way out */
   selfie: {
     button: string;
-    /** the chip's tooltip, and the hint over the picture while framing */
-    buttonHint: string;
+    /** the hint over the picture while framing */
     hint(touch: boolean): string;
     exit: string;
     shutter: string;
@@ -383,6 +387,29 @@ export interface Copy {
     /** the story's line above the address */
     invite: string;
     shareText(place: string): string;
+  };
+  /** The campus postcard (core/selfie/postcard.ts, ui/selfie): the camera button's other mode, its frame, and the card before it is shared */
+  postcard: {
+    /** the HUD's camera button and its tooltip; the mode's own name; the way out of either mode */
+    camera: string;
+    cameraHint: string;
+    button: string;
+    exit: string;
+    hint(touch: boolean): string;
+    shapes: Record<CardFormat, string>;
+    shapeLabel: string;
+    nameLabel: string;
+    nameOn: string;
+    nameOff: string;
+    share: string;
+    save: string;
+    shared: string;
+    saved: string;
+    /** under the buttons on a phone whose share sheet takes the picture */
+    shareHint: string;
+    alt(place: string): string;
+    /** the two places with a name of their own on the card; every other one is the campus's own (places) */
+    places: Record<'tower' | 'tree', string>;
   };
   /**
    * Sheru Bhai's VIP corner at the gazebo garden's steps (world/vipCorner.ts, SheruLayer.tsx): his name, the lines he says by turns while you
@@ -830,7 +857,10 @@ export interface Copy {
     /** after his hours, a meter below 50: the Night Duty patrol is sent for you */
     nightDuty(touch: boolean): { title: string; body: string };
     /** the HUD warning while the meter is below 50 (on patrol by day, Night Duty after hours) and while he chases */
-    warning: { patrol: string; night: string; chase(touch: boolean): string; label: string };
+    /** `hidden`: he chases, but a corner hides you from him */
+    warning: { patrol: string; night: string; chase(touch: boolean): string; hidden: string; label: string };
+    /** one short line over the picture as you slip out of his sight, or out of his hands */
+    cue: Record<PtCallout, { title: string; body: string }>;
     escaped: Record<'gap' | 'time', { title: string; body: string }>;
     /** the subtitles of the three beats */
     cut: [string, string, string];
@@ -853,7 +883,7 @@ const GENERAL: Copy = {
   places: {
     courtyard: { tagline: 'A seated Buddha at the heart of campus' },
     main_block: { tagline: 'Open-air steps, deck and lawn' },
-    entrance: { tagline: 'The way in from the gate road' },
+    entrance: { tagline: 'Walk in, the campus is open' },
     gazebo: { tagline: 'A domed pavilion among croton beds' },
     auditorium: { tagline: 'Blue arches and a shaded veranda' },
     open_ground: { tagline: 'Red earth, football and cricket beside the blue sheds' },
@@ -904,7 +934,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -913,7 +943,14 @@ const GENERAL: Copy = {
     nextView: (now, next) => `Camera view: ${now}. Switch to ${next}`,
     viewKey: (hint) => `${hint}. Press V for the next view`,
   },
-  map: { title: 'Campus map', intro: 'Pick a place to go straight there.', open: 'Open campus map', close: 'Close map' },
+  map: { title: 'Campus map', intro: 'Tap a place to go straight there.', open: 'Open campus map', close: 'Close map' },
+  play: {
+    now: 'Play now',
+    places: 'Places',
+    names: { pens: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge', tree: 'Christmas Tree', postcard: 'Postcard Spot' },
+    meet: (name) => `Say hi to ${name}`,
+    close: 'Hide this hint',
+  },
   arrival: {
     title: 'Walk around MVIT',
     intro: 'You arrive at the main gate, with the courtyard straight ahead. Security will ask for your ID.',
@@ -942,8 +979,8 @@ const GENERAL: Copy = {
     leagueTag: '4v4',
     name: 'Name',
     dept: 'Dept',
-    avatar: 'Avatar',
-    version: 'v1.3 · MVIT WebGL',
+    avatar: 'Look',
+    version: 'Beta 1.3 · made by students',
     visits: (n) => `${n} visits`,
     back: 'Back',
     settings: { voice: 'Language style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen' },
@@ -952,7 +989,7 @@ const GENERAL: Copy = {
       lines: [
         'A fan-made walk around MVIT, Puducherry, made by students for students. Not an official app of the college.',
         'Every character is original: no real person is portrayed.',
-        'Built with three.js, React and Web Audio. No sound files, no tracking.',
+        'Built with three.js, React and Web Audio. No ads, no logins.',
         'The MVIT Daily carries real tech news, checked at the source.',
       ],
     },
@@ -1343,7 +1380,6 @@ const GENERAL: Copy = {
   },
   selfie: {
     button: 'Selfie',
-    buttonHint: 'Selfie Mode: take a photo of yourself anywhere on campus (P)',
     hint: (touch) => (touch ? 'Drag to frame · pick a pose · tap the shutter' : 'Drag to frame · 1-3 poses · Space to snap · Esc to leave'),
     exit: 'Leave Selfie Mode',
     shutter: 'Take the photo',
@@ -1362,6 +1398,25 @@ const GENERAL: Copy = {
     longPress: 'Or press and hold the photo to save it',
     invite: 'Walk the campus with me',
     shareText: (place) => `A selfie at ${place}, MVIT World. Come walk the campus:`,
+  },
+  postcard: {
+    camera: 'Camera',
+    cameraHint: 'Camera: take a campus postcard or a selfie (P)',
+    button: 'Postcard',
+    exit: 'Close the camera',
+    hint: (touch) => (touch ? 'Drag to line up the view, then tap the shutter' : 'Drag to line up the view · Space to snap · X for the shape · Esc to leave'),
+    shapes: { story: 'Story 9:16', wide: 'Wide 16:9' },
+    shapeLabel: 'Shape',
+    nameLabel: 'Name',
+    nameOn: 'Show',
+    nameOff: 'Hide',
+    share: 'Share',
+    save: 'Save PNG',
+    shared: 'Shared!',
+    saved: 'Postcard saved',
+    shareHint: 'Ready for Instagram Stories and WhatsApp Status',
+    alt: (place) => `Campus postcard: ${place}`,
+    places: { tower: 'Red Tower', tree: 'Christmas Tree' },
   },
   sheru: {
     name: 'Sheru Bhai',
@@ -2159,8 +2214,13 @@ const GENERAL: Copy = {
     warning: {
       patrol: 'PT Sir on patrol · conduct under 50',
       night: 'Night Duty · PT Sir patrol is out',
-      chase: (touch) => (touch ? 'PT Sir is chasing! Stick to the edge' : 'PT Sir is chasing! Hold Shift'),
+      chase: (touch) => (touch ? 'PT Sir is chasing! Sprint' : 'PT Sir is chasing! Hold Shift'),
+      hidden: 'He can\'t see you. Keep going',
       label: 'PT Sir warning',
+    },
+    cue: {
+      'lost-sight': { title: 'Out of sight!', body: 'He is still on your trail. Keep sprinting.' },
+      'close-call': { title: 'That was close!', body: 'Do not slow down now.' },
     },
     escaped: {
       gap: { title: 'You lost PT Sir', body: 'Hands on his knees, he shouts after you: "Next time, a lap!"' },
@@ -2246,7 +2306,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2256,6 +2316,13 @@ const LOCAL: Copy = {
     viewKey: (hint) => `${hint}. Adutha view ku V`,
   },
   map: { title: 'Enga poganum?', intro: 'Edam tap pannu, nadakka vendaam.', open: 'Map open pannu', close: 'Map close pannu' },
+  play: {
+    now: 'Ippo aadalaam',
+    places: 'Edangal',
+    names: { pens: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge', tree: 'Christmas Tree', postcard: 'Postcard Spot' },
+    meet: (name) => `${name} ku hi sollu`,
+    close: 'Hint podhum',
+  },
   arrival: {
     title: 'Vaanga, MVIT ku',
     intro: 'Gate la irundhu start. Selvam Anna ID kekkuvaaru: podu, apram ulla po.',
@@ -2284,8 +2351,8 @@ const LOCAL: Copy = {
     leagueTag: '4v4',
     name: 'Peru',
     dept: 'Dept',
-    avatar: 'Avatar',
-    version: 'v1.3 · MVIT WebGL',
+    avatar: 'Look',
+    version: 'Beta 1.3 · students senjadhu',
     visits: (n) => `${n} visits, machi`,
     back: 'Back',
     settings: { voice: 'Pechu style', graphics: 'Graphics', sound: 'Sound', screen: 'Full screen' },
@@ -2294,7 +2361,7 @@ const LOCAL: Copy = {
       lines: [
         'MVIT, Puducherry ah suthi paakka students senja fan game. College oda official app illa.',
         'Ella character um original: yaarayum copy pannala.',
-        'three.js, React, Web Audio vechu senjadhu. Sound file illa, tracking illa.',
+        'three.js, React, Web Audio vechu senjadhu. Ads illa, login illa.',
         'MVIT Daily la real tech news, source la check panni podrom.',
       ],
     },
@@ -2634,7 +2701,6 @@ const LOCAL: Copy = {
   },
   selfie: {
     button: 'Selfie',
-    buttonHint: 'Selfie Mode: campus la enga venaalum oru selfie (P)',
     hint: (touch) => (touch ? 'Drag panni frame set pannu · pose select pannu · shutter amukku' : 'Drag panni frame · 1-3 pose · Space la click · Esc la exit'),
     exit: 'Selfie podhum',
     shutter: 'Click pannu',
@@ -2653,6 +2719,25 @@ const LOCAL: Copy = {
     longPress: 'Illa na photo mela long-press panni save pannu',
     invite: 'Vaa, campus suthi paakalaam',
     shareText: (place) => `${place} la oru selfie, MVIT World la! Nee um vaa:`,
+  },
+  postcard: {
+    camera: 'Camera',
+    cameraHint: 'Camera: campus postcard illa selfie edu (P)',
+    button: 'Postcard',
+    exit: 'Camera podhum',
+    hint: (touch) => (touch ? 'Drag panni view set pannu, apram shutter amukku' : 'Drag panni view set pannu · Space la click · X la shape maathu · Esc la exit'),
+    shapes: { story: 'Story 9:16', wide: 'Wide 16:9' },
+    shapeLabel: 'Shape',
+    nameLabel: 'Un peru',
+    nameOn: 'Podu',
+    nameOff: 'Vendaam',
+    share: 'Share pannu',
+    save: 'PNG save pannu',
+    shared: 'Share aachu!',
+    saved: 'Postcard save aachu',
+    shareHint: 'Insta Story, WhatsApp Status, rendukkum ready',
+    alt: (place) => `Campus postcard: ${place}`,
+    places: { tower: 'Red Tower', tree: 'Christmas Tree' },
   },
   sheru: {
     name: 'Sheru Bhai',
@@ -3450,8 +3535,13 @@ const LOCAL: Copy = {
     warning: {
       patrol: 'PT Sir round la · conduct 50 keezha',
       night: 'Night Duty · PT Sir patrol varraaru',
-      chase: (touch) => (touch ? 'PT Sir thorathuraaru! Stick ah thallu' : 'PT Sir thorathuraaru! Shift amukku'),
+      chase: (touch) => (touch ? 'PT Sir thorathuraaru! Odu' : 'PT Sir thorathuraaru! Shift amukku'),
+      hidden: 'Avar kannula padala. Odu',
       label: 'PT Sir warning',
+    },
+    cue: {
+      'lost-sight': { title: 'Kannula mannu thoovitta!', body: 'Avar innum pinnaadi dhaan varraaru. Nikkaadha, odu.' },
+      'close-call': { title: 'Just miss!', body: 'Ippo slow aagaadha.' },
     },
     escaped: {
       gap: { title: 'PT Sir ah thappichitta!', body: 'Kaal mela kai vechu mootchu vaangi, "Adutha vaati lap confirm!" nu kathuraaru.' },

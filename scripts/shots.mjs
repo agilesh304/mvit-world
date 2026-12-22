@@ -117,6 +117,13 @@ const SHOTS = [
   { name: 'stone-run', device: PHONE, query: 'autospawn&touch=1&id=1&play=stone&stone=8,-60.6&at=3.5,-61.2,-1.5708&time=16:00', wait: 8 },
   { name: 'stone-dusk', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=18:40', wait: 7 },
   // the rotunda's entrance from the courtyard (the reel's flare cut lands here): glass lobby by interior mapping, magenta canopy and columns
+  // every printed sign shares one mesh and one shader (materials.ts createSignMaterial): each sheet once, the gate and the canteen after dark too
+  { name: 'signs-gate-day', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=11:00', wait: 7 },
+  { name: 'signs-gate-night', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=21:00', wait: 7 },
+  { name: 'signs-canteen-day', device: DESKTOP, query: 'autospawn&id=1&view=first&at=4.4,-72.35,1.5708&time=11:00', wait: 7 },
+  { name: 'signs-canteen-night', device: DESKTOP, query: 'autospawn&id=1&view=first&at=4.4,-72.35,1.5708&time=21:00', wait: 7 },
+  { name: 'signs-news', device: DESKTOP, query: 'autospawn&id=1&view=first&at=4.5,-8.2,-0.48&time=16:30', wait: 7 },
+  { name: 'signs-dining', device: DESKTOP, query: 'autospawn&id=1&view=first&at=38.6,-72.5,-1.5708&time=16:30', wait: 7 },
   { name: 'entrance-noon', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=12:00', wait: 7 },
   { name: 'entrance-dusk', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=18:45', wait: 7 },
   { name: 'entrance-night', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
@@ -320,6 +327,11 @@ const SHOTS = [
   { name: 'selfie-preview-story', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=18:40&selfie=1&pose=wave&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'story', mvit_world_selfie_look: 'polaroid' } },
   { name: 'selfie-preview-square', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=12:10&selfie=1&pose=chill&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'square', mvit_world_selfie_look: 'clean' } },
   { name: 'selfie-preview-wide', device: DESKTOP, query: 'autospawn&time=11:00&selfie=1&pose=flex&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'stamp' } },
+  // the campus postcard: lined up, then printed in both shapes; and what can be played now: rings, minimap dots, the first visit's nudge
+  { name: 'card-aim-upright', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=17:10&at=0,7.8,0&selfie=card&fmt=story', wait: 11, overlap: true },
+  { name: 'card-story-courtyard', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=17:10&at=0,7.8,0&selfie=card&fmt=story&snap=1', wait: 17 },
+  { name: 'card-wide-gate', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:10&selfie=card&fmt=wide&snap=1', wait: 17 },
+  { name: 'play-now-tree', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=19:20&at=21,-3.6,-1.45&guide=1', wait: 11, overlap: true },
   // the gate guard behind the hero: his vision cone (and every game mark) steps out of a selfie
   { name: 'selfie-gate-cones', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13&selfie=1&pose=flex&syaw=2.0', wait: 11 },
   { name: 'selfie-gate-follow', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13', wait: 11 },
