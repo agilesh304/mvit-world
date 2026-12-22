@@ -1,9 +1,26 @@
 # Handoff
 
-_Last updated: 2026-12-22 (daily autopilot, self-scheduled New Year and five fixes from a real phone on `feat/daily-autopilot`, Preview only; Production is still merge `84fca5d`, deployment `e77368c4`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (daily autopilot, self-scheduled New Year and five phone fixes in Production: merge `01f60ee`, deployment `858976d4`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-22 (latest): five fixes from the user's phone on `feat/daily-autopilot`, commit `98ae7ee`. PREVIEW ONLY: not merged, not pushed.**
+- **2026-12-22 (latest): the daily autopilot, New Year on its own dates and the five phone fixes SHIPPED to Production on the user's word (they
+  checked `feat-autopilot` on their phone).** `feat/daily-autopilot` (tip `434c071`, pushed) merged into `main` as **`01f60ee`**, no conflicts; on
+  `main` tsc clean, verify 609 PASS, 0 FAIL, build clean. **Production deployment `858976d4`** (https://858976d4.mvit-world.pages.dev), serving
+  `index-sWjMqb7a.js`. Root `wrangler.jsonc`, `workers/campus-room`, `functions/api/votes.ts` untouched; no VOTES key written, changed or deleted
+  by us.
+  - **Read-only checks on Production (no test votes):** `/` 200, its bundle byte for byte the build; `/api/daily` 200 MISS then HIT (the bank's
+    edition No. 12 and concept), 403 for another site; `/api/votes` 200 HIT, 31 cards and 755 votes, none lost against a snapshot taken just before
+    the deploy; `/api/config` 200 (`seasons` and `notice` null until the SQL is run); `/api/visits` 200 (636); the room socket opens in 89 ms, ping/pong
+    51 ms (no `hi`).
+  - **`?newyear=1` is off on the live site:** the same build opened headless under both addresses with every request answered locally: nothing of
+    New Year at `mvit-world.pages.dev`, the countdown chip at `preview.mvit-world.pages.dev`. New Year comes by its date: Dec 30 00:00 IST.
+  - **To do (user): the morning robot is on `main` now and starts at about 05:47 IST each day. Until `supabase/003_daily_autopilot.sql` has been run
+    and the GitHub Actions secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are there, each run fails on purpose and GitHub may mail about it.** The
+    site is not affected: it shows the bank's pages. Then: Actions, "Run workflow" once, and look at `/api/daily`.
+  - **Pongal** (January) has its dates and its switch but no decor yet.
+  - **Branches:** `main` = Production; `feat/daily-autopilot` merged and pushed; `chore/mvit-beta-christmas-reels` `834cb5c` still NOT merged; the
+    others as in the beta-launch entry below.
+- **2026-12-22 (earlier): five fixes from the user's phone on `feat/daily-autopilot`, commit `98ae7ee`** (shipped in the entry above).
   Preview deploy `0bf50057` (alias https://feat-autopilot.mvit-world.pages.dev). tsc clean, verify 609 PASS, 0 FAIL, build clean. Draw calls on
   Full 48 on an ordinary day, 49 at New Year, 52 at Christmas (the flags were one call); Fast 45 / 46 / 49.
   - **Toasts never lie on an open window.** `ui/toastSpot.ts` (pure, played by verify on eight screens) puts the column beside the window, else
@@ -16,10 +33,8 @@ _Last updated: 2026-12-22 (daily autopilot, self-scheduled New Year and five fix
   - **Classroom TV:** the words are as large as the screen has room for and spread to the bottom edge, on the wall and on the card. CIVIL is gone:
     the six departments are the landing screen's, held by verify. Nobody checked whether MVIT offers Civil.
   - **Cron `17 0 * * *`** (about 05:47 IST).
-  - **Next:** the user looks at it on a phone, then says whether to merge and ship. **New Year reaches players only if this is on Production before
-    Dec 30 00:00 IST.** The switch-on steps are in the entry below.
 - **2026-12-22 (earlier): the daily autopilot and New Year on its own dates, branch `feat/daily-autopilot` (cut from `main`, New Year 2027 merged in from
-  `preview` as `7e1899f`), commit `ecc0fa6`. PREVIEW ONLY: not merged, not pushed, Production and `preview` untouched.** Preview deploy
+  `preview` as `7e1899f`), commit `ecc0fa6`** (shipped in the entry at the top). Preview deploy
   `fb1b7a86` (alias https://feat-autopilot.mvit-world.pages.dev, `?newyear=1` for the party). tsc clean, verify 608 PASS, 0 FAIL, build clean.
   How it all works, and how to post from a phone: **[DAILY_AUTOPILOT.md](DAILY_AUTOPILOT.md)**.
   - **To switch it on (user):** run `supabase/003_daily_autopilot.sql`; add the GitHub Actions secrets `SUPABASE_URL` and
