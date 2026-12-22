@@ -1972,7 +1972,8 @@ export function App() {
     // `&duel=throw|dodge`: a 1v1 Bench Dodge duel at the bench against a bot in this page (duelLoopback.ts: no network), throwing or dodging first
     if (searchParams.get('play') === 'class') {
       const want = searchParams.get('class');
-      const duelAs = searchParams.get('duel');
+      // the bot duel is for Preview and local pictures only: never on the live site (it pays nothing and sends no score either way)
+      const duelAs = window.location.hostname === 'mvit-world.pages.dev' ? null : searchParams.get('duel');
       const view: ClassView = want === 'board' || want === 'bench' || duelAs ? (duelAs ? 'bench' : (want as ClassView)) : 'door';
       const botDuel: DodgeDuelSetup | undefined =
         duelAs === 'throw' || duelAs === 'dodge'

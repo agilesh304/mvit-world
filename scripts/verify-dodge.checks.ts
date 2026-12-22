@@ -601,7 +601,17 @@ function duelViewChecks(check: Check): void {
         if (v.y > 1 - (2 * bottom) / h) faults.push(`${name}: the lecturer's head at ${v.y.toFixed(2)}, under the block`);
       }
     }
-    check('Bench Dodge duel top HUD: one block under the strip, stacked in a column (the bar with names, totals, half and clock; one role line with the 3 lives; the callout), nothing in it positioned apart, the role said once, no banner over the bar; on 360-430 px tall phones the rival (back bench or lecturer) is framed below it and above the kit; no backdrop-filter',
+    // the bot duel (?play=class&duel=throw|dodge): off on the live site, and no duel ever sends a score or pays coins
+    {
+      const app = readFileSync('src/App.tsx', 'utf8');
+      const overlay = readFileSync('src/ui/classroom/ClassroomOverlay.tsx', 'utf8');
+      const duelFiles = ['src/ui/classroom/DuelDodgeHud.tsx', 'src/core/classroom/dodgeDuelNet.ts', 'src/core/classroom/duelLoopback.ts', 'src/core/classroom/duelDodge.ts'].map((f) => readFileSync(f, 'utf8'));
+      if (!/hostname === 'mvit-world\.pages\.dev' \? null : searchParams\.get\('duel'\)/.test(app)) faults.push('the bot duel is not off on the live site');
+      if (!/duel \? <DuelDodgeHud[^:]*: <DodgeHud/.test(overlay)) faults.push('the solo HUD (the only score sender) shows in a duel');
+      if (/reward:/.test(readFileSync('src/core/classroom/classroom.tsx', 'utf8'))) faults.push('the classroom pays coins');
+      if (duelFiles.some((f) => /sendDodgeRun|board\/submit|giftCoins|finishMatch|reward:/.test(f))) faults.push('a duel file sends a score or pays');
+    }
+    check('Bench Dodge duel top HUD: one block under the strip, stacked in a column (the bar with names, totals, half and clock; one role line with the 3 lives; the callout), nothing in it positioned apart, the role said once, no banner over the bar; on 360-430 px tall phones the rival (back bench or lecturer) is framed below it and above the kit; no backdrop-filter; the bot duel off on the live site, no duel sends a score or pays coins',
       faults.length === 0, faults.slice(0, 5).join('; ') || `block ${bottom} px, rival framed below it`);
   }
 }
