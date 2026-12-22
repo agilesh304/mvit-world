@@ -1,9 +1,23 @@
 # Handoff
 
-_Last updated: 2026-12-22 (PWA update check in Production: merge `1fe3518`, deployment `f7355aef`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (Beta promo reels, branch `chore/mvit-beta-christmas-reels`, `b7c4be5`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-22 (latest): PWA update check shipped to Production on the user's word; Pondy Ride scrapped.**
+- **2026-12-22 (latest): two 9:16 Beta promo reels and their Colab T4 notebook, branch `chore/mvit-beta-christmas-reels` (from `main` `5b64370`),
+  commit `b7c4be5`. Pushed, NOT merged, nothing deployed.** `main`, Production, `preview`, `fix/pwa-update-check`, `workers/campus-room`, root
+  `wrangler.jsonc`, `votes.ts` and VOTES KV untouched. tsc clean, verify ALL CHECKS PASSED (560: 4 new in `scripts/verify-reels.checks.ts`),
+  build exit 0.
+  - **What it is:** `?reel=santa` (17 s) and `?reel=xmas` (13.6 s), Preview and local hosts only, their own lazy chunk (30 kB); the notebook
+    `scripts/reels/mvit_beta_christmas_reels.ipynb` clones this branch on Colab, builds, films, finishes and exports to
+    `MyDrive/MVIT_Beta_Reels/`. AGENTS.md has the file row. After any edit in `scripts/reels/` run `python scripts/reels/build_notebook.py`.
+  - **Tested on this laptop:** all shots looked at with their type (safe area checked by the ink itself); the whole chain once at 1 frame a
+    second for the Christmas reel (1080 x 1920, 60 fps, H.264 yuv420p, AAC 192k, faststart, -14.4 LUFS); beats and drop on app tracks standing
+    in for songs; resuming a cut-off recording; the ordinary game and the live host name with the flag (nothing loads).
+  - **NOT tested:** a real Colab T4 (how Chromium reaches its GPU, NVENC, the run times) and the Blender pass (`USE_BLENDER_CYCLES`, off).
+  - **The verify rule "no readPixels in the game"** now lets the recorder's two files through, only while nothing else imports them.
+  - **Copy facts:** the room seats 60, so "50-player" holds. "New Year 2027 · Dec 30" is off by default: New Year is only on `preview`.
+  - **Next (user):** upload the notebook to Colab, Run all, report the first lines of cell 5 (which way WebGL came up); add songs; post.
+- **2026-12-22: PWA update check shipped to Production on the user's word; Pondy Ride scrapped.**
   - **Pondy Ride dropped:** the local branch `feat/pondy-open-road` (never pushed) was deleted at the user's request. Its Preview alias
     https://feat-pondy.mvit-world.pages.dev (deploy `58546d29`) still exists on Cloudflare; the raw Overpass cache `tmp_osm/` is left untracked
     on disk (never commit it; delete it when convenient).
