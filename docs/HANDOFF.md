@@ -1,9 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-22 (daily autopilot, self-scheduled New Year and five phone fixes in Production: merge `01f60ee`, deployment `858976d4`). Update this file at the end of every session._
+_Last updated: 2026-12-23 (Pongal 2027 and the quick reactions with the three Spider-Men on Preview `feat-pongal`; Production unchanged). Update this file at the end of every session._
 
 ## Status
-- **2026-12-22 (latest): the daily autopilot, New Year on its own dates and the five phone fixes SHIPPED to Production on the user's word (they
+- **2026-12-23 (latest): Pongal 2027 and the quick reactions with the three Spider-Men, branch `feat/pongal-and-emotes` (cut from `main` `047b257`),
+  commit `d0761c7`. PREVIEW ONLY: not merged, Production not deployed.** Preview deploy `012c1f9d` (alias
+  https://feat-pongal.mvit-world.pages.dev; `?pongal=1` for Pongal today, `?emote=spiderman` for the standoff on one phone, `&friends=1` for two
+  people, `?emote=laugh` and the like for one pose over and over). tsc clean, verify 640 PASS, 0 FAIL, build clean. `votes.ts`, the VOTES KV,
+  root `wrangler.jsonc` and `workers/` untouched.
+  - **Draw calls (dearest shadow frame with 7 other players): Pongal 51 on Full, 47 on Fast** (limit 55); ordinary day 48 / 45, New Year 49 / 46,
+    Christmas 52 / 49. Pongal is 3 calls at most (decor, its shadow, the pot's steam); reactions and the standoff add none.
+  - **Pongal** runs by itself Jan 14 00:00 to Jan 17 23:59 IST, after New Year. Big kolam, clay pot that boils over when you shout (coins once a
+    day, a fortune each time), sugarcane, plantains, clay lamps, a painted bull, thoranam on the gate and the red tower, golden mornings, a greeting
+    for each of the four days. **To hold it on or off: `campus_seasons.pongal` in Supabase** (auto / on / off, through `/api/config`, next to
+    `campus_notices`; `/api/daily` only carries the paper). The dates were 12 to 18 January before; 14 to 17 is what the user asked for.
+  - **Reaction bar** (👉 chip or B): Point, Wave, Laugh, Hype, PT Sir!, 1v1?; the six old phrases are behind its 💬 tab. Two or three who Point
+    within 5 m of each other are turned into the meme's triangle, with the shout and Snap Postcard (Story and wide).
+  - **The room Worker needs no redeploy for the reactions:** they travel inside the place a player already sends. Checked on the wire with two sockets on the
+    Preview lane (`pv`): the reaction bits arrive as sent.
+  - **⚠ New Year, before Dec 30:** the deployed room Worker (built from `785df2c`) drops acts 20 to 30, which are New Year's wish lanterns, crackers and
+    cheers (same test: 3 and 19 arrive, 20 and 30 do not). In Production each player sees only their own. Fix: redeploy `workers/campus-room` from
+    current `main` (additive; restarts the live room once). Waits for the user's word.
+  - **Bug fixed on the way:** bubbles over other players' heads always came out in the General voice; now in the reader's.
+  - **Not tested:** a real phone, and two real people pointing at each other (the standoff was played with made-up friends and by verify).
+  - **Next:** the user looks at the Preview on a phone; then says whether to merge to `main` and deploy Production (before Jan 14).
+- **2026-12-22 (earlier): the daily autopilot, New Year on its own dates and the five phone fixes SHIPPED to Production on the user's word (they
   checked `feat-autopilot` on their phone).** `feat/daily-autopilot` (tip `434c071`, pushed) merged into `main` as **`01f60ee`**, no conflicts; on
   `main` tsc clean, verify 609 PASS, 0 FAIL, build clean. **Production deployment `858976d4`** (https://858976d4.mvit-world.pages.dev), serving
   `index-sWjMqb7a.js`. Root `wrangler.jsonc`, `workers/campus-room`, `functions/api/votes.ts` untouched; no VOTES key written, changed or deleted
@@ -19,7 +40,7 @@ _Last updated: 2026-12-22 (daily autopilot, self-scheduled New Year and five pho
     site is not affected: it shows the bank's pages. Then: Actions, "Run workflow" once, and look at `/api/daily`.
   - **`preview` synced:** it had nothing `main` lacked, so it moved up to `main` (`a59252e`); tsc clean, verify 609 PASS, 0 FAIL, build clean, pushed;
     Preview-only deploy `9501aafa` (alias https://preview.mvit-world.pages.dev, the same `index-sWjMqb7a.js`; `?newyear=1` works there).
-  - **Pongal** (January) has its dates and its switch but no decor yet.
+  - **Pongal** (January): built since, see the entry above.
   - **Branches:** `main` = Production; `feat/daily-autopilot` merged and pushed; `chore/mvit-beta-christmas-reels` `834cb5c` still NOT merged; the
     others as in the beta-launch entry below.
 - **2026-12-22 (earlier): five fixes from the user's phone on `feat/daily-autopilot`, commit `98ae7ee`** (shipped in the entry above).
@@ -2862,6 +2883,6 @@ Useful URLs: `?vibe=local`, `?time=17:30`, `?time=21:00`, `?day=2026-12-12` (nex
 0b. V2 Campus Road Drive: the car faces the west road, and holding `car-key` is the hook for a first ride.
 1. Playtest the live beta (list above). Tune `STICK` in `sprintStick.ts` if the thumb says so.
 2. Record student voices for a few subtitles and list them in `voiceClips.ts`.
-3. Done: the Pondicherry Christmas plugin (see above). Pongal is in the calendar (12 to 18 January) but has no plugin yet.
+3. Done: the Pondicherry Christmas plugin (see above). Pongal has its own plugin too (14 to 17 January, `src/seasons/pongal/`).
 4. More errands with `createMission()`. The Clash Squad idea became MVIT Ground League (Phase 1 built, Phase 2 plan above). Use `tire` and `steadiness` there.
 5. Supabase: implement the two repositories, add the 7:00 AM feed job, then show real poll totals. Coins and ranks are client-side until then.

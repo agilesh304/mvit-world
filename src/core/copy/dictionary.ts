@@ -22,6 +22,8 @@ import type { CaptionKey } from '../../seasons/christmas/sleighRide';
 import type { ChatRefusal } from '../chat/chatShape';
 import type { DuelBlock, DuelNote } from '../duel/duel';
 import type { DuelGame } from '../duel/wire';
+import type { PongalDay } from '../../seasons/pongal/days';
+import type { EmoteKind } from '../presence/emotes';
 import type { Lane, ThrowKind } from '../classroom/rules';
 import type { ThrowWhy } from '../classroom/duelDodge';
 
@@ -131,6 +133,13 @@ export interface Copy {
     live: string; bump: string; bumpSent(name: string): string; bumped(name: string): { title: string; body: string }; says: string; lines: string[];
     /** the reaction bar's six campus phrases for everyone near (crowd.ts PHRASES, sent as numbers in this order), its chip and its hint */
     phrases: string[]; sayBar: string; sayHint: string;
+    /**
+     * The quick reactions (presence/emotes.ts, ui/SayBar.tsx): each one's icon and label on the bar, and the words over the head of whoever
+     * plays it; the bar's hint and its ✕. `pointed`: what a lone point gets back from PT Sir or from a student of the campus. `standoff`:
+     * two or three pointing at each other, the comic shout over them and the button that makes it a postcard
+     */
+    emotes: Record<EmoteKind, { icon: string; label: string; say: string }>; reactHint: string; reactClose: string;
+    pointed: { sir: string; students: string[] }; standoff: { shout: string; snap: string };
     /**
      * The moves made together (presence/greet.ts): the card's button, the bubble over an offer and over the yes, the note that pops up for
      * the one offered (`invite`), its accept button, and what the one who offered is told. `tooFar`: walk up first
@@ -622,6 +631,19 @@ export interface Copy {
     stamp(year: number, place: string): string;
     lanterns(n: number): string;
   };
+  /**
+   * Pongal on campus (seasons/pongal), Jan 14 to 17: the name over the clay pot, the cheer over it as it boils over, what is on (told once a
+   * day, by which of the four days it is), the pot's fortunes (PALAN_COUNT of them, the same ones in both voices) and the selfie's place line
+   */
+  pongal: {
+    pot: string;
+    cheer: string;
+    greet: Record<PongalDay, { title: string; body: string }>;
+    palanTitle: string;
+    paid(coins: number): string;
+    palan: string[];
+    stamp(year: number, place: string): string;
+  };
   /** The 5-message demo chat (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): only the addressee sees a note; after five, the vote card */
   chat: {
     message: string;
@@ -957,7 +979,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -1034,8 +1056,21 @@ const GENERAL: Copy = {
     says: 'Say something. It pops up over your head',
     lines: ['Up for a match?', 'Canteen break?', 'You are on fire!', 'Go mark attendance!'],
     phrases: ['👋 Yo!', '📸 Selfie?', '🏫 Come to class!', '🏏 Ground League?', '🚌 Vote my bus!', '🏃 PT Sir is coming!'],
-    sayBar: 'Say',
-    sayHint: 'Quick reactions: a bubble over your head that everyone near sees',
+    sayBar: 'React',
+    sayHint: 'Quick phrases: a bubble over your head that everyone near sees',
+    emotes: {
+      point: { icon: '👉', label: 'Point', say: '👉 You! Yes, you!' },
+      wave: { icon: '👋', label: 'Wave', say: '👋 Hey there!' },
+      laugh: { icon: '😂', label: 'Laugh', say: '😂 Stop, I give up!' },
+      hype: { icon: '🔥', label: 'Hype', say: '🔥 Let us gooo!' },
+      pt: { icon: '🏃', label: 'PT Sir!', say: '🏃 PT Sir! Run!' },
+      duel: { icon: '⚔️', label: '1v1?', say: '⚔️ 1v1? Right now!' },
+      pongal: { icon: '🍚', label: 'Pongalo Pongal!', say: '🍚 Pongalo Pongal!' },
+    },
+    reactHint: 'Quick reactions: your student acts it out, and everyone near sees it',
+    reactClose: 'Close the reactions',
+    pointed: { sir: 'Me? Ground. Ten rounds.', students: ['Me? No way!', 'It was not me!', 'I was in the library!', 'Ask the other one!'] },
+    standoff: { shout: 'IT WAS HIM!', snap: 'Snap Postcard' },
     greet: {
       shake: { button: '🤝 Handshake', offer: '🤝 Handshake?', yes: '🤝', invite: (name) => `${name} is holding out a hand`, accept: 'Shake hands 🤝', sent: (name) => `Hand held out to ${name}` },
       bump: { button: '🤜 Fist bump', offer: '🤜 Fist bump?', yes: '🤜💥🤛', invite: (name) => `${name} wants a fist bump`, accept: 'Bump it 🤛', sent: (name) => `Fist out for ${name}` },
@@ -1894,6 +1929,32 @@ const GENERAL: Copy = {
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 ${n} ${n === 1 ? 'lantern' : 'lanterns'} tonight`,
   },
+  pongal: {
+    pot: 'Pongal pot · about to boil over',
+    cheer: 'Pongalo Pongal!',
+    greet: {
+      bhogi: { title: 'Happy Bhogi! 🔥', body: 'Out with the old, in with the new. The kolam, the sugarcane and the pot are ready at the Buddha Courtyard.' },
+      thai: { title: 'Happy Pongal! 🌾', body: 'Walk up to the pot in the Buddha Courtyard and shout "Pongalo Pongal!" with everyone.' },
+      mattu: { title: 'Happy Mattu Pongal! 🐂', body: 'The painted bull by the kolam is having his day. The pot is still boiling over.' },
+      kaanum: { title: 'Happy Kaanum Pongal! 👋', body: 'The day for meeting everyone. Bring your gang to the kolam and take a postcard.' },
+      pongal: { title: 'Pongal is on! 🌾', body: 'Kolam, sugarcane and a boiling pot at the Buddha Courtyard. Walk up and cheer it over.' },
+    },
+    palanTitle: 'Your Pongal fortune',
+    paid: (coins) => `Pongalo Pongal! +${coins} Canteen Coins`,
+    palan: [
+      'It boiled over on your side. Your attendance will do the same: 75% and rising.',
+      'A day as sweet as sugarcane. The surprise test will have only what you read.',
+      'When Thai is born, a way is born. Yours goes straight through placement week.',
+      'Somebody will share their notes and their vada with you. Say yes to both.',
+      'Your record note will be signed on the first visit. Now that is a harvest.',
+      'The holidays look as long as a sugarcane. Do not finish them in one bite.',
+      'Steady hands today: your kolam, your lab drawing and your parking, all straight.',
+      'The bull nodded at you. Nobody will argue with you till Monday.',
+      'Milk over the rim, luck over the rim. The canteen has your favourite at 4:10.',
+      'Your code will rise like the milk. Keep an eye on it, and turn the stove off in time.',
+    ],
+    stamp: (year, place) => `Pongal ${year} · ${place}`,
+  },
   chat: {
     message: '💬 Message',
     title: (name) => `💬 ${name}`,
@@ -2342,7 +2403,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2419,8 +2480,21 @@ const LOCAL: Copy = {
     says: 'Oru line sollu, un thalai mela varum',
     lines: ['Match vaanga!', 'Canteen polama?', 'Mass bro!', 'Attendance podu!'],
     phrases: ['👋 Yo machi!', '📸 Selfie edukkalaama?', '🏫 Class ku vaa!', '🏏 Ground League vaa?', '🚌 En bus ku vote podu!', '🏃 PT Sir varaaru!'],
-    sayBar: 'Sollu',
-    sayHint: 'Quick reaction: un thalai mela bubble, pakkathula irukkuravanga ellaarum paapaanga',
+    sayBar: 'React',
+    sayHint: 'Quick phrase: un thalai mela bubble, pakkathula irukkuravanga ellaarum paapaanga',
+    emotes: {
+      point: { icon: '👉', label: 'Point', say: '👉 Dei, unna dhaan!' },
+      wave: { icon: '👋', label: 'Wave', say: '👋 Enna machi!' },
+      laugh: { icon: '😂', label: 'Laugh', say: '😂 Mudiyala da saami!' },
+      hype: { icon: '🔥', label: 'Hype', say: '🔥 Vera level!' },
+      pt: { icon: '🏃', label: 'PT Sir!', say: '🏃 PT Sir da, odu!' },
+      duel: { icon: '⚔️', label: '1v1?', say: '⚔️ 1v1 vaa paakalaam!' },
+      pongal: { icon: '🍚', label: 'Pongalo Pongal!', say: '🍚 Pongalo Pongal!' },
+    },
+    reactHint: 'Quick reaction: un student adha panni kaattuvaanga, pakkathula ellaarum paapaanga',
+    reactClose: 'Reactions close pannu',
+    pointed: { sir: 'Naana? Ground ku po. Pathu round!', students: ['Naan illa da!', 'Avan dhaan, naan illa!', 'Library la irundhen da!', 'Aiyo, enna vittudu!'] },
+    standoff: { shout: 'NEE DHAAN DA!', snap: 'Postcard edu da' },
     greet: {
       shake: { button: '🤝 Kai kudu', offer: '🤝 Kai kudu?', yes: '🤝', invite: (name) => `${name} kai neetraanga`, accept: 'Kai kudu 🤝', sent: (name) => `${name} ku kai neetitta` },
       bump: { button: '🤜 Fist bump', offer: '🤜 Fist bump?', yes: '🤜💥🤛', invite: (name) => `${name} fist bump kekuraanga`, accept: 'Bump pannu 🤛', sent: (name) => `${name} ku fist neetitta` },
@@ -3227,6 +3301,32 @@ const LOCAL: Copy = {
     card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'MVIT World gang kitta irundhu. Pudhu varushathukku oru lantern vidu!', close: 'Close' },
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 Inniku ${n} ${n === 1 ? 'lantern' : 'lanterns'}`,
+  },
+  pongal: {
+    pot: 'Pongal paanai · ippo pongum paaru',
+    cheer: 'Pongalo Pongal!',
+    greet: {
+      bhogi: { title: 'Bhogi Nalvaazhthukkal! 🔥', body: 'Pazhaiyana kazhidhalum, pudhiyana pugudhalum. Arrear um serndhu pogattum! Courtyard la paanai ready.' },
+      thai: { title: 'Iniya Pongal Nalvaazhthukkal! 🌾', body: 'Thai pirandhaal vazhi pirakkum! Buddha Courtyard la paanai kitta vandhu "Pongalo Pongal!" nu saththam podu.' },
+      mattu: { title: 'Mattu Pongal Nalvaazhthukkal! 🐂', body: 'Kolam pakkathula namma kaalai nikkudhu, semma gethu. Paanai innum pongudhu, vaa!' },
+      kaanum: { title: 'Kaanum Pongal Nalvaazhthukkal! 👋', body: 'Ellaaraiyum paakkura naal idhu. Gang oda kolam kitta vaa, oru postcard edu!' },
+      pongal: { title: 'Pongal vandhaachu! 🌾', body: 'Buddha Courtyard la kolam, karumbu, pongura paanai. Vandhu oru saththam podu!' },
+    },
+    palanTitle: 'Un Pongal palan',
+    paid: (coins) => `Pongalo Pongal! +${coins} Canteen Coins`,
+    palan: [
+      'Un pakkam thaan pongichu! Attendance um appadiye 75 thaandi pongum.',
+      'Karumbu maadhiri inikkura naal. Surprise test la nee padichadhu mattum thaan varum!',
+      'Thai pirandhaal vazhi pirakkum. Un vazhi straight ah placement ku thaan!',
+      'Inniku oruthar notes um vada um share pannuvaanga. Rendukkum OK sollu.',
+      'Record note first visit la sign aagum. Idhu thaan unmaiyaana aruvadai!',
+      'Leave karumbu maadhiri neelam. Ore kadi la mudichudaadha!',
+      'Inniku kai steady. Kolam, lab drawing, bike parking, ellaam straight ah varum.',
+      'Kaalai unna paathu thalai aattichu. Monday varaikkum yaarum unkitta vaadham panna maattaanga.',
+      'Paal pongichu, luck um pongum. 4:10 ku canteen la un favourite ready!',
+      'Un code um paal maadhiri pongum. Paathutte iru, correct time la stove off pannu!',
+    ],
+    stamp: (year, place) => `Pongal ${year} · ${place}`,
   },
   chat: {
     message: '💬 Message pannu',

@@ -1,11 +1,11 @@
-import { buildWorldPalette, type WorldPalette } from '../world/palette';
+import { buildWorldPalette, type PalettePatch, type WorldPalette } from '../world/palette';
 
 /**
  * Ground League is an evening fixture under the floodlights, whatever the clock says on campus. There is still one sun and one hemisphere
  * (AGENTS.md): the night sky, fog and lit windows come from the 20:00 palette, and the "sun" becomes the floodlight banks: a cool white key
  * light high over the pitch, with a warm bounce off the earth in the hemisphere. Lamps (`SURF.LAMP`) glow, so the floodlight heads do too.
  */
-export function leaguePalette(seasonPatch?: Partial<WorldPalette>): WorldPalette {
+export function leaguePalette(seasonPatch?: PalettePatch): WorldPalette {
   const night = buildWorldPalette('20:00', seasonPatch);
   return {
     ...night,

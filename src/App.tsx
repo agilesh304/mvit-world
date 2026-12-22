@@ -75,7 +75,7 @@ import { steadiness } from './core/data/freshness';
 import { playReaction } from './core/audio/voiceClips';
 import { placeLabel, useVibe } from './core/copy/VibeContext';
 import { SELFIE_POSES, selfieCamera, selfieOn, selfiePose, selfieRig, setSelfieReach, type CardShot, type SelfiePose, type SelfieShot } from './core/selfie/selfie';
-import { CARD_FORMATS, cardFormat, cardPlace, cardRig, restoreSnapMode, snapMode, type CardFormat } from './core/selfie/postcard';
+import { CARD_FORMATS, CARD_GROUP, cardFormat, cardPlace, cardRig, restoreSnapMode, snapMode, type CardFormat } from './core/selfie/postcard';
 import { SelfieShutter } from './core/selfie/capture';
 import { SelfieFlash, SelfieHUD } from './ui/selfie/SelfieHUD';
 import { SelfiePreview } from './ui/selfie/SelfiePreview';
@@ -149,7 +149,12 @@ import { GREET, greetOf, type GreetKind } from './core/presence/greet';
 import { GreetInvite } from './ui/GreetInvite';
 import { ScreenHelp } from './ui/ScreenHelp';
 import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
-import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
+import { StandoffSnap } from './ui/StandoffCallout';
+import { EMOTE_KINDS, EMOTE_SECONDS, standoffBearings, type EmoteKind } from './core/presence/emotes';
+import { emoteWorld, myStandoff } from './core/presence/emoteHere';
+import { standInFriends } from './core/presence/emoteMates';
+import { isPreviewHost } from './core/net/host';
+import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startEmote, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
 import { OverlayBoundary } from './ui/OverlayBoundary';
@@ -163,6 +168,8 @@ import { NewYearCountdown } from './ui/festive/NewYearCountdown';
 import { newYear, nyHere, nyLocal, nyMoment, nyPhase, watchNyPhase } from './seasons/newYear/bridge';
 import { NY, nyLive as nyPartyOn } from './seasons/newYear/schedule';
 import { LANTERN, NyLimiter, crackerSpot } from './seasons/newYear/sky';
+import { pongal, pongalPlace } from './seasons/pongal/bridge';
+import { CHEER_SECONDS, palanAt, pongalDayAt, pongalYearAt } from './seasons/pongal/days';
 import { countLantern } from './core/data/lanterns';
 import { livePlayer } from './core/controller/livePlayer';
 import { PLAYER_REST_HEIGHT } from './core/characters/AvatarKit';
@@ -396,6 +403,7 @@ export function App() {
       if (which === 'sleigh-off') return sleighActs.current.off('off');
       if (which === 'sleigh-gift') return sleighActs.current.gift();
       if (which === 'celebrate') return celebrateActs.current.toggle();
+      if (which === 'pongal') return shoutPongal.current();
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
         sfx.unlock();
@@ -445,6 +453,8 @@ export function App() {
   const sleighActs = useRef<{ board: () => void; off: (why: 'off' | 'landed' | 'scene' | 'travel') => void; gift: () => void }>({ board: () => {}, off: () => {}, gift: () => {} });
   /** New Year's Celebrate bar (below) */
   const celebrateActs = useRef({ toggle: () => {} });
+  /** The shout at Pongal's clay pot (below) */
+  const shoutPongal = useRef(() => {});
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
@@ -653,6 +663,8 @@ export function App() {
   // What can be played now (core/world/playables.ts): the rings, the map's dots, and on a first visit one nudge to the nearest of them. Not in
   // shots or films, like the news (`&guide=1` shows it in a shot)
   const plays = useMemo(() => playablesNow(activeSeason.id === 'christmas'), [activeSeason.id]);
+  // at Pongal the big kolam is the photo spot's mark on the ground: no ring and no column of light over it (the maps keep its dot)
+  const rings = useMemo(() => (activeSeason.id === 'pongal' ? plays.filter((p) => p.id !== 'postcard') : plays), [plays, activeSeason.id]);
   const guideShot = searchParams.get('guide') === '1';
   const [nudging, setNudging] = useState(false);
   useEffect(() => {
@@ -925,7 +937,10 @@ export function App() {
 
   // ---- Other live students (core/presence): on the shared channel from arrival on. Ground League keeps the place but hides the player:
   // a hub that came and went with every match would send everybody looking for a new one. `?solo=1` stays off it
-  const onCampus = hasArrived && !searchParams.has('solo');
+  // `?emote=` (Preview and local only; presence/emoteMates.ts): `spiderman` brings two made-up friends for the pointing standoff (`&friends=1`: one),
+  // any reaction's name plays it over and over. Either way the page keeps to itself: made-up friends are nobody else's business
+  const [emoteDemo] = useState(() => (isPreviewHost() ? searchParams.get('emote') : null));
+  const onCampus = hasArrived && !searchParams.has('solo') && !emoteDemo;
   useEffect(() => {
     if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1, dodge: 1 });
     else leaveCampus();
@@ -1116,6 +1131,42 @@ export function App() {
     if (i === 0 && startWave()) sendWave('');
     return true;
   }, []);
+  /** A quick reaction (presence/emotes.ts): on foot only, and no quicker than its guard lets it. It travels in the player's own place */
+  const onFootRef = useRef(true);
+  const waveTargetRef = useRef<WaveTarget | null>(null);
+  waveTargetRef.current = waveTarget;
+  const react = useCallback((kind: EmoteKind) => {
+    if (onStage.current || !onFootRef.current || !startEmote(kind)) return false;
+    sfx.unlock();
+    sfx.emote(kind);
+    sfx.buzz(kind === 'point' ? 25 : 12);
+    if (kind === 'wave') {
+      // whoever has not the reactions yet still sees a hand go up, and a student near waves back
+      sendWave('');
+      if (waveTargetRef.current?.kind === 'npc') npcWavesBack(waveTargetRef.current.id);
+    }
+    return true;
+  }, []);
+  useEffect(() => {
+    if (!hasArrived || !emoteDemo) return;
+    if (emoteDemo !== 'spiderman') {
+      const kind = EMOTE_KINDS.find((k) => k === emoteDemo);
+      if (!kind) return;
+      const again = window.setInterval(() => startEmote(kind), (EMOTE_SECONDS[kind] + 1) * 1000);
+      return () => window.clearInterval(again);
+    }
+    let leave = () => {};
+    const arrive = window.setTimeout(() => {
+      leave = standInFriends(searchParams.get('friends') === '1' ? 1 : 2);
+      setSayOpen(true);
+    }, 2200);
+    const point = window.setTimeout(() => react('point'), 5200);
+    return () => {
+      window.clearTimeout(arrive);
+      window.clearTimeout(point);
+      leave();
+    };
+  }, [hasArrived, emoteDemo, react, searchParams]);
   const sendActPacedRef = useRef(sendActPaced);
   sendActPacedRef.current = sendActPaced;
   // For shots: `?say=open` opens the reaction bar after arrival, `?say=N` keeps phrase N (0..5) floating over the player's head
@@ -1272,6 +1323,32 @@ export function App() {
     }
     sayCopy((c) => (m.phase === 'day1' ? c.newYear.onAfter(m.year) : c.newYear.on(m.year)));
   }, [nyOn, nyPh, roaming, hasArrived, titleOn, day, sayCopy]);
+  // ---- Pongal (seasons/pongal, through pongal/bridge.ts), Jan 14 to 17: a shout at the clay pot boils it over and it tells a fortune, the day's
+  // first one pays; and what is on, once a day, as you come onto the campus
+  const pongalOn = activeSeason.id === 'pongal';
+  const potPlace = useStore(pongalPlace);
+  const shouts = useRef(0);
+  shoutPongal.current = () => {
+    if (onStage.current) return;
+    sfx.unlock();
+    if (!pongal.boil()) return;
+    startEmote('pongal'); // both hands up, and the pot boils over on every screen near
+    const n = palanAt(new Date(), shouts.current++);
+    const coins = gift(day, FESTIVE_PAY.pot) ? FESTIVE_PAY.pot.coins : 0;
+    if (coins) sfx.coins();
+    // the shout has the screen to itself first; its fortune comes as it goes
+    window.setTimeout(() => sayCopy((c) => ({ title: coins ? c.pongal.paid(coins) : c.pongal.palanTitle, body: c.pongal.palan[n] })), CHEER_SECONDS * 1000);
+  };
+  useEffect(() => {
+    if (CINE || !pongalOn || !roaming || !hasArrived || titleOn) return;
+    try {
+      if (window.localStorage.getItem('mvit-pongal-told') === String(day)) return;
+      window.localStorage.setItem('mvit-pongal-told', String(day));
+    } catch {
+      // private browsing: it may say it again
+    }
+    sayCopy((c) => c.pongal.greet[pongalDayAt()]);
+  }, [pongalOn, roaming, hasArrived, titleOn, day, sayCopy]);
   // the announcement from Supabase (campus_notices), once a visit for each, a few seconds after arriving
   const noticeSaid = useRef('');
   useEffect(() => {
@@ -1282,7 +1359,7 @@ export function App() {
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [announced, hasArrived, titleOn, roaming, sayCopy]);
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : pongalOn && potPlace === 'at' && !seat && (!spot || spot === 'postcard') ? 'pongal' : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1346,6 +1423,12 @@ export function App() {
 
   // ---- PT Sir (world/ptSir.ts, PtSirLayer.tsx): a low meter in the day brings him; a sprint loses him, a stroll means a lap of the ground
   const pt = useMemo(() => new PtChase(), []);
+  useEffect(() => {
+    emoteWorld.sir = () => (pt.phase === 'off' ? null : pt.pose);
+    return () => {
+      emoteWorld.sir = null;
+    };
+  }, [pt]);
   /** Hints name the thumb stick on a touch screen, Shift and R on a keyboard */
   const touchHints = quality.isTouchDevice || forceTouch;
 
@@ -1544,6 +1627,8 @@ export function App() {
     if (onSleigh && (seat || session || immersive || asleep || cutOn)) sleighActs.current.off('scene');
   }, [onSleigh, seat, session, immersive, asleep, cutOn]);
   const onVipSofa = seat?.id === VIP_SEAT_ID;
+  const onFoot = !riding && !pillion && !onSleigh && !seat;
+  onFootRef.current = onFoot;
   const selfieAllowed = roaming && hasArrived && !titleOn && !asleep && (!seat || onVipSofa) && !snapping && !ptChasing && !cutOn;
   /** Make It Rain from his sofa or from a selfie beside him (he is in the picture): the same act as the spot by him */
   const rainNow = useCallback(() => sheruActs.current.rain(), []);
@@ -1572,6 +1657,7 @@ export function App() {
     cycleActs.current.end('selfie');
     // Drone view draws the campus for the overview (detailZones): a selfie is taken at street level
     setCameraMode((m) => (m === 'drone' ? 'third' : m));
+    cardRig.group = null;
     selfieOn.set(true);
   }, []);
   const endSelfie = useCallback(() => selfieOn.set(false), []);
@@ -1605,6 +1691,18 @@ export function App() {
     };
     fire();
   }, []);
+  /** Snap Postcard over a standoff (presence/emotes.ts): one tap frames everybody in it, presses the shutter and prints the shout on the card */
+  const snapStandoff = useCallback(() => {
+    const s = myStandoff.get();
+    if (!s || !selfieAllowedRef.current) return;
+    snapMode.set('card');
+    cardRig.want = null;
+    startSelfie();
+    cardRig.group = { x: s.plan.x, z: s.plan.z, bearings: standoffBearings(s.plan), shout: COPY[vibe].person.standoff.shout };
+    cardRig.reach = CARD_GROUP.reach;
+    window.setTimeout(takeSelfie, 60);
+  }, [startSelfie, takeSelfie, vibe]);
+  const openCamera = useCallback(() => (myStandoff.get() ? snapStandoff() : startSelfie()), [snapStandoff, startSelfie]);
   /** What is printed on a postcard: the place where the player stands, in their voice, and their name if they typed one */
   const postcardHere = () => {
     if (!selfieAllowed) return;
@@ -1617,7 +1715,7 @@ export function App() {
     const at = cardPlace(playerPosRef.current.x, playerPosRef.current.z, cardRig.christmas);
     const t = COPY[vibe];
     const place = onSleigh ? t.sleigh.skySelfie : at === 'tower' || at === 'tree' ? t.postcard.places[at] : placeLabel(t, detectDistrict(playerPosRef.current.x, playerPosRef.current.z));
-    return { brand: 'MVIT World Beta', place, name: profile.name.trim(), site: SITE_URL.replace(/^https?:\/\//, '') };
+    return { brand: 'MVIT World Beta', place, name: profile.name.trim(), site: SITE_URL.replace(/^https?:\/\//, ''), ...(cardRig.group ? { shout: cardRig.group.shout } : {}) };
   };
   const shoot = () => {
     const card = snapMode.get() === 'card';
@@ -1638,8 +1736,8 @@ export function App() {
   const shootRef = useRef(shoot);
   shootRef.current = shoot;
   const selfieCaption = useMemo<SelfieCaption>(
-    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : nyOn ? COPY[vibe].newYear.stamp(nyMoment().year, placeLabel(COPY[vibe], district)) : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
-    [vibe, district, palette.timeLabel, onSleigh, nyOn]
+    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : nyOn ? COPY[vibe].newYear.stamp(nyMoment().year, placeLabel(COPY[vibe], district)) : pongalOn ? COPY[vibe].pongal.stamp(pongalYearAt(), placeLabel(COPY[vibe], district)) : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
+    [vibe, district, palette.timeLabel, onSleigh, nyOn, pongalOn]
   );
   // For shots: `?selfie=1` raises the phone after arrival (`?selfie=card`: a postcard, `&fmt=story|wide`), with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
   // `&spitch=N`; `&snap=1` presses the shutter too (the frame and the look come from the saved choice, see the shots' `storage`)
@@ -2480,7 +2578,7 @@ export function App() {
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
           <BikeLayer high={quality.highDetail} onBack={onBikeBack} />
-          <PlayableLayer list={plays} hidden={CINE || titleOn || !hasArrived || session !== null || seat !== null || cutOn || onSleigh} />
+          <PlayableLayer list={rings} hidden={CINE || titleOn || !hasArrived || session !== null || seat !== null || cutOn || onSleigh} />
           <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onSight={onPtSight} onCut={onPtCut} cutView={cutView} />
           {VIP_ON && <SheruLayer high={quality.highDetail} />}
           </>
@@ -2536,7 +2634,7 @@ export function App() {
         cameraMode={cameraMode}
         onCycleCamera={cycleCameraMode}
         visible={roaming && !hudHidden && !asleep && !selfieMode}
-        onSelfie={selfieAllowed && !riding ? startSelfie : undefined}
+        onSelfie={selfieAllowed && !riding ? openCamera : undefined}
         plays={plays}
         onNudgeDone={nudging && !session && !seat && !riding && !pillion && !onSleigh ? nudgeDone : undefined}
         onBell={riding && roaming ? ringBell : undefined}
@@ -2668,8 +2766,11 @@ export function App() {
       <OverlayBoundary name="new-year">{nyOn && roaming && !titleOn && <NewYearCountdown hidden={hudHidden || selfieMode || asleep} />}</OverlayBoundary>
       <OverlayBoundary name="say-bar" onError={closeSayBar}>
         {sayOpen && roaming && !hudHidden && !asleep && !selfieMode && !seat && (
-          <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onPick={sayPhrase} onClose={closeSayBar} />
+          <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onFoot={onFoot} onPick={sayPhrase} onEmote={react} onClose={closeSayBar} />
         )}
+      </OverlayBoundary>
+      <OverlayBoundary name="standoff" onError={() => {}}>
+        {roaming && selfieAllowed && !hudHidden && !selfieMode && <StandoffSnap isTouchDevice={quality.isTouchDevice || forceTouch} onSnap={snapStandoff} />}
       </OverlayBoundary>
 
       <OverlayBoundary name={`window-${openWindow ?? ''}`} onError={closeWindow}>

@@ -1,5 +1,6 @@
 import { createStore } from '../activities/store';
 import { SAY_SECONDS } from './crowd';
+import { EMOTE_SECONDS, EmoteGuard, emoteCode, newEmoteShow, type EmoteKind, type EmoteState } from './emotes';
 
 /** What the player's own student is doing or wearing for a while. The avatar reads it every frame; the campus channel sends it along */
 export const santaHat = createStore<boolean>(false);
@@ -57,6 +58,44 @@ export function dropGreeting(): void {
  * only turn to `yaw`. `stepping` while the walk is under way (the legs step, AvatarKit); Player sets `left` when the player walks off
  */
 export const greetMove = { on: false, walk: false, x: 0, z: 0, yaw: 0, stepping: false, left: false };
+
+/**
+ * The player's own quick reaction (presence/emotes.ts): its code (0 none), the count of presses, when it began and when it ends (seconds of
+ * performance.now()); `show` is how the body is in it (AvatarKit steps it). presence/emoteHere.ts turns the body and holds a standoff
+ */
+export const playerEmote = { code: 0, turn: 0, at: -1e9, until: -1e9, show: newEmoteShow() };
+const guard = new EmoteGuard();
+/** Seconds until the next reaction may go (the bar rests that long) */
+export const emoteRest = (): number => guard.left(now());
+/** Start a reaction. false while the last one is too fresh, or after too many in a row (EMOTE_GUARD) */
+export function startEmote(kind: EmoteKind): boolean {
+  const t = now();
+  if (!guard.take(t)) return false;
+  dropGreeting();
+  playerEmote.code = emoteCode(kind);
+  playerEmote.turn = (playerEmote.turn + 1) % 4;
+  playerEmote.at = t;
+  playerEmote.until = t + EMOTE_SECONDS[kind];
+  return true;
+}
+/** Arms down: walked off, sat down, or its time is up */
+export function endEmote(): void {
+  playerEmote.code = 0;
+}
+/** The reaction the player is in now (0 none), and the seconds since it began */
+export const emoteNow = (): number => (playerEmote.code && now() < playerEmote.until ? playerEmote.code : 0);
+export const emoteAgo = (): number => now() - playerEmote.at;
+/** Hold it for at least `seconds` from now (a standoff, its picture) */
+export function holdEmote(seconds: number): void {
+  if (emoteNow()) playerEmote.until = Math.max(playerEmote.until, now() + seconds);
+}
+const _sent: EmoteState = { code: 0, turn: 0 };
+/** As it travels in the player's place, or null */
+export function emoteState(): EmoteState | null {
+  _sent.code = emoteNow();
+  _sent.turn = playerEmote.turn;
+  return _sent.code ? _sent : null;
+}
 /** A student waves back a moment later */
 export function npcWavesBack(id: string): void {
   npcWaves[id] = now() + 0.45;

@@ -3,12 +3,14 @@ import { isPreviewHost } from '../core/net/host';
 import { AUTO_MODES, readSeasonModes, type SeasonModes, type SwitchedSeason } from './modes';
 import type { SeasonId } from './types';
 import { nyPreview, readNyFlags } from './newYear/schedule';
+import { PONGAL } from './pongal/days';
 
 /**
  * When each season is on, in IST. One table, no React: the season registry, the canteen menu and verify all read it.
  *
  * Christmas runs from December 1 to the end of December 29; New Year takes the campus over at 00:00 on December 30 and is gone when January 3
- * begins, by itself, every year. To look at the campus without a season, `?season=default`; to preview one, `?season=christmas`.
+ * begins; Pongal has it from 00:00 on January 14 to the end of January 17 (its four days, seasons/pongal/days.ts). All by themselves, every
+ * year. To look at the campus without a season, `?season=default`; to preview one, `?season=christmas`.
  *
  * Without a deploy: Supabase's `campus_seasons` (supabase/003_daily_autopilot.sql) can hold any of them on or off, whatever the date. The
  * switches come with `/api/config` (`takeSeasonModes`) and the last ones known are kept on the device, so the next visit starts right.
@@ -16,10 +18,12 @@ import { nyPreview, readNyFlags } from './newYear/schedule';
 export const SEASON_CALENDAR: ReadonlyArray<{ id: SwitchedSeason; on: boolean; from: [number, number]; to: [number, number] }> = [
   { id: 'christmas', on: true, from: [12, 1], to: [12, 29] },
   { id: 'newyear', on: true, from: [12, 30], to: [1, 2] },
-  { id: 'pongal', on: true, from: [1, 12], to: [1, 18] },
+  { id: 'pongal', on: true, from: PONGAL.from, to: PONGAL.to },
 ];
 
 const SEASON_IDS: SeasonId[] = ['default', 'christmas', 'newyear', 'pongal'];
+/** `?season=` shows these early on Preview and local pages only: on the live site they come by their date, or by the switch */
+const PREVIEW_ONLY: readonly SeasonId[] = ['newyear', 'pongal'];
 
 const MODES_KEY = 'mvit-seasons';
 const savedModes = (): SeasonModes => {
@@ -66,13 +70,14 @@ export function seasonOn(now: Date = new Date(), modes: SeasonModes = AUTO_MODES
 
 /**
  * `?season=` first, then a friend's wish link (`?xmas=1`, festive.ts) or a sleigh preview (`?sleigh=`, christmas/sleighRide.ts), then a New Year
- * preview (`?newyear=1`, `&nycountdown=1`, `&nyshow=N`: newYear/schedule.ts), then the switches and the calendar. New Year's previews, and
- * `?season=newyear`, answer on Preview and local hosts only: on the live site it comes by its date or by the switch
+ * preview (`?newyear=1`, `&nycountdown=1`, `&nyshow=N`: newYear/schedule.ts), then the switches and the calendar. New Year's previews, Pongal's
+ * (`?pongal=1`) and `?season=` with either of them answer on Preview and local hosts only: on the live site they come by their date or by the switch
  */
 export function requestedSeason(search?: string, now?: Date, modes: SeasonModes = seasonModes.get(), preview: boolean = isPreviewHost()): SeasonId {
   const params = new URLSearchParams(search ?? (typeof window !== 'undefined' ? window.location.search : ''));
   const raw = params.get('season')?.toLowerCase() as SeasonId | undefined;
-  if (raw && SEASON_IDS.includes(raw) && (raw !== 'newyear' || preview)) return raw;
+  if (raw && SEASON_IDS.includes(raw) && (preview || !PREVIEW_ONLY.includes(raw))) return raw;
+  if (preview && params.get('pongal') === '1') return 'pongal';
   if (params.get('xmas') === '1' || (params.has('sleigh') && params.get('sleigh') !== '0')) return 'christmas';
   if (nyPreview(readNyFlags(params.toString(), preview))) return 'newyear';
   return seasonOn(now, modes);

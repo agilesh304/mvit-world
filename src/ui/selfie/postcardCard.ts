@@ -1,6 +1,7 @@
 import { CANARY, CRIMSON, DISPLAY, PAPER, TEXT, fit, write, type Ctx } from '../shareImage';
 import { CARD_SIZE, type CardFormat } from '../../core/selfie/postcard';
 import type { CardShot } from '../../core/selfie/selfie';
+import { burstPoints } from './burst';
 
 /**
  * The campus postcard's print: the photo edge to edge, no border, and one column of type low on the left, where the lens left room for it
@@ -16,6 +17,8 @@ export interface PostcardCaption {
   name: string;
   /** "mvit-world.pages.dev" */
   site: string;
+  /** a standoff's shout, in a comic's burst over their heads; none on any other card */
+  shout?: string;
 }
 
 export interface CardLayout {
@@ -56,6 +59,41 @@ const track = (ctx: Ctx, px: number): void => {
   // older Safari has no tracking on a canvas: the line is set a little tighter there
   if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${px}px`;
 };
+
+/** Where the shout goes: over the heads of a group the lens has put in the middle (postcard.ts CARD_GROUP), inside the safe box */
+export const SHOUT_BOX: Record<CardFormat, { x: number; y: number; w: number; h: number }> = {
+  story: { x: 540, y: 462, w: 860, h: 370 },
+  wide: { x: 1094, y: 196, w: 700, h: 270 },
+};
+/** The shout in its burst: crimson behind, canary in front, the words heavy and tipped up, as a comic's cover */
+export function printShout(ctx: Ctx, format: CardFormat, text: string): void {
+  const { x, y, w, h } = SHOUT_BOX[format];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.06);
+  const star = (grow: number, colour: string, dx = 0, dy = 0) => {
+    ctx.beginPath();
+    burstPoints(w * grow, h * grow).forEach(([px, py], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, px - (w * grow) / 2 + dx, py - (h * grow) / 2 + dy));
+    ctx.closePath();
+    ctx.fillStyle = colour;
+    ctx.fill();
+  };
+  star(1, 'rgba(12, 16, 19, 0.45)', 8, 12);
+  star(1, CRIMSON);
+  star(0.92, CANARY);
+  let size = h * 0.4;
+  do ctx.font = `800 ${size}px ${DISPLAY}`;
+  while (ctx.measureText(text).width > w * 0.66 && (size -= 2) > 30);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.16;
+  ctx.strokeStyle = PAPER;
+  ctx.strokeText(text, 0, size * 0.04);
+  ctx.fillStyle = '#1b1012';
+  ctx.fillText(text, 0, size * 0.04);
+  ctx.restore();
+}
 
 /** The type, from its last line up; returns the top of the column */
 export function printCard(ctx: Ctx, format: CardFormat, caption: PostcardCaption): number {
@@ -111,6 +149,7 @@ export async function composePostcard(shot: CardShot, format: CardFormat, captio
   const ctx = out.getContext('2d');
   if (!ctx) return null;
   ctx.drawImage(shot[format], 0, 0, width, height);
+  if (caption.shout) printShout(ctx, format, caption.shout);
   printCard(ctx, format, caption);
   const blob = await new Promise<Blob | null>((done) => out.toBlob(done, 'image/png'));
   // let iOS have the memory back now rather than at the next collection

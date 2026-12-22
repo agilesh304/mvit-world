@@ -4334,6 +4334,43 @@
   box-shadow: 0 4px 16px rgb(12 16 19 / 0.4);
   animation: toast-in 200ms ease-out;
 }
+/* "Pongalo Pongal!" over the clay pot while it boils over (seasons/pongal): turmeric letters edged in kaavi red */
+.pongal-cheer {
+  display: block;
+  white-space: nowrap;
+  font-size: clamp(22px, 6.4vh, 38px);
+  line-height: 1.1;
+  font-weight: 900;
+  color: #ffd83d;
+  -webkit-text-stroke: 6px #7d1f16;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 rgb(64 12 8 / 0.5);
+  animation: pongal-cheer 2.4s ease-out both;
+}
+@keyframes pongal-cheer {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-9deg);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.18) rotate(3deg);
+  }
+  20%,
+  84% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) rotate(-2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pongal-cheer {
+    animation: none;
+  }
+}
 /* Sheru Bhai's lines (SheruLayer): a cream card edged in gold, his name in a gold tab. HTML, so never in a selfie's photo */
 /* Sheru Bhai's line (SheruLayer.tsx): anchored just over his mane, hanging up from its bottom edge with a tail down to him */
 .sheru-say {
@@ -4460,6 +4497,244 @@
 @media (pointer: coarse) {
   .say-bar {
     bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 196px);
+  }
+}
+
+/* ---- The quick reactions (ui/SayBar.tsx): on a desktop a row along the bottom; on a phone a pad over Jump, under the right thumb */
+.say-bar.is-emotes {
+  align-items: stretch;
+  flex-wrap: nowrap;
+}
+.emote-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 68px;
+  min-height: 56px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.07);
+  color: #fbfaf6;
+  transition: background 120ms, border-color 120ms, opacity 160ms, transform 90ms;
+}
+.emote-pad:hover {
+  border-color: #ffd75a;
+  background: rgb(255 215 90 / 0.18);
+}
+.emote-pad:active {
+  transform: scale(0.92);
+}
+.emote-pad.is-point {
+  border-color: rgb(255 215 90 / 0.7);
+  background: rgb(200 16 46 / 0.55);
+}
+.emote-pad-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+.emote-pad-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.1;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.say-bar.is-cooling .emote-pad {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.say-bar-side {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  gap: 5px;
+}
+.say-bar-tab {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-height: 26px;
+  flex: 1;
+  border-radius: 9px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(20 25 29 / 0.86);
+  color: rgb(251 250 246 / 0.85);
+  font-size: 14px;
+  line-height: 1;
+}
+.say-bar.is-phrases .say-bar-side {
+  flex-direction: row-reverse;
+}
+.say-bar.is-touch {
+  left: auto;
+  right: max(0.6rem, env(safe-area-inset-right));
+  translate: none;
+}
+/* an upright phone: one row over the action prompts, its two tabs standing on the right end of it */
+.say-bar.is-touch.is-emotes {
+  gap: 4px;
+  padding: 5px;
+}
+.say-bar.is-touch .emote-pad {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 2px 3px;
+}
+.say-bar.is-touch .emote-pad-label {
+  font-size: 9.5px;
+}
+.say-bar.is-touch .say-bar-side {
+  position: absolute;
+  right: 5px;
+  bottom: calc(100% + 5px);
+  flex-direction: row-reverse;
+}
+.say-bar.is-touch .say-bar-tab {
+  flex: none;
+  width: 38px;
+  height: 34px;
+}
+/* a phone held sideways: two by three between the minimap and Jump, the tabs down its left side */
+@media (orientation: landscape) and (max-height: 480px) {
+  .say-bar.is-touch {
+    right: max(0.5rem, env(safe-area-inset-right));
+    bottom: 96px;
+  }
+  .say-bar.is-touch.is-emotes {
+    display: grid;
+    grid-template-columns: repeat(2, 46px);
+    gap: 3px;
+    padding: 4px;
+  }
+  .say-bar.is-touch .emote-pad {
+    min-width: 0;
+    min-height: 0;
+    height: clamp(37px, 10.7vh, 42px);
+  }
+  .say-bar.is-touch .say-bar-side {
+    right: calc(100% + 5px);
+    bottom: auto;
+    top: 0;
+    flex-direction: column;
+  }
+  .say-bar.is-touch.is-phrases {
+    max-width: 374px;
+    bottom: 128px;
+  }
+  .say-bar.is-touch .say-pill {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+}
+
+/* ---- A standoff (presence/emotes.ts, the three Spider-Men): the shout over it, and the button that makes it a postcard */
+.standoff-shout {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 104px;
+  animation: standoff-in 380ms cubic-bezier(0.2, 1.7, 0.4, 1) both, standoff-rock 1.35s 400ms ease-in-out infinite;
+}
+.standoff-shout svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 5px 8px rgb(12 16 19 / 0.45));
+}
+.standoff-shout-back {
+  fill: #c8102e;
+}
+.standoff-shout-front {
+  fill: #ffd23f;
+}
+.standoff-shout b {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #1b1012;
+  white-space: nowrap;
+  -webkit-text-stroke: 3px #fbfaf6;
+  paint-order: stroke fill;
+}
+@keyframes standoff-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+}
+@keyframes standoff-rock {
+  0%, 100% {
+    transform: scale(1) rotate(-4deg);
+  }
+  50% {
+    transform: scale(1.05) rotate(-1deg);
+  }
+}
+.standoff-snap {
+  position: fixed;
+  z-index: 32;
+  left: 50%;
+  bottom: max(0.9rem, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 2px solid #ffd23f;
+  background: #c8102e;
+  color: #fbfaf6;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 8px 26px rgb(12 16 19 / 0.45);
+  animation: standoff-snap-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.standoff-snap:active {
+  scale: 0.96;
+}
+@keyframes standoff-snap-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.8);
+  }
+}
+/* it is what the moment is for: Talk, Wave and Chat step aside while it is up */
+#root:has(.standoff-snap) :is(.touch-action, .touch-wave) {
+  visibility: hidden;
+}
+/* an upright phone: over the thumb stick and Jump */
+@media (max-width: 480px) and (orientation: portrait) {
+  .standoff-snap {
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 138px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .standoff-shout {
+    animation: none;
+    transform: rotate(-4deg);
+  }
+  .standoff-snap {
+    animation: none;
   }
 }
 

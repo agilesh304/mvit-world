@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { SEATED_LIFT, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
+import { SEATED_LIFT, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLean, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
 import { BIKE } from '../world/bicycle';
 import { PLAYER_REST_HEIGHT, playerLook } from '../characters/AvatarKit';
 import { HERO_REMOTES, HeroCrowd, heroLookOf, remoteSelfieHand } from '../characters/heroCrowd';
@@ -12,6 +12,8 @@ import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
 import { MAX_CROWD } from '../presence/crowd';
 import { npcWaveNow, waveAmount } from '../presence/flair';
+import { emoteKind } from '../presence/emotes';
+import { newOldEmote, oldEmote } from '../characters/emotePose';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
 import { theirGreeting } from '../presence/greetHere';
 import { PHONE_HIDE, SHUTTER_FLASH } from '../characters/AvatarKit';
@@ -45,6 +47,7 @@ const _viewProjection = new THREE.Matrix4();
 const _pose: NpcPose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const _phoneHand = new THREE.Vector3();
 const _greetHand = new THREE.Vector3();
+const _oldEmote = newOldEmote();
 const _greet: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
 /** Another player's selfie on the old body (no phone arm to aim): the wave for the wave pose, else the arm held out at shoulder height */
 const SNAP_ARM = 4.5;
@@ -159,22 +162,28 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
         setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, p.hat), p.id.length + p.id.charCodeAt(0));
       }
       // on a cycle (world/bicycle.ts) the old body sits up on the saddle as on a bench; the hero's own pose lifts it (heroRig.ts `ride`)
-      _dummy.position.set(p.x, p.y + (BIKE.saddle[1] + SEATED_LIFT) * p.rideOn, p.z);
+      // a quick reaction (presence/emotes.ts), as on their own screen
+      const show = p.emoteShow;
+      const old = show.w > 0 ? oldEmote(show.code, show.t, show.w, _oldEmote) : null;
+      _dummy.position.set(p.x, p.y + (BIKE.saddle[1] + SEATED_LIFT) * p.rideOn + (old ? old.hop : 0), p.z);
       _dummy.rotation.set(0, p.yaw, 0);
       _dummy.updateMatrix();
       bodies.setMatrixAt(slot, _dummy.matrix);
       _dummy.position.y = p.y;
-      setAvatarStride(bodies, slot, p.phase, p.stride);
+      if (old?.stride) setAvatarStride(bodies, slot, old.stride.phase, Math.max(p.stride, old.stride.amount));
+      else setAvatarStride(bodies, slot, p.phase, p.stride);
+      setAvatarLean(bodies, slot, old ? old.lean : null, 0, p.id.length + p.id.charCodeAt(0));
       // Selfie Mode: the phone comes up as it does on their own screen (eased, crowd.ts), the pose with it
       const snap = p.snap * p.snap * (3 - 2 * p.snap);
       // a move together (presence/greet.ts), worked out here as on their screen: the right hand out, or a selfie guest's wave
       const greet = theirGreeting(p, _greet);
       const greetArm = greet.kind === 'shake' || greet.kind === 'bump' ? greet.amount : 0;
-      const waved = Math.max(waveAmount(p.waved), greet.kind === 'selfie' ? greet.amount : 0);
+      const waved = Math.max(waveAmount(p.waved), greet.kind === 'selfie' ? greet.amount : 0, emoteKind(show.code) === 'wave' ? show.w : 0);
       if (snap > 0.02 && p.snapPose === 1) setAvatarWave(bodies, slot, snap);
       else if (snap > 0.02) setAvatarCarry(bodies, slot, SNAP_ARM * snap);
       else if (greetArm > 0.05 && waved === 0) setAvatarCarry(bodies, slot, 2.5 + greetArm);
-      else setAvatarWave(bodies, slot, waved);
+      else if (old && old.carry > 0.05 && waved === 0) setAvatarCarry(bodies, slot, old.carry);
+      else setAvatarWave(bodies, slot, Math.max(waved, old ? old.wave : 0));
       setAvatarSit(bodies, slot, Math.max(p.sit ? 1 : 0, 0.85 * p.rideOn));
       if (heroes && p.card.style === 'boy' && p.card.skin === 0) {
         Object.assign(heroPose, {
@@ -195,6 +204,9 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
           ride: p.rideOn,
           rideCrank: p.rideParts.crank,
           rideSteer: p.rideParts.steer,
+          emote: show.code,
+          emoteW: show.w,
+          emoteT: show.t,
         });
         if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
           const at = GREET_HAND[greet.kind];

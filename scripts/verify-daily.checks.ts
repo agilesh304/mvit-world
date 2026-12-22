@@ -291,7 +291,7 @@ export async function dailyChecks(check: Check): Promise<void> {
     const clock = (mode: 'auto' | 'on' | 'off', t: string, q = '', preview = false) => new NyClock(readNyFlags(q, preview), ist(t)).at(ist(t), mode).live;
     const party = !clock('auto', '2026-12-29T23:00:00') && clock('auto', '2026-12-30T00:00:01') && !clock('auto', '2027-01-03T00:00:00') && clock('on', '2027-02-10T20:00:00') && !clock('off', '2026-12-31T20:00:00');
     check('the campus changes by itself in India\'s time: Christmas on Dec 25 and to the end of Dec 29, New Year asleep Dec 23 to 29, on from Dec 30 00:00 to Jan 2 23:59, off on Jan 3; Supabase\'s switch holds any of them on or off',
-      wrong.length === 0 && held && party && seasonPlugin('newyear').id === 'newyear' && !!seasonPlugin('newyear').PropsLayer && seasonPlugin('pongal').id === 'default', wrong.join('; ') || (held ? '' : 'the switches'));
+      wrong.length === 0 && held && party && seasonPlugin('newyear').id === 'newyear' && !!seasonPlugin('newyear').PropsLayer && seasonPlugin('pongal').id === 'pongal' && !!seasonPlugin('pongal').PropsLayer, wrong.join('; ') || (held ? '' : 'the switches'));
 
     // ?newyear=1 is for Preview and local hosts
     const july = at('2026-07-09T12:00:00');

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useCopy } from '../../core/copy/VibeContext';
 import { useStore } from '../../core/activities/store';
 import { SELFIE_POSES, selfiePose, selfieReach, setSelfieReach } from '../../core/selfie/selfie';
-import { cardFormat, chooseCardFormat, chooseSnapMode, snapMode, type SnapMode } from '../../core/selfie/postcard';
+import { cardFormat, cardRig, chooseCardFormat, chooseSnapMode, snapMode, type SnapMode } from '../../core/selfie/postcard';
 
 interface SelfieHUDProps {
   isTouchDevice: boolean;
@@ -28,6 +28,8 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
   const mode = useStore(snapMode);
   const format = useStore(cardFormat);
   const card = mode === 'card';
+  // a standoff's postcard (presence/emotes.ts): everybody in it keeps their pose, and it is no selfie: only the frame, the shape, the shutter
+  const group = card && cardRig.group !== null;
   const [hint, setHint] = useState(true);
   useEffect(() => {
     setHint(true);
@@ -46,6 +48,7 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
       }
       if (e.repeat) return;
       if (e.key === 'Escape' || e.code === 'KeyP') onExit();
+      else if (cardRig.group && e.code !== 'KeyX') return;
       else if (e.code === 'KeyE' && onRain) onRain();
       else if (e.code === 'KeyC') chooseSnapMode(snapMode.get() === 'card' ? 'selfie' : 'card');
       else if (e.code === 'KeyX' && snapMode.get() === 'card') chooseCardFormat(cardFormat.get() === 'story' ? 'wide' : 'story');
@@ -77,7 +80,7 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
           <span aria-hidden="true" className="text-[15px] leading-none">✕</span>
           {!isTouchDevice && <kbd className="key">Esc</kbd>}
         </button>
-        <div className="selfie-modes pointer-events-auto" role="radiogroup" aria-label={copy.postcard.camera} data-ui-control="true">
+        {!group && <div className="selfie-modes pointer-events-auto" role="radiogroup" aria-label={copy.postcard.camera} data-ui-control="true">
           {MODES.map((m) => (
             <button
               key={m}
@@ -93,10 +96,10 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
               {m === 'card' ? copy.postcard.button : copy.selfie.button}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
-      {hint && <div key={mode} className="selfie-hint">{(card ? copy.postcard : copy.selfie).hint(isTouchDevice)}</div>}
+      {hint && !group && <div key={mode} className="selfie-hint">{(card ? copy.postcard : copy.selfie).hint(isTouchDevice)}</div>}
 
       <div className="selfie-kit" data-ui-control="true">
         <div className="selfie-poses">
@@ -112,7 +115,7 @@ export const SelfieHUD: React.FC<SelfieHUDProps> = ({ isTouchDevice, onShutter, 
               {!isTouchDevice && <kbd className="key">E</kbd>}
             </button>
           )}
-          {SELFIE_POSES.map((p, i) => (
+          {!group && SELFIE_POSES.map((p, i) => (
             <button
               key={p}
               type="button"

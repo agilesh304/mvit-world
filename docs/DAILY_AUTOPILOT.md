@@ -84,10 +84,10 @@ On the site, `?day=2026-12-31` shows the bank's page for a date (never asks `/ap
 ## Seasons
 
 `src/seasons/calendar.ts`, in India's time, every year: Christmas December 1 to the end of December 29; **New Year December 30 00:00 to January 2
-23:59**; Pongal January 12 to 18 (the switch and the dates are there, **no decor is built yet**, so the campus looks as usual). `campus_seasons`
+23:59**; **Pongal January 14 00:00 to January 17 23:59** (Bhogi to Kaanum Pongal). `campus_seasons`
 holds any of them on or off whatever the date. Christmas held on during New Year's days keeps the tree, with New Year's party inside it.
 
-`?newyear=1`, `&nycountdown=1`, `&nyshow=N` and `?season=newyear` work on Preview and local hosts only.
+`?newyear=1`, `&nycountdown=1`, `&nyshow=N`, `?season=newyear`, `?pongal=1` and `?season=pongal` work on Preview and local hosts only.
 
 ## If something looks wrong
 

@@ -32,7 +32,7 @@ import { TITLE_POSE, titleStage } from '../scenic/titleShot';
 import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
 import { SELFIE, cardLens, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
-import { CARD, bearingScore, cardBearing, cardFormat, cardRig, guideFov, landmarkInView, landmarks, roomPast, snapMode, type SnapMode } from '../selfie/postcard';
+import { CARD, CARD_GROUP, STAND_VIEW, bearingScore, cardBearing, cardFormat, cardRig, guideFov, landmarkInView, landmarks, roomPast, snapMode, standLens, standView, type SnapMode } from '../selfie/postcard';
 import { greetMove } from '../presence/flair';
 import { GREET } from '../presence/greet';
 import { crowd } from '../presence/campusNet';
@@ -310,6 +310,9 @@ export const Player: React.FC<PlayerProps> = ({
   /** Selfie Mode: on last frame, and the lens's distance as it eases to the goal (walls shorten it at once) */
   const wasSelfie = useRef<SnapMode | null>(null);
   const selfieReachNow = useRef<number>(SELFIE.reach.arm);
+  /** a standoff's lens: the bearing it comes round to (null: there, or the player is looking round for themselves) */
+  const standGoal = useRef<number | null>(null);
+  const wasStanding = useRef(false);
 
   // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
   useEffect(() => {
@@ -472,7 +475,7 @@ export const Player: React.FC<PlayerProps> = ({
     // One camera for every view, with BVH wall collision when in street-level range
     // (one NaN would otherwise stick in these lerped values forever and blank the view)
     if (!Number.isFinite(camYaw.current)) camYaw.current = PLAYER_SPAWN.yaw;
-    if ((shot.amount > 0 || selfieRig.shown > 0) && isFiniteVec3(ownCamera.current)) camera.position.copy(ownCamera.current);
+    if ((shot.amount > 0 || selfieRig.shown > 0 || standView.k > 0) && isFiniteVec3(ownCamera.current)) camera.position.copy(ownCamera.current);
 
     // Keys and thumb stick, length 0..1
     const keys = getKeys();
@@ -1047,9 +1050,63 @@ export const Player: React.FC<PlayerProps> = ({
       camera.rotateX(-felt.pitch * w);
       camera.rotateZ(-felt.roll * w);
     }
+    // ---- A standoff (presence/emotes.ts, the three Spider-Men): the lens comes in on everybody in it, over the player's own view, and round to
+    // the nearest side the pointing reads from. A drag still walks it round them
+    const standing = standView.on && cameraMode !== 'drone' && shot.amount === 0 && isFiniteVec3(pos);
+    if (standing !== wasStanding.current) {
+      wasStanding.current = standing;
+      standGoal.current = null;
+      if (standing) {
+        let most = -Infinity;
+        _selfieHead.set(standView.x, target.y + SELFIE.head, standView.z);
+        for (const bearing of standView.bearings) {
+          _rayDir.set(Math.sin(bearing), STAND_VIEW.pitch, Math.cos(bearing)).normalize();
+          const free = Math.min(wallDistance(_selfieHead, _rayDir, STAND_VIEW.reach), clampToCanopies(_selfieHead, _rayDir, STAND_VIEW.reach, liveCanopies, true));
+          const off = Math.abs(Math.atan2(Math.sin(bearing - camYaw.current), Math.cos(bearing - camYaw.current)));
+          const score = Math.min(free, STAND_VIEW.reach) - off * 0.45;
+          if (score > most) {
+            most = score;
+            standGoal.current = bearing;
+          }
+        }
+      }
+    }
+    standView.k = THREE.MathUtils.clamp((Number.isFinite(standView.k) ? standView.k : 0) + ((standing ? 1 : -1) * dt) / STAND_VIEW.blend, 0, 1);
+    if (standView.k > 0) {
+      if (isDragging.current || !standing) standGoal.current = null;
+      if (standGoal.current !== null) {
+        const off = Math.atan2(Math.sin(standGoal.current - camYaw.current), Math.cos(standGoal.current - camYaw.current));
+        camYaw.current += off * (1 - Math.exp(-4.5 * dt));
+        if (Math.abs(off) < 0.01) standGoal.current = null;
+      }
+      const aspect = size.width / Math.max(1, size.height);
+      const view3 = standLens(aspect);
+      _selfieHead.set(standView.x, target.y + SELFIE.head, standView.z);
+      const aim = (reach: number) => selfieLens(_selfiePos, _selfieLook, _selfieHead, camYaw.current, STAND_VIEW.pitch, reach, aspect, _selfieQuat, view3);
+      aim(STAND_VIEW.reach);
+      _rayDir.subVectors(_selfiePos, _selfieHead).normalize();
+      const free = Math.min(wallDistance(_selfieHead, _rayDir, STAND_VIEW.reach + SELFIE.wallGap) - SELFIE.wallGap, clampToCanopies(_selfieHead, _rayDir, STAND_VIEW.reach, liveCanopies, true));
+      if (free < STAND_VIEW.reach) aim(Math.max(STAND_VIEW.minReach, free));
+      if (isFiniteVec3(_selfiePos) && Number.isFinite(_selfieQuat.w)) {
+        const k = standView.k * standView.k * (3 - 2 * standView.k);
+        standView.lens.x = _selfiePos.x;
+        standView.lens.z = _selfiePos.z;
+        camera.position.lerp(_selfiePos, k);
+        camera.quaternion.slerp(_selfieQuat, k);
+        bobApplied.current.multiplyScalar(1 - k);
+        const lens = camera as THREE.PerspectiveCamera;
+        if (lens.isPerspectiveCamera) {
+          lens.fov += (view3.fov - lens.fov) * k;
+          lens.updateProjectionMatrix();
+        }
+        bodyFade.current += (1 - bodyFade.current) * k;
+      }
+    }
     // ---- Selfie Mode (selfie.ts): the lens is the phone in the hero's hand, blended in over the player's own view and back out. A postcard
     // (postcard.ts) stands the lens a few steps off instead, the landmark the player was looking at beside them
     const card = snapMode.get() === 'card';
+    // a standoff's postcard (presence/emoteHere.ts) is of the group: the lens goes by their middle, and nobody is turned to it
+    const group3 = card ? cardRig.group : null;
     if (selfieMode && wasSelfie.current !== snapMode.get()) {
       // the lens starts on the follow camera's side: the hero turns round, and the place they were looking at is behind them. Seated (Sheru
       // Bhai's sofa) the hero cannot turn: the lens starts in front, round to the left hand, where whoever sits on that side is in the picture
@@ -1059,7 +1116,30 @@ export const Player: React.FC<PlayerProps> = ({
       selfieRig.yaw = held !== null ? held + side : from;
       selfieRig.pitch = card ? CARD.pitch.start : SELFIE.pitch.start;
       selfieReachNow.current = card ? cardRig.reach : selfieRig.reach;
-      if (card && held === null && isFiniteVec3(pos)) {
+      if (group3) {
+        _selfieHead.set(group3.x, target.y + SELFIE.head, group3.z);
+        let most = -Infinity;
+        for (const climb of CARD_GROUP.climb)
+          for (const bearing of group3.bearings)
+            for (const step of CARD_GROUP.sidestep) {
+              const yaw = bearing + step;
+              cardLens(_selfiePos, _selfieLook, _selfieHead, yaw, climb, cardRig.reach, cardFormat.get());
+              _rayDir.subVectors(_selfiePos, _selfieHead).divideScalar(cardRig.reach);
+              const free = Math.min(
+                roomPast(_selfieHead, _rayDir, cardRig.reach, liveShrubs),
+                wallDistance(_selfieHead, _rayDir, cardRig.reach + SELFIE.wallGap) - SELFIE.wallGap,
+                clampToCanopies(_selfieHead, _rayDir, cardRig.reach, liveCanopies, true)
+              );
+              // room for everybody first, then a bearing the meme reads from, then the side the player was looking from
+              const off = Math.abs(Math.atan2(Math.sin(yaw - camYaw.current), Math.cos(yaw - camYaw.current)));
+              const score = Math.min(free, cardRig.reach) - Math.abs(step) * 0.8 - climb * 0.6 - off * 0.12;
+              if (score > most) {
+                most = score;
+                selfieRig.yaw = yaw;
+                selfieRig.pitch = climb;
+              }
+            }
+      } else if (card && held === null && isFiniteVec3(pos)) {
         const all = landmarks(cardRig.christmas);
         const mark = all.find((l) => l.id === cardRig.want) ?? landmarkInView(target.x, target.z, from, all);
         const best = mark ? cardBearing(target.x, target.z, mark, cardRig.reach) : from;
@@ -1089,9 +1169,13 @@ export const Player: React.FC<PlayerProps> = ({
     wasSelfie.current = selfieMode ? snapMode.get() : null;
     selfieRig.shown = THREE.MathUtils.clamp(selfieRig.shown + ((selfieMode ? 1 : -1) * dt) / SELFIE.blend, 0, 1);
     if (!Number.isFinite(selfieRig.shown)) selfieRig.shown = 0;
+    if (!selfieMode && selfieRig.shown === 0 && cardRig.group) {
+      cardRig.group = null;
+      cardRig.reach = CARD.reach.start;
+    }
     if (selfieRig.shown > 0 && isFiniteVec3(pos)) {
       const k = selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
-      _selfieHead.set(target.x, target.y + SELFIE.head, target.z);
+      _selfieHead.set(group3 ? group3.x : target.x, target.y + SELFIE.head, group3 ? group3.z : target.z);
       selfieReachNow.current += ((card ? cardRig.reach : selfieRig.reach) - selfieReachNow.current) * (1 - Math.exp(-6 * dt));
       if (!Number.isFinite(selfieReachNow.current)) selfieReachNow.current = SELFIE.reach.arm;
       if (!Number.isFinite(selfieRig.yaw)) selfieRig.yaw = camYaw.current;
@@ -1212,7 +1296,7 @@ export const Player: React.FC<PlayerProps> = ({
     } else if (model && riding && !s.seat) {
       // on a cycle the body faces the way the bike does (eased while it hops on)
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, bikeLive.drive.heading), rideGlide.current ? 1 - Math.exp(-12 * dt) : 1);
-    } else if (model && !s.seat && !combat && selfieRig.shown > 0 && selfieMode) {
+    } else if (model && !s.seat && !combat && selfieRig.shown > 0 && selfieMode && !cardRig.group) {
       // Selfie Mode: face the lens, which is over the left hand
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, selfieFacing(selfieRig.yaw, snapMode.get() === 'card' ? CARD.side : SELFIE.side)), 1 - Math.exp(-10 * dt));
     } else if (model && !s.seat && !combat && greetMove.on) {

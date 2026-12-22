@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { livePlayer } from '../controller/livePlayer';
 import { SELFIE, cardLens, selfieCamera, selfieRig, type CardShot, type SelfieShot } from './selfie';
-import { CARD, CARD_FORMATS, CARD_SIZE } from './postcard';
+import { CARD_FORMATS, CARD_SIZE, cardView } from './postcard';
 
 /**
  * The shutter. No `preserveDrawingBuffer` (that would copy the whole picture every frame, and switching it needs a new canvas and every
@@ -74,7 +74,7 @@ export function captureCard(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera:
       cardLens(_lensPos, _lensLook, selfieRig.head, selfieRig.yaw, selfieRig.pitch, selfieRig.reachNow, format, _lensQuat);
       lens.position.copy(_lensPos);
       lens.quaternion.copy(_lensQuat);
-      lens.fov = CARD.fov[format];
+      lens.fov = cardView(format).fov;
       lens.aspect = width / height;
       lens.updateProjectionMatrix();
       lens.updateMatrixWorld(true);

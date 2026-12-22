@@ -2,6 +2,7 @@ import type { AvatarStyle } from '../characters/avatarMesh';
 import { WEAR_MASK } from '../data/wardrobe';
 import { BIKE_RETURN, RIDER, newRide, stepRide, type RideState } from '../world/bicycle';
 import { HOP, bikeUnder, carrierSeat, type SeatSpot } from './pillion';
+import { EMOTE_HELD, EMOTE_KINDS, EMOTE_SEEN_GAP, newEmoteShow, stepEmoteShow, type EmoteShow, type EmoteState } from './emotes';
 
 /**
  * The other live students on campus, without three.js or a network: what a message may hold, and how everyone is eased between messages.
@@ -42,6 +43,13 @@ export const SNAP_SHOT = 128;
  */
 export const SEAT_SLOT = 512;
 export const SEAT_BENCH = 2048;
+/**
+ * A quick reaction (presence/emotes.ts), in the bench's own bits while the player stands on their feet: its code in EMOTE's three bits and the
+ * count of presses in EMOTE_TURN's two. Rooms pass every bit on, so it needs no change of theirs; clients from before it read these bits only
+ * on a sitter, and see somebody standing
+ */
+export const EMOTE = 512;
+export const EMOTE_TURN = 4096;
 /** On a cycle (world/bicycle.ts): the others draw the bike under them and the rider's pose. Clients from before it see a quick walker */
 export const RIDE = 65536;
 /**
@@ -69,7 +77,8 @@ export const IN_MATCH = 8388608;
 export const BITS = 16777215;
 /** This screen's own player, as a rider a passenger is paired with (never a channel id: those are the hub's 'hub' or a peer's own) */
 export const ME = '#me';
-/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it, 65536 riding,
+/** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 a sitter's bench and the place on it, or a
+ *  standing player's quick reaction, 65536 riding,
  *  131072 on a back seat, 262144..2097152 on Santa's sleigh and its seat, 4194304 a sparkler in the hand) */
 export type PoseRow = [number, number, number, number, number];
 /** The bench a body sits on, as it travels: its index in SEATS and the place (0 left, 1 middle, 2 right) */
@@ -136,6 +145,11 @@ export interface LivePerson {
   sleighSeat: number;
   /** a New Year sparkler in the hand (SPARKLER) */
   sparkler: boolean;
+  /** a quick reaction (EMOTE): its code (0 none) and count, the seconds since it was seen to begin, and how far the body is in it */
+  emote: number;
+  emoteTurn: number;
+  emoteAgo: number;
+  emoteShow: EmoteShow;
   /** in a match or a game that has their screen (IN_MATCH): not to be called into a duel */
   inMatch: boolean;
   /**
@@ -229,7 +243,7 @@ export function readPose(raw: unknown): PoseRow | null {
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
   return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false, sleighSeat = -1, sparkler = false): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false, sleighSeat = -1, sparkler = false, emote: EmoteState | null = null): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
   const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
   const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
@@ -237,7 +251,8 @@ export const packPose = (x: number, y: number, z: number, yaw: number, hat: bool
   const benched = sit && seat && Number.isInteger(seat.bench) && seat.bench >= 0 && seat.bench < 31 && Number.isInteger(seat.slot) && seat.slot >= 0 && seat.slot < 3;
   const bench = benched ? (seat.slot + 1) * SEAT_SLOT + (seat.bench + 1) * SEAT_BENCH : 0;
   const sleigh = sit && !ride && !pillion && Number.isInteger(sleighSeat) && sleighSeat >= 0 && sleighSeat < 6 ? SLEIGH + (sleighSeat + 1) * SLEIGH_SEAT : 0;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion || sleigh ? 0 : bench) + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0) + sleigh + (sparkler && !ride && !sleigh ? SPARKLER : 0)];
+  const reaction = emote && !sit && !ride && Number.isInteger(emote.code) && emote.code > 0 && emote.code <= EMOTE_KINDS.length ? emote.code * EMOTE + (((Math.trunc(emote.turn) % 4) + 4) % 4) * EMOTE_TURN : 0;
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion || sleigh ? 0 : bench) + reaction + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0) + sleigh + (sparkler && !ride && !sleigh ? SPARKLER : 0)];
 };
 /** The sleigh seat in a place's bits (0..5), or -1 */
 export function readSleighSeat(bits: number): number {
@@ -250,6 +265,12 @@ export function readSeat(bits: number): SeatState | null {
   const slot = ((bits >> 9) & 3) - 1;
   const bench = ((bits >> 11) & 31) - 1;
   return (bits & 2) && slot >= 0 && bench >= 0 ? { bench, slot } : null;
+}
+/** The quick reaction in a place's bits, or null: only somebody on their feet has one (a sitter's bits there are the bench) */
+export function readEmote(bits: number): EmoteState | null {
+  if (bits & (2 | RIDE)) return null;
+  const code = (bits >> 9) & 7;
+  return code > 0 && code <= EMOTE_KINDS.length ? { code, turn: (bits >> 12) & 3 } : null;
 }
 /** The selfie in a place's bits, or null */
 export function readSnap(bits: number): SnapState | null {
@@ -327,7 +348,7 @@ export class LiveCrowd {
         const spare = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id));
         if (spare) this.people.delete(spare.id);
       }
-      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, inMatch: false, heldUntil: 0 });
+      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, emote: 0, emoteTurn: 0, emoteAgo: 1e9, emoteShow: newEmoteShow(), inMatch: false, heldUntil: 0 });
     }
   }
 
@@ -375,7 +396,16 @@ export class LiveCrowd {
     if (p.away) {
       p.placed = false;
       p.snapOn = false;
+      p.emote = 0;
       return;
+    }
+    // a new reaction starts at most every EMOTE_SEEN_GAP: a quicker one is only taken if it is still there once that is over
+    const emote = readEmote(row[4]);
+    if (!emote) p.emote = 0;
+    else if ((emote.code !== p.emote || emote.turn !== p.emoteTurn) && p.emoteAgo >= EMOTE_SEEN_GAP) {
+      p.emote = emote.code;
+      p.emoteTurn = emote.turn;
+      p.emoteAgo = 0;
     }
     const first = !p.placed;
     const now = this.clock;
@@ -507,6 +537,9 @@ export class LiveCrowd {
     for (const p of this.people.values()) {
       p.waved += dt;
       p.saidAgo += dt;
+      p.emoteAgo += dt;
+      if (p.emoteAgo > EMOTE_HELD) p.emote = 0;
+      stepEmoteShow(p.emoteShow, p.emote, p.emoteTurn, dt);
       p.snapAgo += dt;
       p.snap = Math.min(1, Math.max(0, p.snap + ((p.snapOn ? 1 : -1) * dt) / SNAP_BLEND));
       const [px, pz] = [p.x, p.z];

@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SEATED_LIFT, carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { useStore } from '../activities/store';
-import { greetMove, liveBody, playerWear, santaHat, waveNow } from '../presence/flair';
+import { emoteNow, greetMove, liveBody, playerEmote, playerWear, santaHat, waveNow } from '../presence/flair';
+import { emoteKind, stepEmoteShow } from '../presence/emotes';
+import { newOldEmote, oldEmote } from './emotePose';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
 import { myGreeting } from '../presence/greetHere';
 import { carry, carryPose, stepCarry } from '../canteen/carry';
@@ -15,7 +17,7 @@ import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatri
 import { SPLASH } from '../league/leagueRules';
 import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroArmLength, heroEnabled, heroHand, heroShoulderP, poseHero, type HeroPose } from './heroRig';
 import { WEAR_MASK } from '../data/wardrobe';
-import { CARD, snapMode } from '../selfie/postcard';
+import { CARD, cardRig, snapMode } from '../selfie/postcard';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 import { loungeWarmth } from '../world/vipCorner';
 import { BIKE, bikeLive } from '../world/bicycle';
@@ -56,6 +58,7 @@ const _bodyQ = new THREE.Quaternion();
 const _shoulder = new THREE.Vector3();
 const _phoneHand = new THREE.Vector3();
 const _greetHand = new THREE.Vector3();
+const _oldEmote = newOldEmote();
 const _greet: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
 /** Selfie Mode's phone shows in the hand while it comes up and goes down; past this much of the way the lens is the phone, and it folds away
  *  (it would fill the picture) */
@@ -280,15 +283,22 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // a move together (presence/greet.ts): the right hand out to the partner's; a selfie guest waves
     const greet = myGreeting(_greet);
     const greetArm = !lg && (greet.kind === 'shake' || greet.kind === 'bump') ? greet.amount : 0;
-    const wave = lg ? 0 : Math.max(waveNow(), greet.kind === 'selfie' ? greet.amount : 0);
+    // a quick reaction (presence/emotes.ts): on foot only, and let go of as it began to walk
+    const show = playerEmote.show;
+    stepEmoteShow(show, lg || ride > 0.02 || sitRef.current > 0.05 ? 0 : emoteNow(), playerEmote.turn, dt);
+    const reacting = emoteKind(show.code);
+    const old = hero ? null : oldEmote(show.code, show.t, show.w, _oldEmote);
+    const wave = lg ? 0 : Math.max(waveNow(), greet.kind === 'selfie' ? greet.amount : 0, reacting === 'wave' ? show.w : 0, old ? old.wave : 0);
     // Selfie Mode (core/selfie): the hero raises the phone and poses; the old body only has the wave to offer
-    const selfie = lg ? 0 : selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
+    // (a standoff's picture is of the standoff: nobody lets go of their pose for it)
+    const selfie = lg || cardRig.group ? 0 : selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
     const pose = SELFIE_POSES.indexOf(selfiePose.get());
     const card = snapMode.get() === 'card';
     if (!hero && selfie > 0.5 && pose === 1) setAvatarWave(body, 0, selfie);
     else if (wave > 0) setAvatarWave(body, 0, wave);
     // the old body greets with the arm it has: held out in front
     else if (!hero && greetArm > 0.05) setAvatarCarry(body, 0, 2.5 + greetArm);
+    else if (old && old.carry > 0.05) setAvatarCarry(body, 0, old.carry);
     else setAvatarCarry(body, 0, lg ? leagueArm : hand.arm);
     liveBody.sit = sitRef.current;
     if (body3.current?.parent) {
@@ -298,9 +308,10 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // the upper body bends with the aim and into a sprint (a match only: the channel is the idle phase's otherwise)
     const leanGoal = lg && !leagueBody.down ? LOCOMOTION.aimLean * Math.max(-0.9, Math.min(1.1, leagueAim.aimPitch)) * (1 - league.crouch * 0.5) + (isRunningRef.current && ahead > 1 ? LOCOMOTION.sprintLean : 0) : 0;
     league.lean += (leanGoal - league.lean) * (1 - Math.exp(-10 * dt));
-    if (lg) {
-      setAvatarLean(body, 0, league.lean, league.hip);
+    if (lg || old) {
+      setAvatarLean(body, 0, old ? old.lean : league.lean, old ? 0 : league.hip);
       league.packed = true;
+      if (old?.stride) setAvatarStride(body, 0, old.stride.phase, Math.max(state.amount, old.stride.amount));
     } else if (league.packed) {
       league.packed = false;
       league.lean = league.hip = 0;
@@ -310,7 +321,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     leagueBody.crouchShown = drop / CROUCH_DROP;
     const dip = LOCOMOTION.landDrop * landing;
     if (body3.current) {
-      body3.current.position.y = -PLAYER_REST_HEIGHT - drop - dip + (BIKE.saddle[1] + SEATED_LIFT) * oldRide;
+      body3.current.position.y = -PLAYER_REST_HEIGHT - drop - dip + (BIKE.saddle[1] + SEATED_LIFT) * oldRide + (old ? old.hop : 0);
       body3.current.rotation.x = 0.38 * league.down;
       // and leans with the bike into a turn, about the line where its wheels meet the ground
       body3.current.rotation.z = -bikeLive.roll * ride;
@@ -366,6 +377,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         ride,
         rideCrank: bikeLive.ride.crank,
         rideSteer: bikeLive.ride.steer,
+        emote: show.code,
+        emoteW: show.w,
+        emoteT: show.t,
       });
       if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
         const at = GREET_HAND[greet.kind];
@@ -424,7 +438,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     peek.on = !lg && hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     peek.arm = hand.arm;
     // the snack waits out of sight while that hand holds the phone (the lens: nothing of it in the picture), and through a postcard's poses
-    held.visible = !lg && hand.shown && carry.id !== null && selfie < 0.05 && (peek.on || (fadeRef.current > 0.1 && wave === 0));
+    held.visible = !lg && hand.shown && carry.id !== null && selfie < 0.05 && show.w === 0 && (peek.on || (fadeRef.current > 0.1 && wave === 0));
     if (held.visible && !peek.on) {
       if (hero) heroHand(hero, held.position);
       else carryHand(held.position, hand.arm, state.phase, state.amount, sitRef.current);
