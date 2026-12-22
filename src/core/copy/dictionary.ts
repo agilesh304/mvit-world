@@ -2,7 +2,7 @@ import type { CameraMode } from '../controller/viewModes';
 import type { LossReason } from '../activities/types';
 import type { CalloutKind } from '../activities/penFight/match';
 import type { STYLE_XP } from '../data/progressRules';
-import type { MilestoneId, StoryCategory, TwoVoices } from '../data/types';
+import type { MilestoneId, TwoVoices } from '../data/types';
 import type { DistrictZone } from '../world/layout';
 import type { DayPart } from '../scenic/dayPart';
 import type { Landmark } from '../world/seats';
@@ -181,30 +181,28 @@ export interface Copy {
   npcs: Record<string, { quote: string; bio: string }>;
   daily: {
     dateline(date: string, number: number): string;
-    /** shown when there is no new edition today */
-    earlier(date: string): string;
-    takeLabel: string;
-    source(name: string): string;
-    share: string;
+    /** a picture being shared (the brag card, the Christmas chit) */
     sharing: string;
     shared: string;
     saved: string;
     shareFailed: string;
-    shareText(headline: string): string;
     previous: string;
     next: string;
     close: string;
     goTo(n: number): string;
+    /** in the footer: which page of the paper this is, over what is left of the briefing */
+    page(n: number, of: number): string;
     backPage: string;
-    backPageIntro: string;
+    /** the back page's notice board when nothing is on it, its row of numbers, and the campus tip of the day (one of `boot.tips`) */
+    noNotices: string;
+    stats: { title: string; visits: string; tasks: string; streak: string; attendance: string; days(n: number): string };
+    campusTip: string;
     poll: string;
     voted: string;
     open: string;
     toGo(n: number): string;
     done: string;
     loading: string;
-    categories: Record<StoryCategory, string>;
-    cardFooter: string;
     /**
      * Today's edition (core/data/daily.ts): its cards in the paper. `fresh` is the word on the NEW dots (stand, classroom board, buttons),
      * `slip` the heading of the notice of the day on the campus board
@@ -221,7 +219,6 @@ export interface Copy {
       tip: string;
       code: string;
       wall: string;
-      archive(date: string): string;
     };
   };
   /** On any card that continues below the edge */
@@ -1210,29 +1207,25 @@ const GENERAL: Copy = {
   },
   daily: {
     dateline: (date, number) => `${date}, edition ${number}`,
-    earlier: (date) => `Latest edition, from ${date}`,
-    takeLabel: 'In short',
-    source: (name) => `Read at ${name}`,
-    share: 'Share',
     sharing: 'Preparing image',
     shared: 'Shared',
     saved: 'Image saved',
     shareFailed: 'Could not make the image. Try again',
-    shareText: (headline) => `${headline}. From The MVIT Daily`,
     previous: 'Previous',
     next: 'Next',
     close: 'Close the newspaper',
-    goTo: (n) => `Go to card ${n}`,
+    goTo: (n) => `Go to page ${n}`,
+    page: (n, of) => `Page ${n} of ${of}`,
     backPage: 'Campus Back Page',
-    backPageIntro: 'Hackathons and notices for MVIT students.',
+    noNotices: 'Nothing pinned today. Enjoy the quiet.',
+    stats: { title: 'Campus in numbers', visits: 'campus visits', tasks: "today's tasks", streak: 'your streak', attendance: 'attendance', days: (n) => `${n} ${n === 1 ? 'day' : 'days'}` },
+    campusTip: 'Campus tip',
     poll: 'Poll of the day',
     voted: 'Your vote is saved on this device. Campus totals will appear when the shared poll opens.',
     open: 'Details',
-    toGo: (n) => `${n} more ${n === 1 ? 'headline' : 'headlines'} to finish today's briefing`,
+    toGo: (n) => `${n} more ${n === 1 ? 'page' : 'pages'} for today's briefing`,
     done: "Today's briefing is done",
     loading: 'Fetching the paper',
-    categories: { security: 'Security', ai: 'AI', dev: 'Developer tools', chips: 'Chips', campus: 'Campus' },
-    cardFooter: 'Find the paper stands at mvit-world.pages.dev',
     today: {
       fresh: 'NEW',
       slip: 'NOTICE',
@@ -1245,7 +1238,6 @@ const GENERAL: Copy = {
       tip: 'Exam tip',
       code: 'Remember',
       wall: 'Also on the Digital Board, in the Main Block classroom.',
-      archive: (date) => `Long read, from ${date}`,
     },
   },
   more: 'More below',
@@ -2549,29 +2541,25 @@ const LOCAL: Copy = {
   },
   daily: {
     dateline: (date, number) => `${date}, edition ${number}`,
-    earlier: (date) => `Pudhu paper innum varala. Idhu ${date} paper`,
-    takeLabel: 'Surukkama sonna',
-    source: (name) => `Full story, ${name}`,
-    share: 'Group la podu',
     sharing: 'Image ready aagudhu',
     shared: 'Pottaachu',
     saved: 'Image save aachu',
     shareFailed: 'Image varala. Innoru thadava try pannu',
-    shareText: (headline) => `${headline}. The MVIT Daily la irundhu`,
     previous: 'Munnaadi',
     next: 'Adutha',
     close: 'Paper ah close pannu',
-    goTo: (n) => `Card ${n} ku po`,
+    goTo: (n) => `Page ${n} ku po`,
+    page: (n, of) => `Page ${n} / ${of}`,
     backPage: 'Campus Back Page',
-    backPageIntro: 'OD letter ku reason inga kedaikkum.',
+    noNotices: 'Innaiku notice onnum illa. Nimmadhi ah iru.',
+    stats: { title: 'Campus number la', visits: 'per vandhaanga', tasks: 'innaiku velai', streak: 'un streak', attendance: 'attendance', days: (n) => `${n} naal` },
+    campusTip: 'Campus tip',
     poll: 'Innaiku vote',
     voted: 'Un vote indha phone la save aachu. Campus total, shared poll open aana apram theriyum.',
     open: 'Paaru',
-    toGo: (n) => `Innum ${n} headline. Mudicha coins kedaikkum`,
+    toGo: (n) => `Innum ${n} page, briefing over`,
     done: 'Innaiku paper mudichaachu',
     loading: 'Paper varudhu, oru nimisham',
-    categories: { security: 'Security', ai: 'AI', dev: 'Dev tools', chips: 'Chips', campus: 'Campus' },
-    cardFooter: 'Paper stand enga? mvit-world.pages.dev',
     today: {
       fresh: 'NEW',
       slip: 'NOTICE',
@@ -2584,7 +2572,6 @@ const LOCAL: Copy = {
       tip: 'Exam tip',
       code: 'Nyabagam vechuko',
       wall: 'Main Block class la Digital Board layum idhu irukku.',
-      archive: (date) => `Pazhaya long read, ${date}`,
     },
   },
   more: 'Keezha innum irukku',

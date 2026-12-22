@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActivityOverlayProps } from '../../core/activities/types';
 import { useStore } from '../../core/activities/store';
 import { useCopy, useVibe } from '../../core/copy/VibeContext';
@@ -46,6 +46,25 @@ const ChoiceIcon: React.FC<{ d: string }> = ({ d }) => (
 /** The board's pills: today's concept for everyone, then each department's own */
 type BoardPill = 'TODAY' | ConceptDept;
 export const BOARD_PILLS: readonly BoardPill[] = ['TODAY', ...CONCEPT_DEPTS];
+
+/** The sizes tried for the words on the board's card, largest first (`--k`, index.css .class-tv) */
+const CARD_SIZES = [1.5, 1.4, 1.3, 1.22, 1.15, 1.08, 1.02, 0.96, 0.9, 0.84, 0.78, 0.7] as const;
+/** The card's words as large as the board has room for, whatever the concept's length and the screen's size: down from the largest until all of it fits */
+function useFit(what: string): React.RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    for (const k of CARD_SIZES) {
+      el.style.setProperty('--k', String(k));
+      // where the last block ends by layout, not by scrollHeight: that counts the 6 px slide the words arrive with, and nothing would ever fit
+      const last = el.lastElementChild as HTMLElement | null;
+      const end = last === null ? 0 : last.offsetTop + last.offsetHeight - el.offsetTop;
+      if (end <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) break;
+    }
+  }, [what]);
+  return ref;
+}
 
 const go = (view: ClassView) => {
   sfx.unlock();
@@ -103,9 +122,9 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
       if (today) setClassScreen({ depts, dept: depts[0], subject: today.subject, title: today.title, gist: today.summary, code: today.code, tip: { label: all.daily.today.tip, text: today.tip }, fresh });
     } else if (concepts) {
       const c = concepts[dept].concept;
-      setClassScreen({ depts, dept, subject: c.subject, title: c.title[vibe], gist: c.gist[vibe], fresh });
+      setClassScreen({ depts, dept, subject: c.subject, title: c.title[vibe], gist: c.gist[vibe], tip: { label: copy.board.example, text: c.example[vibe] }, fresh });
     }
-  }, [concepts, today, dept, vibe, isNew, labelsKey, all]);
+  }, [concepts, today, dept, vibe, isNew, labelsKey, all, copy]);
   // read: the NEW dot goes when the reader steps back from the board, so it is still there while they look
   const reading = view === 'board' && settled && dept === null && today !== null;
   useEffect(() => {
@@ -155,6 +174,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
   }
 
   const keys = !isTouchDevice;
+  const fit = useFit([pill, today?.title, concepts?.CSE.day, vibe, w, h, view, settled].join('|'));
   return (
     <div className={`class-ui class-${kind} pointer-events-none fixed inset-0 z-20`}>
       {duel ? null : view === 'door' ? (
@@ -209,7 +229,8 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
         </button>
       )}
       {view === 'board' && settled && card && (
-        <section className={`class-card class-card-in class-board-card pointer-events-auto ${kind === 'portrait' ? 'class-card-below' : ''}`} style={card} aria-live="polite">
+        <section className={`class-card class-card-in class-board-card pointer-events-auto ${kind === 'portrait' ? 'class-card-below' : 'class-board-wide'}`} style={card} aria-live="polite">
+          <div ref={fit} className="class-tv">
           <div className="class-pills" role="tablist" aria-label={copy.board.depts}>
             {BOARD_PILLS.map((d, i) => (
               <button key={d} type="button" role="tab" aria-selected={d === pill} data-ui-control="true" className={`class-pill ${d === pill ? 'class-pill-on' : ''}`} onClick={() => pick(d)}>
@@ -240,6 +261,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
           ) : (
             <p className="class-card-body">{copy.board.loading}</p>
           )}
+          </div>
         </section>
       )}
       {view === 'door' && picking && !duel && <DodgeChallenge onClose={() => setPicking(false)} />}

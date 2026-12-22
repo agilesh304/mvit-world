@@ -59,7 +59,7 @@ const [GX, , GZ] = ENTRANCE_ARCH_SPEC.position;
 const GATE_FRONT = GZ + 1.25 / 2 + 0.32;
 const [canteenX, canteenZ] = atCanteen(0, 0.78);
 export const LANTERNS: LanternSite[] = [
-  // Main Gate: one each side of the opening, on the road face, high enough to clear the NEW EDITION flag and the lintel's downlights
+  // Main Gate: one each side of the opening, on the road face, high enough to clear the lintel's downlights
   { id: 'gate-west', at: [GX - 3.85, 3.7, GATE_FRONT], rotationY: 0, r: 0.5, colours: ['#d8283f', '#f2c230'], hook: 4.55 },
   { id: 'gate-east', at: [GX + 3.85, 3.7, GATE_FRONT], rotationY: 0, r: 0.5, colours: ['#f2c230', '#d8283f'], hook: 4.55 },
   // Small Canteen: on top of the signboard

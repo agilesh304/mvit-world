@@ -114,7 +114,7 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
           )}
         </header>
         <div className="flex min-h-0 flex-1 flex-col">
-          <ScrollArea className="px-3 pt-1 pb-3 sm:px-4" fade="#1d2429">
+          <ScrollArea className="px-3 pt-1 pb-3 sm:px-4">
             {sections ? (
               tabbed ? (
                 current?.node

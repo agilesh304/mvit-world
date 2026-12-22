@@ -3,7 +3,7 @@ import type { PressDay } from './types';
 
 /**
  * The daily autopilot (docs/DAILY_AUTOPILOT.md): one small edition of The MVIT Daily and one Concept of the Day for each calendar day in
- * India. They live in Supabase (supabase/003_daily_autopilot.sql), written at 06:00 IST by the GitHub Action (scripts/daily-autopilot.mjs)
+ * India. They live in Supabase (supabase/003_daily_autopilot.sql), written at about 05:47 IST by the GitHub Action (scripts/daily-autopilot.mjs)
  * or by hand from a phone, and come out through our own `/api/daily`. Whatever is missing there is taken from the bank that ships with the
  * app (dailyBank.json), picked by the date alone, so every board has something for every day, on every screen the same, with no network at
  * all. Pure: no fetch, no React, no storage; the Pages Function, the app and verify share it.

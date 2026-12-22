@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getActivity } from '../core/activities/registry';
 import type { LossReason } from '../core/activities/types';
 import { snackById } from '../core/canteen/snacks';
@@ -7,6 +7,7 @@ import { useVibe } from '../core/copy/VibeContext';
 import { penById } from '../core/data/pens';
 import type { ProgressEvent } from '../core/data/progressRules';
 import type { TwoVoices } from '../core/data/types';
+import { TOAST_KEEPS_OFF, toastSpot, type Box } from './toastSpot';
 
 /** Changes to the saved record, plus things that only happen on screen */
 export type GameEvent = ProgressEvent | { type: 'activity-lost'; reason: LossReason } | { type: 'say'; title: TwoVoices; body: TwoVoices };
@@ -64,25 +65,75 @@ const ToastItem: React.FC<{ toast: Toast; queued: boolean; onDrop: (key: number)
     return () => window.clearTimeout(id);
   }, [toast.key, queued, onDrop]);
   return (
-    <div className="panel toast-in toast-compact w-full px-3 py-1.5">
-      {/* a toast with a body keeps its title to one line; a title alone (a one-line notice) may wrap rather than lose its end */}
-      <p className={`font-display text-canary text-[13px] leading-tight font-bold ${body ? 'truncate' : ''}`}>{title}</p>
+    <div className="panel toast-in toast-compact w-full py-1.5">
+      {/* both wrap, however narrow the place: a toast never loses its end */}
+      <p className="font-display text-canary text-[13px] leading-tight font-bold">{title}</p>
       {body && <p className="toast-body text-[12px] leading-snug">{body}</p>}
     </div>
   );
 };
 
+/** A window may open or close under a toast: how often the column looks again while it has something to say */
+const LOOK_MS = 200;
+/** Until a toast has been drawn: two lines of title, two of body */
+const GUESS_PX = 76;
+
+/** Puts the column clear of whatever is open (toastSpot.ts); false when there is no room and the toasts have to wait */
+function placeColumn(column: HTMLElement): boolean {
+  // back to its usual place (the class and index.css) to see whether that is free
+  column.classList.remove('is-moved');
+  for (const p of ['left', 'right', 'top', 'width']) column.style.removeProperty(p);
+  const at = column.getBoundingClientRect();
+  const edge = getComputedStyle(column); // its scroll margins are the screen's safe edges (index.css .toast-column)
+  const [w, h] = [window.innerWidth, window.innerHeight];
+  const usual: Box = { left: at.left, right: at.right, top: at.top, bottom: at.top + Math.max(at.height, GUESS_PX) };
+  const room: Box = { left: parseFloat(edge.scrollMarginLeft) || 0, right: w - (parseFloat(edge.scrollMarginRight) || 0), top: Math.min(usual.top, parseFloat(edge.scrollMarginTop) || 0), bottom: h - (parseFloat(edge.scrollMarginBottom) || 0) };
+  const open = [...document.querySelectorAll(TOAST_KEEPS_OFF)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  const spot = toastSpot(usual, room, open);
+  if (spot && spot !== usual) {
+    column.classList.add('is-moved');
+    column.style.left = `${spot.left}px`;
+    column.style.right = 'auto';
+    column.style.top = `${spot.top}px`;
+    column.style.width = `${spot.right - spot.left}px`;
+  }
+  return spot !== null;
+}
+
 /**
  * One concise toast at a time, top centre; the rest wait their turn (and hurry once something is waiting). The conduct stamp
- * (`children`) sits in the same column right under it, so the two can never overlap
+ * (`children`) sits in the same column right under it, so the two can never overlap. With a window, a drawer or a card open the column keeps
+ * to the part of the screen that is free; where a window has all of it, nothing is shown (and no toast's time runs) until it closes
  */
-export const Toasts: React.FC<{ toasts: Toast[]; onDrop: (key: number) => void; low?: boolean; children?: React.ReactNode }> = ({ toasts, onDrop, low, children }) => (
+export const Toasts: React.FC<{ toasts: Toast[]; onDrop: (key: number) => void; low?: boolean; stamp?: boolean; children?: React.ReactNode }> = ({ toasts, onDrop, low, stamp = false, children }) => {
+  const column = useRef<HTMLDivElement>(null);
+  const [wait, setWait] = useState(false);
+  const saying = toasts.length > 0 || stamp;
+  // on every render of the app, before the picture: a toast that comes with a window open is never seen on it
+  useLayoutEffect(() => {
+    if (saying && column.current) setWait(!placeColumn(column.current));
+  });
+  useEffect(() => {
+    if (!saying) return;
+    const look = () => {
+      if (column.current) setWait(!placeColumn(column.current));
+    };
+    const id = window.setInterval(look, LOOK_MS);
+    window.addEventListener('resize', look);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('resize', look);
+    };
+  }, [saying]);
+  return (
   <div
+    ref={column}
     role="status"
     aria-live="polite"
     className={`toast-column ${low ? 'is-low' : ''} pointer-events-none fixed inset-x-0 z-[60] mx-auto flex w-[min(88vw,340px)] flex-col items-center gap-2 ${low ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+96px)]' : 'top-[var(--strip-clear)]'}`}
   >
-    {toasts[0] && <ToastItem key={toasts[0].key} toast={toasts[0]} queued={toasts.length > 1} onDrop={onDrop} />}
-    {children}
+    {!wait && toasts[0] && <ToastItem key={toasts[0].key} toast={toasts[0]} queued={toasts.length > 1} onDrop={onDrop} />}
+    {!wait && children}
   </div>
-);
+  );
+};

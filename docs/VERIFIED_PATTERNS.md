@@ -102,11 +102,11 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
   under 480 px) it moves beside the map, clear of Jump and Talk.
 
 ## Pattern 15: News stands and the half-made star
-- Racks are merged into the chunk of their area (no extra draw calls). Masthead lettering is one mesh, the NEW EDITION flags are one instanced quad
-  that turns to the camera. One 512 x 256 canvas texture serves both.
+- Racks are merged into the chunk of their area (no extra draw calls). Mastheads and headline boards are one mesh on one 512 x 448 canvas
+  texture. NEW is said on the board itself: nothing floats over a stand.
 - The December star (`src/seasons/teaser/`) belongs to the default season, so the Christmas plugin replaces it without any clean-up. Papered points
   use `SURF.LAMP` and glow at night.
-- A flag near a wall slides along its own turn so that no corner enters the wall or a pilaster (`wallBehind`, `flagMax`).
+- On the title screen no HTML of the world (name tags, bubbles, signs) shows behind the menu (`.on-title .campus-canvas`, `index.css`).
 
 ## Pattern 16: Small Canteen (`build/canteen.ts`, `CanteenLayer.tsx`)
 Checked in an offline render only, not yet in the app.

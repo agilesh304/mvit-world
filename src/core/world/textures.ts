@@ -136,11 +136,11 @@ export function setNewsFront(front: NewsFront | null): void {
   repaint('news-stands');
 }
 /** Where each part lies on the news sheet, as UV boxes [u0, v0, u1, v1] */
-export const NEWS_SHEET = { mast: [0, 448 / 576, 1, 1], flag: [0, 320 / 576, 1, 448 / 576], poster: [0, 0, 1, 320 / 576] } as const satisfies Record<string, readonly [number, number, number, number]>;
+export const NEWS_SHEET = { mast: [0, 320 / 448, 1, 1], poster: [0, 0, 1, 320 / 448] } as const satisfies Record<string, readonly [number, number, number, number]>;
 
 /** The headline board over a rack: a canary sheet with the date on a crimson band and today's headline as large as it goes */
 function paintNewsPoster(ctx: CanvasRenderingContext2D): void {
-  const [x, y, w, h, band] = [0, 256, 512, 320, 56];
+  const [x, y, w, h, band] = [0, 128, 512, 320, 56];
   const face = '"Segoe UI", Roboto, sans-serif';
   const widthOf = (s: string) => (ctx.measureText(s) as TextMetrics | undefined)?.width ?? 0;
   ctx.fillStyle = '#f0c51c';
@@ -187,7 +187,7 @@ function paintNewsPoster(ctx: CanvasRenderingContext2D): void {
   lines.forEach((l, i) => ctx.fillText(l, x + w / 2, top + i * size * 1.02, room.w));
 }
 
-/** News stands: the masthead board, the NEW EDITION flag that floats above an unread stand, and the headline board (`NEWS_SHEET`) */
+/** News stands: the masthead board and the headline board (`NEWS_SHEET`) */
 export function getNewsTexture(): THREE.CanvasTexture {
   const draw: DrawFn = (ctx) => {
     ctx.textAlign = 'center';
@@ -199,21 +199,9 @@ export function getNewsTexture(): THREE.CanvasTexture {
     ctx.fillText('THE MVIT DAILY', 256, 56, 480);
     ctx.fillStyle = '#f0c51c';
     ctx.fillRect(22, 96, 468, 10);
-    // Flag with a pointer underneath; everything around it stays transparent
-    ctx.fillStyle = '#f0c51c';
-    ctx.fillRect(20, 136, 472, 84);
-    ctx.beginPath();
-    ctx.moveTo(228, 219);
-    ctx.lineTo(284, 219);
-    ctx.lineTo(256, 250);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#231d05';
-    ctx.font = '800 60px "Segoe UI", Roboto, sans-serif';
-    ctx.fillText('NEW EDITION', 256, 181, 440);
     paintNewsPoster(ctx);
   };
-  return proceduralTexture('news-stands', 512, 576, draw);
+  return proceduralTexture('news-stands', 512, 448, draw);
 }
 
 /** The slip on the campus board beside the canteen that changes: the notice of the day, or today's line from the paper */
@@ -518,18 +506,20 @@ export interface ClassScreen {
   subject: string;
   title: string;
   gist: string;
-  /** today's concept only: a formula or a line of code, and the exam tip, each with its label */
+  /** a formula or a line of code (today's only), and the exam tip or a department's example, with its label */
   code?: string;
   tip?: { label: string; text: string };
   /** the word on the dot by the header while it has not been read on this device */
   fresh?: string;
 }
 let classScreen: ClassScreen | null = null;
-const SCREEN_DEPTS = ['TODAY', 'CSE', 'IT', 'AI&DS', 'ECE', 'EEE', 'MECH', 'CIVIL'];
+const SCREEN_DEPTS = ['TODAY', 'CSE', 'IT', 'AI&DS', 'ECE', 'EEE', 'MECH'];
+/** The sizes tried for the words on the screen, largest first */
+const CLASS_SCREEN_SIZES = [1.6, 1.5, 1.4, 1.3, 1.2, 1.12, 1.05, 0.98, 0.92, 0.86, 0.8] as const;
 
 /**
- * The Digital Board's screen in MVIT's slate, crimson and gold: the header, the pills, the subject, the concept's title and its first lines
- * (the card over it in the board view holds the whole of it). Before the concepts load: the pills and grey lines where the words go
+ * The Digital Board's screen in MVIT's slate, crimson and gold: the header, the pills, then the whole concept, sized to fill the screen
+ * (the card over it in the board view says the same in type of its own). Before the concepts load: the pills and grey lines where the words go
  */
 function paintClassScreen(ctx: CanvasRenderingContext2D, scale: number): void {
   const [u0, v0, u1, v1] = CLASS_ATLAS.screen;
@@ -582,31 +572,70 @@ function paintClassScreen(ctx: CanvasRenderingContext2D, scale: number): void {
     ctx.fillStyle = 'rgba(238, 241, 240, 0.32)';
     for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 24, b.y + 164 + i * 22, 440 - (i % 2) * 90, 10);
   } else {
+    // the words as large as the screen has room for: from the largest size down until all of it fits, what is left over shared out between
     const wide = b.w - 48;
-    text(s.subject.toUpperCase(), b.x + 24, b.y + 118, `800 14px ${face}`, '#e9b949', 'left', wide);
-    text(s.title, b.x + 24, b.y + 146, `800 25px ${face}`, '#ffffff', 'left', wide);
-    // the gist, wrapped to the screen and cut after three lines
-    ctx.font = `17px ${face}`;
-    const shown = wrapLines(ctx, s.gist, wide, 3);
-    const step = s.tip || s.code ? 22 : 24;
-    const from = s.tip || s.code ? 177 : 184;
-    shown.forEach((l, i) => text(l, b.x + 24, b.y + from + i * step, `17px ${face}`, 'rgba(238, 241, 240, 0.86)', 'left', wide));
-    let y = b.y + from + shown.length * step + 3;
-    // today's: the line to remember in gold type, then the tip, as far as the screen has room
-    if (s.code && shown.length < 3) {
-      text(s.code, b.x + 24, y, '700 16px Consolas, "Roboto Mono", monospace', '#ffd75a', 'left', wide);
-      y += 23;
+    const room = { y: b.y + 107, h: b.h - 107 - 13 };
+    const width = (value: string, font: string) => {
+      ctx.font = font;
+      return (ctx.measureText(value) as TextMetrics | undefined)?.width ?? value.length * 8;
+    };
+    const layOut = (k: number) => {
+      const px = (n: number) => Math.round(n * k);
+      const wrapped = (value: string, font: string, w: number, most: number) => {
+        ctx.font = font;
+        return wrapLines(ctx, value, w, most);
+      };
+      const titleFont = `800 ${px(27)}px ${face}`;
+      const bodyFont = `${px(17)}px ${face}`;
+      const labelFont = `800 ${px(12)}px ${face}`;
+      const tipFont = `${px(15)}px ${face}`;
+      const title = wrapped(s.title, titleFont, wide, 2);
+      const gist = wrapped(s.gist, bodyFont, wide, 5);
+      const label = s.tip?.text ? s.tip.label.toUpperCase() : '';
+      const indent = label ? width(label, labelFont) + 10 : 0;
+      // the tip runs on after its label: a stand-in as wide as the label leads its first line
+      const tip = s.tip?.text ? wrapped(s.tip.text, tipFont, wide - 14 - indent, 1) : [];
+      const more = s.tip?.text && tip[0] !== s.tip.text ? wrapped(s.tip.text, tipFont, wide - 14, 3) : null;
+      const codePx = s.code ? Math.min(px(17), Math.floor((px(17) * (wide - 20)) / Math.max(1, width(s.code, `700 ${px(17)}px Consolas, "Roboto Mono", monospace`)))) : 0;
+      const blocks = [
+        { h: px(15), draw: (y: number) => text(s.subject.toUpperCase(), b.x + 24, y + px(8), `800 ${px(14)}px ${face}`, '#e9b949', 'left', wide) },
+        { h: title.length * px(29), draw: (y: number) => title.forEach((l, i) => text(l, b.x + 24, y + (i + 0.5) * px(29), titleFont, '#ffffff', 'left', wide)) },
+        { h: gist.length * px(22), draw: (y: number) => gist.forEach((l, i) => text(l, b.x + 24, y + (i + 0.5) * px(22), bodyFont, 'rgba(238, 241, 240, 0.9)', 'left', wide)) },
+        // today's: the line to remember in gold type on its own dark strip, then the tip behind a gold rule
+        ...(s.code
+          ? [{ h: px(27), draw: (y: number) => {
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+              ctx.fillRect(b.x + 24, y, wide, px(27));
+              text(s.code!, b.x + 34, y + px(14), `700 ${codePx}px Consolas, "Roboto Mono", monospace`, '#ffd75a', 'left', wide - 20);
+            } }]
+          : []),
+        ...(label
+          ? [{ h: more ? px(16) + more.length * px(19) : px(20), draw: (y: number) => {
+              ctx.fillStyle = '#e9b949';
+              ctx.fillRect(b.x + 24, y, 3, more ? px(16) + more.length * px(19) : px(20));
+              text(label, b.x + 38, y + (more ? px(7) : px(10)), labelFont, '#e9b949');
+              if (more) more.forEach((l, i) => text(l, b.x + 38, y + px(16) + (i + 0.5) * px(19), tipFont, '#ffffff', 'left', wide - 14));
+              else text(tip[0], b.x + 38 + indent, y + px(10), tipFont, '#ffffff', 'left', wide - 14 - indent);
+            } }]
+          : []),
+      ];
+      const cut = [title, gist, more ?? []].some((ls) => ls.some((l) => l.endsWith('…')));
+      return { blocks, cut, sum: blocks.reduce((n, x) => n + x.h, 0), gap: px(6) };
+    };
+    let page = layOut(CLASS_SCREEN_SIZES[0]);
+    for (const k of CLASS_SCREEN_SIZES) {
+      page = layOut(k);
+      if (!page.cut && page.sum + page.gap * (page.blocks.length - 1) <= room.h) break;
     }
-    if (s.tip?.text && y < b.y + b.h - 34) {
-      ctx.font = `800 12px ${face}`;
-      const label = s.tip.label.toUpperCase();
-      const lw = (ctx.measureText(label) as TextMetrics | undefined)?.width ?? 60;
-      text(label, b.x + 24, y, `800 12px ${face}`, '#e9b949');
-      text(s.tip.text, b.x + 32 + lw, y, `14px ${face}`, '#ffffff', 'left', wide - lw - 8);
+    const between = Math.min(18, Math.max(3, (room.h - page.sum) / Math.max(1, page.blocks.length - 1)));
+    let y = room.y + Math.max(0, (room.h - page.sum - between * (page.blocks.length - 1)) / 2);
+    for (const block of page.blocks) {
+      block.draw(y);
+      y += block.h + between;
     }
   }
   ctx.fillStyle = '#c22349';
-  ctx.fillRect(b.x + 24, b.y + b.h - 26, 120, 6);
+  ctx.fillRect(b.x, b.y + b.h - 5, b.w, 5);
   ctx.restore();
 }
 

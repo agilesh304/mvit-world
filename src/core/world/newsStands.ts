@@ -12,10 +12,6 @@ export interface NewsStand {
   rotationY: number;
   /** merged into this chunk, so the stands add no draw calls of their own */
   chunk: ChunkId;
-  /** Distance from the middle of the stand to a wall behind it. The flag slides forward instead of cutting into that wall */
-  wallBehind?: number;
-  /** Upper limit for the flag, where something stands next to it */
-  flagMax?: number;
 }
 
 /** Body of the stand, shared by geometry, collider and tap target */
@@ -45,7 +41,7 @@ export const NEWS_STANDS: NewsStand[] = [
   { id: 'main-block', position: [5.6, 0.06, -10.4], rotationY: -0.48, chunk: 'courtyard' },
   // Between the planter and the plaza, in view from the arrival point
   { id: 'apj-space', position: [27.5, 0.07, -9.1], rotationY: -0.6, chunk: 'apj' },
-  { id: 'veranda', position: onVeranda(PILASTER_X, AUD.veranda.wallZ + PILASTER + OFF_PILASTER), rotationY: 0, chunk: 'auditorium', wallBehind: OFF_PILASTER * AUDITORIUM_SPEC.scale, flagMax: 1.25 },
+  { id: 'veranda', position: onVeranda(PILASTER_X, AUD.veranda.wallZ + PILASTER + OFF_PILASTER), rotationY: 0, chunk: 'auditorium' },
 ];
 
 const [SHED_X, SHED_Z, SHED_W] = BLUE_SHEDS[0];

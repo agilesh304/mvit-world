@@ -7,8 +7,8 @@ import type { PressDay } from './types';
  * takes over by implementing the same one method and changing the line in `data/index.ts`
  */
 
-/** The departments on the board, in the pills' order */
-export const CONCEPT_DEPTS = ['CSE', 'IT', 'AI&DS', 'ECE', 'EEE', 'MECH', 'CIVIL'] as const;
+/** The departments on the board, in the pills' order: the landing screen's own (ui/SpawnModal.tsx DEPT_OPTIONS, all but Visitor) */
+export const CONCEPT_DEPTS = ['CSE', 'IT', 'AI&DS', 'ECE', 'EEE', 'MECH'] as const;
 export type ConceptDept = (typeof CONCEPT_DEPTS)[number];
 
 /** A text in both voices: General (plain English) and Local (Tanglish) */

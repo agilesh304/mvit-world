@@ -10,7 +10,7 @@
 --   campus_notices   announcements: `message` is needed. They show while `active` is on and `expires_on` (if set) has not passed.
 --   campus_seasons   christmas, newyear, pongal: `mode` auto (the calendar decides), on or off; `until_date` (if set) ends an on or off by itself.
 --
--- The robot (the GitHub Action, 06:00 IST) never touches a row whose `is_manual` is true. A row you add is manual by itself, and a robot row
+-- The robot (the GitHub Action, about 05:47 IST) never touches a row whose `is_manual` is true. A row you add is manual by itself, and a robot row
 -- becomes manual the moment you change its text (the trigger below), so an edit from the phone is never overwritten.
 --
 -- Who may do what: everyone may READ what is already public on the site (row level security: today's and past days, notices that are on);

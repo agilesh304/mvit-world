@@ -6,7 +6,7 @@ name: Daily MVIT update
 
 on:
   schedule:
-    - cron: '30 0 * * *' # 00:30 UTC = 06:00 in India, every day (GitHub may start it some minutes late)
+    - cron: '17 0 * * *' # 00:17 UTC = 05:47 in India, every day. Off the round minutes, when GitHub's queue is longest
   workflow_dispatch:
     inputs:
       dry_run:

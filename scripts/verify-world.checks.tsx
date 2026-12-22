@@ -38,8 +38,8 @@ import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteri
 import { defaultSeason } from '../src/seasons/default';
 import { STAR_SITE, createStarGeometry, isStarUp } from '../src/seasons/teaser/star';
 import { COPY, type Copy } from '../src/core/copy/dictionary';
-import editionFile from '../src/core/data/editions.json';
-import { selectPaper, type EditionFile } from '../src/core/data/newsFeed';
+import backPageFile from '../src/core/data/backPage.json';
+import { selectPaper, type BackPageFile } from '../src/core/data/newsFeed';
 import { daysBetween, isPressDay, msToNextPress, pressDay } from '../src/core/data/pressDay';
 import {
   ATTENDANCE_FLOOR, BRIEFING_COINS, BRIEFING_GOAL, briefingDoneOn, buySnack, completeTask, currentAttendance, currentStreak, emptyProgress, ensureDaily, paidRunsLeft, parseProgress, readStory,
@@ -55,12 +55,10 @@ import { createStoneMarks, createStoneMesh, stoneZone } from '../src/core/activi
 import { BIG_TASKS, DAILY_BONUS, SMALL_TASKS, TASK_COINS, TASK_FOR_ACTIVITY, TASK_IDS, pickTasks } from '../src/core/data/dailyTasks';
 import { WEARABLES, WEAR_MASK, buyWear, ownsWear, toggleWear, wearBits } from '../src/core/data/wardrobe';
 import { LocalProgressRepository } from '../src/core/data/progressStore';
-import { createNewsFlags, poseNewsFlags } from '../src/core/world/NewsStandLayer';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen } from '../src/core/world/newsStands';
 import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, CRICKET_DEV_SPOT, SPOTS, spotNear } from '../src/core/world/spots';
 import { devFlagsOf } from '../src/core/devFlags';
 import { createSteam } from '../src/core/world/CanteenLayer';
-import { FLAG_SIZE } from '../src/core/world/NewsStandLayer';
 import { JUMP, JUMP_MAX_STEP, PLAYER_MOTION, jumpArc, jumpFor, jumpKeep } from '../src/core/controller/motion';
 import { createBeacon } from '../src/core/activities/MissionScene';
 import { MAX_FRAME, advanceRun, newRun } from '../src/core/activities/mission';
@@ -183,7 +181,7 @@ import { DuelButtons, LiveCard, duelRowView } from '../src/ui/LiveCard';
 import type { DuelBlock } from '../src/core/duel/duel';
 import { CAMPUS_LANE, campusLane, hubId } from '../src/core/presence/campusNet';
 import { PERSON_SHEETS, sheetClasses } from '../src/ui/hudFocus';
-import { SpawnModal } from '../src/ui/SpawnModal';
+import { DEPT_OPTIONS, SpawnModal } from '../src/ui/SpawnModal';
 import { Sheet } from '../src/ui/Sheet';
 import { ScrollArea } from '../src/ui/ScrollArea';
 import { VibeToggle } from '../src/ui/VibeToggle';
@@ -422,8 +420,7 @@ const tally = (names: string[]) => {
   for (const k of names) n.set(k, (n.get(k) ?? 0) + 1);
   return [...n].map(([k, c]) => (c > 1 ? `${k} x${c}` : k)).join(', ');
 };
-// Mounted beside the static campus: the NEW EDITION flags, the canteen steam, the beacon of an errand, and the star in December
-const flags = createNewsFlags();
+// Mounted beside the static campus: the canteen steam, the beacon of an errand, and the star in December
 const extras = new THREE.Group();
 const star = new THREE.Mesh(createStarGeometry());
 star.name = 'courtyard-star';
@@ -471,7 +468,7 @@ for (const m of Object.values(bikeTiers)) m.count = BIKE_STAND.count + 1;
 // Santa's sleigh (seasons/christmas/sleighMesh.ts), Christmas: one call, never culled (it flies anywhere), so counted in every view; no shadow
 const sleighTiers = { full: createSleighMesh(true).mesh, fast: createSleighMesh(false).mesh };
 extras.add(sleighTiers.full, sleighTiers.fast);
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, nyTiers.full, nyTiers.fast, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
+extras.add(steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, nyTiers.full, nyTiers.fast, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
@@ -759,24 +756,13 @@ check('every destination can be walked to from the gate', unreachable.length ===
   const crowd = MOCK_NPC_ROSTER.filter((n) => Math.hypot(n.homeAnchor[0] - x, n.homeAnchor[2] - z) < n.roamRadius + 1).length;
   check('the December star stands clear and only in December', hitAt(x, z, 0.85) === null && crowd === 0 && isStarUp(new Date('2026-12-11T06:00:00Z')) && !isStarUp(new Date('2026-12-27T06:00:00Z')) && !isStarUp(new Date('2026-11-30T06:00:00Z')), hitAt(x, z, 0.85) ?? `${trisOf(star)} triangles`);
 
-  const cam = new THREE.PerspectiveCamera();
-  cam.position.set(0, 3, 10);
-  poseNewsFlags(flags, cam, 1.3, false);
-  check('NEW EDITION flags are finite and shrink away in the distance', (flags.instanceMatrix.array as Float32Array).every(Number.isFinite) && flags.instanceMatrix.array[32] === 0 && flags.instanceMatrix.array[0] > 0.5);
-  // From every side and height, the veranda flag stays in front of the pilaster behind it
-  const veranda = NEWS_STANDS.findIndex((n) => n.id === 'veranda');
-  const { position: [fx, fy, fz], wallBehind } = NEWS_STANDS[veranda];
-  const m = new THREE.Matrix4();
-  const corner = new THREE.Vector3();
-  let clearance = Infinity;
-  for (let a = 0; a < 48; a++) for (const d of [1.2, 4, 12, 30, 60]) for (const h of [0.6, 2.4, 9]) for (const t of [0, 0.5, 1, 1.6]) {
-    cam.position.set(fx + Math.cos((a / 48) * Math.PI * 2) * d, fy + h, fz + Math.sin((a / 48) * Math.PI * 2) * d);
-    cam.lookAt(fx, fy + 1.4, fz);
-    poseNewsFlags(flags, cam, t, false);
-    flags.getMatrixAt(veranda, m);
-    for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) clearance = Math.min(clearance, corner.set(u * FLAG_SIZE[0], v * FLAG_SIZE[1], 0).applyMatrix4(m).z - (fz - wallBehind!));
-  }
-  check('the veranda flag never cuts into the pilaster behind it', clearance > 0.04, `${clearance.toFixed(2)} clear at the closest`);
+  // the paper's NEW is on the stand's own headline board (textures.ts paintNewsPoster): nothing floats over a stand, and nothing at all over
+  // the world behind the title screen
+  const layer = readFileSync('src/core/world/NewsStandLayer.tsx', 'utf8');
+  const prints = readFileSync('src/core/world/textures.ts', 'utf8');
+  const titled = /\$\{titleOn \? 'on-title' : ''\}/.test(readFileSync('src/App.tsx', 'utf8')) && /className="campus-canvas"/.test(readFileSync('src/App.tsx', 'utf8')) && /\.on-title \.campus-canvas > :not\(:first-child\) \{\s*visibility: hidden !important;/.test(readFileSync('src/index.css', 'utf8'));
+  check('no NEW EDITION flag floats over the news stands: the headline board itself says NEW; on the title screen no name tag, bubble or sign shows behind the menu',
+    !/InstancedMesh|useFrame|Html|Sprite/.test(layer) && !/NEW EDITION/.test(prints) && /ctx\.fillText\(fresh,/.test(prints) && titled, titled ? '' : 'the title');
 }
 const escaped = walkable.filter(([x, z]) => !inWalkable(x, z, -1));
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
@@ -1362,34 +1348,20 @@ console.log('\n== View modes ==');
 // ================================================================ The MVIT Daily
 console.log('\n== The MVIT Daily ==');
 {
-  const file = editionFile as unknown as EditionFile;
+  const file = backPageFile as unknown as BackPageFile;
   const bad: string[] = [];
   const say = (ok: boolean, what: string) => { if (!ok) bad.push(what); };
   const both = (t: { general: string; local: string }, where: string) => say(Boolean(t?.general?.trim() && t?.local?.trim()) && t.general !== t.local, `${where} needs two voices`);
-  const pollOk = (p: EditionFile['spareTopics'][number]) => { both(p.question, p.id); say(p.options.length >= 2 && new Set(p.options.map((o) => o.id)).size === p.options.length, `${p.id} options`); };
-  for (const e of file.editions) {
-    say(isPressDay(e.date) && e.stories.length === 5, `${e.date}: five stories`);
-    for (const s of e.stories) {
-      const words = s.summary.split(/\s+/).length;
-      say(words >= 50 && words <= 60, `${s.id}: ${words} words`);
-      say(s.source.url.startsWith('https://') && isPressDay(s.source.published) && s.source.published <= e.date, `${s.id}: source`);
-      say(s.localTake.trim().length > 20, `${s.id}: local take`);
-      say(s.category in COPY.general.daily.categories, `${s.id}: category`);
-      both(s.headline, s.id);
-    }
-    for (const n of e.notices) { both(n.title, n.id); both(n.body, n.id); say(!n.until || isPressDay(n.until), `${n.id}: until`); }
-    pollOk(e.poll);
-  }
-  file.spareTopics.forEach(pollOk);
-  const ids = file.editions.flatMap((e) => e.stories.map((s) => s.id));
-  say(new Set(ids).size === ids.length && new Set(file.editions.map((e) => e.date)).size === file.editions.length, 'ids are unique');
-  check('every edition is complete, sourced and written in both voices', bad.length === 0, bad.join('; ') || `${file.editions.length} edition, ${ids.length} stories`);
+  for (const p of file.polls) { both(p.question, p.id); say(p.options.length >= 2 && new Set(p.options.map((o) => o.id)).size === p.options.length, `${p.id} options`); }
+  for (const e of file.events) { both(e.title, e.id); both(e.body, e.id); say(isPressDay(e.until), `${e.id}: no last day`); say(e.url.startsWith('https://'), `${e.id}: url`); }
+  say(new Set([...file.polls, ...file.events].map((x) => x.id)).size === file.polls.length + file.events.length, 'ids are unique');
+  check('the back page has a poll for every day and only events with a last day, all in both voices', bad.length === 0 && file.polls.length >= 5, bad.join('; ') || `${file.polls.length} polls, ${file.events.length} event`);
 
-  const first = file.editions[0].date;
   const later = selectPaper(file, '2027-03-01');
   const next = selectPaper(file, '2027-03-02');
-  check('a day without a new edition says so, drops old notices and still brings a new poll',
-    selectPaper(file, first).isToday && !later.isToday && later.edition.notices.every((n) => !n.until) && later.poll.id !== next.poll.id && later.poll.question.general !== next.poll.question.general && selectPaper(file, '2020-01-01').edition.date === [...file.editions].map((e) => e.date).sort()[0]);
+  const last = file.events[0]?.until ?? '2027-01-29';
+  check('a new poll every day, and an event is gone the day after its last',
+    later.events.length === 0 && later.poll.id !== next.poll.id && later.poll.question.general !== next.poll.question.general && selectPaper(file, last).events.length > 0 && selectPaper(file, new Date(Date.parse(last) + 864e5).toISOString().slice(0, 10)).events.length < selectPaper(file, last).events.length);
 
   const at = (iso: string) => new Date(`${iso}+05:30`);
   check('the paper turns over at 7:00 AM IST', pressDay(at('2026-12-11T06:59:59')) === '2026-12-10' && pressDay(at('2026-12-11T07:00:00')) === '2026-12-11' && pressDay(at('2027-01-01T00:30:00')) === '2026-12-31' && msToNextPress(at('2026-12-11T06:59:00')) === 60_000 && msToNextPress(at('2026-12-11T07:00:00')) === 24 * 3600e3 && daysBetween('2026-12-31', '2027-01-01') === 1);
@@ -2074,7 +2046,7 @@ console.log('\n== Pen Fight ==');
     else if (Array.isArray(v)) v.forEach(listen);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
   };
-  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, ORU_KAL_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile, conceptFile].forEach(listen);
+  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, ORU_KAL_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, backPageFile, conceptFile].forEach(listen);
   for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
   check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
 }
@@ -7815,7 +7787,8 @@ console.log('\n== The Digital Board ==');
     }
   }
   if (file.departments.some((d) => !(CONCEPT_DEPTS as readonly string[]).includes(d.id))) bad.push('a department the pills do not show');
-  check('the Digital Board covers every department (CSE, IT, AI&DS, ECE, EEE, MECH, CIVIL), five concepts or more each, in both voices, short enough for the card',
+  if (CONCEPT_DEPTS.join() !== DEPT_OPTIONS.map((d) => d.dept).filter((d) => d !== 'Visitor').join()) bad.push('not the landing screen\'s departments');
+  check('the Digital Board has the landing screen\'s departments (CSE, IT, AI&DS, ECE, EEE, MECH), five concepts or more each, in both voices, short enough for the card',
     bad.length === 0, bad.slice(0, 4).join('; ') || `${ids.size} concepts`);
 
   // the board turns over every day (at the press hour), every department on its own step, the same for everyone on a day
@@ -9315,7 +9288,7 @@ pending.push((async () => {
 // ---- Last Bench Dodge 1v1 (Throw vs Dodge) and its global scorecard (scripts/verify-dodge.checks.ts)
 pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
-// The daily autopilot: the paper, the concept, the switches and the 06:00 robot (scripts/verify-daily.checks.ts)
+// The daily autopilot: the paper, the concept, the switches and the morning robot (scripts/verify-daily.checks.ts)
 pending.push(dailyChecks(check));
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
 pending.push(Promise.all([...pending]).then(() => launchChecks(check)));

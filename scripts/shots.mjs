@@ -40,6 +40,13 @@ const WARDROBE_DAY = {
     daily: { day: '2026-12-18', tasks: ['tea-run', 'paper', 'sit'], done: ['sit'] }, wardrobe: { owned: ['cap'], worn: ['cap'] },
   }),
 };
+/** two pages of the day's briefing read, the paper among the day's tasks: the next page finishes both */
+const PAPER_NEARLY = {
+  mvit_world_progress_v1: JSON.stringify({
+    version: 1, coins: 40, today: { day: '2026-12-22', storyIds: ['2026-12-22-bytes', '2026-12-22-concept'], briefingDone: false }, milestones: { 'press-badge': '2026-12-20' },
+    daily: { day: '2026-12-22', tasks: ['paper', 'snack', 'sit'], done: [] },
+  }),
+};
 /** the shortest phone on its side: a 360 px tall landscape */
 const LANDSCAPE_360 = { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
@@ -179,7 +186,7 @@ const SHOTS = [
   { name: 'hero-kick-1', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.571&kick=0.45', wait: 7 },
   { name: 'hero-kick-2', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.571&kick=0.6', wait: 7 },
   { name: 'hero-kick-3', device: DESKTOP, query: 'autospawn&id=1&at=-25,37,0&view=front&time=10:00&orbit=1.571&kick=0.8', wait: 7 },
-  // 11 December has an unread edition: the NEW EDITION flag over the main block stand, seen through the open gate between the leaves and the lintel
+  // the main block stand, seen through the open gate between the leaves and the lintel
   { name: 'gate-arrival', device: PHONE, query: 'autospawn&touch=1&day=2026-12-11&time=10:00', wait: 6 },
   { name: 'courtyard-seat', device: PHONE, query: 'autospawn&touch=1&seat=courtyard-nw&time=10:00', wait: 8 },
   { name: 'shed-front', device: PHONE, query: 'autospawn&touch=1&view=front&at=-1.2,-68,0&time=10:00', wait: 6 },
@@ -332,7 +339,12 @@ const SHOTS = [
   { name: 'day-paper', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 8, overlap: true },
   { name: 'day-paper-bytes', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 9, overlap: true, hold: ['ArrowRight'] },
   { name: 'day-paper-concept', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 9, overlap: true, hold: ['ArrowRight', 'ArrowRight'] },
+  { name: 'day-paper-back', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 9, overlap: true, hold: ['ArrowRight', 'ArrowRight', 'ArrowRight'] },
   { name: 'day-paper-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00', wait: 8, overlap: true },
+  // the third page read with the paper open: the DONE toast keeps to the free part of the screen (`apart`: no box of the first on any of the second)
+  { name: 'day-paper-toast', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00&day=2026-12-22', wait: 8, until: '.toast-compact:has-text("three headlines")', apart: ['.toast-column > *', '.tac-panel'], storage: PAPER_NEARLY },
+  { name: 'day-paper-toast-phone', device: PHONE, query: 'autospawn&touch=1&id=1&open=paper&time=10:00&day=2026-12-22', wait: 8, until: '.toast-compact:has-text("three headlines")', apart: ['.toast-column > *', '.tac-panel'], storage: PAPER_NEARLY },
+  { name: 'day-paper-toast-360', device: LANDSCAPE_360, query: 'autospawn&touch=1&id=1&open=paper&time=10:00&day=2026-12-22&vibe=local', wait: 8, until: '.toast-compact:has-text("moonu headline")', apart: ['.toast-column > *', '.tac-panel'], storage: PAPER_NEARLY },
   { name: 'day-stand', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&at=4.6,-8.4,-0.48&time=10:00', wait: 8, overlap: true },
   { name: 'day-stand-close', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=first&at=4.3,-7.9,-0.48&time=10:00', wait: 8 },
   { name: 'day-stand-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&view=first&at=4.3,-7.9,-0.48&time=21:00', wait: 8 },
@@ -541,7 +553,9 @@ try {
     }
     // keys held through the last part of the wait (A/D strafe), let go after the picture
     const holdFor = shot.hold ? (shot.holdFor ?? 1) : 0;
-    await page.waitForTimeout((shot.wait - holdFor) * 1000);
+    // `until`: as soon as this is on the page (a toast is up for four seconds), at the latest after the wait
+    if (shot.until) await page.waitForSelector(shot.until, { timeout: (shot.wait + 12) * 1000 }).then(() => page.waitForTimeout(450), () => said.push(`never saw ${shot.until}`));
+    else await page.waitForTimeout((shot.wait - holdFor) * 1000);
     for (const key of shot.hold ?? []) await page.keyboard.down(key);
     if (holdFor) await page.waitForTimeout(holdFor * 1000);
     const gl = await page.evaluate(() => {
@@ -574,6 +588,12 @@ try {
         writeFileSync(path.join(out, `${shot.name}-photo.jpg`), Buffer.from(data.b64, 'base64'));
         note += `  photo ${data.w} x ${data.h}`;
       }
+    }
+    if (shot.apart) {
+      const [a, b] = await page.evaluate((sels) => sels.map((s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect().toJSON()).filter((r) => r.width && r.height)), shot.apart);
+      const gap = Math.min(...a.flatMap((p) => b.map((q) => Math.max(q.left - p.right, p.left - q.right, q.top - p.bottom, p.top - q.bottom))));
+      note += `  ${gap.toFixed(0)} px between ${shot.apart.join(' and ')}`;
+      if (!(gap >= 0)) said.push(`apart: ${shot.apart.join(' lies on ')} by ${-gap} px`);
     }
     if (shot.overlap) {
       const o = await overlaps(page);

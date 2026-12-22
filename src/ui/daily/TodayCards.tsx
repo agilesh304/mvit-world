@@ -3,12 +3,12 @@ import { useCopy } from '../../core/copy/VibeContext';
 import type { LiveNotice, TodayConcept, TodayEdition } from '../../core/data/daily';
 
 /**
- * Today's edition in The MVIT Daily (core/data/daily.ts): its front page, the three tech bytes and the Concept of the Day, one card each. The
- * texts come from Supabase or the bank, in one voice; the labels are the dictionary's
+ * Today's edition in The MVIT Daily (core/data/daily.ts): its front page, the three tech bytes and the Concept of the Day, a page each (the
+ * fourth is BackPage.tsx). The texts come from Supabase or the bank, in one voice; the labels are the dictionary's
  */
-const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => <p className="today-label">{children}</p>;
+export const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => <p className="today-label">{children}</p>;
 
-/** Announcements, newest first: on the front page, the back page and the campus board */
+/** Announcements, newest first: on the back page and the campus board */
 export const NoticeList: React.FC<{ notices: readonly LiveNotice[]; className?: string }> = ({ notices, className = '' }) => {
   const t = useCopy().daily.today;
   if (!notices.length) return null;
@@ -24,7 +24,7 @@ export const NoticeList: React.FC<{ notices: readonly LiveNotice[]; className?: 
   );
 };
 
-export const FrontCard: React.FC<{ edition: TodayEdition; notices: readonly LiveNotice[] }> = ({ edition, notices }) => {
+export const FrontCard: React.FC<{ edition: TodayEdition }> = ({ edition }) => {
   const t = useCopy().daily.today;
   return (
     <article className="today-card">
@@ -37,7 +37,6 @@ export const FrontCard: React.FC<{ edition: TodayEdition; notices: readonly Live
           <p>{edition.note}</p>
         </section>
       )}
-      <NoticeList notices={notices} />
     </article>
   );
 };

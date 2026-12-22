@@ -1,6 +1,6 @@
 /**
  * The daily autopilot (docs/DAILY_AUTOPILOT.md), played by `npm run verify` (scripts/verify-world.checks.tsx calls this): the day in India, the
- * bank that fills every board on any day, `/api/daily` and its edge copy, the season switches, the 06:00 robot with a Supabase and news
+ * bank that fills every board on any day, `/api/daily` and its edge copy, the season switches, the morning robot with a Supabase and news
  * feeds that live in this file (nothing here reaches the network), Instagram's browser and the postcard, and the places it is all shown.
  */
 import { spawn } from 'node:child_process';
@@ -24,11 +24,12 @@ import { isPreviewHost, PRODUCTION_HOST } from '../src/core/net/host';
 import { takeSiteConfig, topNotice } from '../src/core/net/siteConfig';
 import { isInAppBrowser } from '../src/core/fullscreen';
 import { postcardWays } from '../src/ui/selfie/PostcardPreview';
-import { LONG_READ_DAYS, paperCards } from '../src/ui/daily/Newspaper';
+import { goldDashes, paperCards } from '../src/ui/daily/Newspaper';
+import { TOAST_GAP, TOAST_MIN, toastSpot, type Box } from '../src/ui/toastSpot';
+import { BRIEFING_GOAL } from '../src/core/data/progressRules';
 import { CHIT_COUNT, chitOfDay, chitOrder } from '../src/core/presence/chit';
 import { NEWS_SHEET } from '../src/core/world/textures';
 import { COPY } from '../src/core/copy/dictionary';
-import type { DailyPaper } from '../src/core/data/types';
 import * as robot from './daily-autopilot.mjs';
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
@@ -216,11 +217,60 @@ export async function dailyChecks(check: Check): Promise<void> {
     }
     check('on the phone the bank is up at once, /api/daily\'s page replaces it, an odd or failed answer changes nothing, the page turns at midnight even offline; the NEW dot stays until that day\'s page is opened on this device', faults.length === 0, faults.join('; '));
 
-    // the paper's cards; the long reads leave after two weeks
-    const paper = { edition: { date: '2026-12-11', number: 1, stories: [{ id: 's1' }, { id: 's2' }] } } as unknown as DailyPaper;
-    const ids = (d: string, today: DailyPack | null = bankPack(bank, d)) => paperCards(paper, today, d).map((c) => c.id).join();
-    check('the paper opens on today\'s front page, then the tech bytes and the concept, then the long reads for two weeks, then the back page; three reads a day make the briefing whatever editions.json has',
-      ids('2026-12-22') === '2026-12-22-front,2026-12-22-bytes,2026-12-22-concept,s1,s2,back' && ids(dayAfter('2026-12-11', LONG_READ_DAYS + 1)).split(',').length === 4 && ids('2027-03-01', null) === 's1,s2,back', ids('2026-12-22'));
+    // the paper: four pages, all of the day; its dashes
+    const pages = (d: string) => paperCards(bankPack(bank, d));
+    const ids = (d: string) => pages(d).map((c) => c.id).join();
+    const four = pages('2026-12-22');
+    const reads = four.slice(0, BRIEFING_GOAL).map((c) => c.id);
+    const dashes = goldDashes(four, reads.slice(0, 2), false).join() === 'true,true,false,false' && goldDashes(four, reads, true).every(Boolean) && goldDashes(four, ['2026-12-11-ergo'], false).every((g) => !g);
+    const paperSrc = ['src/ui/daily/Newspaper.tsx', 'src/ui/daily/BackPage.tsx', 'src/core/data/newsFeed.ts', 'src/core/data/backPage.json'].map((f) => readFileSync(f, 'utf8')).join('\n');
+    check('the paper is four pages, every one of the day\'s own: the campus lead, three tech bytes, the concept, the back page; no old article is left; the first three make the briefing, and once it is done no dash stays grey',
+      ['2026-12-22', '2027-03-01'].every((d) => ids(d) === `${d}-front,${d}-bytes,${d}-concept,${d}-back`) && paperCards(null).length === 0 && BRIEFING_GOAL === 3 && dashes && !/2026-12-11|stories|StoryCard|long read/i.test(paperSrc) && !existsSync('src/core/data/editions.json'), ids('2026-12-22'));
+
+    // a toast never lies on what is open: on every phone and laptop, beside a drawer on either side, a sheet, a small card; it waits under a full window
+    {
+      const wrong: string[] = [];
+      const touch = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const box = (left: number, top: number, w: number, h: number): Box => ({ left, top, right: left + w, bottom: top + h });
+      for (const [W, H, side] of [[844, 390, 48], [800, 360, 8], [667, 375, 8], [932, 430, 59], [390, 844, 12], [360, 640, 12], [1280, 800, 12], [1920, 1080, 12]] as const) {
+        const upright = H > W;
+        const w = Math.min(W * 0.88, 340);
+        const top = upright ? 198 : 60;
+        const usual = box((W - w) / 2, top, w, 76);
+        const room = { left: side, right: W - side, top: 60, bottom: H - 12 };
+        // the paper's width as index.css has it (.tac-daily): 44vw held to 340-400 on a phone on its side, 500 on a laptop
+        const drawer = upright ? W : H < 520 ? Math.min(400, Math.max(340, W * 0.44)) : 500;
+        const cases: Array<[string, Box[], 'free' | 'moves' | 'waits' | 'any']> = [
+          ['nothing open', [], 'free'],
+          ['the paper', [upright ? box(0, Math.max(0, H - 552), W, Math.min(552, H)) : box(W - side - drawer, 8, drawer, H - 16)], upright ? 'any' : W >= 1900 ? 'free' : 'moves'],
+          ['a card on the left', [box(side, 8, upright ? 200 : drawer, H - 16)], 'any'],
+          ['a card on both sides', [box(side, 8, W * 0.3, H - 16), box(W * 0.7 - side, 8, W * 0.3, H - 16)], 'any'],
+          ['a bar under the strip', [box((W - w) / 2, 60, w, top + 10)], 'any'],
+          ['a full window', [box(4, 4, W - 8, H - 8)], 'waits'],
+        ];
+        for (const [name, open, want] of cases) {
+          const spot = toastSpot(usual, room, open);
+          const got = spot === null ? 'waits' : spot === usual ? 'free' : 'moves';
+          if (want !== 'any' && got !== want) wrong.push(`${W}x${H} ${name}: ${got}, not ${want}`);
+          if (!spot) continue;
+          if (open.some((o) => touch(spot, o))) wrong.push(`${W}x${H} ${name}: on it`);
+          if (spot !== usual && (spot.left < room.left || spot.right > room.right || spot.top < room.top || spot.bottom > room.bottom || spot.right - spot.left < TOAST_MIN)) wrong.push(`${W}x${H} ${name}: off the screen or too narrow`);
+        }
+      }
+      const css = readFileSync('src/index.css', 'utf8');
+      const toasts = readFileSync('src/ui/Toasts.tsx', 'utf8');
+      const whole = !/truncate|line-clamp/.test(toasts) && !/\.toast-compact \.toast-body/.test(css) && /\.toast-compact \{[^}]*overflow-wrap: break-word;/.test(css);
+      const held = /!wait && toasts\[0\] &&/.test(toasts) && /useLayoutEffect\(\(\) => \{\s*if \(saying/.test(toasts);
+      check('a toast never lies on an open window, drawer or card and never loses its end: beside it where the screen is free, over or under it where that is, and under a window that has the whole screen it waits until that is closed',
+        wrong.length === 0 && whole && held && TOAST_GAP >= 8, wrong.slice(0, 4).join('; '));
+
+      // More below: a strip of its own, gone at the end and when all of it fits
+      const area = readFileSync('src/ui/ScrollArea.tsx', 'utf8');
+      const strip = Number(/\.scroll-more \{\s*--cue: (\d+)px;/.exec(css)?.[1]);
+      const cue = Number(/\.scroll-cue \{[^}]*height: (\d+)px;/.exec(css)?.[1]);
+      check('More below never covers a line: the text has faded out before the strip that is the button\'s own, and both are gone at the end or when all of it fits',
+        strip >= 36 && strip === cue && /mask-image: linear-gradient\(to top, transparent var\(--cue\)/.test(css) && /\{more && \(/.test(area) && /scrollHeight - el\.clientHeight - el\.scrollTop > END_PX/.test(area), `${strip} px strip, ${cue} px cue`);
+    }
 
     const days = Array.from({ length: CHIT_COUNT }, (_, i) => dayAfter('2026-12-01', i));
     check('the tree\'s fortunes turn by the date in India too: one fortune of the day for the whole campus, another tomorrow, every one of them once before any comes back',
@@ -275,7 +325,7 @@ export async function dailyChecks(check: Check): Promise<void> {
     check('/api/config also says which seasons are held on or off and the newest announcement; the page follows within a minute, a typo counts as auto, and an outage never ends an event', faults.length === 0, faults.join('; '));
   }
 
-  // ================================================================ the 06:00 robot
+  // ================================================================ the morning robot
   {
     const faults: string[] = [];
     for (let i = 0; i < 420; i++) {
@@ -409,8 +459,8 @@ export async function dailyChecks(check: Check): Promise<void> {
     const yml = readFileSync('.github/workflows/daily-mvit-update.yml', 'utf8');
     const sql = readFileSync('supabase/003_daily_autopilot.sql', 'utf8');
     const tables = ['daily_editions', 'daily_concepts', 'campus_notices', 'campus_seasons'];
-    check('the workflow runs at 06:00 IST and by the button, on the two secrets, and never installs, builds or deploys; the SQL is re-runnable, public read-only by row level security, and never drops a table or a row',
-      /cron: '30 0 \* \* \*'/.test(yml) && /workflow_dispatch:/.test(yml) && /secrets\.SUPABASE_URL/.test(yml) && /secrets\.SUPABASE_SERVICE_ROLE_KEY/.test(yml) && !/npm (ci|install|run)|wrangler|echo \$/.test(yml) &&
+    check('the workflow runs every morning (05:47 IST, off the round minutes) and by the button, on the two secrets, and never installs, builds or deploys; the SQL is re-runnable, public read-only by row level security, and never drops a table or a row',
+      /cron: '17 0 \* \* \*'/.test(yml) && /workflow_dispatch:/.test(yml) && /secrets\.SUPABASE_URL/.test(yml) && /secrets\.SUPABASE_SERVICE_ROLE_KEY/.test(yml) && !/npm (ci|install|run)|wrangler|echo \$/.test(yml) &&
       tables.every((t) => sql.includes(`create table if not exists public.${t}`) && sql.includes(`alter table public.${t} enable row level security`)) && !/drop table|truncate|delete from/i.test(sql) && !/for (insert|update|delete|all) to (anon|authenticated)/i.test(sql) && (sql.match(/create policy/g) ?? []).length === (sql.match(/drop policy if exists/g) ?? []).length);
   }
 

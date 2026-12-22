@@ -33,7 +33,7 @@ import { daily, editionIsNew, markEditionSeen, seenEdition, watchDaily } from '.
 import { formatStandDate } from './core/data/pressDay';
 import { topNotice } from './core/net/siteConfig';
 import { setBoardSlip, setNewsFront } from './core/world/textures';
-import { briefingDoneOn, paidRunsLeft, penInHand } from './core/data/progressRules';
+import { paidRunsLeft, penInHand } from './core/data/progressRules';
 import { NUDGE, markNudge, nudgeSeen, playablesNow } from './core/world/playables';
 import { PlayableLayer } from './core/world/PlayableLayer';
 import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
@@ -309,7 +309,7 @@ export function App() {
     const id = window.setTimeout(() => setPaperWait(false), 6000);
     return () => window.clearTimeout(id);
   }, [day]);
-  const paperFresh = paper !== null && paper.day === day && today !== null;
+  const paperFresh = today !== null;
   useEffect(() => {
     if (ready && (paperFresh || !paperWait)) ensureToday(day, paperFresh);
   }, [ready, paperWait, paperFresh, day, ensureToday]);
@@ -2416,10 +2416,11 @@ export function App() {
   useSheetFocus('profile', selectedNpc !== null);
 
   return (
-    <div className="relative h-full w-full overflow-hidden touch-none select-none">
+    <div className={`relative h-full w-full overflow-hidden touch-none select-none ${titleOn ? 'on-title' : ''}`}>
       <KeyboardControls map={KEYBOARD_MAP}>
         <Canvas
           key={canvasKey}
+          className="campus-canvas"
           shadows="percentage"
           dpr={quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
@@ -2464,8 +2465,7 @@ export function App() {
           {!asleep && (
           <>
 
-          {/* the films (`?cine=1`) show the stands without their NEW EDITION flags: a game prompt, not part of the campus */}
-          <NewsStandLayer unread={!CINE && !briefingDoneOn(progress, day)} onOpen={openPaper} />
+          <NewsStandLayer onOpen={openPaper} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
@@ -2679,7 +2679,6 @@ export function App() {
             today={today}
             day={day}
             progress={progress}
-            isTouchDevice={quality.isTouchDevice || forceTouch}
             onRead={markRead}
             onVote={vote}
             onClose={closeWindow}
@@ -2698,7 +2697,7 @@ export function App() {
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
       {!snapping && !selfieMode && (
-        <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !leagueOn}>
+        <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !leagueOn} stamp={banner !== null}>
           <ConductBanner shot={banner} onDone={dropBanner} />
         </Toasts>
       )}

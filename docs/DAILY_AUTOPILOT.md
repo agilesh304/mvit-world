@@ -4,7 +4,7 @@ The MVIT Daily, the Concept of the Day, the announcements and the seasons change
 pay. If every part below is off or broken, the site still shows a whole edition and a whole concept for the day, from a bank it carries.
 
 ```
-06:00 IST  GitHub Action ── scripts/daily-autopilot.mjs ──> Supabase (4 small tables) <── you, in the Table Editor on a phone
+05:47 IST  GitHub Action ── scripts/daily-autopilot.mjs ──> Supabase (4 small tables) <── you, in the Table Editor on a phone
                  │ headlines: Hacker News, DEV                     │
                  └ concepts, editions: dailyBank.json              │ daily_read / campus_flags_read (service role, server only)
                                                                    v
@@ -44,8 +44,8 @@ Supabase > Table Editor (the website works in a phone browser).
 | Surface | What | Code |
 |---|---|---|
 | Newspaper stands (courtyard, APJ Space, canteen veranda) | the board over the rack: date, number, headline, NEW dot | `textures.ts` `setNewsFront`, the `news-stands` sheet |
-| The MVIT Daily | front page, tech bytes, concept; then `editions.json`'s long reads while they are at most 14 days old; back page with announcements | `ui/daily/Newspaper.tsx`, `TodayCards.tsx` |
-| Classroom wall and its card | the TODAY pill first (one concept for everyone), then the seven departments' own | `setClassScreen`, `ui/classroom/ClassroomOverlay.tsx` |
+| The MVIT Daily | four pages: front page, tech bytes, concept, back page (announcements, events, your campus in numbers, a tip, the poll) | `ui/daily/Newspaper.tsx`, `TodayCards.tsx`, `BackPage.tsx` |
+| Classroom wall and its card | the TODAY pill first (one concept for everyone), then the six departments' own | `setClassScreen`, `ui/classroom/ClassroomOverlay.tsx` |
 | Campus board by the canteen | one slip: the newest announcement, or the day's headline | `setBoardSlip` |
 | Campus Board window | the announcements | `ui/CampusBoard.tsx` |
 | Title screen, and a line on arrival | the newest announcement with `place` top or both | `core/net/siteConfig.ts` `topNotice` |
@@ -69,7 +69,7 @@ again if the headline or the concept changes later in the day.
 - **`scripts/daily-autopilot.mjs`**: no dependencies. Today and tomorrow each morning, so a late run never leaves a gap. Two Hacker News lines and one
   from DEV with their links, sifted (computing and science only; nothing abusive, violent, political or adult; no old, shouting or very long
   titles; nothing printed in the last week). The concept is the bank's for the date, or the next one not used for 62 days.
-- **`.github/workflows/daily-mvit-update.yml`**: 00:30 UTC = 06:00 IST. GitHub may start it some minutes late. The daily write also keeps a free
+- **`.github/workflows/daily-mvit-update.yml`**: 00:17 UTC = 05:47 IST, off the round minutes, when GitHub's queue is longest. It may still start some minutes late. The daily write also keeps a free
   Supabase project from being paused for inactivity, and the last step keeps GitHub from switching the schedule off after 60 quiet days.
 
 Try the robot without touching anything (no key needed):

@@ -1,6 +1,6 @@
 /**
  * The daily autopilot (docs/DAILY_AUTOPILOT.md): writes today's MVIT Daily and Concept of the Day into Supabase, and tomorrow's in advance so
- * the boards are never a step behind. Run by .github/workflows/daily-mvit-update.yml at 06:00 IST, or by hand:
+ * the boards are never a step behind. Run by .github/workflows/daily-mvit-update.yml at about 05:47 IST, or by hand:
  *
  *   node scripts/daily-autopilot.mjs --dry-run              what it would write, touching nothing (no key needed)
  *   node scripts/daily-autopilot.mjs --dry-run --offline    the same without asking the news sites either
