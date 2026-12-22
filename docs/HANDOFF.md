@@ -1,9 +1,29 @@
 # Handoff
 
-_Last updated: 2026-12-22 (PWA update check in Production: merge `1fe3518`, deployment `f7355aef`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (beta launch polish on `feat/beta-launch-polish`, Preview only; Production is still merge `1fe3518`, deployment `f7355aef`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-22 (latest): PWA update check shipped to Production on the user's word; Pondy Ride scrapped.**
+- **2026-12-22 (latest): Beta launch polish for the Instagram Reel traffic, branch `feat/beta-launch-polish` (from `main` `5b64370`), commit
+  `f940f91`. NOT pushed, NOT merged. Production, `preview`, `workers/campus-room`, root `wrangler.jsonc` and live VOTES KV untouched.**
+  Preview deploy **`a39c9c6c`** (https://a39c9c6c.mvit-world.pages.dev, alias https://feat-launch.mvit-world.pages.dev, `index-BQW36S7r.js`). tsc clean, verify ALL CHECKS PASSED (568: 13 new in `scripts/verify-launch.checks.ts`, one old vote check replaced), build exit 0.
+  Worst view 48 draw calls, 52 on a shadow frame, 59 with 7 remote heroes in it (limit 60; the rings are the one new call).
+  - **Campus postcard:** the camera button opens Postcard first (C or the switch: Selfie). One press takes a 9:16 Story and a 16:9 landscape
+    through their own lens; brand, place, optional name and address printed inside Instagram's safe zone, no border. Phones share the PNG file
+    alone (Instagram and WhatsApp take it), everything else downloads. A new spot in the courtyard ("postcard", pink ring) opens it lined up on
+    the Buddha and the tower. A campus student standing in the lens's way is not drawn while the camera is out.
+  - **What can be played now:** `playables.ts` is the one list behind the ground rings, the minimap and map dots, the map's Play now rows and the
+    first visit's nudge (nearest live player within 26 units, else the nearest thing to play).
+  - **PT Sir:** he had no vision cone, so `ptSight.ts` adds one **for the cue only** (his running is unchanged): red mark pointing at him, grey
+    behind a corner, "Out of sight!" / "That was close!", two new sounds that keep to the mute button.
+  - **Landing and first buttons:** one clear Enter Campus banner, no brackets or bars, full finger-high rows, brighter menu, toasts below the HUD
+    rows on phones, tidier Tanglish.
+  - **Votes (code only):** `functions/api/votes.ts` reads one summary key (`summary:v1`) with `get()`; `list()` runs once, to seed it. Voter keys are
+    written exactly as before and nothing is ever deleted. **It starts working only when this reaches Production** (Preview has no `VOTES`
+    binding); the first ask after that deploy seeds the key from every voter key. Tested only against a KV in memory.
+  - **Next (user):** try the postcard on a real iPhone and Android (share sheet to Instagram Stories and WhatsApp Status, and inside Instagram's own
+    browser, where a long press on the picture saves it); then approve the push and the merge to `main`. After that deploy, check that
+    `/api/votes` answers `x-votes-cache: MISS` once, then HIT / KV, with no fewer votes than before. `preview` gets it with the next sync.
+- **2026-12-22 (earlier): PWA update check shipped to Production on the user's word; Pondy Ride scrapped.**
   - **Pondy Ride dropped:** the local branch `feat/pondy-open-road` (never pushed) was deleted at the user's request. Its Preview alias
     https://feat-pondy.mvit-world.pages.dev (deploy `58546d29`) still exists on Cloudflare; the raw Overpass cache `tmp_osm/` is left untracked
     on disk (never commit it; delete it when convenient).
