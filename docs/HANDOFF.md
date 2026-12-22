@@ -1,8 +1,21 @@
 # Handoff
 
-_Last updated: 2026-12-22 (PWA update check on `fix/pwa-update-check` `873a14e`, Preview `b50259c1`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (PWA update check in Production: merge `1fe3518`, deployment `f7355aef`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-22 (latest): PWA update check shipped to Production on the user's word; Pondy Ride scrapped.**
+  - **Pondy Ride dropped:** the local branch `feat/pondy-open-road` (never pushed) was deleted at the user's request. Its Preview alias
+    https://feat-pondy.mvit-world.pages.dev (deploy `58546d29`) still exists on Cloudflare; the raw Overpass cache `tmp_osm/` is left untracked
+    on disk (never commit it; delete it when convenient).
+  - **`fix/pwa-update-check`** gained `5db099b`: `?update=1` (the pill for pictures) answers on Preview and local hosts only, never on
+    mvit-world.pages.dev (`updateDemoAllowed` in `core/pwa/updateCheck.ts`, 1 new verify check). tsc / verify 556 / build clean; pushed.
+  - **Merged into `main` as `1fe3518`** (no conflicts; tsc / verify 556 / build clean), pushed. **Production deployment `f7355aef`**
+    (https://f7355aef.mvit-world.pages.dev), serving `index-Cr990nFC.js`. Root `wrangler.jsonc`, `votes.ts`, `workers/campus-room` and VOTES KV
+    untouched.
+  - **Read-only checks on Production:** `/` 200 with its entry bundle 200; the room socket with our Origin opens in 339 ms, ping/pong 71 ms (no
+    `hi`); `/api/votes` 200 MISS then HIT, 31 cards and 704 votes, none lost since a snapshot just before the deploy (697 then); `/api/config`
+    200 `{"chat":{"enabled":true}}` and `/api/visits` 200 (537) with our Origin (403 without, as designed).
+  - Next: sync `preview` (New Year 2027) with `main` and redeploy Preview only.
 - **2026-12-22 (later): PWA update check, branch `fix/pwa-update-check` (from `main` `4d7196b`), commit `873a14e`. NOT pushed, NOT merged;
   Production (`index-CLb7vF_a.js`), `preview` (`index-yUvv2ZhB.js`), `workers/campus-room`, `votes.ts` and KV untouched.** Preview deploy
   **`b50259c1`** (https://b50259c1.mvit-world.pages.dev, alias https://fix-pwa.mvit-world.pages.dev, `index-DkoH4sXe.js`). tsc clean, verify
