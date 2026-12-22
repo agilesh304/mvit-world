@@ -165,6 +165,8 @@ export interface Copy {
     backOn: { title: string; body: string }; touchBackOn: { title: string; body: string }; hopped(name: string): { title: string; body: string }; riderOff(name: string): string; riderGone: string };
   /** Buy Me a Chai: the student maker's tip jar, in the ⚙ drawer and at the foot of the Campus Board. Never pushy */
   chai: { title: string; body: string; cta: string };
+  /** the pill when a newer build is out (ui/UpdatePill.tsx): `found` the words, `tap` the reload, `later` the dismiss's label */
+  update: { found: string; tap: string; later: string };
   npcs: Record<string, { quote: string; bio: string }>;
   daily: {
     dateline(date: string, number: number): string;
@@ -1027,6 +1029,7 @@ const GENERAL: Copy = {
     riderOff: (name) => `${name} got off the cycle, so you stepped down.`,
     riderGone: 'Your rider left, so you stepped down safely.',
   },
+  update: { found: 'Update available', tap: 'Tap to reload', later: 'Later' },
   chai: {
     title: 'Made by a student',
     body: 'MVIT World is free and built after classes. If it made you smile, a chai keeps the next update brewing.',
@@ -2338,6 +2341,7 @@ const LOCAL: Copy = {
     riderOff: (name) => `${name} cycle la irundhu irangitaanga, nee um keela irangita.`,
     riderGone: 'Rider poitaanga, nee safe ah keela irangita.',
   },
+  update: { found: 'Pudhu update ready', tap: 'Tap pannu, reload', later: 'Apram' },
   chai: {
     title: 'Oru student pannadhu',
     body: 'MVIT World free dhaan, class mudinjadhum build pannadhu. Pidichirundha, oru chai vaangi kudu, next update ku fuel!',
