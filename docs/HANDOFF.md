@@ -1,8 +1,38 @@
 # Handoff
 
-_Last updated: 2026-12-22 (Bench Dodge 1v1 phone fixes on `feat/dodge-duel-board`, Preview `955119ce`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (PWA update check in Production: merge `1fe3518`, deployment `f7355aef`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-22 (latest): PWA update check shipped to Production on the user's word; Pondy Ride scrapped.**
+  - **Pondy Ride dropped:** the local branch `feat/pondy-open-road` (never pushed) was deleted at the user's request. Its Preview alias
+    https://feat-pondy.mvit-world.pages.dev (deploy `58546d29`) still exists on Cloudflare; the raw Overpass cache `tmp_osm/` is left untracked
+    on disk (never commit it; delete it when convenient).
+  - **`fix/pwa-update-check`** gained `5db099b`: `?update=1` (the pill for pictures) answers on Preview and local hosts only, never on
+    mvit-world.pages.dev (`updateDemoAllowed` in `core/pwa/updateCheck.ts`, 1 new verify check). tsc / verify 556 / build clean; pushed.
+  - **Merged into `main` as `1fe3518`** (no conflicts; tsc / verify 556 / build clean), pushed. **Production deployment `f7355aef`**
+    (https://f7355aef.mvit-world.pages.dev), serving `index-Cr990nFC.js`. Root `wrangler.jsonc`, `votes.ts`, `workers/campus-room` and VOTES KV
+    untouched.
+  - **Read-only checks on Production:** `/` 200 with its entry bundle 200; the room socket with our Origin opens in 339 ms, ping/pong 71 ms (no
+    `hi`); `/api/votes` 200 MISS then HIT, 31 cards and 704 votes, none lost since a snapshot just before the deploy (697 then); `/api/config`
+    200 `{"chat":{"enabled":true}}` and `/api/visits` 200 (537) with our Origin (403 without, as designed).
+  - Next: sync `preview` (New Year 2027) with `main` and redeploy Preview only.
+- **2026-12-22 (later): PWA update check, branch `fix/pwa-update-check` (from `main` `4d7196b`), commit `873a14e`. NOT pushed, NOT merged;
+  Production (`index-CLb7vF_a.js`), `preview` (`index-yUvv2ZhB.js`), `workers/campus-room`, `votes.ts` and KV untouched.** Preview deploy
+  **`b50259c1`** (https://b50259c1.mvit-world.pages.dev, alias https://fix-pwa.mvit-world.pages.dev, `index-DkoH4sXe.js`). tsc clean, verify
+  ALL CHECKS PASSED (555: 4 new in `scripts/verify-update.checks.ts`), build exit 0. No service worker.
+  - **`core/pwa/updateCheck.ts`:** on `visibilitychange` / `pageshow` (at most once every 2 min) and every 10 min while in view, `fetch('/',
+    { cache: 'no-store' })` and compare its `/assets/index-*.js` with the running one (off in `vite dev`); offline, errors and odd pages are
+    silent.
+  - **What happens:** on the title screen (before Enter Campus, no scene, not typing) one reload, with the build written to sessionStorage
+    (`mvit-update-reload`) first, so an old cached copy can never loop: it falls back to the pill. Anywhere else (campus, a game, a duel, a
+    window, the chat) never a reload, only the pill.
+  - **`ui/UpdatePill.tsx`:** "Update available · Tap to reload" with ×. It sits under `--strip-clear` at the first spot that covers no button
+    or HUD block (top centre, left, right, the middle, the foot), re-placed when something mounts and every 1.5 s. Strings in both voices.
+    `?update=1` shows it for pictures.
+  - **Headless Edge checks (temp script, deleted):** 0 overlaps in 144 samples (campus 844x390 and 390x844, both duel roles, the bench, the
+    League lobby). Title flow: one reload, then the pill (guard set). Campus flow: no reload, pill.
+  - **Next (user):** test on the installed app (open fix-pwa, deploy something newer to fix-pwa, switch back to the app); approve the merge
+    to `main` separately. Supabase `002_nextgen.sql` still not in effect (board_top PGRST202), see below.
 - **2026-12-22: Last Bench Dodge 1v1 + global scorecard shipped on the user's approval** (after their two-phone `?net=peer` test).
   - Branch `feat/dodge-duel-board` (tip `785df2c`, pushed) adds a last guard: the bot duel `?play=class&duel=` is off on mvit-world.pages.dev
     (verify also checks no duel file sends a score or pays coins; the solo HUD, the only score sender, never mounts in a duel; the classroom
