@@ -3,6 +3,26 @@
 _Last updated: 2026-12-22 (Bench Dodge 1v1 phone fixes on `feat/dodge-duel-board`, Preview `955119ce`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-22: Last Bench Dodge 1v1 + global scorecard shipped on the user's approval** (after their two-phone `?net=peer` test).
+  - Branch `feat/dodge-duel-board` (tip `785df2c`, pushed) adds a last guard: the bot duel `?play=class&duel=` is off on mvit-world.pages.dev
+    (verify also checks no duel file sends a score or pays coins; the solo HUD, the only score sender, never mounts in a duel; the classroom
+    pays no coins). tsc / verify 551 / build clean on the branch.
+  - **Room Worker `mvit-campus-room` redeployed, version `baa7e293-31e5-4f73-af88-9f260cf40cd9`** (restarted the room once). Checked on the
+    feat-dodge Preview's `pv` room with two headless sockets: cards keep `dodge: 1`, a `g: 'dodge'` invite is relayed, so 🎯 is on without `?net=peer`.
+  - **Merged into `main` as `1ec2a7d`** (no conflicts; tsc / verify 551 / build clean), pushed. **Production deployment
+    `7637819b-d468-4d5c-a9d4-dd704cf5745a`** (https://7637819b.mvit-world.pages.dev), serving `index-CLb7vF_a.js`. Root `wrangler.jsonc`,
+    `votes.ts`, `visits.ts` unchanged.
+  - **Read-only checks on Production:** room socket with our Origin opens in ~150 ms, ping/pong 53 ms (no `hi`); `/api/votes` 200 MISS then
+    HIT; `/api/config` 200; `/api/visits` GET 200 (504); `/api/board/top?game=dodge` 200 for `all` and `today`, but **`{"rows":null}`**:
+    Supabase answers PGRST202, only the old `board_top(p_day, p_game, p_limit)` exists, so **`supabase/002_nextgen.sql` has not taken effect**.
+    The game hides the board until it does. Fix (user): run the whole of 002 in the SQL Editor, read any error, then `notify pgrst, 'reload schema';`.
+  - **`preview` synced:** `main` merged as `8c388d1` (HANDOFF the only conflict, both kept; New Year CSS, sparklers, DO room and Bench Dodge all
+    in), tsc / verify 565 / build clean, pushed; Preview-only deploy `1b25df25` (alias https://preview.mvit-world.pages.dev, `index-yUvv2ZhB.js`).
+  - **PWA audit (read-only, nothing changed):** there is no service worker and no `_headers`; the manifest only makes it installable. Every
+    file, `index.html` included, is served `max-age=0, must-revalidate`, so a fresh launch always gets the new bundle. An installed app goes
+    stale because the phone resumes the old page from memory instead of reloading it. Suggested fix (not built): on `visibilitychange` to
+    visible and every ~10 min, fetch `/` with `cache: 'no-store'`, compare its `index-*.js` with the running one, and show an "Update available
+    — Tap to reload" pill (or reload by itself when not in a game or duel). No service worker needed.
 - **2026-12-22 (later): Bench Dodge 1v1 fixes from the user's phone test, branch `feat/dodge-duel-board`, commit `336a077`. NOT pushed, NOT
   merged; Production (still `index-BFq41iXo.js`), `preview`, `workers/campus-room`, root `wrangler.jsonc`, `votes.ts` and VOTES KV untouched.**
   Preview deploy **`955119ce`** (https://955119ce.mvit-world.pages.dev, alias https://feat-dodge.mvit-world.pages.dev, `index-D3Ij17YQ.js`).
