@@ -180,6 +180,14 @@ export class ViewRig {
     this.pitch.third += THREE.MathUtils.clamp(off * (1 - Math.exp(-LEVEL.rate * dt)), -LEVEL.max * dt, LEVEL.max * dt);
   }
 
+  /** Standing still in the follow view: ease the gaze toward `pitch` (the sky look, controller/skyLook.ts), at most `rate` radians a second */
+  gaze(dt: number, pitch: number, rate: number): void {
+    if (this.mode !== 'third' || this.arriving || !(dt > 0) || this.dist.third > LEVEL.within || !Number.isFinite(pitch)) return;
+    const [lo, hi] = VIEW_MODES.third.pitchRange;
+    const off = THREE.MathUtils.clamp(pitch, lo, hi) - this.pitch.third;
+    this.pitch.third += THREE.MathUtils.clamp(off * (1 - Math.exp(-1.6 * dt)), -rate * dt, rate * dt);
+  }
+
   update(dt: number, aspect: number): ViewParams {
     const goal = this.goal(aspect);
     if (this.blend < 1) this.blend = Math.min(1, this.blend + (Number.isFinite(dt) ? dt : 0) / VIEW_BLEND_SECONDS);

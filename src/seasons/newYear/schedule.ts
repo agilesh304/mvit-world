@@ -1,0 +1,286 @@
+/**
+ * New Year's Eve on campus (docs/NEW_YEAR_PLAN.md): when everything happens, in IST, from one clock every screen shares. Pure: no React,
+ * no three.js, no network, so verify plays every moment of it.
+ *
+ * - `soon` Dec 27 to Dec 31 17:59:59: a sign and a toast
+ * - `eve` Dec 31 18:00 on: the 2027 bulbs, lanterns, crackers, cheers, mini-shows; the countdown chip from 23:00
+ * - `countdown` the last 60 s of the year: the Red Tower's halo ring counts down, the 10-to-1 overlay from 23:59:50
+ * - `midnight` Jan 1 00:00:00 to 00:03:00: HAPPY NEW YEAR and the grand show
+ * - `day1` to Jan 1 23:59:59: everything but the countdown; mini-shows at night only (18:00 to 05:59)
+ * - off from Jan 2, with Christmas (seasons/calendar.ts ends it on [1, 1])
+ *
+ * The year shown is computed (the Jan 1 that follows), so this reads 2027 now and works next year too.
+ */
+export const NEW_YEAR_ON = true;
+
+export type NyPhase = 'off' | 'soon' | 'eve' | 'countdown' | 'midnight' | 'day1';
+
+const IST = 5.5 * 3600e3;
+const MIN = 60e3;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+export const NY = {
+  /** the sign goes up this many days before Jan 1 (Dec 27) */
+  soonDays: 5,
+  /** the party starts this long before midnight (Dec 31 18:00) */
+  eveHours: 6,
+  /** the countdown chip shows from 23:00 */
+  chipFrom: HOUR,
+  /** the halo ring counts the last minute, the overlay the last ten seconds */
+  ring: 60,
+  ten: 10,
+  /** the grand show and the HAPPY NEW YEAR card */
+  grand: 180,
+  card: 8,
+  /** mini-shows: every 15 minutes, 40 seconds long */
+  every: 15,
+  show: 40,
+} as const;
+
+/** Jan 1 00:00:00 IST of the New Year this moment belongs to: December's points at the coming one, January's at the one just begun */
+export function nyTarget(ms: number): number {
+  const ist = new Date(ms + IST);
+  const y = ist.getUTCFullYear() + (ist.getUTCMonth() === 0 ? 0 : 1);
+  return Date.UTC(y, 0, 1) - IST;
+}
+/** The year that midnight begins */
+export const nyYear = (ms: number): number => new Date(nyTarget(ms) + IST).getUTCFullYear();
+
+/** The phase by the calendar alone */
+export function nyPhaseAt(ms: number): NyPhase {
+  if (!NEW_YEAR_ON) return 'off';
+  const t = nyTarget(ms);
+  const d = ms - t;
+  if (d >= DAY || d < -NY.soonDays * DAY) return 'off';
+  if (d >= NY.grand * 1000) return 'day1';
+  if (d >= 0) return 'midnight';
+  if (d >= -NY.ring * 1000) return 'countdown';
+  if (d >= -NY.eveHours * HOUR) return 'eve';
+  return 'soon';
+}
+/** The phases when the party is on (lanterns, crackers, cheers, the 2027 bulbs) */
+export const nyLive = (p: NyPhase): boolean => p === 'eve' || p === 'countdown' || p === 'midnight' || p === 'day1';
+
+/** Seconds to midnight (0 after it) */
+export const nySecondsLeft = (ms: number): number => Math.max(0, (nyTarget(ms) - ms) / 1000);
+
+export interface ShowSlot {
+  /** epoch ms the show began */
+  start: number;
+  seconds: number;
+  grand: boolean;
+}
+
+/** IST hour of a moment */
+const istHour = (ms: number): number => new Date(ms + IST).getUTCHours();
+
+/**
+ * Whether a mini-show begins at this quarter hour (a whole multiple of 15 minutes). On the eve: 18:00 to 23:30 (23:45 is skipped so midnight
+ * stays special). On Jan 1: after the grand show, at night only (00:15 to 05:45 and 18:00 to 23:45): fireworks look weak on a bright sky.
+ * `preview`: any quarter hour of any day (`?newyear=1` outside the dates)
+ */
+export function showBeginsAt(start: number, preview = false): boolean {
+  if (start % (NY.every * MIN) !== 0) return false;
+  if (preview) return true;
+  const t = nyTarget(start);
+  const d = start - t;
+  if (d >= -NY.eveHours * HOUR && d < 0) return t - start > NY.every * MIN; // not the one at 23:45
+  if (d > 0 && d < DAY) {
+    const h = istHour(start);
+    return h >= 18 || h < 6;
+  }
+  return false;
+}
+
+/** The show playing at this moment, if any: the grand one at midnight, else the quarter hour's mini-show */
+export function showAt(ms: number, preview = false): ShowSlot | null {
+  const t = nyTarget(ms);
+  if (ms >= t && ms < t + NY.grand * 1000 && (preview || nyPhaseAt(ms) === 'midnight')) return { start: t, seconds: NY.grand, grand: true };
+  const start = Math.floor(ms / (NY.every * MIN)) * NY.every * MIN;
+  if (ms - start < NY.show * 1000 && showBeginsAt(start, preview)) return { start, seconds: NY.show, grand: false };
+  return null;
+}
+/** When the next show begins, within the next day (for the chip), or null */
+export function nextShow(ms: number, preview = false): number | null {
+  const t = nyTarget(ms);
+  if (ms < t && t - ms < NY.every * MIN && (preview || nyPhaseAt(ms) === 'eve' || nyPhaseAt(ms) === 'countdown')) return t;
+  let start = Math.ceil(ms / (NY.every * MIN)) * NY.every * MIN;
+  for (let i = 0; i < 4 * 24; i++, start += NY.every * MIN) if (showBeginsAt(start, preview)) return start;
+  return null;
+}
+
+// ---------------------------------------------------------------- the shells of a show, the same on every screen
+
+/** mulberry32: a small seeded PRNG */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 0 peony (a ball), 1 ring (a flat halo), 2 willow (gold that falls long), 3 palm (a few heavy arms) */
+export type ShellPattern = 0 | 1 | 2 | 3;
+export interface Shell {
+  /** seconds after the show's start the shell leaves the ground */
+  launch: number;
+  /** seconds it climbs before it bursts (always `SHELL_RISE`) */
+  rise: number;
+  /** where it bursts */
+  x: number;
+  y: number;
+  z: number;
+  /** burst colour, 0..1 */
+  rgb: [number, number, number];
+  pattern: ShellPattern;
+  /** how wide it opens, world units */
+  size: number;
+}
+
+/**
+ * Where a show bursts: over the campus core, so somebody at any celebration spot has some of it in the sky whichever way they face (the
+ * sky look tilts the follow camera up while a show plays: core/controller/skyLook.ts). The Red Tower gets the most
+ */
+export const SHOW_SKY = {
+  sites: [
+    { x: 0, z: -24, w: 4 }, // over and behind the Red Tower
+    { x: 30, z: -14, w: 2 }, // over APJ Space and the Main Block's east wing
+    { x: -22, z: -10, w: 2 }, // over the west wing
+    { x: 8, z: 22, w: 1.5 }, // over the gate road, for the courtyard and the park
+    { x: 16, z: 44, w: 1 }, // over Central Park
+  ],
+  spread: 9,
+  y: [26, 44] as const,
+  /** never lower than this: the Red Tower's top is at 19.45 */
+  floor: 22,
+  /** at most this many bursts begin in any one second (photosensitivity) */
+  perSecond: 3,
+} as const;
+
+const PALETTE: Array<[number, number, number]> = [
+  [1, 0.32, 0.36], // crimson
+  [1, 0.78, 0.3], // marigold
+  [0.36, 0.62, 1], // blue
+  [0.42, 1, 0.55], // green
+  [1, 0.95, 0.85], // white gold
+  [0.86, 0.45, 1], // violet
+  [1, 0.55, 0.2], // saffron
+];
+
+/** Every shell of the show that began at `start` (epoch ms): seeded by its start minute, so two screens get the same show */
+export function showShells(start: number, grand: boolean): Shell[] {
+  const rnd = mulberry32(Math.floor(start / MIN) * 2654435761);
+  const seconds = grand ? NY.grand : NY.show;
+  const out: Shell[] = [];
+  const total = SHOW_SKY.sites.reduce((n, s) => n + s.w, 0);
+  const site = () => {
+    let r = rnd() * total;
+    for (const s of SHOW_SKY.sites) if ((r -= s.w) <= 0) return s;
+    return SHOW_SKY.sites[0];
+  };
+  // a calm opening, a build, and for the grand show a finale in its last 25 seconds; never more than `perSecond` in a second
+  let t = 0.6;
+  while (t < seconds - 3) {
+    const finale = grand && t > seconds - 25;
+    const rate = finale ? 2.8 : grand ? 1.5 + Math.min(0.9, t / 90) : 1.1 + 0.5 * Math.sin((t / seconds) * Math.PI);
+    const s = site();
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd()) * SHOW_SKY.spread;
+    const pattern = (rnd() < 0.15 ? 2 : rnd() < 0.3 ? 1 : rnd() < 0.15 ? 3 : 0) as ShellPattern;
+    out.push({
+      launch: t,
+      // the fairy-lights shader flies every trail for the same 1.5 s
+      rise: 1.5,
+      x: s.x + Math.cos(a) * r,
+      y: Math.max(SHOW_SKY.floor, SHOW_SKY.y[0] + rnd() * (SHOW_SKY.y[1] - SHOW_SKY.y[0])),
+      z: s.z + Math.sin(a) * r,
+      rgb: pattern === 2 ? [1, 0.8, 0.42] : PALETTE[Math.floor(rnd() * PALETTE.length)],
+      pattern,
+      size: pattern === 2 ? 9 : pattern === 1 ? 7 : 6 + rnd() * 3,
+    });
+    t += Math.max(1 / SHOW_SKY.perSecond + 0.01, (0.55 + rnd() * 0.9) / rate);
+  }
+  return out;
+}
+export const SHELL_RISE = 1.5;
+/** How long a burst stays in the sky after it opens, seconds */
+export const burstLife = (p: ShellPattern): number => (p === 2 ? 3.6 : 2.4);
+
+// ---------------------------------------------------------------- the clock and the preview flags
+
+/**
+ * `?newyear=1` live whatever the date (it also turns Christmas on: the meshes live there), `soon` the sign, `0` off. `&nycountdown=1`: the
+ * clock starts at Dec 31 23:59:30 on load, so the halo ring, the 10-to-1, HAPPY NEW YEAR and the grand show play within half a minute (pair
+ * with `?time=23:59` for a night sky). `&nyshow=N`: a mini-show plays from its second N on arrival and again every minute, to watch it;
+ * `&nyfreeze=1` also holds it at that second (shots). Never kept on the device
+ */
+export interface NyFlags {
+  force: 'on' | 'soon' | 'off' | null;
+  countdown: boolean;
+  show: number | null;
+  freeze: boolean;
+}
+export function readNyFlags(search: string): NyFlags {
+  const q = new URLSearchParams(search);
+  const raw = q.get('newyear');
+  const force = raw === '1' ? 'on' : raw === 'soon' ? 'soon' : raw === '0' ? 'off' : null;
+  const n = Number(q.get('nyshow'));
+  const show = q.has('nyshow') && Number.isFinite(n) ? Math.min(NY.show - 1, Math.max(0, n)) : null;
+  const on = force === 'on' || (force === null && (q.get('nycountdown') === '1' || show !== null));
+  return { force: on ? 'on' : force, countdown: on && q.get('nycountdown') === '1', show: on ? show : null, freeze: on && show !== null && q.get('nyfreeze') === '1' };
+}
+/** Whether the flags turn the Christmas season on (the New Year draws in its meshes) */
+export const nyWantsChristmas = (search: string): boolean => readNyFlags(search).force === 'on' || readNyFlags(search).force === 'soon';
+
+/** What a screen shows at a moment: the phase, the show, the seconds to midnight, the year */
+export interface NyMoment {
+  phase: NyPhase;
+  live: boolean;
+  /** the New Year's own clock, epoch ms (shifted by `&nycountdown`) */
+  now: number;
+  show: ShowSlot | null;
+  /** seconds into the show */
+  showT: number;
+  secondsLeft: number;
+  year: number;
+  preview: boolean;
+}
+
+/**
+ * One screen's New Year clock: the real time (plus the server's offset, core/net/serverClock.ts), moved by the flags. `loadMs`: the real time
+ * the page opened, so `&nycountdown=1` and `&nyshow=N` count from arrival
+ */
+export class NyClock {
+  constructor(
+    readonly flags: NyFlags,
+    readonly loadMs: number
+  ) {}
+
+  at(realMs: number): NyMoment {
+    const f = this.flags;
+    const since = realMs - this.loadMs;
+    const now = f.countdown ? nyTarget(Date.UTC(new Date(this.loadMs + IST).getUTCFullYear(), 11, 15)) - 30e3 + since : realMs;
+    let phase = f.force === 'off' ? 'off' : nyPhaseAt(now);
+    const preview = f.force === 'on' && !nyLive(phase);
+    if (preview) phase = 'eve';
+    if (f.force === 'soon') phase = 'soon';
+    const live = nyLive(phase);
+    let show = live ? showAt(now, preview) : null;
+    let showT = show ? (now - show.start) / 1000 : 0;
+    if (live && f.show !== null) {
+      // `&nyshow=N`: a mini-show from its second N, again every minute (held at N with `&nyfreeze=1`)
+      const into = f.freeze ? f.show : f.show + ((since / 1000) % 60);
+      if (into < NY.show) {
+        const start = Math.floor(this.loadMs / MIN) * MIN;
+        show = { start, seconds: NY.show, grand: false };
+        showT = into;
+      } else if (!show?.grand) show = null;
+    }
+    return { phase, live, now, show, showT, secondsLeft: nySecondsLeft(now), year: nyYear(now), preview };
+  }
+}

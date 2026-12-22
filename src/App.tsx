@@ -137,14 +137,14 @@ import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, campusNet, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway, setCampusBusy } from './core/presence/campusNet';
-import { BELL, BUMP, GIFT_ACT, HOP_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { BELL, BUMP, GIFT_ACT, HOP_ACT, NY_CHEERS, NY_CHEER_ACT, NY_CRACKER_ACT, NY_LANTERN_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
 import { LOOP as SLEIGH_LOOP, freeSeat as freeSleighSeat, sleighBridge, sleighLive, sleighNow, sleighView } from './seasons/christmas/sleighRide';
 import { hopTarget, pillionLive, riderHolds } from './core/presence/pillion';
 import { GREET, greetOf, type GreetKind } from './core/presence/greet';
 import { GreetInvite } from './ui/GreetInvite';
 import { ScreenHelp } from './ui/ScreenHelp';
 import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
-import { liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
+import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
 import { OverlayBoundary } from './ui/OverlayBoundary';
@@ -153,6 +153,15 @@ import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
+import { CelebrateBar, type CelebratePick } from './ui/festive/CelebrateBar';
+import { NewYearCountdown } from './ui/festive/NewYearCountdown';
+import { newYear, nyHere, nyLocal, nyMoment, nyPhase, watchNyPhase } from './seasons/newYear/bridge';
+import { nyLive as nyPartyOn } from './seasons/newYear/schedule';
+import { LANTERN, NyLimiter, crackerSpot } from './seasons/newYear/sky';
+import { countLantern } from './core/data/lanterns';
+import { livePlayer } from './core/controller/livePlayer';
+import { PLAYER_REST_HEIGHT } from './core/characters/AvatarKit';
+import { syncServerClock } from './core/net/serverClock';
 import { DUEL_JOIN_MS, DUEL_LEFT_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { duelSelf, duels } from './core/duel/duelLive';
 import { DuelBar } from './ui/DuelBar';
@@ -363,6 +372,7 @@ export function App() {
       if (which === 'sleigh-board' || which === 'sleigh-again') return sleighActs.current.board();
       if (which === 'sleigh-off') return sleighActs.current.off('off');
       if (which === 'sleigh-gift') return sleighActs.current.gift();
+      if (which === 'celebrate') return celebrateActs.current.toggle();
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
         sfx.unlock();
@@ -406,6 +416,8 @@ export function App() {
   const cycleActs = useRef<{ mount: () => void; end: (stop: RideStop) => void }>({ mount: () => {}, end: () => {} });
   const pillionActs = useRef<{ on: () => void; off: (why: 'off' | 'rider' | 'gone' | 'scene' | 'travel') => void }>({ on: () => {}, off: () => {} });
   const sleighActs = useRef<{ board: () => void; off: (why: 'off' | 'landed' | 'scene' | 'travel') => void; gift: () => void }>({ board: () => {}, off: () => {}, gift: () => {} });
+  /** New Year's Celebrate bar (below) */
+  const celebrateActs = useRef({ toggle: () => {} });
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
@@ -1054,7 +1066,10 @@ export function App() {
   /** The reaction bar (ui/SayBar.tsx): a campus phrase over the player's head for everyone near; the first one waves too */
   const [sayOpen, setSayOpen] = useState(false);
   const phraseAt = useRef(-1e9);
-  const toggleSayBar = useCallback(() => setSayOpen((v) => !v), []);
+  const toggleSayBar = useCallback(() => {
+    setCelebrateOpen(false);
+    setSayOpen((v) => !v);
+  }, []);
   const closeSayBar = useCallback(() => setSayOpen(false), []);
   const sayPhrase = useCallback((i: number) => {
     if (onStage.current || performance.now() - phraseAt.current < SAY_COOLDOWN * 1000 || !startSay(PHRASE + i)) return false;
@@ -1123,7 +1138,100 @@ export function App() {
   // on a cycle the action button is Get off; next to one it is Ride Cycle
   /** The sleigh boards and the player stands by it */
   const sleighBoards = sleigh.phase === 'live' && sleigh.near && sleigh.stage === 'board' && sleigh.left > 0 && !riding && !pillion;
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
+  // ---- New Year's Eve (seasons/newYear, through newYear/bridge.ts): 🎆 Celebrate at a celebration spot, the day's first lantern, the shows
+  const nyPh = useStore(nyPhase);
+  useEffect(() => {
+    if (activeSeason.id !== 'christmas') return;
+    syncServerClock();
+    return watchNyPhase();
+  }, [activeSeason.id]);
+  const nyOn = activeSeason.id === 'christmas' && nyPartyOn(nyPh);
+  const nySpot = useStore(nyHere);
+  const [celebrateOpen, setCelebrateOpen] = useState(false);
+  const closeCelebrate = useCallback(() => setCelebrateOpen(false), []);
+  useEffect(() => {
+    if (!nySpot || !nyOn) setCelebrateOpen(false);
+  }, [nySpot, nyOn]);
+  celebrateActs.current.toggle = () => {
+    if (onStage.current) return;
+    sfx.unlock();
+    setSayOpen(false);
+    setCelebrateOpen((v) => !v);
+  };
+  const nyLimiter = useMemo(() => new NyLimiter(), []);
+  const cheers = useRef(0);
+  const celebrate = (pick: CelebratePick): boolean => {
+    if (onStage.current || !nyPartyOn(nyMoment().phase)) return false;
+    sfx.unlock();
+    if (pick.kind === 'sparkler') {
+      newYear.sparkle(!nyLocal.sparkler);
+      return true;
+    }
+    if (pick.kind === 'cheer') {
+      const act = NY_CHEER_ACT + (cheers.current++ % NY_CHEERS);
+      if (!startSay(act)) return false;
+      sfx.hello();
+      sendActPacedRef.current('', act);
+      return true;
+    }
+    const t = performance.now() / 1000;
+    const wait = nyLimiter.wait(pick.kind, t);
+    if (wait > 0) {
+      sayCopy((c) => ({ title: c.newYear.wait(Math.ceil(wait)), body: '' }));
+      return false;
+    }
+    const soles = livePlayer.y - PLAYER_REST_HEIGHT;
+    if (pick.kind === 'lantern') {
+      nyLimiter.take('lantern', t);
+      newYear.launch('lantern', livePlayer.x, soles + LANTERN.from, livePlayer.z, true);
+      const act = NY_LANTERN_ACT + pick.wish;
+      startSay(act, true);
+      sendActPacedRef.current('', act);
+      if (gift(day, FESTIVE_PAY.lantern)) {
+        sfx.coins();
+        sayCopy((c) => c.newYear.lanternPaid(FESTIVE_PAY.lantern.coins));
+      } else if (once('ny-lantern', 120)) sayCopy((c) => c.newYear.lanternUp);
+      countLantern();
+      return true;
+    }
+    const others: Array<[number, number]> = [[livePlayer.x, livePlayer.z]];
+    for (const p of crowd.people.values()) if (p.placed && !p.away) others.push([p.x, p.z]);
+    const at = crackerSpot(livePlayer.x, livePlayer.z, liveBody.yaw, others);
+    if (!at) {
+      sayCopy((c) => ({ title: c.newYear.noRoom, body: '' }));
+      return false;
+    }
+    nyLimiter.take(pick.kind, t);
+    newYear.launch(pick.kind, at[0], soles + 0.05, at[1], true);
+    const act = NY_CRACKER_ACT[pick.kind];
+    startSay(act, true);
+    sendActPacedRef.current('', act);
+    if (dog.following) dog.sendHome(); // Biscuit does not like crackers: home he goes
+    return true;
+  };
+  const celebrateRef = useRef(celebrate);
+  celebrateRef.current = celebrate;
+  const onCelebrate = useCallback((pick: CelebratePick) => celebrateRef.current(pick), []);
+  newYear.news = (n) => {
+    if (n.type === 'show') {
+      if (dog.following) dog.sendHome();
+      if (roaming && once('ny-show', 300)) sayCopy((c) => c.newYear.showNow);
+    } else sfx.buzz(80);
+  };
+  // the sign before the eve: once a day, a toast on campus
+  useEffect(() => {
+    if (nyPh !== 'soon' || !roaming || !hasArrived) return;
+    const m = nyMoment();
+    const days = Math.max(1, Math.ceil(m.secondsLeft / 86400 - 0.25));
+    try {
+      if (window.localStorage.getItem('mvit-ny-soon') === String(day)) return;
+      window.localStorage.setItem('mvit-ny-soon', String(day));
+    } catch {
+      // private browsing: it may say it again
+    }
+    sayCopy((c) => c.newYear.soon(days, m.year));
+  }, [nyPh, roaming, hasArrived, day, sayCopy]);
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1479,8 +1587,8 @@ export function App() {
   const shootRef = useRef(shoot);
   shootRef.current = shoot;
   const selfieCaption = useMemo<SelfieCaption>(
-    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
-    [vibe, district, palette.timeLabel, onSleigh]
+    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : nyOn ? COPY[vibe].newYear.stamp(nyMoment().year, placeLabel(COPY[vibe], district)) : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
+    [vibe, district, palette.timeLabel, onSleigh, nyOn]
   );
   // For shots: `?selfie=1` raises the phone after arrival (`?selfie=card`: a postcard, `&fmt=story|wide`), with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
   // `&spitch=N`; `&snap=1` presses the shutter too (the frame and the look come from the saved choice, see the shots' `storage`)
@@ -2501,6 +2609,12 @@ export function App() {
           <GreetInvite id={invite.id} kind={invite.kind} isTouchDevice={quality.isTouchDevice || forceTouch} onAccept={acceptInvite} onDismiss={dismissInvite} />
         )}
       </OverlayBoundary>
+      <OverlayBoundary name="celebrate-bar" onError={closeCelebrate}>
+        {celebrateOpen && nyOn && roaming && !hudHidden && !asleep && !selfieMode && !seat && !sayOpen && (
+          <CelebrateBar isTouchDevice={quality.isTouchDevice || forceTouch} onPick={onCelebrate} onClose={closeCelebrate} />
+        )}
+      </OverlayBoundary>
+      <OverlayBoundary name="new-year">{nyOn && roaming && !titleOn && <NewYearCountdown hidden={hudHidden || selfieMode || asleep} />}</OverlayBoundary>
       <OverlayBoundary name="say-bar" onError={closeSayBar}>
         {sayOpen && roaming && !hudHidden && !asleep && !selfieMode && !seat && (
           <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onPick={sayPhrase} onClose={closeSayBar} />

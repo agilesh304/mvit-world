@@ -139,7 +139,10 @@ export interface Copy {
     /** a cycle's bell, over the rider's head; a hop onto someone's back seat, over the passenger's */
     bell: string; hop: string;
     /** a gift dropped from Santa's sleigh, over the rider's head */
-    gift: string };
+    gift: string;
+    /** New Year (seasons/newYear), over the sender's head: a wish lantern's wish (crowd.ts NY_WISHES of them, sent as numbers in this
+     *  order), the crackers, and the two cheers (NY_CHEERS) */
+    ny: { wishes: string[]; chakkar: string; pot: string; rocket: string; cheers: Array<(year: number) => string> } };
   /** Votes for what ships next (data/hype.ts): each card's count, and the board's total with its leaders */
   hype: { vote: string; voted: string; support: string; supported: string; early: string; counted: string; count(n: number): string; total: string; top: string; none: string;
     /** MVIT World's upvotes under the total: the ⚙ drawer's number (everyone who voted for anything, once each) */
@@ -569,6 +572,34 @@ export interface Copy {
     captions: Record<CaptionKey, string>;
     skySelfie: string;
   };
+  /**
+   * New Year's Eve on campus (seasons/newYear, docs/NEW_YEAR_PLAN.md): the Celebrate bar (ui/festive/CelebrateBar.tsx) and its wish picker,
+   * the toasts, the countdown chip and the HAPPY NEW YEAR card (ui/festive/NewYearCountdown.tsx), the selfie stamp and the lanterns pill
+   */
+  newYear: {
+    bar: string;
+    pickWish: string;
+    back: string;
+    lantern: string;
+    chakkar: string;
+    pot: string;
+    rocket: string;
+    sparkler: string;
+    sparklerOff: string;
+    cheer: string;
+    lanternPaid(coins: number): { title: string; body: string };
+    lanternUp: { title: string; body: string };
+    wait(seconds: number): string;
+    noRoom: string;
+    showNow: { title: string; body: string };
+    chip(left: string, year: number): string;
+    nextShow(minutes: number): string;
+    soon(days: number, year: number): { title: string; body: string };
+    card: { title(year: number): string; body: string; close: string };
+    /** the selfie's place line while New Year is on */
+    stamp(year: number, place: string): string;
+    lanterns(n: number): string;
+  };
   /** The 5-message demo chat (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): only the addressee sees a note; after five, the vote card */
   chat: {
     message: string;
@@ -903,7 +934,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', postcard: 'Take a Postcard' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -993,6 +1024,13 @@ const GENERAL: Copy = {
     bell: '🔔 Tring tring!',
     hop: '🚲 Doubles!',
     gift: '🎁 Gift drop!',
+    ny: {
+      wishes: ['🏮 Top grades!', '🏮 Dream placement!', '🏮 Health for family', '🏮 Friends forever', '🏮 No more backlogs!', '🏮 A trip together'],
+      chakkar: '🎇 Chakkar!',
+      pot: '🎇 Flower pot!',
+      rocket: '🚀 Rocket up!',
+      cheers: [(year) => `🎉 Happy New Year ${year}!`, () => '🥂 Cheers, everyone!'],
+    },
   },
   hype: {
     vote: '🔥 Hype',
@@ -1797,6 +1835,29 @@ const GENERAL: Copy = {
     },
     skySelfie: "Sky Selfie · Santa's Sleigh",
   },
+  newYear: {
+    bar: 'Celebrate',
+    pickWish: 'Pick a wish for your lantern',
+    back: 'Back',
+    lantern: '🏮 Wish Lantern',
+    chakkar: '🎇 Chakkar',
+    pot: '🎇 Flower Pot',
+    rocket: '🚀 Rocket',
+    sparkler: '✨ Sparkler',
+    sparklerOff: '✨ Put it out',
+    cheer: '🎉 Cheer',
+    lanternPaid: (coins) => ({ title: `Your lantern is up! +${coins} Canteen Coins 🏮`, body: 'The day’s first lantern pays. Everyone near sees it rise.' }),
+    lanternUp: { title: 'Your lantern is up 🏮', body: 'Everyone near sees it rise with your wish.' },
+    wait: (seconds) => `Ready again in ${seconds} s`,
+    noRoom: 'Too crowded here. Step to open ground.',
+    showNow: { title: 'Fireworks now 🎆', body: 'Look up! Over the Red Tower and the Main Block.' },
+    chip: (left, year) => `🎆 ${year} in ${left}`,
+    nextShow: (minutes) => (minutes <= 1 ? '🎆 Fireworks in a minute' : `🎆 Fireworks in ${minutes} min`),
+    soon: (days, year) => ({ title: `New Year's Eve on campus ${days <= 1 ? 'is tomorrow' : `in ${days} days`} 🎆`, body: `Dec 31 from 6 PM: lanterns, crackers and the countdown to ${year} on the Red Tower.` }),
+    card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'From everyone at MVIT World. Light a lantern for the year ahead!', close: 'Close' },
+    stamp: (year, place) => `New Year ${year} · ${place}`,
+    lanterns: (n) => `🏮 ${n} ${n === 1 ? 'lantern' : 'lanterns'} tonight`,
+  },
   chat: {
     message: '💬 Message',
     title: (name) => `💬 ${name}`,
@@ -2245,7 +2306,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', postcard: 'Oru postcard edu' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2335,6 +2396,13 @@ const LOCAL: Copy = {
     bell: '🔔 Tring tring!',
     hop: '🚲 Doubles da!',
     gift: '🎁 Gift vizhudhu!',
+    ny: {
+      wishes: ['🏮 Full marks varanum!', '🏮 Dream placement!', '🏮 Family ellarum nalla irukkanum', '🏮 Friends eppovum!', '🏮 Arrear venaam!', '🏮 Gang trip pogalaam'],
+      chakkar: '🎇 Chakkar suththudhu!',
+      pot: '🎇 Poo-chatti!',
+      rocket: '🚀 Rocket pogudhu!',
+      cheers: [(year) => `🎉 Happy New Year ${year} machi!`, () => '🥂 Cheers da makkale!'],
+    },
   },
   hype: {
     vote: '🔥 Gethu kudu',
@@ -3087,6 +3155,29 @@ const LOCAL: Copy = {
       home: 'APJ Space vandhachu. Merry Christmas machi!',
     },
     skySelfie: 'Sky Selfie · Santa Sleigh',
+  },
+  newYear: {
+    bar: 'Kondaadu',
+    pickWish: 'Lantern ku oru wish choose pannu',
+    back: 'Back',
+    lantern: '🏮 Wish Lantern',
+    chakkar: '🎇 Chakkar',
+    pot: '🎇 Poo-chatti',
+    rocket: '🚀 Rocket',
+    sparkler: '✨ Kambi Matthaapu',
+    sparklerOff: '✨ Anachidu',
+    cheer: '🎉 Cheer pannu',
+    lanternPaid: (coins) => ({ title: `Lantern mela poyiduchu! +${coins} Canteen Coins 🏮`, body: 'Inniku first lantern ku coins. Pakkathula ellarum paapanga.' }),
+    lanternUp: { title: 'Lantern mela poyiduchu 🏮', body: 'Un wish oda ellarum paapanga.' },
+    wait: (seconds) => `Innum ${seconds} s wait pannu`,
+    noRoom: 'Romba crowd-aa irukku. Konjam open place ku po.',
+    showNow: { title: 'Fireworks aarambam 🎆', body: 'Mela paaru! Red Tower um Main Block um mela.' },
+    chip: (left, year) => `🎆 ${year} ku ${left}`,
+    nextShow: (minutes) => (minutes <= 1 ? '🎆 Innum oru nimisham la fireworks' : `🎆 ${minutes} min la fireworks`),
+    soon: (days, year) => ({ title: `Campus la New Year's Eve ${days <= 1 ? 'naalaikke!' : `innum ${days} naal la`} 🎆`, body: `Dec 31 saayangaalam 6 manikku: lantern, pattaasu, Red Tower la ${year} countdown.` }),
+    card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'MVIT World gang kitta irundhu. Pudhu varushathukku oru lantern vidu!', close: 'Close' },
+    stamp: (year, place) => `New Year ${year} · ${place}`,
+    lanterns: (n) => `🏮 Inniku ${n} ${n === 1 ? 'lantern' : 'lanterns'}`,
   },
   chat: {
     message: '💬 Message pannu',

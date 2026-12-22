@@ -151,6 +151,11 @@ _Last updated: 2026-12-22 (beta launch polish live: Production is merge `84fca5d
   - **Next (user):** paste `supabase/002_nextgen.sql` into the Supabase SQL Editor (idempotent; adds `name`, `tries`, `board_rate`, the new
     `board_submit` / `board_top`) so the board shows; test the duel on two phones at https://feat-dodge.mvit-world.pages.dev/?net=peer; say
     whether to redeploy the room Worker; approve a merge to `main` separately.
+- **2026-12-21: `main` (`92f7028`: campus room + votes edge cache) merged into `preview` as `8292898`, pushed `origin/preview`; Preview-only
+  deploy `907ffe19`** (https://907ffe19.mvit-world.pages.dev, alias https://preview.mvit-world.pages.dev, `index-BiofvFqM.js`). Conflicts: `crowd.ts`
+  (the new person keeps `sparkler: false` plus the glide fields and the room cap; `BITS = 16777215` on both sides, so sparklers pass the room),
+  verify (New Year and room sections both kept), HANDOFF (both kept). tsc clean, verify ALL CHECKS PASSED (553), build exit 0. Headless check:
+  Enter Campus loads, "DO Room" (pv lane). Production not touched by this step.
 - **2026-12-21: Campus room shipped to Production on the user's approval** (after their phone + laptop test of feat-room: movement, duel
   invites, 20 s sleep/wake; the user bound `CAMPUS_ROOM` on Production). `main` (7e10bf8) merged into `feat/campus-room` (a8aa3c4), the room made
   the default on the live site too (`roomWanted`; `?net=peer` / `?chan=` keep PeerJS; fall back on unbound, 5 s, refused, 65k/70k budget, full,
@@ -282,6 +287,13 @@ _Last updated: 2026-12-22 (beta launch polish live: Production is merge `84fca5d
     `wss://<preview>/api/room` answers 101 (and Production still 503); 5) watch Workers & Pages, mvit-campus-room, Metrics (requests,
     duration) for a day before Production.
   - **Next:** Sprint 2: client adapter behind `?net=do` (room first, PeerJS on 503 / close 4029 / no answer in 5 s), Preview two-phone test.
+- **2026-12-21: `main` (`275b661`) merged into `preview`** as **`7eb7a5a`**. Conflicts: `crowd.ts` (kept both: `SPARKLER` bit 22 and the duels'
+  `IN_MATCH` bit 23, `BITS = 16777215`, `sparkler` and `inMatch` on every person), `App.tsx` imports (New Year and duels), verify's two
+  BITS checks (2**24, plus `SPARKLER` 2**22 and `IN_MATCH` 2**23), AGENTS.md's sleigh row and this file. `npx tsc --noEmit` clean,
+  `npm run verify` ALL CHECKS PASSED (522), clean `npm run build` exit 0 (`.ny-card-lanterns` intact). Pushed `origin/preview`.
+  Preview deployment **`ce6bc219`** (https://ce6bc219.mvit-world.pages.dev, https://preview.mvit-world.pages.dev, `index-B4fzgnd2.js`);
+  Production untouched (`index-DMQ5TlxA.js`). Preview players meet on the `-pv-` lane (amber dot), not Production's campus.
+  - **Next:** the user tests New Year 2027 on Preview (and runs `004_lanterns.sql`), then approves merging `preview` into `main` before Dec 30.
 - **2026-12-21: Shipped `feat/duel-invites` to Production on the user's approval** (after their two-device test of `c6d8682a`).
   - **1v1 League leave fix (`ba03679`):** in a duel, when the guest left, the host's `gone()` pushed a `netDrop` and MatchScene handed the
     guest's athlete to a bot; when the host left, the guest took the match over locally (`ownSetup`) against bots. Nothing was sent on
@@ -341,6 +353,40 @@ _Last updated: 2026-12-22 (beta launch polish live: Production is merge `84fca5d
     covered by verify on fake brokers only. Please test on two devices: https://feat-duels.mvit-world.pages.dev
   - **Merge note for `preview`:** crowd.ts `BITS` conflicts with the New Year `SPARKLER` (bit 22): keep both, `BITS = 16777215`.
   - **Next (on approval):** merge `feat/duel-invites` into `main` and deploy Production; then merge `main` into `preview`.
+- **2026-12-21: `main` merged into `preview`** (merge **`6045026`**; conflicts in `crowd.ts` (kept `sparkler` and `heldUntil`), `index.css`
+  and HANDOFF). The CSS resolution first dropped the closing brace of `.ny-card-lanterns` (fixed in the next commit); `npm run verify` does not
+  parse CSS, only `npm run build` caught it, so **always build before a deploy and stop on its exit code**. A first Preview deploy
+  (`fd3eef27`) went out with the stale `main` dist by mistake and was replaced at once. `npx tsc --noEmit` clean, verify 510 passed.
+- **2026-12-21 (New Year 2027 sprint, on `preview` only, NOT merged, Production untouched).** Commit **`ee6d8a0`**, Preview deployment
+  **`cad7dd21`** (https://cad7dd21.mvit-world.pages.dev, https://preview.mvit-world.pages.dev). `npx tsc --noEmit` clean; `npm run verify`
+  **ALL CHECKS PASSED, 501** (487 before). Draw calls: Full **47/60**, its worst shadow-redraw frame **51 + 7 remote heroes = 58** (the
+  parked sleigh and Full's New Year pools counted, the lights culled against the whole sky); Fast **43/60**, **47 + 7 = 54**; Fast's
+  triangles 82,431 vs Full's 94,614 (87%). `functions/api/votes.ts` and the `VOTES` KV untouched; `dist/` scanned: no new host.
+  - **Built from `NEW_YEAR_PLAN.md` with the Section 9 choices locked:** retire Jan 1 23:59 IST with Christmas; mini-shows every 15 min (on
+    the eve 18:00-23:30, 23:45 skipped; on Jan 1 at night only, 18:00-05:59), lanterns and crackers by day too; the day's first lantern pays
+    10 Canteen Coins (`FESTIVE_PAY.lantern`, no KV); the sleigh stays parked as decor.
+  - **What it is:** see AGENTS.md's New Year row. Every effect is an instance of the Christmas `fairy-lights` mesh (no new call): wish
+    lanterns, show shells and rockets, chakkar, flower pot, sparkler, the 2027 bulbs on the Red Tower's roof, the 60-bulb ring on its halo.
+    🎆 **Celebrate** is the action slot's last choice inside four open rings (APJ Space, the courtyard's brick ring, the gate apron, the
+    globe's plaza); it opens a bar like the reaction bar. Acts 20-30 and a sparkler pose bit travel as numbers.
+  - **Improvements on the plan:** (1) the **sky look**: from eye level the show was out of frame (verify measured 0% of a show's bursts in
+    the level follow view at every spot), so a standing follow camera near the core eases up while a show plays, in the countdown and after
+    one's own lantern (26-34% of all bursts in frame per direction, 0 lantern misses); a drag wins, walking levels it, none with reduced
+    motion. (2) Shells burst over five sites across the core, not only the tower, so every spot has some of the sky. (3) The server's
+    `Date` (a HEAD of our own manifest) fixes a phone clock that is off. (4) `/api/lanterns` also refuses to count outside the party by the
+    server's clock and once per caller in 8 s.
+  - **Test URLs (Preview):** https://preview.mvit-world.pages.dev/?newyear=1 (the party any day),
+    `?newyear=1&nycountdown=1&time=23:59` (ring, 10-to-1, HAPPY NEW YEAR, grand show within 30 s), `?newyear=1&nyshow=15&time=21:00`
+    (a mini-show from second 15, again every minute; `&nyfreeze=1` holds it), `?newyear=soon` (the sign toast), `?newyear=0` off.
+  - **Lantern counter:** `supabase/004_lanterns.sql` is **ready, not run** (the user pastes it). Until then Preview answers
+    `{"lanterns":null}` (checked live: our origin 200 null, a foreign origin 403) and the 🏮 pill stays hidden. Preview never counts.
+  - **Not seen in a browser** (no-visible-browser rule; the sprint ran tsc and verify only): the shader's New Year branch was reviewed by
+    hand (GLSL ES 1.0-safe: uniform arrays indexed in the vertex stage only) and verify checks its uniforms, braces and sizes, but a phone
+    test of `?newyear=1&nyshow=15&time=21:00` is the first real look. If the fairy lights vanish there, the shader failed to compile.
+  - **Docs:** AGENTS.md (New Year row, the fairy-lights rule), NEXT_GEN_ROADMAP.md (team notes: cricket as a 3D scene switch, the Auditorium as
+    a spectator live show, the order after New Year), SUPABASE_PLAN.md (the counter is built).
+  - **Next:** the user tests Preview on a phone (and runs 004), then approves the merge to `main` and the Production deploy before Dec 30;
+    then Daily Missions on finished activities.
 - **2026-12-21: Shipped the chat hotfix and Sprint 1 to Production on the user's approval** (after their check of `fix-presence` `337ae1ee`).
   Merges into `main`, in order: **`6c69f49`** (`hotfix/chat-send-lock`), then **`9b977b3`** (`fix/fullscreen-presence`; only HANDOFF conflicted).
   `npx tsc --noEmit` clean, `npm run verify` ALL CHECKS PASSED (496) on `main`. Pushed `origin/main`. Production deployment
