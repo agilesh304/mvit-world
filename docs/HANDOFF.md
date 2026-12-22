@@ -17,7 +17,8 @@ _Last updated: 2026-12-23 (Pongal 2027, the quick reactions and the redeployed r
   - **Read-only checks on Production (no test votes):** `/` 200, its bundle byte for byte the build; the room socket opens in 454 ms on the new
     version, ping/pong 58 ms (no `hi`); `/api/daily` 200 MISS then HIT, 403 for another site; `/api/votes` 200 HIT, 31 cards and 758 votes, none lost
     against a snapshot taken just before the deploy; `/api/config` 200 (`seasons` and `notice` null); `/api/visits` 200 (643).
-  - **`preview` synced:** it had nothing `main` lacked, so it moves up to `main`; its deploy is in the line below once done.
+  - **`preview` synced:** it had nothing `main` lacked, so it moved up to `main` (`14cd02f`); tsc clean, verify 640 PASS, 0 FAIL, build clean, pushed;
+    Preview-only deploy `312ac4a9` (alias https://preview.mvit-world.pages.dev, the same `index-BkA5GOFt.js`; both preview flags work there).
   - **To do (user):** `campus_seasons` and `campus_notices` answer null in `/api/config` until `supabase/003_daily_autopilot.sql` has been run; without
     it the seasons still run by their dates, only the switches do nothing. The morning robot also still needs its two GitHub secrets (entry below).
   - **Not tested:** two real people pointing at each other on two phones.
