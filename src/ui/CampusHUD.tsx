@@ -12,6 +12,8 @@ import { runLock, toggleRun } from '../core/controller/runToggle';
 import { useStore } from '../core/activities/store';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
+import { FirstNudge } from './FirstNudge';
+import type { Playable } from '../core/world/playables';
 import { ActivityCard } from './ActivityCard';
 import { SoundButton } from './SoundButton';
 import { ScreenButton } from './ScreenButton';
@@ -76,6 +78,9 @@ interface CampusHUDProps {
   onToggleId: () => void;
   /** PT Sir on patrol for a meter below 50, on Night Duty, or chasing */
   ptWarning: PtWarning;
+  /** what can be played now (core/world/playables.ts): the dots on both maps, and the first visit's nudge while `onNudgeDone` is there */
+  plays: readonly Playable[];
+  onNudgeDone?: () => void;
   /** Oru Kal: by the stone, a reminder that K kicks it (keyboard only; a phone has the Kick button) */
   kickHint?: boolean;
 }
@@ -158,6 +163,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   idWorn,
   onToggleId,
   ptWarning,
+  plays,
+  onNudgeDone,
   kickHint = false,
 }) => {
   const copy = useCopy();
@@ -244,6 +251,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             {session && <ActivityCard key={session.nonce} session={session} playerPosRef={playerPosRef} headingDeg={headingDeg} isTouchDevice={isTouchDevice} onQuit={onQuitActivity} />}
             <IdChip worn={idWorn} score={progress.conduct.score} tier={conductTier(progress.conduct.score)} onToggle={onToggleId} />
             <PtWarningChip warning={ptWarning} isTouchDevice={isTouchDevice} />
+            {onNudgeDone && ptWarning !== 'chase' && <FirstNudge playerPosRef={playerPosRef} headingDeg={headingDeg} list={plays} onDone={onNudgeDone} />}
             <FreshnessChip vitals={vitals} />
             <PerkChips perks={perks} />
             <HeldChip held={held} isTouchDevice={isTouchDevice} onEat={onEat} />
@@ -290,7 +298,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             {/* a laptop: stacked under the minimap, or side by side when the window is short. A touch screen: the quick buttons are icons in
                 a tight cluster against the minimap's left edge (hud-quick), never a row of wide chips across the top */}
             <div className={isTouchDevice ? 'hud-top-map hud-top-map-touch flex flex-row-reverse items-start' : 'hud-top-map flex flex-col items-end gap-2 [@media(max-height:480px)]:flex-row-reverse [@media(max-height:480px)]:items-start'}>
-            <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} session={session} onOpen={() => setMapOpen(true)} />
+            <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} session={session} plays={plays} isTouchDevice={isTouchDevice} onOpen={() => setMapOpen(true)} />
             <div className={isTouchDevice ? 'hud-quick' : 'contents'}>
             <button
               type="button"
@@ -317,15 +325,15 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                   e.currentTarget.blur(); // or Space would press it again instead of jumping
                   onSelfie();
                 }}
-                aria-label={copy.selfie.buttonHint}
-                title={copy.selfie.buttonHint}
+                aria-label={copy.postcard.cameraHint}
+                title={copy.postcard.cameraHint}
                 className={isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}
               >
                 <svg width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M3 7.5h3.4l1.6-2.5h6l1.6 2.5H19v10.5H3z" />
                   <circle cx="11" cy="12.6" r="3.2" />
                 </svg>
-                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.selfie.button}</span>}
+                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.postcard.camera}</span>}
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[P]</span>}
               </button>
             )}
@@ -455,6 +463,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
           headingDeg={headingDeg}
           currentId={district.id}
           session={session}
+          plays={plays}
           onClose={() => setMapOpen(false)}
           onTravel={(zone) => {
             onTeleport(zone);

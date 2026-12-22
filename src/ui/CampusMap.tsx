@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, BLUE_SHEDS, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
   MAIN_BLOCK_OUTLINE, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, SPORTS_GROUND,
@@ -8,6 +8,7 @@ import { placeLabel, useCopy } from '../core/copy/VibeContext';
 import type { ActivitySession } from '../core/activities/types';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
 import { PEN_BENCH } from '../core/world/penBench';
+import { nearestPlayable, travelTo, type Playable } from '../core/world/playables';
 import type { P2 } from '../core/world/geo';
 
 type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
@@ -108,6 +109,44 @@ const TargetDot: React.FC<{ session: ActivitySession | null; playerPosRef: LiveP
   );
 };
 
+const Dot: React.FC<{ r: number; colour: string }> = ({ r, colour }) => <circle r={r} fill={colour} stroke="#fff" strokeWidth={r * 0.34} />;
+/**
+ * What can be played now, in the colours of the rings on the ground (core/world/playables.ts). On the minimap (`span` > 0) the nearest one waits
+ * at the edge while it is outside the picture; the others are only drawn where they are, so the edge never fills with dots
+ */
+const PlayDots: React.FC<{ plays: readonly Playable[]; playerPosRef: LivePosition; span: number; r: number }> = ({ plays, playerPosRef, span, r }) => {
+  const edge = useRef<SVGGElement>(null);
+  const [nearest, setNearest] = useState<string | null>(null);
+  useEffect(() => {
+    if (!span) return;
+    const update = () => {
+      const { x, z } = playerPosRef.current;
+      const near = nearestPlayable(x, z, plays);
+      const out = near && Math.max(Math.abs(near.play.x - x), Math.abs(near.play.z - z)) > span - r;
+      setNearest(out ? near.play.id : null);
+      if (!out) return;
+      const keep = (v: number, centre: number) => Math.min(centre + span - r * 1.5, Math.max(centre - span + r * 1.5, v));
+      edge.current?.setAttribute('transform', `translate(${keep(near.play.x, x).toFixed(2)} ${keep(near.play.z, z).toFixed(2)})`);
+    };
+    update();
+    const id = window.setInterval(update, 80);
+    return () => window.clearInterval(id);
+  }, [plays, playerPosRef, span, r]);
+  const far = plays.find((p) => p.id === nearest);
+  return (
+    <g data-plays={plays.length}>
+      {plays.map((p) => (
+        <g key={p.id} transform={`translate(${p.x.toFixed(2)} ${p.z.toFixed(2)})`}>
+          <Dot r={r} colour={p.colour} />
+        </g>
+      ))}
+      <g ref={edge} visibility={far ? 'visible' : 'hidden'}>
+        <Dot r={r * 0.86} colour={far?.colour ?? '#fff'} />
+      </g>
+    </g>
+  );
+};
+
 const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; scale: number }> = ({ markerRef, scale }) => (
   <g ref={markerRef}>
     <g transform={`scale(${scale})`}>
@@ -116,7 +155,7 @@ const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; sc
   </g>
 );
 
-export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; session: ActivitySession | null; onOpen: () => void }> = ({ playerPosRef, headingDeg, session, onOpen }) => {
+export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; session: ActivitySession | null; plays: readonly Playable[]; isTouchDevice: boolean; onOpen: () => void }> = ({ playerPosRef, headingDeg, session, plays, isTouchDevice, onOpen }) => {
   const copy = useCopy();
   const svgRef = useRef<SVGSVGElement>(null);
   const marker = usePlayerMarker(playerPosRef, headingDeg, svgRef, 34);
@@ -130,12 +169,15 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
     >
       <svg ref={svgRef} viewBox="-34 -34 68 68" className="block h-full w-full">
         <CampusPlan />
+        {!session && <PlayDots plays={plays} playerPosRef={playerPosRef} span={34} r={3.1} />}
         <TargetDot session={session} playerPosRef={playerPosRef} span={34} scale={1} />
         <PlayerArrow markerRef={marker} scale={1.05} />
       </svg>
-      <span className="absolute right-1.5 bottom-1.5 hidden sm:block">
-        <kbd className="key">M</kbd>
-      </span>
+      {!isTouchDevice && (
+        <span className="absolute right-1.5 bottom-1.5 hidden sm:block">
+          <kbd className="key">M</kbd>
+        </span>
+      )}
     </button>
   );
 };
@@ -151,11 +193,12 @@ interface MapPanelProps {
   headingDeg: number;
   currentId: DistrictZone['id'];
   session: ActivitySession | null;
+  plays: readonly Playable[];
   onTravel: (zone: DistrictZone) => void;
   onClose: () => void;
 }
 
-export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, currentId, session, onTravel, onClose }) => {
+export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, currentId, session, plays, onTravel, onClose }) => {
   const marker = usePlayerMarker(playerPosRef, headingDeg, null, 0);
   const copy = useCopy();
   return (
@@ -193,10 +236,11 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
               </text>
             );
           })}
+          <PlayDots plays={plays} playerPosRef={playerPosRef} span={0} r={4} />
           <TargetDot session={session} playerPosRef={playerPosRef} span={0} scale={1.3} />
           <PlayerArrow markerRef={marker} scale={1.5} />
         </svg>
-        <div className="flex min-h-0 flex-col p-4 sm:w-[236px] sm:p-5">
+        <div className="flex min-h-0 flex-col p-4 sm:w-[304px] sm:p-5">
           <div className="flex items-center justify-between">
             <h2 id="map-title" className="text-xl font-bold">
               {copy.map.title}
@@ -206,7 +250,20 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
             </button>
           </div>
           <p className="text-steel-dim mt-0.5 mb-3 text-[13px]">{copy.map.intro}</p>
-          <ul className="grid min-h-0 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-1">
+          <div className="map-lists min-h-0 overflow-y-auto">
+          <h3 className="map-list-title">{copy.play.now}</h3>
+          <ul className="mb-3 grid grid-cols-2 gap-1.5">
+            {plays.map((p) => (
+              <li key={p.id}>
+                <button type="button" data-ui-control="true" onClick={() => onTravel(travelTo(p))} className="map-play">
+                  <span style={{ backgroundColor: p.colour }} aria-hidden="true" />
+                  {copy.play.names[p.id]}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <h3 className="map-list-title">{copy.play.places}</h3>
+          <ul className="grid grid-cols-2 gap-1.5">
             {DISTRICTS.map((d) => (
               <li key={d.id}>
                 <button
@@ -223,6 +280,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
               </li>
             ))}
           </ul>
+          </div>
         </div>
       </div>
     </div>

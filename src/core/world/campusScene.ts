@@ -6,7 +6,7 @@ import { AUD, DINING } from './build/auditorium';
 import { AVENUE_SIGN, CANTEEN_MENU, CANTEEN_SIGN } from './build/canteen';
 import { SIGN_WALL } from './build/gate';
 import {
-  BROADLEAF_CANOPY, PALM_CANOPY, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies,
+  BROADLEAF_CANOPY, PALM_CANOPY, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies, liveShrubs, shrubPosts,
   type FoliagePlan, type PlantPlacement,
 } from './foliage';
 import { GeoBuilder, SURF } from './geo';
@@ -331,6 +331,8 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   });
   liveCanopies.length = 0;
   liveCanopies.push(...canopiesOf(plan));
+  liveShrubs.length = 0;
+  liveShrubs.push(...shrubPosts(plan));
 
   // ---- Contact shade, water, sign, sky
   const shadeMaterial = own(createGroundShadeMaterial());

@@ -18,7 +18,7 @@ import { JUMP, PLAYER_MOTION, jumpFor, jumpKeep, jumpRate } from './motion';
 import { WalkFeel } from './walkFeel';
 import { sfx } from '../audio/sfx';
 import { PLAYER_SPAWN, clampWalkable, inWalkable } from '../world/layout';
-import { liveCanopies } from '../world/foliage';
+import { liveCanopies, liveShrubs } from '../world/foliage';
 import { standSpot, type Seat } from '../world/seats';
 import { ShotBlend, cameraShot } from './cameraShot';
 import { MIN_CAMERA_DISTANCE, clampToCanopies, duckBelowCanopies } from './canopyCamera';
@@ -30,7 +30,8 @@ import { leagueAim, leagueBody, leagueMove, lookBy } from '../league/leagueLive'
 import { TITLE_POSE, titleStage } from '../scenic/titleShot';
 import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
-import { SELFIE, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
+import { SELFIE, cardLens, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
+import { CARD, bearingScore, cardBearing, cardFormat, cardRig, guideFov, landmarkInView, landmarks, roomPast, snapMode, type SnapMode } from '../selfie/postcard';
 import { greetMove } from '../presence/flair';
 import { GREET } from '../presence/greet';
 import { crowd } from '../presence/campusNet';
@@ -306,7 +307,7 @@ export const Player: React.FC<PlayerProps> = ({
   const wasCombat = useRef(false);
   const wasTitle = useRef(false);
   /** Selfie Mode: on last frame, and the lens's distance as it eases to the goal (walls shorten it at once) */
-  const wasSelfie = useRef(false);
+  const wasSelfie = useRef<SnapMode | null>(null);
   const selfieReachNow = useRef<number>(SELFIE.reach.arm);
 
   // Pointer orbit & scroll zoom on WebGL canvas (strict pointerId isolation from mobile UI controls)
@@ -1041,32 +1042,69 @@ export const Player: React.FC<PlayerProps> = ({
       camera.rotateX(-felt.pitch * w);
       camera.rotateZ(-felt.roll * w);
     }
-    // ---- Selfie Mode (selfie.ts): the lens is the phone in the hero's hand, blended in over the player's own view and back out
-    if (selfieMode && !wasSelfie.current) {
+    // ---- Selfie Mode (selfie.ts): the lens is the phone in the hero's hand, blended in over the player's own view and back out. A postcard
+    // (postcard.ts) stands the lens a few steps off instead, the landmark the player was looking at beside them
+    const card = snapMode.get() === 'card';
+    if (selfieMode && wasSelfie.current !== snapMode.get()) {
       // the lens starts on the follow camera's side: the hero turns round, and the place they were looking at is behind them. Seated (Sheru
       // Bhai's sofa) the hero cannot turn: the lens starts in front, round to the left hand, where whoever sits on that side is in the picture
-      selfieRig.yaw = s.seat ? s.seat.yaw + SELFIE.side : pillionLive.on ? pillionLive.seat.yaw + SELFIE.side : sleighLive.on ? sleighLive.place.yaw + SELFIE.side : camYaw.current;
-      selfieRig.pitch = SELFIE.pitch.start;
-      selfieReachNow.current = selfieRig.reach;
+      const from = wasSelfie.current ? selfieRig.yaw : camYaw.current;
+      const side = card ? CARD.side : SELFIE.side;
+      const held = s.seat ? s.seat.yaw : pillionLive.on ? pillionLive.seat.yaw : sleighLive.on ? sleighLive.place.yaw : null;
+      selfieRig.yaw = held !== null ? held + side : from;
+      selfieRig.pitch = card ? CARD.pitch.start : SELFIE.pitch.start;
+      selfieReachNow.current = card ? cardRig.reach : selfieRig.reach;
+      if (card && held === null && isFiniteVec3(pos)) {
+        const all = landmarks(cardRig.christmas);
+        const mark = all.find((l) => l.id === cardRig.want) ?? landmarkInView(target.x, target.z, from, all);
+        const best = mark ? cardBearing(target.x, target.z, mark, cardRig.reach) : from;
+        // the nearest bearing to it with room for the lens: walls, trees, bushes (a student in the way steps out of the picture: outOfPicture)
+        _selfieHead.set(target.x, target.y + SELFIE.head, target.z);
+        let most = -Infinity;
+        for (const climb of CARD.climb)
+          for (const step of CARD.sidestep) {
+            if (bearingScore(CARD.room, step, climb, mark !== null) <= most) continue; // cannot beat it: no ray
+            cardLens(_selfiePos, _selfieLook, _selfieHead, best + step, climb, cardRig.reach, cardFormat.get());
+            _rayDir.subVectors(_selfiePos, _selfieHead).divideScalar(cardRig.reach);
+            const free = Math.min(
+              roomPast(_selfieHead, _rayDir, cardRig.reach, liveShrubs),
+              wallDistance(_selfieHead, _rayDir, cardRig.reach + SELFIE.wallGap) - SELFIE.wallGap,
+              clampToCanopies(_selfieHead, _rayDir, cardRig.reach, liveCanopies, true)
+            );
+            const score = bearingScore(free, step, climb, mark !== null);
+            if (score > most) {
+              most = score;
+              selfieRig.yaw = best + step;
+              selfieRig.pitch = climb;
+            }
+          }
+      }
+      cardRig.want = null;
     }
-    wasSelfie.current = selfieMode;
+    wasSelfie.current = selfieMode ? snapMode.get() : null;
     selfieRig.shown = THREE.MathUtils.clamp(selfieRig.shown + ((selfieMode ? 1 : -1) * dt) / SELFIE.blend, 0, 1);
     if (!Number.isFinite(selfieRig.shown)) selfieRig.shown = 0;
     if (selfieRig.shown > 0 && isFiniteVec3(pos)) {
       const k = selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
       _selfieHead.set(target.x, target.y + SELFIE.head, target.z);
-      selfieReachNow.current += (selfieRig.reach - selfieReachNow.current) * (1 - Math.exp(-6 * dt));
+      selfieReachNow.current += ((card ? cardRig.reach : selfieRig.reach) - selfieReachNow.current) * (1 - Math.exp(-6 * dt));
       if (!Number.isFinite(selfieReachNow.current)) selfieReachNow.current = SELFIE.reach.arm;
       if (!Number.isFinite(selfieRig.yaw)) selfieRig.yaw = camYaw.current;
       // a wall or the leaves behind the lens: it comes in towards the face, never closer than `minReach`
       const aspect = size.width / Math.max(1, size.height);
-      selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, selfieReachNow.current, aspect, _selfieQuat);
+      const format = cardFormat.get();
+      const place = (reach: number) => {
+        selfieRig.reachNow = reach;
+        if (card) cardLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, reach, format, _selfieQuat);
+        else selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, reach, aspect, _selfieQuat);
+      };
+      place(selfieReachNow.current);
       _rayDir.subVectors(_selfiePos, _selfieHead);
       const len = _rayDir.length();
       if (len > 1e-3) {
         _rayDir.divideScalar(len);
         const free = Math.min(wallDistance(_selfieHead, _rayDir, len + SELFIE.wallGap) - SELFIE.wallGap, clampToCanopies(_selfieHead, _rayDir, len, liveCanopies, true));
-        if (free < len) selfieLens(_selfiePos, _selfieLook, _selfieHead, selfieRig.yaw, selfieRig.pitch, Math.max(SELFIE.minReach, free), aspect, _selfieQuat);
+        if (free < len) place(Math.max(card ? CARD.minReach : SELFIE.minReach, free));
       }
       selfieRig.lensOk = isFiniteVec3(_selfiePos) && Number.isFinite(_selfieQuat.w);
       if (selfieRig.lensOk && isFiniteVec3(_selfieLook)) {
@@ -1074,12 +1112,13 @@ export const Player: React.FC<PlayerProps> = ({
         selfieRig.lens.copy(_selfiePos);
         selfieRig.quat.copy(_selfieQuat);
         selfieRig.aspect = aspect;
+        selfieRig.head.copy(_selfieHead);
         camera.position.lerp(_selfiePos, k);
         camera.quaternion.slerp(_selfieQuat, k);
         bobApplied.current.multiplyScalar(1 - k);
         const lens = camera as THREE.PerspectiveCamera;
         if (lens.isPerspectiveCamera) {
-          lens.fov += (selfieFov(aspect) - lens.fov) * k;
+          lens.fov += ((card ? guideFov(size.width, size.height, format) : selfieFov(aspect)) - lens.fov) * k;
           lens.near = k > 0.5 ? 0.06 : lens.near;
           lens.updateProjectionMatrix();
         }
@@ -1170,7 +1209,7 @@ export const Player: React.FC<PlayerProps> = ({
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, bikeLive.drive.heading), rideGlide.current ? 1 - Math.exp(-12 * dt) : 1);
     } else if (model && !s.seat && !combat && selfieRig.shown > 0 && selfieMode) {
       // Selfie Mode: face the lens, which is over the left hand
-      model.quaternion.slerp(_turn.setFromAxisAngle(_up, selfieFacing(selfieRig.yaw)), 1 - Math.exp(-10 * dt));
+      model.quaternion.slerp(_turn.setFromAxisAngle(_up, selfieFacing(selfieRig.yaw, snapMode.get() === 'card' ? CARD.side : SELFIE.side)), 1 - Math.exp(-10 * dt));
     } else if (model && !s.seat && !combat && greetMove.on) {
       // a move together: turned to the partner (or to the host's lens)
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, greetMove.yaw), 1 - Math.exp(-10 * dt));

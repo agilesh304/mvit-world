@@ -6,7 +6,7 @@ import { SEATED_LIFT, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvata
 import { BIKE } from '../world/bicycle';
 import { PLAYER_REST_HEIGHT, playerLook } from '../characters/AvatarKit';
 import { HERO_REMOTES, HeroCrowd, heroLookOf, remoteSelfieHand } from '../characters/heroCrowd';
-import { SELFIE } from '../selfie/selfie';
+import { SELFIE, outOfPicture } from '../selfie/selfie';
 import { heroEnabled, type HeroPose } from '../characters/heroRig';
 import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
@@ -119,7 +119,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
         live.z = _pose.z;
       }
       if (calling && challenger === 'away') return;
-      if (!npcInView(npc, _pose.x, _pose.z, camera.position, _frustum)) return;
+      if (!npcInView(npc, _pose.x, _pose.z, camera.position, _frustum) || outOfPicture(_pose.x, _pose.z)) return;
       if (slots[slot] !== i) {
         slots[slot] = i;
         dress[slot] = '';

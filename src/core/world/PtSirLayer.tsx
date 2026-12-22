@@ -11,6 +11,7 @@ import { HAND_DROP, JOINT, armMatrices, type ArmPose } from './pattaniRig';
 import { CUT_BEATS, LAP_GATES, LAP_START, PT_DISPATCH, advanceCut, cutBeat, cutBlack, type CutRun, type PtChase, type PtEvent, type PtFreedom } from './ptSir';
 import { PTPART, PT_HIP, PT_SCALE, createPtMesh, ptGestures, ptZone, type PtGesture } from './ptRig';
 import { inWalkable } from './layout';
+import { ptSight, ptSightState, type PtSightEvent } from './ptSight';
 
 /** What App tells the layer, read every frame */
 export interface PtLayerInput {
@@ -44,6 +45,8 @@ interface PtSirLayerProps {
   brain: PtChase;
   input: React.MutableRefObject<PtLayerInput>;
   onEvents: (events: PtEvent[]) => void;
+  /** he sees the player, lost sight of them, or just missed them (ptSight.ts) */
+  onSight: (events: PtSightEvent[]) => void;
   onCut: (what: 'move' | 'end') => void;
   cutView: Store<CutView | null>;
 }
@@ -104,13 +107,14 @@ function frame(shot: CameraShot, eye: THREE.Vector3, target: THREE.Vector3, fov:
  * PT Sir (ptSir.ts): one draw call within reach of the camera, posed every frame near and on screen and less often otherwise
  * (perf/detailZones.ts). Runs the chase every frame, and the cut-scene's three camera beats; App hears what happened
  */
-export const PtSirLayer: React.FC<PtSirLayerProps> = ({ brain, input, onEvents, onCut, cutView }) => {
+export const PtSirLayer: React.FC<PtSirLayerProps> = ({ brain, input, onEvents, onSight, onCut, cutView }) => {
   const rig = useMemo(createPtMesh, []);
   const zone = useMemo(() => new DetailZone(ptZone(0, 0)), []);
   const still = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const shot = useMemo<CameraShot>(() => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 40, showsPlayer: true }), []);
-  const cb = useRef({ onEvents, onCut });
-  cb.current = { onEvents, onCut };
+  const cb = useRef({ onEvents, onSight, onCut });
+  cb.current = { onEvents, onSight, onCut };
+  const sinceSight = useRef(0);
   const live = useRef({
     turn: 0,
     head: { yaw: 0, pitch: 0 },
@@ -183,6 +187,15 @@ export const PtSirLayer: React.FC<PtSirLayerProps> = ({ brain, input, onEvents, 
     if (!inp.freeze) {
       const events = brain.tick({ dt, x: P.x, y: feetY, z: P.z, freedom: inp.freedom, eligible: inp.eligible, alert: inp.alert, night: inp.night });
       if (events.length) cb.current.onEvents(events);
+    }
+
+    // ---- What he sees, ten times a second (one ray): the mark on the screen and the callouts
+    sinceSight.current += dt;
+    if (sinceSight.current >= 0.1 || (!brain.chasing && ptSight.state !== 'off')) {
+      const seen = ptSight.tick({ dt: sinceSight.current, chasing: brain.chasing, px: brain.pose.x, pz: brain.pose.z, yaw: brain.pose.yaw, x: P.x, z: P.z, clear: () => brain.clear?.(brain.pose.x, brain.pose.z, P.x, P.z) ?? true });
+      sinceSight.current = 0;
+      ptSightState.set(ptSight.state);
+      if (seen.length) cb.current.onSight(seen);
     }
 
     // ---- The cut-scene: three beats of camera, then the lap

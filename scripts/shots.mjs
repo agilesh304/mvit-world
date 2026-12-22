@@ -320,6 +320,11 @@ const SHOTS = [
   { name: 'selfie-preview-story', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=18:40&selfie=1&pose=wave&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'story', mvit_world_selfie_look: 'polaroid' } },
   { name: 'selfie-preview-square', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=12:10&selfie=1&pose=chill&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'square', mvit_world_selfie_look: 'clean' } },
   { name: 'selfie-preview-wide', device: DESKTOP, query: 'autospawn&time=11:00&selfie=1&pose=flex&snap=1', wait: 17, photo: true, storage: { mvit_world_selfie_frame: 'wide', mvit_world_selfie_look: 'stamp' } },
+  // the campus postcard: lined up, then printed in both shapes; and what can be played now: rings, minimap dots, the first visit's nudge
+  { name: 'card-aim-upright', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=17:10&at=0,7.8,0&selfie=card&fmt=story', wait: 11, overlap: true },
+  { name: 'card-story-courtyard', device: PHONE, query: 'autospawn&touch=1&lowspec=1&time=17:10&at=0,7.8,0&selfie=card&fmt=story&snap=1', wait: 17 },
+  { name: 'card-wide-gate', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=16:10&selfie=card&fmt=wide&snap=1', wait: 17 },
+  { name: 'play-now-tree', device: PHONE_950, query: 'autospawn&touch=1&lowspec=1&time=19:20&at=21,-3.6,-1.45&guide=1', wait: 11, overlap: true },
   // the gate guard behind the hero: his vision cone (and every game mark) steps out of a selfie
   { name: 'selfie-gate-cones', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13&selfie=1&pose=flex&syaw=2.0', wait: 11 },
   { name: 'selfie-gate-follow', device: DESKTOP, query: 'autospawn&time=09:30&at=-0.6,15.2,1.13', wait: 11 },

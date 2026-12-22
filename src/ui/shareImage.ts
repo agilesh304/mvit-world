@@ -79,7 +79,7 @@ export async function shareFile(blob: Blob, fileName: string, text: string, isTo
 
   if (isTouchDevice && navigator.canShare?.({ files: [file] })) {
     try {
-      const data: ShareData = { files: [file], text, ...(link && { url: link }) };
+      const data: ShareData = { files: [file], ...(text && { text }), ...(link && { url: link }) };
       // some phones take a picture and a text but not a link of its own: then it goes into the text
       await navigator.share(!link || navigator.canShare(data) ? data : { files: [file], text: `${text} ${link}` });
       return 'shared';

@@ -756,6 +756,9 @@ export interface HeroPose {
   selfiePitch?: number;
   /** where the phone hand aims, in the hero's own frame (selfieArmTarget): the arm runs out of the picture's bottom edge to the lens */
   selfieHand?: THREE.Vector3 | null;
+  /** the lens is not in the hand (a postcard): the left arm hangs as it would, or flexes with the right; how far the head turns to the lens */
+  selfieFree?: boolean;
+  selfieTurn?: number;
   /** A greeting (presence/greet.ts): 0..1 of the right (N) hand out, and where its palm goes in the hero's own frame (`GREET_HAND` plus the
    *  move's motion). Selfie Mode's arms win over it */
   greet?: number;
@@ -774,6 +777,8 @@ export interface HeroPose {
  */
 const SELFIE_ELBOW = -0.12;
 const SELFIE_PHONE = [-1.15, 0.5, 0, SELFIE_ELBOW, 0] as const;
+/** A postcard's left arm at rest: a little out from the body, the elbow loose */
+const SELFIE_REST = [0.03, 0, 0.1, -0.16, 0] as const;
 /** The other arm: hand on the hip, a wave, a bicep flex with the elbow kept near the body (not out into the people beside). Functions of
  *  the time for the moving ones */
 const SELFIE_FREE: ReadonlyArray<(t: number) => readonly [number, number, number, number, number]> = [
@@ -1077,7 +1082,9 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     }
     if (sel > 0) {
       // Selfie Mode: the phone in the P hand, the N arm in the chosen pose
-      const to = side < 0 ? (p.selfieHand && selfieArm(p.selfieHand)) || SELFIE_PHONE : SELFIE_FREE[selfiePose](p.time);
+      // (a postcard: the P arm is free too. It rests at the side, or mirrors the N arm's flex)
+      const free = SELFIE_FREE[selfiePose](p.time);
+      const to = side > 0 ? free : p.selfieFree ? (selfiePose === 2 ? [free[0], -free[1], -free[2], free[3], -free[4]] : SELFIE_REST) : (p.selfieHand && selfieArm(p.selfieHand)) || SELFIE_PHONE;
       shoulder = lerp(shoulder, to[0], sel);
       twist = lerp(twist, to[1], sel);
       out = lerp(out, to[2], sel);
@@ -1094,7 +1101,7 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
   const look = p.steady ? 0 : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * (1 - Math.min(1, amt)) * (1 - Math.min(1, wave)) * (1 - kw);
   // the head keeps the eyes level through a sprint's lean; in a selfie it turns to the lens over the left shoulder and tips up to it
   const lensPitch = Number.isFinite(p.selfiePitch) ? (p.selfiePitch as number) : 0;
-  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel) - 0.75 * RIDER.lean * rd, lerp(look, 0.3, sel), lerp(0, 0.06, sel));
+  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel) - 0.75 * RIDER.lean * rd, lerp(look, p.selfieTurn ?? 0.3, sel), lerp(0, p.selfieFree ? 0 : 0.06, sel));
   B[HERO_BONE.hips].position.set(0, hipsY, 0);
 }
 
