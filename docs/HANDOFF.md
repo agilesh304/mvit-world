@@ -1,10 +1,29 @@
 # Handoff
 
-_Last updated: 2026-12-23 (Pongal 2027 and the quick reactions with the three Spider-Men on Preview `feat-pongal`; Production unchanged). Update this file at the end of every session._
+_Last updated: 2026-12-23 (Pongal 2027, the quick reactions and the redeployed room Worker in Production: merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): Pongal 2027 and the quick reactions with the three Spider-Men, branch `feat/pongal-and-emotes` (cut from `main` `047b257`),
-  commit `d0761c7`. PREVIEW ONLY: not merged, Production not deployed.** Preview deploy `012c1f9d` (alias
+- **2026-12-23 (latest): Pongal 2027 and the quick reactions with the three Spider-Men SHIPPED to Production on the user's word (they checked
+  `feat-pongal` on their phone), and the room Worker redeployed.** `feat/pongal-and-emotes` (tip `875e3ae`, pushed) merged into `main` as
+  **`7ebce8d`**, no conflicts; tsc clean, verify 640 PASS, 0 FAIL and build clean on the branch and again on `main`. **Production deployment
+  `0b40bd57`** (https://0b40bd57.mvit-world.pages.dev), serving `index-BkA5GOFt.js`. Root `wrangler.jsonc`, `functions/` and the Worker's own files
+  unchanged; no VOTES key written, changed or deleted by us.
+  - **Room Worker `mvit-campus-room` redeployed from `main`: version `86182bc1-7483-4f1d-bfa7-fe9044ef7e3a`** (was `baa7e293-31e5-4f73-af88-9f260cf40cd9`, from `785df2c`;
+    restarted the room once). New Year's lanterns, crackers and cheers (acts 20 to 30)
+    now reach the other players: with two sockets on the Preview lane (`pv`, the same Worker) acts 20 and 30 arrive, which the old version dropped;
+    the reaction bits arrive as sent.
+  - **`?pongal=1` and `?emote=spiderman` are off on the live site:** the same build opened headless under both addresses with every request answered
+    locally: nothing at `mvit-world.pages.dev`, both work at `preview.mvit-world.pages.dev`. Pongal comes by its date: Jan 14 00:00 IST.
+  - **Read-only checks on Production (no test votes):** `/` 200, its bundle byte for byte the build; the room socket opens in 454 ms on the new
+    version, ping/pong 58 ms (no `hi`); `/api/daily` 200 MISS then HIT, 403 for another site; `/api/votes` 200 HIT, 31 cards and 758 votes, none lost
+    against a snapshot taken just before the deploy; `/api/config` 200 (`seasons` and `notice` null); `/api/visits` 200 (643).
+  - **`preview` synced:** it had nothing `main` lacked, so it moves up to `main`; its deploy is in the line below once done.
+  - **To do (user):** `campus_seasons` and `campus_notices` answer null in `/api/config` until `supabase/003_daily_autopilot.sql` has been run; without
+    it the seasons still run by their dates, only the switches do nothing. The morning robot also still needs its two GitHub secrets (entry below).
+  - **Not tested:** two real people pointing at each other on two phones.
+  - **Branches:** `main` = Production; `feat/pongal-and-emotes` merged and pushed; `chore/mvit-beta-christmas-reels` `834cb5c` still NOT merged.
+- **2026-12-23 (earlier): Pongal 2027 and the quick reactions with the three Spider-Men, branch `feat/pongal-and-emotes` (cut from `main` `047b257`),
+  commit `d0761c7`. Preview first** (shipped in the entry above). Preview deploy `012c1f9d` (alias
   https://feat-pongal.mvit-world.pages.dev; `?pongal=1` for Pongal today, `?emote=spiderman` for the standoff on one phone, `&friends=1` for two
   people, `?emote=laugh` and the like for one pose over and over). tsc clean, verify 640 PASS, 0 FAIL, build clean. `votes.ts`, the VOTES KV,
   root `wrangler.jsonc` and `workers/` untouched.
@@ -18,12 +37,9 @@ _Last updated: 2026-12-23 (Pongal 2027 and the quick reactions with the three Sp
     within 5 m of each other are turned into the meme's triangle, with the shout and Snap Postcard (Story and wide).
   - **The room Worker needs no redeploy for the reactions:** they travel inside the place a player already sends. Checked on the wire with two sockets on the
     Preview lane (`pv`): the reaction bits arrive as sent.
-  - **⚠ New Year, before Dec 30:** the deployed room Worker (built from `785df2c`) drops acts 20 to 30, which are New Year's wish lanterns, crackers and
-    cheers (same test: 3 and 19 arrive, 20 and 30 do not). In Production each player sees only their own. Fix: redeploy `workers/campus-room` from
-    current `main` (additive; restarts the live room once). Waits for the user's word.
+  - **New Year's acts 20 to 30** were dropped by the room Worker deployed then (built from `785df2c`); fixed by the redeploy above.
   - **Bug fixed on the way:** bubbles over other players' heads always came out in the General voice; now in the reader's.
   - **Not tested:** a real phone, and two real people pointing at each other (the standoff was played with made-up friends and by verify).
-  - **Next:** the user looks at the Preview on a phone; then says whether to merge to `main` and deploy Production (before Jan 14).
 - **2026-12-22 (earlier): the daily autopilot, New Year on its own dates and the five phone fixes SHIPPED to Production on the user's word (they
   checked `feat-autopilot` on their phone).** `feat/daily-autopilot` (tip `434c071`, pushed) merged into `main` as **`01f60ee`**, no conflicts; on
   `main` tsc clean, verify 609 PASS, 0 FAIL, build clean. **Production deployment `858976d4`** (https://858976d4.mvit-world.pages.dev), serving
