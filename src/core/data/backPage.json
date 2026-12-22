@@ -1,0 +1,145 @@
+{
+  "polls": [
+    {
+      "id": "stack",
+      "question": {
+        "general": "Which stack are you preparing for placements?",
+        "local": "Placement ku endha stack mela nambikkai?"
+      },
+      "options": [
+        {
+          "id": "java",
+          "label": "Java and Spring"
+        },
+        {
+          "id": "js",
+          "label": "JavaScript and React"
+        },
+        {
+          "id": "python",
+          "label": "Python and ML"
+        },
+        {
+          "id": "embedded",
+          "label": "C and embedded"
+        }
+      ]
+    },
+    {
+      "id": "study",
+      "question": {
+        "general": "Where do you study best on campus?",
+        "local": "Exam ku munnaadi naal, un spot edhu?"
+      },
+      "options": [
+        {
+          "id": "library",
+          "label": "Library"
+        },
+        {
+          "id": "apj",
+          "label": "APJ Space"
+        },
+        {
+          "id": "gazebo",
+          "label": "Gazebo Garden"
+        },
+        {
+          "id": "hostel",
+          "label": "Hostel room"
+        }
+      ]
+    },
+    {
+      "id": "lunch",
+      "question": {
+        "general": "What is the best lunch before a lab?",
+        "local": "Lab ku munnaadi lunch, thookkam varaama edhu?"
+      },
+      "options": [
+        {
+          "id": "lemon",
+          "label": "Lemon rice"
+        },
+        {
+          "id": "curd",
+          "label": "Curd rice"
+        },
+        {
+          "id": "parotta",
+          "label": "Parotta"
+        },
+        {
+          "id": "biryani",
+          "label": "Biryani"
+        }
+      ]
+    },
+    {
+      "id": "workshop",
+      "question": {
+        "general": "Which weekend workshop would you attend?",
+        "local": "Sunday thookkatha vittu endha workshop ku varuva?"
+      },
+      "options": [
+        {
+          "id": "git",
+          "label": "Git and open source"
+        },
+        {
+          "id": "threed",
+          "label": "3D on the web"
+        },
+        {
+          "id": "robotics",
+          "label": "Robotics"
+        },
+        {
+          "id": "design",
+          "label": "Design and motion"
+        }
+      ]
+    },
+    {
+      "id": "snack",
+      "question": {
+        "general": "Which snack goes best with a 4 PM tea?",
+        "local": "4 mani tea ku correct jodi yaaru?"
+      },
+      "options": [
+        {
+          "id": "samosa",
+          "label": "Samosa"
+        },
+        {
+          "id": "vada",
+          "label": "Medu vada"
+        },
+        {
+          "id": "puff",
+          "label": "Egg puff"
+        },
+        {
+          "id": "bajji",
+          "label": "Bajji"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "hackcelerate27",
+      "kind": "event",
+      "title": {
+        "general": "Hackcelerate '27, SRM Ramapuram, Chennai",
+        "local": "Hackcelerate '27, SRM Ramapuram"
+      },
+      "body": {
+        "general": "24 hours on 29 and 30 January. Free entry, teams of 2 to 4. Registration is on the event page.",
+        "local": "24 hours, entry free, 2 to 4 per team. PPT mattum panra oru friend um team ku venum, marakkaadha."
+      },
+      "url": "https://www.hackcelerate.org/",
+      "until": "2027-01-29"
+    }
+  ]
+}

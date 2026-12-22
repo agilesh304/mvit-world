@@ -38,8 +38,8 @@ import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteri
 import { defaultSeason } from '../src/seasons/default';
 import { STAR_SITE, createStarGeometry, isStarUp } from '../src/seasons/teaser/star';
 import { COPY, type Copy } from '../src/core/copy/dictionary';
-import editionFile from '../src/core/data/editions.json';
-import { selectPaper, type EditionFile } from '../src/core/data/newsFeed';
+import backPageFile from '../src/core/data/backPage.json';
+import { selectPaper, type BackPageFile } from '../src/core/data/newsFeed';
 import { daysBetween, isPressDay, msToNextPress, pressDay } from '../src/core/data/pressDay';
 import {
   ATTENDANCE_FLOOR, BRIEFING_COINS, BRIEFING_GOAL, briefingDoneOn, buySnack, completeTask, currentAttendance, currentStreak, emptyProgress, ensureDaily, paidRunsLeft, parseProgress, readStory,
@@ -55,12 +55,10 @@ import { createStoneMarks, createStoneMesh, stoneZone } from '../src/core/activi
 import { BIG_TASKS, DAILY_BONUS, SMALL_TASKS, TASK_COINS, TASK_FOR_ACTIVITY, TASK_IDS, pickTasks } from '../src/core/data/dailyTasks';
 import { WEARABLES, WEAR_MASK, buyWear, ownsWear, toggleWear, wearBits } from '../src/core/data/wardrobe';
 import { LocalProgressRepository } from '../src/core/data/progressStore';
-import { createNewsFlags, poseNewsFlags } from '../src/core/world/NewsStandLayer';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_REACH, atCanteen } from '../src/core/world/newsStands';
 import { ANNA_SPOT, CAMPUS_BOARD, CANTEEN_COUNTER, CRICKET_DEV_SPOT, SPOTS, spotNear } from '../src/core/world/spots';
 import { devFlagsOf } from '../src/core/devFlags';
 import { createSteam } from '../src/core/world/CanteenLayer';
-import { FLAG_SIZE } from '../src/core/world/NewsStandLayer';
 import { JUMP, JUMP_MAX_STEP, PLAYER_MOTION, jumpArc, jumpFor, jumpKeep } from '../src/core/controller/motion';
 import { createBeacon } from '../src/core/activities/MissionScene';
 import { MAX_FRAME, advanceRun, newRun } from '../src/core/activities/mission';
@@ -76,7 +74,19 @@ import { ALL_SNACKS, MAX_JUMP_BOOST, MAX_SPEED_BOOST, SNACKS, snackById } from '
 import { requestedSeason, seasonOn } from '../src/seasons/calendar';
 import { resolveActiveSeason } from '../src/seasons/registry';
 import { CHRISTMAS_ZONE, createChristmasMeshes } from '../src/seasons/christmas';
-import { SPARKS, fairyBulbs } from '../src/seasons/christmas/lights';
+import { NEW_YEAR_SPHERE, SPARKS, fairyBulbs } from '../src/seasons/christmas/lights';
+import { NY, NyClock, SHELL_RISE, SHOW_SKY, nyLive, nyPhaseAt, nySecondsLeft, nyPreview, nyTarget, nyYear, readNyFlags, showAt, showBeginsAt, showShells, nextShow, type NyPhase } from '../src/seasons/newYear/schedule';
+import { CRACKER, LANTERN, NY_LIMITS, NY_POOLS, NY_SPOTS, NyLimiter, SHELL_SLOTS, SlotPool, crackerSpot, lanternAt, lanternUp, nySpotAt } from '../src/seasons/newYear/sky';
+import { COUNTDOWN_RING, NY_KIND, YEAR_SIGN, newYearBulbs, ringBulbs, yearBulbs } from '../src/seasons/newYear/nyLights';
+import { forgetLanterns, lanternsReply } from '../functions/api/lanterns';
+import { lanternsOf } from '../src/core/data/lanterns';
+import { offsetFrom } from '../src/core/net/serverClock';
+import { SKY_LOOK, lookUp, skyLook, skyLookWanted } from '../src/core/controller/skyLook';
+import { actLine } from '../src/core/presence/LiveLayer';
+import { chipFor, countdownText } from '../src/ui/festive/NewYearCountdown';
+import { sparklerTip } from '../src/seasons/newYear/NewYearLayer';
+import { createNewYearMesh } from '../src/seasons/newYear';
+import { roofBulbs } from '../src/seasons/christmas/lights';
 import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treasure';
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
 import { EASE, LiveCrowd, MAX_LIVE, RIDE, RIDE_BLEND, SNAP_FLASH, packPose, readCard, readPose, readSeat, readSnap } from '../src/core/presence/crowd';
@@ -85,7 +95,7 @@ import { BIKE_MAX, BIKE_PART, bikeGeometry, createBikeMesh } from '../src/core/w
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory, upvoteCount, upvotedBy, upvoters, withUpvote } from '../src/core/data/hype';
 import { CHIT_COUNT, ChitBox, readChit } from '../src/core/presence/chit';
-import { BELL, BITS, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, ME, OFFER, PHRASE, PHRASES, PILLION, QUICK_LINES, SLEIGH, YES, readAct, readSleighSeat } from '../src/core/presence/crowd';
+import { BELL, BITS, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, ME, NY_CHEERS, NY_CHEER_ACT, NY_CRACKER_ACT, NY_LANTERN_ACT, NY_WISHES, OFFER, PHRASE, PHRASES, PILLION, QUICK_LINES, SLEIGH, SPARKLER, YES, readAct, readSleighSeat } from '../src/core/presence/crowd';
 import {
   BOARD, BOARD_AT, BOARD_CLOSE, BOARD_REACH, CAPTION_SECONDS, FLIGHT_LENGTH, FLY, LAND, LIFT, LIFT_Y, LOOP as SLEIGH_LOOP, PAD as SLEIGH_PAD, SANTA_SEAT, SEATS as SLEIGH_SEATS,
   SEAT_COUNT as SLEIGH_SEAT_COUNT, SLEIGH_SIZE, TOP_SPEED, captionAt, daysToTakeOff, flightAt, freeSeat, pointAt, seatPlace, sleighPhase, sleighPoint, stepOffSpot as sleighStepOff, type CaptionKey,
@@ -171,7 +181,7 @@ import { DuelButtons, LiveCard, duelRowView } from '../src/ui/LiveCard';
 import type { DuelBlock } from '../src/core/duel/duel';
 import { CAMPUS_LANE, campusLane, hubId } from '../src/core/presence/campusNet';
 import { PERSON_SHEETS, sheetClasses } from '../src/ui/hudFocus';
-import { SpawnModal } from '../src/ui/SpawnModal';
+import { DEPT_OPTIONS, SpawnModal } from '../src/ui/SpawnModal';
 import { Sheet } from '../src/ui/Sheet';
 import { ScrollArea } from '../src/ui/ScrollArea';
 import { VibeToggle } from '../src/ui/VibeToggle';
@@ -273,6 +283,7 @@ import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 import { dodgeDuelChecks } from './verify-dodge.checks';
 import { updateChecks } from './verify-update.checks';
+import { dailyChecks } from './verify-daily.checks';
 import { launchChecks, voteChecks } from './verify-launch.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -409,8 +420,7 @@ const tally = (names: string[]) => {
   for (const k of names) n.set(k, (n.get(k) ?? 0) + 1);
   return [...n].map(([k, c]) => (c > 1 ? `${k} x${c}` : k)).join(', ');
 };
-// Mounted beside the static campus: the NEW EDITION flags, the canteen steam, the beacon of an errand, and the star in December
-const flags = createNewsFlags();
+// Mounted beside the static campus: the canteen steam, the beacon of an errand, and the star in December
 const extras = new THREE.Group();
 const star = new THREE.Mesh(createStarGeometry());
 star.name = 'courtyard-star';
@@ -424,6 +434,11 @@ const guardMeshes = GUARDS.map((g, i) => tagZone(createGuardMesh(g.look, GUARD_B
 const guardCones = createConeMesh(GUARDS.length);
 // In December the Christmas decor and lights take the courtyard star's place (two calls in view, the tree in the shadow pass)
 const christmas = createChristmasMeshes(CAMPUS_ANCHORS);
+// On New Year's Eve the same lights also hold New Year's instances (seasons/newYear: the lanterns, shells, crackers, sparklers, the year and the
+// ring), Full's pools in Full and Fast's in Fast, and are culled against the whole sky (NEW_YEAR_SPHERE): counted that way in the sweep, the
+// dearest case, in place of December's
+const nyTiers = { full: createChristmasMeshes(CAMPUS_ANCHORS, true, 2027).lights, fast: createChristmasMeshes(CAMPUS_ANCHORS, false, 2027).lights };
+for (const m of Object.values(nyTiers)) m.boundingSphere = NEW_YEAR_SPHERE.clone();
 // Biscuit the canteen dog may be anywhere with the player, and the snack in the hand rides along: both counted in every view
 const dogBudget = createDogMesh().mesh;
 // PT Sir can be anywhere the player is (a chase, the start line): one rig call, counted in every view
@@ -453,7 +468,7 @@ for (const m of Object.values(bikeTiers)) m.count = BIKE_STAND.count + 1;
 // Santa's sleigh (seasons/christmas/sleighMesh.ts), Christmas: one call, never culled (it flies anywhere), so counted in every view; no shadow
 const sleighTiers = { full: createSleighMesh(true).mesh, fast: createSleighMesh(false).mesh };
 extras.add(sleighTiers.full, sleighTiers.fast);
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
+extras.add(steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, nyTiers.full, nyTiers.fast, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
@@ -481,17 +496,22 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   const worst = { calls: 0, tris: 0, at: '' };
   const refresh = { calls: 0, tris: 0 };
   const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
+  // the same frames on an ordinary day (nothing of a season) and on the New Year campus (its lights, no tree, no sleigh)
+  const seasonal = { plain: 0, newYear: 0 };
+  const less = (names: string[], out: string[]) => names.filter((n) => out.includes(n)).length;
   sheruTiers.full.visible = scene === full;
   sheruTiers.fast.visible = scene === low;
   bikeTiers.full.visible = scene === full;
   bikeTiers.fast.visible = scene === low;
   sleighTiers.full.visible = scene === full;
   sleighTiers.fast.visible = scene === low;
+  nyTiers.full.visible = scene === full;
+  nyTiers.fast.visible = scene === low;
   for (const { name, p: [x, , z] } of stops) {
     stoneAtWorst(x);
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
-    let shadow = { calls: 0, tris: 0 };
+    let shadow: { calls: number; tris: number; names?: string[] } = { calls: 0, tris: 0 };
     // dist 0 is the view from the eyes, with its wider lens
     for (const dist of [0, 8.5, 40, 62, 115]) for (let yaw = 0; yaw < 16; yaw++) {
       const a = (yaw / 16) * Math.PI * 2;
@@ -520,11 +540,14 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       if (!yaw) {
         scene.refreshShadows(sun.shadow.camera); // as Lookdev does before each redraw
         shadow = cost(scene.group, sun.shadow.camera, true);
-        const seasonal = cost(extras, sun.shadow.camera, true);
-        shadow = { calls: shadow.calls + seasonal.calls, tris: shadow.tris + seasonal.tris, names: [...shadow.names, ...seasonal.names] };
+        const more = cost(extras, sun.shadow.camera, true);
+        shadow = { calls: shadow.calls + more.calls, tris: shadow.tris + more.tris, names: [...shadow.names, ...more.names] };
       }
       if (!yaw && shadow.calls > profile.shadowCalls) Object.assign(profile, { shadowCalls: shadow.calls, shadowAt: name, shadow: shadow.names });
       refresh.calls = Math.max(refresh.calls, calls + shadow.calls);
+      const names = [...x2.names, ...(shadow.names ?? [])];
+      seasonal.newYear = Math.max(seasonal.newYear, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh']) + HERO_REMOTES);
+      seasonal.plain = Math.max(seasonal.plain, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + HERO_REMOTES);
       refresh.tris = Math.max(refresh.tris, tris + shadow.tris);
     }
   }
@@ -540,6 +563,9 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     `${worst.calls} + ${HERO_REMOTES} = ${worst.calls + HERO_REMOTES} calls; on a shadow frame ${refresh.calls} + ${HERO_REMOTES} = ${refresh.calls + HERO_REMOTES}`
   );
   check(`${tier}: room is left under the limit for what comes next (${ROOMY_CALLS} of ${MAX_CALLS} at most, all of the above counted)`, refresh.calls + HERO_REMOTES <= ROOMY_CALLS, `${refresh.calls + HERO_REMOTES}`);
+  check(`${tier}: an ordinary day and the New Year campus (Dec 30 to Jan 2) both stay within ${ROOMY_CALLS} draw calls at worst, the daily boards adding none`,
+    seasonal.newYear <= ROOMY_CALLS && seasonal.plain < seasonal.newYear && seasonal.newYear < refresh.calls + HERO_REMOTES,
+    `ordinary ${seasonal.plain}, New Year ${seasonal.newYear}, Christmas with New Year switched on as well ${refresh.calls + HERO_REMOTES}`);
 }
 check(`the Fast setting draws at most ${FAST_SHARE * 100}% of the Full detail triangles`, heaviest['low-spec'] <= heaviest['full detail'] * FAST_SHARE, `${num(heaviest['low-spec'])} against ${num(heaviest['full detail'])}`);
 
@@ -730,24 +756,13 @@ check('every destination can be walked to from the gate', unreachable.length ===
   const crowd = MOCK_NPC_ROSTER.filter((n) => Math.hypot(n.homeAnchor[0] - x, n.homeAnchor[2] - z) < n.roamRadius + 1).length;
   check('the December star stands clear and only in December', hitAt(x, z, 0.85) === null && crowd === 0 && isStarUp(new Date('2026-12-11T06:00:00Z')) && !isStarUp(new Date('2026-12-27T06:00:00Z')) && !isStarUp(new Date('2026-11-30T06:00:00Z')), hitAt(x, z, 0.85) ?? `${trisOf(star)} triangles`);
 
-  const cam = new THREE.PerspectiveCamera();
-  cam.position.set(0, 3, 10);
-  poseNewsFlags(flags, cam, 1.3, false);
-  check('NEW EDITION flags are finite and shrink away in the distance', (flags.instanceMatrix.array as Float32Array).every(Number.isFinite) && flags.instanceMatrix.array[32] === 0 && flags.instanceMatrix.array[0] > 0.5);
-  // From every side and height, the veranda flag stays in front of the pilaster behind it
-  const veranda = NEWS_STANDS.findIndex((n) => n.id === 'veranda');
-  const { position: [fx, fy, fz], wallBehind } = NEWS_STANDS[veranda];
-  const m = new THREE.Matrix4();
-  const corner = new THREE.Vector3();
-  let clearance = Infinity;
-  for (let a = 0; a < 48; a++) for (const d of [1.2, 4, 12, 30, 60]) for (const h of [0.6, 2.4, 9]) for (const t of [0, 0.5, 1, 1.6]) {
-    cam.position.set(fx + Math.cos((a / 48) * Math.PI * 2) * d, fy + h, fz + Math.sin((a / 48) * Math.PI * 2) * d);
-    cam.lookAt(fx, fy + 1.4, fz);
-    poseNewsFlags(flags, cam, t, false);
-    flags.getMatrixAt(veranda, m);
-    for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) clearance = Math.min(clearance, corner.set(u * FLAG_SIZE[0], v * FLAG_SIZE[1], 0).applyMatrix4(m).z - (fz - wallBehind!));
-  }
-  check('the veranda flag never cuts into the pilaster behind it', clearance > 0.04, `${clearance.toFixed(2)} clear at the closest`);
+  // the paper's NEW is on the stand's own headline board (textures.ts paintNewsPoster): nothing floats over a stand, and nothing at all over
+  // the world behind the title screen
+  const layer = readFileSync('src/core/world/NewsStandLayer.tsx', 'utf8');
+  const prints = readFileSync('src/core/world/textures.ts', 'utf8');
+  const titled = /\$\{titleOn \? 'on-title' : ''\}/.test(readFileSync('src/App.tsx', 'utf8')) && /className="campus-canvas"/.test(readFileSync('src/App.tsx', 'utf8')) && /\.on-title \.campus-canvas > :not\(:first-child\) \{\s*visibility: hidden !important;/.test(readFileSync('src/index.css', 'utf8'));
+  check('no NEW EDITION flag floats over the news stands: the headline board itself says NEW; on the title screen no name tag, bubble or sign shows behind the menu',
+    !/InstancedMesh|useFrame|Html|Sprite/.test(layer) && !/NEW EDITION/.test(prints) && /ctx\.fillText\(fresh,/.test(prints) && titled, titled ? '' : 'the title');
 }
 const escaped = walkable.filter(([x, z]) => !inWalkable(x, z, -1));
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
@@ -1333,34 +1348,20 @@ console.log('\n== View modes ==');
 // ================================================================ The MVIT Daily
 console.log('\n== The MVIT Daily ==');
 {
-  const file = editionFile as unknown as EditionFile;
+  const file = backPageFile as unknown as BackPageFile;
   const bad: string[] = [];
   const say = (ok: boolean, what: string) => { if (!ok) bad.push(what); };
   const both = (t: { general: string; local: string }, where: string) => say(Boolean(t?.general?.trim() && t?.local?.trim()) && t.general !== t.local, `${where} needs two voices`);
-  const pollOk = (p: EditionFile['spareTopics'][number]) => { both(p.question, p.id); say(p.options.length >= 2 && new Set(p.options.map((o) => o.id)).size === p.options.length, `${p.id} options`); };
-  for (const e of file.editions) {
-    say(isPressDay(e.date) && e.stories.length === 5, `${e.date}: five stories`);
-    for (const s of e.stories) {
-      const words = s.summary.split(/\s+/).length;
-      say(words >= 50 && words <= 60, `${s.id}: ${words} words`);
-      say(s.source.url.startsWith('https://') && isPressDay(s.source.published) && s.source.published <= e.date, `${s.id}: source`);
-      say(s.localTake.trim().length > 20, `${s.id}: local take`);
-      say(s.category in COPY.general.daily.categories, `${s.id}: category`);
-      both(s.headline, s.id);
-    }
-    for (const n of e.notices) { both(n.title, n.id); both(n.body, n.id); say(!n.until || isPressDay(n.until), `${n.id}: until`); }
-    pollOk(e.poll);
-  }
-  file.spareTopics.forEach(pollOk);
-  const ids = file.editions.flatMap((e) => e.stories.map((s) => s.id));
-  say(new Set(ids).size === ids.length && new Set(file.editions.map((e) => e.date)).size === file.editions.length, 'ids are unique');
-  check('every edition is complete, sourced and written in both voices', bad.length === 0, bad.join('; ') || `${file.editions.length} edition, ${ids.length} stories`);
+  for (const p of file.polls) { both(p.question, p.id); say(p.options.length >= 2 && new Set(p.options.map((o) => o.id)).size === p.options.length, `${p.id} options`); }
+  for (const e of file.events) { both(e.title, e.id); both(e.body, e.id); say(isPressDay(e.until), `${e.id}: no last day`); say(e.url.startsWith('https://'), `${e.id}: url`); }
+  say(new Set([...file.polls, ...file.events].map((x) => x.id)).size === file.polls.length + file.events.length, 'ids are unique');
+  check('the back page has a poll for every day and only events with a last day, all in both voices', bad.length === 0 && file.polls.length >= 5, bad.join('; ') || `${file.polls.length} polls, ${file.events.length} event`);
 
-  const first = file.editions[0].date;
   const later = selectPaper(file, '2027-03-01');
   const next = selectPaper(file, '2027-03-02');
-  check('a day without a new edition says so, drops old notices and still brings a new poll',
-    selectPaper(file, first).isToday && !later.isToday && later.edition.notices.every((n) => !n.until) && later.poll.id !== next.poll.id && later.poll.question.general !== next.poll.question.general && selectPaper(file, '2020-01-01').edition.date === [...file.editions].map((e) => e.date).sort()[0]);
+  const last = file.events[0]?.until ?? '2027-01-29';
+  check('a new poll every day, and an event is gone the day after its last',
+    later.events.length === 0 && later.poll.id !== next.poll.id && later.poll.question.general !== next.poll.question.general && selectPaper(file, last).events.length > 0 && selectPaper(file, new Date(Date.parse(last) + 864e5).toISOString().slice(0, 10)).events.length < selectPaper(file, last).events.length);
 
   const at = (iso: string) => new Date(`${iso}+05:30`);
   check('the paper turns over at 7:00 AM IST', pressDay(at('2026-12-11T06:59:59')) === '2026-12-10' && pressDay(at('2026-12-11T07:00:00')) === '2026-12-11' && pressDay(at('2027-01-01T00:30:00')) === '2026-12-31' && msToNextPress(at('2026-12-11T06:59:00')) === 60_000 && msToNextPress(at('2026-12-11T07:00:00')) === 24 * 3600e3 && daysBetween('2026-12-31', '2027-01-01') === 1);
@@ -2045,7 +2046,7 @@ console.log('\n== Pen Fight ==');
     else if (Array.isArray(v)) v.forEach(listen);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'general') listen(x);
   };
-  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, ORU_KAL_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, editionFile, conceptFile].forEach(listen);
+  [COPY.local, ALL_SNACKS, TEA_RUN_ROUTES.map((r) => r.steps), LOST_ELEPHANT_ROUTES.map((r) => r.steps), PT_LAP_SPEC.steps, listActivities().map((a) => [a.title, a.pitch, a.startsAt]), PATTANI_LINES, ORU_KAL_LINES, HIDING_SPOTS, PENS, BENCH_RANKS, BOT_TIERS, backPageFile, conceptFile].forEach(listen);
   for (const s of said) if (MISHAPS.test(s)) copyFaults.push(`"${s.match(MISHAPS)![0]}" in: ${s.slice(0, 60)}`);
   check('the copy is safe for college, the jump button says Jump, and shouts fit a phone', copyFaults.length === 0 && said.length > 250, copyFaults.slice(0, 5).join('; ') || `${said.length} Tanglish texts`);
 }
@@ -2217,9 +2218,9 @@ console.log('\n== Live students and votes ==');
     forgetConfig();
     const cfgOff = await jsonOf(configReply(req('/api/config', ours), {}, sb));
     if (JSON.stringify(cfgOff.body) !== JSON.stringify(CONFIG_OFF)) endpointFaults.push('config is not off without env');
-    answer = { chat: { enabled: true }, secret: 'x', notice: 'hi' };
+    answer = { chat: { enabled: true }, secret: 'x', notice: 'hi' }; // (both reads get it: 003 has not been run, so no seasons and no notice)
     const cfgOn = await jsonOf(configReply(req('/api/config', ours), SB, sb));
-    if (JSON.stringify(cfgOn.body) !== '{"chat":{"enabled":true}}') endpointFaults.push(`config lets through ${JSON.stringify(cfgOn.body)}`);
+    if (JSON.stringify(cfgOn.body) !== '{"chat":{"enabled":true},"seasons":null,"notice":null}') endpointFaults.push(`config lets through ${JSON.stringify(cfgOn.body)}`);
     if (readConfig({ chat: { enabled: 'true' } }).chat.enabled) endpointFaults.push('config takes a string for true');
     forgetConfig();
     for (const h of [{ origin: 'https://evil.example' }, { referer: 'https://mvit-world.pages.dev.evil.example/' }, {}]) {
@@ -3830,7 +3831,7 @@ console.log('\n== Live students and votes ==');
     const voices = [COPY.general, COPY.local];
     const phrasesOk = voices.every((x) => x.person.phrases.length === PHRASES && new Set(x.person.phrases).size === PHRASES && x.person.phrases.every((l) => l.length > 3 && [...l].length <= 24));
     const greetsOk = voices.every((x) => GREET_KINDS.every((k) => { const g = x.person.greet[k]; return [g.button, g.offer, g.yes, g.accept, g.invite('Asha'), g.sent('Asha')].every((t) => t.length > 0 && t.length <= 44) && g.invite('Asha').includes('Asha'); }) && x.person.bell.length > 0 && x.person.hop.length > 0 && x.person.tooFar('Asha').includes('Asha'));
-    const numbers = [...Array.from({ length: QUICK_LINES }, (_, i) => i), BUMP, ...Array.from({ length: PHRASES }, (_, i) => PHRASE + i), ...GREET_KINDS.map((k) => OFFER[k]), ...GREET_KINDS.map((k) => YES[k]), BELL, HOP_ACT, GIFT_ACT];
+    const numbers = [...Array.from({ length: QUICK_LINES }, (_, i) => i), BUMP, ...Array.from({ length: PHRASES }, (_, i) => PHRASE + i), ...GREET_KINDS.map((k) => OFFER[k]), ...GREET_KINDS.map((k) => YES[k]), BELL, HOP_ACT, GIFT_ACT, ...Array.from({ length: NY_WISHES }, (_, i) => NY_LANTERN_ACT + i), NY_CRACKER_ACT.chakkar, NY_CRACKER_ACT.pot, NY_CRACKER_ACT.rocket, ...Array.from({ length: NY_CHEERS }, (_, i) => NY_CHEER_ACT + i)];
     const distinct = new Set(numbers).size === numbers.length && Math.max(...numbers) === LAST_ACT && GREET_KINDS.every((k) => greetOf(OFFER[k])?.kind === k && greetOf(OFFER[k])?.yes === false && greetOf(YES[k])?.yes === true) && greetOf(PHRASE) === null && greetOf(BELL) === null && greetOf(HOP_ACT) === null && readAct(HOP_ACT) === HOP_ACT;
     check('the reaction bar holds six campus phrases in both voices; handshake, fist bump and selfie together have their own offer and yes; every act is its own number', phrasesOk && greetsOk && distinct && SAY_COOLDOWN >= 0.95, `phrases ${phrasesOk}, greetings ${greetsOk}, numbers ${distinct}`);
   // ---- Riding doubles (presence/pillion.ts): who may hop on, the seat on the carrier on every screen, never pushed off, never stuck
@@ -4764,9 +4765,9 @@ console.log('\n== Pondicherry Christmas ==');
 {
   const ist = (iso: string) => new Date(`${iso}+05:30`);
   check(
-    "Christmas is on for all of December and New Year's Day (IST), off either side, and ?season= overrides the calendar",
-    seasonOn(ist('2026-12-01T00:10:00')) === 'christmas' && seasonOn(ist('2026-12-31T23:50:00')) === 'christmas' && seasonOn(ist('2027-01-01T20:00:00')) === 'christmas' &&
-      seasonOn(ist('2026-11-30T23:50:00')) === 'default' && seasonOn(ist('2027-01-02T06:00:00')) === 'default' &&
+    'Christmas is on from December 1 to the end of December 29 (IST), then goes home by itself, and ?season= overrides the calendar',
+    seasonOn(ist('2026-12-01T00:10:00')) === 'christmas' && seasonOn(ist('2026-12-25T10:00:00')) === 'christmas' && seasonOn(ist('2026-12-29T23:59:59')) === 'christmas' && seasonOn(ist('2026-12-30T00:00:00')) !== 'christmas' &&
+      seasonOn(ist('2026-11-30T23:50:00')) === 'default' && seasonOn(ist('2027-01-03T00:00:00')) === 'default' &&
       requestedSeason('?season=default', ist('2026-12-13T10:00:00')) === 'default' && requestedSeason('?season=christmas', ist('2026-06-01T10:00:00')) === 'christmas' &&
       resolveActiveSeason('?season=christmas').plugin.id === 'christmas' && resolveActiveSeason('?season=default').plugin.id === 'default'
   );
@@ -4827,9 +4828,9 @@ console.log('\n== Pondicherry Christmas ==');
       if (!said.some((s) => s.includes('AI&DS'))) chitFaults.push(`${voiceName}: no fortune names the department`);
       if (!c.festive.shareText(said[3], 'LINK').includes(said[3]) || !c.festive.shareText(said[3], 'LINK').endsWith('LINK')) chitFaults.push(`${voiceName}: the share text misses the fortune or the link`);
     }
-    for (const random of [() => 0, () => 0.999, Math.random]) {
+    for (const day of ['2026-12-22', '2026-12-29', '2027-01-02']) {
       const box = new ChitBox();
-      const drawn = Array.from({ length: CHIT_COUNT * 4 }, () => box.draw(random));
+      const drawn = Array.from({ length: CHIT_COUNT * 4 }, () => box.draw(day));
       if (new Set(drawn.slice(0, CHIT_COUNT)).size !== CHIT_COUNT || drawn.some((n, i) => i > 0 && n === drawn[i - 1])) chitFaults.push('a fortune comes back too soon');
     }
     const pinned = readChit({ name: '<i>Agi</i>', dept: 'CSE', n: 3 });
@@ -4852,7 +4853,7 @@ console.log('\n== Pondicherry Christmas ==');
     const edges = sleighPhase(ist(12, 23, 23.99)) === 'soon' && sleighPhase(ist(12, 24, 0.01)) === 'live' && sleighPhase(ist(12, 26, 23.99)) === 'live' && sleighPhase(ist(12, 27, 0.01)) === 'parked';
     const flags = sleighPhase(ist(7, 9), '?sleigh=1') === 'live' && sleighPhase(ist(12, 25), '?sleigh=0') === 'off' && sleighPhase(ist(7, 9), '?sleigh=soon') === 'soon' && sleighPhase(ist(7, 9), '?sleigh=parked') === 'parked';
     const season = requestedSeason('?sleigh=1', new Date(ist(7, 9))) === 'christmas' && requestedSeason('?sleigh=0', new Date(ist(7, 9))) !== 'christmas';
-    check('the sleigh counts down through December, flies Dec 24-26 (IST), stands parked to Jan 1, and ?sleigh= previews it (Christmas on)',
+    check('the sleigh counts down through December, flies Dec 24-26 (IST), stands parked until Christmas goes home, and ?sleigh= previews it (Christmas on)',
       wrongDays.length === 0 && edges && flags && season && daysToTakeOff(ist(12, 23)) === 1 && daysToTakeOff(ist(12, 20)) === 4 && daysToTakeOff(ist(12, 25)) === 0,
       wrongDays.join(', ') || `boarding ${BOARD} s, lift ${LIFT} s, flight ${FLY} s, landing ${LAND} s`);
 
@@ -4920,7 +4921,7 @@ console.log('\n== Pondicherry Christmas ==');
 
     // the seat as pose bits: through a hub's readPose; never with a cycle or a back seat or a bench; dropped whole by an older mask
     const rows = Array.from({ length: 6 }, (_, k) => readPose(packPose(42, 9, -6, 1, false, true, null, null, false, false, k))!);
-    const bitsOk = rows.every((r, k) => readSleighSeat(r[4]) === k && (r[4] & 2) !== 0 && readSeat(r[4]) === null) && BITS === 2 ** 24 - 1;
+    const bitsOk = rows.every((r, k) => readSleighSeat(r[4]) === k && (r[4] & 2) !== 0 && readSeat(r[4]) === null) && BITS === 2 ** 24 - 1 && SPARKLER === 2 ** 22 && IN_MATCH === 2 ** 23;
     const notWith = readSleighSeat(packPose(0, 0, 0, 0, false, true, null, null, true, false, 2)[4]) === -1 && readSleighSeat(packPose(0, 0, 0, 0, false, true, null, null, false, true, 2)[4]) === -1 && readSleighSeat(packPose(0, 0, 0, 0, false, false, null, null, false, false, 2)[4]) === -1;
     const benchDropped = readSeat(packPose(0, 0, 0, 0, false, true, null, { bench: 3, slot: 1 }, false, false, 1)[4]) === null;
     const oldMask = rows.every((r) => ((r[4] & 262143) & SLEIGH) === 0 && readSleighSeat(r[4] & 262143) === -1);
@@ -4950,7 +4951,7 @@ console.log('\n== Pondicherry Christmas ==');
     const paysCatch = dropFn.includes('gift(day, FESTIVE_PAY.catch)') && dropFn.includes('sleighLive.giftLap === sleighLive.lap') && !/FESTIVE_PAY\.(?!catch)/.test(dropFn) && !/vote|hype/i.test(dropFn);
     const steps = app.includes("sleigh.lap > sleighLive.lap) return sleighActs.current.off('landed')");
     check('Drop Gift is act 19, pays the catch\'s 15 coins under its ten-a-day cap once a lap, and touches no votes; riders step off when their lap is over',
-      GIFT_ACT === 19 && LAST_ACT === GIFT_ACT && readAct(GIFT_ACT) === GIFT_ACT && FESTIVE_PAY.catch.coins === 15 && FESTIVE_PAY.catch.paidPerDay === 10 && paysCatch && steps);
+      GIFT_ACT === 19 && LAST_ACT === NY_CHEER_ACT + NY_CHEERS - 1 && NY_LANTERN_ACT === GIFT_ACT + 1 && readAct(GIFT_ACT) === GIFT_ACT && FESTIVE_PAY.catch.coins === 15 && FESTIVE_PAY.catch.paidPerDay === 10 && paysCatch && steps);
 
     // the pilot's lines: each place once, in order, long enough to read, apart; both voices have every line, the sign and the toasts
     const heard: CaptionKey[] = [];
@@ -7786,7 +7787,8 @@ console.log('\n== The Digital Board ==');
     }
   }
   if (file.departments.some((d) => !(CONCEPT_DEPTS as readonly string[]).includes(d.id))) bad.push('a department the pills do not show');
-  check('the Digital Board covers every department (CSE, IT, AI&DS, ECE, EEE, MECH, CIVIL), five concepts or more each, in both voices, short enough for the card',
+  if (CONCEPT_DEPTS.join() !== DEPT_OPTIONS.map((d) => d.dept).filter((d) => d !== 'Visitor').join()) bad.push('not the landing screen\'s departments');
+  check('the Digital Board has the landing screen\'s departments (CSE, IT, AI&DS, ECE, EEE, MECH), five concepts or more each, in both voices, short enough for the card',
     bad.length === 0, bad.slice(0, 4).join('; ') || `${ids.size} concepts`);
 
   // the board turns over every day (at the press hour), every department on its own step, the same for everyone on a day
@@ -7806,6 +7808,7 @@ console.log('\n== The Digital Board ==');
     getClassroomTexture(false);
     const c = boards[0].ECE.concept;
     setClassScreen({ depts: CONCEPT_DEPTS, dept: 'ECE', subject: c.subject, title: c.title.local, gist: c.gist.local });
+    setClassScreen({ depts: ['TODAY', ...CONCEPT_DEPTS], dept: 'TODAY', subject: 'DSA', title: 'Hash maps', gist: c.gist.general, code: 'index = hash(key) % size', tip: { label: 'Exam tip', text: 'Average O(1), worst O(n).' }, fresh: 'NEW' });
     setClassScreen(null);
   } catch (e) {
     painted = false;
@@ -8302,6 +8305,294 @@ pending.push((async () => {
     /className="name-plate sleigh-sign"/.test(sign) && /calculatePosition=\{signPlace\}/.test(sign) && /hud-top-strip/.test(sign) && /Math\.max\(/.test(sign) &&
     /max-width: min\(56vw, 420px\);\s*overflow: hidden;\s*text-overflow: ellipsis;/.test(signCss) && /max-height: 430px\)[\s\S]*?max-width: min\(40vw, 300px\)/.test(signCss));
 }
+
+// ================================================================ New Year 2027 (seasons/newYear, docs/NEW_YEAR_PLAN.md)
+console.log('\n== New Year 2027 ==');
+{
+  const IST = 5.5 * 3600e3;
+  const at = (y: number, mo: number, d: number, h = 0, mi = 0, s = 0) => Date.UTC(y, mo - 1, d, h, mi, s) - IST;
+  // ---- when: the phases by IST, the year computed, on from Dec 30 and off from Jan 3
+  const phases: Array<[number, NyPhase]> = [
+    [at(2026, 12, 23), 'off'], [at(2026, 12, 29, 23, 59, 59), 'off'], [at(2026, 12, 30), 'eve'], [at(2026, 12, 31, 18), 'eve'],
+    [at(2026, 12, 31, 23, 58, 59), 'eve'], [at(2026, 12, 31, 23, 59), 'countdown'], [at(2026, 12, 31, 23, 59, 59), 'countdown'], [at(2027, 1, 1), 'midnight'],
+    [at(2027, 1, 1, 0, 2, 59), 'midnight'], [at(2027, 1, 1, 0, 3), 'day1'], [at(2027, 1, 2, 23, 59, 59), 'day1'], [at(2027, 1, 3), 'off'], [at(2027, 6, 1), 'off'],
+  ];
+  const wrong = phases.filter(([t, p]) => nyPhaseAt(t) !== p).map(([t, p]) => `${new Date(t + IST).toISOString().slice(5, 19)} ${nyPhaseAt(t)}, not ${p}`);
+  const years = nyYear(at(2026, 12, 31, 20)) === 2027 && nyYear(at(2027, 1, 1, 12)) === 2027 && nyYear(at(2027, 12, 31, 20)) === 2028 && nyTarget(at(2026, 12, 31, 23)) === at(2027, 1, 1);
+  // the season and the party turn on and off at the same second, in every year
+  const sameEdges = [2026, 2027, 2030].every((y) => [at(y, 12, 29, 23, 59, 59), at(y, 12, 30), at(y, 12, 31, 20), at(y + 1, 1, 1), at(y + 1, 1, 2, 23, 59, 59), at(y + 1, 1, 3)].every((t) => (seasonOn(new Date(t)) === 'newyear') === nyLive(nyPhaseAt(t))));
+  check('New Year runs by itself in IST: on at Dec 30 00:00 as Christmas goes, the ring the last minute, HAPPY NEW YEAR and the grand show for 3 minutes, then on to the end of Jan 2; nothing from Jan 3',
+    wrong.length === 0 && years && sameEdges && nySecondsLeft(at(2026, 12, 31, 23, 59, 30)) === 30 && nyLive('eve') && nyLive('day1') && !nyLive('off'), wrong.join('; ') || '2027, then 2028 next December');
+
+  // ---- the shows: every quarter hour at night only (18:00 to 05:59), but 23:45 on the eve; the grand one at midnight
+  const quarter = (h: number, mi: number, d = 31, mo = 12, y = 2026) => showBeginsAt(at(y, mo, d, h, mi));
+  const showFaults: string[] = [];
+  for (const [h, mi, want] of [[18, 0, true], [18, 15, true], [21, 30, true], [23, 30, true], [23, 45, false], [17, 45, false]] as const) if (quarter(h, mi) !== want) showFaults.push(`eve ${h}:${mi}`);
+  for (const [h, mi, want] of [[0, 15, true], [3, 0, true], [5, 45, true], [6, 0, false], [12, 0, false], [17, 45, false], [18, 0, true], [23, 45, true]] as const) if (quarter(h, mi, 1, 1, 2027) !== want) showFaults.push(`Jan 1 ${h}:${mi}`);
+  for (const [d, h, mi, want] of [[29, 21, 0, false], [30, 0, 15, true], [30, 12, 0, false], [30, 23, 45, true], [31, 3, 0, true]] as const) if (quarter(h, mi, d) !== want) showFaults.push(`Dec ${d} ${h}:${mi}`);
+  if (!quarter(18, 0, 2, 1, 2027) || quarter(0, 15, 3, 1, 2027) || showBeginsAt(at(2026, 12, 31, 20, 7)) || !showBeginsAt(at(2026, 6, 1, 12, 15), true)) showFaults.push('off days, odd minutes or the preview');
+  const grand = showAt(at(2027, 1, 1, 0, 0, 10));
+  const mini = showAt(at(2026, 12, 31, 21, 0, 20));
+  if (!grand?.grand || grand.seconds !== NY.grand || !mini || mini.grand || mini.seconds !== NY.show || showAt(at(2026, 12, 31, 21, 0, 45)) !== null || showAt(at(2027, 1, 1, 12, 0, 5)) !== null) showFaults.push('showAt');
+  if (nextShow(at(2026, 12, 31, 23, 50)) !== at(2027, 1, 1) || nextShow(at(2026, 12, 31, 21, 1)) !== at(2026, 12, 31, 21, 15)) showFaults.push('nextShow');
+  // ≤ 3 bursts begin in any second; shells stay over the campus core and high over the Red Tower's top; the same show on every screen
+  let busiest = 0;
+  let bursts = 0;
+  for (const [start, isGrand] of [[at(2027, 1, 1), true], [at(2026, 12, 31, 21), false], [at(2026, 12, 31, 18), false], [at(2027, 1, 1, 22, 15), false]] as const) {
+    const shells = showShells(start, isGrand);
+    bursts += shells.length;
+    for (const s of shells) busiest = Math.max(busiest, shells.filter((o) => o.launch + o.rise >= s.launch + s.rise && o.launch + o.rise < s.launch + s.rise + 1).length);
+    if (JSON.stringify(shells) !== JSON.stringify(showShells(start, isGrand))) showFaults.push('a show differs between two screens');
+    if (shells.some((s) => s.y < SHOW_SKY.floor || s.y > 50 || s.rise !== SHELL_RISE || s.size >= 10 || Math.hypot(s.x - 4, s.z + 2) > 60)) showFaults.push('a shell out of the sky box');
+    if (shells.length < (isGrand ? 150 : 20)) showFaults.push(`only ${shells.length} shells`);
+  }
+  check('fireworks every 15 minutes on all four nights, never by day (nor at 23:45 on the eve: midnight stays special), the grand show at midnight; never more than three bursts a second, the same show on every screen',
+    showFaults.length === 0 && busiest <= SHOW_SKY.perSecond, showFaults.join('; ') || `${bursts} bursts in four shows, at most ${busiest} in a second`);
+
+  // ---- the flags and the clock
+  const load = at(2026, 6, 10, 15);
+  const cd = new NyClock(readNyFlags('?newyear=1&nycountdown=1'), load);
+  const ring = cd.at(load + 5000);
+  const mid = cd.at(load + 31_000);
+  const sh = new NyClock(readNyFlags('?newyear=1&nyshow=15'), load);
+  const s0 = sh.at(load);
+  const prev = new NyClock(readNyFlags('?newyear=1'), load).at(load);
+  const off = new NyClock(readNyFlags('?newyear=0'), at(2026, 12, 31, 21)).at(at(2026, 12, 31, 21));
+  const flagsOk = ring.phase === 'countdown' && Math.round(ring.secondsLeft) === 25 && mid.phase === 'midnight' && mid.show?.grand === true && s0.show !== null && s0.showT === 15 && prev.phase === 'eve' && prev.live && prev.preview &&
+    off.phase === 'off' && readNyFlags('?nyshow=15').force === 'on' && readNyFlags('').force === null && readNyFlags('?nyshow=99').show === NY.show - 1 && readNyFlags('?newyear=1&nyshow=5&nyfreeze=1').freeze &&
+    requestedSeason('?newyear=1', new Date(load), undefined, true) === 'newyear' && requestedSeason('?nycountdown=1', new Date(load), undefined, true) === 'newyear' && requestedSeason('', new Date(load), undefined, true) === 'default' &&
+    nyPreview(readNyFlags('?nyshow=3')) && !nyPreview(readNyFlags('?newyear=0')) && !nyPreview(readNyFlags('?newyear=soon'));
+  const clockOk = offsetFrom(new Date(load + 60_000).toUTCString(), load, load + 200) !== null && Math.abs(offsetFrom(new Date(load + 60_000).toUTCString(), load, load + 200)! - 60_000) < 1500 &&
+    offsetFrom(new Date(load).toUTCString(), load, load + 100) === 0 && offsetFrom(null, load, load) === null && offsetFrom(new Date(load).toUTCString(), load, load + 5000) === null;
+  check('?newyear=1 previews the party any day (the New Year campus), &nycountdown=1 plays the last 30 s and midnight, &nyshow=N a mini-show from second N; the server\'s Date fixes a phone clock that is off',
+    flagsOk && clockOk, `countdown ${Math.round(ring.secondsLeft)} s left, then ${mid.phase}; show at ${s0.showT} s`);
+
+  // ---- the instances: all in the Christmas lights' one draw call; Fast a real subset; Full's sized pools
+  const { fast: nyFast, extra: nyExtra } = newYearBulbs(2027);
+  const xmasCount = fairyBulbs(CAMPUS_ANCHORS).length + SPARKS.length;
+  const fullTier = nyTiers.full;
+  const fastTier = nyTiers.fast;
+  const decoded = [...nyFast, ...nyExtra].map((b) => ({ kind: Math.floor(b.wake + 0.001), slot: Math.round((b.wake - Math.floor(b.wake + 0.001)) * 100) }));
+  const poolOf: Record<number, number> = { [NY_KIND.lantern]: NY_POOLS.lantern.full, [NY_KIND.shell]: SHELL_SLOTS, [NY_KIND.chakkar]: NY_POOLS.chakkar.full, [NY_KIND.pot]: NY_POOLS.pot.full, [NY_KIND.sparkler]: NY_POOLS.sparkler.full };
+  const slotsOk = decoded.every((d) => d.kind === NY_KIND.year || d.kind === NY_KIND.ring ? d.slot === 0 : d.slot >= 0 && d.slot < poolOf[d.kind]);
+  const fastSlots = nyFast.filter((b) => b.wake > 4.5 && b.wake < 10).map((b) => Math.round((b.wake % 1) * 100));
+  const subset = nyFast.every((b) => b.wake >= 10 || Math.round((b.wake % 1) * 100) < (b.wake < 6 ? NY_POOLS.lantern.fast : b.wake < 7 ? 99 : b.wake < 8 ? NY_POOLS.chakkar.fast : b.wake < 9 ? NY_POOLS.pot.fast : NY_POOLS.sparkler.fast));
+  const instOk = meshesOf(fullTier).length === 1 && fullTier.count === xmasCount + nyFast.length + nyExtra.length && fastTier.count === xmasCount + nyFast.length && fullTier.name === 'fairy-lights' && !fullTier.castShadow &&
+    yearBulbs(2027).length > 40 && ringBulbs().length === COUNTDOWN_RING.count && fastSlots.length > 0 && subset && slotsOk && christmas.lights.count === xmasCount && christmas.lights.userData.newYear.year === 0;
+  // the New Year campus itself (Dec 30 to Jan 2, without the tree): the roof's lights and the party, one mesh, one call
+  const roofOnly = roofBulbs(CAMPUS_ANCHORS).length + SPARKS.length;
+  const [ownFull, ownFast] = [createNewYearMesh(CAMPUS_ANCHORS, true, 2027), createNewYearMesh(CAMPUS_ANCHORS, false, 2027)];
+  const ownOk = ownFull.count === roofOnly + nyFast.length + nyExtra.length && ownFast.count === roofOnly + nyFast.length && !ownFull.castShadow && ownFull.children.length === 0 && ownFull.count < fullTier.count;
+  check('New Year draws one call in all, and none of its own inside Christmas: every lantern, shell, rocket, chakkar, pot, sparkler, the 2027 bulbs and the 60-bulb ring are instances of the Christmas lights, Fast a real subset of Full\'s',
+    instOk && ownOk, `${nyFast.length + nyExtra.length} instances in Full, ${nyFast.length} in Fast; ${num(trisOf(fullTier) - trisOf(christmas.lights))} triangles more in Full`);
+
+  // ---- the shader: the uniforms fit an old phone's 128 vertex vectors, and every New Year uniform is declared and given
+  const mat = fullTier.material as THREE.ShaderMaterial;
+  const declared = [...mat.vertexShader.matchAll(/uniform\s+(float|vec2|vec3|vec4|mat3|mat4)\s+(\w+)(?:\[(\d+)\])?;/g)];
+  const vectors = declared.reduce((n, m) => n + (m[1] === 'mat4' ? 4 : m[1] === 'mat3' ? 3 : 1) * Number(m[3] ?? 1), 0) + 4 * 4 + 3 + 2; // three's own: four mat4, the normal matrix, the camera
+  const given = declared.every((m) => m[2] in mat.uniforms && (!m[3] || (Array.isArray(mat.uniforms[m[2]].value) && mat.uniforms[m[2]].value.length === Number(m[3]))));
+  const balanced = [mat.vertexShader, mat.fragmentShader].every((s) => s.split('{').length === s.split('}').length && s.split('(').length === s.split(')').length);
+  const nyVaryings = ['vKind', 'vRole'].every((v) => mat.vertexShader.includes(`varying float ${v};`) && mat.fragmentShader.includes(`varying float ${v};`));
+  check('the lights\' shader keeps under 128 vertex uniform vectors with New Year in (an old phone\'s floor), every uniform declared is given, its braces balance',
+    vectors < 128 && given && balanced && nyVaryings && !/\$\{/.test(mat.vertexShader), `${vectors} vectors, ${declared.length} uniforms`);
+
+  // ---- from eye level: the follow camera standing at each celebration spot, with the sky look (as Player.tsx draws it), has the show in frame
+  const follow = (x: number, z: number, yaw: number, sky: boolean) => {
+    const r = new ViewRig('third');
+    if (sky) for (let i = 0; i < 60 * 8; i++) r.gaze(1 / 60, SKY_LOOK.pitch, SKY_LOOK.rate);
+    const p = { ...r.update(1 / 60, 1.95) };
+    const centre = new THREE.Vector3(x, 0.9, z);
+    const cam = new THREE.PerspectiveCamera(p.fov, 1.95, 0.25, 900);
+    viewPositionOf(cam.position, centre, yaw, p);
+    const reach = Math.hypot(cam.position.x - x, cam.position.z - z);
+    const aim = aimHeight('third', p.dist, reach, false);
+    cam.lookAt(viewAim(new THREE.Vector3(), centre, yaw, p, aim.y, p.ahead * (1 - aim.wide)));
+    const tilt = skyTiltOf(p);
+    if (tilt > 1e-4) cam.rotateX(tilt);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    return new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  };
+  const shellsSeen = (sky: boolean) => {
+    const shells = showShells(at(2026, 12, 31, 21), false);
+    const per: string[] = [];
+    let least = 1;
+    let sum = 0;
+    for (const s of NY_SPOTS) {
+      const [x, z] = [s.x + (s.r0 + s.r1) / 2, s.z];
+      let seen = 0;
+      for (let k = 0; k < 8; k++) {
+        const f = follow(x, z, (k / 8) * Math.PI * 2, sky);
+        seen += shells.filter((b) => f.containsPoint(new THREE.Vector3(b.x, b.y, b.z))).length / shells.length;
+      }
+      least = Math.min(least, seen / 8);
+      sum += seen / 8;
+      per.push(`${s.id} ${Math.round((seen / 8) * 100)}%`);
+    }
+    return { least, mean: sum / NY_SPOTS.length, per };
+  };
+  const level = shellsSeen(false);
+  const up = shellsSeen(true);
+  // the tower's year and ring from the courtyard and the gate, facing it
+  const towerSeen = [[0, 6.8], [0, 16.2]].every(([x, z]) => {
+    const f = follow(x, z, 0, true);
+    return f.containsPoint(new THREE.Vector3(COUNTDOWN_RING.r * 0 + ROTUNDA_SPEC.position[0], COUNTDOWN_RING.y, ROTUNDA_SPEC.position[2] + COUNTDOWN_RING.r)) && f.containsPoint(new THREE.Vector3(YEAR_SIGN.x, YEAR_SIGN.bottom + 1, YEAR_SIGN.z));
+  });
+  // and nothing of the tower is in front of it: from eye level the lowest row clears the halo's front edge
+  const [ringY, ringFront] = [COUNTDOWN_RING.y, ROTUNDA_SPEC.position[2] + COUNTDOWN_RING.r];
+  const overEdge = [2, 10, 16.2, 27, 46, 60].every((z) => {
+    const k = (z - ringFront) / (z - YEAR_SIGN.z);
+    return 1.7 + (YEAR_SIGN.bottom - 1.7) * k > ringY + 0.25;
+  });
+  // a lantern of one's own: in frame for its first seconds from every way the player faces
+  let lanternMiss = 0;
+  for (const s of NY_SPOTS)
+    for (let k = 0; k < 8; k++) {
+      const yaw = (k / 8) * Math.PI * 2;
+      const x = s.x + (s.r0 + s.r1) / 2;
+      const f = follow(x, s.z, yaw, true);
+      for (const t of [1, 2, 3, 4]) if (!f.containsPoint(new THREE.Vector3(...lanternAt(t, x, LANTERN.from, s.z)))) lanternMiss++;
+    }
+  check('from eye level at every celebration spot the sky look puts the show in the frame (the level follow view sees its bottom edge at best), the 2027 bulbs and the ring face the courtyard and the gate, a lantern stays in view as it rises',
+    up.least >= 0.2 && up.mean >= 0.3 && up.mean > level.mean * 1.5 && towerSeen && overEdge && lanternMiss === 0,
+    `with the sky look ${up.per.join(', ')}; level ${level.per.join(', ')}; tower ${towerSeen}, over its edge ${overEdge}; lantern misses ${lanternMiss}`);
+  // the sky look: on with a show or one's own lantern, off once a hand moves the camera, never pulling past the follow view's range
+  skyLook.hold = false;
+  skyLook.until = 0;
+  skyLook.handAt = -1e9;
+  lookUp(9, 1000);
+  const wantOwn = skyLookWanted(5000) && !skyLookWanted(11_000);
+  skyLook.handAt = 6000;
+  const handWins = !skyLookWanted(7000);
+  skyLook.hold = true;
+  lookUp(0, 8000);
+  const holdOk = skyLookWanted(20_000);
+  skyLook.hold = false;
+  const rr = new ViewRig('third');
+  for (let i = 0; i < 600; i++) rr.gaze(1 / 60, -5, SKY_LOOK.rate);
+  const pitchNow = rr.update(1 / 60, 1.6).pitch;
+  check('the sky look eases the follow camera up while it stands still (a show, the countdown, one\'s own lantern), a drag takes over, walking levels it',
+    wantOwn && handWins && holdOk && Math.abs(pitchNow - VIEW_MODES.third.pitchRange[0]) < 1e-3 && pitchNow >= VIEW_MODES.third.pitchRange[0] && /rig\.gaze\(dt, SKY_LOOK\.pitch, SKY_LOOK\.rate\)/.test(readFileSync('src/core/controller/Player.tsx', 'utf8')) && /!calm && spawned/.test(readFileSync('src/core/controller/Player.tsx', 'utf8')));
+
+  // ---- where: the celebration spots are open ground in the Christmas zone; a cracker goes down in front, in the ring, clear of everybody
+  const spotFaults: string[] = [];
+  for (const s of NY_SPOTS) {
+    if (Math.hypot(s.x - CHRISTMAS_ZONE.x, s.z - CHRISTMAS_ZONE.z) > CHRISTMAS_ZONE.radius + 30) spotFaults.push(`${s.id} far from the zone`);
+    for (let k = 0; k < 32; k++)
+      for (const r of [s.r0 + 0.25, (s.r0 + s.r1) / 2, s.r1 - 0.25]) {
+        const a = (k / 32) * Math.PI * 2;
+        const hit = hitAt(s.x + Math.cos(a) * Math.max(0, r), s.z + Math.sin(a) * Math.max(0, r), 0.3);
+        if (hit) spotFaults.push(`${s.id}: ${hit} at ${Math.round((a * 180) / Math.PI)} deg r ${r.toFixed(1)}`);
+      }
+  }
+  const c0 = crackerSpot(0, 7, 0, [[0, 7]]);
+  const crowdAround = Array.from({ length: 24 }, (_, i) => [Math.cos(i / 3.8) * (1 + (i % 4) * 0.5), 7 + Math.sin(i / 3.8) * (1 + (i % 4) * 0.5)] as [number, number]);
+  const crackersOk = c0 !== null && Math.abs(Math.hypot(c0[0], c0[1] - 7) - CRACKER.ahead) < 0.4 && nySpotAt(c0[0], c0[1])?.id === 'courtyard' && crackerSpot(0, 30, 0, [[0, 30]]) === null &&
+    crackerSpot(0, 7, 0, [[0, 7], ...crowdAround]) === null && crackerSpot(33.8 + 4.4, -6.9, Math.PI / 2, [[38.2, -6.9]])!.every(Number.isFinite) && nySpotAt(33.8 + 3, -6.9)?.id === 'apj' && nySpotAt(33.8, -6.9) === null;
+  check('the four celebration spots (APJ Space, the courtyard\'s brick ring, the gate apron, the globe\'s plaza) are open ground by the Christmas zone; a cracker goes down in front, inside the ring, never on anybody',
+    spotFaults.length === 0 && crackersOk, spotFaults.slice(0, 4).join('; ') || `${NY_SPOTS.length} spots`);
+
+  // ---- the limits and the pools: a burst of taps never floods the sky; a full pool recycles its oldest
+  const lim = new NyLimiter();
+  const goes = [0, 5, 20, 40, 41, 61, 80, 100].map((t) => lim.take('lantern', t));
+  const lim2 = new NyLimiter();
+  const ground = [lim2.take('chakkar', 0), lim2.take('pot', 3), lim2.take('pot', 6), lim2.take('rocket', 6), lim2.take('rocket', 8), lim2.take('rocket', 10)];
+  const pool = new SlotPool(3);
+  const slots = [0, 1, 2, 3, 70].map((t) => pool.claim(t, 60));
+  const lifeOk = lanternUp(30, LANTERN.from) && !lanternUp(LANTERN.life, LANTERN.from) && lanternAt(40, 0, 2, 0)[1] < LANTERN.ceiling && lanternAt(10, 0, 2, 0)[1] > 8;
+  check('a player\'s lanterns go one every 20 s and three a minute at most, crackers one every 6 s, rockets one every 4 s; a full pool recycles its oldest slot; a lantern climbs and is gone after a minute',
+    goes.join() === 'true,false,true,true,false,true,false,true' && ground.join() === 'true,false,true,true,false,true' && slots.join() === '0,1,2,0,0' && lifeOk && NY_LIMITS.ownLanterns === 3,
+    `lanterns ${goes.map((g) => (g ? 1 : 0)).join('')}`);
+
+  // ---- the acts and the sparkler bit: numbers, never typed text, in both voices; older clients drop them
+  const nyActs = [...Array.from({ length: NY_WISHES }, (_, i) => NY_LANTERN_ACT + i), NY_CRACKER_ACT.chakkar, NY_CRACKER_ACT.pot, NY_CRACKER_ACT.rocket, ...Array.from({ length: NY_CHEERS }, (_, i) => NY_CHEER_ACT + i)];
+  const lines = [COPY.general, COPY.local].flatMap((c) => nyActs.map((a) => actLine(c.person, a)));
+  const sp = readPose(packPose(1, 0, 2, 0.5, false, false, null, null, false, false, -1, true))!;
+  const spRide = packPose(1, 0, 2, 0.5, false, false, null, null, true, false, -1, true);
+  const live = new LiveCrowd();
+  live.roster([{ id: 'p1', card: readCard({ name: 'Divya', dept: 'CSE' }) }]);
+  live.place('p1', sp);
+  const actsOk = nyActs.every((a) => readAct(a) === a) && LAST_ACT === 30 && lines.every((l) => l.length > 0 && l.length <= 34 && !/undefined/.test(l)) && (sp[4] & SPARKLER) !== 0 && (spRide[4] & SPARKLER) === 0 &&
+    live.people.get('p1')!.sparkler && ((sp[4] & 4194303) & SPARKLER) === 0 && lines.some((l) => l.includes('2027'));
+  check('lanterns (one act per wish), chakkar, flower pot, rocket and the two cheers are acts 20 to 30; a sparkler in hand is a pose bit (never on a cycle or the sleigh); older clients drop both; every bubble reads in both voices',
+    actsOk, `${nyActs.length} acts, e.g. "${lines[0]}" / "${lines[nyActs.length]}"`);
+  // the sparkler's crackle is at the right hand, in front of the body
+  const tip = sparklerTip(0, 0, 0, 0);
+  check('a sparkler burns at the right hand, at chest height, a little in front of the body', tip[0] > 0.2 && tip[2] < -0.2 && tip[1] > 1 && tip[1] < 1.6);
+
+  // ---- the copy, the day's first lantern, the HUD
+  const voices = [COPY.general, COPY.local];
+  const copyOk = voices.every((c) => c.person.ny.wishes.length === NY_WISHES && c.person.ny.cheers.length === NY_CHEERS && c.hud.spots.celebrate.length <= 18 && c.newYear.chip(countdownText(2520), 2027).includes('42:00') &&
+    c.newYear.card.title(2027) === 'HAPPY NEW YEAR 2027' && c.newYear.stamp(2027, 'APJ Space').includes('2027') && c.newYear.lanterns(12).includes('12') && Object.values(c.newYear).every((v) => typeof v !== 'string' || v.trim().length > 0)) &&
+    COPY.general.person.ny.wishes.join() !== COPY.local.person.ny.wishes.join();
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const payOk = FESTIVE_PAY.lantern.coins === 10 && FESTIVE_PAY.lantern.paidPerDay === 1 && FESTIVE_PAY.lantern.id === 'ny-lantern' && /gift\(day, FESTIVE_PAY\.lantern\)/.test(app) &&
+    /dogNear \? 'pat' : nyOn && nySpot && !seat && !nearestNpc \? 'celebrate' : null/.test(app);
+  const nySrc = ['src/seasons/newYear/schedule.ts', 'src/seasons/newYear/sky.ts', 'src/seasons/newYear/nyLights.ts', 'src/seasons/newYear/bridge.ts', 'src/seasons/newYear/index.tsx', 'src/seasons/newYear/NewYearLayer.tsx', 'src/ui/festive/CelebrateBar.tsx', 'src/ui/festive/NewYearCountdown.tsx', 'src/core/net/serverClock.ts', 'src/core/data/lanterns.ts', 'src/core/controller/skyLook.ts'].map((p) => readFileSync(p, 'utf8')).join('\n');
+  const cleanOk = !/https?:\/\//.test(nySrc) && !/votes|VOTES|\/api\/votes|localStorage\.setItem\('mvit-vote/.test(nySrc) && !/new THREE\.(Mesh|Points|Line|InstancedMesh)\(/.test(nySrc) && !/CanvasTexture|createElement\('canvas'\)/.test(nySrc);
+  const m0 = new NyClock(readNyFlags('?newyear=1'), load).at(load);
+  const chipOk = chipFor(new NyClock(readNyFlags(''), at(2026, 12, 31, 23, 20)).at(at(2026, 12, 31, 23, 20)))?.kind === 'count' && chipFor(new NyClock(readNyFlags(''), at(2026, 12, 31, 21, 5)).at(at(2026, 12, 31, 21, 5)))?.kind === 'show' &&
+    chipFor(new NyClock(readNyFlags(''), at(2026, 12, 31, 20, 0, 10)).at(at(2026, 12, 31, 20, 0, 10))) === null && !new NyClock(readNyFlags(''), at(2026, 12, 29)).at(at(2026, 12, 29)).live && chipFor(new NyClock(readNyFlags(''), at(2026, 12, 29)).at(at(2026, 12, 29))) === null && m0.live;
+  check('🎆 Celebrate is the action slot\'s last choice at a spot (a student to talk to comes first); the day\'s first lantern pays 10 Canteen Coins once a day with no vote or KV write; no URL, mesh or canvas in New Year\'s code; the chip shows the countdown from 23:00, else the next show',
+    copyOk && payOk && cleanOk && chipOk, `copy ${copyOk}, pay ${payOk}, clean ${cleanOk}, chip ${chipOk}`);
+}
+
+console.log('\n== New Year: lanterns tonight (functions/api/lanterns.ts, 004_lanterns.sql) ==');
+const beforeLanterns = [...pending];
+pending.push((async () => {
+  await Promise.all(beforeLanterns);
+  const IST = 5.5 * 3600e3;
+  const eve = Date.UTC(2026, 11, 31, 21) - IST;
+  const june = Date.UTC(2026, 5, 1, 12) - IST;
+  const SB = { SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_TESTKEY0000' };
+  const req = (method: 'GET' | 'POST', headers: Record<string, string>, host = 'mvit-world.pages.dev') => new Request(`https://${host}/api/lanterns`, { method, headers });
+  const ours = (ip: string) => ({ origin: 'https://mvit-world.pages.dev', 'cf-connecting-ip': ip });
+  let released = 0;
+  let broken = false;
+  const years: unknown[] = [];
+  const sb = (async (url: string, init: RequestInit) => {
+    const name = String(url).split('/rpc/')[1];
+    years.push(JSON.parse(String(init.body)).p_year);
+    if ((init.headers as Record<string, string>).apikey !== SB.SUPABASE_SECRET_KEY) return new Response('{}', { status: 401 });
+    if (broken) return new Response('{"message":"function public.release_lantern(integer) does not exist"}', { status: 404 });
+    if (name === 'release_lantern') released++;
+    return new Response(JSON.stringify(released), { status: 200 });
+  }) as unknown as typeof fetch;
+  const body = async (r: Promise<Response>) => { const x = await r; return { status: x.status, cache: x.headers.get('cache-control'), json: (await x.json()) as { lanterns?: unknown } }; };
+  const faults: string[] = [];
+  forgetLanterns();
+  const a = await body(lanternsReply(req('POST', ours('1.1.1.1')), SB, sb, () => eve));
+  const b = await body(lanternsReply(req('POST', ours('1.1.1.1')), SB, sb, () => eve + 2000)); // the same caller a moment later: read, not counted
+  const c = await body(lanternsReply(req('POST', { 'sec-fetch-site': 'same-origin', 'cf-connecting-ip': '2.2.2.2' }), SB, sb, () => eve + 3000));
+  if (a.json.lanterns !== 1 || b.json.lanterns !== 1 || c.json.lanterns !== 2 || a.cache !== 'no-store') faults.push(`count ${JSON.stringify([a.json, b.json, c.json])}`);
+  forgetLanterns();
+  const pv = await body(lanternsReply(req('POST', { origin: 'https://preview.mvit-world.pages.dev', 'cf-connecting-ip': '3.3.3.3' }, 'preview.mvit-world.pages.dev'), SB, sb, () => eve));
+  forgetLanterns();
+  const out = await body(lanternsReply(req('POST', ours('4.4.4.4')), SB, sb, () => june)); // ?newyear=1 in June: never counted
+  if (pv.json.lanterns !== 2 || out.json.lanterns !== 2 || released !== 2) faults.push(`a preview deploy or a day off counted (${released})`);
+  for (const [method, headers, host] of [
+    ['POST', { origin: 'https://evil.example' }], ['POST', { 'sec-fetch-site': 'cross-site' }], ['POST', { 'sec-fetch-site': 'none' }], ['POST', {}], ['GET', { origin: 'https://evil.example' }], ['GET', {}],
+    ['POST', { 'sec-fetch-site': 'same-origin' }, 'evil.example'],
+  ] as Array<['GET' | 'POST', Record<string, string>, string?]>) {
+    const r = await body(lanternsReply(req(method, headers, host), SB, sb, () => eve + 60_000));
+    if (r.status !== 403 || 'lanterns' in r.json) faults.push(`${method} ${JSON.stringify(headers)}: ${r.status}`);
+  }
+  forgetLanterns();
+  const offSb = await body(lanternsReply(req('GET', ours('5.5.5.5')), {}, sb, () => eve));
+  broken = true;
+  const unrun = await body(lanternsReply(req('POST', ours('6.6.6.6')), SB, sb, () => eve + 90_000));
+  broken = false;
+  if (offSb.status !== 200 || offSb.json.lanterns !== null || unrun.status !== 200 || unrun.json.lanterns !== null) faults.push('not set up: not a quiet null');
+  if (years.some((y) => y !== 2027)) faults.push(`year ${years.join()}`);
+  const parsed = lanternsOf({ lanterns: 7 }) === 7 && lanternsOf({ lanterns: null }) === null && lanternsOf({ lanterns: -1 }) === null && lanternsOf('x') === null;
+  const sql = readFileSync('supabase/004_lanterns.sql', 'utf8');
+  const sqlOk = /create table if not exists public\.ny_lanterns/.test(sql) && /enable row level security/.test(sql) && !/create policy/i.test(sql) && !/\bdrop\b|\btruncate\b|\bdelete\b/i.test(sql) &&
+    (sql.match(/security definer/g) ?? []).length === 2 && (sql.match(/set search_path = ''/g) ?? []).length === 2 && /revoke execute on function public\.release_lantern\(integer\) from public, anon, authenticated;/.test(sql) &&
+    /grant execute on function public\.lantern_count\(integer\) to service_role;/.test(sql) && /revoke all on public\.ny_lanterns from anon, authenticated;/.test(sql) && !/values \(\d/.test(sql);
+  check('/api/lanterns counts a lantern only on Production during the party, by the server\'s clock and year, once per caller in a few seconds; a Preview deploy, another day, another site or bare curl never counts; null (200) before 004_lanterns.sql',
+    faults.length === 0 && parsed, faults.join('; ') || `${released} counted, all for 2027`);
+  check('004_lanterns.sql is idempotent and locked down like 003: RLS with no policies, service-role functions only (security definer, empty search_path), nothing seeded, nothing dropped', sqlOk);
+})());
 
 // ================================================================ ₹0 multiplayer: the true online count (PeerJS) and the campus room (Sprint 1)
 console.log('\n== Online count across channels, campus room ==');
@@ -8997,6 +9288,8 @@ pending.push((async () => {
 // ---- Last Bench Dodge 1v1 (Throw vs Dodge) and its global scorecard (scripts/verify-dodge.checks.ts)
 pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
+// The daily autopilot: the paper, the concept, the switches and the morning robot (scripts/verify-daily.checks.ts)
+pending.push(dailyChecks(check));
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
 pending.push(Promise.all([...pending]).then(() => launchChecks(check)));
 

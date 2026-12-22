@@ -9,6 +9,7 @@ import { ScreenButton } from '../ScreenButton';
 import { MusicSlider } from '../MusicSlider';
 import { soundtrack } from '../../core/audio/soundtrack';
 import { VisitPill } from '../VisitPill';
+import { InAppHint } from './InAppHint';
 
 type Item = 'enter' | 'league' | 'customize' | 'settings' | 'credits' | 'teaser';
 const ITEMS: readonly Item[] = ['enter', 'league', 'customize', 'settings', 'credits', 'teaser'];
@@ -24,13 +25,15 @@ interface TitleScreenProps {
   onTap: () => void;
   onEnter: (profile: PlayerProfile, to: 'campus' | 'league') => void;
   seasonBadge?: string;
+  /** the announcement that is on (Supabase campus_notices), if any */
+  notice?: string;
 }
 
 /**
  * The live title screen, as in an open-world game: the 3D campus stays on behind it (App frames the player's avatar outside the Main Gate at
  * night, titleShot.ts), the menu on the left, the quick bar (name, department, avatar) along the bottom. Arrow keys and Enter work too
  */
-export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lowSpec, onToggleLowSpec, onTap, onEnter, seasonBadge }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lowSpec, onToggleLowSpec, onTap, onEnter, seasonBadge, notice }) => {
   const { copy } = useVibe();
   const t = copy.title;
   const [focus, setFocus] = useState(0);
@@ -93,6 +96,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
 
       {/* the voice, before anything else: new players see at once that there is Tanglish */}
       <VibeToggle full className="title-vibe" />
+      <div className="title-notes">
+        <InAppHint />
+        {notice && <p className="title-note">📌 {notice}</p>}
+      </div>
 
       <nav ref={menu} className="title-menu" aria-label="MVIT Walk Around">
         {ITEMS.map((item, i) => (

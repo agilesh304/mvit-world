@@ -17,6 +17,8 @@ export const festive: { light: (quiet?: boolean) => void; news: (n: FestiveNews)
 export const FESTIVE_PAY = {
   wish: { id: 'xmas-wish', coins: 10, paidPerDay: 1 },
   catch: { id: 'xmas-catch', coins: 15, paidPerDay: 10 },
+  /** New Year (seasons/newYear): the day's first wish lantern */
+  lantern: { id: 'ny-lantern', coins: 10, paidPerDay: 1 },
 } as const;
 export const HAT_SECONDS = 240;
 

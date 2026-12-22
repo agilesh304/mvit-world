@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActivityOverlayProps } from '../../core/activities/types';
 import { useStore } from '../../core/activities/store';
 import { useCopy, useVibe } from '../../core/copy/VibeContext';
 import { conceptBoard } from '../../core/data';
-import { CONCEPT_DEPTS, conceptDept, type ConceptBoard, type ConceptDept } from '../../core/data/concepts';
+import { CONCEPT_DEPTS, type ConceptBoard, type ConceptDept } from '../../core/data/concepts';
+import { conceptIsNew, daily, markConceptSeen, seenConcept } from '../../core/data/dailyLive';
+import { ConceptBody } from '../daily/TodayCards';
 import { setClassScreen } from '../../core/world/textures';
 import { sfx } from '../../core/audio/sfx';
 import { classActs, classDuel, classSettled, classView, type ClassOptions } from '../../core/classroom/classroomState';
@@ -41,6 +43,29 @@ const ChoiceIcon: React.FC<{ d: string }> = ({ d }) => (
   </svg>
 );
 
+/** The board's pills: today's concept for everyone, then each department's own */
+type BoardPill = 'TODAY' | ConceptDept;
+export const BOARD_PILLS: readonly BoardPill[] = ['TODAY', ...CONCEPT_DEPTS];
+
+/** The sizes tried for the words on the board's card, largest first (`--k`, index.css .class-tv) */
+const CARD_SIZES = [1.5, 1.4, 1.3, 1.22, 1.15, 1.08, 1.02, 0.96, 0.9, 0.84, 0.78, 0.7] as const;
+/** The card's words as large as the board has room for, whatever the concept's length and the screen's size: down from the largest until all of it fits */
+function useFit(what: string): React.RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    for (const k of CARD_SIZES) {
+      el.style.setProperty('--k', String(k));
+      // where the last block ends by layout, not by scrollHeight: that counts the 6 px slide the words arrive with, and nothing would ever fit
+      const last = el.lastElementChild as HTMLElement | null;
+      const end = last === null ? 0 : last.offsetTop + last.offsetHeight - el.offsetTop;
+      if (end <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) break;
+    }
+  }, [what]);
+  return ref;
+}
+
 const go = (view: ClassView) => {
   sfx.unlock();
   sfx.tagged();
@@ -55,7 +80,8 @@ const go = (view: ClassView) => {
  * (and out from the door)
  */
 export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice, session, day }) => {
-  const copy = useCopy().classroom;
+  const all = useCopy();
+  const copy = all.classroom;
   const { vibe } = useVibe();
   const view = useStore(classView);
   // the camera has arrived: the board's card waits for this, so it never floats across the room while the lens glides to the board
@@ -69,9 +95,15 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
   const aspect = w / Math.max(1, h);
   const kind = screenKind(aspect, isTouchDevice);
 
-  // the Digital Board: every department's concept for the press day, loaded once; it opens on the player's department
+  // the Digital Board: it opens on today's concept (core/data/dailyLive.ts), the same for everyone; every department's own for the press day,
+  // loaded once, is a pill away
+  const today = useStore(daily)?.concept ?? null;
+  const isNew = conceptIsNew(daily.get(), useStore(seenConcept));
   const [concepts, setConcepts] = useState<ConceptBoard | null>(null);
-  const [dept, setDept] = useState<ConceptDept>(() => conceptDept((session.memory.options as Partial<ClassOptions> | undefined)?.dept));
+  const [pill, setPill] = useState<BoardPill>('TODAY');
+  const dept: ConceptDept | null = pill === 'TODAY' ? null : pill;
+  const labels = BOARD_PILLS.map((p) => (p === 'TODAY' ? copy.board.today.toUpperCase() : p));
+  const labelsKey = labels.join();
   useEffect(() => {
     let live = true;
     conceptBoard
@@ -84,14 +116,24 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
   }, [day]);
   // the screen in the room shows the same concept as the card, in the same voice
   useEffect(() => {
-    if (!concepts) return;
-    const c = concepts[dept].concept;
-    setClassScreen({ depts: CONCEPT_DEPTS, dept, subject: c.subject, title: c.title[vibe], gist: c.gist[vibe] });
-  }, [concepts, dept, vibe]);
-  const pick = (d: ConceptDept) => {
+    const depts = labelsKey.split(',');
+    const fresh = isNew ? all.daily.today.fresh : '';
+    if (dept === null) {
+      if (today) setClassScreen({ depts, dept: depts[0], subject: today.subject, title: today.title, gist: today.summary, code: today.code, tip: { label: all.daily.today.tip, text: today.tip }, fresh });
+    } else if (concepts) {
+      const c = concepts[dept].concept;
+      setClassScreen({ depts, dept, subject: c.subject, title: c.title[vibe], gist: c.gist[vibe], tip: { label: copy.board.example, text: c.example[vibe] }, fresh });
+    }
+  }, [concepts, today, dept, vibe, isNew, labelsKey, all, copy]);
+  // read: the NEW dot goes when the reader steps back from the board, so it is still there while they look
+  const reading = view === 'board' && settled && dept === null && today !== null;
+  useEffect(() => {
+    if (reading) return () => markConceptSeen();
+  }, [reading]);
+  const pick = (d: BoardPill) => {
     sfx.unlock();
     sfx.tick();
-    setDept(d);
+    setPill(d);
   };
 
   useEffect(() => {
@@ -112,7 +154,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
         const step = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1;
         sfx.unlock();
         sfx.tick();
-        setDept((d) => CONCEPT_DEPTS[(CONCEPT_DEPTS.indexOf(d) + step + CONCEPT_DEPTS.length) % CONCEPT_DEPTS.length]);
+        setPill((d) => BOARD_PILLS[(BOARD_PILLS.indexOf(d) + step + BOARD_PILLS.length) % BOARD_PILLS.length]);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -132,6 +174,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
   }
 
   const keys = !isTouchDevice;
+  const fit = useFit([pill, today?.title, concepts?.CSE.day, vibe, w, h, view, settled].join('|'));
   return (
     <div className={`class-ui class-${kind} pointer-events-none fixed inset-0 z-20`}>
       {duel ? null : view === 'door' ? (
@@ -146,7 +189,10 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
           {!picking && (
           <nav className="class-choices pointer-events-auto" aria-label={copy.door.title}>
             <button type="button" data-ui-control="true" className="class-choice" onClick={() => go('board')}>
-              <ChoiceIcon d={ICONS.board} />
+              <span className="class-choice-icon">
+                <ChoiceIcon d={ICONS.board} />
+                {isNew && <span className="class-choice-dot"><span className="sr-only">{all.daily.today.fresh}</span></span>}
+              </span>
               <span className="class-choice-label">{copy.door.board}</span>
               {keys && <span className="hud-keytag">[1]</span>}
             </button>
@@ -183,15 +229,26 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
         </button>
       )}
       {view === 'board' && settled && card && (
-        <section className={`class-card class-card-in class-board-card pointer-events-auto ${kind === 'portrait' ? 'class-card-below' : ''}`} style={card} aria-live="polite">
+        <section className={`class-card class-card-in class-board-card pointer-events-auto ${kind === 'portrait' ? 'class-card-below' : 'class-board-wide'}`} style={card} aria-live="polite">
+          <div ref={fit} className="class-tv">
           <div className="class-pills" role="tablist" aria-label={copy.board.depts}>
-            {CONCEPT_DEPTS.map((d) => (
-              <button key={d} type="button" role="tab" aria-selected={d === dept} data-ui-control="true" className={`class-pill ${d === dept ? 'class-pill-on' : ''}`} onClick={() => pick(d)}>
-                {d}
+            {BOARD_PILLS.map((d, i) => (
+              <button key={d} type="button" role="tab" aria-selected={d === pill} data-ui-control="true" className={`class-pill ${d === pill ? 'class-pill-on' : ''}`} onClick={() => pick(d)}>
+                {labels[i]}
               </button>
             ))}
           </div>
-          {concepts ? (
+          {dept === null && today ? (
+            <div key="today" className="class-concept">
+              <p className="class-card-tag">
+                {`${copy.board.title} · ${today.subject}`}
+                {isNew && <span className="new-dot">{all.daily.today.fresh}</span>}
+              </p>
+              <h2 className="class-card-title">{today.title}</h2>
+              <ConceptBody concept={today} />
+              {keys && <p className="class-concept-keys">{copy.board.keys}</p>}
+            </div>
+          ) : dept !== null && concepts ? (
             <div key={`${dept}-${vibe}`} className="class-concept">
               <p className="class-card-tag">{`${copy.board.title} · ${concepts[dept].concept.subject}`}</p>
               <h2 className="class-card-title">{concepts[dept].concept.title[vibe]}</h2>
@@ -204,6 +261,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
           ) : (
             <p className="class-card-body">{copy.board.loading}</p>
           )}
+          </div>
         </section>
       )}
       {view === 'door' && picking && !duel && <DodgeChallenge onClose={() => setPicking(false)} />}

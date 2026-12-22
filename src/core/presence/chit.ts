@@ -1,4 +1,8 @@
 import { createStore } from '../activities/store';
+import { istDate } from '../data/daily';
+import { seeded } from '../data/dailyTasks';
+import { dayNumber } from '../data/pressDay';
+import type { PressDay } from '../data/types';
 import { cleanText } from './crowd';
 
 /**
@@ -22,16 +26,35 @@ export function readChit(raw: unknown): Chit | null {
   return { name: cleanText(r.name, 16) || 'Student', dept: cleanText(r.dept, 10) || 'MVIT', n: r.n as number };
 }
 
-/** Draws like a real box of chits: every fortune once before any comes again, and never the same one twice running */
+/** The campus's fortune for a day in India: the first one out of everybody's box, another one tomorrow */
+export const chitOfDay = (day: PressDay): number => ((dayNumber(day) % CHIT_COUNT) + CHIT_COUNT) % CHIT_COUNT;
+/** The order the box gives them in on a day: the fortune of the day first, then the rest shuffled by the date, the same on every device */
+export function chitOrder(day: PressDay): number[] {
+  const first = chitOfDay(day);
+  const rest = Array.from({ length: CHIT_COUNT }, (_, i) => i).filter((i) => i !== first);
+  const random = seeded(`${day}-chits`);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return [first, ...rest];
+}
+/** Draws like a real box of chits, filled afresh each day: every fortune once before any comes again, and never the same one twice running */
 export class ChitBox {
-  private left: number[] = [];
+  private day = '';
+  private order: number[] = [];
+  private at = 0;
   private last = -1;
-  draw(random: () => number = Math.random): number {
-    if (!this.left.length) this.left = Array.from({ length: CHIT_COUNT }, (_, i) => i);
-    let i = Math.min(this.left.length - 1, Math.floor(random() * this.left.length));
-    if (this.left[i] === this.last) i = (i + 1) % this.left.length;
-    this.last = this.left.splice(i, 1)[0];
-    return this.last;
+  draw(day: PressDay = istDate()): number {
+    if (day !== this.day) {
+      this.day = day;
+      this.order = chitOrder(day);
+      this.at = 0;
+    }
+    let n = this.order[this.at++ % CHIT_COUNT];
+    if (n === this.last) n = this.order[this.at++ % CHIT_COUNT]; // yesterday's last one on top of today's box
+    this.last = n;
+    return n;
   }
 }
 export const chitBox = new ChitBox();

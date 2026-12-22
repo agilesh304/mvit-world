@@ -1,5 +1,6 @@
 import { createStore } from '../activities/store';
 import type { LiveCard } from '../presence/crowd';
+import { takeSiteConfig } from '../net/siteConfig';
 import { CHAT, chatShape, isNoteId, type ChatRefusal } from './chatShape';
 
 /**
@@ -32,6 +33,7 @@ export function loadChatConfig(now: number = Date.now()): void {
     .then((r) => (r.ok ? r.json() : null))
     .then((c: unknown) => {
       const known = c !== null && typeof c === 'object';
+      if (known) takeSiteConfig(c); // the season switches and the top notice travel in the same answer
       lastAsk = { at: lastAsk.at, ok: known, busy: false };
       // a failed ask keeps what the last good one said
       if (known || !chatConfig.get().loaded) chatConfig.set({ enabled: (c as { chat?: { enabled?: unknown } } | null)?.chat?.enabled === true, loaded: true });

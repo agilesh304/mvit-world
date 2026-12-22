@@ -25,10 +25,15 @@ import { ADAPT_OFF, FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
 import { BootCompile } from './core/perf/BootCompile';
 import { BASE_EXPOSURE, CINE, cineStage, clockText, installCine } from './teaser/cine';
 import { stageMate } from './teaser/mate';
-import { resolveActiveSeason } from './seasons/registry';
+import { seasonPlugin } from './seasons/registry';
+import { activeSeasonId, refreshSeason, seasonModes } from './seasons/calendar';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
-import { briefingDoneOn, paidRunsLeft, penInHand } from './core/data/progressRules';
+import { daily, editionIsNew, markEditionSeen, seenEdition, watchDaily } from './core/data/dailyLive';
+import { formatStandDate } from './core/data/pressDay';
+import { topNotice } from './core/net/siteConfig';
+import { setBoardSlip, setNewsFront } from './core/world/textures';
+import { paidRunsLeft, penInHand } from './core/data/progressRules';
 import { NUDGE, markNudge, nudgeSeen, playablesNow } from './core/world/playables';
 import { PlayableLayer } from './core/world/PlayableLayer';
 import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
@@ -137,14 +142,14 @@ import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, campusNet, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway, setCampusBusy } from './core/presence/campusNet';
-import { BELL, BUMP, GIFT_ACT, HOP_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
+import { BELL, BUMP, GIFT_ACT, HOP_ACT, NY_CHEERS, NY_CHEER_ACT, NY_CRACKER_ACT, NY_LANTERN_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
 import { LOOP as SLEIGH_LOOP, freeSeat as freeSleighSeat, sleighBridge, sleighLive, sleighNow, sleighView } from './seasons/christmas/sleighRide';
 import { hopTarget, pillionLive, riderHolds } from './core/presence/pillion';
 import { GREET, greetOf, type GreetKind } from './core/presence/greet';
 import { GreetInvite } from './ui/GreetInvite';
 import { ScreenHelp } from './ui/ScreenHelp';
 import { SAY_COOLDOWN, SayBar } from './ui/SayBar';
-import { liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
+import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
 import { OverlayBoundary } from './ui/OverlayBoundary';
@@ -153,6 +158,15 @@ import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
 import { FestiveCard, FriendWishBanner, SnapOverlay } from './ui/festive/FestiveCard';
+import { CelebrateBar, type CelebratePick } from './ui/festive/CelebrateBar';
+import { NewYearCountdown } from './ui/festive/NewYearCountdown';
+import { newYear, nyHere, nyLocal, nyMoment, nyPhase, watchNyPhase } from './seasons/newYear/bridge';
+import { NY, nyLive as nyPartyOn } from './seasons/newYear/schedule';
+import { LANTERN, NyLimiter, crackerSpot } from './seasons/newYear/sky';
+import { countLantern } from './core/data/lanterns';
+import { livePlayer } from './core/controller/livePlayer';
+import { PLAYER_REST_HEIGHT } from './core/characters/AvatarKit';
+import { syncServerClock } from './core/net/serverClock';
 import { DUEL_JOIN_MS, DUEL_LEFT_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { duelSelf, duels } from './core/duel/duelLive';
 import { DuelBar } from './ui/DuelBar';
@@ -205,7 +219,17 @@ export function App() {
   const timeParam = cineTime ?? searchParams.get('time');
   const forceTouch = searchParams.get('touch') === '1';
 
-  const { plugin: activeSeason } = useMemo(() => resolveActiveSeason(), []);
+  // The season by the calendar and Supabase's switches (seasons/calendar.ts): looked at again when the switches come in and as the date turns
+  const activeSeason = seasonPlugin(useStore(activeSeasonId));
+  useEffect(() => {
+    const off = seasonModes.subscribe(refreshSeason);
+    const timer = window.setInterval(refreshSeason, 30_000);
+    refreshSeason();
+    return () => {
+      off();
+      window.clearInterval(timer);
+    };
+  }, []);
   const palette = useMemo(
     () => buildWorldPalette(timeParam, activeSeason.palettePatch, { cinematic: CINE }),
     [timeParam, activeSeason.palettePatch]
@@ -242,6 +266,14 @@ export function App() {
   const { toasts, push: pushToasts, drop: dropToast } = useToasts();
   const day = usePressDay(searchParams.get('day'));
   const paper = useDailyPaper(day);
+  // Today's edition, concept and announcements (core/data/dailyLive.ts, docs/DAILY_AUTOPILOT.md): on the stands' posters, the campus board's
+  // slip, the Digital Board and in the paper
+  useEffect(() => {
+    return watchDaily(searchParams.get('day'));
+  }, [searchParams]);
+  const today = useStore(daily);
+  const paperNew = editionIsNew(today, useStore(seenEdition));
+  const announced = useStore(topNotice);
   // Campus Conduct moves show as a stamp, not a toast; a finished briefing also counts towards it
   const [banner, setBanner] = useState<BannerShot | null>(null);
   const bannerTurns = useRef<Record<string, number>>({});
@@ -269,18 +301,18 @@ export function App() {
     ensureToday, task, buyWearable, toggleWearable,
   } = useProgress(onProgressEvents);
   conductRef.current = (reason) => conduct(day, reason);
-  // Today on Campus (data/dailyTasks.ts): the day's three are picked once the paper says whether it is fresh, or after a few seconds
-  // without it (a feed that will not load must not hold the day up). Tasks whose moment is in the scene come in through taskSignals.ts
+  // Today on Campus (data/dailyTasks.ts): the day's three are picked once the paper is in (there is a fresh edition every day), or after a few
+  // seconds without it, and then the paper is not asked for (a feed that will not load must not hold the day up). Tasks whose moment is in the scene come in through taskSignals.ts
   const [paperWait, setPaperWait] = useState(true);
   useEffect(() => {
     setPaperWait(true);
     const id = window.setTimeout(() => setPaperWait(false), 6000);
     return () => window.clearTimeout(id);
   }, [day]);
-  const paperFresh = paper !== null && paper.day === day && paper.isToday;
+  const paperFresh = today !== null;
   useEffect(() => {
-    if (ready && (paper?.day === day || !paperWait)) ensureToday(day, paperFresh);
-  }, [ready, paper, paperWait, paperFresh, day, ensureToday]);
+    if (ready && (paperFresh || !paperWait)) ensureToday(day, paperFresh);
+  }, [ready, paperWait, paperFresh, day, ensureToday]);
   useEffect(() => onTaskSignal((id) => task(day, id)), [task, day]);
   // The wardrobe dresses the hero only (the 'boy' look with the hero on); other players see it through the card
   const wear = heroEnabled() && profile.style === 'boy' ? wearBits(progress) : 0;
@@ -363,6 +395,7 @@ export function App() {
       if (which === 'sleigh-board' || which === 'sleigh-again') return sleighActs.current.board();
       if (which === 'sleigh-off') return sleighActs.current.off('off');
       if (which === 'sleigh-gift') return sleighActs.current.gift();
+      if (which === 'celebrate') return celebrateActs.current.toggle();
       if (which === 'wish' || which === 'bell') {
         if (onStage.current) return;
         sfx.unlock();
@@ -393,6 +426,10 @@ export function App() {
     [open, honkPattani, talkToPattani]
   );
   const openPaper = useCallback(() => open('paper'), [open]);
+  // read: the NEW dot on the stands goes when the paper is closed
+  useEffect(() => {
+    if (openWindow === 'paper') return () => markEditionSeen();
+  }, [openWindow]);
   /** At the counter (E, the action button or a tap on the stall): a step back and face it first, then the menu */
   const openCanteen = useCallback(() => {
     if (onStage.current) return;
@@ -406,6 +443,8 @@ export function App() {
   const cycleActs = useRef<{ mount: () => void; end: (stop: RideStop) => void }>({ mount: () => {}, end: () => {} });
   const pillionActs = useRef<{ on: () => void; off: (why: 'off' | 'rider' | 'gone' | 'scene' | 'travel') => void }>({ on: () => {}, off: () => {} });
   const sleighActs = useRef<{ board: () => void; off: (why: 'off' | 'landed' | 'scene' | 'travel') => void; gift: () => void }>({ board: () => {}, off: () => {}, gift: () => {} });
+  /** New Year's Celebrate bar (below) */
+  const celebrateActs = useRef({ toggle: () => {} });
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
@@ -450,6 +489,14 @@ export function App() {
 
   // Errands and matches (core/activities)
   const { vibe } = useVibe();
+  // today on the stands' posters and on the campus board's slip (the textures are painted again, nothing is built)
+  useEffect(() => {
+    if (!today) return;
+    const words = COPY[vibe].daily.today;
+    setNewsFront({ headline: today.edition.headline, date: formatStandDate(today.edition.date), number: `No. ${today.edition.number}`, fresh: paperNew ? words.fresh : '' });
+    const note = today.notices[0] ?? announced;
+    setBoardSlip(note ? { title: words.slip, text: note.text } : { title: formatStandDate(today.edition.date), text: today.edition.headline });
+  }, [today, paperNew, announced, vibe]);
   /** PT Sir's lap books its own result (conduct, cooldown, his reaction): set up further down */
   const ptLapEnded = useRef<(result: ActivityResult) => void>(() => {});
   const { session, start, finish } = useActivity((plugin, result) => {
@@ -925,8 +972,9 @@ export function App() {
   }, []);
   const closeChat = useCallback(() => setChatWith(null), []);
   const liveNotice = useCallback((n: { title: string; body: string }) => say({ general: n.title, local: n.title }, { general: n.body, local: n.body }), [say]);
+  // asked on the title screen too: the same answer holds the season switches and the top notice (core/net/siteConfig.ts)
   useEffect(() => {
-    if (hasArrived) loadChatConfig();
+    loadChatConfig();
   }, [hasArrived]);
   useEffect(() => {
     if (busy || seat || asleep) setChatWith(null);
@@ -1054,7 +1102,10 @@ export function App() {
   /** The reaction bar (ui/SayBar.tsx): a campus phrase over the player's head for everyone near; the first one waves too */
   const [sayOpen, setSayOpen] = useState(false);
   const phraseAt = useRef(-1e9);
-  const toggleSayBar = useCallback(() => setSayOpen((v) => !v), []);
+  const toggleSayBar = useCallback(() => {
+    setCelebrateOpen(false);
+    setSayOpen((v) => !v);
+  }, []);
   const closeSayBar = useCallback(() => setSayOpen(false), []);
   const sayPhrase = useCallback((i: number) => {
     if (onStage.current || performance.now() - phraseAt.current < SAY_COOLDOWN * 1000 || !startSay(PHRASE + i)) return false;
@@ -1123,7 +1174,115 @@ export function App() {
   // on a cycle the action button is Get off; next to one it is Ride Cycle
   /** The sleigh boards and the player stands by it */
   const sleighBoards = sleigh.phase === 'live' && sleigh.near && sleigh.stage === 'board' && sleigh.left > 0 && !riding && !pillion;
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : null));
+  // ---- New Year (seasons/newYear, through newYear/bridge.ts): 🎆 Celebrate at a celebration spot, the day's first lantern, the shows. From
+  // Dec 30 it is the season; inside Christmas only when Supabase's switches hold both on. Watched from Christmas too, so it opens at midnight
+  const nyPh = useStore(nyPhase);
+  const festiveSeason = activeSeason.id === 'christmas' || activeSeason.id === 'newyear';
+  useEffect(() => {
+    if (!festiveSeason) return;
+    syncServerClock();
+    return watchNyPhase();
+  }, [festiveSeason]);
+  useEffect(() => {
+    refreshSeason();
+  }, [nyPh]);
+  const nyOn = festiveSeason && nyPartyOn(nyPh);
+  const nySpot = useStore(nyHere);
+  const [celebrateOpen, setCelebrateOpen] = useState(false);
+  const closeCelebrate = useCallback(() => setCelebrateOpen(false), []);
+  useEffect(() => {
+    if (!nySpot || !nyOn) setCelebrateOpen(false);
+  }, [nySpot, nyOn]);
+  celebrateActs.current.toggle = () => {
+    if (onStage.current) return;
+    sfx.unlock();
+    setSayOpen(false);
+    setCelebrateOpen((v) => !v);
+  };
+  const nyLimiter = useMemo(() => new NyLimiter(), []);
+  const cheers = useRef(0);
+  const celebrate = (pick: CelebratePick): boolean => {
+    if (onStage.current || !nyPartyOn(nyMoment().phase)) return false;
+    sfx.unlock();
+    if (pick.kind === 'sparkler') {
+      newYear.sparkle(!nyLocal.sparkler);
+      return true;
+    }
+    if (pick.kind === 'cheer') {
+      const act = NY_CHEER_ACT + (cheers.current++ % NY_CHEERS);
+      if (!startSay(act)) return false;
+      sfx.hello();
+      sendActPacedRef.current('', act);
+      return true;
+    }
+    const t = performance.now() / 1000;
+    const wait = nyLimiter.wait(pick.kind, t);
+    if (wait > 0) {
+      sayCopy((c) => ({ title: c.newYear.wait(Math.ceil(wait)), body: '' }));
+      return false;
+    }
+    const soles = livePlayer.y - PLAYER_REST_HEIGHT;
+    if (pick.kind === 'lantern') {
+      nyLimiter.take('lantern', t);
+      newYear.launch('lantern', livePlayer.x, soles + LANTERN.from, livePlayer.z, true);
+      const act = NY_LANTERN_ACT + pick.wish;
+      startSay(act, true);
+      sendActPacedRef.current('', act);
+      if (gift(day, FESTIVE_PAY.lantern)) {
+        sfx.coins();
+        sayCopy((c) => c.newYear.lanternPaid(FESTIVE_PAY.lantern.coins));
+      } else if (once('ny-lantern', 120)) sayCopy((c) => c.newYear.lanternUp);
+      countLantern();
+      return true;
+    }
+    const others: Array<[number, number]> = [[livePlayer.x, livePlayer.z]];
+    for (const p of crowd.people.values()) if (p.placed && !p.away) others.push([p.x, p.z]);
+    const at = crackerSpot(livePlayer.x, livePlayer.z, liveBody.yaw, others);
+    if (!at) {
+      sayCopy((c) => ({ title: c.newYear.noRoom, body: '' }));
+      return false;
+    }
+    nyLimiter.take(pick.kind, t);
+    newYear.launch(pick.kind, at[0], soles + 0.05, at[1], true);
+    const act = NY_CRACKER_ACT[pick.kind];
+    startSay(act, true);
+    sendActPacedRef.current('', act);
+    if (dog.following) dog.sendHome(); // Biscuit does not like crackers: home he goes
+    return true;
+  };
+  const celebrateRef = useRef(celebrate);
+  celebrateRef.current = celebrate;
+  const onCelebrate = useCallback((pick: CelebratePick) => celebrateRef.current(pick), []);
+  newYear.news = (n) => {
+    if (n.type === 'show') {
+      if (dog.following) dog.sendHome();
+      if (roaming && once('ny-show', 300)) sayCopy((c) => c.newYear.showNow);
+    } else sfx.buzz(80);
+  };
+  // what is on, once a day, as you come onto the campus (not while the last hour's countdown is up)
+  useEffect(() => {
+    if (!nyOn || !roaming || !hasArrived || titleOn) return;
+    const m = nyMoment();
+    if (m.show || (m.phase !== 'day1' && (m.phase !== 'eve' || m.secondsLeft <= NY.chipFrom / 1000))) return;
+    try {
+      if (window.localStorage.getItem('mvit-ny-told') === String(day)) return;
+      window.localStorage.setItem('mvit-ny-told', String(day));
+    } catch {
+      // private browsing: it may say it again
+    }
+    sayCopy((c) => (m.phase === 'day1' ? c.newYear.onAfter(m.year) : c.newYear.on(m.year)));
+  }, [nyOn, nyPh, roaming, hasArrived, titleOn, day, sayCopy]);
+  // the announcement from Supabase (campus_notices), once a visit for each, a few seconds after arriving
+  const noticeSaid = useRef('');
+  useEffect(() => {
+    if (CINE || !announced || !hasArrived || titleOn || !roaming || noticeSaid.current === announced.id + announced.text) return;
+    const timer = window.setTimeout(() => {
+      noticeSaid.current = announced.id + announced.text;
+      sayCopy((c) => ({ title: `📌 ${c.daily.today.notices}`, body: announced.text }));
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [announced, hasArrived, titleOn, roaming, sayCopy]);
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : (spot ?? (treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1479,8 +1638,8 @@ export function App() {
   const shootRef = useRef(shoot);
   shootRef.current = shoot;
   const selfieCaption = useMemo<SelfieCaption>(
-    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
-    [vibe, district, palette.timeLabel, onSleigh]
+    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : nyOn ? COPY[vibe].newYear.stamp(nyMoment().year, placeLabel(COPY[vibe], district)) : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
+    [vibe, district, palette.timeLabel, onSleigh, nyOn]
   );
   // For shots: `?selfie=1` raises the phone after arrival (`?selfie=card`: a postcard, `&fmt=story|wide`), with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
   // `&spitch=N`; `&snap=1` presses the shutter too (the frame and the look come from the saved choice, see the shots' `storage`)
@@ -2257,10 +2416,11 @@ export function App() {
   useSheetFocus('profile', selectedNpc !== null);
 
   return (
-    <div className="relative h-full w-full overflow-hidden touch-none select-none">
+    <div className={`relative h-full w-full overflow-hidden touch-none select-none ${titleOn ? 'on-title' : ''}`}>
       <KeyboardControls map={KEYBOARD_MAP}>
         <Canvas
           key={canvasKey}
+          className="campus-canvas"
           shadows="percentage"
           dpr={quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
@@ -2305,8 +2465,7 @@ export function App() {
           {!asleep && (
           <>
 
-          {/* the films (`?cine=1`) show the stands without their NEW EDITION flags: a game prompt, not part of the campus */}
-          <NewsStandLayer unread={!CINE && !briefingDoneOn(progress, day)} onOpen={openPaper} />
+          <NewsStandLayer onOpen={openPaper} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
@@ -2501,6 +2660,12 @@ export function App() {
           <GreetInvite id={invite.id} kind={invite.kind} isTouchDevice={quality.isTouchDevice || forceTouch} onAccept={acceptInvite} onDismiss={dismissInvite} />
         )}
       </OverlayBoundary>
+      <OverlayBoundary name="celebrate-bar" onError={closeCelebrate}>
+        {celebrateOpen && nyOn && roaming && !hudHidden && !asleep && !selfieMode && !seat && !sayOpen && (
+          <CelebrateBar isTouchDevice={quality.isTouchDevice || forceTouch} onPick={onCelebrate} onClose={closeCelebrate} />
+        )}
+      </OverlayBoundary>
+      <OverlayBoundary name="new-year">{nyOn && roaming && !titleOn && <NewYearCountdown hidden={hudHidden || selfieMode || asleep} />}</OverlayBoundary>
       <OverlayBoundary name="say-bar" onError={closeSayBar}>
         {sayOpen && roaming && !hudHidden && !asleep && !selfieMode && !seat && (
           <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onPick={sayPhrase} onClose={closeSayBar} />
@@ -2511,9 +2676,9 @@ export function App() {
         {openWindow === 'paper' && (
           <Newspaper
             paper={paper}
+            today={today}
             day={day}
             progress={progress}
-            isTouchDevice={quality.isTouchDevice || forceTouch}
             onRead={markRead}
             onVote={vote}
             onClose={closeWindow}
@@ -2532,7 +2697,7 @@ export function App() {
 
       {/* one toast, and the conduct stamp under it, in one column: below the pen fight's scoreboard while a match has the screen */}
       {!snapping && !selfieMode && (
-        <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !leagueOn}>
+        <Toasts toasts={toasts} onDrop={dropToast} low={immersive && !leagueOn} stamp={banner !== null}>
           <ConductBanner shot={banner} onDone={dropBanner} />
         </Toasts>
       )}
@@ -2571,6 +2736,7 @@ export function App() {
           lowSpec={lowSpec}
           onToggleLowSpec={handleToggleLowSpec}
           seasonBadge={activeSeason.badgeText}
+          notice={announced?.text}
           onTap={() => {
             sfx.unlock();
             fullscreenOnTouch(quality.isTouchDevice || forceTouch); // the Play tap itself: the one moment a browser allows full screen

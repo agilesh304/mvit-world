@@ -8,6 +8,14 @@ Read `AGENTS.md` and `docs/HANDOFF.md` first, as always. Nothing here is built y
 > until its own **real 3D cricket** sprint (visible batter, bowler, bat and fielders). Ideas below that lean on either wait for those
 > rebuilds.
 
+> **Team notes (2026-12-21, New Year sprint):**
+> - **Cricket:** the rebuild is its own dedicated 3D scene switch (like the classroom: lazy chunk, curtain, its own palette and budget),
+>   with a visible batsman, bat, bowler and fielders, and stumps that fly when you are bowled. Not a 2D ball over the campus strip.
+> - **Auditorium:** the rebuild is a **spectator live show**: animated 3D performers on the stage and a cheering crowd you sit in, a
+>   show you watch together. Not a solo rhythm bar.
+> - **Order:** New Year 2027 first (on Preview before Dec 30), then Daily Missions built only on *finished* activities (Tea Run, Pen Fight,
+>   Oru Kal, PT Sir, the sleigh: never a parked game), and only then the Cricket and Auditorium rebuilds and Campus Snitch.
+
 The rules every idea below keeps: **≤ 60 draw calls** on Full (new places are scene switches with their own budget, like the classroom
 and the Auditorium), **Fast clearly lighter than Full**, **zero third-party browser requests** (Supabase only through our Pages Functions,
 `docs/SUPABASE_PLAN.md` §1, Option A), **no typed text over PeerJS**, votes **additive only** on KV, and every new line in
@@ -74,8 +82,11 @@ Support Story vote (`npc-stories`) decides whose story comes next. Optional late
 
 ## 4. New Year 2027
 
-Still queued: `docs/NEW_YEAR_PLAN.md` is unchanged and remains the plan for Dec 26-30 (0 draw calls, lanterns, countdown). The overnight
-run did not touch it, to keep clean headroom. The optional global lantern counter (SUPABASE_PLAN §2 #4) fits beside it.
+**Built on `preview` (New Year sprint, 2026-12-21)** from `docs/NEW_YEAR_PLAN.md` with its Section 9 choices locked: retire Jan 1 23:59
+IST with Christmas; mini-shows every 15 minutes (Jan 1 at night only); the day's first wish lantern pays 10 Canteen Coins; the sleigh
+stays parked as decor. Every effect is an instance of the Christmas fairy-lights mesh (0 new draw calls); the sky look tilts a standing
+follow camera up while a show plays. The lantern counter is `/api/lanterns` + `supabase/004_lanterns.sql` (Production counts only).
+See `AGENTS.md` (New Year) and `docs/HANDOFF.md`.
 
 ## 5. Supabase: tables and RPCs (for the Supabase MCP or the SQL Editor)
 
@@ -89,6 +100,8 @@ Posture for every table: RLS on with **no policies**, nothing granted to `anon` 
 | `001_chat.sql` | `chat_devices`, `chat_ip_days`, `chat_messages`, `chat_reports`, `chat_funnel` | The demo chat |
 | `002_nextgen.sql` (draft, not used by any code yet) | `board_scores` | Daily boards: game, IST day, device hash, dept, score; one best per device per game per day |
 | `002_nextgen.sql` | `snitch_matches` | Campus Snitch results, written by a room's host |
+| `003_visits.sql` (live) | `site_stats` | The visit counter (`/api/visits`) |
+| `004_lanterns.sql` (ready, New Year) | `ny_lanterns` | Wish lanterns released per New Year (`/api/lanterns`, Production counts only) |
 
 | RPC | From | Called by (future) |
 |---|---|---|
@@ -103,9 +116,10 @@ empty notice), and changes nothing for players until an endpoint calls it.
 
 ## 6. Recommended order
 
-1. Preview check of the overnight run on phones (HUD focus mode, the Auditorium, the Super Over), then the normal Production path.
-2. Daily Missions using the two new games (no server).
-3. Culturals Calendar via `app_config.hall` (small: one whitelist entry, the screen already paints from a struct).
-4. Daily Super Over / Hype Stage boards (`board_scores`), then two-player Super Over.
-5. Campus Snitch, solo vs bots, then rooms.
-6. Rock Beach trip scene when its card leads.
+1. New Year 2027 on Preview, checked on phones, then the normal Production path before Dec 30.
+2. Daily Missions on *finished* activities only (no server; never the parked hall or Super Over).
+3. The Super Over rebuilt as a 3D cricket scene switch, and the Auditorium as a spectator live show (team notes above).
+4. Culturals Calendar via `app_config.hall` (small: one whitelist entry, the screen already paints from a struct).
+5. Daily boards (`board_scores`) for the rebuilt games, then two-player cricket.
+6. Campus Snitch, solo vs bots, then rooms.
+7. Rock Beach trip scene when its card leads.

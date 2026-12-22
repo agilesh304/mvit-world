@@ -12,14 +12,15 @@ export interface NewsStand {
   rotationY: number;
   /** merged into this chunk, so the stands add no draw calls of their own */
   chunk: ChunkId;
-  /** Distance from the middle of the stand to a wall behind it. The flag slides forward instead of cutting into that wall */
-  wallBehind?: number;
-  /** Upper limit for the flag, where something stands next to it */
-  flagMax?: number;
 }
 
 /** Body of the stand, shared by geometry, collider and tap target */
 export const STAND_SIZE = { width: 0.84, depth: 0.5, height: 1.72 };
+/**
+ * The headline board over the masthead, above a reader's head, so it is seen from behind whoever stands at the rack (8 by 5, as its picture:
+ * textures.ts NEWS_SHEET.poster). `rim`: the board round the print
+ */
+export const STAND_POSTER = { width: 1.2, y0: 1.77, y1: 2.52, rim: 0.03 } as const;
 /** How close you have to be for the prompt and the E key */
 export const STAND_REACH = 2.6;
 
@@ -40,7 +41,7 @@ export const NEWS_STANDS: NewsStand[] = [
   { id: 'main-block', position: [5.6, 0.06, -10.4], rotationY: -0.48, chunk: 'courtyard' },
   // Between the planter and the plaza, in view from the arrival point
   { id: 'apj-space', position: [27.5, 0.07, -9.1], rotationY: -0.6, chunk: 'apj' },
-  { id: 'veranda', position: onVeranda(PILASTER_X, AUD.veranda.wallZ + PILASTER + OFF_PILASTER), rotationY: 0, chunk: 'auditorium', wallBehind: OFF_PILASTER * AUDITORIUM_SPEC.scale, flagMax: 1.25 },
+  { id: 'veranda', position: onVeranda(PILASTER_X, AUD.veranda.wallZ + PILASTER + OFF_PILASTER), rotationY: 0, chunk: 'auditorium' },
 ];
 
 const [SHED_X, SHED_Z, SHED_W] = BLUE_SHEDS[0];

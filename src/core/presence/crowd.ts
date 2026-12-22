@@ -57,15 +57,20 @@ export const PILLION = 131072;
 export const SLEIGH = 262144;
 export const SLEIGH_SEAT = 524288;
 /**
+ * A sparkler in the hand (seasons/newYear): every screen where New Year is on draws its crackle at the right hand. Clients and hubs from
+ * before it drop the bit: nothing breaks
+ */
+export const SPARKLER = 4194304;
+/**
  * In a match or a game that has the screen (a Pen Fight, Ground League, the classroom, a duel): still drawn where they stand, but nobody can
- * call them into a duel (core/duel). Bit 23: bit 22 is New Year's sparkler on `preview`. Clients from before it never send it
+ * call them into a duel (core/duel). Bit 23, above the sparkler (bit 22). Clients from before it never send it
  */
 export const IN_MATCH = 8388608;
 export const BITS = 16777215;
 /** This screen's own player, as a rider a passenger is paired with (never a channel id: those are the hub's 'hub' or a peer's own) */
 export const ME = '#me';
 /** x, y (soles), z, yaw, bits (1 Santa hat, 2 sitting, 4 away, 8..256 the selfie, 512..32768 the bench and the place on it, 65536 riding,
- *  131072 on a back seat, 262144..2097152 on Santa's sleigh and its seat) */
+ *  131072 on a back seat, 262144..2097152 on Santa's sleigh and its seat, 4194304 a sparkler in the hand) */
 export type PoseRow = [number, number, number, number, number];
 /** The bench a body sits on, as it travels: its index in SEATS and the place (0 left, 1 middle, 2 right) */
 export interface SeatState {
@@ -129,6 +134,8 @@ export interface LivePerson {
   pillionOf: string | null;
   /** on Santa's sleigh: the seat (0..5), or -1 */
   sleighSeat: number;
+  /** a New Year sparkler in the hand (SPARKLER) */
+  sparkler: boolean;
   /** in a match or a game that has their screen (IN_MATCH): not to be called into a duel */
   inMatch: boolean;
   /**
@@ -171,7 +178,16 @@ export const BELL = 17;
 export const HOP_ACT = 18;
 /** A gift dropped from Santa's sleigh (seasons/christmas/sleighRide.ts): everyone near sees it fall from the rider's seat, and the bubble */
 export const GIFT_ACT = 19;
-export const LAST_ACT = GIFT_ACT;
+/**
+ * New Year (seasons/newYear): a wish lantern let go (one act per wish, NY_WISHES of them, `person.ny.wishes`), a chakkar, a flower pot
+ * and a rocket lit at the sender's feet, and the two cheers. Every screen where New Year is on flies it from where the sender stands
+ */
+export const NY_LANTERN_ACT = 20;
+export const NY_WISHES = 6;
+export const NY_CRACKER_ACT = { chakkar: 26, pot: 27, rocket: 28 } as const;
+export const NY_CHEER_ACT = 29;
+export const NY_CHEERS = 2;
+export const LAST_ACT = NY_CHEER_ACT + NY_CHEERS - 1;
 /** How long a speech bubble stays up */
 export const SAY_SECONDS = 4.5;
 export const readAct = (raw: unknown): number | null => (Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) <= LAST_ACT ? (raw as number) : null);
@@ -213,7 +229,7 @@ export function readPose(raw: unknown): PoseRow | null {
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
   return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false, sleighSeat = -1): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false, sleighSeat = -1, sparkler = false): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
   const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
   const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
@@ -221,7 +237,7 @@ export const packPose = (x: number, y: number, z: number, yaw: number, hat: bool
   const benched = sit && seat && Number.isInteger(seat.bench) && seat.bench >= 0 && seat.bench < 31 && Number.isInteger(seat.slot) && seat.slot >= 0 && seat.slot < 3;
   const bench = benched ? (seat.slot + 1) * SEAT_SLOT + (seat.bench + 1) * SEAT_BENCH : 0;
   const sleigh = sit && !ride && !pillion && Number.isInteger(sleighSeat) && sleighSeat >= 0 && sleighSeat < 6 ? SLEIGH + (sleighSeat + 1) * SLEIGH_SEAT : 0;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion || sleigh ? 0 : bench) + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0) + sleigh];
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion || sleigh ? 0 : bench) + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0) + sleigh + (sparkler && !ride && !sleigh ? SPARKLER : 0)];
 };
 /** The sleigh seat in a place's bits (0..5), or -1 */
 export function readSleighSeat(bits: number): number {
@@ -311,7 +327,7 @@ export class LiveCrowd {
         const spare = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id));
         if (spare) this.people.delete(spare.id);
       }
-      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, inMatch: false, heldUntil: 0 });
+      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, inMatch: false, heldUntil: 0 });
     }
   }
 
@@ -352,6 +368,7 @@ export class LiveCrowd {
     const p = this.people.get(id);
     if (!p) return;
     p.sleighSeat = readSleighSeat(row[4]);
+    p.sparkler = (row[4] & SPARKLER) !== 0;
     p.inMatch = (row[4] & IN_MATCH) !== 0;
     // a rider of a sleigh that does not fly here today (a tester's preview): not on this campus at all
     p.away = (row[4] & AWAY) !== 0 || (p.sleighSeat >= 0 && !this.sleighShown);

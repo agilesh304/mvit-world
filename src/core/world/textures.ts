@@ -65,6 +65,35 @@ export function refreshAllProceduralTextures(): void {
   for (const texture of dataTextures) texture.needsUpdate = true;
 }
 
+/** Paint a texture again, if it has been made, with what its `draw` says now */
+function repaint(key: string): void {
+  const made = textureRegistry.get(key);
+  if (!made) return;
+  made.redraw(made.canvas);
+  made.texture.needsUpdate = true;
+}
+/** `text` in lines no wider than `width` at the context's font, at most `most` of them; the last one ends in an ellipsis if words are left */
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, width: number, most: number): string[] {
+  const measure = (t: string) => {
+    const m = ctx.measureText(t) as TextMetrics | undefined;
+    return m && typeof m.width === 'number' ? m.width : t.length * 8;
+  };
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measure(next) > width) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  if (lines.length <= most) return lines;
+  const shown = lines.slice(0, most);
+  shown[most - 1] = `${shown[most - 1].replace(/[\s.,;:]+$/, '')}…`;
+  return shown;
+}
+
 /** Stacked-stone gate sign: brushed-steel lettering on a transparent plate, laid over the 3D slate wall */
 export function getSignLetteringTexture(): THREE.CanvasTexture {
   const draw: DrawFn = (ctx) => {
@@ -90,7 +119,75 @@ export function getSignLetteringTexture(): THREE.CanvasTexture {
   return proceduralTexture('gate-sign-lettering', 1024, 256, draw);
 }
 
-/** News stands: masthead board (top half) and the NEW EDITION flag that floats above an unread stand (bottom half) */
+/** What the news stands show of today's paper (core/data/daily.ts): the headline board over every rack */
+export interface NewsFront {
+  headline: string;
+  /** "TUE 22 DEC" and "No. 12" */
+  date: string;
+  number: string;
+  /** the word on the dot while it has not been read on this device; empty: no dot */
+  fresh: string;
+}
+let newsFront: NewsFront | null = null;
+/** Today's headline on the stands: the same picture, painted again */
+export function setNewsFront(front: NewsFront | null): void {
+  if (front && newsFront && front.headline === newsFront.headline && front.date === newsFront.date && front.number === newsFront.number && front.fresh === newsFront.fresh) return;
+  newsFront = front;
+  repaint('news-stands');
+}
+/** Where each part lies on the news sheet, as UV boxes [u0, v0, u1, v1] */
+export const NEWS_SHEET = { mast: [0, 320 / 448, 1, 1], poster: [0, 0, 1, 320 / 448] } as const satisfies Record<string, readonly [number, number, number, number]>;
+
+/** The headline board over a rack: a canary sheet with the date on a crimson band and today's headline as large as it goes */
+function paintNewsPoster(ctx: CanvasRenderingContext2D): void {
+  const [x, y, w, h, band] = [0, 128, 512, 320, 56];
+  const face = '"Segoe UI", Roboto, sans-serif';
+  const widthOf = (s: string) => (ctx.measureText(s) as TextMetrics | undefined)?.width ?? 0;
+  ctx.fillStyle = '#f0c51c';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#a3173a';
+  ctx.fillRect(x, y, w, band);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 36px ${face}`;
+  ctx.fillText(newsFront ? newsFront.date : 'TODAY', x + 20, y + 30, 226);
+  const fresh = newsFront?.fresh ?? '';
+  if (fresh) {
+    // the NEW dot, until the paper has been read on this device
+    ctx.fillStyle = '#f0c51c';
+    ctx.fillRect(x + w - 126, y + 9, 108, 38);
+    ctx.fillStyle = '#c22349';
+    ctx.beginPath();
+    ctx.arc(x + w - 107, y + 28, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1b1d1f';
+    ctx.font = `800 30px ${face}`;
+    ctx.fillText(fresh, x + w - 92, y + 30, 68);
+  }
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#ffe08a';
+  ctx.font = `800 30px ${face}`;
+  ctx.fillText(newsFront ? newsFront.number : 'MVIT', x + w - (fresh ? 142 : 20), y + 30, 110);
+  // the headline: the largest size at which it fits the sheet
+  const text = (newsFront?.headline ?? 'The MVIT Daily is here').toUpperCase();
+  const room = { w: w - 36, h: h - band - 20 };
+  let size = 96;
+  let lines: string[] = [];
+  for (; size >= 40; size -= 4) {
+    ctx.font = `800 ${size}px ${face}`;
+    lines = wrapLines(ctx, text, room.w, 9);
+    if (lines.length * size * 1.02 <= room.h && Math.max(...text.split(/\s+/).map(widthOf)) <= room.w) break;
+  }
+  size = Math.max(40, size);
+  lines = lines.slice(0, Math.max(1, Math.floor(room.h / (size * 1.02))));
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1b1d1f';
+  const top = y + band + 8 + (room.h - lines.length * size * 1.02) / 2 + size * 0.53;
+  lines.forEach((l, i) => ctx.fillText(l, x + w / 2, top + i * size * 1.02, room.w));
+}
+
+/** News stands: the masthead board and the headline board (`NEWS_SHEET`) */
 export function getNewsTexture(): THREE.CanvasTexture {
   const draw: DrawFn = (ctx) => {
     ctx.textAlign = 'center';
@@ -102,20 +199,21 @@ export function getNewsTexture(): THREE.CanvasTexture {
     ctx.fillText('THE MVIT DAILY', 256, 56, 480);
     ctx.fillStyle = '#f0c51c';
     ctx.fillRect(22, 96, 468, 10);
-    // Flag with a pointer underneath; everything around it stays transparent
-    ctx.fillStyle = '#f0c51c';
-    ctx.fillRect(20, 136, 472, 84);
-    ctx.beginPath();
-    ctx.moveTo(228, 219);
-    ctx.lineTo(284, 219);
-    ctx.lineTo(256, 250);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#231d05';
-    ctx.font = '800 60px "Segoe UI", Roboto, sans-serif';
-    ctx.fillText('NEW EDITION', 256, 181, 440);
+    paintNewsPoster(ctx);
   };
-  return proceduralTexture('news-stands', 512, 256, draw);
+  return proceduralTexture('news-stands', 512, 448, draw);
+}
+
+/** The slip on the campus board beside the canteen that changes: the notice of the day, or today's line from the paper */
+export interface BoardSlip {
+  title: string;
+  text: string;
+}
+let boardSlip: BoardSlip | null = null;
+export function setBoardSlip(slip: BoardSlip | null): void {
+  if (slip && boardSlip && slip.title === boardSlip.title && slip.text === boardSlip.text) return;
+  boardSlip = slip;
+  repaint('small-canteen');
 }
 
 /**
@@ -161,7 +259,6 @@ export function getCanteenTexture(): THREE.CanvasTexture {
       ['#f0c51c', 'PEN FIGHT', 'APJ Space bench', 540, 212],
       ['#f4f1e6', 'TEA RUN', 'Help wanted', 782, 220],
       ['#cfe0d2', 'GROUND LEAGUE', 'Sports Ground', 546, 358],
-      ['#e7b9c3', 'CAMPUS TASKS', 'Soon', 776, 364],
     ];
     for (const [paper, title, line, x, y] of notes) {
       ctx.fillStyle = paper;
@@ -171,6 +268,14 @@ export function getCanteenTexture(): THREE.CanvasTexture {
       text(title, x + 106, y + 52, '800 30px', '#1b1d1f', 190);
       text(line, x + 106, y + 90, '600 26px', '#4a4f52', 190);
     }
+    // today's slip: up to three lines
+    ctx.fillStyle = '#e7b9c3';
+    ctx.fillRect(776, 364, 212, 130);
+    ctx.fillStyle = '#a3173a';
+    ctx.fillRect(876, 370, 12, 12);
+    text(boardSlip?.title ?? 'TODAY', 882, 400, '800 25px', '#a3173a', 190);
+    ctx.font = `700 21px ${face}`;
+    wrapLines(ctx, boardSlip?.text ?? 'See the campus board', 192, 3).forEach((l, i) => text(l, 882, 427 + i * 24, '700 21px', '#1b1d1f', 196));
   };
   return proceduralTexture('small-canteen', 1024, 512, draw);
 }
@@ -394,20 +499,27 @@ export const CLASS_ATLAS = {
   benchFallen: [0.328125, 0.0078125, 0.390625, 0.0546875],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
-/** What the Digital Board's screen shows: the department pills with one lit, and that department's concept of the day */
+/** What the Digital Board's screen shows: the pills with one lit (today's concept, then a department each), and that pill's concept */
 export interface ClassScreen {
   depts: readonly string[];
   dept: string;
   subject: string;
   title: string;
   gist: string;
+  /** a formula or a line of code (today's only), and the exam tip or a department's example, with its label */
+  code?: string;
+  tip?: { label: string; text: string };
+  /** the word on the dot by the header while it has not been read on this device */
+  fresh?: string;
 }
 let classScreen: ClassScreen | null = null;
-const SCREEN_DEPTS = ['CSE', 'IT', 'AI&DS', 'ECE', 'EEE', 'MECH', 'CIVIL'];
+const SCREEN_DEPTS = ['TODAY', 'CSE', 'IT', 'AI&DS', 'ECE', 'EEE', 'MECH'];
+/** The sizes tried for the words on the screen, largest first */
+const CLASS_SCREEN_SIZES = [1.6, 1.5, 1.4, 1.3, 1.2, 1.12, 1.05, 0.98, 0.92, 0.86, 0.8] as const;
 
 /**
- * The Digital Board's screen in MVIT's slate, crimson and gold: the header, the pills, the subject, the concept's title and its first lines
- * (the card over it in the board view holds the whole of it). Before the concepts load: the pills and grey lines where the words go
+ * The Digital Board's screen in MVIT's slate, crimson and gold: the header, the pills, then the whole concept, sized to fill the screen
+ * (the card over it in the board view says the same in type of its own). Before the concepts load: the pills and grey lines where the words go
  */
 function paintClassScreen(ctx: CanvasRenderingContext2D, scale: number): void {
   const [u0, v0, u1, v1] = CLASS_ATLAS.screen;
@@ -437,12 +549,22 @@ function paintClassScreen(ctx: CanvasRenderingContext2D, scale: number): void {
   text('CONCEPT OF THE DAY', b.x + 24, b.y + 24, `800 24px ${face}`, '#ffffff');
   text('MVIT', b.x + b.w - 20, b.y + 24, `800 20px ${face}`, '#f0c51c', 'right');
   const s = classScreen;
+  if (s?.fresh) {
+    ctx.fillStyle = '#f0c51c';
+    ctx.fillRect(b.x + 300, b.y + 11, 66, 26);
+    ctx.fillStyle = '#a3173a';
+    ctx.beginPath();
+    ctx.arc(b.x + 313, b.y + 24, 5, 0, Math.PI * 2);
+    ctx.fill();
+    text(s.fresh, b.x + 323, b.y + 25, `800 16px ${face}`, '#14191d', 'left', 40);
+  }
   const depts = s?.depts ?? SCREEN_DEPTS;
   const lit = s ? depts.indexOf(s.dept) : 0;
+  const pitch = (b.w - 42) / depts.length;
   depts.forEach((d, i) => {
     ctx.fillStyle = i === lit ? '#f0c51c' : 'rgba(255, 255, 255, 0.12)';
-    ctx.fillRect(b.x + 24 + i * 67, b.y + 66, 61, 30);
-    text(d, b.x + 54.5 + i * 67, b.y + 82, `700 15px ${face}`, i === lit ? '#14191d' : '#eef1f0', 'center', 55);
+    ctx.fillRect(b.x + 24 + i * pitch, b.y + 66, pitch - 6, 30);
+    text(d, b.x + 24 + (i + 0.5) * pitch - 3, b.y + 82, `700 15px ${face}`, i === lit ? '#14191d' : '#eef1f0', 'center', pitch - 11);
   });
   if (!s) {
     ctx.fillStyle = 'rgba(238, 241, 240, 0.9)';
@@ -450,31 +572,70 @@ function paintClassScreen(ctx: CanvasRenderingContext2D, scale: number): void {
     ctx.fillStyle = 'rgba(238, 241, 240, 0.32)';
     for (let i = 0; i < 4; i++) ctx.fillRect(b.x + 24, b.y + 164 + i * 22, 440 - (i % 2) * 90, 10);
   } else {
+    // the words as large as the screen has room for: from the largest size down until all of it fits, what is left over shared out between
     const wide = b.w - 48;
-    text(s.subject.toUpperCase(), b.x + 24, b.y + 118, `800 14px ${face}`, '#e9b949', 'left', wide);
-    text(s.title, b.x + 24, b.y + 146, `800 25px ${face}`, '#ffffff', 'left', wide);
-    // the gist, wrapped to the screen and cut after three lines
-    ctx.font = `17px ${face}`;
-    const measure = (t: string) => {
-      const m = ctx.measureText(t) as TextMetrics | undefined;
-      return m && typeof m.width === 'number' ? m.width : t.length * 8;
+    const room = { y: b.y + 107, h: b.h - 107 - 13 };
+    const width = (value: string, font: string) => {
+      ctx.font = font;
+      return (ctx.measureText(value) as TextMetrics | undefined)?.width ?? value.length * 8;
     };
-    const lines: string[] = [];
-    let line = '';
-    for (const word of s.gist.split(/\s+/)) {
-      const next = line ? `${line} ${word}` : word;
-      if (line && measure(next) > wide) {
-        lines.push(line);
-        line = word;
-      } else line = next;
+    const layOut = (k: number) => {
+      const px = (n: number) => Math.round(n * k);
+      const wrapped = (value: string, font: string, w: number, most: number) => {
+        ctx.font = font;
+        return wrapLines(ctx, value, w, most);
+      };
+      const titleFont = `800 ${px(27)}px ${face}`;
+      const bodyFont = `${px(17)}px ${face}`;
+      const labelFont = `800 ${px(12)}px ${face}`;
+      const tipFont = `${px(15)}px ${face}`;
+      const title = wrapped(s.title, titleFont, wide, 2);
+      const gist = wrapped(s.gist, bodyFont, wide, 5);
+      const label = s.tip?.text ? s.tip.label.toUpperCase() : '';
+      const indent = label ? width(label, labelFont) + 10 : 0;
+      // the tip runs on after its label: a stand-in as wide as the label leads its first line
+      const tip = s.tip?.text ? wrapped(s.tip.text, tipFont, wide - 14 - indent, 1) : [];
+      const more = s.tip?.text && tip[0] !== s.tip.text ? wrapped(s.tip.text, tipFont, wide - 14, 3) : null;
+      const codePx = s.code ? Math.min(px(17), Math.floor((px(17) * (wide - 20)) / Math.max(1, width(s.code, `700 ${px(17)}px Consolas, "Roboto Mono", monospace`)))) : 0;
+      const blocks = [
+        { h: px(15), draw: (y: number) => text(s.subject.toUpperCase(), b.x + 24, y + px(8), `800 ${px(14)}px ${face}`, '#e9b949', 'left', wide) },
+        { h: title.length * px(29), draw: (y: number) => title.forEach((l, i) => text(l, b.x + 24, y + (i + 0.5) * px(29), titleFont, '#ffffff', 'left', wide)) },
+        { h: gist.length * px(22), draw: (y: number) => gist.forEach((l, i) => text(l, b.x + 24, y + (i + 0.5) * px(22), bodyFont, 'rgba(238, 241, 240, 0.9)', 'left', wide)) },
+        // today's: the line to remember in gold type on its own dark strip, then the tip behind a gold rule
+        ...(s.code
+          ? [{ h: px(27), draw: (y: number) => {
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+              ctx.fillRect(b.x + 24, y, wide, px(27));
+              text(s.code!, b.x + 34, y + px(14), `700 ${codePx}px Consolas, "Roboto Mono", monospace`, '#ffd75a', 'left', wide - 20);
+            } }]
+          : []),
+        ...(label
+          ? [{ h: more ? px(16) + more.length * px(19) : px(20), draw: (y: number) => {
+              ctx.fillStyle = '#e9b949';
+              ctx.fillRect(b.x + 24, y, 3, more ? px(16) + more.length * px(19) : px(20));
+              text(label, b.x + 38, y + (more ? px(7) : px(10)), labelFont, '#e9b949');
+              if (more) more.forEach((l, i) => text(l, b.x + 38, y + px(16) + (i + 0.5) * px(19), tipFont, '#ffffff', 'left', wide - 14));
+              else text(tip[0], b.x + 38 + indent, y + px(10), tipFont, '#ffffff', 'left', wide - 14 - indent);
+            } }]
+          : []),
+      ];
+      const cut = [title, gist, more ?? []].some((ls) => ls.some((l) => l.endsWith('…')));
+      return { blocks, cut, sum: blocks.reduce((n, x) => n + x.h, 0), gap: px(6) };
+    };
+    let page = layOut(CLASS_SCREEN_SIZES[0]);
+    for (const k of CLASS_SCREEN_SIZES) {
+      page = layOut(k);
+      if (!page.cut && page.sum + page.gap * (page.blocks.length - 1) <= room.h) break;
     }
-    if (line) lines.push(line);
-    const shown = lines.slice(0, 3);
-    if (lines.length > 3) shown[2] = `${shown[2].replace(/[\s.,;:]+$/, '')}…`;
-    shown.forEach((l, i) => text(l, b.x + 24, b.y + 184 + i * 24, `17px ${face}`, 'rgba(238, 241, 240, 0.82)', 'left', wide));
+    const between = Math.min(18, Math.max(3, (room.h - page.sum) / Math.max(1, page.blocks.length - 1)));
+    let y = room.y + Math.max(0, (room.h - page.sum - between * (page.blocks.length - 1)) / 2);
+    for (const block of page.blocks) {
+      block.draw(y);
+      y += block.h + between;
+    }
   }
   ctx.fillStyle = '#c22349';
-  ctx.fillRect(b.x + 24, b.y + b.h - 26, 120, 6);
+  ctx.fillRect(b.x, b.y + b.h - 5, b.w, 5);
   ctx.restore();
 }
 

@@ -25,6 +25,10 @@ export const dayNumber = (day: PressDay): number => Math.round(Date.parse(day) /
 /** Whole days from a to b; negative if b is earlier */
 export const daysBetween = (a: PressDay, b: PressDay): number => dayNumber(b) - dayNumber(a);
 
+/** "TUE 22 DEC", for the poster on a news stand */
+export const formatStandDate = (day: PressDay): string =>
+  new Date(day).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '').toUpperCase();
+
 export function formatPressDay(day: PressDay, weekday = true): string {
   return new Date(day).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', ...(weekday ? { weekday: 'long' } : {}) });
 }

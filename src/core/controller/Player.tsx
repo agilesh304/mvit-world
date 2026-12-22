@@ -23,6 +23,7 @@ import { standSpot, type Seat } from '../world/seats';
 import { ShotBlend, cameraShot } from './cameraShot';
 import { MIN_CAMERA_DISTANCE, clampToCanopies, duckBelowCanopies } from './canopyCamera';
 import { TurnFollow } from './turnFollow';
+import { SKY_LOOK, skyLook, skyLookWanted } from './skyLook';
 import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, skyTilt, viewAim, viewPosition, VIEW_MODES, type CameraMode, type ViewParams } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { useStore } from '../activities/store';
@@ -831,7 +832,11 @@ export const Player: React.FC<PlayerProps> = ({
       rig.settle(dt);
       // and a view left pointing at the floor or the sky levels itself, once the hand has been off it for a moment
       if (!isDragging.current && !follow.paused) rig.level(dt);
+    } else if (!calm && spawned && !s.seat && cameraMode === 'third' && speed.current < 0.5 && !isDragging.current && !follow.paused && skyLookWanted()) {
+      // New Year: standing still while the fireworks play, the follow view looks up to the sky (controller/skyLook.ts)
+      rig.gaze(dt, SKY_LOOK.pitch, SKY_LOOK.rate);
     }
+    if (isDragging.current) skyLook.handAt = performance.now();
     const view = Object.assign(_view, rig.update(dt, size.width / Math.max(1, size.height)));
     view.yawOffset += SHOT_ORBIT;
     if (SHOT_LENS.fov) view.fov = SHOT_LENS.fov;

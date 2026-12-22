@@ -3,7 +3,7 @@
  * can fill the same objects without any change in the interface.
  */
 
-/** Calendar day of an edition in India, 'YYYY-MM-DD'. It turns over at 7:00 AM IST, not at midnight (see pressDay.ts) */
+/** Calendar day in India, 'YYYY-MM-DD'. It turns over at 7:00 AM IST, not at midnight (see pressDay.ts) */
 export type PressDay = string;
 
 /** One text in both voices of the app (see core/copy) */
@@ -12,28 +12,14 @@ export interface TwoVoices {
   local: string;
 }
 
-export type StoryCategory = 'security' | 'ai' | 'dev' | 'chips' | 'campus';
-
-export interface NewsStory {
-  id: string;
-  category: StoryCategory;
-  headline: TwoVoices;
-  /** 50 to 60 words, shown in both voices */
-  summary: string;
-  /** The short Tanglish take, shown only in Local mode */
-  localTake: string;
-  source: { name: string; url: string; published: PressDay };
-}
-
+/** An event on the paper's back page. What is pinned from Supabase is a `LiveNotice` (daily.ts) */
 export interface CampusNotice {
   id: string;
   title: TwoVoices;
   body: TwoVoices;
-  url?: string;
-  /** Last day on which the notice is still useful */
-  until?: PressDay;
-  /** `teaser` notices get the festive treatment on the Back Page */
-  kind: 'event' | 'club' | 'teaser';
+  url: string;
+  /** Last day on which it is still useful: after it the notice is gone by itself */
+  until: PressDay;
 }
 
 export interface DailyPoll {
@@ -42,21 +28,11 @@ export interface DailyPoll {
   options: Array<{ id: string; label: string }>;
 }
 
-export interface NewsEdition {
-  date: PressDay;
-  number: number;
-  stories: NewsStory[];
-  notices: CampusNotice[];
-  poll: DailyPoll;
-}
-
-/** What a reader gets on a given day */
+/** The back page's own part of a day's paper; its front, bytes, concept and announcements are the day's pack (daily.ts) */
 export interface DailyPaper {
   day: PressDay;
-  edition: NewsEdition;
-  /** false when the newest edition is older than `day`, so the masthead can say so */
-  isToday: boolean;
   poll: DailyPoll;
+  events: CampusNotice[];
 }
 
 /** `reader-glasses` gives the glasses of the wardrobe (wardrobe.ts). `car-key`: Prof. Bora's spare key, for the campus road drive in V2 */

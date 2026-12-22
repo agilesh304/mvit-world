@@ -1,10 +1,15 @@
 import { rpc, type SupabaseEnv } from '../../src/server/supabase';
+import { readNotice, type LiveNotice } from '../../src/core/data/daily';
+import { readSeasonModes, type SeasonModes } from '../../src/seasons/modes';
 import { ourPage } from './turn';
 
 /**
- * Campus Ops (docs/SUPABASE_PLAN.md): GET /api/config -> { chat: { enabled } }, the live switches the game reads once a visit. The values
- * live in Supabase's `app_config` table (edited in its Table Editor, no admin UI); only whitelisted keys and shapes come out, so a typo
- * there can never put anything else in front of players. Without Supabase (no env, paused, slow, down) every switch is off: nothing breaks.
+ * Campus Ops (docs/SUPABASE_PLAN.md, docs/DAILY_AUTOPILOT.md): GET /api/config -> { chat: { enabled }, seasons, notice }, the live switches
+ * the game reads once a visit. The chat switch lives in Supabase's `app_config` table; the seasons held on or off (`campus_seasons`) and the
+ * newest announcement for the top line (`campus_notices`) in 003_daily_autopilot.sql's tables. All are edited in the Table Editor, no admin
+ * UI; only whitelisted keys and shapes come out, so a typo there can never put anything else in front of players. Without Supabase (no env,
+ * paused, slow, down) the chat is off, and `seasons` and `notice` are null, which tells the game to leave them as they are: the calendar
+ * goes on deciding, and a short outage never ends an event.
  *
  * Kept for 60 s by this instance and by the browser, so a flip reaches everyone within about a minute.
  *
@@ -51,16 +56,21 @@ export function previewChat(request: Request, env: ConfigEnv): boolean {
 
 export interface CampusConfig {
   chat: { enabled: boolean };
+  /** null: not known (003_daily_autopilot.sql has not been run, or Supabase did not answer) */
+  seasons: SeasonModes | null;
+  notice: LiveNotice | null;
 }
-export const CONFIG_OFF: CampusConfig = { chat: { enabled: false } };
+export const CONFIG_OFF: CampusConfig = { chat: { enabled: false }, seasons: null, notice: null };
 export const CONFIG_KEEP_S = 60;
 let memo: { until: number; body: string } | null = null;
 
 /** Only what the game knows how to use, in the shape it expects */
-export function readConfig(raw: unknown): CampusConfig {
+export function readConfig(raw: unknown, flags: unknown = null): CampusConfig {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const chat = r.chat && typeof r.chat === 'object' ? (r.chat as Record<string, unknown>) : {};
-  return { chat: { enabled: chat.enabled === true } };
+  const f = flags && typeof flags === 'object' ? (flags as Record<string, unknown>) : {};
+  const known = !!f.seasons && typeof f.seasons === 'object';
+  return { chat: { enabled: chat.enabled === true }, seasons: known ? readSeasonModes(f.seasons) : null, notice: known ? readNotice(f.notice) : null };
 }
 
 const reply = (body: string, keep: boolean, status = 200) =>
@@ -69,10 +79,13 @@ const reply = (body: string, keep: boolean, status = 200) =>
 /** The reply, with the fetch and the clock from outside so verify can play it */
 export async function configReply(request: Request, env: ConfigEnv, fetcher: typeof fetch = fetch, now: () => number = Date.now): Promise<Response> {
   if (!mayReadConfig(request)) return reply(NOT_OURS, false, 403);
-  if (previewChat(request, env)) return reply(JSON.stringify({ chat: { enabled: true } } satisfies CampusConfig), false);
+  if (previewChat(request, env)) {
+    const flags = await rpc(env, 'campus_flags_read', {}, fetcher);
+    return reply(JSON.stringify({ ...readConfig(null, flags), chat: { enabled: true } } satisfies CampusConfig), false);
+  }
   if (memo && now() < memo.until) return reply(memo.body, true);
-  const raw = await rpc(env, 'app_config_read', {}, fetcher);
-  const body = JSON.stringify(raw === null ? CONFIG_OFF : readConfig(raw));
+  const [raw, flags] = await Promise.all([rpc(env, 'app_config_read', {}, fetcher), rpc(env, 'campus_flags_read', {}, fetcher)]);
+  const body = JSON.stringify(readConfig(raw, flags));
   // an answer from Supabase is kept a minute; a failure is tried again next time
   if (raw !== null) memo = { until: now() + CONFIG_KEEP_S * 1000, body };
   return reply(body, raw !== null);

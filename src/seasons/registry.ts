@@ -1,11 +1,13 @@
 import { requestedSeason, seasonOn } from './calendar';
 import { christmasSeason } from './christmas';
+import { newYearSeason } from './newYear';
 import { defaultSeason } from './default';
 import type { SeasonId, SeasonPlugin } from './types';
 
 const SEASON_PLUGINS: Partial<Record<SeasonId, SeasonPlugin>> = {
   default: defaultSeason,
   christmas: christmasSeason,
+  newyear: newYearSeason,
 };
 
 export function registerSeasonPlugin(plugin: SeasonPlugin): void {
@@ -22,6 +24,7 @@ export function resolveActiveSeason(search?: string): {
   requestedId: SeasonId;
 } {
   const requestedId = requestedSeason(search);
-  const plugin = SEASON_PLUGINS[requestedId] ?? defaultSeason;
-  return { plugin, requestedId };
+  return { plugin: seasonPlugin(requestedId), requestedId };
 }
+/** A season's plugin; one without decor of its own (Pongal, so far) shows the campus as it is */
+export const seasonPlugin = (id: SeasonId): SeasonPlugin => SEASON_PLUGINS[id] ?? defaultSeason;

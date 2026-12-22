@@ -8,7 +8,7 @@ import { istMonthDay } from '../calendar';
  * every screen seats them on the sleigh it draws, so riders never lag their sleigh. verify flies the lap against the campus.
  *
  * - **When** (`sleighPhase`): `soon` (parked with a countdown sign) before Dec 24, `live` Dec 24-26, `parked` as a photo prop with "See you
- *   next Christmas" Dec 27 to Jan 1. `?sleigh=1` previews it live any day (and turns Christmas on), `?sleigh=soon`, `?sleigh=parked`,
+ *   next Christmas" from Dec 27 until Christmas goes home on Dec 29 (seasons/calendar.ts). `?sleigh=1` previews it live any day (and turns Christmas on), `?sleigh=soon`, `?sleigh=parked`,
  *   `?sleigh=0`. `SLEIGH_ON` is the kill switch.
  * - **The lap** (`flightAt`): BOARD seconds parked at the pad, a vertical lift, the flight (`FLIGHT` waypoints: the Buddha Courtyard, round
  *   the Red Tower, the Avenue and the Auditorium, low over the Bus Yard, up the East Road, back over the Christmas tree), a vertical landing.

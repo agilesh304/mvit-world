@@ -1,5 +1,5 @@
 import { SURF } from '../geo';
-import { NEWS_STANDS, STAND_SIZE } from '../newsStands';
+import { NEWS_STANDS, STAND_POSTER, STAND_SIZE } from '../newsStands';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -47,9 +47,12 @@ export function buildNewsStands(ctx: CampusContext): void {
     b.mat(SURF.GLOSS, STEEL);
     for (const px of [-0.36, 0.36]) b.box(px, 0.78, -0.17, 0.05, 0.66, 0.05, { top: false });
     b.mat(SURF.GLOSS, CRIMSON).box(0, 1.42, -0.15, W + 0.1, H - 1.42, 0.09, { bottom: true });
+    // Over it the headline board (its print: campusScene.ts standSigns, painted by textures.ts setNewsFront)
+    const { width: PW, y0: P0, y1: P1, rim } = STAND_POSTER;
+    b.mat(SURF.PAINT, '#f0c51c').box(0, P0 - rim, -0.15, PW + 2 * rim, P1 - P0 + 2 * rim, 0.09, { bottom: true });
     b.pop();
 
-    ctx.colliders.box('prop', x, z, W + 0.06, D, y - 0.05, y + H, rotationY);
+    ctx.colliders.box('prop', x, z, W + 0.06, D, y - 0.05, y + P1 + rim, rotationY);
     ctx.shade.blob(x, z, 0.85, 0.5, y + 0.04, 8);
     ctx.pave(circle(x, z, 1.4, 8));
   }

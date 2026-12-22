@@ -439,6 +439,64 @@ class Sfx {
     this.burst(3000, 1, 0.4, 0.05, 0.05);
   }
 
+  /**
+   * New Year (seasons/newYear). A shell bursting: a low thump and its rumble, softer and later from afar (`g` 0..1 by distance, `delay`
+   * the sound's travel); `crackle` the willow's and the finale's glitter after it
+   */
+  boom(g: number, delay = 0, crackle = false): void {
+    if (!(g > 0.03)) return;
+    this.ping(92, 0.55, 0.34 * g, delay, 'sine', 36);
+    this.burst(240, 0.7, 0.95, 0.5 * g, delay, 'lowpass');
+    this.burst(1500, 0.8, 0.1, 0.1 * g, delay);
+    if (crackle) for (let i = 0; i < 9; i++) this.burst(2800 + Math.random() * 2600, 5, 0.025, 0.13 * g * (1 - i / 12), delay + 0.3 + i * 0.075 + Math.random() * 0.05);
+  }
+
+  /** A rocket's climb: a thin rising whistle over a hiss */
+  rocketUp(g = 1): void {
+    if (!(g > 0.03)) return;
+    this.ping(700, 1.3, 0.03 * g, 0, 'triangle', 2300);
+    this.hiss(1.2, 0.05 * g, 4200);
+  }
+
+  /** Filtered noise held for a while (a sparkler, a chakkar spinning, a flower pot), looping the half second of noise. Returns a stop */
+  hiss(seconds: number, gain: number, freq = 5200): () => void {
+    if (!this.ready || !(seconds > 0)) return () => {};
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(1e-4, gain), t + 0.15);
+    g.gain.setValueAtTime(Math.max(1e-4, gain), t + Math.max(0.2, seconds - 0.6));
+    g.gain.exponentialRampToValueAtTime(1e-4, t + seconds);
+    src.connect(filter).connect(g).connect(this.out!);
+    src.start(t, Math.random() * 0.3);
+    src.stop(t + seconds + 0.05);
+    return () => {
+      try {
+        const now = ctx.currentTime;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(Math.max(1e-4, g.gain.value), now);
+        g.gain.exponentialRampToValueAtTime(1e-4, now + 0.25);
+        src.stop(now + 0.3);
+      } catch {
+        // already stopped
+      }
+    };
+  }
+
+  /** A wish lantern let go: a soft breath of flame and two high notes */
+  lantern(): void {
+    this.burst(700, 0.6, 0.5, 0.08, 0, 'lowpass');
+    this.ping(1319, 1.2, 0.035, 0.12);
+    this.ping(1760, 1.4, 0.025, 0.3);
+  }
+
   /** Short buzz in the hand, on phones that can */
   buzz(ms: number): void {
     if (muted.get() || typeof navigator === 'undefined') return;

@@ -1,0 +1,52 @@
+# The daily autopilot (docs/DAILY_AUTOPILOT.md): writes today's MVIT Daily and Concept of the Day into Supabase. No build, no deploy, no npm
+# install. GitHub runs the schedule (and shows the "Run workflow" button) only for the copy of this file on the default branch, `main`.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions): SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+name: Daily MVIT update
+
+on:
+  schedule:
+    - cron: '17 0 * * *' # 00:17 UTC = 05:47 in India, every day. Off the round minutes, when GitHub's queue is longest
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only show what it would write'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write # only for the last step
+
+concurrency:
+  group: daily-mvit-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/daily-autopilot.mjs
+            src/core/data/dailyBank.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Write today's edition and concept
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: node scripts/daily-autopilot.mjs $DRY_RUN
+      # GitHub switches a schedule off after 60 days without activity in a public repository; enabling the workflow again counts from zero
+      - name: Keep the schedule on
+        if: ${{ github.event_name == 'schedule' && always() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/daily-mvit-update.yml/enable"
