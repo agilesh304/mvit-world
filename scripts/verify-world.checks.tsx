@@ -141,10 +141,10 @@ import { linesFor, readingTime } from '../src/core/scenic/subtitles';
 import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { drawChitCard } from '../src/ui/festive/chitCard';
-import { EVERY_MS as VOTE_EVERY_MS, FRESH_MS as VOTE_FRESH_MS, syncVotes, type Ask } from '../src/core/data/voteSync';
+import { syncVotes, type Ask } from '../src/core/data/voteSync';
 import { FULL_CHAT_CARD, ROCK_BEACH_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
-import { VOTES_CACHE_S, forgetVotes, onRequestGet, onRequestPost, votesGet, votesPost, type EdgeCache } from '../functions/api/votes';
+import { forgetVotes, onRequestGet, onRequestPost } from '../functions/api/votes';
 import { forgetTurn, turnReply } from '../functions/api/turn';
 import { CONFIG_OFF, configReply, forgetConfig, readConfig } from '../functions/api/config';
 import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
@@ -241,7 +241,7 @@ import { BENCH, athleteAt, reseat, sameSeat, seatsOf, takeSeat } from '../src/co
 import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
-import { SKYLINE_SHELL } from '../src/core/world/campusScene';
+import { SIGN_SHEETS, SKYLINE_SHELL, type SignSheet } from '../src/core/world/campusScene';
 import * as CL from '../src/core/classroom/classroomLayout';
 import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
@@ -273,8 +273,13 @@ import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 import { dodgeDuelChecks } from './verify-dodge.checks';
 import { updateChecks } from './verify-update.checks';
+import { launchChecks, voteChecks } from './verify-launch.checks';
+import { createPlayableMesh } from '../src/core/world/playableMesh';
+import { playablesNow } from '../src/core/world/playables';
 
 const MAX_CALLS = 60;
+/** The dearest frame there is (shadow redraw, seven other players near) keeps this many spare under the limit */
+const ROOMY_CALLS = 55;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
 const FAST_SHARE = 0.9;
 /** Player body, its blob shadow, NPC bodies and their blob shadows */
@@ -429,6 +434,8 @@ const STONE_ZONE = stoneZone();
 const stoneBudget = tagZone(createStoneMesh(), STONE_ZONE);
 const stoneMarks = tagZone(createStoneMarks().mesh, STONE_ZONE);
 const stoneAtWorst = (x: number) => (STONE_ZONE.x = Math.min(COURSE.maxX, Math.max(COURSE.minX, x)));
+// The rings where something can be played (world/playableMesh.ts): one instanced call, never culled, so counted in every view; no shadow
+const ringBudget = createPlayableMesh(playablesNow(true).length).mesh;
 const heldBudget = createHeldSnackMesh();
 heldBudget.geometry = heldSnackGeometry('fresh-lime');
 heldBudget.visible = true;
@@ -446,7 +453,7 @@ for (const m of Object.values(bikeTiers)) m.count = BIKE_STAND.count + 1;
 // Santa's sleigh (seasons/christmas/sleighMesh.ts), Christmas: one call, never culled (it flies anywhere), so counted in every view; no shadow
 const sleighTiers = { full: createSleighMesh(true).mesh, fast: createSleighMesh(false).mesh };
 extras.add(sleighTiers.full, sleighTiers.fast);
-extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
+extras.add(flags, steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, christmas.lights, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
@@ -532,6 +539,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     worst.calls + HERO_REMOTES <= MAX_CALLS && refresh.calls + HERO_REMOTES <= MAX_CALLS,
     `${worst.calls} + ${HERO_REMOTES} = ${worst.calls + HERO_REMOTES} calls; on a shadow frame ${refresh.calls} + ${HERO_REMOTES} = ${refresh.calls + HERO_REMOTES}`
   );
+  check(`${tier}: room is left under the limit for what comes next (${ROOMY_CALLS} of ${MAX_CALLS} at most, all of the above counted)`, refresh.calls + HERO_REMOTES <= ROOMY_CALLS, `${refresh.calls + HERO_REMOTES}`);
 }
 check(`the Fast setting draws at most ${FAST_SHARE * 100}% of the Full detail triangles`, heaviest['low-spec'] <= heaviest['full detail'] * FAST_SHARE, `${num(heaviest['low-spec'])} against ${num(heaviest['full detail'])}`);
 
@@ -3674,10 +3682,12 @@ console.log('\n== Live students and votes ==');
   // ---- the vote server (functions/api/votes.ts), with and without its KV
   {
     const store = new Map<string, unknown>();
+    const texts = new Map<string, string>(); // the summary key (functions/api/votes.ts); its own checks are in verify-launch.checks.ts
     const kv = {
       list: async () => ({ keys: [...store].map(([name, metadata]) => ({ name, metadata })), list_complete: true }),
+      get: async (k: string) => texts.get(k) ?? null,
       getWithMetadata: async (k: string) => ({ metadata: store.get(k) ?? null }),
-      put: async (k: string, _v: string, o: { metadata: unknown }) => void store.set(k, o.metadata),
+      put: async (k: string, v: string, o?: { metadata: unknown }) => void (k.startsWith('voter:') ? store.set(k, o?.metadata) : texts.set(k, v)),
     };
     const post = (body: string, VOTES?: typeof kv) => onRequestPost({ request: new Request('https://x/api/votes', { method: 'POST', body }), env: { VOTES } });
     const faults: string[] = [];
@@ -3697,7 +3707,8 @@ console.log('\n== Live students and votes ==');
     await post(JSON.stringify({ me: 'storiesold', cards: ['gate-sprint'] }), kv);
     const legacy = (await (await post(JSON.stringify({ me: 'notupdated', cards: ['npc-imran', 'npc-harish'] }), kv)).json()) as { book: Record<string, string[]> };
     const stories = legacy.book[STORY_CARD] ?? [];
-    if (Object.keys(legacy.book).some((c) => c !== STORY_CARD && /^npc-/.test(c)) || stories.length !== 2 || !stories.includes('secondseco') || !stories.includes('notupdated'))
+    // three: the old key's stories count as soon as that voter votes again (the server adds all of a voter's cards)
+    if (Object.keys(legacy.book).some((c) => c !== STORY_CARD && /^npc-/.test(c)) || stories.length !== 3 || !stories.includes('secondseco') || !stories.includes('notupdated') || !stories.includes('storiesold'))
       faults.push(`old story cards: ${JSON.stringify(legacy.book)}`);
     const cardsAt = (k: string) => JSON.stringify([...(store.get(k) as { cards: string[] }).cards].sort());
     if (cardsAt('voter:notupdated') !== JSON.stringify([STORY_CARD])) faults.push('a device not updated yet is kept under its old card names');
@@ -3725,99 +3736,11 @@ console.log('\n== Live students and votes ==');
     check('an upvote reaches a device that opens the site later; without the server or a network nothing is lost', sent === 'synced' && later === 4 && store.has('voter:thirdthird') && absent === 'absent' && down === 'offline' && same === 4, `${later} upvotes`);
   }
 
-  // ---- the vote server's KV lists (1,000 a day): one listing per data centre per 5 minutes through the edge cache, none for a vote
-  {
-    const store = new Map<string, unknown>([['voter:alreadyher', { cards: [UPVOTE] }]]);
-    const writes: Array<[string, string, unknown]> = [];
-    let lists = 0;
-    let refuse = false;
-    const kv = {
-      list: async () => {
-        lists++;
-        return { keys: [...store].map(([name, metadata]) => ({ name, metadata })), list_complete: true };
-      },
-      getWithMetadata: async (k: string) => ({ metadata: store.get(k) ?? null }),
-      put: async (k: string, v: string, o: { metadata: unknown }) => {
-        if (refuse) throw new Error('KV: daily write limit');
-        writes.push([k, v, structuredClone(o)]);
-        store.set(k, o.metadata);
-      },
-    };
-    // caches.default as Cloudflare runs it: a response kept for its max-age, on this test's clock
-    let now = Date.UTC(2026, 11, 22, 10, 0, 0);
-    const clock = () => now;
-    const shelf = new Map<string, { body: string; until: number }>();
-    const cache: EdgeCache = {
-      match: async (r) => {
-        const e = shelf.get(r.url);
-        return e && e.until > now ? new Response(e.body) : undefined;
-      },
-      put: async (r, res) => {
-        const age = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')?.[1] ?? 0);
-        shelf.set(r.url, { body: await res.text(), until: now + age * 1000 });
-      },
-    };
-    const PV = 'fix-votes.mvit-world.pages.dev';
-    const get = async (c: EdgeCache | null = cache, host = PV) => {
-      const r = await votesGet(new Request(`https://${host}/api/votes`), kv, c, clock);
-      return { src: r.headers.get('x-votes-cache'), book: ((await r.json()) as { book: Record<string, string[]> }).book };
-    };
-    const vote = async (me: string) => {
-      const r = await votesPost(new Request(`https://${PV}/api/votes`, { method: 'POST', body: JSON.stringify({ me, cards: [UPVOTE] }) }), kv, cache, clock);
-      return { src: r.headers.get('x-votes-cache'), body: (await r.json()) as { book: Record<string, string[]>; kept: boolean } };
-    };
-    const seen: string[] = [];
-    forgetVotes();
-    const first = await get(); // a cold data centre: one listing, kept at the edge
-    forgetVotes(); // another isolate, same data centre
-    const second = await get();
-    const listsAfterTwo = lists;
-    const cast = await vote('newvoter01');
-    forgetVotes();
-    const third = await get(); // the vote is in the edge copy, still no listing
-    seen.push(first.src!, second.src!, cast.src!, third.src!);
-    const written = JSON.stringify(writes[0]) === JSON.stringify(['voter:newvoter01', '', { metadata: { cards: [UPVOTE] } }]);
-    now += (VOTES_CACHE_S - 1) * 1000; // the vote did not stretch the copy's life: it ends 5 minutes after its listing
-    forgetVotes();
-    const late = await get();
-    now += 2000;
-    forgetVotes();
-    const fresh = await get();
-    seen.push(late.src!, fresh.src!);
-    const listsAt5 = lists;
-    // a vote KV refuses is left out (the device sees it missing and sends it again), and never reaches the edge copy
-    refuse = true;
-    const refused = await vote('refusedone');
-    refuse = false;
-    forgetVotes();
-    const after = await get();
-    // no edge cache (a host without one): an isolate lists once, then serves its memory for LIST_MS
-    forgetVotes();
-    const bare1 = await get(null);
-    const bare2 = await get(null);
-    // Production's summary and Preview's are kept apart
-    forgetVotes();
-    const prod = await get(cache, 'mvit-world.pages.dev');
-    const voters = (b: Record<string, string[]>) => (b[UPVOTE] ?? []).slice().sort().join(',');
-    const voteTerms: Array<[string, boolean]> = [
-      ["sequence", seen.join() === 'MISS,HIT,HIT,HIT,HIT,MISS'],
-      ["lists", listsAfterTwo === 1 && listsAt5 === 2],
-      ["written as before", written],
-      ["old key kept", store.has('voter:alreadyher')],
-      ["vote in edge copy", voters(third.book) === 'alreadyher,newvoter01'],
-      ["vote answered", voters(cast.body.book).includes('newvoter01') && cast.body.kept],
-      ["refused left out", !refused.body.kept && !voters(refused.body.book).includes('refusedone') && !voters(after.book).includes('refusedone') && !store.has('voter:refusedone')],
-      ["no cache", bare1.src === 'MISS' && bare2.src === 'MEM'],
-      ["prod apart", prod.src === 'MISS'],
-      ["client pace", VOTE_EVERY_MS === 300_000 && VOTE_FRESH_MS >= 120_000 && VOTE_FRESH_MS <= 180_000 && /hypeLink\.keep = \(\) => void round\(true\)/.test(readFileSync('src/core/data/voteSync.ts', 'utf8'))],
-    ];
-    check('votes: a data centre lists KV once per 5 minutes (edge cache), a second ask is a HIT with no listing, a vote is written to its voter key exactly as before and added to the edge copy without listing, the copy still ends 5 min after its listing, a refused vote is left out to be sent again, Production and Preview kept apart; the client asks every 5 min and not on quick tab switches',
-      voteTerms.every(([, ok]) => ok),
-      `${seen.join(' ')}; lists ${listsAfterTwo} then ${listsAt5}; no cache ${bare1.src} ${bare2.src}${voteTerms.some(([, ok]) => !ok) ? '; failing: ' + voteTerms.filter(([, ok]) => !ok).map(([n]) => n).join(', ') : ''}`);
-  }
-  })());
 
-  const voters = Array.from({ length: 101 }, (_, i) => `voter${String(i).padStart(5, '0')}`);
+    // ---- its summary key and the KV lists: after the check above, never beside it (one isolate's memory serves both)
+    await voteChecks(check);
+  })());
+ const voters = Array.from({ length: 101 }, (_, i) => `voter${String(i).padStart(5, '0')}`);
   const a = mergeHype({}, { 'gate-sprint': voters.slice(0, 60) }).book;
   const b = mergeHype({}, { 'gate-sprint': voters.slice(40), [STORY_CARD]: voters.slice(0, 3) }).book;
   const ab = mergeHype(a, b).book;
@@ -4830,11 +4753,11 @@ for (let minute = 0; minute < 1440; minute++) {
 }
 check('all 1,440 minutes of the day give valid light', badMinutes === 0, `${badMinutes} bad`);
 const pools = meshesOf(full.group).find((m) => m.name === 'lamp-pools')!;
-const sign = meshesOf(full.group).find((m) => m.name === 'sign-lettering')!.material as THREE.MeshLambertMaterial;
+const gateGlow = (meshesOf(full.group).find((m) => m.name === 'signs')!.userData.sheets.glow as THREE.Color[])[SIGN_SHEETS.indexOf('lettering')];
 full.applyPalette(buildWorldPalette('00:30'));
-const litAtNight = pools.visible && sign.emissiveIntensity > 0.5 && sharedUniforms.uNight.value === 1;
+const litAtNight = pools.visible && gateGlow.r > 0.5 && sharedUniforms.uNight.value === 1;
 full.applyPalette(buildWorldPalette('12:00'));
-check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !pools.visible && sign.emissiveIntensity === 0);
+check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !pools.visible && gateGlow.r === 0);
 
 // ================================================================ Texture recovery
 console.log('\n== Pondicherry Christmas ==');
@@ -5211,8 +5134,23 @@ console.log('\n== Front campus ==');
   // Entry road: boards on posts at the verge, a speed breaker across the carriageway
   const badSigns = ROAD_SIGNS.filter((q) => roadClearance(q.x, q.z) < 0.5 || solids.some((b) => (b.tag === 'building' || b.tag === 'fence' || b.tag === 'gate') && distToSolid(q.x, q.z, b) < 0.3));
   check('the road signs stand on the verge, clear of the asphalt and the walls', badSigns.length === 0 && ROAD_SIGNS.length === 2, badSigns.map((q) => q.id).join(', ') || ROAD_SIGNS.map((q) => `${q.id} ${roadClearance(q.x, q.z).toFixed(1)} off`).join(', '));
-  const roadMesh = (full.group.children.find((o) => o.name === 'road-signs') as THREE.Mesh | undefined);
-  check('the sign faces are in the zone system, drawn within reach only', !!roadMesh?.userData.zone);
+  // all the printed signs are one mesh; each sheet still comes and goes with its own zone, so no board floats where its stall is not drawn
+  const signMesh = full.group.children.find((o) => o.name === 'signs') as THREE.Mesh;
+  const { zones, shown } = signMesh.userData.sheets as { zones: Partial<Record<SignSheet, ZoneSpec>>; shown: number[] };
+  const canteenChunk = full.group.children.find((o) => o.name === 'chunk-canteen')!;
+  const wasDrone = detailView.drone;
+  detailView.drone = false;
+  const showing = (p: { x: number; z: number }, off: number) => { full.updateDetail(new THREE.Vector3(p.x, 2, p.z + off)); return SIGN_SHEETS.filter((_, i) => shown[i] === 1); };
+  const farOff = showing(zones.canteen!, 2000);
+  const farHides = !canteenChunk.visible;
+  const byCanteen = showing(zones.canteen!, 6);
+  const nearShows = canteenChunk.visible;
+  const byRoad = showing(zones.road!, 6);
+  detailView.drone = wasDrone;
+  const sheetNo = signMesh.geometry.attributes.aSheet.array as Float32Array;
+  check('the printed signs share one draw call, and each still shows within its own reach only (the canteen board with its stall)',
+    SIGN_SHEETS.every((_, i) => sheetNo.includes(i)) && farOff.join() === 'news' && farHides && byCanteen.includes('canteen') && nearShows && byRoad.includes('road'),
+    `far off: ${farOff.join(', ')}; at the canteen: ${byCanteen.join(', ')}; at the road boards: ${byRoad.join(', ')}`);
   const ends = [-1, 1].map((k): [number, number] => [SPEED_BREAKER.x + SPEED_BREAKER.across[0] * k * (SPEED_BREAKER.width / 2 - 0.1), SPEED_BREAKER.z + SPEED_BREAKER.across[1] * k * (SPEED_BREAKER.width / 2 - 0.1)]);
   check('the speed breaker spans the carriageway, kerb to kerb', ends.every(([x, z]) => roadClearance(x, z) < 0.15) && roadClearance(SPEED_BREAKER.x, SPEED_BREAKER.z) < -2.2);
 
@@ -9059,6 +8997,8 @@ pending.push((async () => {
 // ---- Last Bench Dodge 1v1 (Throw vs Dodge) and its global scorecard (scripts/verify-dodge.checks.ts)
 pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
+// The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
+pending.push(Promise.all([...pending]).then(() => launchChecks(check)));
 
 Promise.all(pending).then(() => {
   console.log(`\n${failures ? `${failures} CHECK(S) FAILED` : 'ALL CHECKS PASSED'}`);

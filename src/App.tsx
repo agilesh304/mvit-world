@@ -29,6 +29,8 @@ import { resolveActiveSeason } from './seasons/registry';
 import { SpawnModal, loadSavedProfile, type PlayerProfile } from './ui/SpawnModal';
 import { useDailyPaper, useFreshness, usePressDay, useProgress } from './core/data/hooks';
 import { briefingDoneOn, paidRunsLeft, penInHand } from './core/data/progressRules';
+import { NUDGE, markNudge, nudgeSeen, playablesNow } from './core/world/playables';
+import { PlayableLayer } from './core/world/PlayableLayer';
 import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
 import { SEATS, VIP_SEAT_ID, freeSlot, seatNear, seatSlot, slotAt, standSpot, type Seat } from './core/world/seats';
 import { dayPartOf } from './core/scenic/dayPart';
@@ -67,11 +69,14 @@ import { beginRun, stoneNear } from './core/activities/oruKal/live';
 import { steadiness } from './core/data/freshness';
 import { playReaction } from './core/audio/voiceClips';
 import { placeLabel, useVibe } from './core/copy/VibeContext';
-import { SELFIE_POSES, selfieCamera, selfieOn, selfiePose, selfieRig, setSelfieReach, type SelfiePose, type SelfieShot } from './core/selfie/selfie';
+import { SELFIE_POSES, selfieCamera, selfieOn, selfiePose, selfieRig, setSelfieReach, type CardShot, type SelfiePose, type SelfieShot } from './core/selfie/selfie';
+import { CARD_FORMATS, cardFormat, cardPlace, cardRig, restoreSnapMode, snapMode, type CardFormat } from './core/selfie/postcard';
 import { SelfieShutter } from './core/selfie/capture';
 import { SelfieFlash, SelfieHUD } from './ui/selfie/SelfieHUD';
 import { SelfiePreview } from './ui/selfie/SelfiePreview';
 import type { SelfieCaption } from './ui/selfie/selfieCard';
+import { PostcardPreview } from './ui/selfie/PostcardPreview';
+import type { PostcardCaption } from './ui/selfie/postcardCard';
 import { SITE_URL } from './core/siteUrl';
 import { Newspaper } from './ui/daily/Newspaper';
 import { Toasts, useToasts } from './ui/Toasts';
@@ -92,6 +97,8 @@ import { holdMusicDuck } from './core/audio/musicDuck';
 import { MUSIC_DUCKS } from './core/audio/musicManifest';
 import { askRain, holdRain } from './core/world/sheru';
 import type { PtWarning } from './ui/conduct/PtWarningChip';
+import { PtCue } from './ui/conduct/PtCue';
+import { ptCallout, type PtSightEvent } from './core/world/ptSight';
 import { LAP_COACH, LAP_GATES, LAP_START, PtChase, cooldownSince, cooldownUntil, newCut, ptAlert, ptEligible, ptNightDuty, startCooldown, type PtCooldown, type PtEvent } from './core/world/ptSir';
 import { PT_LAP_ID, ptLap } from './core/activities/ptLap';
 import { createStore } from './core/activities/store';
@@ -326,6 +333,8 @@ export function App() {
   }, []);
   /** Clipping the ID on needs the guards, set up further down */
   const wearIdRef = useRef<() => void>(() => {});
+  /** The courtyard's photo spot needs the camera, set up further down */
+  const postcardRef = useRef<() => void>(() => {});
   /** Feeding and patting Biscuit need the snack in hand and the toasts, set up further down */
   const dogActs = useRef({ feed: () => {}, pat: () => {} });
   /** Prof. Bora's horn and a word with him need the errand and the toasts, set up further down */
@@ -346,6 +355,7 @@ export function App() {
       if (which === 'canteen') return openCanteen();
       if (which === 'classroom') return classroomRef.current.enter();
       if (which === 'cricket') return cricketRef.current();
+      if (which === 'postcard') return postcardRef.current();
       if (which === 'ride') return cycleActs.current.mount();
       if (which === 'get-off') return cycleActs.current.end('off');
       if (which === 'hop-on') return pillionActs.current.on();
@@ -593,6 +603,20 @@ export function App() {
     }, 4000);
     return () => window.clearTimeout(timer);
   }, [newsAllowed, hasArrived, titleOn, roaming, say]);
+  // What can be played now (core/world/playables.ts): the rings, the map's dots, and on a first visit one nudge to the nearest of them. Not in
+  // shots or films, like the news (`&guide=1` shows it in a shot)
+  const plays = useMemo(() => playablesNow(activeSeason.id === 'christmas'), [activeSeason.id]);
+  const guideShot = searchParams.get('guide') === '1';
+  const [nudging, setNudging] = useState(false);
+  useEffect(() => {
+    if (CINE || !hasArrived || titleOn || (!guideShot && (searchParams.has('autospawn') || nudgeSeen()))) return;
+    const timer = window.setTimeout(() => setNudging(true), NUDGE.after * 1000);
+    return () => window.clearTimeout(timer);
+  }, [hasArrived, titleOn, guideShot, searchParams]);
+  const nudgeDone = useCallback(() => {
+    markNudge();
+    setNudging(false);
+  }, []);
   finishSnack.current = (id, swapped = false) => {
     const snack = snackById(id);
     if (!snack) return;
@@ -733,7 +757,7 @@ export function App() {
           break;
         case 'gate-remind':
           sfx.whistle();
-          if (once('remind', 9)) sayCopy((c) => c.guards.remind(style));
+          if (!ptChasing && once('remind', 9)) sayCopy((c) => c.guards.remind(style)); // one worry at a time
           break;
         case 'gate-skip':
           sfx.whistle(true);
@@ -1015,6 +1039,7 @@ export function App() {
       sfx.hello(true);
       sfx.buzz(30);
       if (g.kind === 'selfie' && selfieAllowedRef.current) {
+        snapMode.set('selfie'); // a postcard is one player's: this one is with them
         setSelfieReach('stick');
         startSelfieRef.current();
         sayCopy((c) => c.person.selfieJoined(p.card.name));
@@ -1365,6 +1390,8 @@ export function App() {
   const rainNow = useCallback(() => sheruActs.current.rain(), []);
   const nearSheru = VIP_ON && Math.hypot(playerPosRef.current.x - SHERU_AT[0], playerPosRef.current.z - SHERU_AT[1]) < SHERU_SELFIE_RANGE;
   const [selfieShot, setSelfieShot] = useState<SelfieShot | null>(null);
+  const [cardShot, setCardShot] = useState<{ shot: CardShot; caption: PostcardCaption } | null>(null);
+  cardRig.christmas = activeSeason.id === 'christmas';
   const [flash, setFlash] = useState(0);
   const shutterBusy = useRef(false);
   useEffect(() => {
@@ -1373,6 +1400,8 @@ export function App() {
   useEffect(() => {
     if (!selfieMode) {
       setSelfieShot(null);
+      setCardShot(null);
+      restoreSnapMode();
       return;
     }
     // a locked sprint must not run on behind it, and a student's card closes
@@ -1392,7 +1421,10 @@ export function App() {
   startSelfieRef.current = startSelfie;
   const selfieAllowedRef = useRef(selfieAllowed);
   selfieAllowedRef.current = selfieAllowed;
-  const retakeSelfie = useCallback(() => setSelfieShot(null), []);
+  const retakeSelfie = useCallback(() => {
+    setSelfieShot(null);
+    setCardShot(null);
+  }, []);
   /**
    * The shutter: the frame is copied (capture.ts) as soon as the camera has come all the way into the selfie (a press while it is still on
    * its way waits up to a second for it), the flash plays, and the preview opens once the flash has faded
@@ -1410,36 +1442,62 @@ export function App() {
         requestAnimationFrame(fire);
         return;
       }
-      shoot();
+      shootRef.current();
     };
     fire();
   }, []);
+  /** What is printed on a postcard: the place where the player stands, in their voice, and their name if they typed one */
+  const postcardHere = () => {
+    if (!selfieAllowed) return;
+    snapMode.set('card');
+    cardRig.want = 'buddha';
+    startSelfie();
+  };
+  postcardRef.current = postcardHere;
+  const cardCaption = (): PostcardCaption => {
+    const at = cardPlace(playerPosRef.current.x, playerPosRef.current.z, cardRig.christmas);
+    const t = COPY[vibe];
+    const place = onSleigh ? t.sleigh.skySelfie : at === 'tower' || at === 'tree' ? t.postcard.places[at] : placeLabel(t, detectDistrict(playerPosRef.current.x, playerPosRef.current.z));
+    return { brand: 'MVIT World Beta', place, name: profile.name.trim(), site: SITE_URL.replace(/^https?:\/\//, '') };
+  };
   const shoot = () => {
-    const shot = selfieCamera.capture?.() ?? null;
+    const card = snapMode.get() === 'card';
+    const cards = card ? (selfieCamera.card?.() ?? null) : null;
+    const caption = cardCaption();
+    const shot = card ? null : (selfieCamera.capture?.() ?? null);
     sfx.unlock();
     sfx.shutter();
     setFlash((n) => n + 1);
     selfieRig.shots++;
     window.setTimeout(() => {
       shutterBusy.current = false;
-      if (shot && selfieOn.get()) setSelfieShot(shot);
+      if (!selfieOn.get()) return;
+      if (cards) setCardShot({ shot: cards, caption });
+      else if (shot) setSelfieShot(shot);
     }, 420);
   };
+  const shootRef = useRef(shoot);
+  shootRef.current = shoot;
   const selfieCaption = useMemo<SelfieCaption>(
     () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
     [vibe, district, palette.timeLabel, onSleigh]
   );
-  // For shots: `?selfie=1` raises the phone after arrival, with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
+  // For shots: `?selfie=1` raises the phone after arrival (`?selfie=card`: a postcard, `&fmt=story|wide`), with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
   // `&spitch=N`; `&snap=1` presses the shutter too (the frame and the look come from the saved choice, see the shots' `storage`)
   const selfieShotParams = useRef(searchParams.has('selfie'));
   useEffect(() => {
     if (!hasArrived || !selfieShotParams.current) return;
-    selfieShotParams.current = false;
     const pose = searchParams.get('pose') as SelfiePose | null;
     if (pose && SELFIE_POSES.includes(pose)) selfiePose.set(pose);
     if (searchParams.get('reach') === 'stick') setSelfieReach('stick');
+    snapMode.set(searchParams.get('selfie') === 'card' ? 'card' : 'selfie');
+    const fmt = searchParams.get('fmt') as CardFormat | null;
+    if (fmt && CARD_FORMATS.includes(fmt)) cardFormat.set(fmt);
     const timers = [
-      window.setTimeout(() => selfieOn.set(true), 2500),
+      window.setTimeout(() => {
+        selfieShotParams.current = false;
+        selfieOn.set(true);
+      }, 2500),
       window.setTimeout(() => {
         const yaw = Number(searchParams.get('syaw'));
         const pitch = Number(searchParams.get('spitch'));
@@ -1826,6 +1884,20 @@ export function App() {
     }
   };
   const onPtEvents = useCallback((events: PtEvent[]) => ptEvents.current(events), []);
+  /** What he sees (ptSight.ts): the sting when he spots the player, one line as they slip away. Sound and buzz keep to the mute button (sfx) */
+  const onPtSight = useCallback((events: PtSightEvent[]) => {
+    for (const e of events) {
+      if (e === 'spotted') {
+        ptCallout.set(null); // the last chase's line does not play again
+        sfx.spotted();
+        sfx.buzz(60);
+      } else if (e === 'seen-again') sfx.buzz(25);
+      else {
+        sfx.slipAway();
+        ptCallout.set({ n: (ptCallout.get()?.n ?? 0) + 1, kind: e });
+      }
+    }
+  }, []);
   /** Biscuit was following when the cut-scene moved the player: it comes along to the start line */
   const dogAlong = useRef(false);
   const ptCut = useRef<(what: 'move' | 'end') => void>(() => {});
@@ -2249,7 +2321,8 @@ export function App() {
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
           <BikeLayer high={quality.highDetail} onBack={onBikeBack} />
-          <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onCut={onPtCut} cutView={cutView} />
+          <PlayableLayer list={plays} hidden={CINE || titleOn || !hasArrived || session !== null || seat !== null || cutOn || onSleigh} />
+          <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onSight={onPtSight} onCut={onPtCut} cutView={cutView} />
           {VIP_ON && <SheruLayer high={quality.highDetail} />}
           </>
           )}
@@ -2305,6 +2378,8 @@ export function App() {
         onCycleCamera={cycleCameraMode}
         visible={roaming && !hudHidden && !asleep && !selfieMode}
         onSelfie={selfieAllowed && !riding ? startSelfie : undefined}
+        plays={plays}
+        onNudgeDone={nudging && !session && !seat && !riding && !pillion && !onSleigh ? nudgeDone : undefined}
         onBell={riding && roaming ? ringBell : undefined}
         playerPosRef={playerPosRef}
         district={district}
@@ -2461,13 +2536,19 @@ export function App() {
           <ConductBanner shot={banner} onDone={dropBanner} />
         </Toasts>
       )}
+      {roaming && !hudHidden && !asleep && !cutOn && !selfieMode && <PtCue playerPosRef={playerPosRef} headingDeg={headingDeg} />}
       {/* the ⛶ button's helper: Instagram's browser never turns, so it says how to open the page outside it (core/fullscreen.ts) */}
       <ScreenHelp />
       {snapping && <SnapOverlay isTouchDevice={quality.isTouchDevice || forceTouch} onDone={endSnap} />}
-      {selfieMode && !selfieShot && (
+      {selfieMode && !selfieShot && !cardShot && (
         <SelfieHUD isTouchDevice={quality.isTouchDevice || forceTouch} onShutter={takeSelfie} onExit={endSelfie} onRain={nearSheru ? rainNow : undefined} />
       )}
       {flash > 0 && <SelfieFlash key={flash} />}
+      <OverlayBoundary name="postcard" resetKey={cardShot?.caption.place ?? null} onError={retakeSelfie}>
+        {selfieMode && cardShot && (
+          <PostcardPreview shot={cardShot.shot} caption={cardShot.caption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
+        )}
+      </OverlayBoundary>
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}

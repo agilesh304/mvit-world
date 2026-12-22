@@ -2,7 +2,8 @@ import { useEffect, type FC } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { livePlayer } from '../controller/livePlayer';
-import { SELFIE, selfieCamera, type SelfieShot } from './selfie';
+import { SELFIE, cardLens, selfieCamera, selfieRig, type CardShot, type SelfieShot } from './selfie';
+import { CARD, CARD_FORMATS, CARD_SIZE } from './postcard';
 
 /**
  * The shutter. No `preserveDrawingBuffer` (that would copy the whole picture every frame, and switching it needs a new canvas and every
@@ -51,6 +52,50 @@ export function captureFrame(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera
   return { canvas: out, face };
 }
 
+const _lensPos = new THREE.Vector3();
+const _lensLook = new THREE.Vector3();
+const _lensQuat = new THREE.Quaternion();
+/**
+ * The postcard's shutter: the drawing buffer is set to each finished size in turn (never the page's layout), the frame drawn through a lens of
+ * that shape at the very spot the live one stands, and copied. Two frames, then the screen's own size again, all under the flash
+ */
+export function captureCard(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): CardShot | null {
+  if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera || !selfieRig.lensOk) return null;
+  const ratio = gl.getPixelRatio();
+  gl.getSize(_size);
+  const [w0, h0] = [_size.x, _size.y];
+  if (!(w0 > 0 && h0 > 0)) return null;
+  const shots: Partial<CardShot> = {};
+  const lens = new THREE.PerspectiveCamera(50, 1, 0.06, (camera as THREE.PerspectiveCamera).far);
+  lens.layers.mask = camera.layers.mask;
+  try {
+    for (const format of CARD_FORMATS) {
+      const { width, height } = CARD_SIZE[format];
+      cardLens(_lensPos, _lensLook, selfieRig.head, selfieRig.yaw, selfieRig.pitch, selfieRig.reachNow, format, _lensQuat);
+      lens.position.copy(_lensPos);
+      lens.quaternion.copy(_lensQuat);
+      lens.fov = CARD.fov[format];
+      lens.aspect = width / height;
+      lens.updateProjectionMatrix();
+      lens.updateMatrixWorld(true);
+      gl.setDrawingBufferSize(width, height, 1);
+      gl.render(scene, lens);
+      const out = document.createElement('canvas');
+      out.width = width;
+      out.height = height;
+      const ctx = out.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(gl.domElement, 0, 0, width, height);
+      shots[format] = out;
+    }
+  } catch {
+    return null;
+  } finally {
+    gl.setDrawingBufferSize(w0, h0, ratio);
+  }
+  return shots as CardShot;
+}
+
 /** Inside the Canvas: lends the HUD the renderer, the scene and the camera for the shutter */
 export const SelfieShutter: FC = () => {
   const gl = useThree((s) => s.gl);
@@ -58,9 +103,12 @@ export const SelfieShutter: FC = () => {
   const camera = useThree((s) => s.camera);
   useEffect(() => {
     const take = () => captureFrame(gl, scene, camera);
+    const card = () => captureCard(gl, scene, camera);
     selfieCamera.capture = take;
+    selfieCamera.card = card;
     return () => {
       if (selfieCamera.capture === take) selfieCamera.capture = null;
+      if (selfieCamera.card === card) selfieCamera.card = null;
     };
   }, [gl, scene, camera]);
   return null;

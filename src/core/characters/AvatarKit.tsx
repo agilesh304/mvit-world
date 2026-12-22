@@ -15,6 +15,7 @@ import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatri
 import { SPLASH } from '../league/leagueRules';
 import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroArmLength, heroEnabled, heroHand, heroShoulderP, poseHero, type HeroPose } from './heroRig';
 import { WEAR_MASK } from '../data/wardrobe';
+import { CARD, snapMode } from '../selfie/postcard';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 import { loungeWarmth } from '../world/vipCorner';
 import { BIKE, bikeLive } from '../world/bicycle';
@@ -283,6 +284,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // Selfie Mode (core/selfie): the hero raises the phone and poses; the old body only has the wave to offer
     const selfie = lg ? 0 : selfieRig.shown * selfieRig.shown * (3 - 2 * selfieRig.shown);
     const pose = SELFIE_POSES.indexOf(selfiePose.get());
+    const card = snapMode.get() === 'card';
     if (!hero && selfie > 0.5 && pose === 1) setAvatarWave(body, 0, selfie);
     else if (wave > 0) setAvatarWave(body, 0, wave);
     // the old body greets with the arm it has: held out in front
@@ -356,6 +358,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         selfiePose: pose,
         selfiePitch: selfieRig.pitch,
         selfieHand: null,
+        // a postcard: no phone, both arms free, the head turned to the lens in front
+        selfieFree: card,
+        selfieTurn: card ? CARD.side : undefined,
         greet: greetArm,
         greetHand: null,
         ride,
@@ -369,7 +374,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       }
       // the phone arm runs out of the picture's bottom edge, to the hand that is holding the lens (selfie.ts)
       const group = body3.current;
-      if (selfie > 0 && selfieRig.lensOk && group) {
+      if (selfie > 0 && !card && selfieRig.lensOk && group) {
         group.updateWorldMatrix(true, false);
         _toBody.copy(group.matrixWorld).invert();
         _lens.copy(selfieRig.lens).applyMatrix4(_toBody);
@@ -388,7 +393,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       u.uWarm.value = lg ? 0 : 0.45 * loungeWarmth(livePlayer.x, livePlayer.z);
       // the selfie's phone in the hand on its way up and down (at the top the lens is the phone), on the stick if it is out, and a flash
       // of the screen at each shutter press
-      u.uPhone.value = selfie > 0.3 && selfieRig.shown < PHONE_HIDE ? 1 : 0;
+      u.uPhone.value = !card && selfie > 0.3 && selfieRig.shown < PHONE_HIDE ? 1 : 0;
       u.uStick.value = selfieRig.reach > (SELFIE.reach.arm + SELFIE.reach.stick) / 2 ? 1 : 0;
       if (selfieRig.shots !== shutter.seen) {
         shutter.seen = selfieRig.shots;
@@ -418,7 +423,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // out of the eyes (body gone, not a scene's shot): in the corner of the picture instead of the hand
     peek.on = !lg && hand.shown && carry.id !== null && liveView.eyes > 0.6 && fadeRef.current >= 0 && fadeRef.current <= 0.1;
     peek.arm = hand.arm;
-    // the snack waits out of sight while that hand holds the phone (the lens: nothing of it in the picture)
+    // the snack waits out of sight while that hand holds the phone (the lens: nothing of it in the picture), and through a postcard's poses
     held.visible = !lg && hand.shown && carry.id !== null && selfie < 0.05 && (peek.on || (fadeRef.current > 0.1 && wave === 0));
     if (held.visible && !peek.on) {
       if (hero) heroHand(hero, held.position);

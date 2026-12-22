@@ -103,7 +103,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
             onMouseEnter={() => setFocus(i)}
             onFocus={() => setFocus(i)}
             aria-expanded={item === 'customize' || item === 'settings' || item === 'credits' ? panel === item : undefined}
-            className={`title-item ${focus === i ? 'title-item-on' : ''}`}
+            className={`title-item ${item === 'enter' ? 'title-item-main' : ''} ${focus === i ? 'title-item-on' : ''}`}
           >
             <span>{t.menu[item]}</span>
             {item === 'league' && <span className="title-tag">{t.leagueTag}</span>}
@@ -115,7 +115,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
       <div className="title-bottom">
         <div className="title-bar">
           <label className="title-field">
-            <span className="title-key">{t.name}:</span>
+            <span className="title-key">{t.name}</span>
             <input
               value={profile.name}
               maxLength={24}
@@ -127,26 +127,27 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
             />
           </label>
           <span className="title-sep" aria-hidden="true" />
-          <div className="title-field" role="radiogroup" aria-label={copy.arrival.dept}>
-            <span className="title-key">{t.dept}:</span>
-            {DEPT_OPTIONS.map((d) => (
-              <button key={d.dept} type="button" role="radio" aria-checked={d.dept === dept.dept} onClick={() => pickDept(d)} className={`title-pick ${d.dept === dept.dept ? 'title-pick-on' : ''}`}>
-                <span className="title-dot" style={{ background: d.color }} aria-hidden="true" />
-                {d.dept === dept.dept ? `[${d.dept}]` : d.dept}
-              </button>
-            ))}
-          </div>
-          <span className="title-sep" aria-hidden="true" />
-          <div className="title-field" role="radiogroup" aria-label={copy.arrival.style}>
-            <span className="title-key">{t.avatar}:</span>
-            {AVATAR_STYLES.map((s, i) => (
-              <React.Fragment key={s}>
-                {i > 0 && <span className="title-pipe" aria-hidden="true">|</span>}
-                <button type="button" role="radio" aria-checked={s === profile.style} onClick={() => onProfile({ ...profile, style: s })} className={`title-pick ${s === profile.style ? 'title-pick-on' : ''}`}>
-                  {s === profile.style ? `[ ${copy.arrival.styles[s]} ]` : copy.arrival.styles[s]}
+          <div className="title-field title-field-avatar" role="radiogroup" aria-label={copy.arrival.style}>
+            <span className="title-key">{t.avatar}</span>
+            <span className="title-picks">
+              {AVATAR_STYLES.map((s) => (
+                <button key={s} type="button" role="radio" aria-checked={s === profile.style} onClick={() => onProfile({ ...profile, style: s })} className={`title-pick ${s === profile.style ? 'title-pick-on' : ''}`}>
+                  {copy.arrival.styles[s]}
                 </button>
-              </React.Fragment>
-            ))}
+              ))}
+            </span>
+          </div>
+          <span className="title-sep title-sep-wide" aria-hidden="true" />
+          <div className="title-field title-field-dept" role="radiogroup" aria-label={copy.arrival.dept}>
+            <span className="title-key">{t.dept}</span>
+            <span className="title-picks">
+              {DEPT_OPTIONS.map((d) => (
+                <button key={d.dept} type="button" role="radio" aria-checked={d.dept === dept.dept} onClick={() => pickDept(d)} className={`title-pick ${d.dept === dept.dept ? 'title-pick-on' : ''}`}>
+                  <span className="title-dot" style={{ background: d.color }} aria-hidden="true" />
+                  {d.dept}
+                </button>
+              ))}
+            </span>
           </div>
         </div>
         <div className="title-foot">

@@ -724,6 +724,67 @@ export function createFoliageMaterials(high = true): { material: THREE.Material;
   return { material, depth };
 }
 
+// ---------------------------------------------------------------- Signs
+
+/**
+ * Every printed sign of the campus with one material and one draw call: up to five textures, chosen per vertex by `aSheet` (campusScene.ts
+ * `SIGN_SHEETS`). `glow` is each sheet's own light (its picture times this colour), `shown` 0 folds a sheet away. The first sheet is cut-out
+ * lettering and keeps its alpha; the others are solid boards.
+ */
+export function createSignMaterial(sheets: readonly THREE.Texture[]): { material: THREE.Material; glow: THREE.Color[]; shown: number[] } {
+  const glow = sheets.map(() => new THREE.Color(0, 0, 0));
+  const shown = sheets.map(() => 1);
+  const material = new THREE.MeshLambertMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  material.name = 'campus-signs';
+  const n = sheets.length;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uSheetGlow: { value: glow }, uSheetShown: { value: shown } });
+    sheets.forEach((t, i) => { shader.uniforms[`uSheet${i}`] = { value: t }; });
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aSheet;
+        uniform vec3 uSheetGlow[${n}];
+        uniform float uSheetShown[${n}];
+        varying vec2 vSheetUv;
+        varying float vSheet;
+        varying vec3 vSheetGlow;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        int sheet = int(aSheet + 0.5);
+        vSheetUv = uv;
+        vSheet = aSheet;
+        vSheetGlow = uSheetGlow[sheet];`
+      )
+      // a sheet out of reach: all its corners at one point behind the lens, so nothing of it is drawn
+      .replace('#include <project_vertex>', '#include <project_vertex>\nif (uSheetShown[sheet] < 0.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        ${sheets.map((_, i) => `uniform sampler2D uSheet${i};`).join('\n')}
+        varying vec2 vSheetUv;
+        varying float vSheet;
+        varying vec3 vSheetGlow;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `vec2 sdx = dFdx(vSheetUv); // taken before the branch: a texture lookup inside one has no slopes of its own
+        vec2 sdy = dFdy(vSheetUv);
+        vec4 printed = vec4(0.0);
+        ${sheets.map((_, i) => `${i ? 'else ' : ''}${i < n - 1 ? `if (vSheet < ${i}.5) ` : ''}printed = textureGrad(uSheet${i}, vSheetUv, sdx, sdy);`).join('\n')}
+        if (vSheet > 0.5) printed.a = 1.0;
+        diffuseColor *= printed;`
+      )
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += printed.rgb * vSheetGlow;');
+  };
+  material.customProgramCacheKey = () => `campus-signs-${n}`;
+  return { material, glow, shown };
+}
+
 // ---------------------------------------------------------------- Railings, decals
 
 export function createRailingMaterial(): THREE.Material {

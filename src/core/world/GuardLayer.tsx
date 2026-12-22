@@ -303,7 +303,7 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       const markAt = _v.set(pose.x, 1.98 + (still ? 0 : Math.sin(time * 3.2) * 0.04), pose.z);
       const face = Math.atan2(_cam.x - pose.x, _cam.z - pose.z);
       for (const [part, shown] of [[GPART.MARK_Q, g.mark === 'q'], [GPART.MARK_X, g.mark === 'x']] as const) {
-        if (shown) M[part].compose(markAt, _q.setFromAxisAngle(_up, face), _s.setScalar(size));
+        if (shown && !selfieHidesOverlays()) M[part].compose(markAt, _q.setFromAxisAngle(_up, face), _s.setScalar(size));
         else M[part].makeScale(0, 0, 0);
       }
     });

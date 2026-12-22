@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { createStore } from '../activities/store';
+import { CARD, cardAspect, cardRig, inCardWay, snapMode, type CardFormat } from './postcard';
 
 /**
  * Selfie Mode: the lens is the phone in the hero's stretched hand, the hero low in one corner, the place behind them. Works anywhere on the open campus (App says where it may
  * start). The rig is plain numbers shared by the HUD (outside the Canvas) and Player (inside it); `selfieLens()` is the framing, pure, so verify
- * can test it. The capture itself is capture.ts.
+ * can test it. The capture itself is capture.ts. The camera button's other mode, the campus postcard (the lens a few steps away, the whole
+ * avatar in the picture), shares all of this: `snapMode` in postcard.ts says which one is on.
  */
 export type SelfiePose = 'chill' | 'wave' | 'flex';
 export const SELFIE_POSES: readonly SelfiePose[] = ['chill', 'wave', 'flex'];
@@ -58,11 +60,16 @@ export const selfieRig = {
   quat: new THREE.Quaternion(),
   aspect: 1,
   lensOk: false,
+  /** the face, and the lens's distance after walls: the postcard's two shapes are framed from them at the shutter (capture.ts) */
+  head: new THREE.Vector3(),
+  reachNow: SELFIE.reach.arm as number,
 };
 
 /** The game's own marks in the world (guards' vision cones, Oru Kal's ring and chevron, an errand's beacon, the papers' flags) step aside
  *  while the selfie camera is out: they are not part of the place, and would be in the photo */
 export const selfieHidesOverlays = (): boolean => selfieRig.shown > 0;
+/** A campus student who would stand in the postcard's way (postcard.ts) */
+export const outOfPicture = (x: number, z: number): boolean => selfieRig.shown > 0.4 && selfieRig.lensOk && snapMode.get() === 'card' && inCardWay(selfieRig.lens, selfieRig.head, x, z);
 
 export function setSelfieReach(reach: SelfieReach): void {
   selfieReach.set(reach);
@@ -73,17 +80,23 @@ export function setSelfieReach(reach: SelfieReach): void {
 export function selfieDrag(dx: number, dy: number, touch: boolean): void {
   const k = touch ? SELFIE.drag.touch : SELFIE.drag.mouse;
   if (Number.isFinite(dx)) selfieRig.yaw -= dx * k;
-  if (Number.isFinite(dy)) selfieRig.pitch = THREE.MathUtils.clamp(selfieRig.pitch + dy * k * 0.7, SELFIE.pitch.min, SELFIE.pitch.max);
+  const tilt = snapMode.get() === 'card' ? CARD.pitch : SELFIE.pitch;
+  if (Number.isFinite(dy)) selfieRig.pitch = THREE.MathUtils.clamp(selfieRig.pitch + dy * k * 0.7, tilt.min, tilt.max);
 }
 
-/** The mouse wheel: anywhere between the arm and the stick */
+/** The mouse wheel: anywhere between the arm and the stick; a postcard's lens steps back and forth */
 export function selfieZoom(delta: number): void {
   if (!Number.isFinite(delta)) return;
+  if (snapMode.get() === 'card') {
+    cardRig.reach = THREE.MathUtils.clamp(cardRig.reach + delta * 3, CARD.reach.min, CARD.reach.max);
+    return;
+  }
   selfieRig.reach = THREE.MathUtils.clamp(selfieRig.reach + delta, SELFIE.reach.arm, SELFIE.reach.stick);
 }
 
-/** Which way the hero faces (the model's yaw: forward is (sin, cos)) for a lens at bearing `yaw`: the lens over the left hand */
-export const selfieFacing = (yaw: number): number => yaw - SELFIE.side;
+/** Which way the hero faces (the model's yaw: forward is (sin, cos)) for a lens at bearing `yaw`: the lens over the left hand (a postcard:
+ *  turned a little into the picture) */
+export const selfieFacing = (yaw: number, side: number = SELFIE.side): number => yaw - side;
 
 const _d = new THREE.Vector3();
 const _c = new THREE.Vector3();
@@ -93,17 +106,23 @@ const _y = new THREE.Vector3(0, 1, 0);
 const _x = new THREE.Vector3(1, 0, 0);
 const tanHalf = (fovDeg: number): number => Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2);
 export const selfiePlace = (aspect: number): readonly [number, number] => (aspect < 1 ? SELFIE.place.portrait : SELFIE.place.landscape);
+/** What a lens sees with, and where the face goes in its picture; the selfie's own by the picture's shape, unless a postcard gives its own */
+export interface LensView {
+  fov: number;
+  place: readonly [number, number];
+}
+const CARD_VIEW: Record<CardFormat, LensView> = { story: { fov: CARD.fov.story, place: CARD.place.story }, wide: { fov: CARD.fov.wide, place: CARD.place.wide } };
 
 /**
  * The lens: `pos` at `reach` from the face at `head`, bearing `yaw`, `pitch` above it; `look` a point straight ahead of the lens. The view
  * is turned (yaw, then pitch, no roll) so the face lands on `place` in the picture: low and to the side, whatever the lens's height or the
- * screen's shape. `quat` (optional) is that turn, as a camera's quaternion
+ * screen's shape. `quat` (optional) is that turn, as a camera's quaternion; `view` (optional) another field of view and place than the selfie's
  */
-export function selfieLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.Vector3, yaw: number, pitch: number, reach: number, aspect: number, quat?: THREE.Quaternion): void {
+export function selfieLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.Vector3, yaw: number, pitch: number, reach: number, aspect: number, quat?: THREE.Quaternion, view?: LensView): void {
   const c = Math.cos(pitch);
   pos.set(head.x + Math.sin(yaw) * c * reach, head.y + Math.sin(pitch) * reach, head.z + Math.cos(yaw) * c * reach);
-  const tv = tanHalf(selfieFov(aspect));
-  const [fx, fy] = selfiePlace(aspect);
+  const tv = tanHalf(view ? view.fov : selfieFov(aspect));
+  const [fx, fy] = view ? view.place : selfiePlace(aspect);
   // the face's direction in the camera (looking down -Z) and in the world: pitch the one to the other's height, then yaw it round
   _c.set(fx * tv * aspect, fy * tv, -1).normalize();
   _d.subVectors(head, pos).normalize();
@@ -118,6 +137,11 @@ export function selfieLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.
   _q.setFromAxisAngle(_y, th).multiply(_qx.setFromAxisAngle(_x, ph));
   if (quat) quat.copy(_q);
   look.set(0, 0, -1).applyQuaternion(_q).add(pos);
+}
+
+/** The postcard's lens for one of its shapes: the finished picture's own frame, whatever the screen it is lined up on */
+export function cardLens(pos: THREE.Vector3, look: THREE.Vector3, head: THREE.Vector3, yaw: number, pitch: number, reach: number, format: CardFormat, quat?: THREE.Quaternion): void {
+  selfieLens(pos, look, head, yaw, pitch, reach, cardAspect(format), quat, CARD_VIEW[format]);
 }
 
 const _l = new THREE.Vector3();
@@ -159,4 +183,6 @@ export interface SelfieShot {
   canvas: HTMLCanvasElement;
   face: { x: number; y: number };
 }
-export const selfieCamera: { capture: (() => SelfieShot | null) | null } = { capture: null };
+/** A postcard's shutter: the same moment in both shapes, so the preview can switch between them */
+export type CardShot = Record<CardFormat, HTMLCanvasElement>;
+export const selfieCamera: { capture: (() => SelfieShot | null) | null; card: (() => CardShot | null) | null } = { capture: null, card: null };

@@ -4,7 +4,7 @@ import type { ActivitySession } from '../core/activities/types';
 import { voice } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
 
-const METRES_PER_UNIT = 1.2;
+export const METRES_PER_UNIT = 1.2;
 const HURRY_SECONDS = 15;
 
 /** Clockwise turn, in degrees, of an arrow that starts out pointing straight ahead. Heading 0 looks along -Z and grows to the left */
