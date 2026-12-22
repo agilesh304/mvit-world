@@ -1,12 +1,45 @@
 # Handoff
 
-_Last updated: 2026-12-22 (beta launch polish on `feat/beta-launch-polish`, Preview only; Production is still merge `1fe3518`, deployment `f7355aef`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (beta launch polish live: Production is merge `84fca5d`, deployment `e77368c4`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-22 (latest): Beta launch polish for the Instagram Reel traffic, branch `feat/beta-launch-polish` (from `main` `5b64370`), commit
-  `f940f91`. NOT pushed, NOT merged. Production, `preview`, `workers/campus-room`, root `wrangler.jsonc` and live VOTES KV untouched.**
+- **2026-12-22 (latest): Beta launch polish SHIPPED to Production on the user's word.** `feat/beta-launch-polish` (tip `e18c455`, pushed)
+  merged into `main` as **`84fca5d`**; tsc / verify 571 / build clean on the branch and again on `main`. **Production deployment `e77368c4`**
+  (https://e77368c4.mvit-world.pages.dev), serving `index-BQ4aorUS.js`. Root `wrangler.jsonc` and `workers/campus-room` untouched; no voter key
+  in VOTES KV was written, changed or deleted by us.
+  - **Draw calls 59 -> 53 of 60** (`e18c455`; dearest frame on Full: shadow redraw with 7 remote heroes near; Fast 50). The five printed-sign
+    meshes are one (`signs`, `createSignMaterial`; every sheet keeps its own reach) and the light chunks props, APJ Space and the north and south
+    neighbours are one (`JOINED_CHUNKS`). Verify now fails above 55. Every sign was looked at headless (`npm run shots -- signs-`). The rings were
+    already one call and PT Sir's red mark is HTML (none).
+  - **Votes:** `functions/api/votes.ts` needed no change: the voter key is written first and a refused summary write only leaves the vote `owed`. New
+    verify check: 20 voters at once at four data centres while KV answers 429 for, then refuses, the summary key (none lost, none counted twice,
+    no new listing).
+  - **Read-only checks on Production (no test votes):** `/` and its bundle 200; the room socket opens in ~100 ms, ping/pong ~60 ms (no `hi`);
+    `/api/votes` 200, 31 cards and 753 votes, none lost against a snapshot taken just before the deploy; `/api/config` 200, `/api/visits` 200
+    (623) with our Origin (403 without, as designed). **The summary key seeded cleanly:** the edge copy
+    from the old code answered (`HIT`) until its 5 minutes were up, then one `MISS` at 19:20 (the one listing, which wrote `summary:v1`), `HIT`,
+    and at 19:25 `KV` (one `get()` of the summary): the same 31 cards and 753 votes each time.
+  - **`preview` synced:** `main` merged as `7b798cb` (three small conflicts, both sides kept; New Year CSS, sparklers, DO room, Bench Dodge, update
+    check, postcard, rings and PT Sir's cue all in). **With New Year on: 53 of 60 draw calls** on Full, 50 on Fast. tsc / verify 585 / build clean,
+    pushed; Preview-only deploy `6f48265d` (alias https://preview.mvit-world.pages.dev, `index-AF1iYChB.js`).
+  - **Supabase:** `supabase/002_nextgen.sql` **now answers**: `/api/board/top?game=dodge` returns real rows with names for `all` and `today`
+    (it was `{"rows":null}` / PGRST202 earlier today), so the Bench Dodge scoreboard shows. If it ever reads null again: run the whole of 002 in
+    the SQL Editor (idempotent), read any error, then `notify pgrst, 'reload schema';`. `snitch_record` in it is still called by nothing.
+  - **`tmp_osm/` deleted** (never tracked by git).
+  - **Branches:**
+    | Branch | Where it stands |
+    |---|---|
+    | `main` | Production, `84fca5d` + this handoff |
+    | `preview` | New Year 2027, synced with `main` as `7b798cb`, deploy `6f48265d`; never on Production until the user approves New Year |
+    | `feat/beta-launch-polish` `e18c455` | merged, pushed |
+    | `chore/mvit-beta-christmas-reels` `834cb5c` | pushed, **NOT merged** (2 commits: `?reel=santa`, `?reel=xmas`, the Colab T4 notebook in `scripts/reels/`; not run on a real Colab yet). Its own `docs/HANDOFF.md` has the details; expect a conflict there if it is ever merged |
+    | `fix/pwa-update-check`, `feat/dodge-duel-board`, `feat/campus-room`, `feat/duel-invites` | merged, pushed |
+    | `feat/ground-league`, `feat/trailer`, `feat/ux-polish`, `fix/votes-kv-list`, `fix/fullscreen-presence`, `hotfix/chat-send-lock` | merged, local only; safe to delete when the user says so |
+  - **Not tested:** sharing the postcard from a real iPhone and Android (Instagram Stories, WhatsApp Status, inside Instagram's own browser).
+- **2026-12-22 (earlier): Beta launch polish for the Instagram Reel traffic, branch `feat/beta-launch-polish` (from `main` `5b64370`), commit
+  `f940f91`** (shipped in the entry above).
   Preview deploy **`a39c9c6c`** (https://a39c9c6c.mvit-world.pages.dev, alias https://feat-launch.mvit-world.pages.dev, `index-BQW36S7r.js`). tsc clean, verify ALL CHECKS PASSED (568: 13 new in `scripts/verify-launch.checks.ts`, one old vote check replaced), build exit 0.
-  Worst view 48 draw calls, 52 on a shadow frame, 59 with 7 remote heroes in it (limit 60; the rings are the one new call).
+  Worst view 48 draw calls, 52 on a shadow frame, 59 with 7 remote heroes in it at that point (the rings are the one new call).
   - **Campus postcard:** the camera button opens Postcard first (C or the switch: Selfie). One press takes a 9:16 Story and a 16:9 landscape
     through their own lens; brand, place, optional name and address printed inside Instagram's safe zone, no border. Phones share the PNG file
     alone (Instagram and WhatsApp take it), everything else downloads. A new spot in the courtyard ("postcard", pink ring) opens it lined up on
@@ -18,15 +51,13 @@ _Last updated: 2026-12-22 (beta launch polish on `feat/beta-launch-polish`, Prev
   - **Landing and first buttons:** one clear Enter Campus banner, no brackets or bars, full finger-high rows, brighter menu, toasts below the HUD
     rows on phones, tidier Tanglish.
   - **Votes (code only):** `functions/api/votes.ts` reads one summary key (`summary:v1`) with `get()`; `list()` runs once, to seed it. Voter keys are
-    written exactly as before and nothing is ever deleted. **It starts working only when this reaches Production** (Preview has no `VOTES`
-    binding); the first ask after that deploy seeds the key from every voter key. Tested only against a KV in memory.
+    written exactly as before and nothing is ever deleted. (Preview has no `VOTES` binding, so it only works on Production.)
   - **Next (user):** try the postcard on a real iPhone and Android (share sheet to Instagram Stories and WhatsApp Status, and inside Instagram's own
-    browser, where a long press on the picture saves it); then approve the push and the merge to `main`. After that deploy, check that
-    `/api/votes` answers `x-votes-cache: MISS` once, then HIT / KV, with no fewer votes than before. `preview` gets it with the next sync.
+    browser, where a long press on the picture saves it).
 - **2026-12-22 (earlier): PWA update check shipped to Production on the user's word; Pondy Ride scrapped.**
   - **Pondy Ride dropped:** the local branch `feat/pondy-open-road` (never pushed) was deleted at the user's request. Its Preview alias
-    https://feat-pondy.mvit-world.pages.dev (deploy `58546d29`) still exists on Cloudflare; the raw Overpass cache `tmp_osm/` is left untracked
-    on disk (never commit it; delete it when convenient).
+    https://feat-pondy.mvit-world.pages.dev (deploy `58546d29`) still exists on Cloudflare; the raw Overpass cache `tmp_osm/` was
+    deleted later the same day.
   - **`fix/pwa-update-check`** gained `5db099b`: `?update=1` (the pill for pictures) answers on Preview and local hosts only, never on
     mvit-world.pages.dev (`updateDemoAllowed` in `core/pwa/updateCheck.ts`, 1 new verify check). tsc / verify 556 / build clean; pushed.
   - **Merged into `main` as `1fe3518`** (no conflicts; tsc / verify 556 / build clean), pushed. **Production deployment `f7355aef`**
@@ -53,7 +84,7 @@ _Last updated: 2026-12-22 (beta launch polish on `feat/beta-launch-polish`, Prev
   - **Headless Edge checks (temp script, deleted):** 0 overlaps in 144 samples (campus 844x390 and 390x844, both duel roles, the bench, the
     League lobby). Title flow: one reload, then the pill (guard set). Campus flow: no reload, pill.
   - **Next (user):** test on the installed app (open fix-pwa, deploy something newer to fix-pwa, switch back to the app); approve the merge
-    to `main` separately. Supabase `002_nextgen.sql` still not in effect (board_top PGRST202), see below.
+    to `main` separately. (Supabase `002_nextgen.sql` took effect later the same day, see the top entry.)
 - **2026-12-22: Last Bench Dodge 1v1 + global scorecard shipped on the user's approval** (after their two-phone `?net=peer` test).
   - Branch `feat/dodge-duel-board` (tip `785df2c`, pushed) adds a last guard: the bot duel `?play=class&duel=` is off on mvit-world.pages.dev
     (verify also checks no duel file sends a score or pays coins; the solo HUD, the only score sender, never mounts in a duel; the classroom
