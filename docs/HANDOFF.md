@@ -1,8 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-22 (Bench Dodge 1v1 phone fixes on `feat/dodge-duel-board`, Preview `955119ce`). Update this file at the end of every session._
+_Last updated: 2026-12-22 (PWA update check on `fix/pwa-update-check` `873a14e`, Preview `b50259c1`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-22 (later): PWA update check, branch `fix/pwa-update-check` (from `main` `4d7196b`), commit `873a14e`. NOT pushed, NOT merged;
+  Production (`index-CLb7vF_a.js`), `preview` (`index-yUvv2ZhB.js`), `workers/campus-room`, `votes.ts` and KV untouched.** Preview deploy
+  **`b50259c1`** (https://b50259c1.mvit-world.pages.dev, alias https://fix-pwa.mvit-world.pages.dev, `index-DkoH4sXe.js`). tsc clean, verify
+  ALL CHECKS PASSED (555: 4 new in `scripts/verify-update.checks.ts`), build exit 0. No service worker.
+  - **`core/pwa/updateCheck.ts`:** on `visibilitychange` / `pageshow` (at most once every 2 min) and every 10 min while in view, `fetch('/',
+    { cache: 'no-store' })` and compare its `/assets/index-*.js` with the running one (off in `vite dev`); offline, errors and odd pages are
+    silent.
+  - **What happens:** on the title screen (before Enter Campus, no scene, not typing) one reload, with the build written to sessionStorage
+    (`mvit-update-reload`) first, so an old cached copy can never loop: it falls back to the pill. Anywhere else (campus, a game, a duel, a
+    window, the chat) never a reload, only the pill.
+  - **`ui/UpdatePill.tsx`:** "Update available · Tap to reload" with ×. It sits under `--strip-clear` at the first spot that covers no button
+    or HUD block (top centre, left, right, the middle, the foot), re-placed when something mounts and every 1.5 s. Strings in both voices.
+    `?update=1` shows it for pictures.
+  - **Headless Edge checks (temp script, deleted):** 0 overlaps in 144 samples (campus 844x390 and 390x844, both duel roles, the bench, the
+    League lobby). Title flow: one reload, then the pill (guard set). Campus flow: no reload, pill.
+  - **Next (user):** test on the installed app (open fix-pwa, deploy something newer to fix-pwa, switch back to the app); approve the merge
+    to `main` separately. Supabase `002_nextgen.sql` still not in effect (board_top PGRST202), see below.
 - **2026-12-22: Last Bench Dodge 1v1 + global scorecard shipped on the user's approval** (after their two-phone `?net=peer` test).
   - Branch `feat/dodge-duel-board` (tip `785df2c`, pushed) adds a last guard: the bot duel `?play=class&duel=` is off on mvit-world.pages.dev
     (verify also checks no duel file sends a score or pays coins; the solo HUD, the only score sender, never mounts in a duel; the classroom
