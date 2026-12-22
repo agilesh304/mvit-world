@@ -4,7 +4,8 @@ import { sameCard, type LiveCard, type LivePerson } from '../presence/crowd';
 import { duelToken, type DuelGame, type DuelWire } from './wire';
 
 /**
- * Direct 1v1 duels from a live player's card (ui/LiveCard.tsx): ✏️ Pen Fight or ⚡ 1v1 Ground League. One invite at a time, on the campus
+ * Direct 1v1 duels from a live player's card (ui/LiveCard.tsx): ✏️ Pen Fight, ⚡ 1v1 Ground League or 🎯 Last Bench Dodge (only to a
+ * card with `dodge: 1`: an older app has no such game). One invite at a time, on the campus
  * channel (presence/campusNet.ts `sendDuel`, duel/wire.ts), answered within DUEL.answerMs or it lapses; the same player can be asked again
  * only after DUEL.cooldownMs. Whoever is in a match, a window or another invite answers `busy` without a tap. A player who leaves the channel
  * (or goes into a match) ends the invite on both screens; a hub hand-over that gives them a new id does not (they are found again by
@@ -45,6 +46,8 @@ export interface DuelIO {
   token?(): string;
   /** the channel's hub passes duels on (an older hub drops them); left out: it does */
   hubOk?(): boolean;
+  /** this build plays Last Bench Dodge duels (left out: it does; a test can say no) */
+  dodge?(): boolean;
 }
 
 /** Why the ✏️ and ⚡ buttons on a card are off now, or null when they may be pressed */
@@ -74,9 +77,9 @@ export function createDuels(io: DuelIO) {
    * Why `p` cannot be asked now, or null. `free`: as if this player were back on campus (Pen Fight's lobby lists the players to challenge
    * while its own window keeps this player busy; the invite goes out once it closes)
    */
-  function block(p: LivePerson, free = false): DuelBlock | null {
+  function block(p: LivePerson, free = false, game?: DuelGame): DuelBlock | null {
     if (io.hubOk && !io.hubOk()) return 'hub';
-    if (p.card.duel !== 1) return 'old';
+    if (p.card.duel !== 1 || (game === 'dodge' && p.card.dodge !== 1)) return 'old';
     if (p.away) return 'away';
     if (p.inMatch) return 'match';
     if (io.muted(p.card)) return 'muted';
@@ -93,7 +96,7 @@ export function createDuels(io: DuelIO) {
   function invite(peer: string, game: DuelGame): DuelBlock | null {
     const p = [...io.people()].find((q) => q.id === peer);
     if (!p) return 'away';
-    const why = block(p);
+    const why = block(p, false, game);
     if (why) return why;
     const s = { phase: 'inviting' as const, id: token(), game, peer, card: p.card, room: token(), until: io.now() + DUEL.answerMs };
     asked.set(cardKey(p.card), io.now());
@@ -137,6 +140,7 @@ export function createDuels(io: DuelIO) {
       // muted: turned down without a word on this screen; in a match, a window or another invite: busy, said for this player
       if (io.muted(from.card)) return io.send(from.id, { k: 'decline', id: d.id, g: d.g, room: d.room });
       if (s.phase !== 'idle' || io.busy() || from.away) return io.send(from.id, { k: 'busy', id: d.id, g: d.g, room: d.room });
+      if (d.g === 'dodge' && io.dodge && !io.dodge()) return io.send(from.id, { k: 'decline', id: d.id, g: d.g, room: d.room });
       state.set({ phase: 'invited', id: d.id, game: d.g, peer: from.id, card: from.card, room: d.room, until: io.now() + DUEL.answerMs, rivalPen: d.pen ?? null });
       return;
     }

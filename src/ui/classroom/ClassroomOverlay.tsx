@@ -6,9 +6,11 @@ import { conceptBoard } from '../../core/data';
 import { CONCEPT_DEPTS, conceptDept, type ConceptBoard, type ConceptDept } from '../../core/data/concepts';
 import { setClassScreen } from '../../core/world/textures';
 import { sfx } from '../../core/audio/sfx';
-import { classActs, classSettled, classView, type ClassOptions } from '../../core/classroom/classroomState';
+import { classActs, classDuel, classSettled, classView, type ClassOptions } from '../../core/classroom/classroomState';
 import { boardOnScreen, classShot, screenKind, type ClassView } from '../../core/classroom/framing';
 import { DodgeHud } from './DodgeHud';
+import { DuelDodgeHud } from './DuelDodgeHud';
+import { DodgeChallenge } from './DodgeChallenge';
 
 /** The window's size, live (a phone turning round re-lays the buttons and the board's card) */
 function useViewport(): { w: number; h: number } {
@@ -31,6 +33,7 @@ const ICONS = {
   bench: 'M4 7.5h14M4 12h14M6 7.5v10.5M16 7.5v10.5M3 15.5h16',
   leave: 'M12 4H5v14h7M9.5 11H19M16 8l3 3-3 3',
   back: 'M13.5 5l-6 6 6 6',
+  duel: 'M11 3.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM11 7.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM11 10.2v1.6',
 } as const;
 const ChoiceIcon: React.FC<{ d: string }> = ({ d }) => (
   <svg width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -58,6 +61,11 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
   // the camera has arrived: the board's card waits for this, so it never floats across the room while the lens glides to the board
   const settled = useStore(classSettled);
   const { w, h } = useViewport();
+  // a 1v1 duel from the campus (dodgeDuelNet.ts): the bench only, its own HUD, Esc leaves the duel
+  const duel = classDuel(session.memory);
+  const opts = session.memory.options as Partial<ClassOptions> | undefined;
+  const who = { name: opts?.name ?? '', dept: opts?.dept ?? '' };
+  const [picking, setPicking] = useState(false);
   const aspect = w / Math.max(1, h);
   const kind = screenKind(aspect, isTouchDevice);
 
@@ -91,6 +99,10 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing) return;
       const now = classView.get();
+      if (duel) {
+        if (e.key === 'Escape') classActs.leave();
+        return;
+      }
       if (e.key === 'Escape' || e.code === 'Backspace') {
         if (now === 'door') classActs.leave();
         else go('door');
@@ -105,7 +117,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [duel]);
 
   // the board's screen on the picture, from the same framing as the camera: the Concept card lies over it (or under it, upright)
   let card: React.CSSProperties | undefined;
@@ -122,7 +134,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
   const keys = !isTouchDevice;
   return (
     <div className={`class-ui class-${kind} pointer-events-none fixed inset-0 z-20`}>
-      {view === 'door' ? (
+      {duel ? null : view === 'door' ? (
         <>
           {/* the outdoor HUD's place badge: where you are, and what to do */}
           <div className="class-title hud-loc">
@@ -131,6 +143,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
               <div className="hud-loc-sub">{copy.door.hint(isTouchDevice)}</div>
             </div>
           </div>
+          {!picking && (
           <nav className="class-choices pointer-events-auto" aria-label={copy.door.title}>
             <button type="button" data-ui-control="true" className="class-choice" onClick={() => go('board')}>
               <ChoiceIcon d={ICONS.board} />
@@ -141,6 +154,10 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
               <ChoiceIcon d={ICONS.bench} />
               <span className="class-choice-label">{copy.door.bench}</span>
               {keys && <span className="hud-keytag">[2]</span>}
+            </button>
+            <button type="button" data-ui-control="true" className="class-choice class-choice-duel" onClick={() => setPicking(true)}>
+              <ChoiceIcon d={ICONS.duel} />
+              <span className="class-choice-label">{copy.door.challenge}</span>
             </button>
             <button
               type="button"
@@ -156,6 +173,7 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
               {keys && <span className="hud-keytag">[Esc]</span>}
             </button>
           </nav>
+          )}
         </>
       ) : (
         <button type="button" data-ui-control="true" className="class-back hud-chip pointer-events-auto" onClick={() => go('door')}>
@@ -188,7 +206,8 @@ export const ClassroomOverlay: React.FC<ActivityOverlayProps> = ({ isTouchDevice
           )}
         </section>
       )}
-      {view === 'bench' && <DodgeHud touch={isTouchDevice} kind={kind} />}
+      {view === 'door' && picking && !duel && <DodgeChallenge onClose={() => setPicking(false)} />}
+      {view === 'bench' && (duel ? <DuelDodgeHud duel={duel} touch={isTouchDevice} kind={kind} /> : <DodgeHud touch={isTouchDevice} kind={kind} who={who} />)}
     </div>
   );
 };

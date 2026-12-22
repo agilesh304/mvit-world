@@ -250,10 +250,20 @@ export function benchSpec(pose: Pose): ShotSpec {
   return { eye, aim: [CHALKBOARD.x, 1.5, 0], points };
 }
 
-/** The shot for a view on this screen: the room's own frame (classroomLayout.ts); the caller moves it into the world */
-export function classShot(view: ClassView, aspect: number, touch: boolean, pose: Pose = 'up'): Framed {
+/**
+ * A 1v1 duel's dodger at the bench: the same over-the-shoulder shot, but the thrower (the lecturer, the rival) kept below the duel's top
+ * HUD block (the bar, the role line, a callout: ui/classroom/DuelDodgeHud.tsx), so no row of it ever sits on the rival's head
+ */
+export const DUEL_BENCH_SAFE: Record<ScreenKind, Rect> = {
+  portrait: { x0: -0.9, x1: 0.9, y0: -0.48, y1: 0.56 },
+  landscape: { x0: -0.6, x1: 0.6, y0: -0.7, y1: 0.2 },
+  desktop: { x0: -0.8, x1: 0.8, y0: -0.78, y1: 0.56 },
+};
+
+/** The shot for a view on this screen: the room's own frame (classroomLayout.ts); the caller moves it into the world. `duel`: a duel's dodger */
+export function classShot(view: ClassView, aspect: number, touch: boolean, pose: Pose = 'up', duel = false): Framed {
   const kind = screenKind(aspect, touch);
-  const rect = SAFE[kind][view];
+  const rect = duel && view === 'bench' ? DUEL_BENCH_SAFE[kind] : SAFE[kind][view];
   const limits = { min: Math.max(FOV[kind].min, VIEW_MIN_FOV[view][kind]), max: FOV[kind].max };
   if (view !== 'bench') return frameShot(view === 'door' ? doorSpec() : boardSpec(aspect, rect, BOARD_LENS[kind]), rect, aspect, limits);
   // one lens for every pose on this screen (the widest any of them needs), so a lean turns the view but never zooms it
@@ -292,6 +302,40 @@ export function knockoutSpec(): ShotSpec {
 export function knockoutShot(aspect: number, touch: boolean): Framed {
   const kind = screenKind(aspect, touch);
   return frameShot(knockoutSpec(), KNOCK_SAFE[kind], aspect, FOV[kind]);
+}
+
+/**
+ * A 1v1 duel's thrower: the lecturer's side of the room, just behind and above the lecturer's right shoulder over the podium, looking
+ * straight down the room at the back bench, so the rival's every lean and duck reads and each throw is seen flying at them. The bench (both
+ * leans, the duck, the seat and the desk) goes between the top HUD's rows and the thrower's kit along the bottom
+ */
+export const THROW_EYE: V3 = [0.4, 2.45, 0.32];
+export const THROW_SAFE: Record<ScreenKind, Rect> = {
+  portrait: { x0: -0.86, x1: 0.86, y0: -0.3, y1: 0.42 },
+  landscape: { x0: -0.5, x1: 0.5, y0: -0.4, y1: 0.16 },
+  desktop: { x0: -0.55, x1: 0.55, y0: -0.4, y1: 0.4 },
+};
+/** The thrower's lens: a gentle tele (the bench is 8 m off), never fish-eyed */
+export const THROW_FOV: Record<ScreenKind, { min: number; max: number }> = {
+  portrait: { min: 30, max: 70 },
+  landscape: { min: 22, max: 50 },
+  desktop: { min: 22, max: 50 },
+};
+export function throwerSpec(): ShotSpec {
+  const x = BENCH.columns[1];
+  const z = seatZ(BACK_ROW);
+  const r = HEAD_RADIUS;
+  const points: V3[] = [
+    // every head the dodger can hold: crown and both sides
+    ...POSES.flatMap((p): V3[] => [[HEAD[p][0], HEAD[p][1] + r * 1.4, HEAD[p][2]], [HEAD[p][0] - r * 1.4, HEAD[p][1], HEAD[p][2]], [HEAD[p][0] + r * 1.4, HEAD[p][1], HEAD[p][2]]]),
+    // the bench's seat ends and the desk in front of it (the body leaning out over either end)
+    [x - BENCH.width / 2, BENCH.seat.top, z], [x + BENCH.width / 2, BENCH.seat.top, z], [x, BENCH.desk.top, deskZ(BACK_ROW)],
+  ];
+  return { eye: THROW_EYE, aim: [x, 1.0, z], points };
+}
+export function throwerShot(aspect: number, touch: boolean): Framed {
+  const kind = screenKind(aspect, touch);
+  return frameShot(throwerSpec(), THROW_SAFE[kind], aspect, THROW_FOV[kind]);
 }
 
 /** Where a point of the room lands on the screen with this shot (NDC), for laying HTML over the 3D (the Concept card on the board) */

@@ -8,8 +8,8 @@ import { sfx } from '../audio/sfx';
 import { createClassroomScene } from './classroomScene';
 import { SKIN } from './buildClassroom';
 import { BACK_ROW, BENCH, BOARD_SCREEN, CLASS_ORIGIN, DIGITAL_BOARD, deskZ, inRoom, seatZ, toWorld } from './classroomLayout';
-import { classKnock, classPose, classReady, classSettled, classView, type ClassOptions } from './classroomState';
-import { classShot, knockoutShot } from './framing';
+import { classDuel, classKnock, classPose, classReady, classSettled, classThrower, classView, type ClassOptions } from './classroomState';
+import { classShot, knockoutShot, throwerShot } from './framing';
 import { DodgeLayer } from './DodgeLayer';
 
 /** `?dodge=bot`: the perfect bot plays Last Bench Dodge (shots and demos) */
@@ -40,6 +40,10 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   const view = useStore(classView);
   const pose = useStore(classPose);
   const knock = useStore(classKnock);
+  const thrower = useStore(classThrower);
+  const inDuel = !!(session.memory.options as Partial<ClassOptions> | undefined)?.duel;
+  const wasThrower = useRef(thrower);
+  const wasKnock = useRef(knock);
   const frames = useRef(0);
   const target = useRef<{ position: THREE.Vector3; quaternion: THREE.Quaternion } | null>(null);
 
@@ -69,13 +73,19 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   useEffect(() => {
     const aspect = size.width / Math.max(1, size.height);
     // the knockout's slow tumble from the aisle, else the view's own shot
-    const shot = knock && view === 'bench' ? knockoutShot(aspect, touch) : classShot(view, aspect, touch, pose);
-    const behind = !classReady.get();
+    // a duel's thrower: from the lecturer's side, down the room at the rival on the back bench
+    const shot = knock && view === 'bench' ? knockoutShot(aspect, touch) : thrower && view === 'bench' ? throwerShot(aspect, touch) : classShot(view, aspect, touch, pose, inDuel);
+    // the roles swapping cut from one end of the room to the other (never a glide through the lecturer)
+    // and the thrower's lens cuts to the knockout too (from the far end of the room a glide would miss the fall)
+    const swapped = wasThrower.current !== thrower || (wasKnock.current !== knock && wasThrower.current && thrower);
+    wasThrower.current = thrower;
+    wasKnock.current = knock;
+    const behind = !classReady.get() || swapped;
     const position = new THREE.Vector3(...toWorld(shot.position.toArray() as [number, number, number]));
     cameraShot.current = { position, quaternion: shot.quaternion.clone(), fov: shot.fov, showsPlayer: false, cut: behind, snap: behind };
     target.current = { position, quaternion: shot.quaternion.clone() };
     classSettled.set(behind);
-  }, [view, pose, knock, size.width, size.height, touch]);
+  }, [view, pose, knock, thrower, inDuel, size.width, size.height, touch]);
 
   useFrame(({ camera }) => {
     const local = _local.copy(camera.position).sub(_origin);
@@ -92,7 +102,7 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   });
 
   const pick = (to: 'board' | 'bench') => (e: ThreeEvent<PointerEvent>) => {
-    if (classView.get() !== 'door') return;
+    if (classView.get() !== 'door' || classDuel(session.memory)) return;
     e.stopPropagation();
     sfx.unlock();
     sfx.tagged();
@@ -107,7 +117,7 @@ export default function ClassroomWorld({ session }: ActivitySceneProps) {
   return (
     <group>
       <primitive object={scene.group} />
-      <DodgeLayer geometry={scene.geometry} memory={session.memory as { dodge?: null }} shirt={shirt} lanyard={lanyard} bot={DODGE_BOT} />
+      <DodgeLayer geometry={scene.geometry} memory={session.memory as { dodge?: null }} shirt={shirt} lanyard={lanyard} bot={DODGE_BOT} duel={classDuel(session.memory)} />
       <mesh
         position={toWorld([BOARD_SCREEN[0], BOARD_SCREEN[1], BOARD_SCREEN[2] + 0.05])}
         material={hitMaterial}

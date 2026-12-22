@@ -19,6 +19,8 @@ import type { CaptionKey } from '../../seasons/christmas/sleighRide';
 import type { ChatRefusal } from '../chat/chatShape';
 import type { DuelBlock, DuelNote } from '../duel/duel';
 import type { DuelGame } from '../duel/wire';
+import type { Lane, ThrowKind } from '../classroom/rules';
+import type { ThrowWhy } from '../classroom/duelDodge';
 
 /**
  * Every word the app says, in both of its voices. Components read it through useCopy() and never branch on the mode.
@@ -667,7 +669,7 @@ export interface Copy {
     /** once per device, a one-line toast soon after arriving on campus: the classroom is open */
     news: string;
     curtain: { sub: string; back: string };
-    door: { title: string; hint(touch: boolean): string; board: string; bench: string; leave: string };
+    door: { title: string; hint(touch: boolean): string; board: string; bench: string; leave: string; challenge: string };
     back: string;
     /** the Digital Board: Concept of the Day (core/data/concepts.ts holds the concepts themselves, in both voices) */
     board: { title: string; depts: string; example: string; loading: string; keys: string };
@@ -704,6 +706,55 @@ export interface Copy {
         /** a line for the score: the first whose `upTo` is at least the score */
         lines: ReadonlyArray<{ upTo: number; text: string }>;
       };
+      /** the global scorecard on the card (functions/api/board): Personal Best, Global #1 and the Top 10, Today or All-Time */
+      board: {
+        title: string;
+        today: string;
+        all: string;
+        top: string;
+        newTop: string;
+        empty: string;
+        /** a name that is missing or filtered */
+        explorer: string;
+        preview: string;
+      };
+    };
+    /** Last Bench Dodge 1v1, Throw vs Dodge (core/classroom/duelDodge.ts): the bar, the thrower's kit, the result card */
+    duel: {
+      vs: string;
+      half(n: number): string;
+      throws(name: string): string;
+      youThrow: string;
+      youDodge: string;
+      swap: string;
+      lives: string;
+      kinds: Record<ThrowKind, string>;
+      lanes: Record<Lane, string>;
+      power: string;
+      throwKeys: string;
+      dodgeKeys: string;
+      refused: Record<ThrowWhy, string>;
+      hit: string;
+      /** the thrower's callout on a hit: the points it scores */
+      hitRival(points: number): string;
+      /** the third hit: on the dodger's screen, and on the thrower's */
+      out: string;
+      outRival(name: string): string;
+      dodged: string;
+      result: {
+        title: string;
+        won: string;
+        lost(name: string): string;
+        draw: string;
+        by: Record<'score' | 'hits' | 'close' | 'draw', string>;
+        dodges: string;
+        hits: string;
+        survived: string;
+        total: string;
+        coins: string;
+      };
+      leave: string;
+      challengeSub: string;
     };
   };
   /**
@@ -1725,8 +1776,8 @@ const GENERAL: Copy = {
     petition: { title: 'Petition signed! 🗳️', body: 'Your vote for Full Campus Chat is in. Sheru Bhai approves.' },
   },
   duel: {
-    ask: { pen: '✏️ Pen Fight', league: '⚡ 1v1 League' },
-    game: { pen: 'Pen Fight', league: '1v1 League' },
+    ask: { pen: '✏️ Pen Fight', league: '⚡ 1v1 League', dodge: '🎯 Bench Dodge' },
+    game: { pen: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge' },
     waiting: (name) => `Waiting for ${name}…`,
     cancel: 'Cancel',
     asks: (name, game) => `${name} wants a ${game}!`,
@@ -1878,6 +1929,7 @@ const GENERAL: Copy = {
       board: 'Digital Board',
       bench: 'Back Bench',
       leave: 'Leave',
+      challenge: 'Challenge a live player',
     },
     back: 'Back',
     board: { title: 'Concept of the Day', depts: 'Departments', example: 'For example', loading: "Loading today's concept…", keys: '← → department' },
@@ -1915,6 +1967,50 @@ const GENERAL: Copy = {
           { upTo: Infinity, text: 'Legend of the last bench. The staff room is talking about you.' },
         ],
       },
+      board: {
+        title: 'Global Board',
+        today: 'Today',
+        all: 'All-Time',
+        top: 'Global #1',
+        newTop: 'New Global #1!',
+        empty: 'No scores yet. Be the first!',
+        explorer: 'Explorer',
+        preview: 'Preview: scores are not saved',
+      },
+    },
+    duel: {
+      vs: 'vs',
+      half: (n) => `Half ${n}`,
+      throws: (name) => `${name} throws`,
+      youThrow: 'You throw',
+      youDodge: 'You dodge',
+      swap: 'Roles swap!',
+      lives: 'Lives',
+      kinds: { lob: 'Lob', straight: 'Chalk', duster: 'Duster' },
+      lanes: { left: 'Left', centre: 'Middle', right: 'Right' },
+      power: 'Power',
+      throwKeys: '1 2 3 pick · A W D throw left, middle, right',
+      dodgeKeys: 'A / D lean · S duck',
+      refused: { phase: 'Not yet', side: 'Not your turn to throw', busy: 'Arm still coming down', desk: 'Too close to the last one', late: 'The bell is about to ring' },
+      hit: 'Hit!',
+      hitRival: (points) => `Hit! +${points}`,
+      out: 'Out!',
+      outRival: (name) => `${name} is out!`,
+      dodged: 'Dodged!',
+      result: {
+        title: 'Bench Dodge duel',
+        won: 'You win!',
+        lost: (name) => `${name} wins`,
+        draw: "It's a draw",
+        by: { score: 'on points', hits: 'on hits landed', close: 'on close dodges', draw: 'level on everything' },
+        dodges: 'Dodges',
+        hits: 'Hits landed',
+        survived: 'Survived',
+        total: 'Total',
+        coins: 'Private duel: no coins',
+      },
+      leave: 'Leave duel',
+      challengeSub: 'You throw first, then the roles swap.',
     },
   },
   hall: {
@@ -2940,8 +3036,8 @@ const LOCAL: Copy = {
     petition: { title: 'Petition sign aachu! 🗳️', body: 'Full Campus Chat ku un vote vandhaachu. Sheru Bhai approved.' },
   },
   duel: {
-    ask: { pen: '✏️ Pen Fight', league: '⚡ 1v1 League' },
-    game: { pen: 'Pen Fight', league: '1v1 League' },
+    ask: { pen: '✏️ Pen Fight', league: '⚡ 1v1 League', dodge: '🎯 Bench Dodge' },
+    game: { pen: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge' },
     waiting: (name) => `${name} ku wait pannrom…`,
     cancel: 'Venaam',
     asks: (name, game) => `${name} ${game} ku koopdraanga!`,
@@ -3093,6 +3189,7 @@ const LOCAL: Copy = {
       board: 'Digital Board',
       bench: 'Last Bench',
       leave: 'Kelambu',
+      challenge: 'Live player ah koopdu',
     },
     back: 'Back',
     board: { title: 'Indha naal Concept', depts: 'Departments', example: 'Udhaaranam', loading: 'Innaiku concept load aagudhu…', keys: '← → dept maathu' },
@@ -3130,6 +3227,50 @@ const LOCAL: Copy = {
           { upTo: Infinity, text: 'Last bench legend nee. Staff room full ah un pechu dhaan.' },
         ],
       },
+      board: {
+        title: 'Global Board',
+        today: 'Innaiku',
+        all: 'All-Time',
+        top: 'Global #1',
+        newTop: 'Pudhu Global #1!',
+        empty: 'Innum yaarum score podala. Nee first!',
+        explorer: 'Explorer',
+        preview: 'Preview: score save aagaadhu',
+      },
+    },
+    duel: {
+      vs: 'vs',
+      half: (n) => `Half ${n}`,
+      throws: (name) => `${name} veesuraanga`,
+      youThrow: 'Nee veesu',
+      youDodge: 'Nee thappichu',
+      swap: 'Role maarudhu!',
+      lives: 'Uyir',
+      kinds: { lob: 'Lob', straight: 'Chalk', duster: 'Duster' },
+      lanes: { left: 'Left', centre: 'Naduvu', right: 'Right' },
+      power: 'Power',
+      throwKeys: '1 2 3 edu · A W D left, naduvu, right veesu',
+      dodgeKeys: 'A / D saayu · S kuni',
+      refused: { phase: 'Innum illa', side: 'Un turn illa', busy: 'Kai innum keezha varala', desk: 'Mudhal chalk ku romba pakkam', late: 'Bell adikka pogudhu' },
+      hit: 'Pattuchu!',
+      hitRival: (points) => `Pattuchu! +${points}`,
+      out: 'Out!',
+      outRival: (name) => `${name} out!`,
+      dodged: 'Thappichaa!',
+      result: {
+        title: 'Bench Dodge duel',
+        won: 'Nee jeyichitta!',
+        lost: (name) => `${name} jeyichaanga`,
+        draw: 'Draw!',
+        by: { score: 'points la', hits: 'adicha hits la', close: 'close dodge la', draw: 'ellaame samam' },
+        dodges: 'Dodges',
+        hits: 'Adicha hits',
+        survived: 'Thappichaa',
+        total: 'Total',
+        coins: 'Private duel: coins illa',
+      },
+      leave: 'Duel vittu po',
+      challengeSub: 'Nee first veesu, apram role maarum.',
     },
   },
   hall: {
