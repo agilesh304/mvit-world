@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo';
+import { ColliderSet, nearPolygon, pointInPolygon, type P2, type P3, type Solid } from './geo';
 import { toBench } from './penBench';
 import { SEATS, seatShot, standSpot } from './seats';
 import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint, NUMBERED_TREES } from './layout';
@@ -310,7 +310,7 @@ export function createSiteTest(ctx: CampusContext, early = false): (x: number, z
     if (Math.hypot(x, z) < COURTYARD_SPEC.outerRadius + 0.8) return false;
     return solids.every((s) => {
       const need = s.tag === 'building' || s.tag === 'auditorium' || s.tag === 'gate' ? crownR + 0.25 : s.tag === 'prop' || s.tag === 'car' ? 1.4 : 0.9;
-      return distToSolid(x, z, s) > need;
+      return !nearPolygon(x, z, s.pts, need) || distToSolid(x, z, s) > need;
     });
   };
 }

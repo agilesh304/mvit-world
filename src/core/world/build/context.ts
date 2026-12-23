@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ColliderSet, GeoBuilder, RAIL_BANDS, pointInPolygon, type P2, type Solid } from '../geo';
+import { ColliderSet, GeoBuilder, RAIL_BANDS, nearPolygon, pointInPolygon, type P2, type Solid } from '../geo';
 
 /** Spatial chunks: each becomes one mesh (one draw call) and is frustum-culled on its own */
 export type ChunkId = 'ground' | 'mainBlock' | 'courtyard' | 'apj' | 'auditorium' | 'canteen' | 'neighboursEast' | 'neighboursSouth' | 'neighboursNorth' | 'props' | 'vehicles';
@@ -119,7 +119,7 @@ export class CampusContext {
     const probes: P2[] = margin
       ? [[x, z], [x + margin, z], [x - margin, z], [x, z + margin], [x, z - margin], [x + t, z + t], [x - t, z + t], [x + t, z - t], [x - t, z - t]]
       : [[x, z]];
-    return this.paved.some((area) => !(early && this.late.paved.has(area)) && probes.some(([px, pz]) => pointInPolygon(px, pz, area)));
+    return this.paved.some((area) => !(early && this.late.paved.has(area)) && nearPolygon(x, z, area, margin) && probes.some(([px, pz]) => pointInPolygon(px, pz, area)));
   }
 
   /** A cut-out band along a path: 8 iron pickets per tile of `pitch`, or 8 white balusters (pitch about 2.2 for one every 0.27) */

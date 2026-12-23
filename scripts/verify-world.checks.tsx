@@ -26,7 +26,7 @@ import {
   BROADLEAF_CANOPY, PALM_CANOPY, buildFoliagePlan, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry,
   createTrunkCollider, distToSolid, inGateSightline, liveCanopies,
 } from '../src/core/world/foliage';
-import { pointInPolygon } from '../src/core/world/geo';
+import { nearPolygon, pointInPolygon } from '../src/core/world/geo';
 import {
   APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, APJ_GATEWAY, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
   ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints, NUMBERED_TREES, ROCK_BEACH_BUS, ROTUNDA_SPEC,
@@ -307,6 +307,13 @@ const check = (name: string, ok: boolean, detail = '') => {
 const list = (pts: ReadonlyArray<readonly number[]>, max = 6) =>
   pts.slice(0, max).map((p) => `(${p.map((n) => n.toFixed(1)).join(', ')})`).join(' ') + (pts.length > max ? ` +${pts.length - max} more` : '');
 const num = (n: number) => Math.round(n).toLocaleString('en-US');
+/** Rays against this mesh go through a bounds tree: the same hits as three's own test of every triangle, in a fraction of the time */
+const throughTree = <M extends THREE.Mesh>(mesh: M): M => {
+  const g = mesh.geometry as THREE.BufferGeometry & { boundsTree?: unknown };
+  if (!g.boundsTree) computeBoundsTree.call(g, { indirect: true });
+  mesh.raycast = acceleratedRaycast;
+  return mesh;
+};
 
 // ---- Canvas stub: counts draw operations so the texture redraw path can be tested
 const canvases: Array<{ width: number; height: number; ops: number }> = [];
@@ -499,7 +506,7 @@ const worstCalls: Record<string, { view: number; frame: number }> = {};
   const fullTree = casterTris(full, 'shadow-trees');
   check('Smooth casts tree shadows with the far model (lighter than High\'s)', lowTree < fullTree * 0.75, `per tree ${num(lowTree)} vs ${num(fullTree)} triangles`);
 }
-for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const) {
+for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const) { // first ~11s
   const worst = { calls: 0, tris: 0, at: '' };
   const refresh = { calls: 0, tris: 0 };
   const profile = { calls: 0, at: '', view: [] as string[], shadow: [] as string[], shadowCalls: 0, shadowAt: '' };
@@ -639,9 +646,11 @@ const BODY = 0.32;
 const trunks = canopiesOf(full.plan);
 /** Solids that stop a person: steps up to 0.5 can be climbed, beams above head height walked under */
 const blocking = solids.filter((s) => s.tag !== 'ground' && s.y1 > 0.5 && s.y0 < 1.6);
-/** Solids by 4-unit cell, so a flood fill over the whole map stays quick */
-const CELL = 4;
+/** Solids by 1.5-unit cell, so a flood fill over the whole map stays quick */
+const CELL = 1.5;
 const solidGrid = new Map<string, typeof solids>();
+/** Most solids are ruled out by their bounding box, without measuring to their walls */
+const nearBox = (x: number, z: number, s: (typeof solids)[number], r: number) => nearPolygon(x, z, s.pts, r);
 for (const s of solids) {
   const xs = s.pts.map((p) => p[0]);
   const zs = s.pts.map((p) => p[1]);
@@ -654,9 +663,9 @@ for (const s of solids) {
 const solidsNear = (x: number, z: number) => solidGrid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? [];
 /** `feet`: height of the ground the person stands on; `rise`: highest step they take */
 const hitAt = (x: number, z: number, r = BODY, feet = 0, rise = 0.5): string | null => {
-  const s = solidsNear(x, z).find((b) => b.tag !== 'ground' && b.y1 > feet + rise && b.y0 < feet + 1.6 && distToSolid(x, z, b) < r);
+  const s = solidsNear(x, z).find((b) => b.tag !== 'ground' && b.y1 > feet + rise && b.y0 < feet + 1.6 && nearBox(x, z, b, r + 1e-6) && distToSolid(x, z, b) < r);
   if (s) return s.tag;
-  return trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.trunkR + r) ? 'tree' : null;
+  return trunks.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.trunkR + r) ** 2) ? 'tree' : null;
 };
 check('collider mesh is complete', (campus.collider.attributes.position.array as Float32Array).every(Number.isFinite) && campus.collider.index!.count > 3000, `${solids.length} solids, ${trunks.length} trunks, ${num(campus.collider.index!.count / 3)} triangles`);
 check('trunk collider and follow camera know the same trees', createTrunkCollider(full.plan).index!.count > 0 && liveCanopies.length === trunks.length);
@@ -672,17 +681,21 @@ const STEP = 0.4;
 const RISE = 0.3; // stairs and kerbs; anything taller has to be walked round or jumped
 /** Height of the floor here for someone whose feet are at `feet` */
 const floorAt = (x: number, z: number, feet: number) =>
-  solidsNear(x, z).reduce((y, s) => (s.y1 > y && s.y1 <= feet + RISE && distToSolid(x, z, s) === 0 ? s.y1 : y), 0);
+  solidsNear(x, z).reduce((y, s) => (s.y1 > y && s.y1 <= feet + RISE && nearBox(x, z, s, 1e-6) && distToSolid(x, z, s) === 0 ? s.y1 : y), 0);
 const { minX, maxX, minZ, maxZ } = WALKABLE_EXTENT;
 const key = (i: number, j: number) => `${i},${j}`;
 const reached = new Map<string, readonly [number, number, number]>();
-{
+{ // every part
   const start = [Math.round(PLAYER_SPAWN.position[0] / STEP), Math.round(PLAYER_SPAWN.position[2] / STEP)] as const;
   const queue: Array<readonly [number, number, number]> = [[...start, 0]];
+  const tried = new Set<string>(); // the same step from the same height always ends the same way
   reached.set(`${key(...start)},0`, [start[0] * STEP, start[1] * STEP, 0]);
   while (queue.length) {
     const [i, j, feet] = queue.pop()!;
     for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]] as const) {
+      const step = `${a},${b},${feet}`;
+      if (tried.has(step)) continue;
+      tried.add(step);
       const x = a * STEP;
       const z = b * STEP;
       if (x < minX - 4 || x > maxX + 4 || z < minZ - 4 || z > maxZ + 4 || hitAt(x, z, BODY, feet) || hitAt(x, z, 1e-6, feet, RISE)) continue; // a body spans two treads at once
@@ -789,7 +802,7 @@ const trespassing = walkable.filter(([x, z]) => pointInPolygon(x, z, MAIN_BLOCK_
 check('no route leads into the main block or the pond', trespassing.length === 0, list(trespassing));
 
 // What you see is what you bump into: geometry at body height sits on a collider, and every collider on geometry
-{
+{ // ~2s
   const all: Array<[number, number, number]> = [];
   for (const [id, g] of [...Object.entries(campus.chunks), ['rails', campus.rails] as const]) {
     if (id === 'ground') continue;
@@ -798,9 +811,9 @@ check('no route leads into the main block or the pond', trespassing.length === 0
   }
   const solidWalls = solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds' && s.y1 > 0.5);
   const atBodyHeight = all.filter(([x, y, z]) => y > 0.7 && y < 1.9 && inWalkable(x, z));
-  const ghosts = atBodyHeight.filter(([x, , z]) => !solidWalls.some((s) => distToSolid(x, z, s) < 0.45)); // pilasters stand 0.44 proud
+  const ghosts = atBodyHeight.filter(([x, , z]) => !solidWalls.some((s) => nearBox(x, z, s, 0.45) && distToSolid(x, z, s) < 0.45)); // pilasters stand 0.44 proud
   check('no visible wall, prop or fence can be walked through', ghosts.length === 0, list(ghosts) || `${num(atBodyHeight.length)} vertices at body height`);
-  const invisible = solidWalls.filter((s) => s.tag !== 'water' && !all.some(([x, y, z]) => y > 0.15 && distToSolid(x, z, s) < 0.45));
+  const invisible = solidWalls.filter((s) => s.tag !== 'water' && !all.some(([x, y, z]) => y > 0.15 && nearBox(x, z, s, 0.45) && distToSolid(x, z, s) < 0.45));
   check('no invisible walls', invisible.length === 0, invisible.map((s) => `${s.tag} ${list([s.pts[0]])}`).slice(0, 6).join(' '));
 }
 
@@ -866,9 +879,9 @@ const routeFault = (npc: (typeof MOCK_NPC_ROSTER)[number]): string | null => {
   }
   return null;
 };
-const npcHits = MOCK_NPC_ROSTER.filter((n) => n.id !== 'npc-anna').flatMap((npc) => { const fault = routeFault(npc); return fault ? [`${npc.name}: ${fault}`] : []; });
+const npcHits = () => MOCK_NPC_ROSTER.filter((n) => n.id !== 'npc-anna').flatMap((npc) => { const fault = routeFault(npc); return fault ? [`${npc.name}: ${fault}`] : []; });
 const npcCrowding: string[] = [];
-{
+{ // ~1s
   // The check itself must bite: the routes that used to clip, and a few that never should pass
   const student = MOCK_NPC_ROSTER.find((n) => n.id === 'npc-aarav')!;
   const frame = APJ_SPACE_SPEC.frames;
@@ -885,7 +898,10 @@ const npcCrowding: string[] = [];
 for (const npc of MOCK_NPC_ROSTER) for (const d of DISTRICTS) {
   if (Math.hypot(npc.homeAnchor[0] - d.teleportPos[0], npc.homeAnchor[2] - d.teleportPos[2]) - npc.roamRadius < 0.8) npcCrowding.push(`${npc.name} at ${d.label}`);
 }
-check('students keep their whole body clear of walls, frames, hedges, kerbs and trees, on the floor they are drawn on', npcHits.length === 0, npcHits.join('; ') || `${MOCK_NPC_ROSTER.length} students, every step of their rounds`);
+{ // ~2s
+  const hits = npcHits();
+  check('students keep their whole body clear of walls, frames, hedges, kerbs and trees, on the floor they are drawn on', hits.length === 0, hits.join('; ') || `${MOCK_NPC_ROSTER.length} students, every step of their rounds`);
+}
 check('nobody stands on a teleport spot', npcCrowding.length === 0, npcCrowding.join('; '));
 
 // ================================================================ Layout
@@ -899,7 +915,7 @@ let fenceMin = Infinity;
 const gaps: number[][] = [];
 // The balustrade round the gazebo garden is knee-high with a taller collider, and open at the entrance
 const inEntrance = (x: number, z: number) => Math.hypot(x - GAZEBO_ENTRANCE.centre[0], z - GAZEBO_ENTRANCE.centre[1]) < GAZEBO_ENTRANCE.width / 2 + 0.05;
-for (const path of [COMPOUND_WALL_PATHS.left, COMPOUND_WALL_PATHS.right]) {
+for (const path of [COMPOUND_WALL_PATHS.left, COMPOUND_WALL_PATHS.right]) { // first
   for (let i = 0; i < path.length - 1; i++) for (let t = 0; t <= 1; t += 0.02) {
     const x = path[i][0] + (path[i + 1][0] - path[i][0]) * t;
     const z = path[i][1] + (path[i + 1][1] - path[i][1]) * t;
@@ -907,15 +923,15 @@ for (const path of [COMPOUND_WALL_PATHS.left, COMPOUND_WALL_PATHS.right]) {
     if (inEntrance(x, z)) continue;
     // APJ Space's east gateway (overnight realism pass) is an opening on purpose: checked on its own below
     if (Math.abs(x - APJ_GATEWAY.x) < 0.5 && z > APJ_GATEWAY.gap[0] && z < APJ_GATEWAY.gap[1]) continue;
-    if (!solids.some((s) => (s.tag === 'fence' || s.tag === 'gate' || s.tag === 'building') && s.y1 >= 1.5 && distToSolid(x, z, s) === 0)) gaps.push([x, z]);
+    if (!solids.some((s) => (s.tag === 'fence' || s.tag === 'gate' || s.tag === 'building') && s.y1 >= 1.5 && nearBox(x, z, s, 0) && distToSolid(x, z, s) === 0)) gaps.push([x, z]);
   }
 }
 check('compound wall keeps off the roads', fenceMin > 0.3, `nearest ${fenceMin.toFixed(2)} units from the asphalt`);
 check('compound wall collider has no gaps', gaps.length === 0, list(gaps));
 let opening = 0;
-for (let x = -10; x <= 12.5; x += 0.05) {
+for (let x = -10; x <= 12.5; x += 0.05) { // first
   let open = true;
-  for (let z = 10.6; z <= 16 && open; z += 0.1) open = !blocking.some((s) => distToSolid(x, z, s) === 0);
+  for (let z = 10.6; z <= 16 && open; z += 0.1) open = !blocking.some((s) => nearBox(x, z, s, 0) && distToSolid(x, z, s) === 0);
   if (open) opening += 0.05;
 }
 {
@@ -924,7 +940,7 @@ for (let x = -10; x <= 12.5; x += 0.05) {
   let clear = 0;
   for (let z = G.gap[0] - 1.5; z <= G.gap[1] + 1.5; z += 0.05) {
     let open = true;
-    for (let x = G.x - 1.2; x <= G.x + 1.2 && open; x += 0.1) open = !blocking.some((s) => distToSolid(x, z, s) < 0.3);
+    for (let x = G.x - 1.2; x <= G.x + 1.2 && open; x += 0.1) open = !blocking.some((s) => nearBox(x, z, s, 0.3) && distToSolid(x, z, s) < 0.3);
     if (open) clear += 0.05;
   }
   const overhead = solids.filter((s) => s.y0 > 1.8 && Math.abs(G.x - (s.pts.reduce((a, p) => a + p[0], 0) / s.pts.length)) < 1.5 && s.pts.some((p) => p[1] > G.gap[0] && p[1] < G.gap[1]));
@@ -943,7 +959,7 @@ check('season anchors are finite and banners hang outside the walls', !JSON.stri
 // ================================================================ Trees
 console.log('\n== Trees ==');
 const buildings = solids.filter((s) => s.tag === 'building' || s.tag === 'auditorium');
-for (const density of [1, 0.78, 0.65]) {
+for (const density of [1, 0.78, 0.65]) { // first
   const plan = buildFoliagePlan(context, density);
   const bad = { paving: 0, road: 0, building: 0, sightline: 0, pond: 0 };
   const trees = [...plan.near, ...plan.far].map((p) => ({ ...p, crown: 1.9 * p.s })).concat(plan.palms.map((p) => ({ ...p, crown: 0.9 * p.s })));
@@ -996,7 +1012,7 @@ const boom = (x: number, z: number, yaw: number, pitch: number, dist: number): n
 let views = 0;
 let insideCanopy = 0;
 let tooClose = 0;
-for (const tree of trunks) for (let a = 0; a < 8; a++) for (const r of [0.6, 1.5, 3, 6]) for (let yaw = 0; yaw < 8; yaw++)
+for (const tree of trunks) for (let a = 0; a < 8; a++) for (const r of [0.6, 1.5, 3, 6]) for (let yaw = 0; yaw < 8; yaw++) // first
   for (const [pitch, dist] of [[0.1, 5.2], [0.14, 10.5], [0.16, 8.5], [0.5, 8], [0.12, 34]]) {
     const length = boom(tree.x + Math.cos((a * Math.PI) / 4) * r, tree.z + Math.sin((a * Math.PI) / 4) * r, (yaw * Math.PI) / 4, pitch, dist);
     const t = clampToCanopies(origin, dir, length, trunks, dist < 28);
@@ -1009,7 +1025,7 @@ for (const tree of trunks) for (let a = 0; a < 8; a++) for (const r of [0.6, 1.5
 check('camera never rests inside a canopy', insideCanopy === 0, `${insideCanopy} of ${num(views)} simulated views`);
 check('camera keeps its minimum distance to the player', tooClose === 0);
 {
-  const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const world = throughTree(new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
   const arrivals = [
     { name: 'Spawn', p: PLAYER_SPAWN.position, yaw: PLAYER_SPAWN.yaw, dist: 10.5, pitch: 0.14 },
     ...DISTRICTS.map((d) => ({ name: d.label, p: d.teleportPos, yaw: d.teleportYaw, dist: 8.5, pitch: 0.16 })),
@@ -1024,7 +1040,7 @@ check('camera keeps its minimum distance to the player', tooClose === 0);
   check('every arrival view has room behind the player', cramped.length === 0, cramped.join(', ') || `${arrivals.length} views`);
 }
 
-{
+{ // ~2s
   // Steering, frame by frame, at 60 a second
   const drive = (f: TurnFollow, seconds: number, s: Partial<Steering>) => {
     let turned = 0;
@@ -1125,7 +1141,7 @@ check('camera keeps its minimum distance to the player', tooClose === 0);
 
 // ================================================================ View modes
 console.log('\n== View modes ==');
-{
+{ // ~1s
   const order: CameraMode[] = ['third'];
   while (order.length < 5) order.push(nextCameraMode(order[order.length - 1]));
   check('V runs through all four views and back', order.join() === [...CAMERA_MODES, 'third'].join() && parseCameraMode('nonsense') === 'third' && parseCameraMode('first') === 'first');
@@ -1272,7 +1288,7 @@ console.log('\n== View modes ==');
   check('forward follows the heading in every view', off < 1e-9 && Math.abs(out.x - 1) < 1e-9 && Math.abs(out.y) < 1e-9);
 
   // Front view: room for the camera, after a sidestep if need be, wherever a visitor arrives
-  const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const world = throughTree(new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
   const front = new ViewRig('front').update(0, 1.6);
   const tight: string[] = [];
   for (const d of [{ label: 'Spawn', teleportPos: PLAYER_SPAWN.position, teleportYaw: PLAYER_SPAWN.yaw }, ...DISTRICTS]) {
@@ -1366,7 +1382,7 @@ console.log('\n== View modes ==');
 
 // ================================================================ The MVIT Daily
 console.log('\n== The MVIT Daily ==');
-{
+{ // ~2s
   const file = backPageFile as unknown as BackPageFile;
   const bad: string[] = [];
   const say = (ok: boolean, what: string) => { if (!ok) bad.push(what); };
@@ -1506,7 +1522,7 @@ console.log('\n== The MVIT Daily ==');
 
 // ================================================================ Canteen and activities
 console.log('\n== Canteen and activities ==');
-{
+{ // ~10s
   const apex = Math.max(...[45, 60, 120, 240].map((hz) => jumpArc(1 / hz, jumpFor(hz).vel * MAX_JUMP_BOOST).apex));
   const lowestFence = Math.min(...solids.filter((s) => s.tag === 'water' || s.tag === 'fence' || s.tag === 'bounds').map((s) => s.y1));
   const stride = PLAYER_MOTION.run * MAX_SPEED_BOOST * MAX_FRAME;
@@ -1756,7 +1772,7 @@ console.log('\n== Canteen and activities ==');
 
 // ================================================================ Pen Fight
 console.log('\n== Pen Fight ==');
-{
+{ // ~16s
   // ---- The arena
   const { x: bx, z: bz, ground, width, depth } = PEN_BENCH;
   const beside = walkable.filter(([x, z, y]) => Math.hypot(x - bx, z - bz) < 2 && Math.abs(y - ground) < 0.15);
@@ -1765,7 +1781,7 @@ console.log('\n== Pen Fight ==');
   const spotHits = [hitAt(RIVAL_SPOT[0], RIVAL_SPOT[2], 0.25, RIVAL_SPOT[1]), hitAt(PLAYER_SPOT[0], PLAYER_SPOT[2], BODY, ground)];
   check('rival and player have room beside the bench', spotHits.every((h) => h === null), spotHits.filter(Boolean).join(', '));
 
-  const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const world = throughTree(new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
   const forests = [1, 0.78, 0.65].map((d) => canopiesOf(buildFoliagePlan(context, d)));
   const framing: string[] = [];
   const at = new THREE.Vector3();
@@ -2075,7 +2091,7 @@ function plateOf(id: string) {
 
 // ================================================================ Live students and votes
 console.log('\n== Live students and votes ==');
-{
+{ // ~2s
   const card = readCard({ name: '  <b>Divya</b>\n S  ', dept: 'AI&DS', colour: 'red;', style: 'robot' });
   check('a stranger\'s card and place are checked before they are kept', !/[<>\n]/.test(card.name) && card.name.length <= 16 && card.dept === 'AI&DS' && card.colour === '#2d6a9f' && card.style === 'neutral' && readPose([1, NaN, 2, 0, 0]) === null && readPose([1e9, 0, 0, 0, 0]) === null && readPose('x') === null && readPose([1, 0, 2, 0.5, 255])![4] === 255 && readPose([1, 0, 2, 0.5, 2 ** 24 + 255])![4] === 255 && readCard(null).name === 'Student');
   const c = new LiveCrowd();
@@ -4121,7 +4137,7 @@ console.log('\n== Live students and votes ==');
 
 // ================================================================ Campus security
 console.log('\n== Campus security ==');
-{
+{ // ~4s
   const today = '2026-12-11';
   const tomorrow = '2026-12-12';
   // ---- Posts and patrol: free ground, inside the walkable area, inside the sphere each mesh is culled by
@@ -4408,7 +4424,7 @@ console.log('\n== Sit and chill ==');
       `min ${[off, dead, deadOther, seated].map((r) => r.min.toFixed(3)).join('/')} (gap ${SPACE.gap}), past in ${[off, dead, deadOther, seated].map((r) => r.t.toFixed(2)).join('/')} s, pair ${pair.past}/${pair.squeezed}, door ${door.past}/${door.squeezed}/${door.t.toFixed(2)} s, upstairs ${upstairs}, trimmed ${trimmed}, steps ${walkStep.toFixed(3)}/${standStep.toFixed(4)}, handshake ${handshake}, benches ${benches}`);
   }
 
-  const world = new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const world = throughTree(new THREE.Mesh(campus.collider, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
   const at = new THREE.Vector3();
   const shots: string[] = [];
   for (const seat of PLACES) for (const aspect of [0.45, 0.56, 0.75, 1, 1.33, 1.78, 2.2]) {
@@ -4754,7 +4770,7 @@ const luma = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
   return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
 };
-for (const [h, m, night] of [[0, 0, true], [0, 30, true], [0, 59, true], [3, 15, true], [7, 0, false], [11, 44, false], [15, 30, false], [17, 30, false], [20, 30, true], [23, 59, true]] as const) {
+for (const [h, m, night] of [[0, 0, true], [0, 30, true], [0, 59, true], [3, 15, true], [7, 0, false], [11, 44, false], [15, 30, false], [17, 30, false], [20, 30, true], [23, 59, true]] as const) { // first
   const label = hhmm(h, m);
   const clock = getCurrentISTHour(istDate(h, m)); // the real clock path, not the ?time= override
   const p = buildWorldPalette(clock.label.slice(0, 5));
@@ -4767,7 +4783,7 @@ for (const [h, m, night] of [[0, 0, true], [0, 30, true], [0, 59, true], [3, 15,
   check(`${label} IST is ${night ? 'night' : 'day'}`, ok, `sky ${p.skyTop}, sun ${p.sunIntensity.toFixed(2)}, windows ${p.windowEmissiveIntensity.toFixed(2)}, lamps ${p.lampBulbIntensity.toFixed(2)}`);
 }
 let badMinutes = 0;
-for (let minute = 0; minute < 1440; minute++) {
+for (let minute = 0; minute < 1440; minute++) { // first
   const p = buildWorldPalette(hhmm(Math.floor(minute / 60), minute % 60));
   if (!p.sunPosition.every(Number.isFinite) || p.sunPosition[1] <= 5 || !(p.sunIntensity > 0) || !(p.hemiIntensity > 0) || !(p.nightFactor >= 0 && p.nightFactor <= 1)) badMinutes++;
 }
@@ -5975,7 +5991,7 @@ const megabytes = (t: THREE.Texture) => {
 check('textures stay within 1024 px and 24 MB per tier', textures.every((t) => (t.image as any).width <= 1024) && megabytes(textures[0]) < 24, `surfaces: full ${megabytes(textures[0]).toFixed(1)} MB, low-spec ${megabytes(textures[1]).toFixed(1)} MB`);
 // ================================================================ MVIT Ground League
 console.log('\n== MVIT Ground League ==');
-{
+{ // ~12s
   const arenaFull = buildArena(true);
   const arenaLow = buildArena(false);
   const plugin = getActivity(GROUND_LEAGUE_ID);
@@ -6023,7 +6039,7 @@ console.log('\n== MVIT Ground League ==');
   }
   const near = (x: number, z: number) => grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? [];
   const blocked = (x: number, z: number, r: number, feet: number, rise: number) =>
-    near(x, z).some((b) => b.tag !== 'ground' && b.y1 > feet + rise && b.y0 < feet + 1.6 && distToSolid(x, z, b) < r);
+    near(x, z).some((b) => b.tag !== 'ground' && b.y1 > feet + rise && b.y0 < feet + 1.6 && nearBox(x, z, b, r + 1e-6) && distToSolid(x, z, b) < r);
   const floor = (x: number, z: number, feet: number) => near(x, z).reduce((y, s) => (s.y1 > y && s.y1 <= feet + RISE + 1e-6 && distToSolid(x, z, s) === 0 ? s.y1 : y), 0);
   const S = 0.25;
   const spawn = spawnPose('blue', 0).position;

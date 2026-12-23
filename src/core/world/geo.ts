@@ -66,6 +66,23 @@ export function polygonArea(pts: readonly P2[]): number {
   return s / 2;
 }
 
+const polygonBounds = new WeakMap<readonly P2[], readonly [number, number, number, number]>();
+/** Could (x, z) be within `r` of this polygon? Its bounding box answers first, so most polygons are never walked edge by edge */
+export function nearPolygon(x: number, z: number, pts: readonly P2[], r = 0): boolean {
+  let b = polygonBounds.get(pts);
+  if (!b) {
+    let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [px, pz] of pts) {
+      x0 = Math.min(x0, px);
+      x1 = Math.max(x1, px);
+      z0 = Math.min(z0, pz);
+      z1 = Math.max(z1, pz);
+    }
+    polygonBounds.set(pts, (b = [x0, x1, z0, z1]));
+  }
+  return x >= b[0] - r && x <= b[1] + r && z >= b[2] - r && z <= b[3] + r;
+}
+
 export function pointInPolygon(x: number, z: number, pts: readonly P2[]): boolean {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
