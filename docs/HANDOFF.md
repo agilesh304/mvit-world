@@ -4,7 +4,7 @@ _Last updated: 2026-12-23 (the measured Main Block, PASS 1, on Preview `feat-mai
 
 ## Status
 - **2026-12-23 (latest): the Main Block rebuilt from its survey, PASS 1 (exterior), branch `feat/main-block-v2` (cut from `main` `824bcb1`), commit
-  `@@HASH@@`. PREVIEW ONLY, not merged:** deploy `@@DEPLOY@@` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 651 PASS, 0 FAIL, build clean.
+  `ddefcfb`. PREVIEW ONLY, not merged:** deploy `e0d11a79` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 651 PASS, 0 FAIL, build clean.
   `main`, `preview`, Production, `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
   - **What it is:** `docs/main-block-spec/main_block_layout.json` (committed with its spec, plan and elevations) drives the new `src/core/world/build/mainBlock/`;
     the old `build/mainBlock.ts` is gone. One parent transform (`SITE` in `footprint.ts`: 0.71 units to the metre, turned 83 degrees, tower on `(0, -18.2)`),
