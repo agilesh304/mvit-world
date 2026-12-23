@@ -1,8 +1,9 @@
 import { SURF, type P2, type P3 } from '../../geo';
 import {
-  COLUMNS, DOORWAY, GROUND_GLASS, HALO_METRES, LAYOUT, MURAL, ROOF_Y, TOWER_FRONT, TOWER_TURN, dist, frontBay, fromTower, lerp2, lobbyInTower, offsetLine, toCampus, toTower, units,
+  COLUMNS, DOORWAY, GROUND_GLASS, HALO_METRES, LAYOUT, MURAL, ROOF_Y, TOWER_FRONT, TOWER_TURN, canopyAt, dist, frontBay, fromTower, lerp2, lobbyInTower, offsetLine, toCampus, toTower, units,
 } from './footprint';
 import { GRANITE, PAINT, WEATHER, sheet, shelf, type BlockKit } from './kit';
+import { EYE } from './mainBlockOverrides';
 import { HEIGHTS, outsideGlass } from './lobbyPlan';
 
 const T = LAYOUT.tower;
@@ -28,12 +29,9 @@ const round = (cx: number, cz: number, r: number, a0: number, a1: number, seg: n
   Array.from({ length: seg + 1 }, (_, i): P2 => { const a = a0 + ((a1 - a0) * i) / seg; return [cx + Math.cos(a) * r, cz + Math.sin(a) * r]; });
 const DEG = Math.PI / 180;
 
-/** The canopy's rim: a crescent 19 m across and 9 m out from the tower's axis, left to right (from A's wall to the recess beside C) */
-const CANOPY = { rx: T.canopy.width / 2, rz: T.canopy.outerRadiusFromCentre, a0: 160, a1: 1, seg: 30 };
-export const canopyRim = (grow = 0, seg = CANOPY.seg): P2[] => Array.from({ length: seg + 1 }, (_, i): P2 => {
-  const a = (CANOPY.a0 + ((CANOPY.a1 - CANOPY.a0) * i) / seg) * DEG;
-  return [Math.cos(a) * (CANOPY.rx + grow), Math.sin(a) * (CANOPY.rz + grow)];
-});
+/** The canopy's rim: a flat crescent 19 m from end to end, left to right (from A's wall to the recess beside C) */
+const CANOPY = { rx: T.canopy.width / 2, rz: T.canopy.outerRadiusFromCentre - EYE.canopy.z, seg: 30 };
+export const canopyRim = (grow = 0, seg = CANOPY.seg): P2[] => Array.from({ length: seg + 1 }, (_, i): P2 => canopyAt(EYE.canopy.from + ((EYE.canopy.to - EYE.canopy.from) * i) / seg, grow));
 
 /** The porch: the lobby floor's edge and the lower step's edge are measured; the tread between them halves the rest of the climb */
 const EDGE = [E.porch.topEdgeArc, E.porch.stepEdgeArc].map((a) => ({ z: lobbyInTower(a.centre as unknown as P2)[1], r: a.radius }));
@@ -123,7 +121,7 @@ function buildLevels(k: BlockKit): void {
 function buildTop(k: BlockKit): void {
   const { core: b, fine } = k;
   const top = LANTERN[0];
-  const back = ([[-1.0, -9.0], [-3.5, -6.4], [-3.5, 6.6], [0.868, 6.652]] as P2[]).map(toTower);
+  const back = [...([[-1.0, -9.0], [-3.5, -6.4], [-3.5, 6.6]] as P2[]).map(toTower), TOWER_FRONT.left[0]];
   const body = [...TOWER_FRONT.left.slice(0, 2), ...frontBay(), ...TOWER_FRONT.right.slice(1), ...back.slice(0, 3)];
   b.mat(SURF.PLASTER, PAINT.white, WEATHER.plain);
   sheet(b, back, ROOF_Y, top);
@@ -176,7 +174,7 @@ function buildTop(k: BlockKit): void {
   k.solid('building', lift, ROOF_Y, 27.0);
 }
 
-/** The wide maroon crescent over the porch: a rounded front edge, panels with radiating joints underneath */
+/** The wide, thin maroon crescent over the porch: a rounded front edge, panels with radiating joints underneath */
 function buildCanopy(k: BlockKit): void {
   const { core: b, fine } = k;
   const { undersideY: y0, topY: y1 } = T.canopy;
@@ -191,7 +189,7 @@ function buildCanopy(k: BlockKit): void {
   const rims = profile.map(([d]) => canopyRim(d));
   const normal = (i: number, j: number): P3 => {
     const [x, z] = rims[2][i];
-    const [nx, nz] = [x / CANOPY.rx ** 2, z / CANOPY.rz ** 2];
+    const [nx, nz] = [(x - EYE.canopy.x) / CANOPY.rx ** 2, (z - EYE.canopy.z) / CANOPY.rz ** 2];
     const l = Math.hypot(nx, nz);
     return [(nx / l) * out[j][0], out[j][1], (nz / l) * out[j][0]];
   };

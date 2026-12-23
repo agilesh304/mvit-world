@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { P2 } from './geo';
 import {
-  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, curveAt, fromTower, offWall, toCampus, units,
+  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, canopyAt, curveAt, fromTower, offWall, toCampus, units,
 } from './build/mainBlock/footprint';
 
 /**
@@ -99,7 +99,7 @@ export const PLAYER_SPAWN = {
 
 // ---------------------------------------------------------------- Main block
 /**
- * The main block is measured: `docs/main-block-spec/main_block_layout.json`, read by `build/mainBlock/footprint.ts` and set down on the campus by
+ * The main block is measured: `docs/main-block-spec/main_block_layout.json`, tuned by `build/mainBlock/mainBlockOverrides.ts`, set down on the campus by
  * its one parent transform (`SITE`). What stands here is only what the rest of the campus asks about it, in campus units, derived from there
  */
 /** A storey of the neighbouring blocks (and of the façade shader). The main block's own storeys are `units(floorToFloor)`, 2.79 */
@@ -133,8 +133,8 @@ export const ROTUNDA_SPEC = {
   haloRadius: units(T.haloRingRadius),
   haloY: units(HALO_METRES),
   canopyRadius: units(T.canopy.outerRadiusFromCentre),
-  /** its crescent's rim, just clear of the edge: half width and reach in the tower's own metres (`towerPoint`) */
-  canopyRim: [T.canopy.width / 2 + 0.08, T.canopy.outerRadiusFromCentre + 0.08] as const,
+  /** a point of its crescent's rim, just clear of the edge, at a bearing in degrees (`towerPoint`) */
+  canopyRim: (deg: number): P2 => canopyAt(deg, 0.08),
   /** its underside */
   canopyY: units(T.canopy.undersideY),
   /** the lobby's floor, at the top of the porch steps */
@@ -146,7 +146,7 @@ export interface FacadeSeg {
   b: P2;
 }
 const seg = ({ a, e }: { a: P2; e: P2 }): FacadeSeg => ({ a: toCampus(a), b: toCampus(e) });
-/** A's courtyard side, left to right as you look at it: the yellow outer wall, then (4.5 m further back) the white inner wall to the tower */
+/** A's courtyard side, left to right as you look at it: the yellow outer wall, then, set back, the white inner wall to the tower */
 export const LEFT_FRONT_SEGMENTS: { outer: FacadeSeg; inner: FacadeSeg } = { outer: seg(A_WALLS.outer), inner: seg(A_WALLS.inner) };
 /** A's outer corner, over the maroon prow */
 export const LEFT_NOSE: P2 = LEFT_FRONT_SEGMENTS.outer.a;

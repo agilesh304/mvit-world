@@ -65,7 +65,8 @@ import { CampusBoard } from './ui/CampusBoard';
 import { PenLobby } from './ui/penFight/PenLobby';
 import { NewsStandLayer } from './core/world/NewsStandLayer';
 import { LobbyLayer } from './core/world/LobbyLayer';
-import { inLobby } from './core/world/build/mainBlock/lobbyPlan';
+import { inLobby, wingAt } from './core/world/build/mainBlock/lobbyPlan';
+import type { Wing } from './core/data/mainBlockRooms';
 import { PattaniLayer } from './core/world/PattaniLayer';
 import { PATTANI_LINES } from './core/world/pattani';
 import { cuePattani } from './core/world/pattaniCues';
@@ -2112,8 +2113,18 @@ export function App() {
     setSelectedNpc(null);
     start(superOver, { day });
   };
-  /** Near the Main Block's glass doors: the "Opening soon" tease and Go to Class */
+  /** Near the Main Block's glass doors: its card (the lobby is open, the wings come next) and Go to Class */
   const [atMainBlock, setAtMainBlock] = useState(false);
+  /** In its lobby, at a corridor's closed doors, or just after a tap on them from further off: the same card, with the same vote */
+  const [atWing, setAtWing] = useState<Wing | null>(null);
+  const [askedWing, setAskedWing] = useState<Wing | null>(null);
+  const askWing = useCallback((wing: Wing) => setAskedWing(wing), []);
+  const wingHere = atWing ?? askedWing;
+  useEffect(() => {
+    if (!askedWing) return;
+    const id = window.setTimeout(() => setAskedWing(null), 9000);
+    return () => window.clearTimeout(id);
+  }, [askedWing]);
   /** At a closed door or a bus in the yard: its "Opening soon" or trip card (world/teases.ts). The same object while it stays, so no re-render */
   const [teaseSpot, setTeaseSpot] = useState<TeaseSpot | null>(null);
   const onLeaveLeague = useCallback(() => league.current.leave(), []);
@@ -2461,6 +2472,7 @@ export function App() {
       }
       setAtMainBlock(!asleepRef.current && !sleighLive.on && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
       setIndoors((was) => inLobby(x, y, z, was));
+      setAtWing(asleepRef.current || sleighLive.on ? null : wingAt(x, z));
       setTeaseSpot(asleepRef.current || sleighLive.on ? null : teaseNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
@@ -2593,7 +2605,7 @@ export function App() {
           <>
 
           <NewsStandLayer onOpen={openPaper} />
-          <LobbyLayer onDirectory={openDirectory} onLift={openLift} />
+          <LobbyLayer onDirectory={openDirectory} onLift={openLift} onWing={askWing} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
@@ -2851,7 +2863,9 @@ export function App() {
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
-      {roaming && atMainBlock && !indoors && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <MainBlockTease onGo={shownSpot === 'classroom' ? undefined : goToClass} />}
+      {roaming && (indoors ? wingHere : atMainBlock) && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && (
+        <MainBlockTease wing={indoors ? (wingHere ?? undefined) : undefined} onGo={indoors || shownSpot === 'classroom' ? undefined : goToClass} />
+      )}
       {roaming && teaseSpot && !atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <CampusTease tease={teaseSpot.tease} />}
       {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (

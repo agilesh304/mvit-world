@@ -9,6 +9,8 @@ import {
   ROTUNDA_SPEC,
   WING_ROOF_Y,
 } from './layout';
+import { EYE } from './build/mainBlock/mainBlockOverrides';
+import { units } from './build/mainBlock/footprint';
 import type { P2 } from './geo';
 import { SMALL_CANTEEN_SITE } from './newsStands';
 import { PEN_BENCH } from './penBench';
@@ -101,7 +103,9 @@ export const CAMPUS_ANCHORS: CampusAnchors = {
   /** Parapet line from A's outer corner, round the front of the tower's halo, to C's north end (festoon lights, garlands) */
   MAIN_ROOF_EDGE: [
     roofEdge(leftOuter, 0),
-    roofEdge(leftOuter, 0.5),
+    // out round the grey pier, which stands well clear of the wall
+    roofEdge(leftOuter, 0.3, units(EYE.greyPier) + 0.15),
+    roofEdge(leftOuter, 0.5, units(EYE.greyPier) + 0.15),
     roofEdge(leftOuter, 1),
     roofEdge(leftInner, 0.08),
     roofEdge(leftInner, 0.55),
@@ -112,7 +116,10 @@ export const CAMPUS_ANCHORS: CampusAnchors = {
     [ROTUNDA_SPEC.haloRadius * Math.SQRT1_2, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius * Math.SQRT1_2],
     roofEdge(RIGHT_FRONT_SEGMENTS.white, 0.06),
     roofEdge(RIGHT_FRONT_SEGMENTS.white, 0.94),
-    ...rightBays.map((s) => roofEdge(s, 0)),
+    ...rightBays.slice(0, -1).map((s) => roofEdge(s, 0)),
+    // past Y7, the broad pilaster at the fold: out in front of it, then round its corner
+    roofEdge(rightBays[rightBays.length - 2], 0.99, 0.55),
+    roofEdge(rightBays[rightBays.length - 1], 0.1, 0.45),
     roofEdge(rightBays[rightBays.length - 1], 1),
   ],
   FACADE_BANNER_SLOTS: [

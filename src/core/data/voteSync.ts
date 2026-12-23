@@ -12,6 +12,11 @@ const URL = '/api/votes';
 export const EVERY_MS = 300_000;
 /** coming back to the tab asks again only when the last answer is older than this (quick tab switches ask nothing) */
 export const FRESH_MS = 150_000;
+/**
+ * After an answer that never came: asks again this soon, three times at most, then back to EVERY_MS. While the campus is being built a phone is too
+ * busy to read the first answer within its 10 seconds, and the counts would stay unknown for five minutes
+ */
+export const RETRY_MS: readonly number[] = [5_000, 20_000, 60_000];
 export type Ask = (body?: string) => Promise<{ ok: boolean; json(): Promise<unknown>; headers: { get(name: string): string | null } }>;
 export type VoteAnswer = 'synced' | 'offline' | 'absent';
 
@@ -41,8 +46,11 @@ export async function syncVotes(ask: Ask): Promise<VoteAnswer> {
 export function startVoteSync(): () => void {
   let absent = false;
   let busy = false;
+  let stopped = false;
   let more = false;
   let lastAt = 0;
+  let failed = 0;
+  let retry = 0;
   const ask: Ask = (body) => fetch(URL, { method: body ? 'POST' : 'GET', body, headers: body ? { 'content-type': 'application/json' } : undefined, signal: AbortSignal.timeout?.(10_000) });
   const round = async (force = false) => {
     if (absent || document.visibilityState === 'hidden') return;
@@ -53,8 +61,13 @@ export function startVoteSync(): () => void {
     }
     busy = true;
     lastAt = Date.now();
-    absent = (await syncVotes(ask)) === 'absent';
+    window.clearTimeout(retry);
+    const answer = await syncVotes(ask);
+    absent = answer === 'absent';
     busy = false;
+    if (stopped) return;
+    if (answer !== 'offline') failed = 0;
+    else if (failed < RETRY_MS.length) retry = window.setTimeout(() => void round(true), RETRY_MS[failed++]);
     if (more) {
       more = false;
       void round(true);
@@ -66,7 +79,9 @@ export function startVoteSync(): () => void {
   hypeLink.keep = () => void round(true); // a vote goes out at once
   look();
   return () => {
+    stopped = true;
     window.clearInterval(timer);
+    window.clearTimeout(retry);
     document.removeEventListener('visibilitychange', look);
     hypeLink.keep = () => {};
   };

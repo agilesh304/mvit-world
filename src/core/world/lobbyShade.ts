@@ -1,6 +1,6 @@
-import { FINISH, HEIGHTS, LOBBY_LIGHT, RING } from './build/mainBlock/lobbyPlan';
+import { FINISH, HEIGHTS, LOBBY_LIGHT, RING, SIGNS } from './build/mainBlock/lobbyPlan';
 import { LAMP_REACH, LOBBY_MAP_BOX } from './build/mainBlock/lobbyLight';
-import { units } from './build/mainBlock/footprint';
+import { toCampus, units } from './build/mainBlock/footprint';
 import { STONES } from './surfaces';
 
 /**
@@ -14,6 +14,24 @@ import { STONES } from './surfaces';
 const LB = LOBBY_LIGHT;
 const f = (n: number): string => n.toFixed(4);
 const is = (k: keyof typeof FINISH): string => `fin == ${FINISH[k]}`;
+
+/** Campus units: a hanging sign starts to thin out with the camera this near its middle, and is gone at the second */
+const SIGN_FADE = [2.5, 1.7] as const;
+const HANGING = Object.values(SIGNS).map((s) => { const [x, z] = toCampus(s.at); return `vec3(${f(x)}, ${f(LB.floor + units((s.h[0] + s.h[1]) / 2))}, ${f(z)})`; });
+/**
+ * Vertex shader: how much is left of the wing sign hanging at `at` (1 where there is none). The camera follows you down a corridor through the sign
+ * over its mouth: without this the sign's back fills the screen at C's closed doors
+ */
+export const HANGING_GLSL = /* glsl */ `
+  float signLeft(vec3 at) {
+    vec3 signs[${HANGING.length}] = vec3[${HANGING.length}](${HANGING.join(', ')});
+    float left = 1.0;
+    for (int i = 0; i < ${HANGING.length}; i++) if (distance(at, signs[i]) < ${f(units(0.93))}) left = min(left, smoothstep(${f(SIGN_FADE[1])}, ${f(SIGN_FADE[0])}, distance(cameraPosition, signs[i])));
+    return left;
+  }
+`;
+/** Its steel frame goes at once, behind the lens, while the print on it fades */
+export const HANGING_FRAME = `if (abs(surf.y - ${FINISH.steel}.0) < 0.5 && signLeft(vSWorld) < 0.98) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`;
 
 export const LOBBY_GLSL = /* glsl */ `
   uniform sampler2D uLobbyMap;
@@ -91,6 +109,17 @@ export const LOBBY_GLSL = /* glsl */ `
       sEmissive = col * mix(vec3(2.3, 2.28, 2.2), vec3(2.6, 2.3, 1.85), uNight);
     } else if (${is('glow')}) { // the strip hidden under the desk's edge, seen on the board behind it
       sEmissive = col * vec3(1.0, 0.58, 0.24) * (0.12 + 0.9 * smoothstep(0.0, 0.3, h)) * mix(0.95, 0.4, day);
+    } else if (${is('frosted')}) { // frosted glass: the corridor goes on behind it, its yellow walls, pale floor and row of lamps blurred to soft shapes
+      float cloud = texture(uNoise, vSUv * vec2(1.3, 0.22)).r;
+      float mid = 1.0 - smoothstep(0.04, 0.44, abs(vSUv.x - 0.5));
+      float over = smoothstep(1.1, 2.6, vSUv.y);
+      vec3 beyond = mix(vec3(0.44, 0.33, 0.13), vec3(0.42, 0.40, 0.35), max(over * 0.7, mid * 0.65));
+      beyond += warm * (0.05 + 0.3 * mid * over);
+      sEmissive = col * beyond * (0.84 + 0.32 * cloud) * mix(1.0, 1.1, day);
+  #ifndef LOBBY_IMAGE
+      vec3 r0 = reflect(v, n);
+      sEmissive += roomEnv(p, r0, 0.3) * (0.05 + 0.4 * pow(1.0 - clamp(dot(-v, n), 0.0, 1.0), 5.0));
+  #endif
     } else if (${is('outdoors')}) { // only in the floor's mirror image: the bright porch and courtyard past the doors
       vec3 yard = mix(vec3(0.36, 0.34, 0.30), vec3(0.17, 0.22, 0.12), smoothstep(0.7, 1.1, h));
       sEmissive = mix(yard, uSkyHorizon * 0.95, smoothstep(1.5, 2.1, h)) * mix(0.16, 1.0, day);

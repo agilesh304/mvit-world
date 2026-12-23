@@ -1,23 +1,24 @@
 import { SURF, type P2, type P3 } from '../../geo';
 import { A_WALLS, LAYOUT, PROW, ROOF_Y, WALL_TOP, dist } from './footprint';
 import { PAINT, type BlockKit } from './kit';
+import { EYE } from './mainBlockOverrides';
 
 const P = LAYOUT.pergolaA;
 const [BEAM_W, BEAM_H] = P.beam;
 
-/** A post that narrows towards the top */
+/** A stout post that narrows towards the top */
 function post(k: BlockKit, x: number, y0: number, z: number): void {
-  k.core.mat(SURF.PAINT, PAINT.pergola).cyl(x, y0, z, 0.36, 0.23, P.undersideY - y0, 4, { top: false, flat: true, phase: Math.PI / 4 });
+  k.core.mat(SURF.PAINT, PAINT.pergola).cyl(x, y0, z, EYE.post.foot, EYE.post.head, P.undersideY - y0, 4, { top: false, flat: true, phase: Math.PI / 4 });
 }
 
 /**
  * A's roof pergola: two long beams with close cross slats, 3.2 m over the wall top, along the courtyard side, round the corner and along the end
- * face. It stops at a white triangular fin where the wall steps back
+ * face, where its posts stand on the three pilasters. It stops at a white triangular fin where the wall steps back
  */
 export function buildPergola(k: BlockKit): void {
   const { outer, end, step } = A_WALLS;
   const midY = (P.undersideY + P.topY) / 2;
-  const run = (a: P2, e: P2, from: number, to: number, back0: number, back1: number) => k.onWall(a, e, () => {
+  const run = (a: P2, e: P2, from: number, to: number, back0: number, back1: number, stations?: readonly number[]) => k.onWall(a, e, () => {
     const beam = (x0: number, x1: number, z: number) => k.bar(0, PAINT.pergola, [x0, midY, z], [x1, midY, z], BEAM_W, BEAM_H);
     beam(from, to, -BEAM_W / 2);
     beam(back0, back1, -P.depth + BEAM_W / 2);
@@ -27,20 +28,21 @@ export function buildPergola(k: BlockKit): void {
       k.box(1, PAINT.pergola, x, midY - 0.05, -P.depth / 2, 0.12, 0.26, P.depth - BEAM_W);
     }
     const posts = Math.round((back1 - back0) / P.postSpacing);
-    for (let i = 0; i <= posts; i++) {
-      const x = back0 + ((back1 - back0) * i) / posts;
+    const at = stations ?? Array.from({ length: posts + 1 }, (_, i) => back0 + ((back1 - back0) * i) / posts);
+    at.forEach((x, i) => {
       post(k, x, WALL_TOP, -BEAM_W / 2);
-      if (i > 0) post(k, x, ROOF_Y, -P.depth + BEAM_W / 2);
-    }
+      if (stations ? x < back1 : i > 0) post(k, x, ROOF_Y, -P.depth + BEAM_W / 2);
+    });
   });
   const length = dist(outer.a, outer.e);
   // the courtyard side runs from the corner to the step; the end face from the corner back towards the turret
   run(outer.a, outer.e, -0.1, length, P.depth - BEAM_W, length - 0.3);
   const endLength = dist(end.a, end.e);
-  run(end.a, end.e, endLength - P.wrapsEndFace, endLength + 0.1, endLength - P.wrapsEndFace, endLength - P.depth + BEAM_W);
-  // corner post and slats of the square where the two runs meet
+  let s = 0;
+  const pilasters = (LAYOUT.facades.A_end_southeast.sequence as Array<[string, number]>).flatMap(([kind, w]) => { s += w; return kind === 'yellow' ? [s - w / 2] : []; });
+  run(end.a, end.e, endLength - P.wrapsEndFace, endLength + 0.1, endLength - P.wrapsEndFace, endLength - P.depth + BEAM_W, pilasters);
+  // the slats of the square where the two runs meet; the end face's last post stands at the corner
   k.onWall(outer.a, outer.e, () => {
-    post(k, BEAM_W / 2, WALL_TOP, -BEAM_W / 2);
     for (let x = 0.9; x < P.depth - BEAM_W; x += P.slatSpacing) k.box(1, PAINT.pergola, x, midY - 0.05, -P.depth / 2, 0.12, 0.26, P.depth - BEAM_W);
   });
   // the fin: an upright white triangle along the step, tall at the front

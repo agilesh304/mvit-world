@@ -12,7 +12,7 @@ interface LiftWindowProps {
 }
 
 /**
- * The twin lifts' floor selector. Only what exists can be entered: the classroom. Every other floor says "Coming soon" over the list of its real
+ * The twin lifts' floor selector. Only what exists can be entered: the classroom. Every other floor wears a quiet "Phase 2" over the list of its real
  * rooms (core/data/mainBlockRooms.ts); no empty corridor is put behind a button
  */
 export const LiftWindow: React.FC<LiftWindowProps> = ({ onClass, onClose, start = 'G' }) => {
@@ -42,7 +42,7 @@ export const LiftWindow: React.FC<LiftWindowProps> = ({ onClass, onClose, start 
           <section className="tac-card" aria-label={t.floors[floor]} aria-live="polite">
             <div className="flex items-baseline justify-between gap-3">
               <h3 className="tac-card-title">{t.floors[floor]}</h3>
-              <span className="tac-soon">{here ? t.lift.here : t.lift.soon}</span>
+              <span className={`tac-soon ${here ? '' : 'mb-later'}`}>{here ? t.lift.here : t.lift.soon}</span>
             </div>
             <p className="tac-card-text">{here ? t.lift.hereNote : t.lift.soonNote}</p>
             <ul className="mb-lift-wings">

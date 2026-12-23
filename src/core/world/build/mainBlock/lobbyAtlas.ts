@@ -24,7 +24,10 @@ export const LOBBY_ART = {
   signC: [1016, 954, 1032, 469],
   // clear all round it: from across the lobby its small mip levels would pull its neighbours' edges in as thin dark lines
   lettering: [1032, 1439, 1000, Math.round((1000 * (LETTERING.h[1] - LETTERING.h[0])) / (LETTERING.s[1] - LETTERING.s[0]))],
-  soon: [1016, 1648, 688, 172],
+  // the small plates over the closed corridors' doors
+  plateA: [1016, 1648, 336, 136],
+  plateB: [1364, 1648, 336, 136],
+  plateC: [1712, 1908, 336, 136],
   notices: [1712, 1648, 336, 252],
   picture: [1016, 1828, 200, 212],
   call: [1224, 1828, 96, 160],

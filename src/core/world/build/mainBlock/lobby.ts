@@ -3,7 +3,7 @@ import type { CampusContext } from '../context';
 import { LAYOUT, dist, lerp2, lobby, offsetLine, toCampus } from './footprint';
 import { pushSite, sheet, type BlockKit } from './kit';
 import {
-  BENCHES, BOARD, CORRIDORS, DESK_BACK, DESK_FRONT, EST, FINISH, GLASS_LINES, GROUND_OUTLINE, HEIGHTS, INNER_COLUMNS, LAMPS, LIFT_DOORS, LIFT_HALL, LIFT_WALL, NAME_WALL, RING, ROOM, ROOM_WALLS,
+  BENCHES, BENCH_STEP, BOARD, CORRIDORS, DESK_BACK, DESK_FRONT, EST, FINISH, GLASS_LINES, GROUND_OUTLINE, HEIGHTS, INNER_COLUMNS, LAMPS, LIFT_DOORS, LIFT_HALL, LIFT_WALL, NAME_WALL, RING, ROOM, ROOM_WALLS,
   SIGNS, SLATS, VOID_OUTLINE, along, balconyEdge, signEnds, underBalcony, voidEdge, type RoomWall,
 } from './lobbyPlan';
 import { LEVELS } from './tower';
@@ -110,7 +110,7 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
     // ---------------------------------------------------------------- Ceilings, the glowing ring over the ring in the floor, the lamps
     ink(INK.ceiling).poly(below, U, [], true);
     for (const c of Object.values(CORRIDORS)) b.poly(c, K, [], true);
-    const [h0, , , h3, h4] = LIFT_HALL;
+    const [h0, , h3, h4] = LIFT_HALL;
     if (full) {
       ink(INK.ceiling, FINISH.tiles).poly(LIFT_HALL, U - 0.02, [], true, (x, z) => along('B', [x, z]));
       // a plain beam between the tiles and the lobby's flat ceiling
@@ -162,11 +162,11 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
 
     // ---------------------------------------------------------------- Walls
     /** Yellow: the thick dark stripe at waist height and the thin one under it, in one piece from corner to corner, and a dark skirting */
-    const yellow = (len: number) => {
+    const yellow = (len: number, plain = false) => {
       if (len < 0.15) return;
       ink(INK.stripe, FINISH.satin);
-      for (const [y0, y1] of STRIPES) plate(-0.006, len + 0.006, y0, y1, 0.006); // as much longer as it stands proud: outer corners close
-      skirting(len, INK.skirting);
+      if (!plain) for (const [y0, y1] of STRIPES) plate(-0.006, len + 0.006, y0, y1, 0.006); // as much longer as it stands proud: outer corners close
+      skirting(len, plain ? '#8d7650' : INK.skirting);
     };
     const skirting = (len: number, colour: string, h = 0.12) => {
       ink(colour, FINISH.satin);
@@ -179,7 +179,7 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
       const flat = w.kind === 'yellow' ? INK.yellow : w.kind === 'end' ? INK.cream : w.kind === 'grey' ? INK.grey : INK.white;
       ink(w.kind === 'door' ? INK.white : flat);
       plate(0, len, 0, w.top + 0.02); // a finger past its ceiling, so no light shows along the edge
-      if (w.kind === 'yellow') yellow(len);
+      if (w.kind === 'yellow') yellow(len, w.plain);
       if (w.kind === 'name') nameWall(len);
       if (w.kind === 'door') {
         const h = E.darkDoor.height;
@@ -193,17 +193,67 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
       }
       if (w.kind === 'white') skirting(len, '#b9b2a6', 0.1);
       if (w.kind === 'grey') skirting(len, INK.skirting);
-      // the closed end of a corridor: a plain partition with a trim. The board on it (lobbySigns.ts) says it opens later
-      if (w.kind === 'end') { skirting(len, INK.stripe); ink('#cfc4a8'); plate(0, len, K - 0.12, K, 0.012); }
+      if (w.kind === 'end') closedDoors(len);
+      if (w.id === 'office') glazing(len - EST.glazed.back - EST.glazed.w, len - EST.glazed.back, EST.doors.head + 0.18, [[len - EST.glazed.back - 0.98, len - EST.glazed.back - 0.06]]);
       if (!full) return;
-      if (w.kind === 'end') {
-        shadowOf(len / 2 - 0.8, len / 2 + 0.8, 1.45, 1.85, 0.1, flat);
-        ink(INK.dark, FINISH.satin).box(len / 2, 1.44, 0.006, 1.62, 0.42, 0.012, { bottom: true, back: false });
-      }
       if (w.kind === 'grey') extinguisher(len / 2);
       if (w.id === 'B') serviceWindow(len - EST.serviceWindow.s);
       for (const c of noticeCases(w)) noticeCase(c);
     });
+    // The glazed partitions of the ground floor (8:45): dark brown frames, frosted glass over cream panels
+    const FRAME = '#40291f';
+    /** From x0 to x1 and `top` high, with door leaves where `leaves` says; `over`: a strip of glass above the doors' heads */
+    const glazing = (x0: number, x1: number, top: number, leaves: ReadonlyArray<readonly [number, number]>, over = false) => {
+      const { head: H, rail: R } = EST.doors;
+      const head = over ? H : top - 0.08;
+      const across = (x: number) => (x - x0) / (x1 - x0);
+      const glass = (a: number, e: number, y0: number, y1: number) => {
+        ink('#f1efe6', FINISH.frosted).quad([a, y0, 0.014], [e, y0, 0.014], [e, y1, 0.014], [a, y1, 0.014], [[across(a), y0], [across(e), y0], [across(e), y1], [across(a), y1]]);
+      };
+      ink(FRAME, FINISH.satin);
+      plate(x0, x1, 0, top, 0.008);
+      // what stands beside the leaves: a window over a panel
+      const edges = [x0, ...leaves.flat(), x1];
+      for (let i = 0; i < edges.length; i += 2) {
+        const [a, e] = [edges[i] + 0.06, edges[i + 1] - 0.06];
+        if (e - a < 0.1) continue;
+        glass(a, e, R + 0.04, head - 0.04);
+        ink(INK.cream, FINISH.satin);
+        plate(a, e, 0.12, R - 0.04, 0.014);
+      }
+      if (over) glass(x0 + 0.06, x1 - 0.06, H + 0.05, top - 0.07);
+      for (const [a, e] of leaves) {
+        glass(a + 0.07, e - 0.07, R + 0.09, head - 0.09);
+        ink(INK.cream, FINISH.satin);
+        plate(a + 0.07, e - 0.07, 0.24, R - 0.07, 0.014);
+        // a maroon push rail across the leaf, a steel plate at its foot
+        ink('#74232b', FINISH.satin);
+        plate(a + 0.02, e - 0.02, R - 0.06, R + 0.08, 0.03);
+        ink('#a9aeb0', FINISH.steel);
+        plate(a + 0.03, e - 0.03, 0.03, 0.22, 0.03);
+      }
+      if (!full) return;
+      ink(FRAME, FINISH.satin);
+      const post = (x: number, w: number, d: number, y1 = head) => b.box(x, 0, d / 2, w, y1, d, { top: false, back: false });
+      for (const x of [x0 + 0.03, x1 - 0.03]) post(x, 0.06, 0.07, top);
+      b.box((x0 + x1) / 2, top - 0.07, 0.035, x1 - x0, 0.07, 0.07, { bottom: true, back: false });
+      if (over) b.box((x0 + x1) / 2, H - 0.03, 0.035, x1 - x0, 0.07, 0.07, { bottom: true, back: false });
+      for (const [a, e] of leaves) for (const x of [a + 0.03, e - 0.03]) post(x, 0.056, 0.045);
+    };
+    /** The end of a corridor: a pair of closed doors with frosted glass, fixed glass beside and over them, long steel handles, and a small framed plate that
+     *  names the wing (lobbySigns.ts prints it) */
+    const closedDoors = (len: number) => {
+      const { w, top } = EST.doors;
+      const c = len / 2;
+      glazing(0, len, top, [[c - w / 2, c - 0.004], [c + 0.004, c + w / 2]], true);
+      if (!full) return;
+      for (const x of [c - 0.13, c + 0.13]) {
+        ink('#c9cdce', FINISH.steel).bar([x, 0.78, 0.1], [x, 1.62, 0.1], 0.034, 6);
+        for (const y of [0.86, 1.54]) b.box(x, y, 0.06, 0.02, 0.02, 0.08, { back: false, bottom: true });
+      }
+      const [x0, x1, y0, y1] = plaqueAt(len);
+      ink('#8f9497', FINISH.steel).box(c, y0 - 0.015, PLAQUE_Z / 2, x1 - x0 + 0.03, y1 - y0 + 0.03, PLAQUE_Z, { bottom: true, back: false });
+    };
     /** A red bottle on its hook, left of the dark door */
     const extinguisher = (x: number) => {
       shadowOf(x - 0.08, x + 0.08, 0.55, 1.0, 0.07, INK.grey);
@@ -254,7 +304,7 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
 
     /** Brown granite round the two lifts, a black band framing the pair: the left one shut, the right one standing open on its wooden cabin */
     const liftWall = (len: number) => {
-      const { door: w, head, depth } = EST.lifts;
+      const { door: w, head, depth, jamb, panel, pier } = EST.lifts;
       const xs = LIFT_DOORS.map((p) => dist(LIFT_WALL[0], p));
       ink(INK.granite, FINISH.stone);
       if (!full) {
@@ -265,7 +315,7 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
       }
       // the openings are cut 0.2 m deep into the stone; the wall between them stands a hand's width proud
       const [DEEP, PROUD] = [0.2, 0.06];
-      const [p0, p1] = [xs[0] + w / 2 + 0.12, xs[1] - w / 2 - 0.12];
+      const [p0, p1] = [(xs[0] + xs[1] - pier) / 2, (xs[0] + xs[1] + pier) / 2];
       plate(0, xs[0] - w / 2, 0, head);
       plate(xs[1] + w / 2, len, 0, head);
       plate(xs[0] + w / 2, p0, 0, head);
@@ -275,9 +325,9 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
       // a soft shade in the corner beside the proud stone
       shade(p0 - 0.1, p0, 0, head, [1, 0.55, 0.55, 1]);
       shade(p1, p1 + 0.1, 0, head, [0.55, 1, 1, 0.55]);
-      // the black band: over both doors and down their outer sides, then out along the wall as the yellow walls' stripes do
+      // the black band: over both doors and close down their outer sides, then out along the wall as the yellow walls' stripes do
       ink('#2a2726', FINISH.granite);
-      const [l, r, y0, t] = [xs[0] - w / 2 - 0.5, xs[1] + w / 2 + 0.5, head + 0.18, 0.2];
+      const [l, r, y0, t] = [xs[0] - w / 2 - 0.17, xs[1] + w / 2 + 0.17, head + 0.03, 0.18];
       const band = (x0: number, x1: number, a: number, e: number, z = 0) => b.box((x0 + x1) / 2, a, z + 0.006, x1 - x0, e - a, 0.012, { bottom: true, back: false });
       band(l, p0, y0, y0 + t);
       band(p1, r, y0, y0 + t);
@@ -288,8 +338,8 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
         band(0, l + 0.14, a, e);
         band(r - 0.14, len, a, e);
       }
-      band(l + 0.14, xs[0] - w / 2, STRIPES[0][0], STRIPES[0][1]);
-      band(xs[1] + w / 2, r - 0.14, STRIPES[0][0], STRIPES[0][1]);
+      band(xs[0] + w / 2, p0, STRIPES[0][0], STRIPES[0][1]);
+      band(p1, xs[1] - w / 2, STRIPES[0][0], STRIPES[0][1]);
       band(p0, p1, STRIPES[0][0], STRIPES[0][1], PROUD);
       ink(INK.skirting, FINISH.granite);
       band(0, xs[0] - w / 2, 0, 0.1);
@@ -302,11 +352,14 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
         b.quadShaded([x0, 0, 0], [x0, 0, -DEEP], [x0, head, -DEEP], [x0, head, 0], [0.9, 0.5, 0.42, 0.8]).quadShaded([x1, 0, -DEEP], [x1, 0, 0], [x1, head, 0], [x1, head, -DEEP], [0.5, 0.9, 0.8, 0.42]);
         b.quadShaded([x0, head, -DEEP], [x1, head, -DEEP], [x1, head, 0], [x0, head, 0], [0.4, 0.4, 0.75, 0.75]);
         // the steel frame at the back of it, its inner edge turned in
-        const [f0, f1, fh] = [x0 + 0.07, x1 - 0.07, head - 0.08];
+        const [f0, f1, fh] = [x0 + jamb, x1 - jamb, head - panel];
         ink(INK.steel, FINISH.steel);
         plate(x0, f0, 0, head, -DEEP + 0.04);
         plate(f1, x1, 0, head, -DEEP + 0.04);
         plate(f0, f1, fh, head, -DEEP + 0.04);
+        // the maker's small plate over the doors
+        ink('#d5d8d4', FINISH.satin);
+        plate(x - 0.075, x + 0.075, fh + 0.07, fh + 0.16, -DEEP + 0.044);
         ink('#5b605b', FINISH.steel);
         b.quad([f0, 0, -DEEP + 0.04], [f0, 0, -DEEP - 0.03], [f0, fh, -DEEP - 0.03], [f0, fh, -DEEP + 0.04]).quad([f1, 0, -DEEP - 0.03], [f1, 0, -DEEP + 0.04], [f1, fh, -DEEP + 0.04], [f1, fh, -DEEP - 0.03]);
         b.quad([f0, fh, -DEEP - 0.03], [f1, fh, -DEEP - 0.03], [f1, fh, -DEEP + 0.04], [f0, fh, -DEEP + 0.04]);
@@ -354,7 +407,7 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
       ink('#0c0c0e');
       plate(mid - 0.135, mid + 0.135, 1.5, 1.695, PROUD + 0.0165);
       ink(INK.brass, FINISH.steel);
-      for (const c of [p0 + 0.14, p1 - 0.14]) b.box(c, 1.2, PROUD + 0.006, 0.15, 0.27, 0.012, { bottom: true, back: false });
+      for (const c of [xs[0] + w / 2 + 0.17, xs[1] - w / 2 - 0.17]) b.box(c, 1.2, 0.006, 0.15, 0.27, 0.012, { bottom: true, back: false });
     };
     for (const w of ROOM_WALLS) wall(w);
 
@@ -500,6 +553,10 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
       } else b.walls(bench, 0, h).poly(bench, h);
     }
 
+    // the raised step along the back of one of them, where you can lean
+    ink(INK.bench, FINISH.granite).walls(BENCH_STEP, E.benches.height, EST.benchStep.h);
+    ink('#54575c', FINISH.granite).poly(BENCH_STEP, EST.benchStep.h);
+
     // ---------------------------------------------------------------- The slat screen under the left balcony: broken rows of blue-grey slats on slim posts
     on(SLATS[1], SLATS[0], (len) => {
       const [rows, h, deep] = [21, E.slatScreen.height, 0.06];
@@ -523,7 +580,8 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
     // what holds it: flat steel posts behind, rails at its foot and its head, plates screwed to the floor
     if (full) slight(() => on(SLATS[1], SLATS[0], (len) => {
       ink('#5c6b7f', FINISH.satin);
-      for (let j = 0; j <= 4; j++) b.box(0.03 + ((len - 0.06) * j) / 4, 0, -0.05, 0.05, U, 0.045, { top: false }).box(0.03 + ((len - 0.06) * j) / 4, 0, -0.05, 0.13, 0.014, 0.13);
+      const n = Math.round(len / 1.25);
+      for (let j = 0; j <= n; j++) b.box(0.03 + ((len - 0.06) * j) / n, 0, -0.05, 0.05, U, 0.045, { top: false }).box(0.03 + ((len - 0.06) * j) / n, 0, -0.05, 0.13, 0.014, 0.13);
       for (const y of [0.03, E.slatScreen.height - 0.045]) b.box(len / 2, y, 0, len, 0.045, 0.075, { bottom: true });
     }));
 
@@ -548,6 +606,14 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
   if (apart) for (const g of Object.values(apart)) g.pop();
 }
 
+/** The small plate over a corridor's closed doors: across their wall and up, in metres, and how far its frame stands out */
+export const PLAQUE_Z = 0.09;
+export const plaqueAt = (len: number): readonly [number, number, number, number] => {
+  const { w, h } = EST.plaque;
+  const y = (EST.doors.head + EST.doors.top) / 2;
+  return [(len - w) / 2, (len + w) / 2, y - h / 2, y + h / 2];
+};
+
 /** Glass cases on the wall behind A's corridor (`yellowWallA`: two notice boards): along the wall, up, in metres */
 export function noticeCases(w: RoomWall): ReadonlyArray<readonly [number, number, number, number]> {
   const len = dist(w.a, w.e);
@@ -571,6 +637,7 @@ export function lobbySolids(k: BlockKit, ctx: CampusContext): void {
   const H = E.receptionDesk.height;
   for (let i = 0; i < DESK_FRONT.length - 1; i++) k.solid('prop', [DESK_FRONT[i], DESK_FRONT[i + 1], DESK_BACK[i + 1], DESK_BACK[i]], base, base + H);
   for (const bench of BENCHES) k.solid('prop', bench, base, base + E.benches.height);
+  k.solid('prop', BENCH_STEP, base, base + EST.benchStep.h);
   const r = E.innerColumns.diameter / 2 + 0.02;
   for (const [x, z] of INNER_COLUMNS) k.solid('prop', Array.from({ length: 8 }, (_, i): P2 => [x + Math.cos((i / 8) * 2 * Math.PI) * r, z + Math.sin((i / 8) * 2 * Math.PI) * r]), base, base + T, true);
   slab(SLATS[1], SLATS[0], base, base + E.slatScreen.height, 0.12, true);

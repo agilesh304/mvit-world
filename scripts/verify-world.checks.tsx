@@ -25,8 +25,10 @@ import { forWhitePrint, signLines } from '../src/core/world/build/mainBlock/lobb
 import { INK as LOBBY_INK, LOBBY_FLOOR } from '../src/core/world/build/mainBlock/lobby';
 import { LOBBY_MAP_BOX, LOBBY_MAP_SIZE, bakeLobby } from '../src/core/world/build/mainBlock/lobbyLight';
 import { LOBBY_GLSL } from '../src/core/world/lobbyShade';
-import { DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_COLOURS, WING_IDS, roomLabel } from '../src/core/data/mainBlockRooms';
-import { LOBBY_TAPS } from '../src/core/world/LobbyLayer';
+import { DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_COLOURS, WING_IDS, roomLabel, wingRange } from '../src/core/data/mainBlockRooms';
+import { LOBBY_TAPS, WING_TAPS } from '../src/core/world/LobbyLayer';
+import { MainBlockTease } from '../src/ui/classroom/MainBlockTease';
+import { TUNED } from '../src/core/world/build/mainBlock/mainBlockOverrides';
 import { LAMP_EDGE, LOBBY_LAMPS_GLSL, insideLamps } from '../src/core/world/lobbyLamps';
 import { DirectoryWindow } from '../src/ui/mainBlock/DirectoryWindow';
 import { LiftWindow } from '../src/ui/mainBlock/LiftWindow';
@@ -167,7 +169,7 @@ import { linesFor, readingTime } from '../src/core/scenic/subtitles';
 import { soundscape } from '../src/core/audio/ambience';
 import { VOICE_CLIPS, voiceClipId } from '../src/core/audio/voiceClips';
 import { drawChitCard } from '../src/ui/festive/chitCard';
-import { syncVotes, type Ask } from '../src/core/data/voteSync';
+import { EVERY_MS, RETRY_MS, startVoteSync, syncVotes, type Ask } from '../src/core/data/voteSync';
 import { FULL_CHAT_CARD, ROCK_BEACH_CARD, VOTE_CARDS, cardOf } from '../src/core/data/hypeBook';
 const cardOfStory = (id: string) => cardOf(id) === STORY_CARD;
 import { forgetVotes, onRequestGet, onRequestPost } from '../functions/api/votes';
@@ -3773,6 +3775,44 @@ console.log('\n== Live students and votes ==');
     const same = hypeCount(hype.get().book, UPVOTE);
     hype.set(kept);
     check('an upvote reaches a device that opens the site later; without the server or a network nothing is lost', sent === 'synced' && later === 4 && store.has('voter:thirdthird') && absent === 'absent' && down === 'offline' && same === 4, `${later} upvotes`);
+
+    // a phone still building the campus drops the first answer: it asks again within seconds, not in five minutes, and gives up after three
+    {
+      const g = globalThis as any;
+      const was = { window: g.window, document: g.document, fetch: g.fetch, book: hype.get(), keep: hypeLink.keep };
+      const waits: Array<{ f: () => void; ms: number }> = [];
+      let asked = 0;
+      let up = false;
+      const timers = { setInterval: () => 0, clearInterval: () => undefined, setTimeout: (f: () => void, ms: number) => waits.push({ f, ms }), clearTimeout: () => undefined };
+      const settle = () => new Promise((ok) => setTimeout(ok, 5));
+      let said: unknown[] = [];
+      try {
+        g.window = { ...was.window, ...timers };
+        g.document = { ...was.document, visibilityState: 'visible', addEventListener: () => undefined, removeEventListener: () => undefined };
+        g.fetch = async () => { asked++; if (!up) throw new Error('timed out'); return new Response(JSON.stringify({ book: { [MAIN_BLOCK_CARD]: ['earlyvoter', 'latervoter'] } }), { headers: { 'content-type': 'application/json' } }); };
+        hype.set({ me: 'slowphone0', book: {}, stories: [] });
+        const stop = startVoteSync();
+        await settle();
+        for (let i = 0; i < 6 && waits.length > i; i++) { waits[i].f(); await settle(); }
+        const gaveUp = [asked, waits.length, waits.map((w) => w.ms).join()];
+        stop();
+        [asked, waits.length] = [0, 0];
+        const stopAgain = startVoteSync();
+        await settle();
+        up = true;
+        waits[0]?.f();
+        await settle();
+        const heard = hypeCount(hype.get().book, MAIN_BLOCK_CARD);
+        stopAgain();
+        said = [...gaveUp, asked, heard, waits.length];
+      } finally {
+        [g.window, g.document, g.fetch] = [was.window, was.document, was.fetch];
+        hype.set(was.book);
+        hypeLink.keep = was.keep;
+      }
+      check('a vote count that got lost while the campus was loading is asked for again within seconds, three times at most, and the Main Block card then shows it',
+        JSON.stringify(said) === JSON.stringify([4, 3, RETRY_MS.join(), 2, 2, 1]) && RETRY_MS[0] <= 5000 && RETRY_MS.length === 3 && Math.max(...RETRY_MS) < EVERY_MS, JSON.stringify(said));
+    }
   }
 
 
@@ -7990,7 +8030,9 @@ console.log('\n== Realism pass: walk, bus, rotunda, surroundings ==');
 console.log('\n== The measured main block ==');
 {
   type J2 = readonly [number, number];
-  const J = JSON.parse(readFileSync('docs/main-block-spec/main_block_layout.json', 'utf8')) as typeof BLOCK.LAYOUT;
+  // the survey as it was measured, and as it is built: with what was set by eye laid over it (mainBlockOverrides.ts)
+  const RAW = JSON.parse(readFileSync('docs/main-block-spec/main_block_layout.json', 'utf8')) as typeof BLOCK.LAYOUT;
+  const J = BLOCK.LAYOUT;
   const { SITE } = BLOCK;
   const [sc, ss] = [Math.cos(SITE.turn), Math.sin(SITE.turn)];
   /** Campus units back to the plan's metres */
@@ -8047,7 +8089,8 @@ console.log('\n== The measured main block ==');
   check('C has 8 yellow pilasters (Y1 to Y7 on the curve, Y8 past the fold) and 5 rows of windows in every bay between them',
     stations.length === 8 && onC.every((n) => n > 0) && strayC === 0 && rows.every((n) => n === 5) && J.levels.wingFloors === 5, `${onC.filter((n) => n > 0).length} pilasters, ${rows.join('/')} rows`);
   const alongEnd = tall.filter((t) => front(BLOCK.A_WALLS.end, t)).map((t) => onWall(BLOCK.A_WALLS.end).s(t.c[0], t.c[2]));
-  const alongOuter = tall.filter((t) => front(BLOCK.A_WALLS.outer, t)).map((t) => onWall(BLOCK.A_WALLS.outer).s(t.c[0], t.c[2]));
+  // round the corner only the first one's edge shows, half a metre of it
+  const alongOuter = tris.filter((t) => t.hue === 'yellow' && t.y1 - t.y0 > 15 && Math.abs(t.n[1]) < 0.1 && t.wide > 0.4 && front(BLOCK.A_WALLS.outer, t)).map((t) => onWall(BLOCK.A_WALLS.outer).s(t.c[0], t.c[2]));
   check('A\'s end face has 3 yellow pilasters and its courtyard wall 3 more, the first of them round the corner', runs(alongEnd, 1.2) === 3 && runs(alongOuter, 1.2) === 3, `${runs(alongEnd, 1.2)} and ${runs(alongOuter, 1.2)}`);
   const slots = tris.filter((t) => t.hue === 'slot');
   const slotC = BLOCK.YELLOW_S.map((s) => { const p = BLOCK.curveAt(s); return runs(slots.filter((t) => Math.hypot(t.c[0] - p[0], t.c[2] - p[1]) < 1.3).map((t) => t.y0), 1.5); });
@@ -8078,7 +8121,7 @@ console.log('\n== The measured main block ==');
   const st = onWall(stackWall);
   const reachAt = (y: number) => Math.max(...tris.filter((t) => t.hue === 'maroon').flatMap((t) => t.pts).filter(([x, py, z]) => Math.abs(py - y) < 0.05 && st.s(x, z) > -0.1 && st.s(x, z) < st.l + 0.1).map(([x, , z]) => st.out(x, z)));
   const [foot, head] = [reachAt(J.maroonStack.bottomY), reachAt(J.maroonStack.topY)];
-  check('C\'s yellow wall is an arc of 95 m that bows into the building, and the maroon stack leans out from 1.9 m to 2.9 m',
+  check('C\'s yellow wall is an arc of 95 m that bows into the building, and the maroon stack leans out a metre further at the top than at the foot, 3.5 m to 4.5 m as tuned against the photo',
     Math.abs(radius - 95) < 0.5 && inwards && Math.abs(foot - J.maroonStack.projectionAtBottom) < 0.1 && Math.abs(head - J.maroonStack.projectionAtTop) < 0.1, `radius ${radius.toFixed(1)} m, stack ${foot.toFixed(2)} to ${head.toFixed(2)} m`);
   // the solar rows
   const panels = tris.filter((t) => t.surf === SURF.SOLAR);
@@ -8093,11 +8136,12 @@ console.log('\n== The measured main block ==');
 
   // ---- One source, one transform, nothing invented
   const files = readdirSync('src/core/world/build/mainBlock').map((f) => [f, readFileSync(`src/core/world/build/mainBlock/${f}`, 'utf8')] as const);
-  const retyped = files.flatMap(([f, src]) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).flatMap((l) => [21.3, 20.25, 27.5, 24.5, 23.9, 26.3, 25.6, 3.93].filter((n) => new RegExp(`(?<![\\d.-])${String(n).replace('.', '\\.')}(?!\\d)`).test(l.replace(/\/\/.*$/, ''))).map((n) => `${n} in ${f}`)));
+  const retyped = files.filter(([f]) => f !== 'mainBlockOverrides.ts').flatMap(([f, src]) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).flatMap((l) => [21.3, 20.25, 27.5, 24.5, 23.9, 26.3, 25.6, 3.93].filter((n) => new RegExp(`(?<![\\d.-])${String(n).replace('.', '\\.')}(?!\\d)`).test(l.replace(/\/\/.*$/, ''))).map((n) => `${n} in ${f}`)));
   const heights = near.boundingBox ?? (near.computeBoundingBox(), near.boundingBox!);
   const T = SITE.scale;
-  check('the measurements come from main_block_layout.json: imported once, no height typed again, one parent transform for the whole block',
-    /from '[./]+docs\/main-block-spec\/main_block_layout\.json'/.test(files.find(([f]) => f === 'footprint.ts')![1]) && retyped.length === 0 && files.filter(([, s]) => /SITE\.scale|new THREE\.Vector3\(s, s, s\)/.test(s)).length <= 3 && Math.abs(heights.max.y - J.levels.towerDiscTopY * T) < 0.02,
+  const importers = files.filter(([, src]) => /from '[./]+docs\/main-block-spec\/main_block_layout\.json'/.test(src)).map(([f]) => f);
+  check('the measurements come from main_block_layout.json by way of mainBlockOverrides.ts: imported there and nowhere else, no height typed again, one parent transform for the whole block',
+    importers.join() === 'mainBlockOverrides.ts' && retyped.length === 0 && files.filter(([, s]) => /SITE\.scale|new THREE\.Vector3\(s, s, s\)/.test(s)).length <= 3 && Math.abs(heights.max.y - J.levels.towerDiscTopY * T) < 0.02,
     retyped.join(', ') || `${T} units to the metre, disc top ${heights.max.y.toFixed(2)}`);
   const said = String(J.lobby.frame.toWorld);
   const [r0, i0] = [2, 3];
@@ -8106,6 +8150,34 @@ console.log('\n== The measured main block ==');
   const framed = nums.length >= 6 && Math.abs(lx - (nums[0] + nums[1] * r0 + nums[2] * i0)) < 1e-6 && Math.abs(lz - (nums[3] + nums[4] * r0 + nums[5] * i0)) < 1e-6;
   const colourOnPlain = tall.filter((t) => BLOCK.PLAIN_WALLS.some((w) => w.wing === 'B' && front(w, t, -1.5))).length;
   check('the walls nobody has photographed stay neutral: B is plain white modules marked "TODO: verify B facade"', /TODO: verify B facade/.test(files.find(([f]) => f === 'facade.ts')![1]) && colourOnPlain === 0 && framed, framed ? '' : `lobby frame: ${said}`);
+
+  // ---- What was set by eye: every line says what the survey had, and the survey file itself is as it came
+  const dig = (o: unknown, keys: readonly string[]): unknown => keys.reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], o);
+  const kindOf = (v: unknown): string => (Array.isArray(v) ? 'list' : typeof v);
+  const tuned = Object.entries(TUNED);
+  const badLines = tuned.filter(([path, [survey, now]]) => {
+    const keys = path.split('.');
+    return JSON.stringify(dig(RAW, keys)) !== JSON.stringify(survey) || JSON.stringify(survey) === JSON.stringify(now) || kindOf(survey) !== kindOf(now) || JSON.stringify(dig(J, keys)) !== JSON.stringify(now) || /matchCamera|^frame|bearing/i.test(path);
+  }).map(([path]) => path);
+  const undone = JSON.parse(JSON.stringify(J)) as Record<string, unknown>;
+  for (const [path, [survey]] of tuned) { const keys = path.split('.'); (dig(undone, keys.slice(0, -1)) as Record<string, unknown>)[keys[keys.length - 1]] = survey; }
+  check('every dimension set by eye is a line of mainBlockOverrides.ts that quotes the survey beside it; with those lines taken away the survey is back, untouched, its cameras never tuned',
+    badLines.length === 0 && tuned.length > 20 && JSON.stringify(undone) === JSON.stringify(RAW), badLines.join(', ') || `${tuned.length} lines tuned`);
+  // ---- The solids stand where the walls were moved to: a hand's width inside every wall of the block stops you, on the ground
+  const soft = BLOCK.OUTLINE.map((a, i) => [a, BLOCK.OUTLINE[(i + 1) % BLOCK.OUTLINE.length]] as const).filter(([a, e]) => BLOCK.dist(a, e) > 0.6).filter(([a, e]) => {
+    const mid = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2] as const;
+    const n = [-(e[1] - a[1]) / BLOCK.dist(a, e), (e[0] - a[0]) / BLOCK.dist(a, e)];
+    const inner = [0.15, -0.15].map((d): [number, number] => [mid[0] + n[0] * d, mid[1] + n[1] * d]).find(([x, z]) => pointInPolygon(x, z, [...BLOCK.OUTLINE]));
+    if (!inner || Math.hypot(...mid) < 14) return false; // the hub: glass, doors and the lobby have checks of their own
+    const [x, z] = BLOCK.toCampus(inner);
+    if (Math.hypot(x - STACK_DOORWAY.at[0], z - STACK_DOORWAY.at[1]) < 1.2) return false; // the doorway under the maroon stack is open
+    return !hitAt(x, z, 0.02);
+  });
+  const turret = BLOCK.TURRETS.find((t) => t.wing === 'A')!;
+  const round = Array.from({ length: 16 }, (_, i) => (i / 16) * Math.PI * 2).map((a): [number, number] => [turret.p[0] + Math.cos(a) * turret.r * 0.9, turret.p[1] + Math.sin(a) * turret.r * 0.9]);
+  const hollow = round.filter((q) => !hitAt(...BLOCK.toCampus(q), 0.02)).length;
+  check('collision follows the tuned plan: every outer wall and A\'s slimmer stair turret stop you where they now stand', soft.length === 0 && hollow === 0,
+    [...soft.map(([a]) => `wall from ${a.map((v) => v.toFixed(1)).join(', ')}`), hollow && `turret open on ${hollow} sides`].filter(Boolean).join('; ') || `${BLOCK.OUTLINE.length} corners, turret ${turret.r} m`);
 
   // ---- Walkable: up the porch steps, in at both doorways, all along under the canopy
   const at = (tp: J2) => BLOCK.toCampus(BLOCK.fromTower(tp as [number, number]));
@@ -8198,8 +8270,8 @@ console.log('\n== The lobby of the main block ==');
   check('the Directory and the lift list every room of every floor as the signs do; a room nobody has read shows its number and nothing else', unread.length > 0 && unread.every((r) => roomLabel(r) === r.no) && holes.length === 0,
     holes.slice(0, 5).join(', ') || `${unread.length} rooms by number alone`);
   const soon = COPY.general.lobby.lift.soon;
-  check('the lift offers the classroom that exists (the concept, Bench Dodge) on every floor, and says "Coming soon" over each of the four that are not built',
-    lifts.every((t) => t.includes(COPY.general.lobby.lift.concept) && t.includes(COPY.general.lobby.lift.dodge)) && soon === 'Coming soon' && lifts.map((t) => t.includes(soon)).join() === 'false,true,true,true,true');
+  check('the lift offers the classroom that exists (the concept, Bench Dodge) on every floor, and wears a quiet "Phase 2" over each of the four that are not built',
+    lifts.every((t) => t.includes(COPY.general.lobby.lift.concept) && t.includes(COPY.general.lobby.lift.dodge)) && soon === 'Phase 2' && COPY.local.lobby.lift.soon === soon && lifts.map((t) => t.includes(soon)).join() === 'false,true,true,true,true');
   const signs = (['A', 'B', 'C'] as const).map((w) => signLines(DIRECTORY.G[w]));
   const printed = signs.flat().map((l) => l.trim());
   const known = new Set(cells.flatMap(({ cell }) => [...cell.rooms.flatMap((r) => (r.name ? r.name.split(' / ').flatMap((n, i) => [i ? n : `${r.no} - ${n}`]) : [r.no])), ...cell.unnumbered]).map((t) => t.toUpperCase()));
@@ -8229,8 +8301,8 @@ console.log('\n== The lobby of the main block ==');
   check('?survey=lobby stands where the drone clip was filmed (lobby.matchCamera) and looks the same way, with the same lens',
     !!shot && Math.hypot(shot.position.x - mx, shot.position.z - mz) < 1e-3 && Math.abs(shot.position.y - units(BLOCK.LAYOUT.levels.plinthY + m.position[2])) < 1e-3 && Math.abs(shot.fov - m.verticalFovDeg) < 1e-6 &&
     (fwd.x * (bx - ox) + fwd.z * (bz - oz)) / flat / Math.hypot(bx - ox, bz - oz) > 0.9999 && Math.abs((Math.asin(-fwd.y) * 180) / Math.PI - m.pitchDownDeg) < 0.05);
-  const plan = readFileSync('src/core/world/build/mainBlock/lobbyPlan.ts', 'utf8');
-  check('what nobody has measured is marked: the lifts are est, and C\'s corridor says "TODO: verify C corridor alignment"', /TODO: verify C corridor alignment/.test(plan) && /export const EST = \{/.test(plan) && /est position/.test(plan));
+  const plan = readFileSync('src/core/world/build/mainBlock/mainBlockOverrides.ts', 'utf8');
+  check('what nobody has measured is marked: it all stands in EST, "by eye", and C\'s corridor says "TODO: verify C corridor alignment"', /TODO: verify C corridor alignment/.test(plan) && /by eye\. Replace them when somebody measures[^\n]*\*\/\nexport const EST = \{/.test(plan.replace(/\r/g, '')));
 
   // ---- Where it can be walked
   const room = LOBBY.ROOM.map(toCampus);
@@ -8269,8 +8341,70 @@ console.log('\n== The lobby of the main block ==');
   const face = (q: readonly [number, number]) => !hitAt(q[0], q[1], BODY, floorY);
   check('E, the button or a tap opens the Directory at the board and the lift\'s floors at the lifts, with words in both voices',
     spotNear(b.x, b.z) === 'directory' && spotNear(l.x, l.z) === 'lift' && spotNear(...here(0, 6)) === null && face([b.x, b.z]) && face([l.x, l.z]) &&
-    Math.hypot(LOBBY_TAPS.directory.position[0] - b.x, LOBBY_TAPS.directory.position[2] - b.z) < 1.2 && Math.hypot(LOBBY_TAPS.lift.position[0] - l.x, LOBBY_TAPS.lift.position[2] - l.z) < 1.8 && app.includes('<LobbyLayer onDirectory={openDirectory} onLift={openLift} />') &&
+    Math.hypot(LOBBY_TAPS.directory.position[0] - b.x, LOBBY_TAPS.directory.position[2] - b.z) < 1.2 && Math.hypot(LOBBY_TAPS.lift.position[0] - l.x, LOBBY_TAPS.lift.position[2] - l.z) < 1.8 && app.includes('<LobbyLayer onDirectory={openDirectory} onLift={openLift} onWing={askWing} />') &&
     app.includes("openWindow === 'directory' && <DirectoryWindow") && app.includes("openWindow === 'lift' && <LiftWindow onClass={liftToClass}") && COPY.general.hud.spots.directory !== COPY.local.hud.spots.directory && COPY.general.hud.spots.lift !== COPY.local.hud.spots.lift);
+  // ---- The corridors' closed doors: solid, with the Main Block's own card (and its one vote) in front of them, and no word of "coming soon" left
+  const doorFaults = LOBBY.WING_SPOTS.flatMap(({ wing: w, x, z }) => {
+    const { a, e } = LOBBY.WING_DOORS[w];
+    const span = Math.hypot(e[0] - a[0], e[1] - a[1]);
+    const along = (t: number, off: number) => toCampus(BLOCK.offWall(a, e, span * t, off));
+    const shut = [0.05, 0.3, 0.5, 0.7, 0.95].every((t) => !!hitAt(...along(t, 0), 0.05, floorY));
+    const clear = !hitAt(x, z, BODY, floorY) && near([x, z], 0.45) && !hitAt(...along(0.5, 0.75), BODY, floorY);
+    const beyond = walkable.some(([wx, wz, wy]) => { const [bx2, bz2] = along(0.5, -1); return Math.abs(wy - floorY) < 0.1 && Math.hypot(wx - bx2, wz - bz2) < 0.5; });
+    const [tx, , tz] = WING_TAPS[w].position;
+    const mid = along(0.5, 0);
+    return [!shut && 'can be walked through', !clear && 'cannot be walked up to', beyond && 'open behind', (LOBBY.wingAt(x, z) !== w || spotNear(x, z) !== null) && 'without its card', Math.hypot(tx - mid[0], tz - mid[1]) > 0.5 && 'no tap', span < 2 && 'narrow'].filter(Boolean).map((t) => `${w} ${t}`);
+  });
+  check('every corridor ends in a pair of closed doors: solid from wall to wall, room to walk right up to them, a tap on them and the Main Block card in front of them, and that card nowhere else in the lobby',
+    doorFaults.length === 0 && [[LOBBY.BOARD_SPOT.x, LOBBY.BOARD_SPOT.z], [LOBBY.LIFT_SPOT.x, LOBBY.LIFT_SPOT.z], here(0, 3), toCampus(LOBBY.RING.centre)].every(([x, z]) => LOBBY.wingAt(x, z) === null) &&
+    app.includes('(indoors ? wingHere : atMainBlock)') && app.includes('wingAt(x, z)'), doorFaults.join(', '));
+  const slatRun = Array.from({ length: 12 }, (_, i): [number, number] => { const [p0, p1] = [LOBBY.SLATS[0], LOBBY.SLATS[LOBBY.SLATS.length - 1]]; const t = (i + 0.5) / 12; return toCampus([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]); });
+  const liftRun = [0.05, 0.25, 0.5, 0.75, 0.95].map((t) => toCampus(BLOCK.offWall(LOBBY.LIFT_WALL[0], LOBBY.LIFT_WALL[1], BLOCK.dist(LOBBY.LIFT_WALL[0], LOBBY.LIFT_WALL[1]) * t, 0)));
+  // nothing unseen in the way: a step clear of everything that is drawn on the floor, nothing stops you
+  const drawnThings = [...LOBBY.ROOM_WALLS.map((w) => [w.a, w.e]), LOBBY.SLATS, [LOBBY.BOARD.a, LOBBY.BOARD.e], LOBBY.GLASS_LINES.left, LOBBY.GLASS_LINES.right, [...LOBBY.DESK_FRONT, ...[...LOBBY.DESK_BACK].reverse(), LOBBY.DESK_FRONT[0]], ...LOBBY.BENCHES.map((q) => [...q, q[0]]), ...LOBBY.INNER_COLUMNS.map((q) => [q, q])];
+  const fromLine = (q: readonly [number, number], l: readonly (readonly [number, number])[]) => Math.min(...l.slice(1).map((e, i) => { const a = l[i]; const d2 = (e[0] - a[0]) ** 2 + (e[1] - a[1]) ** 2; const t = d2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * (e[0] - a[0]) + (q[1] - a[1]) * (e[1] - a[1])) / d2)) : 0; return Math.hypot(q[0] - a[0] - (e[0] - a[0]) * t, q[1] - a[1] - (e[1] - a[1]) * t); }));
+  const roomBox = [0, 1].map((k) => [Math.min(...LOBBY.ROOM.map((q) => q[k])), Math.max(...LOBBY.ROOM.map((q) => q[k]))]);
+  const unseen: string[] = [];
+  let freeSpots = 0;
+  for (let x = roomBox[0][0]; x < roomBox[0][1]; x += 0.4) for (let z = roomBox[1][0]; z < roomBox[1][1]; z += 0.4) {
+    if (!pointInPolygon(x, z, LOBBY.ROOM as Array<[number, number]>) || things.some(([, q]) => pointInPolygon(...toCampus([x, z]), q)) || drawnThings.some((l) => fromLine([x, z], l as never) < 0.62)) continue;
+    freeSpots++;
+    if (hitAt(...toCampus([x, z]), 0.05, floorY)) unseen.push(`${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+  check('the tuned lobby stops you where it looks solid and nowhere else: the slats from the column to the wall, the granite round the lifts, and no invisible wall in the open',
+    slatRun.every(([x, z]) => !!hitAt(x, z, 0.06, floorY)) && liftRun.every(([x, z]) => !!hitAt(x, z, 0.2, floorY)) && unseen.length === 0 && freeSpots > 400, unseen.slice(0, 5).join('; ') || `${freeSpots} open spots`);
+
+  // ---- The vote: the same card as ever, wherever it is shown, with everybody's votes in it
+  {
+    const teaser = readFileSync('src/ui/classroom/MainBlockTease.tsx', 'utf8');
+    const crowd = Array.from({ length: 169 }, (_, i) => `mb${String(i).padStart(8, '0')}`);
+    const [stateWas, linkWas, keepWas] = [hype.get(), hypeLink.send, hypeLink.keep];
+    const went: string[][] = [];
+    Object.assign(hypeLink, { send: (added: object) => void went.push(Object.keys(added)), keep: () => {} });
+    hype.set({ me: 'freshvoter', book: { [MAIN_BLOCK_CARD]: crowd }, stories: [] });
+    const porch = said(<MainBlockTease onGo={() => undefined} />);
+    const atDoors = WING_IDS.map((w) => said(<MainBlockTease wing={w} />));
+    const cast = castHype(MAIN_BLOCK_CARD);
+    const now = hype.get().book[MAIN_BLOCK_CARD];
+    const again = castHype(MAIN_BLOCK_CARD);
+    const kept = cast && !again && now.length === 170 && crowd.every((v) => now.includes(v)) && went.length === 1 && went[0].includes('main-block-interiors');
+    hype.set({ me: 'freshvoter', book: {}, stories: [] });
+    const unheard = said(<MainBlockTease />);
+    hype.set(stateWas);
+    Object.assign(hypeLink, { send: linkWas, keep: keepWas });
+    const shows = [porch, ...atDoors].every((t) => t.some((q) => q.includes('169')) && t.includes(COPY.general.classroom.tease.title));
+    check('the Main Block\'s vote is the card it always was: the id main-block-interiors, one card for it and no second one, its count shown at the porch and at every corridor, a new vote added to the old ones (169 becomes 170, once a device), and no false 0 before the count is in',
+      MAIN_BLOCK_CARD === 'main-block-interiors' && VOTE_CARDS.filter((c) => /main|lobby|wing/i.test(c)).join() === 'main-block-interiors' && kept && shows && !unheard.some((q) => /\d/.test(q)) &&
+      (teaser.match(/card=\{MAIN_BLOCK_CARD\}/g) ?? []).length === 2 && !/card=\{(?!MAIN_BLOCK_CARD)/.test(teaser), `kept ${kept}, shown ${shows}, cards ${VOTE_CARDS.filter((c) => /main|lobby|wing/i.test(c)).join()}`);
+    const voices = (['general', 'local'] as const).map((v) => [COPY[v].classroom.tease.tag, COPY[v].classroom.tease.body, ...WING_IDS.map((w) => COPY[v].classroom.tease.wing(w)), COPY[v].lobby.lift.soon, COPY[v].lobby.lift.hereNote, COPY[v].lobby.lift.soonNote]);
+    const stale = /coming soon|opening soon|seekiram/i;
+    const files = ['src/core/world/build/mainBlock/lobbyPaint.ts', 'src/core/world/build/mainBlock/lobbyAtlas.ts', 'src/core/world/build/mainBlock/lobbySigns.ts', 'src/core/world/build/mainBlock/lobby.ts', 'src/ui/classroom/MainBlockTease.tsx', 'src/ui/mainBlock/LiftWindow.tsx'];
+    const plates = WING_IDS.map((w) => wingRange(w));
+    check('nothing in or about the Main Block says "coming soon" any more: the card says the lobby is open and asks for the wings, in both voices and on a phone held sideways too, and the plates over the doors give each wing\'s real rooms',
+      voices.every((lines) => lines.every((t) => t.length > 0 && !stale.test(t))) && voices[0].slice(1, 5).every((t, i) => t !== voices[1][i + 1]) && voices.every((lines) => /lobby/i.test(lines[1]) && /open/i.test(lines[1]) && /A, B & C/.test(lines[1]) && /Main Block/.test(lines[1])) &&
+      !stale.test(JSON.stringify([COPY.general.lobby, COPY.local.lobby])) && files.every((f) => !stale.test(readFileSync(f, 'utf8'))) && /\.mb-tease-body\.mb-tease-say \{\s*display: block;/.test(readFileSync('src/index.css', 'utf8')) &&
+      plates.join() === 'G01 – G06,G07 – G09,G10 – G17' && (['plateA', 'plateB', 'plateC'] as const).every((k) => k in LOBBY_ART), plates.join(', '));
+  }
   const lit = ['src/core/characters/heroRig.ts', 'src/core/characters/avatarMesh.ts', 'src/core/world/dogModel.ts', 'src/core/world/pattaniRig.ts'].filter((f) => !/\$\{LOBBY_LAMPS_GLSL\}/.test(readFileSync(f, 'utf8')) || !/lobbyLamps\(vViewPosition, vNormal\)/.test(readFileSync(f, 'utf8')));
   const lampTop = LOBBY.LOBBY_LIGHT.top;
   const strayLight = walkable.filter(([x, z, y]) => y < lampTop && z < LOBBY.LOBBY_LIGHT.glass && insideLamps(x, z) > 0.02 && distToSolid(x, z, { pts: room } as never) > 1.1); // a step from the glass, some of it falls on you
@@ -8298,7 +8432,7 @@ console.log('\n== The lobby of the main block ==');
     const g = (full.group.children.find((o) => o.name === 'chunk-lobby') as THREE.Mesh).geometry;
     const [P, C, I] = [g.attributes.position, g.attributes.color, g.index!];
     const stripe = tint(LOBBY_INK.stripe);
-    const yellow = LOBBY.ROOM_WALLS.filter((w) => w.kind === 'yellow' && Math.hypot(w.e[0] - w.a[0], w.e[1] - w.a[1]) >= 0.15);
+    const yellow = LOBBY.ROOM_WALLS.filter((w) => w.kind === 'yellow' && !w.plain && Math.hypot(w.e[0] - w.a[0], w.e[1] - w.a[1]) >= 0.15);
     const seen = yellow.map(() => ({ tris: 0, from: Infinity, to: -Infinity }));
     for (let i = g.drawRange.start; i < Math.min(I.count, g.drawRange.start + g.drawRange.count); i += 3) {
       const k = [0, 1, 2].map((j) => I.getX(i + j));
@@ -8315,7 +8449,7 @@ console.log('\n== The lobby of the main block ==');
       });
     }
     const torn = seen.filter((q) => q.tris !== 4 || q.from > 0 || q.to < 0).length;
-    check('the waist-high stripes run unbroken from corner to corner of every yellow wall', yellow.length > 5 && torn === 0, torn ? `${torn} of ${yellow.length} torn: ${seen.map((q) => q.tris).join(' ')}` : `${yellow.length} walls`);
+    check('the waist-high stripes run unbroken from corner to corner of every yellow wall but those round C\'s mouth, which have none on the film either', yellow.length > 5 && torn === 0, torn ? `${torn} of ${yellow.length} torn: ${seen.map((q) => q.tris).join(' ')}` : `${yellow.length} walls`);
   }
   const lum = (hex: string) => { const c = tint(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
   const thin = Object.values(WING_COLOURS).filter((hex) => 1.05 / (lum(forWhitePrint(hex)) + 0.05) < 4.5);

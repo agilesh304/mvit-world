@@ -726,6 +726,12 @@
   .mb-tease-body {
     display: none;
   }
+  /* the Main Block's own line stays: it says what is open and what the vote is for */
+  .mb-tease-body.mb-tease-say {
+    display: block;
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
   .mb-tease-go {
     width: 92px;
     font-size: 12.5px;
@@ -2576,6 +2582,14 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #e9b949;
+}
+/* the lift: a floor that opens later says so quietly, so the floors and doors that do open stand out */
+.tac-soon.mb-later {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--color-steel-dim);
 }
 .tac-reward {
   display: inline-flex;

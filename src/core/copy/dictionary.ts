@@ -801,7 +801,8 @@ export interface Copy {
    */
   classroom: {
     name: string;
-    tease: { tag: string; title: string; body: string; go: string };
+    /** the Main Block's card, with its vote: at the glass doors (`body`), and at a corridor's closed doors in the lobby (`wing`) */
+    tease: { tag: string; title: string; body: string; wing(id: Wing): string; go: string };
     /** once per device, a one-line toast soon after arriving on campus: the classroom is open */
     news: string;
     curtain: { sub: string; back: string };
@@ -1519,9 +1520,9 @@ const GENERAL: Copy = {
       close: 'Close the lift',
       floors: 'Floor buttons',
       here: 'You are here',
-      soon: 'Coming soon',
-      hereNote: 'The lobby is open to walk around. The corridors open later.',
-      soonNote: 'This floor is not open to walk yet. These are its real rooms:',
+      soon: 'Phase 2',
+      hereNote: 'The lobby is open to walk around. A, B and C wings open in Phase 2.',
+      soonNote: 'Not open yet. Its rooms, as the college signs name them:',
       open: 'Open now',
       classroom: 'Classroom',
       classroomNote: "Read today's concept on the Digital Board, or dodge the chalk from the last bench.",
@@ -2193,9 +2194,10 @@ const GENERAL: Copy = {
   classroom: {
     name: 'Main Block Classroom',
     tease: {
-      tag: 'Opening soon',
+      tag: 'Lobby open',
       title: 'Main Block',
-      body: 'The lobby is open: walk in. Labs, staff rooms and the library are still being mapped.',
+      body: 'Main Block lobby is open! Want A, B & C wings inside next? Keep hyping Main Block.',
+      wing: (id) => `The lobby is open! Want to walk into ${id} Wing next? Keep hyping Main Block.`,
       go: 'Go to Class',
     },
     news: 'New: Last Bench Dodge at the Main Block doors 🏫',
@@ -2921,9 +2923,9 @@ const LOCAL: Copy = {
       close: 'Lift ah moodu',
       floors: 'Floor buttons',
       here: 'Nee inga irukka',
-      soon: 'Seekiram varudhu',
-      hereNote: 'Lobby full ah suthi paakkalaam. Corridor ellaam seekiram open aagum.',
-      soonNote: 'Indha floor innum open aagala. Unmaiyaana rooms list idho:',
+      soon: 'Phase 2',
+      hereNote: 'Lobby full ah suthi paakkalaam. A, B, C wing ellaam Phase 2 la open aagum.',
+      soonNote: 'Innum open aagala. College board la irukkura rooms idho:',
       open: 'Ippo open',
       classroom: 'Classroom',
       classroomNote: 'Digital Board la innaikku concept padi, illa last bench la chalk dodge pannu.',
@@ -3595,9 +3597,10 @@ const LOCAL: Copy = {
   classroom: {
     name: 'Main Block Classroom',
     tease: {
-      tag: 'Seekiram varudhu',
+      tag: 'Lobby open aagiduchu',
       title: 'Main Block',
-      body: 'Lobby open aagiduchu, ulla vaa! Labs, staff room, library ellaam innum map aagudhu.',
+      body: 'Main Block lobby open aagiduchu! Aduthu A, B & C wing ulla poganuma? Main Block ku gethu kuduthutte iru!',
+      wing: (id) => `Lobby open aagiduchu! Aduthu ${id} Wing ulla poganuma? Main Block ku gethu kuduthutte iru!`,
       go: 'Class ku po',
     },
     news: 'Pudhusu: Last Bench Dodge, Main Block door la 🏫',

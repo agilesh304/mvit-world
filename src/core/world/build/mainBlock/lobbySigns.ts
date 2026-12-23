@@ -1,7 +1,7 @@
 import { GeoBuilder, type P2 } from '../../geo';
 import { DOORWAY, GROUND_GLASS, LAYOUT, TOWER_TURN, dist, lerp2 } from './footprint';
 import { pushSite } from './kit';
-import { noticeCases } from './lobby';
+import { PLAQUE_Z, noticeCases, plaqueAt } from './lobby';
 import { LETTERING, artUv, type LobbyArt } from './lobbyAtlas';
 import { BOARD, DESK_FRONT, EST, GLASS_LINES, HEIGHTS, LIFT_DOORS, LIFT_WALL, NAME_WALL, ROOM_WALLS, SIGNS, signEnds } from './lobbyPlan';
 import type * as THREE from 'three';
@@ -51,15 +51,15 @@ export const lobbySigns = (): THREE.BufferGeometry => build((b, on) => {
   on(LIFT_WALL[0], LIFT_WALL[1], () => {
     const xs = LIFT_DOORS.map((p) => dist(LIFT_WALL[0], p));
     const { head } = EST.lifts;
-    xs.forEach((x, i) => print(i ? 'lift2' : 'lift1', x - 0.29, x + 0.29, head + 0.132, head + 0.427, 0.026));
+    xs.forEach((x, i) => print(i ? 'lift2' : 'lift1', x - 0.29, x + 0.29, head + 0.012, head + 0.307, 0.026));
     const mid = (xs[0] + xs[1]) / 2;
-    // on the brass plates of the stone between the doors, which stands 6 cm proud
+    // on the brass plates: the indicator on the pier between the doors, which stands 6 cm proud, a call button on the flat stone beside each
     print('indicator', mid - 0.13, mid + 0.13, 1.507, 1.689, 0.08);
-    const p = EST.lifts.door / 2 + 0.26;
-    for (const x of [xs[0] + p, xs[1] - p]) print('call', x - 0.054, x + 0.054, 1.245, 1.425, 0.075);
+    const p = EST.lifts.door / 2 + 0.17;
+    for (const x of [xs[0] + p, xs[1] - p]) print('call', x - 0.054, x + 0.054, 1.245, 1.425, 0.015);
   });
   for (const w of ROOM_WALLS) {
-    if (w.end) on(w.a, w.e, (len) => print('soon', len / 2 - 0.8, len / 2 + 0.8, 1.45, 1.85, 0.021));
+    if (w.end) on(w.a, w.e, (len) => { const [x0, x1, y0, y1] = plaqueAt(len); print(`plate${w.end!}`, x0, x1, y0, y1, PLAQUE_Z + 0.003); });
     for (const [x0, x1, y0, y1] of noticeCases(w)) on(w.a, w.e, () => print('notices', x0, x1, y0, y1, 0.026));
   }
 });

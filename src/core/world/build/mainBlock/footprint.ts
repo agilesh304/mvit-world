@@ -1,9 +1,10 @@
 import type { P2 } from '../../geo';
-import L from '../../../../../docs/main-block-spec/main_block_layout.json';
+import { EYE, LAYOUT as L } from './mainBlockOverrides';
 
 /**
- * The main block as measured. `docs/main-block-spec/main_block_layout.json` is the one source of every dimension: this file reads it, turns its
- * frames into one another and joins the wings into one outline. Nothing here builds geometry, so layout.ts, the minimap and verify can use it.
+ * The main block as measured. `docs/main-block-spec/main_block_layout.json` is the survey, `mainBlockOverrides.ts` what was moved from it by eye: this
+ * file reads the two together, turns their frames into one another and joins the wings into one outline. Nothing here builds geometry, so layout.ts,
+ * the minimap and verify can use it.
  *
  * Three frames, all in metres: *world* (x east, z south, origin under the entrance tower), each wing's own [u, v] (u outwards along its bearing,
  * v 90 degrees clockwise from it) and the lobby's [r, i]. `toCampus` is the only step from metres to the game.
@@ -103,9 +104,9 @@ export function curveAt(s: number): P2 {
 }
 
 const S = L.facades.C_curved_east.s_centres;
-/** Y1..Y7 on the curve; Y8 stands 5.0 m past Y7, after the fold (`after_Y7`: about 30 degrees, a 3.8 m bay between them) */
+/** Y1..Y7 on the curve; Y8 stands past Y7, after the fold, with a 3.8 m bay between them (`after_Y7`) */
 export const YELLOW_S = [S.Y1, S.Y2, S.Y3, S.Y4, S.Y5, S.Y6, S.Y7] as const;
-export const FOLD = { deg: 30, step: 5.0 } as const;
+export const FOLD = EYE.fold;
 export const STACK_S = S.MAROON;
 const CURVE_END = curveAt(CURVE.length);
 export const Y8: P2 = ((): P2 => {
@@ -126,12 +127,16 @@ export const C_WALLS = {
   greyReturn: { a: C[C.length - 2], e: C[C.length - 3] },
   gable: { a: Y8, e: C[cArc - 2] },
 } as const;
-/** A from its outer corner to the tower: the front plane, the step back, the inner plane; and the end face from the stair turret to the corner */
+/** A from its outer corner to the tower: the front plane, the step back, the inner plane; the end face up to that corner; and, left of the end face, the
+ *  wall with the small windows that stands back from it, beside the stair turret */
+const corner = A.length - 4;
+const A_INNER_END = A[A.length - 1];
 export const A_WALLS = {
-  outer: { a: A[6], e: A[7] },
-  step: { a: A[7], e: A[8] },
-  inner: { a: A[8], e: A[9] },
-  end: { a: wing('A', [L.wings.A.footprint_uv[6][0], 13]), e: A[6] },
+  outer: { a: A[corner], e: A[corner + 1] },
+  step: { a: A[corner + 1], e: A[corner + 2] },
+  inner: { a: A[corner + 2], e: A_INNER_END },
+  end: { a: A[corner - 1], e: A[corner] },
+  nook: { a: A[corner - 3], e: A[corner - 2] },
 } as const;
 
 // ---------------------------------------------------------------- The tower's plan
@@ -146,10 +151,17 @@ export const frontBay = (r = DRUM, seg = 8): P2[] => Array.from({ length: seg + 
 });
 /** The whole front of the tower above the canopy: the left facets that join A, the bay, the flat reflective facet back to C (tower frame) */
 export const TOWER_FRONT = {
-  left: [toTower(A[9]), toTower(HUB[6]), COLUMNS[0]] as P2[],
+  left: [toTower(A_INNER_END), toTower(HUB[6]), COLUMNS[0]] as P2[],
   right: [COLUMNS[1], toTower(HUB[3]), toTower(HUB[2])] as P2[],
 } as const;
 export const towerFront = (seg = 8): P2[] => [...TOWER_FRONT.left.slice(0, 2), ...frontBay(DRUM, seg), ...TOWER_FRONT.right.slice(1)];
+
+/** The canopy's rim at a bearing (degrees, from the C side round to A's): a flat crescent whose middle stands a little to the C side of the tower's axis */
+export function canopyAt(deg: number, grow = 0): P2 {
+  const { width, outerRadiusFromCentre: out } = L.tower.canopy;
+  const a = deg * DEG;
+  return [EYE.canopy.x + Math.cos(a) * (width / 2 + grow), EYE.canopy.z + Math.sin(a) * (out - EYE.canopy.z + grow)];
+}
 
 // ---------------------------------------------------------------- Outlines
 /** Where A's back edge (v = 27) runs into B's near side (v = -5.5): the two wings are at right angles, so one's u is the other's v */
@@ -157,7 +169,7 @@ const AB_CORNER = wing('B', [L.wings.A.footprint_uv[0][1], L.wings.B.footprint_u
 /** Stations of the curve kept as corners of the outline: at 6 m apart the chord stands 5 cm off the 95 m arc */
 const curveLine = (cuts: readonly number[]): P2[] => cuts.map(curveAt);
 const back = (from: P2): P2[] => [
-  A[8], A[7], A[6], A[5], A[4], A[3], A[2], A[1], AB_CORNER,
+  ...A.slice(1, -1).reverse(), AB_CORNER,
   B[1], B[2], B[3], B[4], HUB[0],
   C[0], C[1], C[2], C[3], C[4], C[5], C[6], from, Y8,
 ];
@@ -165,7 +177,7 @@ const REAR = back(C[cArc - 2]);
 
 /** One outline round the three wings, the hub and the tower's front (world metres): the roof's edge and the wall above the canopy */
 export const OUTLINE: P2[] = [
-  A[9], ...REAR, CURVE_END,
+  A_INNER_END, ...REAR, CURVE_END,
   ...curveLine([S.Y6, S.Y5, S.Y4, S.MAROON, S.Y3, S.Y2, S.Y1]),
   C[C.length - 2], C[C.length - 1], HUB[2],
   ...[...towerFront(6)].reverse().slice(1, -1).map(fromTower),
@@ -194,18 +206,18 @@ export const MURAL: Wall = { a: GROUND_GLASS.right[2], e: toTower(HUB[2]) };
 /** The same outline at ground level, from A's inner end round the back to C, with the doorway under the stack cut in: lobbyPlan.ts joins its two
  *  ends round the lobby (`GROUND_OUTLINE`) */
 export const GROUND_REAR: P2[] = [
-  A[9], ...REAR, CURVE_END,
+  A_INNER_END, ...REAR, CURVE_END,
   ...curveLine([S.Y6, S.Y5, S.Y4]), ...stackDoor(), ...curveLine([S.Y3, S.Y2, S.Y1]),
   C[C.length - 2], C[C.length - 1],
 ];
 /** Where C's recess meets the tower: the dark panel beside the lobby's glass ends here */
 export const HUB_CORNER: P2 = HUB[2];
 
-/** The plain edges nobody has photographed: B's three sides, the back and the ends of C, the back of A. Left to right from outside */
+/** The plain edges nobody has photographed: B's three sides, the back and the ends of C, the back of A as far as the stair turret. Left to right from outside */
 export const PLAIN_WALLS: Array<Wall & { wing: WingId }> = (() => {
   const run = (id: WingId, pts: P2[]) => pts.slice(1).map((e, i) => ({ a: e, e: pts[i], wing: id }));
   return [
-    ...run('A', [A[5], A[4], A[3], A[2], A[1], AB_CORNER]),
+    ...run('A', [...A.slice(1, corner - 2).reverse(), AB_CORNER]),
     ...run('B', [AB_CORNER, B[1], B[2], B[3], B[4], HUB[0]]),
     ...run('C', [HUB[0], C[0], C[1], C[2], C[3], C[4], C[5], C[6], C[cArc - 2]]),
   ];
@@ -217,6 +229,7 @@ export const TURRETS = (['A', 'B', 'C'] as const).map((id) => {
 });
 export const PROW: P2[] = (points(L.maroonProw.footprint_uv) as P2[]).map((p) => wing('A', p));
 export const ROOF_ROOM_OUTLINES = [
+  { pts: EYE.roofRoomA.uv.map((p) => wing('A', p)), h: EYE.roofRoomA.h },
   { pts: (points(L.wings.B.roofRoom_uv) as P2[]).map((p) => wing('B', p)), h: L.wings.B.roofRoomH },
   { pts: (points(L.wings.C.roofRoom_uv) as P2[]).map((p) => wing('C', p)), h: L.wings.C.roofRoomH },
 ];

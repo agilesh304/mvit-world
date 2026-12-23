@@ -2,40 +2,18 @@ import { pointInPolygon, type P2 } from '../../geo';
 import {
   DOORWAY, GROUND_GLASS, GROUND_REAR, HUB_CORNER, LAYOUT, OUTLINE, dist, fromTower, lerp2, lobby, offWall, offsetLine, toCampus, toTower, units, wing,
 } from './footprint';
+import { EST } from './mainBlockOverrides';
 
 /**
- * The ground floor lobby's plan: `lobby` in main_block_layout.json turned into walls, floors and solids, in world metres unless a name says
- * otherwise. Heights are over the lobby's floor. Numbers only: the geometry is in lobby.ts, the printed signs in lobbySigns.ts
+ * The ground floor lobby's plan: `lobby` in main_block_layout.json, as tuned in mainBlockOverrides.ts, turned into walls, floors and solids, in world
+ * metres unless a name says otherwise. Heights are over the lobby's floor. Numbers only: the geometry is in lobby.ts, the printed signs in lobbySigns.ts
  */
 const E = LAYOUT.lobby;
 type Pair = readonly number[];
 const at = (p: Pair): P2 => lobby([p[0], p[1]]);
 const line = (l: ReadonlyArray<Pair>): [P2, P2] => [at(l[0]), at(l[1])];
 
-/** The JSON leaves these open, so they are read off the film and `lobby_plan.png` by eye. Replace them when somebody measures (spec, section 8) */
-export const EST = {
-  /** where the lobby's left wall turns (the plan's dashed line, [r, i]) */
-  leftCorner: [-9, 8] as P2,
-  /** how far down each wing you can walk before the closed end (its u) */
-  mouthA: 10.5,
-  mouthC: 8.6,
-  // TODO: verify C corridor alignment. Nobody has measured where C's corridor leaves the lobby: it is laid along C's axis, as wide as B's,
-  // from the wall behind the name wall
-  corridorC: { v: [-17.7, -14.8] as P2, from: 2.6, angled: 1.2 },
-  /** the two lifts in their granite wall (est position in the JSON): centres along v, at 00:06:49 about 2.4 m apart, the right one near the corridor */
-  lifts: { v: [7.0, 9.4] as P2, door: 0.95, head: 2.1, depth: 1.35 },
-  /** the service window in B's right-hand wall, metres from the wall's near end */
-  serviceWindow: { s: 7.3, w: 0.95, h: [0.98, 2.05] as P2 },
-  wall: 0.25,
-  /** underside of level 3's floor over the open middle */
-  slab: 0.35,
-  deskDepth: 0.85,
-  /** the wing signs: a third larger than life and right up under the ceiling (the JSON measured the real ones 0.3 m lower), so that every room on them
-   *  can be read on a phone and none hangs in front of a window or a door */
-  sign: { width: 1.5, height: 0.682, top: 3.1 },
-  /** the benches' far sides (pale in `lobby_plan.png`), one set for each of `benches.blocks` */
-  benchBacks: [[[6.2, 8.0], [6.3, 8.35]], [[5.6, 4.9], [6.4, 5.9]], [[-6.0, 12.0], [-6.6, 10.65]], [[-6.3, 9.6], [-7.0, 7.4]]] as ReadonlyArray<readonly P2[]>,
-} as const;
+export { EST };
 
 export const HEIGHTS = {
   floor: LAYOUT.levels.plinthY,
@@ -50,7 +28,7 @@ export const HEIGHTS = {
 
 /** How a surface in the lobby answers its light (`seed` of SURF.INDOOR; lobbyShade.ts draws them) */
 export const FINISH = {
-  matt: 0, terrazzo: 1, granite: 2, light: 3, stone: 4, daylight: 5, tiles: 6, steel: 7, downlight: 8, panel: 9, satin: 10, wood: 11, outdoors: 12, glow: 13,
+  matt: 0, terrazzo: 1, granite: 2, light: 3, stone: 4, daylight: 5, tiles: 6, steel: 7, downlight: 8, panel: 9, satin: 10, wood: 11, outdoors: 12, glow: 13, frosted: 14,
 } as const;
 
 // ---------------------------------------------------------------- Corners
@@ -73,6 +51,7 @@ const [yellowNear, yellowFar] = line(E.yellowWallA.line as unknown as Pair[]);
 const [bNear, bFar] = line(E.yellowWallB.line as unknown as Pair[]);
 const [doorL, doorR] = line(E.darkDoor.line as unknown as Pair[]);
 export const NAME_WALL = line(E.nameWall.line as unknown as Pair[]);
+/** The granite round the lifts: it runs up to the corner of B's corridor */
 export const LIFT_WALL: [P2, P2] = [B(E.lifts.at_B_uv[0][0], E.lifts.at_B_uv[0][1]), B(E.lifts.at_B_uv[1][0], E.lifts.at_B_uv[1][1])];
 const liftU = E.lifts.at_B_uv[0][0];
 const [bL] = E.corridors_est.B.v;
@@ -80,7 +59,8 @@ const [aL, aR] = E.corridors_est.A.v;
 const leftU = along('A', at(EST.leftCorner))[0];
 /** Behind the yellow wall of A's corridor: the side of the lift hall */
 const backU = along('B', yellowNear)[0] + EST.wall;
-const bEnd = along('B', bFar)[0];
+/** B's right-hand wall, carried on in its own line to the closed doors */
+const bDoors = meet([bNear, bFar], [B(EST.mouthB, 0), B(EST.mouthB, 10)]);
 
 /** The balcony's edge, left to right as you walk in: straight at 45 degrees over the A side, then curved round the floor ring's centre */
 const [runA, runB] = line(E.balcony.leftRun as unknown as Pair[]);
@@ -106,8 +86,10 @@ export interface RoomWall {
   kind: WallKind;
   /** its top over the floor: the open middle, or the ceiling under the balcony (a corridor's own ceiling hangs lower and hides the rest) */
   top: number;
-  /** the closed end of this wing's corridor */
+  /** the closed doors at the end of this wing's corridor */
   end?: 'A' | 'B' | 'C';
+  /** no dark stripes: the walls round C's mouth are yellow all over (8:45) */
+  plain?: boolean;
   id?: string;
 }
 const [U, T] = [HEIGHTS.under, HEIGHTS.top];
@@ -129,18 +111,17 @@ const corners: Array<[P2, WallKind, number, Partial<RoomWall>?]> = [
   [B(backU, E.lifts.at_B_uv[0][1]), 'yellow', U],
   [LIFT_WALL[0], 'granite', U, { id: 'lifts' }],
   [LIFT_WALL[1], 'yellow', U],
-  [B(liftU, bL), 'yellow', U],
-  [B(bEnd, bL), 'end', U, { end: 'B' }],
-  [bFar, 'yellow', U, { id: 'B' }],
+  [B(EST.mouthB, bL), 'end', U, { end: 'B' }],
+  [bDoors, 'yellow', U, { id: 'B' }],
   [bNear, 'grey', U],
   [doorL, 'door', U, { id: 'door' }],
-  [doorR, 'yellow', U],
-  [C(cFrom, cv[0]), 'yellow', U],
+  [doorR, 'yellow', U, { id: 'office', plain: true }],
+  [C(cFrom, cv[0]), 'yellow', U, { plain: true }],
   [C(EST.mouthC, cv[0]), 'end', U, { end: 'C' }],
-  [C(EST.mouthC, cv[1]), 'yellow', U],
+  [C(EST.mouthC, cv[1]), 'yellow', U, { plain: true }],
   // the wall at C's mouth is angled (00:08:43)
-  [C(cFrom + EST.corridorC.angled, cv[1]), 'yellow', U],
-  [C(cFrom - 0.05, cv[1] + EST.corridorC.angled), 'yellow', U],
+  [C(cFrom + EST.corridorC.angled, cv[1]), 'yellow', U, { plain: true }],
+  [C(cFrom - 0.05, cv[1] + EST.corridorC.angled), 'yellow', U, { plain: true }],
   [cBack, 'white', U],
   [NAME_WALL[0], 'name', T, { id: 'name' }],
   [NAME_WALL[1], 'white', T],
@@ -156,10 +137,10 @@ export const ROOM: P2[] = [...corners.map(([p]) => p), ...[...GLASS_LINES.right]
 /** The three wings' corridors past their mouths, and the hall in front of the lifts */
 export const CORRIDORS: Record<'A' | 'B' | 'C', P2[]> = {
   A: [A(leftU, aL), A(EST.mouthA, aL), A(EST.mouthA, aR), A(leftU, aR)],
-  B: [B(liftU, bL), B(bEnd, bL), bFar, meet([bNear, bFar], [B(liftU, 0), B(liftU, 10)])],
+  B: [B(liftU, bL), B(EST.mouthB, bL), bDoors, meet([bNear, bFar], [B(liftU, 0), B(liftU, 10)])],
   C: [C(cFrom + EST.corridorC.angled, cv[0]), C(EST.mouthC, cv[0]), C(EST.mouthC, cv[1]), C(cFrom + EST.corridorC.angled, cv[1])],
 };
-export const LIFT_HALL: P2[] = [B(backU, E.lifts.at_B_uv[0][1]), LIFT_WALL[0], LIFT_WALL[1], B(liftU, bL), B(backU, bL)];
+export const LIFT_HALL: P2[] = [B(backU, E.lifts.at_B_uv[0][1]), LIFT_WALL[0], LIFT_WALL[1], B(backU, bL)];
 /** The open middle, up to level 3 (dashed in `lobby_plan.png`) */
 export const voidEdge = (seg = 10): P2[] => [
   G.left[0], at(E.outerColumns.centres[0]), at(EST.leftCorner), ...balconyEdge(seg), NAME_WALL[1], G.right[2], ...[...GLASS_LINES.right].reverse().slice(1), ...[...GLASS_LINES.left].reverse().slice(0, -1),
@@ -167,7 +148,7 @@ export const voidEdge = (seg = 10): P2[] => [
 /** Everything behind the balcony's edge, under its ceiling: the corridors past their mouths have their own, lower one */
 export const underBalcony = (seg = 10): P2[] => [
   ...balconyEdge(seg), cBack, C(cFrom - 0.05, cv[1] + EST.corridorC.angled), C(cFrom + EST.corridorC.angled, cv[1]), C(cFrom + EST.corridorC.angled, cv[0]), C(cFrom, cv[0]),
-  doorR, doorL, bNear, CORRIDORS.B[3], B(liftU, bL), LIFT_WALL[1], LIFT_WALL[0], B(backU, E.lifts.at_B_uv[0][1]), B(backU, along('B', yellowNear)[1]), yellowNear, yellowFar, A(leftU, aR), A(leftU, aL),
+  doorR, doorL, bNear, CORRIDORS.B[3], LIFT_WALL[1], LIFT_WALL[0], B(backU, E.lifts.at_B_uv[0][1]), B(backU, along('B', yellowNear)[1]), yellowNear, yellowFar, A(leftU, aR), A(leftU, aL),
 ];
 
 // ---------------------------------------------------------------- The lamps
@@ -188,7 +169,7 @@ export const LAMPS: readonly Lamp[] = ((): Lamp[] => {
     if (dist(p, RING.centre) > RING.outer + 0.5 && [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].every(([x, z]) => clear([p[0] + x, p[1] + z]))) out.push({ at: p, y: HEIGHTS.under, half: 0.15 });
   }
   // whole tiles of the 0.6 m grid, which runs with B's walls
-  const [[u0, v0], [u1, v1]] = [LIFT_HALL[0], LIFT_HALL[3]].map((p) => along('B', p));
+  const [[u0, v0], [u1, v1]] = [LIFT_HALL[0], LIFT_HALL[2]].map((p) => along('B', p));
   const tile = (n: number) => (Math.floor(n / TILE) + 0.5) * TILE;
   for (const s of [0.3, 0.74]) for (const t of [0.26, 0.76]) out.push({ at: B(tile(u0 + (u1 - u0) * t), tile(v0 + (v1 - v0) * s)), y: HEIGHTS.under - 0.02, half: 0.27, panel: true });
   return out;
@@ -204,7 +185,9 @@ export const SLATS = line(E.slatScreen.line as unknown as Pair[]);
 /** The desk's front, from the board's end round to the glass, and its back */
 export const DESK_FRONT: P2[] = E.receptionDesk.front.map(at);
 export const DESK_BACK: P2[] = offsetLine(DESK_FRONT, -EST.deskDepth);
-export const BENCHES: P2[][] = E.benches.blocks.map((k, i) => [...k.visible.map(at), ...EST.benchBacks[i].map(at)]);
+export const BENCHES: P2[][] = [...E.benches.blocks.map((k, i) => [...k.visible.map(at), ...EST.benchBacks[i].map(at)]), EST.benchNear.map(at)];
+/** The raised step along the back of one of them */
+export const BENCH_STEP: P2[] = EST.benchStep.at.map(at);
 const SIGN_H: P2 = [EST.sign.top - EST.sign.height, EST.sign.top];
 export const SIGNS: Record<'A' | 'B' | 'C', { at: P2; h: readonly number[]; look: P2 }> = {
   // each hangs across its corridor, so it faces whoever walks in
@@ -288,6 +271,11 @@ export function inLobby(x: number, y: number, z: number, was = false): boolean {
 const spot = (p: P2, reach: number) => { const [x, z] = toCampus(p); return { x, z, reach }; };
 export const BOARD_SPOT = spot(offWall(BOARD.a, BOARD.e, dist(BOARD.a, BOARD.e) / 2, 0.8), 1.5);
 export const LIFT_SPOT = spot(B(liftU - 1.2, (EST.lifts.v[0] + EST.lifts.v[1]) / 2), 2.2);
+/** The closed doors at the ends of the corridors, and where you stand in front of them */
+export const WING_DOORS = Object.fromEntries(ROOM_WALLS.flatMap((w) => (w.end ? [[w.end, w]] : []))) as Record<'A' | 'B' | 'C', RoomWall>;
+export const WING_SPOTS = Object.entries(WING_DOORS).map(([id, { a, e }]) => ({ wing: id as 'A' | 'B' | 'C', ...spot(offWall(a, e, dist(a, e) / 2, 1.2), 2.1) }));
+/** The wing whose doors you stand at, if any */
+export const wingAt = (x: number, z: number): 'A' | 'B' | 'C' | null => WING_SPOTS.find((s) => Math.hypot(x - s.x, z - s.z) < s.reach)?.wing ?? null;
 
 /** For the shaders' fake reflections and lamp light: floor, ceilings and glass line, the ring light's centre and radius, the box round the room */
 export const LOBBY_LIGHT = ((): {

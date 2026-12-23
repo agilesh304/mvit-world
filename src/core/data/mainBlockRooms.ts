@@ -41,3 +41,9 @@ export const BOARD_COLOURS: Record<Wing, string> = { ...WING_COLOURS, C: RAW.sig
 
 /** "G01 Conference Hall"; the number alone when nobody has read the name */
 export const roomLabel = ({ no, name }: Room): string => (name ? `${no} ${name}` : no);
+
+/** A wing's numbered rooms on a floor, first to last: "G01 – G06" */
+export const wingRange = (wing: Wing, floor: FloorId = 'G'): string => {
+  const { rooms } = DIRECTORY[floor][wing];
+  return `${rooms[0].no} – ${rooms[rooms.length - 1].no}`;
+};

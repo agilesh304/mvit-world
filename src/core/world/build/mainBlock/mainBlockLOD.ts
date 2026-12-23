@@ -7,6 +7,7 @@ import {
 import { RAISED_TOP } from './facade';
 import { PAINT, pushSite, sheet, type BlockPart } from './kit';
 import { solarPanel, solarRows } from './roof';
+import { EYE } from './mainBlockOverrides';
 import { LEVELS, canopyRim } from './tower';
 
 /**
@@ -171,15 +172,16 @@ export function buildMassing(): THREE.BufferGeometry {
     for (let s = from; s <= len; s += P.postSpacing * 2) { const p = offWall(w.a, w.e, s, 0); b.bar([p[0], WALL_TOP, p[1]], [p[0], mid, p[1]], 0.6); }
   }
   const LV = LAYOUT.levels;
-  beam(curveAt(0), curveAt(STACK_S - 1.6), LV.pergolaC_beamY_at_Y1, LV.pergolaC_beamY_at_Y1 - 0.4, 0.45);
-  beam(curveAt(STACK_S + 1.6), curveAt(YELLOW_S[5]), LV.pergolaC_beamY_at_Y1 - 0.3, LV.pergolaC_beamY_at_Y7 - 0.8, 0.45);
+  const [h0, h1] = [EYE.arch.s - EYE.arch.half + 0.2, EYE.arch.s + EYE.arch.half - 0.2];
+  beam(curveAt(0), curveAt(h0), LV.pergolaC_beamY_at_Y1, LV.pergolaC_beamY_at_Y1 - 0.4, 0.45);
+  beam(curveAt(h1), curveAt(YELLOW_S[5]), LV.pergolaC_beamY_at_Y1 - 0.3, LV.pergolaC_beamY_at_Y7 - 0.8, 0.45);
   beam(curveAt(YELLOW_S[5]), curveAt(YELLOW_S[6]), LV.pergolaC_beamY_at_Y7 - 0.8, LV.pergolaC_beamY_at_Y7 - 0.2, 0.45);
   for (const i of [0, 1, 3, 4, 5, 6]) { const p = curveAt(YELLOW_S[i]); b.bar([p[0], WALL_TOP, p[1]], [p[0], LV.pergolaC_beamY_at_Y1 + (i > 2 ? (i - 3) * 0.6 : -0.2), p[1]], 0.45); }
-  const [aa, ae] = [curveAt(STACK_S - 1.6), curveAt(STACK_S + 1.6)];
+  const [aa, ae] = [curveAt(h0), curveAt(h1)];
   const hoop: P3[] = [[aa[0], WALL_TOP, aa[1]]];
   for (let i = 0; i <= 6; i++) {
     const t = (1 - Math.cos((i / 6) * Math.PI)) / 2;
-    hoop.push([aa[0] + (ae[0] - aa[0]) * t, LV.pergolaC_archTopY - 1.6 + Math.sin((i / 6) * Math.PI) * 1.45, aa[1] + (ae[1] - aa[1]) * t]);
+    hoop.push([aa[0] + (ae[0] - aa[0]) * t, LV.pergolaC_archTopY - 2.1 + Math.sin((i / 6) * Math.PI) * 1.9, aa[1] + (ae[1] - aa[1]) * t]);
   }
   hoop.push([ae[0], WALL_TOP, ae[1]]);
   for (let i = 0; i < hoop.length - 1; i++) b.bar(hoop[i], hoop[i + 1], 0.6);

@@ -1,6 +1,7 @@
-import { SURF, type P3 } from '../../geo';
-import { LAYOUT, ROOF_Y, STACK_DOOR, STACK_S, WALL_TOP, YELLOW_S, curveAt, dist, offWall } from './footprint';
+import { SURF, type P2, type P3 } from '../../geo';
+import { LAYOUT, STACK_DOOR, STACK_S, WALL_TOP, YELLOW_S, curveAt, offWall } from './footprint';
 import { PAINT, type BlockKit } from './kit';
+import { EYE } from './mainBlockOverrides';
 
 const S = LAYOUT.maroonStack;
 const LV = LAYOUT.levels;
@@ -39,11 +40,13 @@ function buildStack(k: BlockKit): void {
     // the two front corner posts lean with it
     b.mat(SURF.PAINT, PAINT.maroon);
     for (const x of [0.19, len - 0.19]) b.bar([x, S.bottomY, stackDepth(S.bottomY) - 0.19], [x, S.topY, stackDepth(S.topY) - 0.19], 0.52, 4);
-    // the dark back wall with a door to each balcony
-    b.mat(SURF.PAINT, dark).quad([0, S.bottomY, 0.02], [len, S.bottomY, 0.02], [len, S.topY, 0.02], [0, S.topY, 0.02]);
+    // what you see through the openings: the building's own wall in the stack's shade, a yellow strip and a window on every balcony
     S.openLevels.forEach((f, i) => {
       const y = S.bottomY + i * PITCH + S.bandHeight;
-      b.mat(SURF.WINDOW, '#ffffff', 900 + f).quad([1.0, y, 0.035], [2.5, y, 0.035], [2.5, y + 1.25, 0.035], [1.0, y + 1.25, 0.035], [[0, 0], [1.32, 0], [1.32, 0.66], [0, 0.66]]);
+      const h = PITCH - S.bandHeight;
+      b.mat(SURF.PLASTER, '#a9a6a0').quadShaded([0, y, 0.02], [len, y, 0.02], [len, y + h, 0.02], [0, y + h, 0.02], [0.95, 0.8, 0.5, 0.62]);
+      b.mat(SURF.PLASTER, PAINT.yellow).quadShaded([0.95, y, 0.035], [1.6, y, 0.035], [1.6, y + h, 0.035], [0.95, y + h, 0.035], [0.95, 0.9, 0.55, 0.6]);
+      b.mat(SURF.WINDOW, '#ffffff', 900 + f).quad([1.7, y, 0.035], [len - 0.25, y, 0.035], [len - 0.25, y + 1.45, 0.035], [1.7, y + 1.45, 0.035], [[0, 0], [1.32, 0], [1.32, 0.66], [0, 0.66]]);
       for (const h of [0.22, 0.5]) {
         const z = stackDepth(y + h) - 0.12;
         k.bar(h > 0.4 ? 1 : 2, PAINT.steel, [0.3, y + h, z], [len - 0.3, y + h, z], 0.06);
@@ -79,8 +82,8 @@ function buildStack(k: BlockKit): void {
 function buildRoofFrame(k: BlockKit): void {
   const BEAM = { w: 0.4, h: 0.46 };
   const half = BEAM.h / 2;
-  const archR = W / 2 - 0.1;
-  const [s0, s1] = [STACK_S - archR, STACK_S + archR];
+  const { s: middle, half: R, deep, thick } = EYE.arch;
+  const [s0, s1] = [middle - R + thick / 2, middle + R - thick / 2];
   const y1 = LV.pergolaC_beamY_at_Y1 - half;
   const y7 = LV.pergolaC_beamY_at_Y7 - half;
   const dip = y1 - 0.25; // a touch lower where it meets the arch
@@ -95,17 +98,21 @@ function buildRoofFrame(k: BlockKit): void {
     const n = curveAt(s);
     k.at(p[0], 0, p[2], Math.atan2(p[0] - n[0], p[2] - n[1]), () => k.box(0, PAINT.pergola, 0, WALL_TOP, 0, 0.42, beamY(s) - WALL_TOP, 0.36));
   });
-  // the arch: two legs and a round head, one smooth hoop
-  const top = LV.pergolaC_archTopY - 0.24;
-  const cy = top - archR;
-  const [pa, pe] = [at(s0, 0), at(s1, 0)];
-  const w = dist([pa[0], pa[2]], [pe[0], pe[2]]);
-  k.onWall([pa[0], pa[2]], [pe[0], pe[2]], () => {
-    const pts: P3[] = [[0, ROOF_Y, 0]];
-    for (let i = 0; i <= 12; i++) pts.push([w / 2 - Math.cos((i / 12) * Math.PI) * (w / 2), cy + Math.sin((i / 12) * Math.PI) * archR, 0]);
-    pts.push([w, ROOF_Y, 0]);
-    k.core.mat(SURF.PAINT, PAINT.pergola);
-    for (let i = 0; i < pts.length - 1; i++) k.core.bar(pts[i], pts[i + 1], 0.52, 6);
+  // the arch: two legs and a round head, one flat white ribbon as deep as a walkway
+  const cy = LV.pergolaC_archTopY - R;
+  k.onWall(curveAt(middle - R), curveAt(middle + R), (w) => {
+    const N = 14;
+    const [z0, z1] = [0.1 - deep / 2, 0.1 + deep / 2];
+    const hoop = (r: number): P2[] => [[w / 2 - r, WALL_TOP], ...Array.from({ length: N + 1 }, (_, i): P2 => [w / 2 - Math.cos((i / N) * Math.PI) * r, cy + Math.sin((i / N) * Math.PI) * r]), [w / 2 + r, WALL_TOP]];
+    const [outer, inner] = [hoop(R), hoop(R - thick)];
+    const b = k.core.mat(SURF.PAINT, PAINT.pergola);
+    for (let i = 0; i < outer.length - 1; i++) {
+      const [[ax, ay], [bx, by], [cx, cz], [dx, dy]] = [outer[i], outer[i + 1], inner[i + 1], inner[i]];
+      b.quad([dx, dy, z1], [cx, cz, z1], [bx, by, z1], [ax, ay, z1]);
+      b.quad([ax, ay, z0], [bx, by, z0], [cx, cz, z0], [dx, dy, z0]);
+      b.quad([ax, ay, z1], [bx, by, z1], [bx, by, z0], [ax, ay, z0]);
+      b.quad([dx, dy, z0], [cx, cz, z0], [cx, cz, z1], [dx, dy, z1]);
+    }
   });
 }
 

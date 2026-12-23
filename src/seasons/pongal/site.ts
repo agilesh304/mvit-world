@@ -69,8 +69,7 @@ const OPEN = 3.3;
 const UNDER = 3.6;
 /** Round the front of the red tower's entrance canopy: its rim (radius, height of the underside), in straight pieces between bearings */
 const rim = (deg: number): P3 => {
-  const a = (deg * Math.PI) / 180;
-  const [x, z] = towerPoint([Math.cos(a) * ROTUNDA_SPEC.canopyRim[0], Math.sin(a) * ROTUNDA_SPEC.canopyRim[1]]);
+  const [x, z] = towerPoint(ROTUNDA_SPEC.canopyRim(deg));
   return [x, ROTUNDA_SPEC.canopyY - 0.04, z];
 };
 const CANOPY_CUTS = [128, 109, 90, 71, 52];

@@ -3,7 +3,7 @@ import type { WorldPalette } from './palette';
 import { SURF } from './geo';
 import { LAYOUT, floorY, units } from './build/mainBlock/footprint';
 import { LOBBY_LIGHT } from './build/mainBlock/lobbyPlan';
-import { LOBBY_GLSL } from './lobbyShade';
+import { HANGING_FRAME, HANGING_GLSL, LOBBY_GLSL } from './lobbyShade';
 import { CINE } from '../../teaser/cine';
 import { STONES, SURFACE_LAYERS, SURFACE_TILE_METRES, getFoliageAtlas, getLobbyMap, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
 
@@ -564,8 +564,9 @@ export function createLobbyMaterial(high: boolean, part: 'room' | 'mirror' | 'fl
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sharedUniforms, { uSurfArray: { value: getSurfaceArray(high ? 512 : 256) } });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${SURFACE_VERTEX_PARS}`)
-      .replace('#include <begin_vertex>', SURFACE_VERTEX);
+      .replace('#include <common>', `#include <common>\n${SURFACE_VERTEX_PARS}${part === 'room' ? HANGING_GLSL : ''}`)
+      .replace('#include <begin_vertex>', SURFACE_VERTEX)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${part === 'room' ? HANGING_FRAME : ''}`);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -760,12 +761,15 @@ export function createSignMaterial(sheets: readonly THREE.Texture[], indoors = s
         uniform float uSheetShown[${n}];
         varying vec2 vSheetUv;
         varying float vSheet;
-        varying vec3 vSheetGlow;`
+        varying vec3 vSheetGlow;
+        varying float vLeft;
+        ${HANGING_GLSL}`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         int sheet = int(aSheet + 0.5);
+        vLeft = sheet == ${indoors} ? signLeft((modelMatrix * vec4(transformed, 1.0)).xyz) : 1.0;
         vSheetUv = uv;
         vSheet = aSheet;
         vSheetGlow = uSheetGlow[sheet];`
@@ -779,7 +783,8 @@ export function createSignMaterial(sheets: readonly THREE.Texture[], indoors = s
         ${sheets.map((_, i) => `uniform sampler2D uSheet${i};`).join('\n')}
         varying vec2 vSheetUv;
         varying float vSheet;
-        varying vec3 vSheetGlow;`
+        varying vec3 vSheetGlow;
+        varying float vLeft;`
       )
       .replace(
         '#include <map_fragment>',
@@ -789,7 +794,8 @@ export function createSignMaterial(sheets: readonly THREE.Texture[], indoors = s
         ${sheets.map((_, i) => `${i ? 'else ' : ''}${i < n - 1 ? `if (vSheet < ${i}.5) ` : ''}printed = textureGrad(uSheet${i}, vSheetUv, sdx, sdy);`).join('\n')}
         if (vSheet > 0.5 && vSheet < ${(indoors - 0.5).toFixed(1)}) printed.a = 1.0;
         diffuseColor *= printed;
-        if (vSheet > ${(indoors - 0.5).toFixed(1)} && vSheet < ${(indoors + 0.5).toFixed(1)}) diffuseColor.rgb = vec3(0.0); // indoors: its glow is all its light`
+        if (vSheet > ${(indoors - 0.5).toFixed(1)} && vSheet < ${(indoors + 0.5).toFixed(1)}) diffuseColor.rgb = vec3(0.0); // indoors: its glow is all its light
+        diffuseColor.a *= vLeft; // a wing sign the camera is passing through`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += printed.rgb * vSheetGlow;');
   };

@@ -1,6 +1,9 @@
-import { BOARD_COLOURS, DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_COLOURS, WING_IDS, type Wing, type WingRooms } from '../../../data/mainBlockRooms';
+import { BOARD_COLOURS, DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_COLOURS, WING_IDS, wingRange, type Wing, type WingRooms } from '../../../data/mainBlockRooms';
 import { LAYOUT } from './footprint';
 import { LETTERING, LOBBY_ART, type LobbyArt } from './lobbyAtlas';
+
+/** Under the room numbers on the plates over the closed doors */
+export const PLATE_NOTE = 'Rooms: Phase 2';
 
 /** The lines of a hanging wing sign, as printed: "G01 - CONFERENCE HALL", a second use of the same room on a line of its own under it */
 export function signLines({ rooms, unnumbered }: WingRooms): string[] {
@@ -174,13 +177,18 @@ export function paintLobby(ctx: CanvasRenderingContext2D): void {
       ctx.fill();
     }
   }
-  {
-    const { x, y, w, h } = box('soon');
-    fill('#2b2f36', x, y, w, h);
-    ctx.strokeStyle = '#e9c21e';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(x + 12, y + 12, w - 24, h - 24);
-    text('COMING SOON', x + w / 2, y + h / 2 + 2, w - 90, 92, '#fbf6e4', 700, 'center');
+  // ---- The small framed plates over the corridors' closed doors: the wing, its ground floor rooms, and when its doors open
+  for (const id of WING_IDS) {
+    const { x, y, w, h } = box(`plate${id}`);
+    const side = h - 28;
+    fill('#6e6a62', x, y, w, h);
+    fill('#f5f2ea', x + 5, y + 5, w - 10, h - 10);
+    fill(forWhitePrint(WING_COLOURS[id]), x + 14, y + 14, side, side);
+    text(id, x + 14 + side / 2, y + h / 2 + 4, side - 16, 92, '#ffffff', 700, 'center');
+    const [tx, tw] = [x + side + 28, w - side - 42];
+    text(`${id} Wing`, tx, y + 36, tw, 48, '#1b1f23', 800);
+    text(wingRange(id), tx, y + 78, tw, 42, '#1b1f23', 700);
+    text(PLATE_NOTE, tx, y + 113, tw, 24, '#57524a', 600);
   }
 
   // ---- The brass letters: small capitals, each line exactly as long as it is on the wall

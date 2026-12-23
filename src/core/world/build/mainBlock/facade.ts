@@ -3,11 +3,12 @@ import {
   A_WALLS, C_WALLS, FLOORS, LAYOUT, PLAIN_WALLS, STACK_S, WALL_TOP, Y8, YELLOW_S, curveAt, dist, floorY, lerp2, type Wall,
 } from './footprint';
 import { PAINT, WEATHER, type BlockKit } from './kit';
+import { EYE } from './mainBlockOverrides';
 
 const M = LAYOUT.windowModule;
 const CURVE = LAYOUT.facades.C_curved_east;
 const REVEAL = M.revealDepth;
-/** How far the plain piers stand out of the wall (the pilasters' own projection is measured, this is by eye) */
+/** How far the plain piers stand out of the wall (the pilasters' own projection is measured, this is by eye). A's grey one stands out much further */
 const PIER_PROUD = 0.15;
 /** Tall slot windows in some yellow pilasters: size by eye from the elevations, one to a floor */
 const SLOT = { w: 0.35, y: 1.6, h: 1.05 } as const;
@@ -83,12 +84,14 @@ export function pilaster(k: BlockKit, x0: number, x1: number, slots: readonly nu
     k.core.mat(SURF.PAINT, '#2e2917').quad([c - SLOT.w / 2, y, proud + 0.012], [c + SLOT.w / 2, y, proud + 0.012], [c + SLOT.w / 2, y + SLOT.h, proud + 0.012], [c - SLOT.w / 2, y + SLOT.h, proud + 0.012]);
     k.fine.mat(SURF.PAINT, '#f0d06a').box(c, y - 0.07, proud + 0.04, SLOT.w + 0.12, 0.07, 0.08, { back: false, bottom: true });
   }
+  // a white coping, where the pergola's posts and the roof frame stand
+  if (proud > 0.1) k.box(1, PAINT.white, c, WALL_TOP, proud / 2 - 0.05, x1 - x0 + 0.16, 0.12, proud + 0.26);
   k.solidBox('building', c, proud / 2 - 0.1, x1 - x0, proud + 0.2, 0, WALL_TOP);
 }
 
 /** One small window to a floor in a blank wall */
-function punched(k: BlockKit, c: number, w: number, y: number, h: number, seed: number): void {
-  for (const f of ALL) {
+function punched(k: BlockKit, c: number, w: number, y: number, h: number, seed: number, floors: readonly number[] = ALL): void {
+  for (const f of floors) {
     const [y0, y1] = [floorY(f) + y, floorY(f) + y + h];
     k.core.mat(SURF.WINDOW, '#ffffff', seed + f * 3.7).quad([c - w / 2, y0, 0.012], [c + w / 2, y0, 0.012], [c + w / 2, y1, 0.012], [c - w / 2, y1, 0.012], [[0, 0], [1.32, 0], [1.32, 0.66], [0, 0.66]]);
     k.fine.mat(SURF.PLASTER, PAINT.white).box(c, y0 - 0.08, 0.05, w + 0.16, 0.08, 0.1, { back: false, bottom: true }).box(c, y1, 0.05, w + 0.16, 0.08, 0.1, { back: false, bottom: true });
@@ -121,6 +124,8 @@ interface RowOptions {
   slots?: Record<number, readonly number[]>;
   /** the first pilaster is the side of the one round the corner: it lies flush in this wall */
   flushCorner?: boolean;
+  /** how far the grey pier stands out, where it is more than a hand's width */
+  pier?: number;
   /** only these floors have windows in the bay at this index */
   floors?: Record<number, readonly number[]>;
   /** drawn as the sequence's plain wall */
@@ -139,11 +144,13 @@ export function row(k: BlockKit, seq: Sequence, o: RowOptions): Array<{ kind: st
       case 'window': windowBay(k, x0, x, { panes: 4, seed, floors: o.floors?.[i] }); break;
       case 'windowSmall': windowBay(k, x0, x, { panes: 2, seed }); break;
       case 'yellow': pilaster(k, x0, x, o.slots?.[yellow++], undefined, i === 0 && o.flushCorner ? 0.02 : undefined); break;
-      case 'greyPier': solidBay(k, x0, x, PAINT.grey, PIER_PROUD); break;
+      case 'greyPier':
+        solidBay(k, x0, x, PAINT.grey, o.pier ?? PIER_PROUD);
+        if (o.pier) k.solidBox('building', (x0 + x) / 2, o.pier / 2 - 0.1, x - x0, o.pier + 0.2, 0, WALL_TOP);
+        break;
       case 'whitePier': solidBay(k, x0, x, PAINT.white, PIER_PROUD); break;
       case 'post': solidBay(k, x0, x, PAINT.white, 0.06); break;
       case 'stairBay_smallWindow': stairBay(k, x0, x, seed); break;
-      case 'wall_smallSquareWindow': solidBay(k, x0, x, PAINT.white); punched(k, (x0 + x) / 2, 1.0, 1.1, 1.1, seed); break;
       default: solidBay(k, x0, x, PAINT.white);
     }
     return { kind: kind as string, x0, x1: x };
@@ -170,7 +177,9 @@ function buildC(k: BlockKit): void {
 
   const half = CURVE.pilasterWidth / 2;
   const slots = (i: number) => (CURVE.slotWindowsOn.includes(`Y${i + 1}`) ? ALL : []);
-  YELLOW_S.forEach((s, i) => k.onWall(curveAt(s - half), curveAt(s + half), (len) => pilaster(k, 0, len, slots(i))));
+  // the last one closes the curve, and is wider
+  const right = (i: number) => (i === YELLOW_S.length - 1 ? EYE.lastPilaster - half : half);
+  YELLOW_S.forEach((s, i) => k.onWall(curveAt(s - half), curveAt(s + right(i)), (len) => pilaster(k, 0, len, slots(i))));
   const stack = [STACK_S - LAYOUT.maroonStack.width / 2, STACK_S + LAYOUT.maroonStack.width / 2];
   const bay = (a: P2, e: P2, seed: number) => k.onWall(a, e, (len) => windowBay(k, 0, len, { panes: 4, seed }));
   for (let i = 0; i < YELLOW_S.length - 1; i++) {
@@ -185,7 +194,7 @@ function buildC(k: BlockKit): void {
   k.onWall(past(fold - half), past(fold + half), (len) => pilaster(k, 0, len, slots(7), 1.0));
   on(k, C_WALLS.gable, (len) => {
     solidBay(k, 0, len, PAINT.white);
-    punched(k, len * 0.55, 1.0, 1.1, 1.1, 281);
+    if (len > 3) punched(k, len * 0.55, 1.0, 1.1, 1.1, 281);
   });
 }
 
@@ -193,7 +202,7 @@ function buildC(k: BlockKit): void {
 function buildA(k: BlockKit): void {
   const F = LAYOUT.facades;
   // the one slot window: top floor, on the first yellow after the grey pier (the second of the wall)
-  on(k, A_WALLS.outer, () => row(k, F.A_courtyard_outer.sequence as Sequence, { seed: 11, slots: { 1: [FLOORS - 1] }, flushCorner: true }));
+  on(k, A_WALLS.outer, () => row(k, F.A_courtyard_outer.sequence as Sequence, { seed: 11, slots: { 1: [FLOORS - 1] }, flushCorner: true, pier: EYE.greyPier }));
   on(k, A_WALLS.step, (len) => solidBay(k, 0, len, PAINT.white));
   on(k, A_WALLS.inner, () => {
     const seq = F.A_courtyard_inner.sequence as Sequence;
@@ -205,6 +214,13 @@ function buildA(k: BlockKit): void {
     k.solidBox('building', (x0 + x1) / 2, -2.25, x1 - x0, 4.5, WALL_TOP, RAISED_TOP);
   });
   on(k, A_WALLS.end, () => row(k, F.A_end_southeast.sequence as Sequence, { seed: 71 }));
+  // the wall that stands back beside the turret: a small square window to a floor, and a dark service door at its foot
+  on(k, A_WALLS.nook, (len) => {
+    solidBay(k, 0, len, PAINT.white);
+    punched(k, len - 1.1, 1.2, 1.1, 1.25, 81, ALL.slice(1));
+    k.core.mat(SURF.PAINT, '#23262a').quad([len - 0.95, 0, 0.014], [len - 0.1, 0, 0.014], [len - 0.1, 2.2, 0.014], [len - 0.95, 2.2, 0.014]);
+  });
+  k.onWall(A_WALLS.nook.e, A_WALLS.end.a, (len) => solidBay(k, 0, len, PAINT.white));
 }
 
 /**
