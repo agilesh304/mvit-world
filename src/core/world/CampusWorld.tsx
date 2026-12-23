@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useTexture } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { StaticCollider } from 'bvhecctrl';
@@ -37,6 +37,9 @@ interface CampusWorldProps {
   shadowPin?: { x: number; z: number; half: number } | null;
 }
 
+/** Frames between looks at whether another of the lobby's meshes can go to the GPU */
+const WARM_EVERY = 5;
+
 /** ?debug=map: the satellite photo laid over the plan it was measured from */
 const SatelliteCalibrationPlane: React.FC = () => {
   const map = useTexture(SATELLITE_CALIBRATION.url);
@@ -72,11 +75,15 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
     scene.setHibernate(hibernate);
   }, [scene, hibernate]);
 
+  const warming = useRef<{ scene: typeof scene | null; frame: number }>({ scene: null, frame: 0 });
   // Before every other frame callback (priority -1): the view every detail zone reads this frame
   useFrame(({ camera }) => updateDetailView(camera, livePlayer, !highDetail, drone), -1);
   useFrame(({ clock, camera }) => {
     sharedUniforms.uTime.value = clock.elapsedTime;
     scene.updateDetail(camera.position);
+    const w = warming.current;
+    if (w.scene !== scene) warming.current = { scene, frame: 0 };
+    else if (w.frame >= 0 && ++w.frame % WARM_EVERY === 0 && !scene.warm()) w.frame = -1;
   });
 
   return (

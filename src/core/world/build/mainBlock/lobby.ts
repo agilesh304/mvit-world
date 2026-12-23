@@ -46,20 +46,13 @@ const inBoth = (b: GeoBuilder, draw: () => void) => {
 };
 
 /** What the room keeps in a builder of its own: the polished `floor`, for the material that lets the room's mirror image through; `outdoors`, what that image
- * shows past the doors; `slight`, the thin things (rails, wires, posts) which Fast's mirror image leaves out */
-export interface LobbyApart { floor: GeoBuilder; outdoors: GeoBuilder; slight: GeoBuilder }
+ * shows past the doors */
+export interface LobbyApart { floor: GeoBuilder; outdoors: GeoBuilder }
 export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null = null): void {
   const ground = apart?.floor ?? b;
   if (apart) for (const g of Object.values(apart)) pushSite(g, HEIGHTS.floor);
   inBoth(b, () => {
     const ink = (hex: string, finish = 0) => b.mat(SURF.INDOOR, hex, finish);
-    /** Into the builder of slight things; not from inside a wall's frame */
-    const slight = (draw: () => void) => {
-      const was = b;
-      if (apart) b = apart.slight;
-      draw();
-      b = was;
-    };
     /** A wall's frame: +x along it, left to right as you face it, +z out of it towards you */
     const on = (a: P2, e: P2, draw: (len: number) => void) => {
       b.push(a[0], 0, a[1], Math.atan2(-(e[1] - a[1]), e[0] - a[0]));
@@ -455,16 +448,14 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
         sheet(b, edge, SLOT0 + y, SLOT1 + y);
       }
       // the thin black rail on its posts, a satin steel line along its top
-      slight(() => {
-        ink(INK.rail, FINISH.satin);
-        for (let i = 0; i < line.length - 1; i++) {
-          const [p, q] = [line[i], line[i + 1]];
-          b.bar([p[0], RAIL + y - 0.02, p[1]], [q[0], RAIL + y - 0.02, q[1]], 0.045);
-          if (!full) continue;
-          const n = Math.max(1, Math.round(dist(p, q) / 0.75));
-          for (let j = 0; j < n; j++) { const [x, z] = lerp2(p, q, j / n); b.bar([x, APRON_TOP + y, z], [x, RAIL + y - 0.03, z], 0.025); }
-        }
-      });
+      ink(INK.rail, FINISH.satin);
+      for (let i = 0; i < line.length - 1; i++) {
+        const [p, q] = [line[i], line[i + 1]];
+        b.bar([p[0], RAIL + y - 0.02, p[1]], [q[0], RAIL + y - 0.02, q[1]], 0.045);
+        if (!full) continue;
+        const n = Math.max(1, Math.round(dist(p, q) / 0.75));
+        for (let j = 0; j < n; j++) { const [x, z] = lerp2(p, q, j / n); b.bar([x, APRON_TOP + y, z], [x, RAIL + y - 0.03, z], 0.025); }
+      }
       // the corridor behind it: cream over tan, no door that nobody has measured
       const [y0, y1] = [F * (f + 1), f ? T : U + F];
       ink(INK.tan);
@@ -578,12 +569,12 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
       }
     });
     // what holds it: flat steel posts behind, rails at its foot and its head, plates screwed to the floor
-    if (full) slight(() => on(SLATS[1], SLATS[0], (len) => {
+    if (full) on(SLATS[1], SLATS[0], (len) => {
       ink('#5c6b7f', FINISH.satin);
       const n = Math.round(len / 1.25);
       for (let j = 0; j <= n; j++) b.box(0.03 + ((len - 0.06) * j) / n, 0, -0.05, 0.05, U, 0.045, { top: false }).box(0.03 + ((len - 0.06) * j) / n, 0, -0.05, 0.13, 0.014, 0.13);
       for (const y of [0.03, E.slatScreen.height - 0.045]) b.box(len / 2, y, 0, len, 0.045, 0.075, { bottom: true });
-    }));
+    });
 
     // ---------------------------------------------------------------- The directory board
     on(BOARD.a, BOARD.e, (len) => {
@@ -595,13 +586,13 @@ export function drawLobby(b: GeoBuilder, full: boolean, apart: LobbyApart | null
     });
 
     // ---------------------------------------------------------------- The wing signs' boards, on two wires each (the print is lobbySigns.ts's)
-    if (full) slight(() => Object.values(SIGNS).forEach((s) => {
+    if (full) Object.values(SIGNS).forEach((s) => {
       const [l, r] = signEnds(s);
       on(l, r, (len) => {
         ink('#b4b9bc', FINISH.steel).box(len / 2, s.h[0] - 0.014, 0, len + 0.028, s.h[1] - s.h[0] + 0.028, 0.05, { bottom: true });
         for (const x of [0.16, 0.84]) b.bar([len * x, s.h[1], 0], [len * x, U, 0], 0.014).box(len * x, U - 0.012, 0, 0.06, 0.012, 0.06, { bottom: true, top: false });
       });
-    }));
+    });
   });
   if (apart) for (const g of Object.values(apart)) g.pop();
 }

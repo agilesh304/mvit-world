@@ -127,6 +127,7 @@ import { HYPE } from './core/auditorium/hypeRules';
 import { superOver } from './core/activities/superOver';
 import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
 import { MainBlockTease } from './ui/classroom/MainBlockTease';
+import { WarmCards } from './ui/WarmCards';
 import { DirectoryWindow } from './ui/mainBlock/DirectoryWindow';
 import { LiftWindow } from './ui/mainBlock/LiftWindow';
 import { CampusTease } from './ui/CampusTease';
@@ -2863,6 +2864,7 @@ export function App() {
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
+      {hasArrived && !CINE && <WarmCards />}
       {roaming && (indoors ? wingHere : atMainBlock) && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && (
         <MainBlockTease wing={indoors ? (wingHere ?? undefined) : undefined} onGo={indoors || shownSpot === 'classroom' ? undefined : goToClass} />
       )}

@@ -49,7 +49,7 @@ import {
   APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, APJ_GATEWAY, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
   ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints, NUMBERED_TREES, ROCK_BEACH_BUS, ROTUNDA_SPEC, STACK_DOORWAY,
 } from '../src/core/world/layout';
-import { SMOOTH_SHADOW, sharedUniforms } from '../src/core/world/materials';
+import { GROUND_SURFACES, LOBBY_REACH, SMOOTH_SHADOW, createSurfaceMaterial, sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
 import { STONES, SURFACE_LAYERS, getFoliageAtlas, getLobbyMap, getNoiseTexture, getRailingTexture, getSurfaceArray } from '../src/core/world/surfaces';
 import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
@@ -269,7 +269,7 @@ import { BENCH, athleteAt, reseat, sameSeat, seatsOf, takeSeat } from '../src/co
 import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { GROUND_LEAGUE_ID, groundLeague } from '../src/core/league/groundLeague';
 import { leaguePalette } from '../src/core/league/leaguePalette';
-import { SIGN_SHEETS, SKYLINE_SHELL, type SignSheet } from '../src/core/world/campusScene';
+import { OUTDOORS, SIGN_SHEETS, SKYLINE_SHELL, seesOnlyIn, type SignSheet } from '../src/core/world/campusScene';
 import * as CL from '../src/core/classroom/classroomLayout';
 import * as CF from '../src/core/classroom/framing';
 import { CLASSROOM_ID, classroom } from '../src/core/classroom/classroom';
@@ -8208,7 +8208,7 @@ console.log('\n== The measured main block ==');
       return { n, parts: parts.visible ? parts.count : 0, mesh: mesh.visible };
     };
     const back = (d: number) => { let z = 0; while (BLOCK_LOD.blockDistance(0, 2, z) < d) z += 1; return z; };
-    const [a, b, c] = [drawn(-6), drawn(back(reach.near + 6)), drawn(back(reach.far + 6))];
+    const [a, b, c] = [drawn(-6), drawn(back(reach.near + 9)), drawn(back(reach.far + 9))];
     if (!a.mesh || !b.mesh || !c.mesh) faults.push(`${name}: a level without its block`);
     if (!(a.n > b.n && b.n > c.n && c.n > 300) || !(a.parts > b.parts && b.parts > 0 && c.parts === 0)) faults.push(`${name}: ${a.n}+${a.parts}, ${b.n}+${b.parts}, ${c.n}+${c.parts}`);
     if (c.n > 5000 || b.n + b.parts * 12 > 40000 || a.n + a.parts * 12 > 150000) faults.push(`${name}: over the spec's triangles`);
@@ -8416,12 +8416,18 @@ console.log('\n== The lobby of the main block ==');
   const tint = (hex: string) => new THREE.Color(hex);
   for (const [tier, scene] of [['Full', full], ['Fast', low]] as const) {
     const [roomMesh, mirror, polished] = ['chunk-lobby', 'lobby-mirror', 'lobby-floor'].map((k) => scene.group.children.find((o) => o.name === k) as THREE.Mesh);
+    if (tier === 'Fast') {
+      const mats = [roomMesh, polished].map((o) => o.material as THREE.Material);
+      check('Fast: the lobby is one pass: no mirror image of the room, a solid floor that works out what it reflects, and still no sun, shadow map or lamp object',
+        !mirror && mats.every((q) => (q as THREE.MeshBasicMaterial).isMeshBasicMaterial && q.depthTest && q.depthWrite && !q.transparent && q.blending === THREE.NormalBlending) && !roomMesh.receiveShadow && !polished.receiveShadow);
+      continue;
+    }
     const level = floorY + units(LOBBY_FLOOR);
     const top = (mesh: THREE.Mesh) => { mesh.updateMatrixWorld(true); const box = new THREE.Box3(); const v = new THREE.Vector3(); const P = mesh.geometry.attributes.position; for (let i = 0; i < P.count; i++) box.expandByPoint(v.fromBufferAttribute(P, i).applyMatrix4(mesh.matrixWorld)); return box; };
     const [m0, f0] = [top(mirror), top(polished)];
     const mats = [roomMesh, mirror, polished].map((o) => o.material as THREE.Material);
     check(`${tier}: the floor's reflection is the room itself, upside down strictly under the terrazzo and seen only through it, with nothing painted over what stands there: benches, lines and people keep their depth`,
-      m0.max.y < level + units(LOBBY_FLOOR) + 0.001 && Math.abs(f0.min.y - level) < 0.002 && f0.max.y < level + units(0.01) && roomMesh.renderOrder < mirror.renderOrder && mirror.renderOrder < polished.renderOrder && polished.renderOrder < 0 &&
+      m0.max.y < level + units(LOBBY_FLOOR) + 0.001 && Math.abs(f0.min.y - level) < 0.002 && f0.max.y < level + units(0.01) && roomMesh.renderOrder < mirror.renderOrder && mirror.renderOrder < polished.renderOrder && polished.renderOrder < scene.group.children.find((o) => o.name === 'chunk-ground')!.renderOrder &&
       mats.every((q) => q.depthTest && q.depthWrite && !q.transparent) && mats[0].blending === THREE.NormalBlending,
       `mirror top ${(m0.max.y - level).toFixed(4)} over the floor, floor ${(f0.max.y - f0.min.y).toFixed(4)} thick`);
     check(`${tier}: the lobby lights itself: no sun, no shadow map and no lamp object in its three materials, daylight by day and its own lamps after dark`,
@@ -8482,6 +8488,8 @@ console.log('\n== The lobby of the main block ==');
     detailView.fast = scene === low;
     const lobbyMesh = scene.group.children.find((o) => o.name === 'chunk-lobby') as THREE.Mesh;
     const blockMesh = scene.group.children.find((o) => o.name === 'chunk-mainBlock') as THREE.Mesh;
+    // the shell comes last in the block's index
+    const shellDrawn = () => { const { start, count } = blockMesh.geometry.drawRange; return start + count > campus.mainBlock.fineCount + campus.mainBlock.coreCount; };
     const worst = { calls: 0, tris: 0, at: '', names: [] as string[] };
     const view = { calls: 0, frames: 0 };
     const faults: string[] = [];
@@ -8503,7 +8511,7 @@ console.log('\n== The lobby of the main block ==');
         cam.lookAt(x - (back ? 0 : Math.sin(a)), y + (back ? 1.2 : 1.35), z - (back ? 0 : Math.cos(a)));
         cam.updateMatrixWorld();
         scene.updateDetail(cam.position);
-        if (LOBBY.inLobby(x, y + 0.9, z) && (!lobbyMesh.visible || blockMesh.geometry.drawRange.start === 0)) faults.push(`the shell shows at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        if (LOBBY.inLobby(x, y + 0.9, z) && (!lobbyMesh.visible || shellDrawn())) faults.push(`the shell shows at ${x.toFixed(1)}, ${z.toFixed(1)}`);
         const [c, x2] = [cost(scene.group, cam), cost(extras, cam)];
         if (!shadow) {
           scene.refreshShadows(sun.shadow.camera);
@@ -8523,15 +8531,64 @@ console.log('\n== The lobby of the main block ==');
     // from the porch, close to the glass, the real room; from the courtyard the shell, which rides in the block's own call and costs nothing
     detailView.focus.set(0, 0.9, -11);
     scene.updateDetail(new THREE.Vector3(0, 1.8, -10));
-    if (!lobbyMesh.visible || blockMesh.geometry.drawRange.start === 0) faults.push('only the shell shows from the porch');
+    if (!lobbyMesh.visible || shellDrawn()) faults.push('only the shell shows from the porch');
     detailView.focus.set(0, 0.9, -5);
     scene.updateDetail(new THREE.Vector3(0, 2.2, -1));
-    const outside = [lobbyMesh.visible, blockMesh.geometry.drawRange.start];
+    const outside = [lobbyMesh.visible, shellDrawn()];
     const shellTris = campus.mainBlock.shellCount / 3;
     const hiddenAgain = ['chunk-auditorium', 'trees-far-north', 'pond'].filter((k) => !scene.group.children.find((o) => o.name === k)!.visible);
     check(`${tier}: outside, only the peek-through shell is drawn, inside the block's own draw call; inside, the whole room in its place, never both, and the campus comes back on the way out`,
-      faults.length === 0 && outside[0] === false && outside[1] === 0 && shellTris > 200 && shellTris < 9000 && hiddenAgain.length === 0, faults[0] ?? (hiddenAgain.join(', ') || `shell ${num(shellTris)} triangles, room ${num(trisOf(lobbyMesh))}`));
+      faults.length === 0 && outside[0] === false && outside[1] === true && shellTris > 200 && shellTris < 9000 && hiddenAgain.length === 0, faults[0] ?? (hiddenAgain.join(', ') || `shell ${num(shellTris)} triangles, room ${num(trisOf(lobbyMesh))}`));
     scene.updateDetail(new THREE.Vector3(0, 2, 8));
+  }
+  // ---- What only the doors need stays at the doors, and what cannot be seen from inside is not drawn
+  for (const [tier, scene] of [['Full', full], ['Fast', low]] as const) {
+    const mesh = (n: string) => scene.group.children.find((o) => o.name === n) as THREE.Mesh;
+    const wears = (n: string) => (mesh(n).material as THREE.Material).name;
+    const at = (x: number, y: number, z: number) => { scene.updateDetail(new THREE.Vector3(x, y, z)); return [wears('chunk-ground'), wears('chunk-mainBlock')].join(' '); };
+    const { door, glass } = LOBBY.LOBBY_LIGHT;
+    const spares = ['spare-ground', 'spare-block', 'spare-porch'].map(mesh);
+    const compiled = spares.map((o) => o.userData.compiled);
+    detailView.focus.set(0, 0.9, 40);
+    spares.forEach((o) => { o.userData.compiled = false; });
+    const unready = at(0, 2, 0);
+    spares.forEach((o) => { o.userData.compiled = true; });
+    const [byDoors, atCar, roomIn] = [at(0, 2, 0), at(-35, 2.4, 42), at(door.x, 2, glass + 4)];
+    let turns = 0;
+    let was = at(door.x, 2, glass + LOBBY_REACH - 2);
+    for (let i = 0; i < 20; i++) { const now = at(door.x, 2, glass + LOBBY_REACH + (i % 2 ? 1 : -1)); if (now !== was) turns++; was = now; }
+    spares.forEach((o, i) => { o.userData.compiled = compiled[i]; });
+    check(`${tier}: the lobby's own shaders are only worn near its doors and only once they are compiled; the road at the gazebo has the plain ground's, and a step to and fro changes nothing`,
+      spares.every((o) => !o.visible) && unready === 'surface-ground surface-campus' && /surface-block$/.test(byDoors) && atCar === 'surface-ground surface-campus' && /surface-porch$/.test(roomIn) && turns <= 1, [unready, byDoors, atCar, roomIn, `${turns} turns`].join(' | '));
+
+    // facing into the building the campus is not drawn, facing the glass it is, and it is all back outside
+    const see = (x: number, z: number, yaw: number) => {
+      const cam = new THREE.PerspectiveCamera(50, 2.2, 0.25, 900);
+      cam.position.set(x, 2.2, z);
+      cam.rotation.set(0, yaw, 0);
+      cam.updateMatrixWorld();
+      detailView.frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      detailView.focus.set(x, 1.3, z);
+      scene.updateDetail(cam.position);
+      return OUTDOORS.filter((n) => mesh(n).visible).length;
+    };
+    const [inwards, outwards, porchIn, porchOut] = [see(0, -26, 0), see(0, -26, Math.PI), see(0.3, glass + 0.4, 0), see(0.3, glass + 0.4, Math.PI)];
+    detailView.focus.set(0, 0.9, 2);
+    const yard = see(0, 8, 0);
+    detailView.frustum = null;
+    check(`${tier}: in the lobby, with its glass out of the picture, nothing of the campus outside is drawn; turn round and it is there`, inwards === 0 && outwards > 6 && porchIn === 0 && porchOut > 6 && yard >= outwards && !seesOnlyIn(new THREE.Vector3(0, 2, 0), null), [inwards, outwards, porchIn, porchOut, yard].join(', '));
+  }
+  {
+    // the lean ground shader draws every surface the ground is made of, and none of the five carries what it has no use for
+    const kinds = new Set(Array.from(campus.chunks.ground.attributes.surf.array as Float32Array).filter((_, i) => i % 2 === 0));
+    const strange = [...kinds].filter((k) => !GROUND_SURFACES.includes(k));
+    const source = (use: Parameters<typeof createSurfaceMaterial>[1]) => {
+      const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' };
+      createSurfaceMaterial(false, use).onBeforeCompile(shader as never, null as never);
+      return ['SURF_GROUND', 'LOBBY_GLOW', 'LOBBY_SHELL'].filter((d) => shader.fragmentShader.includes(`#define ${d}\n`)).join('+');
+    };
+    const cuts = (['campus', 'porch', 'block', 'ground', 'groundGlow'] as const).map(source);
+    check('the road and the lawns do not pay for the lobby: five cuts of the surface shader, the ground\'s with every surface the ground has', strange.length === 0 && cuts.join() === ',LOBBY_GLOW,LOBBY_GLOW+LOBBY_SHELL,SURF_GROUND,SURF_GROUND+LOBBY_GLOW', `${strange.join(', ')} ${cuts.join(' | ')}`);
   }
   detailView.drone = wasView.drone;
   detailView.fast = wasView.fast;

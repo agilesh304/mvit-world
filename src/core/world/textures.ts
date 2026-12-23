@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detectTouchDevice } from '../perf/quality';
 import { SNACKS } from '../canteen/snacks';
 import { LOBBY_SHEET } from './build/mainBlock/lobbyAtlas';
 import { paintLobby } from './build/mainBlock/lobbyPaint';
@@ -384,7 +385,7 @@ export function getLobbyTexture(hi: boolean): THREE.CanvasTexture {
     ctx.scale(size / LOBBY_SHEET, size / LOBBY_SHEET);
     paintLobby(ctx);
   });
-  t.anisotropy = 8; // the wing signs are read on the slant
+  t.anisotropy = detectTouchDevice() ? 4 : 8; // the wing signs are read on the slant
   return t;
 }
 

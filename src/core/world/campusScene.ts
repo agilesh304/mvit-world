@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { compileLater, isCompiled } from '../perf/compileLater';
 import { detailView, tagZone, zoneDrawn, type ZoneSpec } from '../perf/detailZones';
 import { SHADOW_LAYER } from '../scene/shadowCasters';
 import { buildCampus } from './build';
@@ -6,9 +7,9 @@ import { AUD, DINING } from './build/auditorium';
 import { AVENUE_SIGN, CANTEEN_MENU, CANTEEN_SIGN } from './build/canteen';
 import { SIGN_WALL } from './build/gate';
 import { BLOCK_REACH, blockDistance, blockLevel, blockLod, blockRange, createParts, partCount, partsCaster, type BlockLevel } from './build/mainBlock/mainBlockLOD';
-import { units } from './build/mainBlock/footprint';
+import { toCampus, units } from './build/mainBlock/footprint';
 import { LOBBY_FLOOR } from './build/mainBlock/lobby';
-import { LOBBY_LIGHT, inLobby } from './build/mainBlock/lobbyPlan';
+import { GLASS_LINES, LOBBY_LIGHT, inLobby } from './build/mainBlock/lobbyPlan';
 import { lobbyGlass, lobbySigns } from './build/mainBlock/lobbySigns';
 import {
   BROADLEAF_CANOPY, PALM_CANOPY, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies, liveShrubs, shrubPosts,
@@ -19,7 +20,7 @@ import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
 import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
-  createLobbyMaterial, createPartsMaterial, createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
+  LOBBY_REACH, createLobbyMaterial, createPartsMaterial, createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_POSTER, STAND_SIZE, atCanteen } from './newsStands';
@@ -39,6 +40,11 @@ export interface CampusScene {
   applyPalette(palette: WorldPalette): void;
   /** Cheap per-frame level of detail: light trees and no parked vehicles far from the camera (zones read `detailView` for Drone view) */
   updateDetail(camera: THREE.Vector3): void;
+  /**
+   * After `updateDetail`, every few frames until it says false: hands the lobby's meshes to the GPU one by one as their shaders are ready, drawing
+   * none of their triangles, so the step through its doors uploads nothing
+   */
+  warm(): boolean;
   /** Refill the shadow-only tree meshes for the square the sun's shadow camera covers (Lookdev calls it before each redraw) */
   refreshShadows(camera: THREE.OrthographicCamera): void;
   /**
@@ -80,6 +86,36 @@ const DETAIL_REACH = {
  * trees, the seasons' props and whoever is out there stay
  */
 export const UNSEEN_FROM_LOBBY: readonly string[] = ['chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'trees-far-north', 'pond'];
+/** And with the glass front out of the picture too (`GLASS_BOXES`), nothing of the outdoors at all: the closed corridors have no window to look out of */
+export const OUTDOORS: readonly string[] = [
+  ...UNSEEN_FROM_LOBBY, 'chunk-ground', 'chunk-courtyard', 'chunk-props', 'railings', 'trees-near', 'trees-far-south', 'palms-near', 'palms-far', 'shrubs', 'contact-shade', 'lamp-pools', 'sky',
+];
+/** The lobby's glass, a box round each of its stretches (it turns back along both sides), a little fat: the camera turns after this frame's view is taken */
+const GLASS_BOXES: readonly THREE.Box3[] = [GLASS_LINES.left, GLASS_LINES.right].flatMap((line) => {
+  const pts = line.map(toCampus);
+  return pts.slice(1).map((e, i) => new THREE.Box3().setFromPoints([new THREE.Vector3(pts[i][0], -1, pts[i][1]), new THREE.Vector3(e[0], LOBBY_LIGHT.top + 1, e[1])]).expandByVector(new THREE.Vector3(0.4, 0, 0.1)));
+});
+/** The open doorway between the two halves */
+GLASS_BOXES[0].union(new THREE.Box3(new THREE.Vector3(LOBBY_LIGHT.door.x - LOBBY_LIGHT.door.half, -1, LOBBY_LIGHT.glass - 0.1), new THREE.Vector3(LOBBY_LIGHT.door.x + LOBBY_LIGHT.door.half, LOBBY_LIGHT.top + 1, LOBBY_LIGHT.glass + 0.1)));
+const _ray = new THREE.Vector3();
+/**
+ * The follow camera a step behind the doors as you walk in: everything it sees, it sees through the glass front. True when the picture's four
+ * corners all pass the glass inside the front, above its floor, and none far enough to the side to leave by the glass there
+ */
+export function seesOnlyIn(camera: THREE.Vector3, frustum: THREE.Frustum | null): boolean {
+  const { door, floor, glass } = LOBBY_LIGHT;
+  if (!frustum || camera.z < glass || camera.z > glass + 2) return false;
+  const [right, left, bottom, top, far] = frustum.planes;
+  for (const side of [right, left]) for (const level of [bottom, top]) {
+    _ray.crossVectors(side.normal, level.normal);
+    if (_ray.dot(far.normal) > 0) _ray.negate(); // the far plane faces the camera
+    if (Math.abs(_ray.x) > -1.8 * _ray.z) return false; // out again through the glass at the side
+    const t = (glass - camera.z) / _ray.z;
+    const y = camera.y + _ray.y * t;
+    if (Math.abs(camera.x + _ray.x * t - door.x) > units(3.5) || y < floor || y > floor + units(3)) return false;
+  }
+  return true;
+}
 /** Follow camera and player in one place: the whole lobby is drawn while the player is in it and the camera no further off than this */
 const LOBBY_NEAR = 14;
 /** From the porch as well, right outside the doors: there you look straight in, and the real room with its floor takes the shell's place */
@@ -347,6 +383,10 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   };
 
   const surface = own(createSurfaceMaterial(highDetail));
+  const blockSurface = own(createSurfaceMaterial(highDetail, 'block'));
+  const porchSurface = own(createSurfaceMaterial(highDetail, 'porch'));
+  const groundSurface = own(createSurfaceMaterial(highDetail, 'ground'));
+  const groundGlow = own(createSurfaceMaterial(highDetail, 'groundGlow'));
   const chunks: Record<string, THREE.BufferGeometry> = { ...campus.chunks };
   const joined = own(join(JOINED_CHUNKS.map((id) => chunks[id]), ['position', 'normal', 'uv', 'color', 'surf']));
   for (const id of JOINED_CHUNKS) delete chunks[id];
@@ -362,19 +402,30 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const { lobbyFloor, lobby } = chunks;
   delete chunks.lobbyFloor;
   delete chunks.lobby;
-  const three = [['chunk-lobby', viewOf(lobby, block.roomCount), 'room'], ['lobby-mirror', viewOf(lobby, Infinity, highDetail ? 0 : block.slightCount), 'mirror'], ['lobby-floor', lobbyFloor, 'floor']] as const;
-  three.forEach(([name, geometry, is], i) => {
+  const inside: Array<[string, THREE.BufferGeometry, 'room' | 'mirror' | 'floor']> = [['chunk-lobby', viewOf(lobby, block.roomCount), 'room'], ['lobby-floor', lobbyFloor, 'floor']];
+  if (highDetail) inside.splice(1, 0, ['lobby-mirror', viewOf(lobby, Infinity), 'mirror']); // Smooth's floor works its reflections out for itself
+  inside.forEach(([name, geometry, is], i) => {
     const mesh = add(new THREE.Mesh(geometry, own(createLobbyMaterial(highDetail, is))), i - 4);
     mesh.name = name;
+    compileLater(mesh);
     // about the terrazzo itself, or a bright crack shows along the walls
     if (is === 'mirror') mesh.matrix.makeScale(1, -1, 1).setPosition(0, 2 * (floorY + units(LOBBY_FLOOR)), 0);
   });
   for (const [id, geometry] of Object.entries(chunks)) {
     // The ground fills most of the screen, so it draws after the buildings that hide it
-    const mesh = add(new THREE.Mesh(geometry, surface), id === 'ground' ? 2 : 0);
+    const mesh = add(new THREE.Mesh(geometry, id === 'ground' ? groundSurface : surface), id === 'ground' ? 2 : 0);
     mesh.name = `chunk-${id}`;
     mesh.receiveShadow = shadows; // the shadow proxy below casts for every chunk but the lobby, which has its own light
   }
+  // never drawn: BootCompile finds the shaders for near the doors on them, and until it has them ready the campus's own do
+  const spares = ([['spare-ground', chunks.ground, groundGlow], ['spare-block', chunks.mainBlock, blockSurface], ['spare-porch', chunks.courtyard, porchSurface]] as const).map(([name, geometry, material]) => {
+    const spare = add(new THREE.Mesh(geometry, material));
+    spare.name = name;
+    spare.receiveShadow = shadows;
+    spare.visible = false;
+    compileLater(spare);
+    return spare;
+  });
   const blockParts = add(own(createParts(block.parts, own(createPartsMaterial(highDetail))))) as THREE.InstancedMesh;
   own(blockParts.geometry);
   blockParts.name = 'main-block-parts';
@@ -506,6 +557,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   /** The shell kept while asleep; null when awake */
   let keep: ReadonlySet<string> | null = null;
   let lampsOn = false;
+  let dark = false;
   const awake = new Map<THREE.Object3D, boolean>();
   const isNear = new Array<boolean>(plan.near.length).fill(true);
   const palmNear = new Array<boolean>(plan.palms.length).fill(true);
@@ -517,13 +569,18 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const blockAt = new THREE.Vector3(Infinity, 0, 0);
   let blockIs: BlockLevel | null = null;
   /** Near, mid or far: the same mesh object throughout, so there is never a moment with two blocks or none */
-  const room = [part('chunk-lobby'), part('lobby-mirror'), part('lobby-floor')];
+  const room = inside.map(([name]) => part(name));
   for (const m of room) m.visible = false;
   const unseen = UNSEEN_FROM_LOBBY.map(part);
   let roomIs = false;
   let cameraIn = false;
   let playerIn = false;
   /** The whole lobby in place of its shell, and with the camera inside, the far campus left out */
+  /** The camera is near the doors (LOBBY_REACH) */
+  let doorsNear = false;
+  /** The lobby's shell is shaded in full only near the doors, and not with the real room in its place */
+  const blockWears = (level: BlockLevel): THREE.Material => (level === 'far' || !doorsNear ? surface : roomIs ? porchSurface : blockSurface);
+  const ROOM_FIRST = room.map((m) => m.renderOrder);
   const updateLobby = (camera: THREE.Vector3) => {
     cameraIn = inLobby(camera.x, camera.y, camera.z, cameraIn);
     const p = detailView.focus;
@@ -532,19 +589,28 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     const out = camera.z - glass;
     const peek = out > -0.5 && Math.hypot(camera.x - door.x, out) < (highDetail ? LOBBY_PEEK.full : LOBBY_PEEK.fast) + (roomIs ? 0.5 : 0) && camera.y < LOBBY_LIGHT.top;
     const now = cameraIn || (playerIn && p.distanceTo(camera) < LOBBY_NEAR) || peek;
-    for (const m of room) m.visible = now && !keep;
+    // from inside, the room hides the campus and is drawn first; from the porch the walls hide the room, so it waits for them (and still comes
+    // before the ground, which its floor hides)
+    room.forEach((m, i) => {
+      m.visible = now && !keep;
+      m.renderOrder = cameraIn ? ROOM_FIRST[i] : 1 + (i + 1) * 0.1;
+    });
     if (now === roomIs) return;
     roomIs = now;
     if (blockIs) blockNear.setDrawRange(...blockRange(block, blockIs, roomIs));
   };
-  let hid = false;
-  const hideUnseen = () => {
-    if (keep || (!cameraIn && !hid)) return;
-    for (const m of unseen) {
-      if (cameraIn) m.visible = false;
-      else if (!zoned.some(([z]) => z === m)) m.visible = !(m instanceof THREE.InstancedMesh) || m.count > 0;
-    }
-    hid = cameraIn;
+  const outdoors = OUTDOORS.map(part);
+  let hiding: readonly THREE.Mesh[] = [];
+  const hideOnly = (next: readonly THREE.Mesh[]) => {
+    for (const m of hiding) if (!next.includes(m) && !zoned.some(([z]) => z === m)) m.visible = m === pools ? lampsOn : !(m instanceof THREE.InstancedMesh) || m.count > 0;
+    for (const m of next) m.visible = false;
+    hiding = next;
+  };
+  const hideUnseen = (camera: THREE.Vector3) => {
+    if (keep) return;
+    const f = detailView.frustum;
+    const shut = cameraIn ? f !== null && !GLASS_BOXES.some((b) => f.intersectsBox(b)) : roomIs && seesOnlyIn(camera, f);
+    hideOnly(shut ? outdoors : cameraIn ? unseen : []);
   };
   const updateBlock = (camera: THREE.Vector3) => {
     if (!Number.isFinite(camera.x + camera.y + camera.z) || (blockIs && !blockLod.force && blockAt.distanceToSquared(camera) < 1)) return;
@@ -557,13 +623,28 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     blockParts.count = partCount(block.parts, level, highDetail);
     blockParts.visible = !keep && level !== 'far';
   };
+  /** After dark the lobby lights the paving and planters at its doors: only near them do those wear a shader that knows about it */
+  const glowing: Array<[THREE.Mesh, THREE.Material, THREE.Material]> = [
+    [part('chunk-ground'), groundSurface, groundGlow], [part('chunk-courtyard'), surface, porchSurface], [part('chunk-props'), surface, porchSurface],
+  ];
+  let glowIs = false;
+  const updateDoors = (camera: THREE.Vector3) => {
+    const { door, floor, glass } = LOBBY_LIGHT;
+    doorsNear = spares.every(isCompiled) && Math.hypot(camera.x - door.x, camera.y - floor, camera.z - glass) < LOBBY_REACH + (doorsNear ? 3 : 0);
+    const now = doorsNear && dark;
+    if (now === glowIs) return;
+    glowIs = now;
+    for (const [mesh, away, near] of glowing) mesh.material = now ? near : away;
+  };
   const refresh = (camera: THREE.Vector3) => {
     view.camera.copy(camera);
     view.drone = detailView.drone;
     for (const [mesh, spec] of zoned) mesh.visible = !keep && zoneDrawn(spec, view);
     SIGN_SHEETS.forEach((k, i) => { signShown[i] = !sheetZones[k] || zoneDrawn(sheetZones[k], view) ? 1 : 0; });
+    updateDoors(camera);
     updateLobby(camera);
     updateBlock(camera);
+    if (blockIs) blockMesh.material = blockWears(blockIs);
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
@@ -594,7 +675,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
 
   const updateDetail = (camera: THREE.Vector3) => {
     refresh(camera);
-    hideUnseen();
+    hideUnseen(camera);
   };
 
   const _frustum = new THREE.Frustum();
@@ -623,6 +704,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     if (next) {
       // the picture is saved once, on falling asleep: a change of shell while asleep hides from that same picture
       if (!keep) {
+        hideOnly([]);
         awake.clear();
         for (const o of group.children) awake.set(o, o.visible);
       }
@@ -640,10 +722,34 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     blockIs = null;
   };
 
+  // A mesh's buffers go to the GPU when it is first drawn: for the lobby that was three quarters of a megabyte on the step through its doors
+  let lent: { mesh: THREE.Mesh; start: number; count: number } | null = null;
+  let warmed = 0;
+  const warm = (): boolean => {
+    if (lent) {
+      lent.mesh.geometry.setDrawRange(lent.start, lent.count);
+      lent.mesh.frustumCulled = true;
+      lent = null;
+      warmed++;
+    }
+    const mesh = room[warmed];
+    if (!mesh) return false;
+    if (mesh.visible) warmed++; // it is being drawn already
+    else if (!keep && isCompiled(mesh)) {
+      const { start, count } = mesh.geometry.drawRange;
+      lent = { mesh, start, count };
+      mesh.geometry.setDrawRange(start, 0);
+      mesh.frustumCulled = false;
+      mesh.visible = true; // for this frame: `updateLobby` hides it again on the next
+    }
+    return true;
+  };
+
   return {
     group,
     plan,
     updateDetail,
+    warm,
     refreshShadows,
     setHibernate,
     applyPalette(palette) {
@@ -653,6 +759,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       // prints are seen by its own lamps at any hour
       [n * 0.85, 0.12 + n * 0.35, 0.1 + n * 0.5, 0.12 + n * 0.6, 0.08 + n * 0.2, 0.92 - n * 0.1, 0].forEach((k, i) => signGlow[i].set(i ? '#ffffff' : '#ffe9c8').multiplyScalar(k));
       lampsOn = palette.lampBulbIntensity > 0.2;
+      dark = n > 0.01;
       pools.visible = lampsOn && !keep;
     },
     dispose() {

@@ -1,9 +1,21 @@
 # Handoff
 
-_Last updated: 2026-12-23 (the Main Block SHIPPED: Production is merge `4915f3d`, deployment `f525b70d`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-24 (phone frame rate at the Main Block and on the Gazebo road: branch `feat/perf-mainblock-gazebo`, commit `COMMIT`, PREVIEW ONLY, deployment `DEPLOY`; Production still `f525b70d`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): the Main Block SHIPPED to Production on the user's word (they checked `feat-mainblock` on their phone).** `feat/main-block-v2` (tip `82a7381`, pushed)
+- **2026-12-24 (latest): phone frame rate at the Main Block and on the Gazebo road, PREVIEW ONLY.** Branch `feat/perf-mainblock-gazebo` (off `main` `e5892c8`), commit **`COMMIT`**,
+  deployment **`DEPLOY`** (https://feat-perf.mvit-world.pages.dev). NOT merged; Production is unchanged. Nothing touched in `workers/`, `functions/`, `wrangler.jsonc`, `.github/workflows/` or `daily-autopilot.mjs`.
+  - **Cause, Gazebo road:** not the car. The road fills the screen, and every road pixel ran one surface shader that also held the whole lobby interior and the porch glow.
+  - **Cause, Main Block:** the same shader; the room shaded before the walls that hide it; a second, mirrored copy of the room for the floor; the outdoors drawn even when facing inwards;
+    and a one-off freeze (290-430 ms with the CPU slowed 5x) when the vote card was first laid out on the doorstep.
+  - **Fix:** the surface shader is cut five ways (`SurfaceUse` in `materials.ts`), the near-door cuts are lent only once compiled (`compileLater.ts`, `BootCompile.tsx`); Fast's lobby floor is one pass
+    (a sheen worked out in `lobbyShade.ts`, no mirror), Full keeps its mirror; from inside, the outdoors is hidden when no glass is in view; the LOD band is 10 units (was 6);
+    the vote card is laid out once, unseen, after arrival (`WarmCards.tsx`); anisotropy lower on touch.
+  - **Measured, main against this branch, both open and alternated, 844x390 on an Intel HD 520 laptop, not a phone:** Fast porch 19:03 9.1 to 6.4 ms, porch 12:00 9.0 to 6.7, lobby 8.8 to 6.5,
+    Gazebo road 9.0 to 7.6. Full 11.2 to 9.1, 10.4 to 8.8, 9.9 to 8.6, 13.3 to 11.0. Lobby calls in those views: Fast 32 to 16, Full 34 to 17. Cold start settles sooner: Fast 11.0 to 8.1 s, Full 12.8 to 9.3 s.
+  - **Worst-case calls:** outdoors Fast 50 / Full 53 as before; inside the lobby Fast 48 (was 49), Full 52.
+  - **Next:** the user walks the porch, lobby and Gazebo road on their phone, on Fast and Full. Merge and Production only on their word.
+- **2026-12-23: the Main Block SHIPPED to Production on the user's word (they checked `feat-mainblock` on their phone).** `feat/main-block-v2` (tip `82a7381`, pushed)
   merged into `main` as **`4915f3d`**, no conflicts; on `main` tsc clean, verify 684 PASS, 0 FAIL, build clean. **Production deployment `f525b70d`**
   (https://f525b70d.mvit-world.pages.dev), serving `index-CrteICU1.js`. `workers/campus-room`, root `wrangler.jsonc` and `functions/` unchanged; no VOTES key written, changed or deleted by us.
   - **Draw calls, worst case, everything counted: Fast outdoors is at 50 of its 50, NO call to spare** (Christmas with New Year switched on as well; an ordinary day 46, New Year 47,

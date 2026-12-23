@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { WorldPalette } from './palette';
 import { SURF } from './geo';
 import { LAYOUT, floorY, units } from './build/mainBlock/footprint';
-import { LOBBY_LIGHT } from './build/mainBlock/lobbyPlan';
+import { FINISH, LOBBY_LIGHT } from './build/mainBlock/lobbyPlan';
 import { HANGING_FRAME, HANGING_GLSL, LOBBY_GLSL } from './lobbyShade';
 import { CINE } from '../../teaser/cine';
 import { STONES, SURFACE_LAYERS, SURFACE_TILE_METRES, getFoliageAtlas, getLobbyMap, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
@@ -172,6 +172,27 @@ const SURFACE_VERTEX = /* glsl */ `#include <begin_vertex>
       vSWorldView = (viewMatrix * vec4(vSWorld, 1.0)).xyz;
       vSNormal = mat3(modelMatrix) * normal;`;
 
+/**
+ * The camera this near the main block's doors (campus units) sees the lobby shaded in full through the glass, and after dark its light on the
+ * porch, which fades out over the last eight. From further off the lobby is a lit box behind the glass
+ */
+export const LOBBY_REACH = 42;
+
+/**
+ * What a surface material is for. One shader wore every surface on campus, and every pixel paid for all of it: a phone's GPU sets aside registers
+ * for the whole program, whichever branch a pixel takes, so a road at the gazebo paid for the lobby's lamps and terrazzo.
+ * - `ground`: only what lies on the ground (`SURF_GROUND`): no windows, facades, panels or lamps. `groundGlow`: with the lobby's light on it
+ * - `campus`: every surface, the lobby behind its glass plainly lit
+ * - `porch`: with the lobby's light falling out over it as well
+ * - `block`: with the lobby's shell in full (`LOBBY_SHELL`), the dearest of them by far, to draw and to compile
+ */
+export type SurfaceUse = 'campus' | 'porch' | 'block' | 'ground' | 'groundGlow';
+const SURFACE_DEFINES: Record<SurfaceUse, readonly string[]> = {
+  campus: [], porch: ['LOBBY_GLOW'], block: ['LOBBY_GLOW', 'LOBBY_SHELL'], ground: ['SURF_GROUND'], groundGlow: ['SURF_GROUND', 'LOBBY_GLOW'],
+};
+/** Every surface the `ground` materials draw: verify holds the ground chunk to it */
+export const GROUND_SURFACES: readonly number[] = [SURF.PAINT, SURF.PLASTER, SURF.GRASS, SURF.ASPHALT, SURF.CONCRETE, SURF.BRICK, SURF.PAVER, SURF.LEAF, SURF.EARTH, SURF.GLOSS];
+
 const SURFACE_FRAGMENT_PARS = /* glsl */ `
   ${SURFACE_VARYINGS}
   uniform vec3 uWindowGlow;
@@ -188,6 +209,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   vec3 sEmissive;
   vec3 sTilt;
 
+  #ifndef SURF_GROUND
   /**
    * A room's light by the evening's progress (uWindowWake): each room id switches on at its own moment, its tube blinking a few times
    * first, and off again in the same order at dawn
@@ -235,7 +257,9 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     sEmissive = uWindowGlow * lit * wakeLight(vSeed * 13.1 + floor(cell / 4.0)) * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.8, closed) * mix(0.8, 1.15, curt);
   }
 
+  #ifdef LOBBY_SHELL
   ${LOBBY_GLSL}
+  #endif
 
   /** Curtain wall: tall reflective panes, slightly out of plane so the sky breaks up between them. White = clear dark glass, else its own tint */
   void shadeCurtain(inout vec3 col) {
@@ -307,6 +331,8 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     sEmissive = uWindowGlow * win * step(0.15, h) * wakeLight(h * 131.0 + vSeed * 0.0001) * (0.55 + 0.4 * h);
   }
 
+  #endif
+
   /** Patchwork farmland outside the campus, as seen from the drone: paddy, ploughed earth, dry straw */
   vec3 farmland(vec3 grass, vec2 w) {
     vec2 q = mat2(0.96, -0.28, 0.28, 0.96) * w;
@@ -322,6 +348,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     return mix(grass, mix(grass * 0.7, c * furrow, bund), out1 * 0.85);
   }
 
+  #ifndef SURF_GROUND
   /** Segmental fan cobbles: overlapping half discs, each split into three arcs of small stones */
   void shadeFan(inout vec3 col, vec3 detail) {
     vec2 p = vSUv / 1.25;
@@ -348,6 +375,8 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     col = mix(col, col * 0.5, joint * 0.85);
   }
 
+  #endif
+
   vec3 bumpNormal(vec3 pos, vec3 n, float h, float face) {
     vec3 dpx = dFdx(pos);
     vec3 dpy = dFdy(pos);
@@ -367,15 +396,19 @@ const SURFACE_COLOR = /* glsl */ `
     int sid = int(vSurf + 0.5);
     int layer = sid < 12 ? sid : (sid == ${SURF.FACADE} ? 1 : 0);
     vec2 tileUv = vSUv;
+    #ifdef LOBBY_SHELL
     if (sid == ${SURF.INDOOR}) {
       layer = lobbyLayer(int(vSeed + 0.5));
       tileUv = lobbyUv(int(vSeed + 0.5));
     }
+    #endif
+    #ifndef SURF_GROUND
     bool porch = sid == ${SURF.GLOSS} && vSeed > 0.5; // the main block's granite steps
     if (porch) {
       layer = ${STONES.granite};
       if (vSNormal.y > 0.5) tileUv = vSWorld.xz * ${(1 / units(1)).toFixed(4)};
     }
+    #endif
     vec4 dt = texture(uSurfArray, vec3(tileUv / S_TILE[layer], float(layer)));
     vec4 macro = texture(uNoise, vSWorld.xz * 0.0105);
     vec3 detail = dt.rgb * 2.0;
@@ -396,6 +429,7 @@ const SURFACE_COLOR = /* glsl */ `
       sRough = sid == 1 ? 0.9 : 0.72;
       sOcc = mix(1.0, 0.66 + 0.34 * low, upright);
       col *= mix(vec3(1.0), mix(vec3(0.86, 0.80, 0.70), vec3(1.0), smoothstep(0.0, 0.9, vSWorld.y)), upright); // splash zone
+      #ifndef SURF_GROUND
       if (sid == 1 && vSeed > 0.5) {
         // the main block's walls after some monsoons: soot in long runs down the plaster, and a grey tide mark over every ledge the rain splashes on
         float run = texture(uNoise, vec2(vSUv.x * 0.31, vSUv.y * 0.012)).r;
@@ -405,6 +439,7 @@ const SURFACE_COLOR = /* glsl */ `
         float grime = smoothstep(0.42, 0.8, run) * (0.35 + 0.65 * fine) * 0.4 + tide * 0.34;
         col *= mix(vec3(1.0), vec3(0.62, 0.61, 0.585), min(grime, 0.75) * upright);
       }
+      #endif
     } else if (sid == ${SURF.GRASS}) {
       vec4 wide = texture(uNoise, vSWorld.xz * 0.033 + 0.37);
       col *= detail;
@@ -423,6 +458,7 @@ const SURFACE_COLOR = /* glsl */ `
       sBump = 0.022;
       sRough = 0.86;
       sOcc = mix(1.0, 0.75 + 0.25 * low, upright);
+    #ifndef SURF_GROUND
     } else if (sid == ${SURF.ROOF}) {
       col *= detail * (0.80 + 0.40 * macro.g);
       sBump = 0.014;
@@ -430,6 +466,7 @@ const SURFACE_COLOR = /* glsl */ `
       col *= detail;
       sBump = 0.06;
       sRough = 0.74;
+    #endif
     } else if (sid == ${SURF.LEAF}) {
       col *= detail * (0.85 + 0.3 * macro.a);
       sBump = 0.07;
@@ -440,6 +477,7 @@ const SURFACE_COLOR = /* glsl */ `
       col = mix(col, col * vec3(0.72, 0.86, 0.55), smoothstep(0.58, 0.74, macro.g) * 0.75); // weeds creeping in
       sBump = 0.04;
       sRough = 1.0;
+    #ifndef SURF_GROUND
     } else if (sid == ${SURF.RIBBED}) {
       col *= detail;
       sBump = 0.05;
@@ -449,8 +487,17 @@ const SURFACE_COLOR = /* glsl */ `
       shadeWindow(col);
     } else if (sid == ${SURF.CURTAIN}) {
       shadeCurtain(col);
+    #ifdef LOBBY_SHELL
     } else if (sid == ${SURF.INDOOR}) {
       shadeIndoor(col, dt);
+    #elif !defined(SURF_GROUND)
+    } else if (sid == ${SURF.INDOOR}) {
+      // the lobby from across the campus: its own colours in its own light, the lamps brighter, the sun and its shadows kept out
+      bool lamp = int(vSeed + 0.5) == ${FINISH.light};
+      sEmissive = col * (lamp ? vec3(2.4, 2.2, 1.9) : mix(vec3(0.62, 0.62, 0.61), vec3(0.6, 0.54, 0.43), uNight) * (0.8 + 0.2 * abs(vSNormal.y)));
+      col = vec3(0.0);
+      sRough = 1.0;
+    #endif
     } else if (sid == ${SURF.SOLAR}) {
       shadeSolar(col);
     } else if (sid == ${SURF.FACADE}) {
@@ -479,19 +526,28 @@ const SURFACE_COLOR = /* glsl */ `
       // glows in its own colour: near-white lamp glass stays as it was, red and gold paper stars glow red and gold
       sEmissive = uLampGlow * (col / max(max(col.r, col.g), max(col.b, 0.05)));
       sRough = 0.4;
+    #endif
     } else {
+      #ifndef SURF_GROUND
       col *= porch ? mix(vec3(1.0), dt.rgb * 2.0, 0.7) : vec3(0.9 + 0.2 * dt.r);
       sRough = porch ? 0.24 : 0.38;
+      #else
+      col *= vec3(0.9 + 0.2 * dt.r);
+      sRough = 0.38;
+      #endif
       sGlass = 0.05;
     }
+    #ifdef LOBBY_GLOW
     if (uNight > 0.01) { // after dark the lobby's light falls out through its glass: over the steps, the columns, the canopy's underside, the planters
       vec3 q = vSWorld - vec3(${LOBBY_LIGHT.door.x.toFixed(3)}, ${LOBBY_LIGHT.floor.toFixed(3)}, ${LOBBY_LIGHT.glass.toFixed(3)});
       if (q.z > -0.05 && q.z < 9.0 && q.y < ${units(5.4).toFixed(3)} && abs(q.x) < 9.0) {
         vec3 n = normalize(vSNormal);
         float to = max(dot(n, normalize(vec3(-q.x * 0.5, ${units(1.9).toFixed(3)} - q.y, -q.z - 0.4))), 0.0);
-        sEmissive += vec3(1.0, 0.78, 0.5) * uNight * exp(-max(q.z, 0.0) / 3.4) * smoothstep(8.0, 2.0, abs(q.x)) * (0.12 + 0.88 * to) * (0.018 + 0.18 * max(n.y, 0.0) + col * 0.95);
+        sEmissive += vec3(1.0, 0.78, 0.5) * uNight * exp(-max(q.z, 0.0) / 3.4) * smoothstep(8.0, 2.0, abs(q.x)) * (0.12 + 0.88 * to) * (0.018 + 0.18 * max(n.y, 0.0) + col * 0.95)
+          * smoothstep(${LOBBY_REACH.toFixed(1)}, ${(LOBBY_REACH - 8).toFixed(1)}, distance(cameraPosition, vec3(${LOBBY_LIGHT.door.x.toFixed(3)}, ${LOBBY_LIGHT.floor.toFixed(3)}, ${LOBBY_LIGHT.glass.toFixed(3)})));
       }
     }
+    #endif
     // Warm spill from street lighting on everything near the ground at night
     sEmissive += col * vec3(1.0, 0.66, 0.34) * uNight * 0.16 * exp(-max(vSWorld.y, 0.0) * 0.22) * (0.6 + 0.8 * macro.r);
     diffuseColor.rgb = col;
@@ -500,13 +556,13 @@ const SURFACE_COLOR = /* glsl */ `
 
 type Uniforms = Record<string, { value: unknown }>;
 
-function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragmentShader: string }, high: boolean, size: 512 | 256) {
+function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragmentShader: string }, high: boolean, size: 512 | 256, use: SurfaceUse) {
   Object.assign(shader.uniforms, sharedUniforms, { uSurfArray: { value: getSurfaceArray(size) } });
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${SURFACE_VERTEX_PARS}`)
     .replace('#include <begin_vertex>', SURFACE_VERTEX);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${high ? '#define SURF_HIGH\n' : ''}${SURFACE_FRAGMENT_PARS}`)
+    .replace('#include <common>', `#include <common>\n${high ? '#define SURF_HIGH\n' : ''}${SURFACE_DEFINES[use].map((d) => `#define ${d}\n`).join('')}${SURFACE_FRAGMENT_PARS}`)
     .replace('#include <color_fragment>', SURFACE_COLOR)
     .replace(
       '#include <normal_fragment_maps>',
@@ -537,28 +593,30 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
 }
 
 /**
- * The one material behind all static architecture and ground: Lambert diffuse plus our own sky reflection and sun glint.
+ * The material behind all static architecture and ground, in five cuts of one shader (`SurfaceUse`): Lambert diffuse plus our own sky reflection and sun glint.
  * Nearly everything here is rough and non-metallic, so full PBR only added frame time on integrated GPUs.
  * `high` adds bump detail, the larger texture array, the finest grain in the lobby's plaster and the windows' blink as they wake (`SURF_HIGH`); Smooth
  * compiles none of those, so its registers and compile time stay what they were before them.
  */
-export function createSurfaceMaterial(high: boolean): THREE.Material {
+export function createSurfaceMaterial(high: boolean, use: SurfaceUse = 'campus'): THREE.Material {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  mat.onBeforeCompile = (shader) => injectSurface(shader as never, high, high ? 512 : 256);
-  mat.customProgramCacheKey = () => `campus-surface-${high}`;
-  mat.name = 'campus-surface';
+  mat.onBeforeCompile = (shader) => injectSurface(shader as never, high, high ? 512 : 256, use);
+  mat.customProgramCacheKey = () => `campus-surface-${use}-${high}`;
+  mat.name = `surface-${use}`;
   return mat;
 }
 
 /**
  * The lobby close up, in three (campusScene.ts draws them in this order): the `room`; its `mirror` image, upside down under the floor, lit the same
  * but without any grain or gloss of its own; and over that the polished `floor`, its stone and what light falls on it, letting more of the image
- * through the flatter you look. That one is blended by hand in the solid pass, before anything stands on it.
+ * through the flatter you look. That one is blended by hand in the solid pass, before anything stands on it. Smooth has no mirror image: its floor is
+ * solid and works out what it mirrors from the room's plan (`roomEnv`), one pass where there were two (an eighth of the frame on a phone).
  * The room lights itself (lobbyShade.ts), so none of the three pays for the sun, its shadows or the campus's other surfaces
  */
 export function createLobbyMaterial(high: boolean, part: 'room' | 'mirror' | 'floor'): THREE.Material {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  if (part === 'floor') Object.assign(mat, {
+  const seeThrough = part === 'floor' && high;
+  if (seeThrough) Object.assign(mat, {
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   });
   mat.onBeforeCompile = (shader) => {
@@ -572,7 +630,7 @@ export function createLobbyMaterial(high: boolean, part: 'room' | 'mirror' | 'fl
         '#include <common>',
         `#include <common>
         ${high ? '#define SURF_HIGH' : ''}
-        ${part === 'floor' ? '#define LOBBY_FLOOR' : part === 'mirror' ? '#define LOBBY_IMAGE' : ''}
+        ${seeThrough ? '#define LOBBY_FLOOR' : part === 'mirror' ? '#define LOBBY_IMAGE' : ''}
         ${SURFACE_VARYINGS}
         ${COMMON_GLSL}
         ${HAZE_GLSL}

@@ -200,7 +200,15 @@ export const LOBBY_GLSL = /* glsl */ `
         sAlpha = 1.0 - mirror;
         shine = warm * lampGlint(p, r, 0.16).x * mirror * 1.2; // the haze of a lamp round its sharp image
   #else
-        shine = roomEnv(p, r, 0.1) * mirror;
+        vec3 seen = roomEnv(p, r, 0.1);
+  #ifndef SURF_HIGH
+        // Smooth draws no mirror image: the light map knows where the yellow walls and the orange balcony are, so follow the reflected ray to the
+        // height of each and take their colour from there
+        vec2 along = r.xz / max(r.y, 0.05);
+        seen = mix(seen, vec3(0.66, 0.41, 0.045) * (0.75 + 0.25 * day), lobbyAt(p.xz + along * ${f(units(1.2))}, 0.0).a * 0.8);
+        seen = mix(seen, vec3(0.95, 0.24, 0.05) * (0.8 + 0.2 * day), smoothstep(0.1, 0.7, lobbyAt(p.xz + along * ${f(units(HEIGHTS.under + 0.5))}, 1.0).a));
+  #endif
+        shine = seen * mirror;
         light *= 1.0 - mirror;
   #endif
       } else if (${is('granite')}) {
@@ -210,6 +218,9 @@ export const LOBBY_GLSL = /* glsl */ `
         sAlpha = 1.0 - mirror;
         shine = warm * lampGlint(p, r, 0.16).x * mirror * 1.2;
   #else
+        #ifndef SURF_HIGH
+        mirror *= 0.45; // dark lines stay dark: Smooth's floor has no dark things to mirror in them
+        #endif
         shine = roomEnv(p, r, 0.08) * mirror;
   #endif
       } else if (${is('stone')}) {

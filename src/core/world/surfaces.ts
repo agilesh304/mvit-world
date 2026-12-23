@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detectTouchDevice } from '../perf/quality';
 import { LOBBY_MAP_SIZE, bakeLobby } from './build/mainBlock/lobbyLight';
 import { registerDataTexture } from './textures';
 
@@ -342,7 +343,7 @@ export function getSurfaceArray(size: 512 | 256): THREE.DataArrayTexture {
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
-    tex.anisotropy = size === 512 ? 4 : 2;
+    tex.anisotropy = size === 512 && !detectTouchDevice() ? 4 : 2; // a road along the view costs a fetch a step: two on any phone
     tex.needsUpdate = true;
     arrays.set(size, tex);
     registerDataTexture(tex);
