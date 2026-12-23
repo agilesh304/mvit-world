@@ -3,8 +3,8 @@
 _Last updated: 2026-12-23 (the Main Block's look-dev pass, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): the Main Block's look-dev and realism pass, same branch `feat/main-block-v2`, commit `@@COMMIT@@`. PREVIEW ONLY, not merged:**
-  deploy `@@DEPLOY@@` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 677 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
+- **2026-12-23 (latest): the Main Block's look-dev and realism pass, same branch `feat/main-block-v2`, commit `c995221`. PREVIEW ONLY, not merged:**
+  deploy `d1787772` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 677 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
   `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
   - **Colours are by eye now**, from stills of the campus film (since deleted), no longer the JSON's hex codes: `INK` in `lobby.ts`, `PAINT` in `kit.ts`. The JSON still gives every dimension and room name.
   - **Lobby:** terrazzo with chips, joints and a real mirror image of the room in it; brown granite lift wall with steel frames, wood cabin and red floor indicator;
