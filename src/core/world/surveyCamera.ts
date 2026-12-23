@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CameraShot } from '../controller/cameraShot';
-import { LAYOUT, SITE, curveAt, fromTower, toCampus, units, wing } from './build/mainBlock/footprint';
+import { LAYOUT, SITE, curveAt, floorY, fromTower, lobby, toCampus, units, wing } from './build/mainBlock/footprint';
 import type { P2 } from './geo';
 
 /**
@@ -21,6 +21,10 @@ const DEG = Math.PI / 180;
 const ahead = ([x, y, z]: number[], bearing: number, down: number, reach = 100): [number, number, number] => [
   x + Math.sin(bearing * DEG) * Math.cos(down * DEG) * reach, y - Math.sin(down * DEG) * reach, z - Math.cos(bearing * DEG) * Math.cos(down * DEG) * reach,
 ];
+const H = LAYOUT.lobby.matchCamera;
+/** A point of the lobby: [r, i] metres and the height over its floor */
+const inside = (r: number, i: number, h: number): [number, number, number] => { const [x, z] = lobby([r, i]); return [x, floorY(0) + h, z]; };
+const drone = inside(H.position[0], H.position[1], H.position[2]);
 const lift = (p: P2, y: number): [number, number, number] => [p[0], y, p[1]];
 
 export const SURVEYS = {
@@ -40,6 +44,18 @@ export const SURVEYS = {
   aEnd: { from: lift(wing('A', [92, -8]), 20), look: lift(wing('A', [44, 4]), 11), fov: 40 },
   /** B and the back of C, from over the car park */
   rear: { from: [-78, 42, -30], look: [-12, 6, 0], fov: 46 },
+  /** the drone clip at 0:05, just inside the doors (`lobby.matchCamera`), 16:9 */
+  lobby: { from: drone, look: ahead(drone, LAYOUT.lobby.frame.axisBearing + H.yawRightDeg, H.pitchDownDeg), fov: H.verticalFovDeg },
+  /** the lobby's left side: slats, benches, the straight balcony (the film at 1:10) */
+  lobbyLeft: { from: inside(3.2, 6.6, 1.6), look: inside(-6.5, 12.6, 2.3), fov: 58 },
+  /** past the ring in the floor to the mouths of A and B */
+  lobbyRing: { from: inside(2.2, 13.2, 1.7), look: inside(-3.4, 23, 1.7), fov: 66 },
+  /** A's mouth (1:35), B's with the lifts beside it (6:39, 6:49), and C's (8:45) */
+  lobbyA: { from: inside(0.6, 19.4, 1.6), look: inside(-8.5, 14.6, 1.6), fov: 56 },
+  lobbyLifts: { from: inside(0.4, 21.6, 1.6), look: inside(-6.6, 28.6, 1.5), fov: 66 },
+  lobbyC: { from: inside(-2, 21.6, 1.6), look: inside(7, 20.6, 1.5), fov: 60 },
+  /** the glass from outside, up on the porch */
+  lobbyGlass: { from: inside(-1.6, -7.5, 1.9), look: inside(1, 12, 2.2), fov: 50 },
 } as const satisfies Record<string, Survey>;
 export type SurveyId = keyof typeof SURVEYS;
 

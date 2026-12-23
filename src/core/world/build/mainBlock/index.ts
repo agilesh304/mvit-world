@@ -1,8 +1,10 @@
-import type { GeoBuilder } from '../../geo';
+import { GeoBuilder } from '../../geo';
 import type { CampusContext } from '../context';
 import { buildFacades } from './facade';
-import { GROUND_OUTLINE, LAYOUT, OUTLINE, WALL_TOP, toCampus, units } from './footprint';
+import { OUTLINE, WALL_TOP, toCampus, units } from './footprint';
 import { BlockKit, type BlockPart } from './kit';
+import { drawLobby, lobbySolids } from './lobby';
+import { HEIGHTS } from './lobbyPlan';
 import { buildMaroonStack } from './maroonStack';
 import { buildPergola, buildProw } from './pergola';
 import { buildRoof } from './roof';
@@ -11,10 +13,11 @@ import { buildTower } from './tower';
 
 /**
  * The MVIT main block (A, B and C wings and the entrance tower), as measured: every dimension comes out of
- * `docs/main-block-spec/main_block_layout.json` through footprint.ts. Static geometry goes into the `mainBlock` chunk (one draw call), the
- * repeated boxes come back as `parts` (one instanced draw call), and the close-up detail as `fine`, which joins the chunk's end
+ * `docs/main-block-spec/main_block_layout.json` through footprint.ts and lobbyPlan.ts. Static geometry goes into the `mainBlock` chunk (one draw
+ * call), the repeated boxes come back as `parts` (one instanced draw call), and the close-up detail as `fine`, which joins the chunk's end.
+ * The lobby is built twice: its light `shell` joins the same chunk, in front of everything else, and the whole room is the `lobby` chunk
  */
-export function buildMainBlock(ctx: CampusContext): { fine: GeoBuilder; parts: BlockPart[] } {
+export function buildMainBlock(ctx: CampusContext): { shell: GeoBuilder; fine: GeoBuilder; parts: BlockPart[] } {
   const k = new BlockKit(ctx);
   buildFacades(k);
   buildTower(k);
@@ -24,10 +27,12 @@ export function buildMainBlock(ctx: CampusContext): { fine: GeoBuilder; parts: B
   buildStairTurrets(k);
   buildRoof(k);
   k.close();
-  // Two prisms stop you: the ground floor, with the porch's open corners and the two doorways cut into it, and everything over the canopy
-  const under = units(LAYOUT.tower.canopy.undersideY);
-  ctx.colliders.prism('building', GROUND_OUTLINE.map(toCampus), 0, under);
-  ctx.colliders.prism('building', OUTLINE.map(toCampus), under, units(WALL_TOP));
+  const shell = new GeoBuilder();
+  drawLobby(shell, false);
+  drawLobby(ctx.chunks.lobby, true);
+  // Below level 3 the lobby is cut out of the walls that stop you (lobby.ts); over it the block is solid
+  lobbySolids(k, ctx);
+  ctx.colliders.prism('building', OUTLINE.map(toCampus), units(HEIGHTS.floor + HEIGHTS.top), units(WALL_TOP));
   ctx.shade.skirt(OUTLINE.map(toCampus), 2.4, 0.62, 0.085);
-  return { fine: k.fine, parts: k.parts.sort((a, b) => a.tier - b.tier) };
+  return { shell, fine: k.fine, parts: k.parts.sort((a, b) => a.tier - b.tier) };
 }

@@ -1,0 +1,47 @@
+import React from 'react';
+import type { ThreeEvent } from '@react-three/fiber';
+import { toCampus, units } from './build/mainBlock/footprint';
+import { BOARD, EST, HEIGHTS, LIFT_DOORS } from './build/mainBlock/lobbyPlan';
+import type { P2 } from './geo';
+
+/** Within the lobby: neither the board nor the lifts answer a tap from the courtyard */
+const TAP_DISTANCE = 9;
+const FLOOR = HEIGHTS.floor;
+
+/** An unseen box round something that stands along a line of the plan (metres), `thick` deep */
+const box = (a: P2, e: P2, height: number, thick: number) => {
+  const [p, q] = [toCampus(a), toCampus(e)];
+  return {
+    position: [(p[0] + q[0]) / 2, units(FLOOR + height / 2), (p[1] + q[1]) / 2] as [number, number, number],
+    turn: Math.atan2(-(q[1] - p[1]), q[0] - p[0]),
+    size: [Math.hypot(q[0] - p[0], q[1] - p[1]) + units(0.1), units(height), units(thick)] as [number, number, number],
+  };
+};
+const [l1, l2] = LIFT_DOORS;
+const half: P2 = [((l2[0] - l1[0]) / 2) * 0.4, ((l2[1] - l1[1]) / 2) * 0.4];
+export const LOBBY_TAPS = {
+  directory: box(BOARD.a, BOARD.e, BOARD.h, 0.4),
+  // both doors and the plate between them
+  lift: box([l1[0] - half[0], l1[1] - half[1]], [l2[0] + half[0], l2[1] + half[1]], EST.lifts.head + 0.4, 0.5),
+} as const;
+
+/**
+ * Tapping the directory board or the lifts in the main block's lobby. The things themselves belong to the static campus (build/mainBlock/lobby.ts):
+ * nothing here is ever drawn
+ */
+export const LobbyLayer: React.FC<{ onDirectory: () => void; onLift: () => void }> = ({ onDirectory, onLift }) => {
+  const press = (open: () => void) => (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 6 || e.distance > TAP_DISTANCE) return; // a camera drag that ended here, or a look in from outside
+    e.stopPropagation();
+    open();
+  };
+  return (
+    <group>
+      {([[LOBBY_TAPS.directory, onDirectory], [LOBBY_TAPS.lift, onLift]] as const).map(([t, open], i) => (
+        <mesh key={i} visible={false} position={t.position} rotation={[0, t.turn, 0]} onClick={press(open)}>
+          <boxGeometry args={t.size} />
+        </mesh>
+      ))}
+    </group>
+  );
+};

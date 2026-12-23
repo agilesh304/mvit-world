@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import type { WorldPalette } from './palette';
 import { SURF } from './geo';
-import { LAYOUT as MAIN_BLOCK, units } from './build/mainBlock/footprint';
-import { ROTUNDA_LOBBY } from './layout';
+import { LOBBY_LIGHT } from './build/mainBlock/lobbyPlan';
 import { CINE } from '../../teaser/cine';
 import { SURFACE_TILE_METRES, getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
 
@@ -142,9 +141,7 @@ const SURFACE_VERTEX_PARS = /* glsl */ `
   flat varying float vSeed;
 `;
 
-const LB = ROTUNDA_LOBBY;
-/** The balcony repeats one storey higher */
-const LB_STOREY = units(MAIN_BLOCK.levels.floorToFloor);
+const LB = LOBBY_LIGHT;
 const glf = (n: number): string => n.toFixed(3);
 
 const SURFACE_FRAGMENT_PARS = /* glsl */ `
@@ -222,125 +219,77 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   }
 
   /**
-   * The rotunda's lobby behind the glass, by interior mapping: the view ray from the glass runs into a box that is never built
-   * (ROTUNDA_LOBBY in layout.ts), and whatever it meets first is drawn. True parallax from every angle for one flat or curved pane, no texture.
-   * From the drone clip: a pale floor with black angled stripes from the door and a dark ring, yellow walls with a dark rail, a white wall of
-   * pastel squares, the balcony's curved orange front on two floors, a ring of light right over the ring in the floor
+   * Inside the main block's lobby (LOBBY_LIGHT in mainBlock/lobbyPlan.ts). The room has its own light, worked out here for every pixel: even
+   * ceiling lamps, daylight that comes in through the glass and fades towards the corridors, a pool under the ring light. The sun and its
+   * shadow have no say in here, and no lamp is a three.js light. UVs are in metres of the plan. Finishes (vSeed): 0 matt, 1 polished terrazzo,
+   * 2 polished black granite, 3 a lamp, 4 brown granite, 5 a window seen from inside, 6 white ceiling tiles
    */
-  float lbLine(float d, float hw) { return aaLine(abs(d), hw, fwidth(d)); }
+  const vec2 LB_RING = vec2(${glf(LB.ring.x)}, ${glf(LB.ring.z)});
+  void shadeIndoor(inout vec3 col) {
+    int fin = int(vSeed + 0.5);
+    vec3 n = normalize(vSNormal);
+    vec3 p = vSWorld;
+    float day = 1.0 - uNight;
+    vec3 v = normalize(p - cameraPosition);
+    if (fin == 3) { // a lamp: white-hot, a little warmer after dark
+      sEmissive = col * mix(vec3(1.25, 1.24, 1.2), vec3(1.25, 1.16, 1.0), uNight);
+    } else if (fin == 5) { // the tower's windows from inside: the sky in tall panes
+      vec2 e = vec2(0.5 - abs(fract(vSUv.x / 1.3) - 0.5), 0.5 - abs(fract(vSUv.y * 2.0) - 0.5)) * vec2(1.3, 1.2);
+      float bars = max(aaLine(e.x, 0.03, fwidth(vSUv.x)), aaLine(e.y, 0.03, fwidth(vSUv.y) * 1.2));
+      vec3 sky = mix(uSkyHorizon, uSkyTop, 0.25 + 0.4 * vSUv.y) * mix(0.95, 0.5, uNight) + vec3(0.012, 0.016, 0.03);
+      sEmissive = mix(sky, vec3(0.16, 0.17, 0.18) * (0.35 + 0.65 * day), bars);
+    } else {
+      float into = max(${glf(LB.glass)} - p.z, 0.0);
+      float sun = day * exp(-into * 0.13);
+      float high = clamp((p.y - ${glf(LB.floor)}) / ${glf(LB.ceiling - LB.floor)}, 0.0, 4.0);
+      float deep = smoothstep(9.0, 15.0, into); // under the balcony: lamps only, and warmer
+      vec3 light = mix(vec3(0.82, 0.815, 0.80), vec3(0.80, 0.755, 0.66), max(deep * 0.8, uNight));
+      light *= 0.87 + 0.09 * n.y - 0.05 * deep; // ceilings a little dimmer than floors
+      light += vec3(0.34, 0.37, 0.39) * sun * (0.55 + 0.45 * max(n.z, 0.0) + 0.25 * max(n.y, 0.0));
+      // walls that face the room's side stand a touch darker, so corners read
+      light *= 1.0 - 0.1 * abs(n.x);
+      vec3 lamp = vec3(LB_RING.x, ${glf(LB.ceiling)}, LB_RING.y) - p;
+      light += mix(vec3(0.42, 0.42, 0.40), vec3(0.52, 0.45, 0.34), uNight) * max(dot(n, normalize(lamp)), 0.0) / (1.0 + dot(lamp, lamp) * 0.16) * step(p.y, ${glf(LB.ceiling)});
+      // soft contact shade along the floor
+      light *= mix(1.0, 0.8 + 0.2 * smoothstep(0.0, 0.35, high), 1.0 - abs(n.y));
+      vec3 shine = vec3(0.0);
+      if (fin == 1 || fin == 2) {
+        // a fake polish: what the floor would mirror is known (the ring of light, the bright doorway, pale walls), so nothing is rendered twice
+        vec3 r = reflect(v, n);
+        float gloss = fin == 1 ? 0.3 : 0.5;
+        float graze = pow(1.0 - clamp(dot(-v, n), 0.0, 1.0), 4.0);
+        float upTo = (${glf(LB.ceiling)} - p.y) / max(r.y, 0.02);
+        float ring = abs(length(p.xz + r.xz * upTo - LB_RING) - ${glf(LB.ring.r)});
+        shine += vec3(1.0, 0.97, 0.9) * (1.0 - smoothstep(0.1, 0.42, ring)) * step(0.5, n.y) * step(upTo, 14.0) * gloss;
+        float out1 = (${glf(LB.glass)} - p.z) / max(r.z, 0.02);
+        vec3 q = p + r * out1;
+        float pane = step(0.02, r.z) * step(0.0, out1) * smoothstep(${glf(LB.door.half + 0.5)}, ${glf(LB.door.half - 0.2)}, abs(q.x - ${glf(LB.door.x)})) * smoothstep(${glf(LB.ceiling + 0.35)}, ${glf(LB.ceiling - 0.1)}, q.y);
+        shine += uSkyHorizon * pane * day * (0.3 + 0.7 * graze) * gloss;
+        // far off it takes the colour of what stands behind it: white by the glass, the yellow walls past the balcony
+        shine += mix(vec3(0.46, 0.45, 0.43), vec3(0.62, 0.44, 0.07), deep * step(0.5, n.y)) * graze * (fin == 1 ? 0.5 : 0.24);
+        if (fin == 1) light *= 0.92 - 0.3 * graze;
   #ifdef SURF_HIGH
-  const vec3 LB_MIN = vec3(${LB.min.map(glf).join(', ')});
-  const vec3 LB_MAX = vec3(${LB.max.map(glf).join(', ')});
-  // the measured centre of the floor ring, the light over it and the balcony's front; the balcony's radius, underside and rail; a storey
-  const vec2 LB_C = vec2(${glf(LB.ring.x)}, ${glf(LB.ring.z)});
-  const float LB_RING = ${glf(LB.ring.r)};
-  const vec3 LB_BAL = vec3(${glf(LB.balcony.radius)}, ${glf(LB.balcony.y0)}, ${glf(LB.balcony.y1)});
-  const float LB_STOREY = ${glf(LB_STOREY)};
-  const vec3 LB_YELLOW = vec3(0.80, 0.53, 0.10);
-  const vec3 LB_WHITE = vec3(0.86, 0.85, 0.82);
-  const vec3 LB_PEACH = vec3(0.86, 0.38, 0.24);
-
-  vec3 lbSquares(vec2 q) {
-    vec2 cell = floor(q / 0.55);
-    float h = cHash(cell + 17.0);
-    vec3 tint = h < 0.25 ? vec3(0.85, 0.45, 0.20) : h < 0.5 ? vec3(0.35, 0.55, 0.80) : h < 0.75 ? vec3(0.55, 0.75, 0.40) : vec3(0.90, 0.75, 0.25);
-    vec2 f = fract(q / 0.55);
-    float sq = step(0.82, cHash(cell * 1.3 + 5.0)) * step(0.08, min(f.x, f.y)) * step(max(f.x, f.y), 0.92);
-    return mix(LB_WHITE, tint, sq * 0.75);
-  }
-
-  vec3 lbFloor(vec2 p) {
-    vec3 c = vec3(0.70, 0.70, 0.72);
-    float rel = LB_MAX.z - p.y; // metres in from the glass
-    float ink = 0.0;
-    for (int k = 0; k < 4; k++) {
-      float fk = float(k);
-      float x0 = -0.82 + fk * 0.55;
-      float s = fk < 1.5 ? -1.0 : 1.0;
-      // each stripe runs in from the door, jogs out on a diagonal, runs on, then jogs back: the clip's angled "circuit" lines
-      float off = s * (clamp(rel - 1.0 - fk * 0.4, 0.0, 0.8) - clamp(rel - 4.2 + fk * 0.3, 0.0, 0.8)) * (0.35 + 0.15 * fk);
-      ink = max(ink, lbLine(p.x - x0 - off, 0.05) * step(rel, 10.4));
-    }
-    ink = max(ink, lbLine(length(p - LB_C) - LB_RING, 0.23));
-    return mix(c, vec3(0.03), ink);
-  }
-
-  vec3 lbWall(vec2 q, float yellow) {
-    // q: metres along the wall, up
-    vec3 low = mix(LB_WHITE, LB_YELLOW, yellow);
-    low = mix(low, vec3(0.04), lbLine(q.y - 0.98, 0.035) * yellow);
-    vec3 c = q.y < LB_BAL.y ? low : lbSquares(q);
-    if (yellow < 0.5) c = lbSquares(q);
-    return c * (0.84 + 0.16 * smoothstep(0.2, 0.8, q.y));
-  }
-
-  vec3 lbCeiling(vec2 p, vec2 centre, vec2 radii) {
-    float e = length((p - centre) / radii);
-    float cove = aaLine(abs(e - 1.0) * min(radii.x, radii.y), 0.12, fwidth(e) * min(radii.x, radii.y));
-    return LB_WHITE * mix(0.92, 0.8, step(e, 1.0)) + vec3(1.2, 1.1, 0.9) * cove;
-  }
-
-  vec3 lobbyRoom(vec3 ro, vec3 rd, out float dist) {
-    vec3 sd = vec3(rd.x < 0.0 ? -1.0 : 1.0, rd.y < 0.0 ? -1.0 : 1.0, rd.z < 0.0 ? -1.0 : 1.0);
-    vec3 inv = sd / max(abs(rd), vec3(1e-5));
-    vec3 tf = max((LB_MIN - ro) * inv, (LB_MAX - ro) * inv);
-    float t = min(min(tf.x, tf.y), tf.z);
-    vec3 p = ro + rd * t;
-    vec3 c;
-    if (t == tf.y) c = rd.y < 0.0 ? lbFloor(p.xz) : lbCeiling(p.xz, vec2(LB_C.x, LB_C.y + 6.0), vec2(3.2, 2.1));
-    else if (t == tf.z) c = lbWall(vec2(p.x, p.y), step(p.x, 2.5));
-    else c = lbWall(vec2(p.z, p.y), step(p.x, 0.0));
-    // the balcony's curved front on two floors, a vertical cylinder seen from outside it, and the ceiling under each
-    vec2 o = ro.xz - LB_C;
-    float a = dot(rd.xz, rd.xz);
-    float b = dot(o, rd.xz);
-    float disc = b * b - a * (dot(o, o) - LB_BAL.x * LB_BAL.x);
-    if (disc > 0.0) {
-      float tc = (-b - sqrt(disc)) / a;
-      vec3 q = ro + rd * tc;
-      float up = q.y > LB_BAL.y + LB_STOREY ? q.y - LB_STOREY : q.y;
-      if (tc > 0.0 && tc < t && up > LB_BAL.y && up < LB_BAL.z) {
-        t = tc;
-        c = mix(LB_PEACH * (0.9 + 0.1 * (up - LB_BAL.y)), vec3(0.05), lbLine(up - LB_BAL.z + 0.05, 0.03));
-      }
-    }
-    if (rd.y > 0.0) {
-      for (int k = 0; k < 2; k++) {
-        float tp = (LB_BAL.y + LB_STOREY * float(k) - ro.y) / rd.y;
-        vec3 q = ro + rd * tp;
-        if (tp > 0.0 && tp < t && length(q.xz - LB_C) < LB_BAL.x) {
-          t = tp;
-          c = lbCeiling(q.xz, LB_C, vec2(LB_RING));
+        if (fin == 1) { // chips of stone, only while they are bigger than a pixel
+          vec2 g = vSUv * 55.0;
+          float seen = 1.0 - smoothstep(0.25, 0.9, max(fwidth(g.x), fwidth(g.y)));
+          col *= 1.0 + (cHash(floor(g)) - 0.55) * 0.14 * seen;
         }
-      }
-    }
-    dist = t;
-    return c;
-  }
-
   #endif
-
-  void shadeLobby(inout vec3 col) {
+      } else if (fin == 4) {
+        col *= 0.8 + 0.5 * texture(uNoise, vSUv * 0.35).r;
   #ifdef SURF_HIGH
-    float dist;
-    vec3 room = lobbyRoom(vSWorld, normalize(vSWorld - cameraPosition), dist);
-  #else
-    // Smooth: no room is traced, one lit tint through the glass: the pale floor low, the yellow walls, the cove lights' white high up
-    float dist = 5.0;
-    vec3 room = mix(vec3(0.66, 0.64, 0.6), vec3(0.84, 0.62, 0.3), smoothstep(0.1, 1.4, vSUv.y));
-    room = mix(room, vec3(0.9, 0.86, 0.78), smoothstep(2.6, 4.2, vSUv.y));
+        col *= 1.0 + (cHash(floor(vSUv * 70.0)) - 0.5) * 0.4 * (1.0 - smoothstep(0.3, 1.0, max(fwidth(vSUv.x), fwidth(vSUv.y)) * 70.0));
   #endif
-    // lit inside, by day a little under the sunlit walls outside, by night warm: it is what you see through the door from the courtyard
-    // seen through tinted glass: a little green-grey and darker than the room itself
-    vec3 light = mix(vec3(0.5, 0.52, 0.52), vec3(0.95, 0.7, 0.42), uNight) * (1.0 - 0.45 * smoothstep(2.0, 12.0, dist));
-    // frameless glass: only faint joints between the panes. seed 1 is the open doorway, where nothing stands between you and the room
-    float open = step(0.5, vSeed);
-    light *= mix(mix(vec3(0.5, 0.58, 0.58), vec3(1.0), uNight), vec3(1.0), open);
-    float metal = lbLine(fract(vSUv.x / 1.2 + 0.5) - 0.5, 0.004) * 0.35 * (1.0 - open);
-    col = mix(room * 0.04, vec3(0.62, 0.64, 0.66), metal);
-    sEmissive = room * light * (1.0 - metal);
-    sGlass = 0.17 * (1.0 - metal) * (1.0 - open);
-    sRough = mix(0.06, 0.3, metal);
+        shine += vec3(0.5, 0.48, 0.45) * pow(1.0 - clamp(dot(-v, n), 0.0, 1.0), 4.0) * 0.3;
+      } else if (fin == 6) {
+        vec2 e = (0.5 - abs(fract(vSUv / 0.6) - 0.5)) * 0.6;
+        float fw = max(fwidth(vSUv.x), fwidth(vSUv.y));
+        col *= 1.0 - 0.3 * aaLine(min(e.x, e.y), 0.008, fw) * (1.0 - smoothstep(0.05, 0.3, fw));
+      }
+      sEmissive = col * light + shine;
+    }
+    col = vec3(0.0);
+    sRough = 1.0;
   }
 
   /** Curtain wall: tall reflective panes, slightly out of plane so the sky breaks up between them. White = clear dark glass, else its own tint */
@@ -533,8 +482,8 @@ const SURFACE_COLOR = /* glsl */ `
       shadeWindow(col);
     } else if (sid == ${SURF.CURTAIN}) {
       shadeCurtain(col);
-    } else if (sid == ${SURF.LOBBY}) {
-      shadeLobby(col);
+    } else if (sid == ${SURF.INDOOR}) {
+      shadeIndoor(col);
     } else if (sid == ${SURF.SOLAR}) {
       shadeSolar(col);
     } else if (sid == ${SURF.FACADE}) {
@@ -622,7 +571,7 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
 /**
  * The one material behind all static architecture and ground: Lambert diffuse plus our own sky reflection and sun glint.
  * Nearly everything here is rough and non-metallic, so full PBR only added frame time on integrated GPUs.
- * `high` adds bump detail, the larger texture array, the lobby's traced room and the windows' blink as they wake (`SURF_HIGH`); Smooth
+ * `high` adds bump detail, the larger texture array, the chips in the lobby's terrazzo and the windows' blink as they wake (`SURF_HIGH`); Smooth
  * compiles none of those, so its registers and compile time stay what they were before them.
  */
 export function createSurfaceMaterial(high: boolean): THREE.Material {
@@ -773,10 +722,10 @@ export function createFoliageMaterials(high = true): { material: THREE.Material;
  * `SIGN_SHEETS`). `glow` is each sheet's own light (its picture times this colour), `shown` 0 folds a sheet away. The first sheet is cut-out
  * lettering and keeps its alpha; the others are solid boards.
  */
-export function createSignMaterial(sheets: readonly THREE.Texture[]): { material: THREE.Material; glow: THREE.Color[]; shown: number[] } {
+export function createSignMaterial(sheets: readonly THREE.Texture[], indoors = sheets.length): { material: THREE.Material; glow: THREE.Color[]; shown: number[] } {
   const glow = sheets.map(() => new THREE.Color(0, 0, 0));
   const shown = sheets.map(() => 1);
-  const material = new THREE.MeshLambertMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   material.name = 'campus-signs';
   const n = sheets.length;
   material.onBeforeCompile = (shader) => {
@@ -818,12 +767,13 @@ export function createSignMaterial(sheets: readonly THREE.Texture[]): { material
         vec2 sdy = dFdy(vSheetUv);
         vec4 printed = vec4(0.0);
         ${sheets.map((_, i) => `${i ? 'else ' : ''}${i < n - 1 ? `if (vSheet < ${i}.5) ` : ''}printed = textureGrad(uSheet${i}, vSheetUv, sdx, sdy);`).join('\n')}
-        if (vSheet > 0.5) printed.a = 1.0;
-        diffuseColor *= printed;`
+        if (vSheet > 0.5 && vSheet < ${(indoors - 0.5).toFixed(1)}) printed.a = 1.0;
+        diffuseColor *= printed;
+        if (vSheet > ${(indoors - 0.5).toFixed(1)} && vSheet < ${(indoors + 0.5).toFixed(1)}) diffuseColor.rgb = vec3(0.0); // indoors: its glow is all its light`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += printed.rgb * vSheetGlow;');
   };
-  material.customProgramCacheKey = () => `campus-signs-${n}`;
+  material.customProgramCacheKey = () => `campus-signs-${n}-${indoors}`;
   return { material, glow, shown };
 }
 

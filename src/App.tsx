@@ -64,6 +64,8 @@ import { CanteenMenu } from './ui/canteen/CanteenMenu';
 import { CampusBoard } from './ui/CampusBoard';
 import { PenLobby } from './ui/penFight/PenLobby';
 import { NewsStandLayer } from './core/world/NewsStandLayer';
+import { LobbyLayer } from './core/world/LobbyLayer';
+import { inLobby } from './core/world/build/mainBlock/lobbyPlan';
 import { PattaniLayer } from './core/world/PattaniLayer';
 import { PATTANI_LINES } from './core/world/pattani';
 import { cuePattani } from './core/world/pattaniCues';
@@ -124,6 +126,8 @@ import { HYPE } from './core/auditorium/hypeRules';
 import { superOver } from './core/activities/superOver';
 import { CLASS_DOOR_SPOT } from './core/classroom/classroomLayout';
 import { MainBlockTease } from './ui/classroom/MainBlockTease';
+import { DirectoryWindow } from './ui/mainBlock/DirectoryWindow';
+import { LiftWindow } from './ui/mainBlock/LiftWindow';
 import { CampusTease } from './ui/CampusTease';
 import { HALL_DOOR_SPOT, busArrival, classNewsSeen, markClassNews, readBus, teaseNear, type TeaseSpot } from './core/world/teases';
 import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
@@ -255,6 +259,8 @@ export function App() {
   );
   const [hasArrived, setHasArrived] = useState(() => searchParams.has('autospawn'));
   const [district, setDistrict] = useState<DistrictZone>(() => detectDistrict(PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2]));
+  /** in the main block's lobby (mainBlock/lobbyPlan.ts): the HUD names the place, the minimap comes closer and shows its plan */
+  const [indoors, setIndoors] = useState(false);
   const [headingDeg, setHeadingDeg] = useState<number>(0);
   const [nearestNpc, setNearestNpc] = useState<CampusNPC | null>(null);
   const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
@@ -459,6 +465,9 @@ export function App() {
   const shoutPongal = useRef(() => {});
   const openBoard = useCallback(() => open('board'), [open]);
   const openPens = useCallback(() => open('pens'), [open]);
+  /** In the main block's lobby: the directory board and the twin lifts, by E, the action button or a tap on the thing itself */
+  const openDirectory = useCallback(() => open('directory'), [open]);
+  const openLift = useCallback(() => open('lift'), [open]);
   const openSpot = useCallback(() => shownSpotRef.current && answer(shownSpotRef.current), [answer]);
   const shownSpotRef = useRef<SpotAction | null>(null);
   const closeWindow = useCallback(() => setOpenWindow(null), []);
@@ -1729,7 +1738,7 @@ export function App() {
   const cardCaption = (): PostcardCaption => {
     const at = cardPlace(playerPosRef.current.x, playerPosRef.current.z, cardRig.christmas);
     const t = COPY[vibe];
-    const place = onSleigh ? t.sleigh.skySelfie : at === 'tower' || at === 'tree' ? t.postcard.places[at] : placeLabel(t, detectDistrict(playerPosRef.current.x, playerPosRef.current.z));
+    const place = onSleigh ? t.sleigh.skySelfie : at === 'tower' || at === 'tree' ? t.postcard.places[at] : indoors ? t.lobby.place : placeLabel(t, detectDistrict(playerPosRef.current.x, playerPosRef.current.z));
     return { brand: 'MVIT World Beta', place, name: profile.name.trim(), site: SITE_URL.replace(/^https?:\/\//, ''), ...(cardRig.group ? { shout: cardRig.group.shout } : {}) };
   };
   const shoot = () => {
@@ -1751,8 +1760,11 @@ export function App() {
   const shootRef = useRef(shoot);
   shootRef.current = shoot;
   const selfieCaption = useMemo<SelfieCaption>(
-    () => ({ place: onSleigh ? COPY[vibe].sleigh.skySelfie : nyOn ? COPY[vibe].newYear.stamp(nyMoment().year, placeLabel(COPY[vibe], district)) : pongalOn ? COPY[vibe].pongal.stamp(pongalYearAt(), placeLabel(COPY[vibe], district)) : placeLabel(COPY[vibe], district), time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite }),
-    [vibe, district, palette.timeLabel, onSleigh, nyOn, pongalOn]
+    () => {
+      const spotName = indoors ? COPY[vibe].lobby.place : placeLabel(COPY[vibe], district);
+      return { place: onSleigh ? COPY[vibe].sleigh.skySelfie : nyOn ? COPY[vibe].newYear.stamp(nyMoment().year, spotName) : pongalOn ? COPY[vibe].pongal.stamp(pongalYearAt(), spotName) : spotName, time: palette.timeLabel, brand: 'MVIT World', site: SITE_URL.replace(/^https?:\/\//, ''), invite: COPY[vibe].selfie.invite };
+    },
+    [vibe, district, indoors, palette.timeLabel, onSleigh, nyOn, pongalOn]
   );
   // For shots: `?selfie=1` raises the phone after arrival (`?selfie=card`: a postcard, `&fmt=story|wide`), with `&pose=wave|flex`, `&reach=stick`, `&syaw=N` (radians round the hero) and
   // `&spitch=N`; `&snap=1` presses the shutter too (the frame and the look come from the saved choice, see the shots' `storage`)
@@ -2043,6 +2055,7 @@ export function App() {
   classroomRef.current = { enter: enterClass, leave: leaveClass };
   classActs.leave = () => classroomRef.current.leave();
   const goToClass = useCallback(() => classroomRef.current.enter(), []);
+  const liftToClass = useCallback((view: ClassView) => classroomRef.current.enter(view), []);
   // ---- The MVIT Auditorium (core/auditorium): the classroom's way in and out. Leaving with an act passed this visit pays the Hype Stage's
   // reward once, under its daily limit (useActivity: `win`)
   const enterHall = () => {
@@ -2302,9 +2315,9 @@ export function App() {
     // `?rain=0.4` (Sheru Bhai's corner): a Make It Rain burst held at that point of its flight, from 4 s after arrival
     const rain = Number(searchParams.get('rain'));
     if (searchParams.has('rain') && Number.isFinite(rain)) later(4000, () => holdRain(rain));
-    // `?open=paper|board|canteen` opens that window (the V2 panels, for the shots); `profile` the profile card
+    // `?open=paper|board|canteen|directory|lift` opens that window (the V2 panels, for the shots); `profile` the profile card
     const win = searchParams.get('open');
-    if (win === 'paper' || win === 'board' || win === 'canteen') later(1500, () => setOpenWindow(win));
+    if (win === 'paper' || win === 'board' || win === 'canteen' || win === 'directory' || win === 'lift') later(1500, () => setOpenWindow(win));
     if (win === 'profile') later(1500, () => setSpawnModalOpen(true));
     if (bench) {
       const [x, y, z] = standSpot(bench);
@@ -2447,6 +2460,7 @@ export function App() {
         if (!riderHolds(rider)) pillionActs.current.off(rider && rider.placed && !rider.away ? 'rider' : 'gone');
       }
       setAtMainBlock(!asleepRef.current && !sleighLive.on && Math.hypot(x - CLASS_DOOR_SPOT.x, z - CLASS_DOOR_SPOT.z) < 4.5);
+      setIndoors((was) => inLobby(x, y, z, was));
       setTeaseSpot(asleepRef.current || sleighLive.on ? null : teaseNear(x, z));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
@@ -2579,6 +2593,7 @@ export function App() {
           <>
 
           <NewsStandLayer onOpen={openPaper} />
+          <LobbyLayer onDirectory={openDirectory} onLift={openLift} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
@@ -2655,6 +2670,7 @@ export function App() {
         onBell={riding && roaming ? ringBell : undefined}
         playerPosRef={playerPosRef}
         district={district}
+        indoors={indoors}
         headingDeg={headingDeg}
         timeLabel={palette.timeLabel}
         lowSpec={lowSpec}
@@ -2804,6 +2820,8 @@ export function App() {
           <CanteenMenu progress={progress} day={day} active={perks.active} vitals={vitals} onOrder={orderSnack} onTake={takeFromCounter} onReadPaper={openPaper} onSeeBoard={openBoard} onClose={closeWindow} />
         )}
         {openWindow === 'board' && <CampusBoard progress={progress} day={day} running={session?.plugin.id ?? null} onStart={pickActivity} onClose={closeWindow} />}
+        {openWindow === 'directory' && <DirectoryWindow onClose={closeWindow} />}
+        {openWindow === 'lift' && <LiftWindow onClass={liftToClass} onClose={closeWindow} />}
       </OverlayBoundary>
       {lobbyOn && curtain === 'off' && (room.duel ? <DuelWait name={duelRival ?? ''} onLeave={onLeaveLeague} /> : <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />)}
       {leagueOn && curtain === 'off' && hudEditOn && <HudEditor />}
@@ -2833,7 +2851,7 @@ export function App() {
       {selfieMode && selfieShot && (
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
-      {roaming && atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <MainBlockTease onGo={shownSpot === 'classroom' ? undefined : goToClass} />}
+      {roaming && atMainBlock && !indoors && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <MainBlockTease onGo={shownSpot === 'classroom' ? undefined : goToClass} />}
       {roaming && teaseSpot && !atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <CampusTease tease={teaseSpot.tease} />}
       {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (

@@ -83,13 +83,14 @@ export function buildCampus(): CampusGeometry {
   buildCanteen(ctx);
   // the distant fields, treeline and far blocks (no paving, no colliders: they move no tree)
   buildSurroundings(ctx);
-  // the main block's close-up detail goes to the end of its mesh, where a shorter draw range leaves it out
-  const coreCount = ctx.chunks.mainBlock.triangleCount * 3;
-  ctx.chunks.mainBlock.append(block.fine);
+  // the main block's mesh in three stretches, so that its draw range can leave out either end: the lobby's shell first (the whole room takes
+  // its place once you walk in), the close-up detail last
+  const [shellCount, coreCount] = [block.shell.triangleCount * 3, ctx.chunks.mainBlock.triangleCount * 3];
+  ctx.chunks.mainBlock = block.shell.append(ctx.chunks.mainBlock).append(block.fine);
   const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
   const rails = ctx.rails.build();
   rails.deleteAttribute('surf');
-  const mainBlock: MainBlockGeometry = { near: chunks.mainBlock, coreCount, far: buildMassing(), parts: block.parts };
+  const mainBlock: MainBlockGeometry = { near: chunks.mainBlock, shellCount, coreCount, far: buildMassing(), parts: block.parts };
   cache = { chunks, mainBlock, rails, shade: ctx.shade.build(), water: buildWater(), collider: ctx.colliders.build(), thinCollider: ctx.thin.build(), solids: ctx.solids, context: ctx };
   return cache;
 }

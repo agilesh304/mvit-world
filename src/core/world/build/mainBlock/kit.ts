@@ -108,6 +108,9 @@ export class BlockKit {
   }
 }
 
+/** The block's one parent transform for a builder of its own: from here on, metres of the plan, `lift` metres over the ground. Close it with `pop()` */
+export const pushSite = (b: GeoBuilder, lift = 0): GeoBuilder => b.push(SITE.x, lift * SITE.scale, SITE.z, -SITE.turn, SITE.scale);
+
 /** Vertical quads through an open line, left to right as seen from outside. `centre`: a round line, shaded smooth about that point */
 export function sheet(b: GeoBuilder, line: readonly P2[], y0: number, y1: number, o: { centre?: P2; v?: readonly [number, number]; pitch?: number; u0?: number } = {}): number {
   const [v0, v1] = o.v ?? [y0, y1];

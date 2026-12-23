@@ -28,6 +28,8 @@ interface SheetProps {
   compact?: boolean;
   /** the footer always stays under the body, also on a phone on its side (where it otherwise scrolls with the body) */
   pinFooter?: boolean;
+  /** room for three columns on a laptop */
+  wide?: boolean;
   onClose: () => void;
   children?: React.ReactNode;
 }
@@ -54,7 +56,7 @@ export const useShortLandscape = (): boolean => useMedia('(min-width: 600px) and
  * Window over the campus, in the tactical V2 frame: an angled banner with the title, the voice switch beside the intro, dark slate cards
  * with gold trim. Full height with tabs on a phone, a roomy centred panel on a larger screen. Escape or a tap outside closes it
  */
-export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = 'slate', aside, footer, sections, footerOnWide = false, compact = false, pinFooter = false, onClose, children }) => {
+export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = 'slate', aside, footer, sections, footerOnWide = false, compact = false, pinFooter = false, wide = false, onClose, children }) => {
   const dialog = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
   const short = useShortLandscape();
@@ -82,7 +84,7 @@ export const Sheet: React.FC<SheetProps> = ({ title, intro, closeLabel, tone = '
         aria-label={title}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="tac-panel tac-sheet sheet-in flex w-full flex-col overflow-hidden outline-none"
+        className={`tac-panel tac-sheet${wide ? ' tac-sheet-wide' : ''} sheet-in flex w-full flex-col overflow-hidden outline-none`}
       >
         <header className={`tac-head shrink-0${oneRow ? ' tac-head-row' : ''}`}>
           <div className={`flex justify-between gap-3 ${oneRow ? 'items-center' : 'items-start'}`}>

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { P2, P3 } from './geo';
+import type { P2 } from './geo';
 import {
-  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, curveAt, floorY, fromTower, lobby, offWall, toCampus, units,
+  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, curveAt, fromTower, offWall, toCampus, units,
 } from './build/mainBlock/footprint';
 
 /**
@@ -140,25 +140,6 @@ export const ROTUNDA_SPEC = {
   /** the lobby's floor, at the top of the porch steps */
   porchY: units(MAIN_BLOCK.levels.plinthY),
 };
-
-/**
- * The ground-floor lobby behind the entrance's glass: drawn by interior mapping (`SURF.LOBBY`: each pixel of the glass traces its view ray into
- * this box) until PASS 2 builds the real room. The floor ring, the light over it and the balcony's curved front share the measured centre; every
- * pane, the open doorway's sides too, lies inside the box
- */
-export const ROTUNDA_LOBBY = ((): { min: P3; max: P3; ring: { x: number; z: number; r: number }; balcony: { radius: number; y0: number; y1: number } } => {
-  const L = MAIN_BLOCK.lobby;
-  const floor = MAIN_BLOCK.levels.plinthY;
-  const [x, z] = toCampus(lobby(L.ring.centre as unknown as P2));
-  const front = toCampus(lobby([0, 0]))[1];
-  return {
-    // open up to the underside of level 3
-    min: [-7.4, units(floor), front - units(27)],
-    max: [7.4, units(floorY(3) - 0.2), front + 0.4],
-    ring: { x, z, r: units((L.ring.innerRadius + L.ring.outerRadius) / 2) },
-    balcony: { radius: units(L.balcony.arc.radius), y0: units(floor + L.heights.L1_apronBottom), y1: units(floor + L.heights.L1_apronTop) },
-  };
-})();
 
 export interface FacadeSeg {
   a: P2;

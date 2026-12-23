@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sharedUniforms } from './materials';
 import { DASH_SEAT, PATTANI_CAR } from './pattani';
+import { LOBBY_LAMPS_GLSL } from './lobbyLamps';
 
 /**
  * Prof. Bora, his knitted elephant Kutty, the car's headlamp flash and the sparkle over a hidden Kutty: one mesh, one draw call.
@@ -199,7 +200,8 @@ export function createRigMaterial(name: string, uniforms: RigUniforms, partCount
         uniform float uNight;
         uniform float uFlash;
         uniform float uGlint;
-        uniform float uWarm;`
+        uniform float uWarm;
+        ${LOBBY_LAMPS_GLSL}`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -208,6 +210,7 @@ export function createRigMaterial(name: string, uniforms: RigUniforms, partCount
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.45 * rim);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * (0.16 + uWarm);
+          totalEmissiveRadiance += diffuseColor.rgb * lobbyLamps(vViewPosition, vNormal);
           float lamp = step(0.5, vGlow) * step(vGlow, 1.5);
           float spark = step(1.5, vGlow);
           totalEmissiveRadiance += diffuseColor.rgb * (lamp * uFlash * 2.6 + spark * uGlint * 3.2);

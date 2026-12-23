@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, type P3 } from '../world/geo';
 import { sharedUniforms } from '../world/materials';
+import { LOBBY_LAMPS_GLSL } from '../world/lobbyLamps';
 
 export type HairStyle = 'crop' | 'part' | 'bun' | 'wavy';
 /** The player's own pick on the landing card. Sets the hair and the cut, and how Local mode talks to them */
@@ -436,7 +437,8 @@ export function getAvatarMaterial(): THREE.Material {
         varying float vFade;
         varying vec3 vSWorld;
         uniform vec3 uSkyLight;
-        uniform float uNight;`
+        uniform float uNight;
+        ${LOBBY_LAMPS_GLSL}`
       )
       .replace('#include <color_fragment>', `// screen-door fade: no sorting and no blending
         if (vFade < 0.99 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= vFade) discard;
@@ -448,6 +450,7 @@ export function getAvatarMaterial(): THREE.Material {
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.45 * rim);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * 0.16;
+          totalEmissiveRadiance += diffuseColor.rgb * lobbyLamps(vViewPosition, vNormal);
         }`
       );
   };

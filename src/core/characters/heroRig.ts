@@ -5,6 +5,7 @@ import { sharedUniforms } from '../world/materials';
 import { registerDataTexture } from '../world/textures';
 import { BIKE, RIDER, pedalAt } from '../world/bicycle';
 import { emotePose, newEmotePose } from './emotePose';
+import { LOBBY_LAMPS_GLSL } from '../world/lobbyLamps';
 
 /**
  * The playable hero: one low-poly body lofted from the turnaround's silhouette (scripts/hero-atlas.py writes the rings and the atlas),
@@ -637,7 +638,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;\nuniform float uShutter;`
+        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;\nuniform float uShutter;\n${LOBBY_LAMPS_GLSL}`
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -678,6 +679,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.3 * rim);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * (0.16 + uWarm);
+          totalEmissiveRadiance += diffuseColor.rgb * lobbyLamps(vViewPosition, vNormal);
           // the phone's screen glows; the shutter flashes it white, and the flash on its back
           if (vPartKind > 9.5 && vPartKind < 10.5) totalEmissiveRadiance += vec3(0.22, 0.4, 0.7) * 0.55 + vec3(1.0, 0.98, 0.94) * uShutter * 2.6;
           if (vPartKind > 11.5) totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * (0.08 + uShutter * 4.0);

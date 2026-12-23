@@ -15,6 +15,7 @@ import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
 import type { CardFormat } from '../selfie/postcard';
+import type { FloorId, Wing } from '../data/mainBlockRooms';
 import type { PtCallout } from '../world/ptSight';
 import type { PlayableId } from '../world/playables';
 import type { SelfieFrame, SelfieLook } from '../../ui/selfie/selfieCard';
@@ -414,6 +415,37 @@ export interface Copy {
     /** the story's line above the address */
     invite: string;
     shareText(place: string): string;
+  };
+  /** The main block's lobby (ui/mainBlock): what the place is called, the Directory and the lift. Room names are not copy: core/data/mainBlockRooms.ts */
+  lobby: {
+    place: string;
+    tagline: string;
+    floors: Record<FloorId, string>;
+    wing(id: Wing): string;
+    directory: {
+      title: string;
+      intro: string;
+      close: string;
+      floors: string;
+      /** heads the rooms a sign names without a number */
+      also: string;
+      note: string;
+    };
+    lift: {
+      title: string;
+      intro: string;
+      close: string;
+      floors: string;
+      here: string;
+      soon: string;
+      hereNote: string;
+      soonNote: string;
+      open: string;
+      classroom: string;
+      classroomNote: string;
+      concept: string;
+      dodge: string;
+    };
   };
   /** The campus postcard (core/selfie/postcard.ts, ui/selfie): the camera button's other mode, its frame, and the card before it is shared */
   postcard: {
@@ -979,7 +1011,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
+    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -1467,6 +1499,35 @@ const GENERAL: Copy = {
     longPress: 'Or press and hold the photo to save it',
     invite: 'Walk the campus with me',
     shareText: (place) => `A selfie at ${place}, MVIT World. Come walk the campus:`,
+  },
+  lobby: {
+    place: 'Main Block Lobby',
+    tagline: 'Three storeys of glass',
+    floors: { G: 'Ground floor', 1: 'First floor', 2: 'Second floor', 3: 'Third floor', 4: 'Fourth floor' },
+    wing: (id) => `${id} Wing`,
+    directory: {
+      title: 'Directory',
+      intro: 'Every floor and room of the Main Block, as its own signs say.',
+      close: 'Close the directory',
+      floors: 'Floors',
+      also: 'Also here',
+      note: 'A number on its own is a room whose sign has not been read yet.',
+    },
+    lift: {
+      title: 'Main Block Lift',
+      intro: 'Pick a floor, or go straight to a class.',
+      close: 'Close the lift',
+      floors: 'Floor buttons',
+      here: 'You are here',
+      soon: 'Coming soon',
+      hereNote: 'The lobby is open to walk around. The corridors open later.',
+      soonNote: 'This floor is not open to walk yet. These are its real rooms:',
+      open: 'Open now',
+      classroom: 'Classroom',
+      classroomNote: "Read today's concept on the Digital Board, or dodge the chalk from the last bench.",
+      concept: 'Concept of the Day',
+      dodge: 'Bench Dodge',
+    },
   },
   postcard: {
     camera: 'Camera',
@@ -2134,7 +2195,7 @@ const GENERAL: Copy = {
     tease: {
       tag: 'Opening soon',
       title: 'Main Block',
-      body: 'Labs, staff rooms and the library are still being mapped. One classroom is open already.',
+      body: 'The lobby is open: walk in. Labs, staff rooms and the library are still being mapped.',
       go: 'Go to Class',
     },
     news: 'New: Last Bench Dodge at the Main Block doors 🏫',
@@ -2403,7 +2464,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
+    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2840,6 +2901,35 @@ const LOCAL: Copy = {
     longPress: 'Illa na photo mela long-press panni save pannu',
     invite: 'Vaa, campus suthi paakalaam',
     shareText: (place) => `${place} la oru selfie, MVIT World la! Nee um vaa:`,
+  },
+  lobby: {
+    place: 'Main Block Lobby',
+    tagline: 'Moonu floor height!',
+    floors: { G: 'Ground floor', 1: 'First floor', 2: 'Second floor', 3: 'Third floor', 4: 'Fourth floor' },
+    wing: (id) => `${id} Wing`,
+    directory: {
+      title: 'Directory',
+      intro: 'Endha room enga irukku? College board la irukkura maadhiriye.',
+      close: 'Directory ah moodu',
+      floors: 'Floors',
+      also: 'Idhuvum inga thaan',
+      note: 'Number mattum irundha, andha room board innum padikkala nu artham.',
+    },
+    lift: {
+      title: 'Main Block Lift',
+      intro: 'Floor select pannu, illa straight ah class ku po.',
+      close: 'Lift ah moodu',
+      floors: 'Floor buttons',
+      here: 'Nee inga irukka',
+      soon: 'Seekiram varudhu',
+      hereNote: 'Lobby full ah suthi paakkalaam. Corridor ellaam seekiram open aagum.',
+      soonNote: 'Indha floor innum open aagala. Unmaiyaana rooms list idho:',
+      open: 'Ippo open',
+      classroom: 'Classroom',
+      classroomNote: 'Digital Board la innaikku concept padi, illa last bench la chalk dodge pannu.',
+      concept: 'Concept of the Day',
+      dodge: 'Bench Dodge',
+    },
   },
   postcard: {
     camera: 'Camera',
@@ -3507,7 +3597,7 @@ const LOCAL: Copy = {
     tease: {
       tag: 'Seekiram varudhu',
       title: 'Main Block',
-      body: 'Labs, staff room, library ellaam innum map aagudhu. Oru classroom mattum ippo open!',
+      body: 'Lobby open aagiduchu, ulla vaa! Labs, staff room, library ellaam innum map aagudhu.',
       go: 'Class ku po',
     },
     news: 'Pudhusu: Last Bench Dodge, Main Block door la 🏫',

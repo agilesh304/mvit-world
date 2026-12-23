@@ -36,10 +36,8 @@ export const SURF = {
   GLOSS: 17,
   /** Fish-scale cobbles of the APJ plaza. u, v in metres */
   FAN: 18,
-  /**
-   * The entrance lobby seen through its glass (`ROTUNDA_LOBBY`): interior mapping, no room is built. u, v in metres along and up the glass
-   */
-  LOBBY: 19,
+  /** Anything inside the main block's lobby: lit by the room's own lamps, not by the sun. seed = its finish (`FINISH` in mainBlock/lobby.ts) */
+  INDOOR: 19,
   /** Metal composite panels (the main block's maroon): smooth, with fine upright joints every `seed` units of u. seed 0 = no joints */
   PANEL: 20,
 } as const;

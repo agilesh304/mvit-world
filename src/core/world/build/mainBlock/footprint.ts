@@ -181,8 +181,8 @@ const stackDoor = (): P2[] => {
   const w = dist(a, e);
   return [e, offWall(a, e, w, -STACK_DOOR.depth), offWall(a, e, 0, -STACK_DOOR.depth), a];
 };
-/** The doorway between the open glass doors: walkable up to the lobby (which PASS 2 builds) */
-export const DOORWAY = { half: L.lobby.entranceGlass.doorOpening[1][0], depth: 1.5 } as const;
+/** The doorway between the open glass doors, half as wide as this on each side: the way into the lobby (lobbyPlan.ts) */
+export const DOORWAY = { half: L.lobby.entranceGlass.doorOpening[1][0] } as const;
 const T = L.lobby.entranceGlass;
 /** The glass of the ground floor, left to right (tower frame): the side that angles back to A, the front with its doorway, the side to C */
 export const GROUND_GLASS = {
@@ -191,18 +191,15 @@ export const GROUND_GLASS = {
 } as const;
 /** The dark panel that closes the undercroft on the C side (tower frame), left to right */
 export const MURAL: Wall = { a: GROUND_GLASS.right[2], e: toTower(HUB[2]) };
-/** The same outline at ground level, under the canopy: the lobby's glass, both doorways cut in, and the open corners under the tower's facets */
-export const GROUND_OUTLINE: P2[] = [
+/** The same outline at ground level, from A's inner end round the back to C, with the doorway under the stack cut in: lobbyPlan.ts joins its two
+ *  ends round the lobby (`GROUND_OUTLINE`) */
+export const GROUND_REAR: P2[] = [
   A[9], ...REAR, CURVE_END,
   ...curveLine([S.Y6, S.Y5, S.Y4]), ...stackDoor(), ...curveLine([S.Y3, S.Y2, S.Y1]),
-  C[C.length - 2], C[C.length - 1], HUB[2],
-  ...([
-    ...[...GROUND_GLASS.right].reverse(),
-    [DOORWAY.half, GROUND_GLASS.right[0][1]], [DOORWAY.half, GROUND_GLASS.right[0][1] - DOORWAY.depth],
-    [-DOORWAY.half, GROUND_GLASS.right[0][1] - DOORWAY.depth], [-DOORWAY.half, GROUND_GLASS.right[0][1]],
-    ...[...GROUND_GLASS.left].reverse(),
-  ] as P2[]).map(fromTower),
+  C[C.length - 2], C[C.length - 1],
 ];
+/** Where C's recess meets the tower: the dark panel beside the lobby's glass ends here */
+export const HUB_CORNER: P2 = HUB[2];
 
 /** The plain edges nobody has photographed: B's three sides, the back and the ends of C, the back of A. Left to right from outside */
 export const PLAIN_WALLS: Array<Wall & { wing: WingId }> = (() => {

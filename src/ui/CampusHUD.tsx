@@ -38,6 +38,8 @@ interface CampusHUDProps {
   onCycleCamera: () => void;
   visible: boolean;
   district: DistrictZone;
+  /** in the main block's lobby: the place's name and the minimap follow */
+  indoors: boolean;
   headingDeg: number;
   timeLabel: string;
   lowSpec: boolean;
@@ -133,6 +135,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onSelfie,
   visible,
   district,
+  indoors,
   headingDeg,
   timeLabel,
   lowSpec,
@@ -240,9 +243,9 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <circle r="2" fill="#14191d" />
             </svg>
             <div className="min-w-0 leading-tight">
-              <div className="hud-loc-title">{placeLabel(copy, district)}</div>
+              <div className="hud-loc-title">{indoors ? copy.lobby.place : placeLabel(copy, district)}</div>
               <div className="hud-loc-sub">
-                {timeLabel} · {copy.places[district.id].tagline}
+                {timeLabel} · {indoors ? copy.lobby.tagline : copy.places[district.id].tagline}
               </div>
             </div>
           </div>
@@ -298,7 +301,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             {/* a laptop: stacked under the minimap, or side by side when the window is short. A touch screen: the quick buttons are icons in
                 a tight cluster against the minimap's left edge (hud-quick), never a row of wide chips across the top */}
             <div className={isTouchDevice ? 'hud-top-map hud-top-map-touch flex flex-row-reverse items-start' : 'hud-top-map flex flex-col items-end gap-2 [@media(max-height:480px)]:flex-row-reverse [@media(max-height:480px)]:items-start'}>
-            <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} session={session} plays={plays} isTouchDevice={isTouchDevice} onOpen={() => setMapOpen(true)} />
+            <MiniMap playerPosRef={playerPosRef} headingDeg={headingDeg} session={session} plays={plays} indoors={indoors} isTouchDevice={isTouchDevice} onOpen={() => setMapOpen(true)} />
             <div className={isTouchDevice ? 'hud-quick' : 'contents'}>
             <button
               type="button"

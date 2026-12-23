@@ -26,6 +26,8 @@ const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
 /** The 2017 photo's own shape, and a square for the plan (`block-*`) */
 const SURVEY_PHOTO = { viewport: { width: 1206, height: 801 }, deviceScaleFactor: 1 };
 const SURVEY_SQUARE = { viewport: { width: 1000, height: 1000 }, deviceScaleFactor: 1 };
+/** The drone clip's shape */
+const SURVEY_FILM = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
 /** Only the canvas in the picture */
 const BARE = 'body *:not(:has(canvas)):not(canvas) { visibility: hidden !important }';
 /** The narrowest phone the HUD is laid out for */
@@ -132,7 +134,19 @@ const SHOTS = [
   ...[['match', 'match2017', SURVEY_PHOTO], ['plan', 'plan', SURVEY_SQUARE], ['courtyard', 'courtyard', DESKTOP], ['porch', 'porch', DESKTOP], ['tower', 'tower', DESKTOP], ['stack', 'stack', DESKTOP], ['aend', 'aEnd', DESKTOP], ['rear', 'rear', DESKTOP], ['far', 'rear&lod=far', DESKTOP], ['mid', 'courtyard&lod=mid', DESKTOP]].map(
     ([name, survey, device]) => ({ name: `block-${name}`, device, query: `autospawn&id=1&time=${name === 'plan' ? '12:00' : '15:00'}&survey=${survey}`, wait: 6, css: BARE })
   ),
-  // the rotunda's entrance from the courtyard (the reel's flare cut lands here): glass lobby by interior mapping, maroon canopy and columns
+  // the lobby: the drone clip's own frame (`lobby.matchCamera`, 16:9), then its left side, the corridors' mouths, the lifts, and the glass from the
+  // porch, by day; the first and the last again after dark
+  ...[['match', 'lobby'], ['left', 'lobbyLeft'], ['ring', 'lobbyRing'], ['a', 'lobbyA'], ['lifts', 'lobbyLifts'], ['c', 'lobbyC'], ['glass', 'lobbyGlass'], ['night', 'lobby', '20:30'], ['glass-night', 'lobbyGlass', '20:30']].map(
+    ([name, survey, time = '15:00']) => ({ name: `lobby-${name}`, device: SURVEY_FILM, query: `autospawn&id=1&time=${time}&survey=${survey}`, wait: 6, css: BARE })
+  ),
+  // the player in the lobby (spawned over its floor), by day, by night and on Smooth; the Directory and the Lift on a phone held sideways, upright and on a laptop
+  ...[['walk', '0,-18.4,0'], ['walk-night', '0,-18.4,0', '20:30'], ['walk-lift', '-3.2,-31.4,0.83'], ['walk-door', '0.1,-15.9,0'], ['walk-out', '0,-22,3.1416'], ['walk-board', '1.3,-24.4,-0.6'], ['walk-smooth', '0,-18.4,0', '15:00', '&lowspec=1']].map(
+    ([name, at, time = '15:00', more = '']) => ({ name: `lobby-${name}`, device: LANDSCAPE, query: `autospawn&touch=1&id=1&at=${at}&time=${time}${more}`, wait: 8 })
+  ),
+  ...[['directory', LANDSCAPE], ['directory-phone', PHONE], ['directory-desk', DESKTOP], ['lift', LANDSCAPE], ['lift-phone', PHONE], ['lift-desk', DESKTOP]].map(
+    ([name, device]) => ({ name: `lobby-ui-${name}`, device, query: `autospawn&id=1${device === DESKTOP ? '' : '&touch=1'}&at=0,-18.4,0&time=15:00&open=${name.split('-')[0]}`, wait: 8 })
+  ),
+  // the rotunda's entrance from the courtyard (the reel's flare cut lands here): the lobby's shell behind the glass, maroon canopy and columns
   // every printed sign shares one mesh and one shader (materials.ts createSignMaterial): each sheet once, the gate and the canteen after dark too
   { name: 'signs-gate-day', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=11:00', wait: 7 },
   { name: 'signs-gate-night', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=21:00', wait: 7 },
@@ -144,7 +158,7 @@ const SHOTS = [
   { name: 'entrance-dusk', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=18:45', wait: 7 },
   { name: 'entrance-night', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
   { name: 'entrance-side', device: DESKTOP, query: 'autospawn&id=1&at=5.5,-7.5,0.6&time=12:00', wait: 7 },
-  // Smooth draws the lobby as one lit tint (no traced room, materials.ts SURF_HIGH): it should still read as a lit lobby behind the doors
+  // on Smooth it should still read as a lit lobby behind the doors
   { name: 'entrance-smooth-noon', device: DESKTOP, query: 'autospawn&id=1&lowspec=1&at=1.6,-3.5,0&time=12:00', wait: 7 },
   { name: 'entrance-smooth-night', device: DESKTOP, query: 'autospawn&id=1&lowspec=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
   // BootCompile: the meter's program count is the same at the gate (the stone hidden, far away) and by the stone: nothing compiles on sight

@@ -19,6 +19,14 @@ import { CAMPUS_ANCHORS } from '../src/core/world/anchors';
 import { buildCampus } from '../src/core/world/build';
 import { SIGN_WALL } from '../src/core/world/build/gate';
 import * as BLOCK from '../src/core/world/build/mainBlock/footprint';
+import * as LOBBY from '../src/core/world/build/mainBlock/lobbyPlan';
+import { LOBBY_ART, LOBBY_SHEET } from '../src/core/world/build/mainBlock/lobbyAtlas';
+import { signLines } from '../src/core/world/build/mainBlock/lobbyPaint';
+import { DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_IDS, roomLabel } from '../src/core/data/mainBlockRooms';
+import { LOBBY_TAPS } from '../src/core/world/LobbyLayer';
+import { LAMP_EDGE, LOBBY_LAMPS_GLSL, insideLamps } from '../src/core/world/lobbyLamps';
+import { DirectoryWindow } from '../src/ui/mainBlock/DirectoryWindow';
+import { LiftWindow } from '../src/ui/mainBlock/LiftWindow';
 import { PAINT as BLOCK_PAINT } from '../src/core/world/build/mainBlock/kit';
 import * as BLOCK_LOD from '../src/core/world/build/mainBlock/mainBlockLOD';
 import { PORCH } from '../src/core/world/build/mainBlock/tower';
@@ -791,10 +799,10 @@ check('every destination can be walked to from the gate', unreachable.length ===
 }
 const escaped = walkable.filter(([x, z]) => !inWalkable(x, z, -1));
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
-// the block's own ground outline leaves out its two open doorways (the lobby's and the one under the stack), 1.5 m deep
-const GROUND_LINE = BLOCK.GROUND_OUTLINE.map(BLOCK.toCampus);
+// the block's own ground outline leaves out the lobby with its corridors' mouths, and the doorway under the stack, 1.5 m deep
+const GROUND_LINE = LOBBY.GROUND_OUTLINE.map(BLOCK.toCampus);
 const trespassing = walkable.filter(([x, z]) => pointInPolygon(x, z, GROUND_LINE) || pointInPolygon(x, z, POND_SPEC.shore));
-check('no route leads into the main block (past its two open doorways) or the pond', trespassing.length === 0, list(trespassing));
+check('no route leads into the main block (past the lobby and the doorway under the stack) or the pond', trespassing.length === 0, list(trespassing));
 
 // What you see is what you bump into: geometry at body height sits on a collider, and every collider on geometry
 {
@@ -8049,7 +8057,7 @@ console.log('\n== The measured main block ==');
   const curtain = tris.filter((t) => t.surf === SURF.CURTAIN);
   const facetRows = runs(curtain.filter((t) => front(facet, t) && t.y1 < J.tower.glassRangesY.L6[0]).map((t) => t.y0), 1.5);
   const lantern = curtain.some((t) => Math.hypot(t.c[0], t.c[2]) < 5 && t.y0 > J.tower.glassRangesY.L5[1]);
-  const ground = tris.some((t) => t.surf === SURF.LOBBY);
+  const ground = tris.some((t) => t.surf === SURF.INDOOR);
   const folds = [J.tower.glassRangesY.L2, J.tower.glassRangesY.L3, J.tower.glassRangesY.L4, J.tower.glassRangesY.L5].map(([y0, y1]) => curtain.some((t) => {
     const [x, z] = BLOCK.toTower([t.c[0], t.c[2]]);
     return t.y0 > y0 - 0.1 && t.y1 < y1 + 0.1 && Math.abs(x) < 2.5 && z > 3.4 && z < 4.6;
@@ -8099,7 +8107,7 @@ console.log('\n== The measured main block ==');
   // ---- Walkable: up the porch steps, in at both doorways, all along under the canopy
   const at = (tp: J2) => BLOCK.toCampus(BLOCK.fromTower(tp as [number, number]));
   const reachable = ([x, z]: J2, r = 0.45) => walkable.find(([wx, wz]) => Math.hypot(wx - x, wz - z) < r);
-  const door = at([0, BLOCK.GROUND_GLASS.right[0][1] - BLOCK.DOORWAY.depth / 2]);
+  const door = BLOCK.toCampus(BLOCK.lobby([0, 0.75]));
   const under = [-6.5, -4, -1.5, 1.5, 4, 6.5].map((x) => at([x, 6.4]));
   const stackIn: J2 = [STACK_DOORWAY.at[0] - STACK_DOORWAY.out[0] * 0.5, STACK_DOORWAY.at[1] - STACK_DOORWAY.out[1] * 0.5];
   const steps = PORCH.map((s) => at([0, s.z + s.r - 0.35]));
@@ -8121,7 +8129,7 @@ console.log('\n== The measured main block ==');
     const drawn = (z: number) => {
       scene.updateDetail(new THREE.Vector3(0, 2, z));
       const g = mesh.geometry;
-      const n = Math.min(g.index!.count, g.drawRange.count) / 3;
+      const n = Math.min(g.index!.count - g.drawRange.start, g.drawRange.count) / 3;
       return { n, parts: parts.visible ? parts.count : 0, mesh: mesh.visible };
     };
     const back = (d: number) => { let z = 0; while (BLOCK_LOD.blockDistance(0, 2, z) < d) z += 1; return z; };
@@ -8144,6 +8152,190 @@ console.log('\n== The measured main block ==');
   const shot = surveyShot('match2017');
   check('?survey= works on Preview and the local server only, and the college\'s film is ignored by git',
     /isPreviewHost\(\) && hasArrived \? surveyShot\(/.test(app) && !!shot && surveyShot('constructor') === null && Math.abs(shot.fov - J.matchCamera2017.verticalFovDeg) < 1e-6 && /^tmp_infra\/\s*$/m.test(readFileSync('.gitignore', 'utf8')));
+}
+
+// ================================================================ The main block's lobby (docs/main-block-spec, `lobby`)
+console.log('\n== The lobby of the main block ==');
+{
+  type RawWing = { rooms: Array<{ no: string; name: string | null }>; unnumbered?: string[] };
+  const raw = JSON.parse(readFileSync('docs/main-block-spec/main_block_rooms.json', 'utf8')) as { floors: Record<string, Record<string, RawWing>>; directoryBoard: Record<string, Record<string, string[]>> };
+  const J = BLOCK.LAYOUT.lobby;
+  const { toCampus, lobby, units } = BLOCK;
+  const here = (r: number, i: number) => toCampus(lobby([r, i]));
+
+  // ---- The rooms: what the college's signs say, and not a word more
+  const cells = FLOOR_IDS.flatMap((f) => WING_IDS.map((w) => ({ f, w, cell: DIRECTORY[f][w], src: raw.floors[f][w] })));
+  const nos = cells.flatMap(({ cell }) => cell.rooms.map((r) => r.no));
+  const broken = cells.filter(({ f, cell, src }) => JSON.stringify(cell.rooms) !== JSON.stringify(src.rooms.map(({ no, name }) => ({ no, name }))) || cell.unnumbered.length !== (src.unnumbered ?? []).length ||
+    cell.rooms.some((r) => !new RegExp(`^${f}\\d\\d$`).test(r.no) || (r.name !== null && !r.name.trim())));
+  check('the room list is whole: five floors of three wings, every number on its own floor and used once',
+    cells.length === 15 && broken.length === 0 && new Set(nos).size === nos.length && Object.keys(raw.floors).length === 5 && FLOOR_IDS.every((f) => WING_IDS.every((w) => JSON.stringify(LOBBY_BOARD[f][w]) === JSON.stringify(raw.directoryBoard[f][w]))),
+    broken.map((b) => b.f + b.w).join(', ') || `${nos.length} rooms`);
+  const unread = cells.flatMap(({ cell }) => cell.rooms.filter((r) => r.name === null));
+  // what the windows really show, floor by floor
+  const said = (el: any): string[] => {
+    if (el === null || el === undefined || typeof el === 'boolean') return [];
+    if (typeof el !== 'object') return [String(el)];
+    if (Array.isArray(el)) return el.flatMap(said);
+    return typeof el.type === 'function' ? said(el.type(el.props)) : said(el.props?.children);
+  };
+  const words = new Set([...cells.flatMap(({ cell }) => [...cell.rooms.flatMap((r) => [r.no, r.name ?? r.no, roomLabel(r)]), ...cell.unnumbered])]);
+  const shown = FLOOR_IDS.map((f) => said(<DirectoryWindow onClose={() => undefined} start={f} />));
+  const lifts = FLOOR_IDS.map((f) => said(<LiftWindow onClose={() => undefined} onClass={() => undefined} start={f} />));
+  const holes: string[] = [];
+  FLOOR_IDS.forEach((f, k) => WING_IDS.forEach((w) => {
+    for (const r of DIRECTORY[f][w].rooms) {
+      const at = shown[k].indexOf(r.no);
+      const after = shown[k][at + 1];
+      if (at < 0 || (r.name ? after !== r.name : words.has(after) && !nos.includes(after) && !DIRECTORY[f][w].unnumbered.includes(after))) holes.push(`directory ${r.no}`);
+      if (!lifts[k].some((t) => t.split(' · ').includes(roomLabel(r)))) holes.push(`lift ${r.no}`);
+    }
+    for (const u of DIRECTORY[f][w].unnumbered) if (!shown[k].some((t) => t.split(' · ').includes(u))) holes.push(`directory ${f}${w} ${u}`);
+  }));
+  check('the Directory and the lift list every room of every floor as the signs do; a room nobody has read shows its number and nothing else', unread.length > 0 && unread.every((r) => roomLabel(r) === r.no) && holes.length === 0,
+    holes.slice(0, 5).join(', ') || `${unread.length} rooms by number alone`);
+  const soon = COPY.general.lobby.lift.soon;
+  check('the lift offers the classroom that exists (the concept, Bench Dodge) on every floor, and says "Coming soon" over each of the four that are not built',
+    lifts.every((t) => t.includes(COPY.general.lobby.lift.concept) && t.includes(COPY.general.lobby.lift.dodge)) && soon === 'Coming soon' && lifts.map((t) => t.includes(soon)).join() === 'false,true,true,true,true');
+  const signs = (['A', 'B', 'C'] as const).map((w) => signLines(DIRECTORY.G[w]));
+  const printed = signs.flat().map((l) => l.trim());
+  const known = new Set(cells.flatMap(({ cell }) => [...cell.rooms.flatMap((r) => (r.name ? r.name.split(' / ').flatMap((n, i) => [i ? n : `${r.no} - ${n}`]) : [r.no])), ...cell.unnumbered]).map((t) => t.toUpperCase()));
+  const paint = readFileSync('src/core/world/build/mainBlock/lobbyPaint.ts', 'utf8');
+  check('the hanging signs print the ground floor\'s rooms from the same list, and nothing in the lobby carries a phone number or a person\'s name',
+    printed.every((l) => known.has(l)) && printed.some((l) => l.startsWith('G01')) && signs[2].some((l) => l.startsWith('G17')) && ![paint, readFileSync('src/core/world/build/mainBlock/lobby.ts', 'utf8'), JSON.stringify(COPY.general.lobby), JSON.stringify(COPY.local.lobby)].some((t) => /\d{8,}|\d{5}[ -]\d{5}|\b(Dr|Mr|Mrs|Ms|Prof)\.? [A-Z]/.test(t.replace(/#[0-9a-f]{6}/gi, ''))) && !/<img|new Image|\.(png|jpe?g|mp4|webp)/.test(paint),
+    printed.filter((l) => !known.has(l)).join(', ') || `${printed.length} lines`);
+
+  // ---- One sheet for the board, the signs and the plates
+  const art = Object.entries(LOBBY_ART) as Array<[string, readonly [number, number, number, number]]>;
+  const clash = art.flatMap(([a, [x, y, w, h]], i) => [
+    ...(x < 0 || y < 0 || x + w > LOBBY_SHEET || y + h > LOBBY_SHEET ? [`${a} off the sheet`] : []),
+    ...art.slice(i + 1).filter(([, [u, v, p, q]]) => x < u + p && u < x + w && y < v + q && v < y + h).map(([b]) => `${a} over ${b}`),
+  ]);
+  check('one canvas holds the directory board, the three wing signs, the lift plates and the letters, none over another', clash.length === 0 && ['board', 'signA', 'signB', 'signC', 'lift1', 'lift2', 'lettering'].every((k) => k in LOBBY_ART) && SIGN_SHEETS.includes('lobby'), clash.join(', '));
+
+  // ---- The camera of the drone clip, and the numbers from the JSON
+  const m = J.matchCamera;
+  const shot = surveyShot('lobby');
+  const [mx, mz] = here(m.position[0], m.position[1]);
+  const fwd = new THREE.Vector3(0, 0, -1);
+  if (shot) fwd.applyQuaternion(shot.quaternion);
+  const bearing = ((J.frame.axisBearing + m.yawRightDeg) * Math.PI) / 180;
+  const [bx, bz] = toCampus([Math.sin(bearing), -Math.cos(bearing)]);
+  const [ox, oz] = toCampus([0, 0]);
+  const flat = Math.hypot(fwd.x, fwd.z) || 1;
+  check('?survey=lobby stands where the drone clip was filmed (lobby.matchCamera) and looks the same way, with the same lens',
+    !!shot && Math.hypot(shot.position.x - mx, shot.position.z - mz) < 1e-3 && Math.abs(shot.position.y - units(BLOCK.LAYOUT.levels.plinthY + m.position[2])) < 1e-3 && Math.abs(shot.fov - m.verticalFovDeg) < 1e-6 &&
+    (fwd.x * (bx - ox) + fwd.z * (bz - oz)) / flat / Math.hypot(bx - ox, bz - oz) > 0.9999 && Math.abs((Math.asin(-fwd.y) * 180) / Math.PI - m.pitchDownDeg) < 0.05);
+  const plan = readFileSync('src/core/world/build/mainBlock/lobbyPlan.ts', 'utf8');
+  check('what nobody has measured is marked: the lifts are est, and C\'s corridor says "TODO: verify C corridor alignment"', /TODO: verify C corridor alignment/.test(plan) && /export const EST = \{/.test(plan) && /est position/.test(plan));
+
+  // ---- Where it can be walked
+  const room = LOBBY.ROOM.map(toCampus);
+  const floorY = units(BLOCK.LAYOUT.levels.plinthY);
+  const inRoom = walkable.filter(([x, z, y]) => pointInPolygon(x, z, room) && Math.abs(y - floorY) < 0.05);
+  const near = ([x, z]: readonly [number, number], r: number) => inRoom.some(([wx, wz]) => Math.hypot(wx - x, wz - z) < r);
+  const middle = (pts: readonly (readonly [number, number])[]) => toCampus([pts.reduce((n, q) => n + q[0], 0) / pts.length, pts.reduce((n, q) => n + q[1], 0) / pts.length]);
+  const places: Record<string, readonly [number, number]> = {
+    'the doorway': here(0, 0.9), 'the middle of the ring': toCampus(LOBBY.RING.centre), 'the directory board': [LOBBY.BOARD_SPOT.x, LOBBY.BOARD_SPOT.z], 'the lifts': [LOBBY.LIFT_SPOT.x, LOBBY.LIFT_SPOT.z],
+    'A\'s corridor': middle(LOBBY.CORRIDORS.A), 'B\'s corridor': middle(LOBBY.CORRIDORS.B), 'C\'s corridor': middle(LOBBY.CORRIDORS.C),
+  };
+  const cut = Object.entries(places).filter(([, q]) => !near(q, 0.45)).map(([k]) => k);
+  check('on foot from the gate: in through the glass doors to the ring, the board, the lifts and all three corridor mouths', cut.length === 0 && inRoom.length > 300, cut.join(', ') || `${num(inRoom.length * STEP * STEP)} square units of floor`);
+  // solid things: nobody stands in them, nobody passes the glass beside the doors or the walls
+  const poly = (pts: readonly (readonly [number, number])[]) => pts.map((q) => toCampus([q[0], q[1]]));
+  const things: Array<[string, Array<[number, number]>]> = [
+    ['reception desk', poly([...LOBBY.DESK_FRONT, ...[...LOBBY.DESK_BACK].reverse()])], ...LOBBY.BENCHES.map((b, i): [string, Array<[number, number]>] => [`bench ${i + 1}`, poly(b)]),
+  ];
+  const through = things.filter(([, q]) => walkable.some(([x, z, y]) => y < 2 && pointInPolygon(x, z, q))).map(([k]) => k);
+  const glass = [LOBBY.GLASS_LINES.left, LOBBY.GLASS_LINES.right].flatMap((l) => l.slice(1).flatMap((e, i) => Array.from({ length: 9 }, (_, k): [number, number] => toCampus([l[i][0] + ((e[0] - l[i][0]) * (k + 0.5)) / 9, l[i][1] + ((e[1] - l[i][1]) * (k + 0.5)) / 9]))));
+  const open = glass.filter(([x, z]) => !hitAt(x, z, 0.05, floorY));
+  const columns = LOBBY.INNER_COLUMNS.map(toCampus).filter(([x, z]) => !hitAt(x, z, 0.05, floorY));
+  const [boardAt, slatsAt] = [middle([LOBBY.BOARD.a, LOBBY.BOARD.e]), middle(LOBBY.SLATS)];
+  const walls = LOBBY.ROOM_WALLS.filter((w) => { const [x, z] = middle([w.a, w.e]); const [cx, cz] = toCampus(BLOCK.offWall(w.a, w.e, Math.hypot(w.e[0] - w.a[0], w.e[1] - w.a[1]) / 2, -0.12)); return !hitAt(x, z, 0.12, floorY) && !hitAt(cx, cz, 0.12, floorY); }).length;
+  check('the reception desk, the benches, the columns, the board, the slats, the walls and the glass beside the doors all stop you',
+    through.length === 0 && open.length === 0 && columns.length === 0 && !!hitAt(...boardAt, 0.05, floorY) && !!hitAt(...slatsAt, 0.05, floorY) && walls === 0 && !hitAt(...here(0, 0), 0.3, floorY),
+    [...through, open.length && `${open.length} gaps in the glass`, columns.length && 'columns', walls && `${walls} walls`].filter(Boolean).join(', ') || `${solids.length} solids on the campus`);
+  const wrongIn = inRoom.filter(([x, z, y]) => !LOBBY.inLobby(x, y + 0.8, z, true)).length + walkable.filter(([x, z, y]) => LOBBY.inLobby(x, y + 0.8, z, false) && !pointInPolygon(x, z, room)).length;
+  check('the room knows who is in it: the whole floor, not the porch or the roof, with a step to spare in the doorway against flicker',
+    wrongIn === 0 && !LOBBY.inLobby(...((q) => [q[0], 1.2, q[1]] as const)(here(0, -2))) && !LOBBY.inLobby(...((q) => [q[0], 12, q[1]] as const)(here(0, 8))) && LOBBY.inLobby(here(0, 0)[0], 1.2, here(0, 0)[1], true) && !LOBBY.inLobby(here(0, 0)[0], 1.2, here(0, 0)[1], false), `${wrongIn} wrong`);
+
+  // ---- The board and the lifts answer E, the button and a tap; so does nothing else near them
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const b = LOBBY.BOARD_SPOT;
+  const l = LOBBY.LIFT_SPOT;
+  const face = (q: readonly [number, number]) => !hitAt(q[0], q[1], BODY, floorY);
+  check('E, the button or a tap opens the Directory at the board and the lift\'s floors at the lifts, with words in both voices',
+    spotNear(b.x, b.z) === 'directory' && spotNear(l.x, l.z) === 'lift' && spotNear(...here(0, 6)) === null && face([b.x, b.z]) && face([l.x, l.z]) &&
+    Math.hypot(LOBBY_TAPS.directory.position[0] - b.x, LOBBY_TAPS.directory.position[2] - b.z) < 1.2 && Math.hypot(LOBBY_TAPS.lift.position[0] - l.x, LOBBY_TAPS.lift.position[2] - l.z) < 1.8 && app.includes('<LobbyLayer onDirectory={openDirectory} onLift={openLift} />') &&
+    app.includes("openWindow === 'directory' && <DirectoryWindow") && app.includes("openWindow === 'lift' && <LiftWindow onClass={liftToClass}") && COPY.general.hud.spots.directory !== COPY.local.hud.spots.directory && COPY.general.hud.spots.lift !== COPY.local.hud.spots.lift);
+  const lit = ['src/core/characters/heroRig.ts', 'src/core/characters/avatarMesh.ts', 'src/core/world/dogModel.ts', 'src/core/world/pattaniRig.ts'].filter((f) => !/\$\{LOBBY_LAMPS_GLSL\}/.test(readFileSync(f, 'utf8')) || !/lobbyLamps\(vViewPosition, vNormal\)/.test(readFileSync(f, 'utf8')));
+  const lampTop = LOBBY.LOBBY_LIGHT.top;
+  const strayLight = walkable.filter(([x, z, y]) => y < lampTop && z < LOBBY.LOBBY_LIGHT.glass && insideLamps(x, z) > 0.02 && distToSolid(x, z, { pts: room } as never) > 1.1); // a step from the glass, some of it falls on you
+  const dark = inRoom.filter(([x, z]) => insideLamps(x, z) < 0);
+  check('people in the lobby stand in its lamp light with no light object, and nobody outside does', lit.length === 0 && LAMP_EDGE.length < 14 && (LOBBY_LAMPS_GLSL.match(/d = min\(/g) ?? []).length === LAMP_EDGE.length && !/- -|NaN/.test(LOBBY_LAMPS_GLSL) && strayLight.length === 0 && dark.length === 0,
+    lit.join(', ') || `${LAMP_EDGE.length} edges; ${strayLight.length} spots lit outside, ${dark.length} dark inside${strayLight.length ? `: ${strayLight.slice(0, 5).map((q) => q.map((v) => v.toFixed(1)).join(' ')).join(', ')}` : ''}`);
+
+  // ---- What it costs: the dearest frame anywhere inside, with everything a season can add, a shadow redraw and seven other players
+  const wasView = { drone: detailView.drone, fast: detailView.fast, focus: detailView.focus.clone() };
+  for (const [tier, scene] of [['Full', full], ['Fast', low]] as const) {
+    const pick = <T,>(k: { full: T; fast: T }) => (scene === full ? [k.full, k.fast] : [k.fast, k.full]);
+    for (const k of [sheruTiers, bikeTiers, sleighTiers, nyTiers] as Array<{ full: THREE.Object3D; fast: THREE.Object3D }>) { const [on, off] = pick(k); on.visible = true; off.visible = false; }
+    detailView.drone = false;
+    detailView.fast = scene === low;
+    const lobbyMesh = scene.group.children.find((o) => o.name === 'chunk-lobby') as THREE.Mesh;
+    const blockMesh = scene.group.children.find((o) => o.name === 'chunk-mainBlock') as THREE.Mesh;
+    const worst = { calls: 0, tris: 0, at: '', names: [] as string[] };
+    const view = { calls: 0, frames: 0 };
+    const faults: string[] = [];
+    const stand = inRoom.filter((_, i) => i % 9 === 0);
+    stand.push(...inRoom.filter(([x, z]) => Math.hypot(x - here(0, 1.5)[0], z - here(0, 1.5)[1]) < 1.2).slice(0, 6));
+    for (const [x, z, y] of stand) {
+      stoneAtWorst(x);
+      aimSun(sun, day, x, z);
+      sun.shadow.updateMatrices(sun);
+      detailView.focus.set(x, y + 0.9, z);
+      let shadow: { calls: number; tris: number; names: string[] } | null = null;
+      // from the eyes, then behind the player as far as the room (or the glass, which the camera looks through) lets it
+      for (const back of [0, 1.8, 4.6]) for (let yaw = 0; yaw < 16; yaw++) {
+        const a = (yaw / 16) * Math.PI * 2;
+        const cam = new THREE.PerspectiveCamera(back ? 46 : VIEW_MODES.first.fov[0], 2.2, 0.25, 900);
+        cam.position.set(x + Math.sin(a) * back, y + (back ? 1.5 + back * 0.12 : 1.35), z + Math.cos(a) * back);
+        const outside = back > 0 && cam.position.z > LOBBY.LOBBY_LIGHT.glass;
+        if (back && !outside && !LOBBY.inLobby(cam.position.x, cam.position.y, cam.position.z, true)) continue;
+        cam.lookAt(x - (back ? 0 : Math.sin(a)), y + (back ? 1.2 : 1.35), z - (back ? 0 : Math.cos(a)));
+        cam.updateMatrixWorld();
+        scene.updateDetail(cam.position);
+        if (LOBBY.inLobby(x, y + 0.9, z) && (!lobbyMesh.visible || blockMesh.geometry.drawRange.start === 0)) faults.push(`the shell shows at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        const [c, x2] = [cost(scene.group, cam), cost(extras, cam)];
+        if (!shadow) {
+          scene.refreshShadows(sun.shadow.camera);
+          const [s1, s2] = [cost(scene.group, sun.shadow.camera, true), cost(extras, sun.shadow.camera, true)];
+          shadow = { calls: s1.calls + s2.calls, tris: s1.tris + s2.tris, names: [...s1.names, ...s2.names] };
+        }
+        const calls = c.calls + x2.calls + AVATAR_CALLS + shadow.calls + HERO_REMOTES;
+        view.calls = Math.max(view.calls, c.calls + x2.calls + AVATAR_CALLS + HERO_REMOTES);
+        view.frames++;
+        if (calls > worst.calls) Object.assign(worst, { calls, at: `${x.toFixed(1)}, ${z.toFixed(1)}, ${back} back`, names: [...c.names, ...x2.names, ...shadow.names.map((n) => `${n} (shadow)`)] });
+        worst.tris = Math.max(worst.tris, c.tris + x2.tris + shadow.tris);
+      }
+    }
+    console.log(`INFO  ${tier} lobby profile: ${worst.calls} at ${worst.at}: ${tally(worst.names)}`);
+    check(`${tier}: the dearest frame inside the lobby stays within ${ROOMY_CALLS} draw calls too, with a shadow redraw, a season's own and ${HERO_REMOTES} other players`, worst.calls <= ROOMY_CALLS && view.frames > 300,
+      `${worst.calls} with the shadow redraw, ${view.calls} without, at ${worst.at}; ${num(worst.tris)} triangles over ${num(view.frames)} views`);
+    // outside: the shell rides in the block's own call, so a look in through the glass costs nothing
+    detailView.focus.set(0, 0.9, -9);
+    scene.updateDetail(new THREE.Vector3(0, 2.2, -5));
+    const outside = [lobbyMesh.visible, blockMesh.geometry.drawRange.start];
+    const shellTris = campus.mainBlock.shellCount / 3;
+    const hiddenAgain = ['chunk-auditorium', 'trees-far-north', 'pond'].filter((k) => !scene.group.children.find((o) => o.name === k)!.visible);
+    check(`${tier}: outside, only the peek-through shell is drawn, inside the block's own draw call; inside, the whole room in its place, never both, and the campus comes back on the way out`,
+      faults.length === 0 && outside[0] === false && outside[1] === 0 && shellTris > 200 && shellTris < 9000 && hiddenAgain.length === 0, faults[0] ?? (hiddenAgain.join(', ') || `shell ${num(shellTris)} triangles, room ${num(trisOf(lobbyMesh))}`));
+    scene.updateDetail(new THREE.Vector3(0, 2, 8));
+  }
+  detailView.drone = wasView.drone;
+  detailView.fast = wasView.fast;
+  detailView.focus.copy(wasView.focus);
+  check('outside, Fast stays within 50 draw calls at its dearest frame', worstCalls['low-spec'].frame + HERO_REMOTES <= 50, `${worstCalls['low-spec'].frame + HERO_REMOTES}, Full ${worstCalls['full detail'].frame + HERO_REMOTES}`);
 }
 
 // ---- HUD (overnight Phase 1): the contextual action slot and sheet focus

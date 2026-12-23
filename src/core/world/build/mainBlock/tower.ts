@@ -3,6 +3,7 @@ import {
   COLUMNS, DOORWAY, GROUND_GLASS, HALO_METRES, LAYOUT, MURAL, ROOF_Y, TOWER_FRONT, TOWER_TURN, frontBay, lobbyInTower, offsetLine, toTower,
 } from './footprint';
 import { PAINT, sheet, shelf, type BlockKit } from './kit';
+import { HEIGHTS, outsideGlass } from './lobbyPlan';
 
 const T = LAYOUT.tower;
 const E = LAYOUT.lobby;
@@ -169,7 +170,8 @@ function buildTop(k: BlockKit): void {
     const a = ((i + 0.5) / 16) * Math.PI * 2;
     k.bar(1, PAINT.steel, [Math.cos(a) * (R - 0.1), HALO_METRES - 0.12, Math.sin(a) * (R - 0.1)], [Math.cos(a) * H, HALO_METRES, Math.sin(a) * H], 0.07);
   }
-  k.solid('building', body, SOFFIT, top);
+  // the lobby is open up to level 3: the tower's body stands over that
+  k.solid('building', body, FLOOR + HEIGHTS.top, top);
   k.solid('building', round(0, 0, R, 0, 2 * Math.PI * 0.9375, 15), top, yTop);
   k.solid('building', lift, ROOF_Y, 27.0);
 }
@@ -202,7 +204,9 @@ function buildCanopy(k: BlockKit): void {
   const top = rims[profile.length - 1];
   b.mat(SURF.RIBBED, '#96404f').poly([...top, [9.0, -0.3], [-6.6, 0.8]], y1);
   const under = rims[0];
-  b.mat(SURF.PAINT, '#7d2536').poly([...under, [9.4, -0.6], [9.6, -3.9], [2.5, 3.0], [-2.5, 3.0], [-6.7, 0.8]], y0, [], true);
+  // up to the glass, not over it: behind it the lobby is open three storeys up
+  const glass = [...[...GROUND_GLASS.right].reverse(), ...[...GROUND_GLASS.left].reverse()];
+  b.mat(SURF.PAINT, '#7d2536').poly([...under, [9.4, -0.6], MURAL.e, ...glass, [-6.7, 0.8]], y0, [], true);
   fine.mat(SURF.PAINT, '#54121f');
   for (let i = 3; i < seg - 1; i += 2) {
     const [x, z] = under[i];
@@ -211,7 +215,7 @@ function buildCanopy(k: BlockKit): void {
     const [s, w] = [5.7 / l, 0.02];
     fine.quad([x * s - dz * w, y0 - 0.006, z * s + dx * w], [x * s + dz * w, y0 - 0.006, z * s - dx * w], [x + dz * w, y0 - 0.006, z - dx * w], [x - dz * w, y0 - 0.006, z + dx * w]);
   }
-  k.solid('building', [...canopyRim(0, 12), [6, 2], [-6, 2]], y0, y1);
+  k.solid('building', [...canopyRim(0, 12), ...glass], y0, y1);
 }
 
 /** Curved black granite steps, the frameless glass wall with its two doors standing open, and the plants beside them */
@@ -226,7 +230,7 @@ function buildEntrance(k: BlockKit): void {
     const under = i ? PORCH[i - 1].y : 0;
     b.mat(SURF.GLOSS, '#1d2024');
     sheet(b, line, under, p.y, { centre: [0, p.z] });
-    b.mat(SURF.GLOSS, i === 2 ? '#2b2e33' : '#34383d').poly([...line, [0, 1]], p.y);
+    b.mat(SURF.GLOSS, i === 2 ? '#2b2e33' : '#34383d').poly(i === 2 ? outsideGlass(line) : [...line, [0, 1]], p.y);
     k.solid('ground', [...line.filter((_, j) => j % 2 === 0), [0, 1]], 0, p.y);
     // small white lights set in each riser, about every 2 m
     const n = Math.floor((p.r * 150 * DEG) / 2);
@@ -244,37 +248,26 @@ function buildEntrance(k: BlockKit): void {
   const mat = (E.porch.mat as unknown as P2[]).map(lobbyInTower);
   fine.mat(SURF.PAINT, '#3a3030').poly(mat, FLOOR + 0.012);
 
-  // ---- Glass: the lobby behind it is traced by the shader, so the doorway's own three sides show the same room without a seam
-  b.mat(SURF.LOBBY, '#ffffff');
+  // ---- Glass: the panes themselves are blended quads with the printed signs (lobbySigns.ts); here is their steel
   const z = GROUND_GLASS.right[0][1];
   const D = DOORWAY;
-  const inset = z - D.depth;
-  sheet(b, GROUND_GLASS.left, FLOOR, SOFFIT);
-  sheet(b, GROUND_GLASS.right, FLOOR, SOFFIT);
-  sheet(b, [GROUND_GLASS.left[2], [-D.half, z]], FLOOR, SOFFIT, { u0: -2.4 });
-  sheet(b, [[D.half, z], GROUND_GLASS.right[0]], FLOOR, SOFFIT, { u0: D.half });
-  sheet(b, [[-D.half, z], [D.half, z]], HEAD, SOFFIT, { u0: -D.half });
-  b.mat(SURF.LOBBY, '#ffffff', 1);
-  sheet(b, [[-D.half, z], [-D.half, inset], [D.half, inset], [D.half, z]], FLOOR, HEAD);
-  b.poly([[-D.half, z], [-D.half, inset], [D.half, inset], [D.half, z]], HEAD, [], true);
-  b.poly([[-D.half, z], [-D.half, inset], [D.half, inset], [D.half, z]], FLOOR + 0.004);
-  k.solid('ground', [[-D.half, z], [-D.half, inset], [D.half, inset], [D.half, z]], 0, FLOOR);
   // A's wall ends a little short of the glass: a white return closes the corner behind the outer column
   b.mat(SURF.PLASTER, PAINT.white);
   sheet(b, [TOWER_FRONT.left[0], GROUND_GLASS.left[0]], 0, SOFFIT);
   // slim steel: the transom at door height, the frame of the opening, the edges of the glass
   b.mat(SURF.GLOSS, '#8b9298').box(0, HEAD, z, 4.9, 0.07, 0.07, { bottom: true });
+  fine.mat(SURF.GLOSS, '#8b9298');
+  for (const l of [GROUND_GLASS.left, GROUND_GLASS.right]) for (let i = 0; i < 2; i++) {
+    const [p, q] = [l[i], l[i + 1]];
+    fine.bar([p[0], FLOOR + 0.02, p[1]], [q[0], FLOOR + 0.02, q[1]], 0.05).bar([p[0], SOFFIT - 0.03, p[1]], [q[0], SOFFIT - 0.03, q[1]], 0.05);
+    fine.bar([q[0], FLOOR, q[1]], [q[0], SOFFIT, q[1]], 0.045);
+  }
   for (const s of [-1, 1]) {
     fine.mat(SURF.GLOSS, '#8b9298').box(s * D.half, FLOOR, z, 0.05, HEAD - FLOOR, 0.05, { top: false });
     // ---- A frameless leaf, open outwards at a right angle, with its handle and the round sticker (a plain seal: no crest is copied)
     const x = s * (D.half + 0.04);
     const [z0, z1] = [z + 0.04, z + 1.0];
-    b.mat(SURF.CURTAIN, '#7f959c', 90 + s);
-    const leaf = (a: P2, c: P2) => sheet(b, [a, c], FLOOR + 0.03, HEAD - 0.03, { v: [0.99, 2.7], u0: 0.03, pitch: 0.86 });
-    leaf([x - 0.02, z0], [x - 0.02, z1]);
-    leaf([x + 0.02, z1], [x + 0.02, z0]);
-    leaf([x - 0.02, z1], [x + 0.02, z1]);
-    b.mat(SURF.GLOSS, PAINT.steel);
+    fine.mat(SURF.GLOSS, '#8b9298').box(x, FLOOR + 0.01, (z0 + z1) / 2, 0.045, 0.07, z1 - z0, { bottom: true }).box(x, HEAD - 0.07, (z0 + z1) / 2, 0.045, 0.05, z1 - z0, { bottom: true });
     for (const o of [-0.075, 0.075]) fine.mat(SURF.GLOSS, PAINT.steel).bar([x + o, FLOOR + 0.75, z1 - 0.14], [x + o, FLOOR + 1.55, z1 - 0.14], 0.045, 6);
     for (const f of [-1, 1]) for (const [r, colour, off] of [[0.14, PAINT.maroon, 0.026], [0.095, '#f2efe6', 0.03], [0.05, PAINT.yellow, 0.034]] as const) {
       const at = (j: number): P3 => [x + f * off, FLOOR + 1.5 + Math.sin((j / 12) * 2 * Math.PI) * r, (z0 + z1) / 2 - f * Math.cos((j / 12) * 2 * Math.PI) * r];

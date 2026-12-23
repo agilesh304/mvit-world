@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sharedUniforms } from './materials';
 import type { DogAnim } from './dogRig';
 import type { DogPose } from './dog';
+import { LOBBY_LAMPS_GLSL } from './lobbyLamps';
 
 /**
  * Biscuit's body from a model: Quaternius's low-poly dog (CC0, `public/models/dog.glb`, EXT_meshopt_compression + KHR_mesh_quantization),
@@ -514,7 +515,7 @@ function createDogModelMaterial(u: DogModelUniforms): THREE.MeshLambertMaterial 
       .replace('#include <common>', `#include <common>\nattribute float glow;\nvarying float vGlow;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = glow;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vGlow;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uGlint;\nuniform float uWarm;`)
+      .replace('#include <common>', `#include <common>\nvarying float vGlow;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uGlint;\nuniform float uWarm;\n${LOBBY_LAMPS_GLSL}`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -522,6 +523,7 @@ function createDogModelMaterial(u: DogModelUniforms): THREE.MeshLambertMaterial 
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.4 * rim);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * (0.16 + uWarm);
+          totalEmissiveRadiance += diffuseColor.rgb * lobbyLamps(vViewPosition, vNormal);
           // 1: a catchlight or the tag, a little lit; 2: the heart
           totalEmissiveRadiance += diffuseColor.rgb * (step(0.5, vGlow) * step(vGlow, 1.5) * 0.45 + step(1.5, vGlow) * uGlint * 3.2);
         }`

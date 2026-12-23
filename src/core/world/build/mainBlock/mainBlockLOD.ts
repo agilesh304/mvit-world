@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { GeoBuilder, SURF, pointInPolygon, type P2, type P3 } from '../../geo';
 import {
-  A_WALLS, COLUMNS, C_WALLS, HALO_METRES, LAYOUT, OUTLINE, PROW, ROOF_ROOM_OUTLINES, ROOF_Y, SITE, STACK_S, TOWER_FRONT, TOWER_TURN, TURRETS, WALL_LINE, WALL_TOP, Y8, YELLOW_S,
+  A_WALLS, COLUMNS, C_WALLS, HALO_METRES, LAYOUT, OUTLINE, PROW, ROOF_ROOM_OUTLINES, ROOF_Y, STACK_S, TOWER_FRONT, TOWER_TURN, TURRETS, WALL_LINE, WALL_TOP, Y8, YELLOW_S,
   curveAt, dist, floorY, frontBay, offWall, toCampus, units,
 } from './footprint';
 import { RAISED_TOP } from './facade';
-import { PAINT, sheet, type BlockPart } from './kit';
+import { PAINT, pushSite, sheet, type BlockPart } from './kit';
 import { solarPanel, solarRows } from './roof';
 import { LEVELS, canopyRim } from './tower';
 
@@ -26,8 +26,9 @@ const GAP = units(6);
 export const blockLod: { force: BlockLevel | null } = { force: null };
 
 export interface MainBlockGeometry {
-  /** walls, glass, tower, roofs: `coreCount` indices first, the fine detail after them */
+  /** the lobby's shell (`shellCount` indices), then walls, glass, tower and roofs (`coreCount`), then the fine detail */
   near: THREE.BufferGeometry;
+  shellCount: number;
   coreCount: number;
   far: THREE.BufferGeometry;
   /** unit boxes, the parts that stay longest first */
@@ -57,6 +58,12 @@ export function blockLevel(d: number, was: BlockLevel, reach: { near: number; fa
 
 export const partCount = (parts: readonly BlockPart[], level: BlockLevel, high: boolean): number =>
   level === 'far' ? 0 : level === 'near' ? parts.length : parts.filter((p) => p.tier <= (high ? 1 : 0)).length;
+
+/** Which stretch of `near`'s index is drawn: the fine detail only close up, the lobby's shell unless the whole room is there in its place */
+export function blockRange(g: Pick<MainBlockGeometry, 'shellCount' | 'coreCount'>, level: BlockLevel, room: boolean): [start: number, count: number] {
+  const start = room ? g.shellCount : 0;
+  return [start, level === 'near' ? Infinity : g.shellCount + g.coreCount - start];
+}
 
 /** The repeated parts as one instanced mesh: one draw call for every ledge, beam, slat, post, rail and leg of the block */
 export function createParts(parts: readonly BlockPart[], material: THREE.Material): THREE.InstancedMesh {
@@ -98,7 +105,7 @@ export function partsCaster(parts: readonly BlockPart[]): THREE.BufferGeometry {
 /** The far massing: the same plan and heights from the same JSON, its windows drawn by the neighbours' façade shader */
 export function buildMassing(): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.push(SITE.x, 0, SITE.z, -SITE.turn, SITE.scale);
+  pushSite(b);
   // the shader's storey is 2.75 units high: v is stretched a hair so that ours fall on it
   const v = (y: number) => ((y - LAYOUT.levels.plinthY) / LAYOUT.levels.floorToFloor) * 2.75;
   const accent = (hex: string) => parseInt(hex.slice(1), 16);
