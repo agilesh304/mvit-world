@@ -1,9 +1,26 @@
 # Handoff
 
-_Last updated: 2026-12-23 (the measured Main Block, PASS 1, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-23 (the Main Block's walkable lobby, PASS 2, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): the Main Block rebuilt from its survey, PASS 1 (exterior), branch `feat/main-block-v2` (cut from `main` `824bcb1`), commit
+- **2026-12-23 (latest): the Main Block's lobby, PASS 2, same branch `feat/main-block-v2`, commit `e33d09e`. PREVIEW ONLY, not merged:** deploy `b98e736e`
+  (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 668 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
+  `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
+  - **What it is:** walk in through the open glass doors to the three-storey lobby (circuit-line terrazzo, dark granite ring under a ring of light,
+    orange balconies, slats, benches, reception desk, white name wall), the mouths of the A, B and C corridors with their hanging signs, and the
+    twin lifts. Plan in `lobbyPlan.ts`, geometry in `lobby.ts`, signs on one 2048 canvas (`lobbyAtlas.ts`, `lobbyPaint.ts`). See `AGENTS.md`.
+  - **Directory board** (E, button or tap): every floor and room out of `main_block_rooms.json`; 12 rooms whose names nobody has read show their number alone.
+    **Main Block Lift**: straight to the classroom (Concept of the Day, Bench Dodge; leaving brings you back to the lifts); floors 1 to 4 say "Coming soon" over their real rooms.
+  - **Budget:** outside the worst frame is still 53 calls on Full and 50 on Fast: the lobby seen through the glass is a shell of 1,557 triangles inside the
+    block's own call. Inside, 49 on Full and 47 on Fast (shadow redraw, season and 7 players counted): the room is one chunk of 4,302 triangles, and six far props are hidden while the camera
+    is in there. The outdoor worst view is 109,500 triangles on Full, 96,874 on Fast.
+  - **Light:** the walls by the lobby's own lamps in the shader (`SURF.INDOOR`), people by `lobbyLamps.ts`; still one hemisphere and one sun.
+  - **Estimated, not measured** (`EST` in `lobbyPlan.ts`): where C's corridor leaves the lobby (`TODO: verify C corridor alignment`), the lifts' exact
+    place, the service window, the lobby's far left corner, how deep the desk and benches are, the hanging signs' width. The corridors are closed after a few steps.
+  - **To look with:** `?survey=lobby|lobbyLeft|lobbyRing|lobbyA|lobbyLifts|lobbyC|lobbyGlass`, `?open=directory|lift`, or `npm run shots -- lobby-`.
+  - **Next:** the user checks Preview on a phone (frame rate there is not measured); photos of C's mouth and B's outer wall would settle the estimates; then, on
+    the user's word, merge to `main`. After that: the corridors themselves.
+- **2026-12-23 (earlier): the Main Block rebuilt from its survey, PASS 1 (exterior), branch `feat/main-block-v2` (cut from `main` `824bcb1`), commit
   `ddefcfb`. PREVIEW ONLY, not merged:** deploy `e0d11a79` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 651 PASS, 0 FAIL, build clean.
   `main`, `preview`, Production, `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
   - **What it is:** `docs/main-block-spec/main_block_layout.json` (committed with its spec, plan and elevations) drives the new `src/core/world/build/mainBlock/`;
@@ -22,8 +39,7 @@ _Last updated: 2026-12-23 (the measured Main Block, PASS 1, on Preview `feat-mai
   - **By eye, not measured:** the directions of B's and C's turret openings, pier depth, the slot windows' size. B's walls and the backs of A and C are plain
     placeholders (`TODO: verify B facade`): photos from the car park would settle them.
   - **To look with:** `?survey=match2017|plan|courtyard|tower|porch|stack|aEnd|rear` on Preview, or `npm run shots -- block-`.
-  - **Next:** the user checks Preview on a phone (the frame rate on a real phone is not measured yet); then **PASS 2** on this same branch: the walkable three-storey lobby and the corridor mouths, at
-    most 2 to 3 calls while inside and none outdoors (outdoors has 2 to spare under 55).
+  - **Then:** PASS 2, above.
 - **2026-12-23 (earlier): Pongal 2027 and the quick reactions with the three Spider-Men SHIPPED to Production on the user's word (they checked
   `feat-pongal` on their phone), and the room Worker redeployed.** `feat/pongal-and-emotes` (tip `875e3ae`, pushed) merged into `main` as
   **`7ebce8d`**, no conflicts; tsc clean, verify 640 PASS, 0 FAIL and build clean on the branch and again on `main`. **Production deployment
