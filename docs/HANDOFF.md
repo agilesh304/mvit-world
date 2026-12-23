@@ -1,9 +1,28 @@
 # Handoff
 
-_Last updated: 2026-12-23 (Pongal 2027, the quick reactions and the redeployed room Worker in Production: merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-23 (Character Engine 2.0 and the Avatar Studio on Preview `feat-avatar`: commit `ca4a345`, deployment `9a022a9b`; Production unchanged). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): Pongal 2027 and the quick reactions with the three Spider-Men SHIPPED to Production on the user's word (they checked
+- **2026-12-23 (latest): Character Engine 2.0 and the Avatar Studio, branch `feat/avatar-2-locomotion` (cut from `main` `824bcb1`), commit
+  `ca4a345`, pushed. PREVIEW ONLY: not merged, not in Production.** Preview deploy `9a022a9b` (alias https://feat-avatar.mvit-world.pages.dev,
+  `index-DklgsKnC.js`; `?studio=1&tab=face` opens the studio directly, `?emote=spiderman` the standoff on one phone). tsc clean, verify 664 PASS,
+  0 FAIL, build clean. `votes.ts`, the VOTES KV, root `wrangler.jsonc`, `functions/` and `workers/` untouched.
+  - **Draw calls (dearest shadow frame, 7 other players, each in a look of their own): 52 on Full, 49 on Fast** (limit 55), the same as before.
+  - **The body**: 25 joints, one mesh, one material, one canvas texture per player, made by code (no picture to download). Every silhouette, live
+    students and League bots use it. The player's own is 7,000 to 8,700 triangles, others' 3,100 to 4,200.
+  - **The walk** (`core/avatar/gait.ts`): the stride turns by the ground really covered (a planted foot moves 3 mm at most), knees and elbows bend, arms
+    swing against the legs, hips against shoulders; leaning into starts and bends, stepping round on the spot, giving at the knees on a stop or a
+    landing; blinking, breathing, looking at people nearby, startled when PT Sir spots you.
+  - **The studio** replaces the title's customize panel (also from the HUD's profile card): eight tabs, close-up or whole body by tab, drag to turn,
+    Pose, Undo, Randomize, four presets, a colour picker of its own. The campus is not drawn while it is open.
+  - **On the network without a Worker change**: the look rides inside the heading (`lookIntoYaw`). Checked with two sockets on the Preview lane
+    (`pv`): the look and the heading arrive as sent; a player on an older page shows as before (their look is made up from their id, always the same one).
+  - **verify**: `scripts/verify-avatar.checks.ts` (looks, rig, gait, studio); the whole run now goes in three parts at once (`0003b88`, about 50 s).
+  - **Unused now, left in place:** the first hero's picture and tools (`public/textures/hero-atlas.webp`, `heroShape.ts`, `scripts/hero-atlas.py`,
+    `scripts/hero-sheet.py`). They can be deleted once the user agrees.
+  - **Not tested:** a real phone (speed, and the feel of the drag), and two real people in the studio's looks side by side.
+  - **Next:** the user checks `feat-avatar` on their phone; on their word merge into `main`, verify again, deploy Production, sync `preview`.
+- **2026-12-23 (earlier): Pongal 2027 and the quick reactions with the three Spider-Men SHIPPED to Production on the user's word (they checked
   `feat-pongal` on their phone), and the room Worker redeployed.** `feat/pongal-and-emotes` (tip `875e3ae`, pushed) merged into `main` as
   **`7ebce8d`**, no conflicts; tsc clean, verify 640 PASS, 0 FAIL and build clean on the branch and again on `main`. **Production deployment
   `0b40bd57`** (https://0b40bd57.mvit-world.pages.dev), serving `index-BkA5GOFt.js`. Root `wrangler.jsonc`, `functions/` and the Worker's own files
