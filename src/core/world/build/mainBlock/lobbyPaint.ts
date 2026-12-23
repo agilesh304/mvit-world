@@ -10,6 +10,14 @@ export function signLines({ rooms, unnumbered }: WingRooms): string[] {
   ].map((l) => l.toUpperCase());
 }
 
+/** A colour taken darker, its hue kept, until white print on it is as easy to read as body text should be (5 to 1) */
+export function forWhitePrint(hex: string): string {
+  let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const light = () => rgb.map((c) => c / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+  while (1.05 / (light() + 0.05) < 5) rgb = rgb.map((c) => Math.round(c * 0.96));
+  return `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** The board prints at most three lines to a wing: the shortest neighbours share one, with a bar between them */
 function threeLines(items: readonly string[]): string[] {
   const lines = [...items];
@@ -74,8 +82,8 @@ export function paintLobby(ctx: CanvasRenderingContext2D): void {
     FLOOR_IDS.forEach((f, i) => {
       const y0 = y + head + i * band;
       const right = i % 2 === 1; // the floor's letter, now on the left and now on the right
-      fill(right ? '#5a6776' : '#6a7787', x, y0, w, band + 1);
-      leaf(x + (right ? 20 : 150), y0 + 8, w - 170, band - 16, 70, right ? '#647182' : '#748293');
+      fill(right ? '#4d5b6c' : '#57667a', x, y0, w, band + 1);
+      leaf(x + (right ? 20 : 150), y0 + 8, w - 170, band - 16, 70, right ? '#5b6a7d' : '#66768b');
       const letter = 150;
       ctx.font = `300 190px ${face}`;
       ctx.textAlign = 'center';
@@ -92,25 +100,27 @@ export function paintLobby(ctx: CanvasRenderingContext2D): void {
         text(wing, at + tag / 2, y1 + row / 2 + 3, tag, 74, '#ffffff', 500, 'center');
         const lines = threeLines(LOBBY_BOARD[f][wing]).map((t) => t.toUpperCase());
         const step = 32;
-        lines.forEach((t, j) => text(t, right ? at - 16 : at + tag + 16, y1 + row / 2 + (j - (lines.length - 1) / 2) * step + 2, room, 28, '#ffffff', 500, right ? 'right' : 'left'));
+        lines.forEach((t, j) => text(t, right ? at - 16 : at + tag + 16, y1 + row / 2 + (j - (lines.length - 1) / 2) * step + 2, room, 31, '#ffffff', 600, right ? 'right' : 'left'));
       });
     });
   }
 
-  // ---- The wing signs: the wing on white, its rooms on its own colour
+  // ---- The wing signs: the wing on white, its rooms on its own colour, as large as they will go: they are read from across the lobby on a phone
   const wingSign = (wing: Wing) => {
     const { x, y, w, h } = box(`sign${wing}`);
     fill('#fcfcfa', x, y, w, h);
-    const left = 330;
-    text(wing, x + left / 2, y + 120, 220, 210, WING_COLOURS[wing], 700, 'center');
-    text('wing', x + left / 2, y + 232, 220, 72, '#3a3f45', 600, 'center');
-    text('GROUND', x + left / 2, y + 338, left - 60, 62, '#3a3f45', 600, 'center');
-    text('FLOOR', x + left / 2, y + 402, left - 60, 62, '#3a3f45', 600, 'center');
-    leaf(x + left, y + 12, w - left - 12, h - 24, 100, WING_COLOURS[wing]);
+    const left = 236;
+    const deep = forWhitePrint(WING_COLOURS[wing]);
+    text(wing, x + left / 2 + 4, y + 118, 200, 214, deep, 700, 'center');
+    text('WING', x + left / 2 + 4, y + 236, 190, 66, '#23272c', 700, 'center');
+    text('GROUND', x + left / 2 + 4, y + 344, left - 34, 50, '#23272c', 700, 'center');
+    text('FLOOR', x + left / 2 + 4, y + 402, left - 34, 50, '#23272c', 700, 'center');
+    leaf(x + left, y + 8, w - left - 8, h - 16, 80, deep);
     const lines = signLines(DIRECTORY.G[wing]);
-    const step = Math.min(58, (h - 60) / lines.length);
-    const top = y + h / 2 - (step * (lines.length - 1)) / 2;
-    lines.forEach((t, i) => text(t, x + left + 52, top + i * step, w - left - 84, Math.min(39, step - 1), '#ffffff', 600));
+    const step = Math.min(70, (h - 40) / lines.length);
+    const top = y + h / 2 - (step * (lines.length - 1)) / 2 + 2;
+    const room = w - left - 56;
+    lines.forEach((t, i) => text(t, x + left + 36, top + i * step, room, Math.min(52, step + 1), '#ffffff', 700));
   };
   WING_IDS.forEach(wingSign);
 
@@ -118,34 +128,31 @@ export function paintLobby(ctx: CanvasRenderingContext2D): void {
   for (const [id, n] of [['lift1', 1], ['lift2', 2]] as const) {
     const { x, y, w, h } = box(id);
     fill('#fbfbf9', x, y, w, h);
-    leaf(x + 6, y + 6, 92, h - 12, 26, '#74b2dd');
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(x + 18, y + 22, 68, h - 44);
+    leaf(x + 5, y + 5, 62, h - 10, 18, '#3f8fca');
     // somebody in a lift, and the two arrows
-    disc(x + 38, y + 38, 7, '#ffffff');
-    fill('#ffffff', x + 30, y + 47, 16, 24);
-    fill('#ffffff', x + 33, y + 70, 10, 14);
+    disc(x + 36, y + 24, 8, '#ffffff');
+    fill('#ffffff', x + 27, y + 34, 18, 22);
     for (const s of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(x + 54, y + 56 + s * 6);
-      ctx.lineTo(x + 80, y + 56 + s * 6);
-      ctx.lineTo(x + 67, y + 56 + s * 22);
+      ctx.moveTo(x + 21, y + 81 + s * 4);
+      ctx.lineTo(x + 51, y + 81 + s * 4);
+      ctx.lineTo(x + 36, y + 81 + s * 19);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
     }
-    text(`LIFT ${n}`, x + 158, y + h / 2 + 2, 108, 44, '#2c2a28', 700, 'center');
+    text(`LIFT ${n}`, x + 143, y + h / 2 + 3, 142, 62, '#1d1c1b', 800, 'center');
   }
   {
     const { x, y, w, h } = box('indicator');
     fill('#101114', x, y, w, h);
-    text('G', x + w / 2 + 18, y + h / 2 + 4, 80, 84, '#ff3b2c', 700, 'center');
-    ctx.fillStyle = '#ff3b2c';
-    ctx.beginPath();
-    ctx.moveTo(x + 24, y + 66);
-    ctx.lineTo(x + 58, y + 66);
-    ctx.lineTo(x + 41, y + 38);
-    ctx.fill();
+    // two red displays, one to a lift: both stand on the ground floor. A soft red glow behind each letter, as a lit segment has
+    for (const cx of [x + w * 0.27, x + w * 0.73]) {
+      const glow = ctx.createRadialGradient(cx, y + h / 2, 4, cx, y + h / 2, 48);
+      glow.addColorStop(0, 'rgba(255, 60, 30, 0.45)');
+      glow.addColorStop(1, 'rgba(255, 60, 30, 0)');
+      fill(glow, cx - 36, y + 6, 72, h - 12);
+      text('G', cx, y + h / 2 + 5, 60, 80, '#ff5a3c', 700, 'center');
+    }
   }
   {
     const { x, y, w, h } = box('reception');
@@ -154,12 +161,11 @@ export function paintLobby(ctx: CanvasRenderingContext2D): void {
   }
   {
     const { x, y, w, h } = box('call');
-    fill('#e9e0c8', x, y, w, h);
-    ctx.strokeStyle = '#b7ad92';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+    fill('#a98a55', x, y, w, h);
+    fill('#c2a066', x + 3, y + 3, w - 6, h - 6);
     for (const [cy, s] of [[50, -1], [110, 1]] as const) {
-      disc(x + w / 2, y + cy, 22, '#c8cdd0');
+      disc(x + w / 2, y + cy, 24, '#6f5a30');
+      disc(x + w / 2, y + cy, 21, '#aeb3b5');
       ctx.fillStyle = '#a82a20';
       ctx.beginPath();
       ctx.moveTo(x + w / 2 - 11, y + cy - s * 6);
@@ -196,7 +202,10 @@ export function paintLobby(ctx: CanvasRenderingContext2D): void {
       ctx.save();
       ctx.translate(x0, base);
       ctx.scale((x1 - x0) / total, 1);
-      for (const [dx, dy, colour] of [[3, 4, 'rgba(60, 42, 14, 0.55)'], [0, 0, '#a87c2c']] as const) {
+      // raised letters: a soft shadow down the wall, a dark side, the brass face and a thin light along its upper edge
+      for (const [dx, dy, colour] of [
+        [9, 11, 'rgba(40, 30, 20, 0.10)'], [7, 9, 'rgba(40, 30, 20, 0.14)'], [5, 7, 'rgba(40, 30, 20, 0.22)'], [2.5, 3, '#4c3410'], [0, 0, '#d9b25a'], [0.8, 1.6, '#a3741f'],
+      ] as const) {
         let at = 0;
         parts.forEach(([t, s], i) => {
           ctx.font = `700 ${s}px ${serif}`;
@@ -261,9 +270,9 @@ export function paintLobby(ctx: CanvasRenderingContext2D): void {
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
-    fill('rgba(205, 226, 230, 0.09)', x, y, w, h);
+    fill('rgba(205, 226, 230, 0.07)', x, y, w, h);
     // two slanting sheens, as glass has at any angle
-    for (const [off, wide, a] of [[0.05, 0.5, 0.1], [0.7, 0.22, 0.07]] as const) {
+    for (const [off, wide, a] of [[0.05, 0.5, 0.035], [0.7, 0.22, 0.03]] as const) {
       ctx.fillStyle = `rgba(236, 246, 250, ${a})`;
       ctx.beginPath();
       ctx.moveTo(x + w * off, y + h);

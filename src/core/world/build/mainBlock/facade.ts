@@ -2,7 +2,7 @@ import { SURF, type P2 } from '../../geo';
 import {
   A_WALLS, C_WALLS, FLOORS, LAYOUT, PLAIN_WALLS, STACK_S, WALL_TOP, Y8, YELLOW_S, curveAt, dist, floorY, lerp2, type Wall,
 } from './footprint';
-import { PAINT, type BlockKit } from './kit';
+import { PAINT, WEATHER, type BlockKit } from './kit';
 
 const M = LAYOUT.windowModule;
 const CURVE = LAYOUT.facades.C_curved_east;
@@ -36,7 +36,7 @@ export function windowBay(k: BlockKit, x0: number, x1: number, o: WindowOptions)
   const u = o.panes * 0.66;
   const floors = o.floors ?? ALL;
   const wall = (y0: number, y1: number, k0: number) =>
-    b.mat(SURF.PLASTER, PAINT.white).quadShaded([x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [k0, k0, 1, 1], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+    b.mat(SURF.PLASTER, PAINT.white, WEATHER.ledges).quadShaded([x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [k0, k0, 1, 1], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
   wall(0, floorY(floors[0]) + M.sill, 1);
   floors.forEach((f, i) => {
     const sill = floorY(f) + M.sill;
@@ -66,7 +66,7 @@ export function ledge(k: BlockKit, x0: number, x1: number, f: number): void {
 export function solidBay(k: BlockKit, x0: number, x1: number, colour: string, proud = 0, o: { top?: number; back?: number } = {}): void {
   const top = o.top ?? WALL_TOP;
   const d = -(o.back ?? REVEAL);
-  const b = k.core.mat(SURF.PLASTER, colour);
+  const b = k.core.mat(SURF.PLASTER, colour, WEATHER.plain);
   b.quad([x0, 0, proud], [x1, 0, proud], [x1, top, proud], [x0, top, proud], [[x0, 0], [x1, 0], [x1, top], [x0, top]]);
   b.quadShaded([x1, 0, proud], [x1, 0, d], [x1, top, d], [x1, top, proud], [1, 0.74, 0.74, 1]);
   b.quadShaded([x0, 0, d], [x0, 0, proud], [x0, top, proud], [x0, top, d], [0.74, 1, 1, 0.74]);

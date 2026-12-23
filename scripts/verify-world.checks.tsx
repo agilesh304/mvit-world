@@ -21,15 +21,18 @@ import { SIGN_WALL } from '../src/core/world/build/gate';
 import * as BLOCK from '../src/core/world/build/mainBlock/footprint';
 import * as LOBBY from '../src/core/world/build/mainBlock/lobbyPlan';
 import { LOBBY_ART, LOBBY_SHEET } from '../src/core/world/build/mainBlock/lobbyAtlas';
-import { signLines } from '../src/core/world/build/mainBlock/lobbyPaint';
-import { DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_IDS, roomLabel } from '../src/core/data/mainBlockRooms';
+import { forWhitePrint, signLines } from '../src/core/world/build/mainBlock/lobbyPaint';
+import { INK as LOBBY_INK, LOBBY_FLOOR } from '../src/core/world/build/mainBlock/lobby';
+import { LOBBY_MAP_BOX, LOBBY_MAP_SIZE, bakeLobby } from '../src/core/world/build/mainBlock/lobbyLight';
+import { LOBBY_GLSL } from '../src/core/world/lobbyShade';
+import { DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_COLOURS, WING_IDS, roomLabel } from '../src/core/data/mainBlockRooms';
 import { LOBBY_TAPS } from '../src/core/world/LobbyLayer';
 import { LAMP_EDGE, LOBBY_LAMPS_GLSL, insideLamps } from '../src/core/world/lobbyLamps';
 import { DirectoryWindow } from '../src/ui/mainBlock/DirectoryWindow';
 import { LiftWindow } from '../src/ui/mainBlock/LiftWindow';
 import { PAINT as BLOCK_PAINT } from '../src/core/world/build/mainBlock/kit';
 import * as BLOCK_LOD from '../src/core/world/build/mainBlock/mainBlockLOD';
-import { PORCH } from '../src/core/world/build/mainBlock/tower';
+import { PORCH, PORCH_SHRUBS } from '../src/core/world/build/mainBlock/tower';
 import { surveyShot } from '../src/core/world/surveyCamera';
 import { BENCH_POST_Z } from '../src/core/world/build/props';
 import { AUD, DINING, HALL_HALF } from '../src/core/world/build/auditorium';
@@ -46,7 +49,7 @@ import {
 } from '../src/core/world/layout';
 import { SMOOTH_SHADOW, sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
-import { getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from '../src/core/world/surfaces';
+import { STONES, SURFACE_LAYERS, getFoliageAtlas, getLobbyMap, getNoiseTexture, getRailingTexture, getSurfaceArray } from '../src/core/world/surfaces';
 import { getCanteenTexture, getDiningSignTexture, getNewsTexture, getSignLetteringTexture, refreshAllProceduralTextures } from '../src/core/world/textures';
 import { defaultSeason } from '../src/seasons/default';
 import { STAR_SITE, createStarGeometry, isStarUp } from '../src/seasons/teaser/star';
@@ -379,8 +382,8 @@ const meshesOf = (g: THREE.Object3D) => {
 const trisOf = (m: THREE.Mesh) => {
   const g = m.geometry;
   const im = m as THREE.InstancedMesh;
-  // a mesh may draw only the first part of its index (the main block's level of detail)
-  return (Math.min(g.index ? g.index.count : g.attributes.position.count, g.drawRange.count) / 3) * (im.isInstancedMesh ? im.count : 1);
+  // a mesh may draw only a stretch of its index (the main block's level of detail, the lobby's mirror image)
+  return (Math.min((g.index ? g.index.count : g.attributes.position.count) - g.drawRange.start, g.drawRange.count) / 3) * (im.isInstancedMesh ? im.count : 1);
 };
 const low = createCampusScene({ highDetail: false, shadows: true, treeDensity: 0.65 });
 const full = createCampusScene({ highDetail: true, shadows: true, treeDensity: 1 }); // last, so liveCanopies holds its trees
@@ -8275,6 +8278,67 @@ console.log('\n== The lobby of the main block ==');
   check('people in the lobby stand in its lamp light with no light object, and nobody outside does', lit.length === 0 && LAMP_EDGE.length < 14 && (LOBBY_LAMPS_GLSL.match(/d = min\(/g) ?? []).length === LAMP_EDGE.length && !/- -|NaN/.test(LOBBY_LAMPS_GLSL) && strayLight.length === 0 && dark.length === 0,
     lit.join(', ') || `${LAMP_EDGE.length} edges; ${strayLight.length} spots lit outside, ${dark.length} dark inside${strayLight.length ? `: ${strayLight.slice(0, 5).map((q) => q.map((v) => v.toFixed(1)).join(' ')).join(', ')}` : ''}`);
 
+  // ---- How it looks: the floor's reflections, the walls, the signs, the light
+  const tint = (hex: string) => new THREE.Color(hex);
+  for (const [tier, scene] of [['Full', full], ['Fast', low]] as const) {
+    const [roomMesh, mirror, polished] = ['chunk-lobby', 'lobby-mirror', 'lobby-floor'].map((k) => scene.group.children.find((o) => o.name === k) as THREE.Mesh);
+    const level = floorY + units(LOBBY_FLOOR);
+    const top = (mesh: THREE.Mesh) => { mesh.updateMatrixWorld(true); const box = new THREE.Box3(); const v = new THREE.Vector3(); const P = mesh.geometry.attributes.position; for (let i = 0; i < P.count; i++) box.expandByPoint(v.fromBufferAttribute(P, i).applyMatrix4(mesh.matrixWorld)); return box; };
+    const [m0, f0] = [top(mirror), top(polished)];
+    const mats = [roomMesh, mirror, polished].map((o) => o.material as THREE.Material);
+    check(`${tier}: the floor's reflection is the room itself, upside down strictly under the terrazzo and seen only through it, with nothing painted over what stands there: benches, lines and people keep their depth`,
+      m0.max.y < level + units(LOBBY_FLOOR) + 0.001 && Math.abs(f0.min.y - level) < 0.002 && f0.max.y < level + units(0.01) && roomMesh.renderOrder < mirror.renderOrder && mirror.renderOrder < polished.renderOrder && polished.renderOrder < 0 &&
+      mats.every((q) => q.depthTest && q.depthWrite && !q.transparent) && mats[0].blending === THREE.NormalBlending,
+      `mirror top ${(m0.max.y - level).toFixed(4)} over the floor, floor ${(f0.max.y - f0.min.y).toFixed(4)} thick`);
+    check(`${tier}: the lobby lights itself: no sun, no shadow map and no lamp object in its three materials, daylight by day and its own lamps after dark`,
+      mats.every((q) => (q as THREE.MeshBasicMaterial).isMeshBasicMaterial) && !/uSun(Dir|Color)/.test(LOBBY_GLSL) && (LOBBY_GLSL.match(/uNight/g) ?? []).length > 5 && !roomMesh.receiveShadow);
+  }
+  {
+    // the dark stripes on the yellow walls: two quads to a wall, corner to corner, nothing cut out of them
+    const g = (full.group.children.find((o) => o.name === 'chunk-lobby') as THREE.Mesh).geometry;
+    const [P, C, I] = [g.attributes.position, g.attributes.color, g.index!];
+    const stripe = tint(LOBBY_INK.stripe);
+    const yellow = LOBBY.ROOM_WALLS.filter((w) => w.kind === 'yellow' && Math.hypot(w.e[0] - w.a[0], w.e[1] - w.a[1]) >= 0.15);
+    const seen = yellow.map(() => ({ tris: 0, from: Infinity, to: -Infinity }));
+    for (let i = g.drawRange.start; i < Math.min(I.count, g.drawRange.start + g.drawRange.count); i += 3) {
+      const k = [0, 1, 2].map((j) => I.getX(i + j));
+      if (Math.abs(C.getX(k[0]) - stripe.r) + Math.abs(C.getY(k[0]) - stripe.g) + Math.abs(C.getZ(k[0]) - stripe.b) > 0.004) continue;
+      const hs = k.map((q) => (P.getY(q) - floorY) / units(1));
+      if (Math.min(...hs) < 0.9 || Math.max(...hs) > 1.4) continue;
+      yellow.forEach((w, n) => {
+        const [[ax, az], [ex, ez]] = [toCampus(w.a), toCampus(w.e)];
+        const len = Math.hypot(ex - ax, ez - az);
+        const at = k.map((q) => [((P.getX(q) - ax) * (ex - ax) + (P.getZ(q) - az) * (ez - az)) / len, ((P.getX(q) - ax) * (ez - az) - (P.getZ(q) - az) * (ex - ax)) / len]);
+        if (at.some(([t, off]) => Math.abs(off) > units(0.03) || t < -0.02 || t > len + 0.02)) return;
+        seen[n].tris++;
+        for (const [t] of at) { seen[n].from = Math.min(seen[n].from, t); seen[n].to = Math.max(seen[n].to, t - len); }
+      });
+    }
+    const torn = seen.filter((q) => q.tris !== 4 || q.from > 0 || q.to < 0).length;
+    check('the waist-high stripes run unbroken from corner to corner of every yellow wall', yellow.length > 5 && torn === 0, torn ? `${torn} of ${yellow.length} torn: ${seen.map((q) => q.tris).join(' ')}` : `${yellow.length} walls`);
+  }
+  const lum = (hex: string) => { const c = tint(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+  const thin = Object.values(WING_COLOURS).filter((hex) => 1.05 / (lum(forWhitePrint(hex)) + 0.05) < 4.5);
+  const [sign, sill] = [LOBBY.EST.sign, LOBBY.EST.serviceWindow];
+  check('the hanging signs are easy to read and clear of everything: white on a deep colour (4.5 to 1 or better), over head height, a hand\'s width and more above B\'s service window',
+    thin.length === 0 && Object.values(LOBBY.SIGNS).every((q) => q.h[0] > 2.2 && q.h[1] < LOBBY.HEIGHTS.corridor + 0.2) && sign.top - sign.height - sill.h[1] > 0.25 && LOBBY_ART.signB[2] / sign.width > 600, `${(sign.top - sign.height - sill.h[1]).toFixed(2)} m over the window, ${Math.round(LOBBY_ART.signB[2] / sign.width)} pixels to the metre`);
+  // the small light map: a lamp nowhere outside, daylight by the glass and hardly any at the lifts, a glow under the desk
+  const light = bakeLobby();
+  const texel = ([x, z]: readonly [number, number], half: 0 | 1, ch: number) => {
+    const [i, j] = [((x - LOBBY_MAP_BOX.x) / LOBBY_MAP_BOX.side) * LOBBY_MAP_SIZE, ((z - LOBBY_MAP_BOX.z) / LOBBY_MAP_BOX.side) * LOBBY_MAP_SIZE].map(Math.floor);
+    return light[((j + half * LOBBY_MAP_SIZE) * LOBBY_MAP_SIZE + i) * 4 + ch] / 255;
+  };
+  const lamp0 = toCampus(LOBBY.LAMPS[0].at);
+  const desk = BLOCK.offWall(LOBBY.DESK_FRONT[1], LOBBY.DESK_FRONT[2], 1, 0.12);
+  const lift = [LOBBY.LIFT_SPOT.x, LOBBY.LIFT_SPOT.z] as const;
+  check('the light map knows the room: lamps where they hang and none past the walls, daylight at the doors and hardly any by the lifts, a warm strip under the desk, shade under the benches',
+    light.length === LOBBY_MAP_SIZE * LOBBY_MAP_SIZE * 8 && light[2] === 255 && texel(lamp0, 0, 2) < 0.12 && texel(here(0, 2.5), 1, 2) > 0.5 && texel(lift, 1, 2) < 0.2 && texel(toCampus([desk[0], desk[1]]), 1, 0) > 0.5 && texel(middle(LOBBY.BENCHES[0]), 0, 0) < 0.4,
+    [texel(lamp0, 0, 2), texel(here(0, 2.5), 1, 2), texel(lift, 1, 2), texel(toCampus([desk[0], desk[1]]), 1, 0), texel(middle(LOBBY.BENCHES[0]), 0, 0)].map((v) => v.toFixed(2)).join(', '));
+  const added = [512, 256].map((size) => (size * size * 4 * 1.34 * Object.keys(STONES).length + LOBBY_MAP_SIZE * LOBBY_MAP_SIZE * 8) / 1e6);
+  check('its stone, wood and light cost little memory: three layers more on the surface array and one small map, at most 5 MB on Full and 2 MB on Fast', SURFACE_LAYERS === 12 + Object.keys(STONES).length && added[0] <= 5 && added[1] <= 2 && (getLobbyMap().image as { width: number }).width === LOBBY_MAP_SIZE, added.map((v) => `${v.toFixed(1)} MB`).join(', '));
+  const bare = everyPlant.filter((plants) => PORCH_SHRUBS.some((q) => !plants.shrubs.some((b) => Math.hypot(b.x - q.x, b.z - q.z) < 0.02 && Math.abs(b.y - q.y) < 0.02))).length;
+  check('the planters either side of the doors carry the campus\'s own leafy shrubs, not turned shapes', PORCH_SHRUBS.length >= 6 && bare === 0, `${PORCH_SHRUBS.length} shrubs`);
+
   // ---- What it costs: the dearest frame anywhere inside, with everything a season can add, a shadow redraw and seven other players
   const wasView = { drone: detailView.drone, fast: detailView.fast, focus: detailView.focus.clone() };
   for (const [tier, scene] of [['Full', full], ['Fast', low]] as const) {
@@ -8322,9 +8386,12 @@ console.log('\n== The lobby of the main block ==');
     console.log(`INFO  ${tier} lobby profile: ${worst.calls} at ${worst.at}: ${tally(worst.names)}`);
     check(`${tier}: the dearest frame inside the lobby stays within ${ROOMY_CALLS} draw calls too, with a shadow redraw, a season's own and ${HERO_REMOTES} other players`, worst.calls <= ROOMY_CALLS && view.frames > 300,
       `${worst.calls} with the shadow redraw, ${view.calls} without, at ${worst.at}; ${num(worst.tris)} triangles over ${num(view.frames)} views`);
-    // outside: the shell rides in the block's own call, so a look in through the glass costs nothing
-    detailView.focus.set(0, 0.9, -9);
-    scene.updateDetail(new THREE.Vector3(0, 2.2, -5));
+    // from the porch, close to the glass, the real room; from the courtyard the shell, which rides in the block's own call and costs nothing
+    detailView.focus.set(0, 0.9, -11);
+    scene.updateDetail(new THREE.Vector3(0, 1.8, -10));
+    if (!lobbyMesh.visible || blockMesh.geometry.drawRange.start === 0) faults.push('only the shell shows from the porch');
+    detailView.focus.set(0, 0.9, -5);
+    scene.updateDetail(new THREE.Vector3(0, 2.2, -1));
     const outside = [lobbyMesh.visible, blockMesh.geometry.drawRange.start];
     const shellTris = campus.mainBlock.shellCount / 3;
     const hiddenAgain = ['chunk-auditorium', 'trees-far-north', 'pond'].filter((k) => !scene.group.children.find((o) => o.name === k)!.visible);

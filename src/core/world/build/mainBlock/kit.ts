@@ -3,22 +3,26 @@ import { GeoBuilder, type ColliderTag, type P2, type P3 } from '../../geo';
 import type { CampusContext } from '../context';
 import { LAYOUT, SITE } from './footprint';
 
-/** The canopy catches the sun full on, which turns its measured rose-maroon pink: a little of the panels' deep maroon goes in to hold it */
-const canopy = `#${new THREE.Color(LAYOUT.palette.canopyEdge).lerp(new THREE.Color(LAYOUT.palette.maroonACP), 0.55).getHexString()}`;
-/** The block's paint, straight from the measured palette */
+const MAROON = '#7d231f';
+/** The block's paint: matched by eye to the film (0:50) under the game's own sun. The JSON's codes for these were read off a diagram, and its yellow glows */
 export const PAINT = {
-  white: LAYOUT.palette.wallWhite,
-  grey: LAYOUT.palette.pilasterGrey,
-  yellow: LAYOUT.palette.yellow,
-  maroon: LAYOUT.palette.maroonACP,
-  canopy,
-  glassDark: LAYOUT.palette.glassDark,
-  glassReflective: LAYOUT.palette.glassReflective,
+  white: '#e9e9e5',
+  grey: '#b3bac5',
+  yellow: '#dcb558',
+  maroon: MAROON,
+  /** the same maroon, a shade browner: it lies flat under the whole sky, which would turn it crimson */
+  canopy: '#712a23',
+  glassDark: '#1f2b33',
+  glassReflective: '#44708f',
   screed: LAYOUT.palette.roofScreed,
   pergola: LAYOUT.palette.pergolaWhite,
   steel: '#c9ced3',
   dark: '#15181b',
 } as const;
+/** Plaster that has stood through monsoons (`seed` of SURF.PLASTER): 1 with this block's ledges across it, 2 without */
+export const WEATHER = { ledges: 1, plain: 2 } as const;
+/** Polished granite outdoors (`seed` of SURF.GLOSS) */
+export const GRANITE = 1;
 
 /**
  * How early a repeated part is dropped with distance. 0: always there while the block has its walls (ledges, beams, posts); 1: small, but it

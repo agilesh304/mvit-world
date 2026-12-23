@@ -1,8 +1,8 @@
 import { SURF, type P2, type P3 } from '../../geo';
 import {
-  COLUMNS, DOORWAY, GROUND_GLASS, HALO_METRES, LAYOUT, MURAL, ROOF_Y, TOWER_FRONT, TOWER_TURN, frontBay, lobbyInTower, offsetLine, toTower,
+  COLUMNS, DOORWAY, GROUND_GLASS, HALO_METRES, LAYOUT, MURAL, ROOF_Y, TOWER_FRONT, TOWER_TURN, dist, frontBay, fromTower, lerp2, lobbyInTower, offsetLine, toCampus, toTower, units,
 } from './footprint';
-import { PAINT, sheet, shelf, type BlockKit } from './kit';
+import { GRANITE, PAINT, WEATHER, sheet, shelf, type BlockKit } from './kit';
 import { HEIGHTS, outsideGlass } from './lobbyPlan';
 
 const T = LAYOUT.tower;
@@ -125,12 +125,12 @@ function buildTop(k: BlockKit): void {
   const top = LANTERN[0];
   const back = ([[-1.0, -9.0], [-3.5, -6.4], [-3.5, 6.6], [0.868, 6.652]] as P2[]).map(toTower);
   const body = [...TOWER_FRONT.left.slice(0, 2), ...frontBay(), ...TOWER_FRONT.right.slice(1), ...back.slice(0, 3)];
-  b.mat(SURF.PLASTER, PAINT.white);
+  b.mat(SURF.PLASTER, PAINT.white, WEATHER.plain);
   sheet(b, back, ROOF_Y, top);
   b.mat(SURF.CONCRETE, '#b9aca6').poly(body, top);
   // lift room (`tower` in the spec: a white box behind, on the C side)
   const lift: P2[] = ([[-1.0, -9.4], [-5.0, -9.4], [-5.0, -5.4], [-1.0, -5.4]] as P2[]).map(toTower);
-  b.mat(SURF.PLASTER, PAINT.white);
+  b.mat(SURF.PLASTER, PAINT.white, WEATHER.plain);
   sheet(b, [...lift, lift[0]], ROOF_Y, 27.0);
   b.poly(lift, 27.0);
 
@@ -218,6 +218,18 @@ function buildCanopy(k: BlockKit): void {
   k.solid('building', [...canopyRim(0, 12), ...glass], y0, y1);
 }
 
+/** The two planters beside the steps, in the tower's frame: their front edges' line, how high and how deep they are */
+const PLANTER = { lines: [[[5.9, 3.62], [8.95, 2.1]], [[-7.6, 3.1], [-6.35, 3.35]]] as ReadonlyArray<readonly [P2, P2]>, top: 0.84, deep: 0.8 } as const;
+/** Where the bushes in them stand, and how high, in the game's units: every 0.62 m, a round one between two smaller */
+export const PORCH_SHRUBS: ReadonlyArray<{ x: number; y: number; z: number; big: boolean }> = PLANTER.lines.flatMap(([a, e]) => {
+  const len = dist(a, e);
+  const n = Math.round((len - 0.3) / 0.62);
+  return Array.from({ length: n }, (_, i) => {
+    const [x, z] = toCampus(fromTower(lerp2(a, e, (0.15 + ((i + 0.5) / n) * (len - 0.3)) / len)));
+    return { x, y: units(PLANTER.top + 0.02), z, big: i % 2 === 0 };
+  });
+});
+
 /** Curved black granite steps, the frameless glass wall with its two doors standing open, and the plants beside them */
 function buildEntrance(k: BlockKit): void {
   const { core: b, fine } = k;
@@ -228,9 +240,9 @@ function buildEntrance(k: BlockKit): void {
   PORCH.forEach((p, i) => {
     const line = stepLine(p);
     const under = i ? PORCH[i - 1].y : 0;
-    b.mat(SURF.GLOSS, '#1d2024');
+    b.mat(SURF.GLOSS, '#24272b', GRANITE);
     sheet(b, line, under, p.y, { centre: [0, p.z] });
-    b.mat(SURF.GLOSS, i === 2 ? '#2b2e33' : '#34383d').poly(i === 2 ? outsideGlass(line) : [...line, [0, 1]], p.y);
+    b.mat(SURF.GLOSS, i === 2 ? '#33363b' : '#3a3e43', GRANITE).poly(i === 2 ? outsideGlass(line) : [...line, [0, 1]], p.y);
     k.solid('ground', [...line.filter((_, j) => j % 2 === 0), [0, 1]], 0, p.y);
     // small white lights set in each riser, about every 2 m
     const n = Math.floor((p.r * 150 * DEG) / 2);
@@ -242,7 +254,7 @@ function buildEntrance(k: BlockKit): void {
       fine.mat(SURF.LAMP, '#f4f7f8').quad([x - tx, y, z - tz], [x + tx, y, z + tz], [x + tx, y + 0.08, z + tz], [x - tx, y + 0.08, z - tz]);
     }
   });
-  b.mat(SURF.GLOSS, '#2b2e33').poly(nookRight, FLOOR).poly(nookLeft, FLOOR);
+  b.mat(SURF.GLOSS, '#33363b', GRANITE).poly(nookRight, FLOOR).poly(nookLeft, FLOOR);
   k.solid('ground', nookRight, 0, FLOOR);
   k.solid('ground', nookLeft, 0, FLOOR);
   const mat = (E.porch.mat as unknown as P2[]).map(lobbyInTower);
@@ -252,7 +264,7 @@ function buildEntrance(k: BlockKit): void {
   const z = GROUND_GLASS.right[0][1];
   const D = DOORWAY;
   // A's wall ends a little short of the glass: a white return closes the corner behind the outer column
-  b.mat(SURF.PLASTER, PAINT.white);
+  b.mat(SURF.PLASTER, PAINT.white, WEATHER.plain);
   sheet(b, [TOWER_FRONT.left[0], GROUND_GLASS.left[0]], 0, SOFFIT);
   // slim steel: the transom at door height, the frame of the opening, the edges of the glass
   b.mat(SURF.GLOSS, '#8b9298').box(0, HEAD, z, 4.9, 0.07, 0.07, { bottom: true });
@@ -294,13 +306,19 @@ function buildEntrance(k: BlockKit): void {
 
   // ---- Planters at both ends of the steps, and the white notice stand on A's side
   const planter = (a: P2, e: P2) => k.onWall(a, e, (len) => {
-    b.mat(SURF.STONE, '#8d9398').box(len / 2, 0, 0, len, 1.05, 0.8);
-    b.mat(SURF.LEAF, '#4c8038');
-    for (let x = 0.4; x < len - 0.2; x += 0.75) b.lathe(x, 0, [[0.3, 1.0], [0.4, 1.22], [0.3, 1.55], [0, 1.72]], 6);
+    b.mat(SURF.STONE, '#8d9398').box(len / 2, 0, 0, len, PLANTER.top, PLANTER.deep, { top: false });
+    b.mat(SURF.CONCRETE, '#a9adb0').box(len / 2, PLANTER.top, 0, len + 0.06, 0.05, PLANTER.deep + 0.06, { bottom: true });
+    // a low clipped hedge with its edges taken off; the leafy bushes that stand in it are planted with the campus's shrubs (foliage.ts)
+    b.mat(SURF.LEAF, '#456f2d');
+    const [y0, y1, d0, d1] = [PLANTER.top + 0.04, PLANTER.top + 0.24, PLANTER.deep / 2 - 0.06, PLANTER.deep / 2 - 0.18];
+    const [x0, x1] = [0.08, len - 0.08];
+    const loop = (x: number, d: number, y: number): P3[] => [[x, y, d], [len - x, y, d], [len - x, y, -d], [x, y, -d]];
+    const [low, high] = [loop(x0, d0, y0), loop(x0 + 0.1, d1, y1)];
+    for (let i = 0; i < 4; i++) b.quad(low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i]);
+    b.quad([x0 + 0.1, y1, d1], [x1 - 0.1, y1, d1], [x1 - 0.1, y1, -d1], [x0 + 0.1, y1, -d1]);
     k.solidBox('prop', len / 2, 0, len + 0.1, 0.9, 0, 1.3);
   });
-  planter([5.9, 3.62], [8.95, 2.1]);
-  planter([-7.6, 3.1], [-6.35, 3.35]);
+  for (const [a, e] of PLANTER.lines) planter(a, e);
   b.mat(SURF.PAINT, '#f1f2f0').box(-4.2, FLOOR, 4.75, 0.75, 1.25, 0.06, { bottom: true });
   fine.mat(SURF.PAINT, '#54606a').quad([-4.47, FLOOR + 0.3, 4.786], [-3.93, FLOOR + 0.3, 4.786], [-3.93, FLOOR + 1.1, 4.786], [-4.47, FLOOR + 1.1, 4.786]);
   k.solidBox('prop', -4.2, 4.75, 0.8, 0.2, 0, FLOOR + 1.3, true);

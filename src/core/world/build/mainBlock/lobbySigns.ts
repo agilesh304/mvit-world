@@ -38,12 +38,12 @@ export const lobbySigns = (): THREE.BufferGeometry => build((b, on) => {
   // the wing signs hang across their corridors, printed on both faces
   for (const [wing, s] of Object.entries(SIGNS)) {
     const [l, r] = signEnds(s);
-    for (const [a, e] of [[l, r], [r, l]]) on(a, e, (len) => print(`sign${wing}` as LobbyArt, 0, len, s.h[0], s.h[1], 0.022));
+    for (const [a, e] of [[l, r], [r, l]]) on(a, e, (len) => print(`sign${wing}` as LobbyArt, 0, len, s.h[0], s.h[1], 0.028));
   }
   on(NAME_WALL[0], NAME_WALL[1], () => {
     const { tv, framedPictures: pic } = E.nameWall;
     print('lettering', LETTERING.s[0], LETTERING.s[1], LETTERING.h[0], LETTERING.h[1], 0.03);
-    print('tv', tv.s[0] + 0.03, tv.s[1] - 0.03, tv.h[0] + 0.03, tv.h[1] - 0.03, 0.084);
+    print('tv', tv.s[0] + 0.026, tv.s[1] - 0.026, tv.h[0] + 0.026, tv.h[1] - 0.026, 0.084);
     print('picture', pic.s[0] + 0.05, pic.s[1] - 0.05, pic.h[0] + 0.05, pic.h[1] - 0.05, 0.044);
   });
   const [d0, d1] = [DESK_FRONT[2], DESK_FRONT[3]];
@@ -51,13 +51,15 @@ export const lobbySigns = (): THREE.BufferGeometry => build((b, on) => {
   on(LIFT_WALL[0], LIFT_WALL[1], () => {
     const xs = LIFT_DOORS.map((p) => dist(LIFT_WALL[0], p));
     const { head } = EST.lifts;
-    xs.forEach((x, i) => print(i ? 'lift2' : 'lift1', x - 0.22, x + 0.22, head + 0.2, head + 0.424, 0.016));
+    xs.forEach((x, i) => print(i ? 'lift2' : 'lift1', x - 0.29, x + 0.29, head + 0.132, head + 0.427, 0.026));
     const mid = (xs[0] + xs[1]) / 2;
-    print('indicator', mid - 0.13, mid + 0.13, 1.22, 1.402, 0.012);
-    for (const x of [xs[0] + 0.72, xs[1] - 0.72]) print('call', x - 0.066, x + 0.066, 1.02, 1.24, 0.012);
+    // on the brass plates of the stone between the doors, which stands 6 cm proud
+    print('indicator', mid - 0.13, mid + 0.13, 1.507, 1.689, 0.08);
+    const p = EST.lifts.door / 2 + 0.26;
+    for (const x of [xs[0] + p, xs[1] - p]) print('call', x - 0.054, x + 0.054, 1.245, 1.425, 0.075);
   });
   for (const w of ROOM_WALLS) {
-    if (w.end) on(w.a, w.e, (len) => print('soon', len / 2 - 0.8, len / 2 + 0.8, 1.45, 1.85, 0.014));
+    if (w.end) on(w.a, w.e, (len) => print('soon', len / 2 - 0.8, len / 2 + 0.8, 1.45, 1.85, 0.021));
     for (const [x0, x1, y0, y1] of noticeCases(w)) on(w.a, w.e, () => print('notices', x0, x1, y0, y1, 0.026));
   }
 });

@@ -6,7 +6,9 @@ import { AUD, DINING } from './build/auditorium';
 import { AVENUE_SIGN, CANTEEN_MENU, CANTEEN_SIGN } from './build/canteen';
 import { SIGN_WALL } from './build/gate';
 import { BLOCK_REACH, blockDistance, blockLevel, blockLod, blockRange, createParts, partCount, partsCaster, type BlockLevel } from './build/mainBlock/mainBlockLOD';
-import { inLobby } from './build/mainBlock/lobbyPlan';
+import { units } from './build/mainBlock/footprint';
+import { LOBBY_FLOOR } from './build/mainBlock/lobby';
+import { LOBBY_LIGHT, inLobby } from './build/mainBlock/lobbyPlan';
 import { lobbyGlass, lobbySigns } from './build/mainBlock/lobbySigns';
 import {
   BROADLEAF_CANOPY, PALM_CANOPY, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies, liveShrubs, shrubPosts,
@@ -17,7 +19,7 @@ import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
 import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
-  createPartsMaterial, createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
+  createLobbyMaterial, createPartsMaterial, createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_POSTER, STAND_SIZE, atCanteen } from './newsStands';
@@ -80,6 +82,8 @@ const DETAIL_REACH = {
 export const UNSEEN_FROM_LOBBY: readonly string[] = ['chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'trees-far-north', 'pond'];
 /** Follow camera and player in one place: the whole lobby is drawn while the player is in it and the camera no further off than this */
 const LOBBY_NEAR = 14;
+/** From the porch as well, right outside the doors: there you look straight in, and the real room with its floor takes the shell's place */
+const LOBBY_PEEK = { full: 11, fast: 7 };
 /** Below this height a triangle casts nothing you would notice (paint, kerb tops, flat paving): left out of the shadow proxy */
 const FLAT = 0.12;
 const LOD_BAND = 5;
@@ -134,7 +138,7 @@ export function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE
   const pos: number[] = [];
   const idx: number[] = [];
   for (const [id, g] of Object.entries(chunks)) {
-    if (id === 'ground' || id === 'lobby') continue;
+    if (id === 'ground' || id === 'lobby' || id === 'lobbyFloor') continue;
     const P = g.attributes.position;
     const S = g.attributes.surf as THREE.BufferAttribute | undefined;
     const I = g.index!;
@@ -159,6 +163,17 @@ export function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
+}
+
+/** The same buffers under a draw range of their own */
+function viewOf(g: THREE.BufferGeometry, count: number, start = 0): THREE.BufferGeometry {
+  const v = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) v.setAttribute(name, a);
+  v.setIndex(g.index);
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  v.boundingSphere = g.boundingSphere;
+  v.setDrawRange(start, count);
+  return v;
 }
 
 /** Several geometries as one, with the attributes named (every part must have them) and, for the signs, each part's number in `aSheet` */
@@ -338,17 +353,27 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   chunks[JOINED_CHUNKS[0]] = joined;
   // The main block's mesh is this scene's own view of the shared buffers: its draw range is the level of detail (mainBlockLOD.ts)
   const block = campus.mainBlock;
-  const blockNear = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(block.near.attributes)) blockNear.setAttribute(name, a);
-  blockNear.setIndex(block.near.index);
-  blockNear.boundingSphere = block.near.boundingSphere;
+  const blockNear = viewOf(block.near, Infinity);
   blockNear.setDrawRange(...blockRange(block, 'mid', true));
   chunks.mainBlock = blockNear;
+  // The lobby in three (`updateLobby` shows them together): the room; under its floor its mirror image upside down, only where the room leaves the
+  // floor in sight; the polished floor blended over that. All three before the ground and the block, which the floor hides from above
+  const { floor: floorY } = LOBBY_LIGHT;
+  const { lobbyFloor, lobby } = chunks;
+  delete chunks.lobbyFloor;
+  delete chunks.lobby;
+  const three = [['chunk-lobby', viewOf(lobby, block.roomCount), 'room'], ['lobby-mirror', viewOf(lobby, Infinity, highDetail ? 0 : block.slightCount), 'mirror'], ['lobby-floor', lobbyFloor, 'floor']] as const;
+  three.forEach(([name, geometry, is], i) => {
+    const mesh = add(new THREE.Mesh(geometry, own(createLobbyMaterial(highDetail, is))), i - 4);
+    mesh.name = name;
+    // about the terrazzo itself, or a bright crack shows along the walls
+    if (is === 'mirror') mesh.matrix.makeScale(1, -1, 1).setPosition(0, 2 * (floorY + units(LOBBY_FLOOR)), 0);
+  });
   for (const [id, geometry] of Object.entries(chunks)) {
     // The ground fills most of the screen, so it draws after the buildings that hide it
     const mesh = add(new THREE.Mesh(geometry, surface), id === 'ground' ? 2 : 0);
     mesh.name = `chunk-${id}`;
-    mesh.receiveShadow = shadows && id !== 'lobby'; // the shadow proxy below casts for every chunk but the lobby, which has its own light
+    mesh.receiveShadow = shadows; // the shadow proxy below casts for every chunk but the lobby, which has its own light
   }
   const blockParts = add(own(createParts(block.parts, own(createPartsMaterial(highDetail))))) as THREE.InstancedMesh;
   own(blockParts.geometry);
@@ -492,8 +517,8 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const blockAt = new THREE.Vector3(Infinity, 0, 0);
   let blockIs: BlockLevel | null = null;
   /** Near, mid or far: the same mesh object throughout, so there is never a moment with two blocks or none */
-  const room = part('chunk-lobby');
-  room.visible = false;
+  const room = [part('chunk-lobby'), part('lobby-mirror'), part('lobby-floor')];
+  for (const m of room) m.visible = false;
   const unseen = UNSEEN_FROM_LOBBY.map(part);
   let roomIs = false;
   let cameraIn = false;
@@ -503,8 +528,11 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     cameraIn = inLobby(camera.x, camera.y, camera.z, cameraIn);
     const p = detailView.focus;
     playerIn = inLobby(p.x, p.y, p.z, playerIn);
-    const now = cameraIn || (playerIn && p.distanceTo(camera) < LOBBY_NEAR);
-    room.visible = now && !keep;
+    const { door, glass } = LOBBY_LIGHT;
+    const out = camera.z - glass;
+    const peek = out > -0.5 && Math.hypot(camera.x - door.x, out) < (highDetail ? LOBBY_PEEK.full : LOBBY_PEEK.fast) + (roomIs ? 0.5 : 0) && camera.y < LOBBY_LIGHT.top;
+    const now = cameraIn || (playerIn && p.distanceTo(camera) < LOBBY_NEAR) || peek;
+    for (const m of room) m.visible = now && !keep;
     if (now === roomIs) return;
     roomIs = now;
     if (blockIs) blockNear.setDrawRange(...blockRange(block, blockIs, roomIs));

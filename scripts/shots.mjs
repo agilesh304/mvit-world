@@ -136,7 +136,8 @@ const SHOTS = [
   ),
   // the lobby: the drone clip's own frame (`lobby.matchCamera`, 16:9), then its left side, the corridors' mouths, the lifts, and the glass from the
   // porch, by day; the first and the last again after dark
-  ...[['match', 'lobby'], ['left', 'lobbyLeft'], ['ring', 'lobbyRing'], ['a', 'lobbyA'], ['lifts', 'lobbyLifts'], ['c', 'lobbyC'], ['glass', 'lobbyGlass'], ['night', 'lobby', '20:30'], ['glass-night', 'lobbyGlass', '20:30']].map(
+  ...[['match', 'lobby'], ['left', 'lobbyLeft'], ['ring', 'lobbyRing'], ['a', 'lobbyA'], ['lifts', 'lobbyLifts'], ['c', 'lobbyC'], ['glass', 'lobbyGlass'], ['night', 'lobby', '20:30'], ['glass-night', 'lobbyGlass', '20:30'],
+    ['noon', 'lobby', '12:00'], ['evening', 'lobby', '19:03'], ['lifts-evening', 'lobbyLifts', '19:03'], ['c-evening', 'lobbyC', '19:03'], ['porch-evening', 'porch', '19:03']].map(
     ([name, survey, time = '15:00']) => ({ name: `lobby-${name}`, device: SURVEY_FILM, query: `autospawn&id=1&time=${time}&survey=${survey}`, wait: 6, css: BARE })
   ),
   // the player in the lobby (spawned over its floor), by day, by night and on Smooth; the Directory and the Lift on a phone held sideways, upright and on a laptop

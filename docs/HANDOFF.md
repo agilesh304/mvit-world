@@ -1,9 +1,23 @@
 # Handoff
 
-_Last updated: 2026-12-23 (the Main Block's walkable lobby, PASS 2, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-23 (the Main Block's look-dev pass, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): the Main Block's lobby, PASS 2, same branch `feat/main-block-v2`, commit `e33d09e`. PREVIEW ONLY, not merged:** deploy `b98e736e`
+- **2026-12-23 (latest): the Main Block's look-dev and realism pass, same branch `feat/main-block-v2`, commit `@@COMMIT@@`. PREVIEW ONLY, not merged:**
+  deploy `@@DEPLOY@@` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 677 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
+  `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
+  - **Colours are by eye now**, from stills of the campus film (since deleted), no longer the JSON's hex codes: `INK` in `lobby.ts`, `PAINT` in `kit.ts`. The JSON still gives every dimension and room name.
+  - **Lobby:** terrazzo with chips, joints and a real mirror image of the room in it; brown granite lift wall with steel frames, wood cabin and red floor indicator;
+    painted plaster, skirtings, clad orange balconies with an open slot, deep slat screen, raised brass letters, bevelled granite desk and benches with a glow under the desk,
+    tiled lift-hall ceiling, recessed downlights. Lit by daylight by day and by the ring and downlights in the evening (`lobbyShade.ts`, `lobbyLight.ts`; see `AGENTS.md`).
+  - **The five bugs from the phone screenshots:** no painted ring any more (reflections live under the floor), waist stripes are one piece from corner to corner,
+    the hanging signs are 0.37 m clear of B's window with larger, darker print, evening light, and the campus's leafy shrubs in the porch planters.
+  - **Outside:** browner maroon, weathered plaster under the ledges, softer yellow, darker glass, granite steps, lobby light spilling over the porch after dark.
+  - **Budget:** outside 53 calls on Full, 50 on Fast (unchanged; Fast has no spare call). Inside 51 / 49 (was 49 / 47). Worst view 112,220 / 100,342 triangles (was 109,500 / 96,874).
+    About 4.7 MB more texture memory on Full, 1.6 MB on Fast. Graphics time on this laptop, per megapixel, before and after: lobby 10.7 and 13.1 ms, Fast 10.5 and 12.5, porch 12.2 and 15.6.
+  - **To look with:** `npm run shots -- lobby-` now also takes noon and 19:03.
+  - **Next:** the user checks Preview on a phone at noon and in the evening (frame rate there is not measured); on their word, merge to `main`.
+- **2026-12-23 (earlier): the Main Block's lobby, PASS 2, same branch `feat/main-block-v2`, commit `e33d09e`. PREVIEW ONLY, not merged:** deploy `b98e736e`
   (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 668 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
   `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
   - **What it is:** walk in through the open glass doors to the three-storey lobby (circuit-line terrazzo, dark granite ring under a ring of light,

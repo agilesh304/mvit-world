@@ -30,6 +30,10 @@ export interface MainBlockGeometry {
   near: THREE.BufferGeometry;
   shellCount: number;
   coreCount: number;
+  /** how much of the `lobby` chunk is the room itself; the rest only its mirror image shows */
+  roomCount: number;
+  /** and where its slight things end, which come first */
+  slightCount: number;
   far: THREE.BufferGeometry;
   /** unit boxes, the parts that stay longest first */
   parts: readonly BlockPart[];

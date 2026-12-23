@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import type { WorldPalette } from './palette';
 import { SURF } from './geo';
+import { LAYOUT, floorY, units } from './build/mainBlock/footprint';
 import { LOBBY_LIGHT } from './build/mainBlock/lobbyPlan';
+import { LOBBY_GLSL } from './lobbyShade';
 import { CINE } from '../../teaser/cine';
-import { SURFACE_TILE_METRES, getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
+import { STONES, SURFACE_LAYERS, SURFACE_TILE_METRES, getFoliageAtlas, getLobbyMap, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
 
 /**
  * Uniforms shared by every campus shader. One object, so a palette change or the clock updates all materials at once.
@@ -31,6 +33,8 @@ export const sharedUniforms = {
   /** low-lying haze, the film's look only (`WorldPalette.lowAir`) */
   uLowAir: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },
+  /** the main block's lobby, its light seen from above (mainBlock/lobbyLight.ts) */
+  uLobbyMap: { value: null as THREE.Texture | null },
 };
 
 /** The warm white of a lit room seen from outside, as the palette's night windows */
@@ -39,6 +43,7 @@ const WINDOW_LAMP = '#ffc873';
 export function applyPaletteToUniforms(p: WorldPalette): void {
   const u = sharedUniforms;
   u.uNoise.value = getNoiseTexture();
+  u.uLobbyMap.value = getLobbyMap();
   u.uNight.value = p.nightFactor;
   u.uSunDir.value.set(...p.sunPosition).normalize();
   u.uSunColor.value.set(p.sunColor).multiplyScalar(p.sunIntensity);
@@ -141,10 +146,16 @@ const SURFACE_VERTEX_PARS = /* glsl */ `
   flat varying float vSeed;
 `;
 
-const LB = LOBBY_LIGHT;
-const glf = (n: number): string => n.toFixed(3);
+/** The texture array with its tiles' sizes, and an antialiased line: for the surface shader and the lobby's floor */
+const ARRAY_GLSL = /* glsl */ `
+  uniform sampler2DArray uSurfArray;
+  const float S_TILE[${SURFACE_LAYERS}] = float[${SURFACE_LAYERS}](${SURFACE_TILE_METRES.map((v) => v.toFixed(2)).join(', ')});
+  float aaLine(float d, float halfWidth, float fw) {
+    return 1.0 - smoothstep(halfWidth - fw * 0.5, halfWidth + fw * 1.1, d);
+  }
+`;
 
-const SURFACE_FRAGMENT_PARS = /* glsl */ `
+const SURFACE_VARYINGS = /* glsl */ `
   precision highp sampler2DArray;
   varying vec2 vSUv;
   varying vec3 vSWorld;
@@ -152,13 +163,23 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   varying vec3 vSNormal;
   flat varying float vSurf;
   flat varying float vSeed;
-  uniform sampler2DArray uSurfArray;
+`;
+const SURFACE_VERTEX = /* glsl */ `#include <begin_vertex>
+      vSUv = uv;
+      vSurf = surf.x;
+      vSeed = surf.y;
+      vSWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vSWorldView = (viewMatrix * vec4(vSWorld, 1.0)).xyz;
+      vSNormal = mat3(modelMatrix) * normal;`;
+
+const SURFACE_FRAGMENT_PARS = /* glsl */ `
+  ${SURFACE_VARYINGS}
   uniform vec3 uWindowGlow;
   uniform float uWindowWake;
   uniform vec3 uLampGlow;
   ${COMMON_GLSL}
   ${HAZE_GLSL}
-  const float S_TILE[12] = float[12](${SURFACE_TILE_METRES.map((v) => v.toFixed(2)).join(', ')});
+  ${ARRAY_GLSL}
   float sRough;
   float sBump;
   float sHeight;
@@ -166,10 +187,6 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   float sOcc;
   vec3 sEmissive;
   vec3 sTilt;
-
-  float aaLine(float d, float halfWidth, float fw) {
-    return 1.0 - smoothstep(halfWidth - fw * 0.5, halfWidth + fw * 1.1, d);
-  }
 
   /**
    * A room's light by the evening's progress (uWindowWake): each room id switches on at its own moment, its tube blinking a few times
@@ -218,79 +235,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     sEmissive = uWindowGlow * lit * wakeLight(vSeed * 13.1 + floor(cell / 4.0)) * (1.0 - bars) * (1.0 - transom) * (0.35 + 0.5 * v) * mix(1.0, 0.8, closed) * mix(0.8, 1.15, curt);
   }
 
-  /**
-   * Inside the main block's lobby (LOBBY_LIGHT in mainBlock/lobbyPlan.ts). The room has its own light, worked out here for every pixel: even
-   * ceiling lamps, daylight that comes in through the glass and fades towards the corridors, a pool under the ring light. The sun and its
-   * shadow have no say in here, and no lamp is a three.js light. UVs are in metres of the plan. Finishes (vSeed): 0 matt, 1 polished terrazzo,
-   * 2 polished black granite, 3 a lamp, 4 brown granite, 5 a window seen from inside, 6 white ceiling tiles
-   */
-  const vec2 LB_RING = vec2(${glf(LB.ring.x)}, ${glf(LB.ring.z)});
-  void shadeIndoor(inout vec3 col) {
-    int fin = int(vSeed + 0.5);
-    vec3 n = normalize(vSNormal);
-    vec3 p = vSWorld;
-    float day = 1.0 - uNight;
-    vec3 v = normalize(p - cameraPosition);
-    if (fin == 3) { // a lamp: white-hot, a little warmer after dark
-      sEmissive = col * mix(vec3(1.25, 1.24, 1.2), vec3(1.25, 1.16, 1.0), uNight);
-    } else if (fin == 5) { // the tower's windows from inside: the sky in tall panes
-      vec2 e = vec2(0.5 - abs(fract(vSUv.x / 1.3) - 0.5), 0.5 - abs(fract(vSUv.y * 2.0) - 0.5)) * vec2(1.3, 1.2);
-      float bars = max(aaLine(e.x, 0.03, fwidth(vSUv.x)), aaLine(e.y, 0.03, fwidth(vSUv.y) * 1.2));
-      vec3 sky = mix(uSkyHorizon, uSkyTop, 0.25 + 0.4 * vSUv.y) * mix(0.95, 0.5, uNight) + vec3(0.012, 0.016, 0.03);
-      sEmissive = mix(sky, vec3(0.16, 0.17, 0.18) * (0.35 + 0.65 * day), bars);
-    } else {
-      float into = max(${glf(LB.glass)} - p.z, 0.0);
-      float sun = day * exp(-into * 0.13);
-      float high = clamp((p.y - ${glf(LB.floor)}) / ${glf(LB.ceiling - LB.floor)}, 0.0, 4.0);
-      float deep = smoothstep(9.0, 15.0, into); // under the balcony: lamps only, and warmer
-      vec3 light = mix(vec3(0.82, 0.815, 0.80), vec3(0.80, 0.755, 0.66), max(deep * 0.8, uNight));
-      light *= 0.87 + 0.09 * n.y - 0.05 * deep; // ceilings a little dimmer than floors
-      light += vec3(0.34, 0.37, 0.39) * sun * (0.55 + 0.45 * max(n.z, 0.0) + 0.25 * max(n.y, 0.0));
-      // walls that face the room's side stand a touch darker, so corners read
-      light *= 1.0 - 0.1 * abs(n.x);
-      vec3 lamp = vec3(LB_RING.x, ${glf(LB.ceiling)}, LB_RING.y) - p;
-      light += mix(vec3(0.42, 0.42, 0.40), vec3(0.52, 0.45, 0.34), uNight) * max(dot(n, normalize(lamp)), 0.0) / (1.0 + dot(lamp, lamp) * 0.16) * step(p.y, ${glf(LB.ceiling)});
-      // soft contact shade along the floor
-      light *= mix(1.0, 0.8 + 0.2 * smoothstep(0.0, 0.35, high), 1.0 - abs(n.y));
-      vec3 shine = vec3(0.0);
-      if (fin == 1 || fin == 2) {
-        // a fake polish: what the floor would mirror is known (the ring of light, the bright doorway, pale walls), so nothing is rendered twice
-        vec3 r = reflect(v, n);
-        float gloss = fin == 1 ? 0.3 : 0.5;
-        float graze = pow(1.0 - clamp(dot(-v, n), 0.0, 1.0), 4.0);
-        float upTo = (${glf(LB.ceiling)} - p.y) / max(r.y, 0.02);
-        float ring = abs(length(p.xz + r.xz * upTo - LB_RING) - ${glf(LB.ring.r)});
-        shine += vec3(1.0, 0.97, 0.9) * (1.0 - smoothstep(0.1, 0.42, ring)) * step(0.5, n.y) * step(upTo, 14.0) * gloss;
-        float out1 = (${glf(LB.glass)} - p.z) / max(r.z, 0.02);
-        vec3 q = p + r * out1;
-        float pane = step(0.02, r.z) * step(0.0, out1) * smoothstep(${glf(LB.door.half + 0.5)}, ${glf(LB.door.half - 0.2)}, abs(q.x - ${glf(LB.door.x)})) * smoothstep(${glf(LB.ceiling + 0.35)}, ${glf(LB.ceiling - 0.1)}, q.y);
-        shine += uSkyHorizon * pane * day * (0.3 + 0.7 * graze) * gloss;
-        // far off it takes the colour of what stands behind it: white by the glass, the yellow walls past the balcony
-        shine += mix(vec3(0.46, 0.45, 0.43), vec3(0.62, 0.44, 0.07), deep * step(0.5, n.y)) * graze * (fin == 1 ? 0.5 : 0.24);
-        if (fin == 1) light *= 0.92 - 0.3 * graze;
-  #ifdef SURF_HIGH
-        if (fin == 1) { // chips of stone, only while they are bigger than a pixel
-          vec2 g = vSUv * 55.0;
-          float seen = 1.0 - smoothstep(0.25, 0.9, max(fwidth(g.x), fwidth(g.y)));
-          col *= 1.0 + (cHash(floor(g)) - 0.55) * 0.14 * seen;
-        }
-  #endif
-      } else if (fin == 4) {
-        col *= 0.8 + 0.5 * texture(uNoise, vSUv * 0.35).r;
-  #ifdef SURF_HIGH
-        col *= 1.0 + (cHash(floor(vSUv * 70.0)) - 0.5) * 0.4 * (1.0 - smoothstep(0.3, 1.0, max(fwidth(vSUv.x), fwidth(vSUv.y)) * 70.0));
-  #endif
-        shine += vec3(0.5, 0.48, 0.45) * pow(1.0 - clamp(dot(-v, n), 0.0, 1.0), 4.0) * 0.3;
-      } else if (fin == 6) {
-        vec2 e = (0.5 - abs(fract(vSUv / 0.6) - 0.5)) * 0.6;
-        float fw = max(fwidth(vSUv.x), fwidth(vSUv.y));
-        col *= 1.0 - 0.3 * aaLine(min(e.x, e.y), 0.008, fw) * (1.0 - smoothstep(0.05, 0.3, fw));
-      }
-      sEmissive = col * light + shine;
-    }
-    col = vec3(0.0);
-    sRough = 1.0;
-  }
+  ${LOBBY_GLSL}
 
   /** Curtain wall: tall reflective panes, slightly out of plane so the sky breaks up between them. White = clear dark glass, else its own tint */
   void shadeCurtain(inout vec3 col) {
@@ -303,12 +248,12 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     float bars = aaLine(e.x, 0.026, fw.x) * (1.0 - 0.6 * smoothstep(0.15, 0.7, fw.x));
     bars = max(bars, aaLine(abs(f.y - 0.36) * size.y, 0.022, fw.y) * 0.8);
     float h = cHash(cell + vSeed);
-    vec3 inside = mix(vec3(0.012, 0.020, 0.026), vec3(0.045, 0.062, 0.070), smoothstep(0.0, 0.36, f.y) * h);
+    vec3 inside = mix(vec3(0.010, 0.015, 0.018), vec3(0.036, 0.046, 0.050), smoothstep(0.0, 0.36, f.y) * h);
     inside = mix(inside, vec3(0.17, 0.12, 0.03), step(0.9, cHash(cell * 1.7 + 5.0)) * 0.6); // yellow lobby wall behind some panes
     float own = 1.0 - step(2.9, col.r + col.g + col.b);
-    inside = mix(inside, col * (0.5 + 0.55 * h) * mix(1.15, 0.8, f.y), own);
+    inside = mix(inside, col * (0.32 + 0.4 * h) * mix(1.2, 0.7, f.y), own);
     col = mix(inside, vec3(0.10, 0.12, 0.13), bars);
-    sGlass = (1.0 - bars) * mix(0.13, 0.19, own);
+    sGlass = (1.0 - bars) * mix(0.17, 0.25, own);
     sRough = mix(0.08, 0.5, bars);
     sTilt = (vec3(h, cHash(cell.yx + 9.0), cHash(cell + 4.0)) - 0.5) * 0.06;
     float floorLit = step(0.35, cHash(vec2(cell.y, 3.0)));
@@ -413,12 +358,25 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   }
 `;
 
+/** The top of the main block's window ledges over its ground floor, in metres of the plan: one more every storey */
+const LEDGE_TOP = floorY(0) + LAYOUT.windowModule.ledgeBottom + LAYOUT.windowModule.ledgeThickness - LAYOUT.levels.floorToFloor;
+
 const SURFACE_COLOR = /* glsl */ `
   #include <color_fragment>
   {
     int sid = int(vSurf + 0.5);
     int layer = sid < 12 ? sid : (sid == ${SURF.FACADE} ? 1 : 0);
-    vec4 dt = texture(uSurfArray, vec3(vSUv / S_TILE[layer], float(layer)));
+    vec2 tileUv = vSUv;
+    if (sid == ${SURF.INDOOR}) {
+      layer = lobbyLayer(int(vSeed + 0.5));
+      tileUv = lobbyUv(int(vSeed + 0.5));
+    }
+    bool porch = sid == ${SURF.GLOSS} && vSeed > 0.5; // the main block's granite steps
+    if (porch) {
+      layer = ${STONES.granite};
+      if (vSNormal.y > 0.5) tileUv = vSWorld.xz * ${(1 / units(1)).toFixed(4)};
+    }
+    vec4 dt = texture(uSurfArray, vec3(tileUv / S_TILE[layer], float(layer)));
     vec4 macro = texture(uNoise, vSWorld.xz * 0.0105);
     vec3 detail = dt.rgb * 2.0;
     sHeight = dt.a;
@@ -438,6 +396,15 @@ const SURFACE_COLOR = /* glsl */ `
       sRough = sid == 1 ? 0.9 : 0.72;
       sOcc = mix(1.0, 0.66 + 0.34 * low, upright);
       col *= mix(vec3(1.0), mix(vec3(0.86, 0.80, 0.70), vec3(1.0), smoothstep(0.0, 0.9, vSWorld.y)), upright); // splash zone
+      if (sid == 1 && vSeed > 0.5) {
+        // the main block's walls after some monsoons: soot in long runs down the plaster, and a grey tide mark over every ledge the rain splashes on
+        float run = texture(uNoise, vec2(vSUv.x * 0.31, vSUv.y * 0.012)).r;
+        float fine = texture(uNoise, vec2(vSUv.x * 1.7, vSUv.y * 0.03)).g;
+        float over = fract((vSUv.y - ${LEDGE_TOP.toFixed(3)}) / ${LAYOUT.levels.floorToFloor.toFixed(3)}) * ${LAYOUT.levels.floorToFloor.toFixed(3)};
+        float tide = vSeed < 1.5 ? exp(-over / 0.3) * (0.35 + 0.9 * fine) : 0.0;
+        float grime = smoothstep(0.42, 0.8, run) * (0.35 + 0.65 * fine) * 0.4 + tide * 0.34;
+        col *= mix(vec3(1.0), vec3(0.62, 0.61, 0.585), min(grime, 0.75) * upright);
+      }
     } else if (sid == ${SURF.GRASS}) {
       vec4 wide = texture(uNoise, vSWorld.xz * 0.033 + 0.37);
       col *= detail;
@@ -483,7 +450,7 @@ const SURFACE_COLOR = /* glsl */ `
     } else if (sid == ${SURF.CURTAIN}) {
       shadeCurtain(col);
     } else if (sid == ${SURF.INDOOR}) {
-      shadeIndoor(col);
+      shadeIndoor(col, dt);
     } else if (sid == ${SURF.SOLAR}) {
       shadeSolar(col);
     } else if (sid == ${SURF.FACADE}) {
@@ -501,19 +468,29 @@ const SURFACE_COLOR = /* glsl */ `
         float fw = fwidth(vSUv.x);
         float seen = 1.0 - smoothstep(0.08, 0.3, fw);
         col *= 1.0 + (cHash(vec2(floor(at), 5.0)) - 0.5) * 0.1 * seen;
-        col *= 1.0 - 0.42 * aaLine((0.5 - abs(fract(at) - 0.5)) * vSeed, 0.012, fw) * seen;
+        col *= 1.0 - 0.5 * aaLine((0.5 - abs(fract(at) - 0.5)) * vSeed, 0.012, fw) * seen;
+        // no two panels hang quite flat, so each holds a little more or less of the sky
+        sTilt = (vec3(cHash(vec2(floor(at), 1.0)), cHash(vec2(floor(at), 2.0)), cHash(vec2(floor(at), 3.0))) - 0.5) * 0.09;
       }
-      sRough = 0.42;
-      sGlass = 0.03;
+      sRough = 0.4;
+      sGlass = 0.045;
       sOcc = mix(1.0, 0.72 + 0.28 * low, upright);
     } else if (sid == ${SURF.LAMP}) {
       // glows in its own colour: near-white lamp glass stays as it was, red and gold paper stars glow red and gold
       sEmissive = uLampGlow * (col / max(max(col.r, col.g), max(col.b, 0.05)));
       sRough = 0.4;
     } else {
-      col *= 0.9 + 0.2 * dt.r;
-      sRough = 0.38;
+      col *= porch ? mix(vec3(1.0), dt.rgb * 2.0, 0.7) : vec3(0.9 + 0.2 * dt.r);
+      sRough = porch ? 0.24 : 0.38;
       sGlass = 0.05;
+    }
+    if (uNight > 0.01) { // after dark the lobby's light falls out through its glass: over the steps, the columns, the canopy's underside, the planters
+      vec3 q = vSWorld - vec3(${LOBBY_LIGHT.door.x.toFixed(3)}, ${LOBBY_LIGHT.floor.toFixed(3)}, ${LOBBY_LIGHT.glass.toFixed(3)});
+      if (q.z > -0.05 && q.z < 9.0 && q.y < ${units(5.4).toFixed(3)} && abs(q.x) < 9.0) {
+        vec3 n = normalize(vSNormal);
+        float to = max(dot(n, normalize(vec3(-q.x * 0.5, ${units(1.9).toFixed(3)} - q.y, -q.z - 0.4))), 0.0);
+        sEmissive += vec3(1.0, 0.78, 0.5) * uNight * exp(-max(q.z, 0.0) / 3.4) * smoothstep(8.0, 2.0, abs(q.x)) * (0.12 + 0.88 * to) * (0.018 + 0.18 * max(n.y, 0.0) + col * 0.95);
+      }
     }
     // Warm spill from street lighting on everything near the ground at night
     sEmissive += col * vec3(1.0, 0.66, 0.34) * uNight * 0.16 * exp(-max(vSWorld.y, 0.0) * 0.22) * (0.6 + 0.8 * macro.r);
@@ -527,16 +504,7 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
   Object.assign(shader.uniforms, sharedUniforms, { uSurfArray: { value: getSurfaceArray(size) } });
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${SURFACE_VERTEX_PARS}`)
-    .replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      vSUv = uv;
-      vSurf = surf.x;
-      vSeed = surf.y;
-      vSWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-      vSWorldView = (viewMatrix * vec4(vSWorld, 1.0)).xyz;
-      vSNormal = mat3(modelMatrix) * normal;`
-    );
+    .replace('#include <begin_vertex>', SURFACE_VERTEX);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${high ? '#define SURF_HIGH\n' : ''}${SURFACE_FRAGMENT_PARS}`)
     .replace('#include <color_fragment>', SURFACE_COLOR)
@@ -571,7 +539,7 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
 /**
  * The one material behind all static architecture and ground: Lambert diffuse plus our own sky reflection and sun glint.
  * Nearly everything here is rough and non-metallic, so full PBR only added frame time on integrated GPUs.
- * `high` adds bump detail, the larger texture array, the chips in the lobby's terrazzo and the windows' blink as they wake (`SURF_HIGH`); Smooth
+ * `high` adds bump detail, the larger texture array, the finest grain in the lobby's plaster and the windows' blink as they wake (`SURF_HIGH`); Smooth
  * compiles none of those, so its registers and compile time stay what they were before them.
  */
 export function createSurfaceMaterial(high: boolean): THREE.Material {
@@ -579,6 +547,58 @@ export function createSurfaceMaterial(high: boolean): THREE.Material {
   mat.onBeforeCompile = (shader) => injectSurface(shader as never, high, high ? 512 : 256);
   mat.customProgramCacheKey = () => `campus-surface-${high}`;
   mat.name = 'campus-surface';
+  return mat;
+}
+
+/**
+ * The lobby close up, in three (campusScene.ts draws them in this order): the `room`; its `mirror` image, upside down under the floor, lit the same
+ * but without any grain or gloss of its own; and over that the polished `floor`, its stone and what light falls on it, letting more of the image
+ * through the flatter you look. That one is blended by hand in the solid pass, before anything stands on it.
+ * The room lights itself (lobbyShade.ts), so none of the three pays for the sun, its shadows or the campus's other surfaces
+ */
+export function createLobbyMaterial(high: boolean, part: 'room' | 'mirror' | 'floor'): THREE.Material {
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  if (part === 'floor') Object.assign(mat, {
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms, { uSurfArray: { value: getSurfaceArray(high ? 512 : 256) } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${SURFACE_VERTEX_PARS}`)
+      .replace('#include <begin_vertex>', SURFACE_VERTEX);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        ${high ? '#define SURF_HIGH' : ''}
+        ${part === 'floor' ? '#define LOBBY_FLOOR' : part === 'mirror' ? '#define LOBBY_IMAGE' : ''}
+        ${SURFACE_VARYINGS}
+        ${COMMON_GLSL}
+        ${HAZE_GLSL}
+        ${ARRAY_GLSL}
+        float sRough;
+        vec3 sEmissive;
+        ${LOBBY_GLSL}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          int fin = int(vSeed + 0.5);
+          vec4 dt = vec4(0.5);
+          #ifndef LOBBY_IMAGE
+            int layer = lobbyLayer(fin);
+            dt = texture(uSurfArray, vec3(lobbyUv(fin) / S_TILE[layer], float(layer)));
+          #endif
+          vec3 col = diffuseColor.rgb;
+          shadeIndoor(col, dt);
+          diffuseColor = vec4(sEmissive, sAlpha);
+        }`
+      )
+      .replace('#include <fog_fragment>', FOG_GLSL);
+  };
+  mat.customProgramCacheKey = () => `campus-lobby-${part}-${high}`;
+  mat.name = `campus-lobby-${part}`;
   return mat;
 }
 

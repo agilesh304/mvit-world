@@ -220,8 +220,8 @@ export class GeoBuilder {
     return this.pop();
   }
 
-  /** Flat polygon facing up at height y (any winding); `down` turns it over (a ceiling, a soffit) */
-  poly(pts: readonly P2[], y: number, holes: ReadonlyArray<readonly P2[]> = [], down = false): this {
+  /** Flat polygon facing up at height y (any winding); `down` turns it over (a ceiling, a soffit). `uv`: another way to lay its texture than along x and z */
+  poly(pts: readonly P2[], y: number, holes: ReadonlyArray<readonly P2[]> = [], down = false, uv: (x: number, z: number) => P2 = (x, z) => [x, -z]): this {
     const contour = pts.map(([x, z]) => new THREE.Vector2(x, -z));
     const holeV = holes.map((h) => h.map(([x, z]) => new THREE.Vector2(x, -z)));
     if (THREE.ShapeUtils.isClockWise(contour)) contour.reverse();
@@ -229,7 +229,7 @@ export class GeoBuilder {
     const faces = THREE.ShapeUtils.triangulateShape(contour, holeV);
     const all = [contour, ...holeV].flat();
     const base = this.pos.length / 3;
-    for (const p of all) this.vert([p.x, y, -p.y], [0, down ? -1 : 1, 0], p.x, p.y);
+    for (const p of all) this.vert([p.x, y, -p.y], [0, down ? -1 : 1, 0], ...uv(p.x, -p.y));
     for (const [a, b, c] of faces) down ? this.tri(base + a, base + c, base + b) : this.tri(base + a, base + b, base + c);
     return this;
   }

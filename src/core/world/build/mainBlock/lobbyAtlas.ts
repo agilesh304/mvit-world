@@ -22,7 +22,8 @@ export const LOBBY_ART = {
   signA: [1016, 0, 1032, 469],
   signB: [1016, 477, 1032, 469],
   signC: [1016, 954, 1032, 469],
-  lettering: [1016, 1431, 1032, Math.round((1032 * (LETTERING.h[1] - LETTERING.h[0])) / (LETTERING.s[1] - LETTERING.s[0]))],
+  // clear all round it: from across the lobby its small mip levels would pull its neighbours' edges in as thin dark lines
+  lettering: [1032, 1439, 1000, Math.round((1000 * (LETTERING.h[1] - LETTERING.h[0])) / (LETTERING.s[1] - LETTERING.s[0]))],
   soon: [1016, 1648, 688, 172],
   notices: [1712, 1648, 336, 252],
   picture: [1016, 1828, 200, 212],

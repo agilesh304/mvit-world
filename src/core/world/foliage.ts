@@ -5,6 +5,7 @@ import { SEATS, seatShot, standSpot } from './seats';
 import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint, NUMBERED_TREES } from './layout';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
+import { PORCH_SHRUBS } from './build/mainBlock/tower';
 
 /** Canopy bounding sphere used by the follow camera. Filled by createCampusScene() with the trees it plants */
 export interface CanopySphere {
@@ -479,6 +480,8 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
     const k = 1.1 + rand() * 0.05;
     shrub(cx + (x - cx) * k, cz + (z - cz) * k, 0, 1.2 + rand() * 0.7, '#5f7f30', 1.3);
   });
+  // the two planters beside the main block's steps, clipped round (after the rest: nothing planted before them moves)
+  for (const { x, y, z, big } of PORCH_SHRUBS) shrub(x, z, y, big ? 0.6 : 0.47, big ? '#6a8f35' : '#567a2c', big ? 1.05 : 0.95);
 
   // What the late additions displaced (the lone trees on the plot of the sports ground) gives way, then the sports ground gets its own trees
   const stays = (crown: (p: PlantPlacement) => number, gap: number) => (p: PlantPlacement) => !canPlant(p.x, p.z, crown(p), gap) || canPlantNow(p.x, p.z, crown(p), gap);
