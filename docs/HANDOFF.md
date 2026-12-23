@@ -1,9 +1,24 @@
 # Handoff
 
-_Last updated: 2026-12-23 (the Main Block's look-dev pass, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-23 (the Main Block's polish pass, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): the Main Block's look-dev and realism pass, same branch `feat/main-block-v2`, commit `c995221`. PREVIEW ONLY, not merged:**
+- **2026-12-23 (latest): the Main Block's polish pass, same branch `feat/main-block-v2`, commit `ae25970`. PREVIEW ONLY, not merged:** deploy `6c34e0ce`
+  (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 684 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
+  `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
+  - **No "Coming soon" in the building:** A, B and C's corridors run on further and end in closed frosted-glass doors (cream panels, maroon rail, steel handles) under a small framed
+    plate ("A Wing, G01 – G06, Rooms: Phase 2"). The lift's floors 1 to 4 wear a quiet "Phase 2"; the Concept of the Day and Bench Dodge stay as they were.
+  - **The vote is the same one:** `main-block-interiors`, untouched (read only, before the deploy: 169 votes on Production). `MainBlockTease` now says the lobby is open and asks for the wings, at the
+    porch and (new, `wing`) at each corridor's doors or on a tap on them; its line shows on a phone held sideways too, and no "0" shows before the server's count is in.
+    **Preview has its own, empty vote store**, so no number shows there until somebody votes on Preview; Production's count appears once this is on `main`.
+  - **Dimensions are free now:** the survey JSON is untouched and `mainBlockOverrides.ts` holds everything set by eye, each line with the survey's value beside it and the reason. Tuned
+    against the 2017 photo: A's end face and turret, the maroon stack, the canopy, the disc, C's fold and arch, the roof rooms. Against the film: the lift wall, the slats, the columns,
+    the benches, how far the corridors go, C's mouth. Collision, minimap, taps and light map follow by themselves.
+  - **Also fixed:** a hanging sign fades while the camera passes through it (at C's doors its back filled the screen); a vote count lost while the campus loads (the page is too busy to read it
+    within the request's 10 seconds) is asked for again after 5, 20 and 60 seconds (`RETRY_MS` in `voteSync.ts`), not in five minutes; the roof's string lights go round the moved piers.
+  - **Budget:** outside 53 calls on Full, 50 on Fast (unchanged; Fast has no spare call), inside 52 / 49 (was 51 / 49). Worst view 114,751 / 102,855 (was 112,220 / 100,342) triangles.
+  - **Next:** the user checks Preview on a phone; on their word, merge to `main`. Phase 2 is the wings behind those doors.
+- **2026-12-23 (earlier): the Main Block's look-dev and realism pass, same branch `feat/main-block-v2`, commit `c995221`. PREVIEW ONLY, not merged:**
   deploy `d1787772` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 677 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
   `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
   - **Colours are by eye now**, from stills of the campus film (since deleted), no longer the JSON's hex codes: `INK` in `lobby.ts`, `PAINT` in `kit.ts`. The JSON still gives every dimension and room name.
