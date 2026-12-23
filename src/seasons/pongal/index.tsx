@@ -21,7 +21,7 @@ import { AT_POT, BULL, BY_POT, CANE, CANES, NAMED_POT, PLANTAINS, PLANTAIN_R, PO
 import { BOIL_SECONDS, boilAge, createPongalSteam } from './steam';
 
 /** From the gate's thoranam to the red tower's: drawn from anywhere in the campus's middle, and always from the drone (the kolam is for the sky too) */
-export const PONGAL_ZONE: ZoneSpec = { x: 0, y: 2, z: 0, radius: 14.2, reach: [105, 70], skyline: true };
+export const PONGAL_ZONE: ZoneSpec = { x: 0, y: 2, z: 0, radius: 14.7, reach: [105, 70], skyline: true };
 
 /** After a boil the pot's name stays down this long, seconds: the fortune is read where it would hang */
 const FORTUNE_QUIET = 12;

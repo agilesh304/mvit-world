@@ -1,16 +1,19 @@
 import * as THREE from 'three';
+import { LOBBY_MAP_SIZE, bakeLobby } from './build/mainBlock/lobbyLight';
 import { registerDataTexture } from './textures';
 
 /**
  * Procedural surface library, computed on the CPU (no canvas, no downloads), so Android can purge GPU memory
  * without losing pixels: refreshAllProceduralTextures() simply re-uploads the arrays.
  *
- * Layer order matches SURF 0-11 in geo.ts. RGB is a tint around 0.5 (multiplied by the vertex colour x2),
- * alpha is height for bump and gloss.
+ * Layers 0-11 match SURF 0-11 in geo.ts; the rest are the polished things of the main block's lobby and porch (`STONES`). RGB is a tint
+ * around 0.5 (multiplied by the vertex colour x2), alpha is height for bump and gloss.
  */
-export const SURFACE_LAYERS = 12;
+export const SURFACE_LAYERS = 15;
+/** Terrazzo, speckled granite, varnished wood with an upright grain: the layers no SURF id of its own stands for */
+export const STONES = { terrazzo: 12, granite: 13, wood: 14 } as const;
 /** Metres covered by one tile of each layer */
-export const SURFACE_TILE_METRES = [4, 7, 6, 5, 4, 2.4, 3.2, 3, 2.2, 1.5, 8, 1.6];
+export const SURFACE_TILE_METRES = [4, 7, 6, 5, 4, 2.4, 3.2, 3, 2.2, 1.5, 8, 1.6, 1.2, 1.1, 1.3];
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -82,6 +85,14 @@ export function buildSurfaceArrayData(size: number): Uint8Array {
   const nC = fbm(size, 64, 3, 53); // fine grain
   const at = (n: Float32Array, x: number, y: number) => n[(((y % size) + size) % size) * size + (((x % size) + size) % size)];
   const texel: Texel = [0.5, 0.5, 0.5, 0.5];
+  /** `k` random numbers for every cell of an n x n grid, looked up instead of hashed nine times a pixel */
+  const grid = (n: number, k: number, seed: number) => {
+    const t = new Float32Array(n * n * k);
+    for (let i = 0; i < n * n; i++) for (let c = 0; c < k; c++) t[i * k + c] = hash(i % n, (i / n) | 0, seed + c);
+    return { n, t };
+  };
+  const chips = [{ ...grid(104, 6, 71), most: 0.44 }, { ...grid(44, 6, 81), most: 0.5 }];
+  const crystals = [{ ...grid(150, 3, 91), w: 0.45 }, { ...grid(64, 3, 95), w: 0.55 }];
 
   const layers: Array<(u: number, v: number, x: number, y: number, o: Texel) => void> = [
     // 0 paint: almost flat
@@ -227,6 +238,81 @@ export function buildSurfaceArrayData(size: number): Uint8Array {
       o[2] = l - stain * 0.04;
       o[3] = rib;
     },
+    // 12 terrazzo: marble chips of two sizes in a pale cement, ground flat; alpha is how well each takes the polish
+    (u, v, x, y, o) => {
+      const cement = 0.5 + (at(nB, x, y) - 0.5) * 0.07 + (at(nC, x, y) - 0.5) * 0.07;
+      o[0] = cement + 0.006;
+      o[1] = cement;
+      o[2] = cement - 0.012;
+      o[3] = 0.62 + (at(nC, x, y) - 0.5) * 0.3;
+      for (const { n, t: g, most } of chips) {
+        const cu = Math.floor(u * n);
+        const cv = Math.floor(v * n);
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+          const k0 = (((cv + j + n) % n) * n + ((cu + i + n) % n)) * 6;
+          const size = g[k0] * most;
+          if (size < most * 0.36) continue;
+          const dx = u * n - (cu + i + 0.3 + 0.4 * g[k0 + 1]);
+          const dy = v * n - (cv + j + 0.3 + 0.4 * g[k0 + 2]);
+          if (dx * dx + dy * dy > size * size) continue;
+          const c = Math.cos(g[k0 + 3] * 6.283);
+          const d = Math.sin(g[k0 + 3] * 6.283);
+          const p = dx * c + dy * d;
+          const q = (dy * c - dx * d) * (1.2 + 0.8 * g[k0 + 4]);
+          // broken stone, not a pebble: three straight edges cut the ellipse
+          const e = Math.max(Math.sqrt(p * p + q * q), p * 0.6 + q * 0.95, -p * 0.9 + q * 0.35) / size;
+          if (e > 1) continue;
+          const k = clamp01((1 - e) * size * 9);
+          const t = g[k0 + 5];
+          const [cr, cg, cb] = t < 0.4 ? [0.57, 0.56, 0.545] : t < 0.62 ? [0.46, 0.45, 0.44] : t < 0.8 ? [0.53, 0.485, 0.43] : t < 0.93 ? [0.41, 0.395, 0.385] : [0.33, 0.315, 0.305];
+          o[0] = mix(o[0], cr, k);
+          o[1] = mix(o[1], cg, k);
+          o[2] = mix(o[2], cb, k);
+          o[3] = mix(o[3], 0.94, k);
+        }
+      }
+    },
+    // 13 polished granite: crystals of three kinds packed edge to edge, in cloudy drifts
+    (u, v, x, y, o) => {
+      let l = 0;
+      let warm = 0;
+      for (const { n, t: g, w } of crystals) {
+        const cu = Math.floor(u * n);
+        const cv = Math.floor(v * n);
+        let best = 9;
+        let t = 0;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+          const k0 = (((cv + j + n) % n) * n + ((cu + i + n) % n)) * 3;
+          const dx = u * n - (cu + i + g[k0]);
+          const dy = v * n - (cv + j + g[k0 + 1]);
+          const d = dx * dx + dy * dy;
+          if (d < best) {
+            best = d;
+            t = g[k0 + 2];
+          }
+        }
+        // black mica, brown feldspar, pinkish quartz
+        l += w * (t < 0.3 ? 0.2 : t < 0.78 ? 0.52 : 0.8);
+        warm += w * (t < 0.3 ? 0 : t < 0.78 ? 0.05 : 0.02);
+      }
+      l = mix(0.5, l, 0.8) * (0.72 + 0.56 * at(nA, x, y)) + (at(nC, x, y) - 0.5) * 0.08;
+      o[0] = l + warm;
+      o[1] = l;
+      o[2] = l - warm * 0.8;
+      o[3] = 0.5 + (l - 0.5) * 0.5;
+    },
+    // 14 varnished wood: long upright grain with darker growth lines, v along it
+    (_u, _v, x, y, o) => {
+      const bend = (at(nA, x, (y / 3) | 0) - 0.5) * 26;
+      const line = at(nB, Math.round(x * 2 + bend), (y / 14) | 0);
+      const pore = at(nC, x * 3, (y / 12) | 0);
+      const dark = smooth(0.52, 0.72, line);
+      const l = 0.53 + (at(nA, x * 2, (y / 5) | 0) - 0.5) * 0.16 - dark * 0.13 + (pore - 0.5) * 0.14;
+      o[0] = l + 0.01;
+      o[1] = l - dark * 0.02;
+      o[2] = l - 0.012 - dark * 0.03;
+      o[3] = 0.6 - dark * 0.2;
+    },
   ];
 
   let k = 0;
@@ -244,7 +330,7 @@ export function buildSurfaceArrayData(size: number): Uint8Array {
 
 const arrays = new Map<number, THREE.DataArrayTexture>();
 
-/** `size` is 512 on desktop and 256 on phones / Low-Spec (17 MB vs 4 MB of GPU memory with mipmaps) */
+/** `size` is 512 on desktop and 256 on phones / Low-Spec (21 MB vs 5 MB of GPU memory with mipmaps) */
 export function getSurfaceArray(size: 512 | 256): THREE.DataArrayTexture {
   let tex = arrays.get(size);
   if (!tex) {
@@ -262,6 +348,17 @@ export function getSurfaceArray(size: 512 | 256): THREE.DataArrayTexture {
     registerDataTexture(tex);
   }
   return tex;
+}
+
+/** The lobby's light seen from above (mainBlock/lobbyLight.ts): half a megabyte, one level, the same on both settings */
+let lobbyMap: THREE.DataTexture | null = null;
+export function getLobbyMap(): THREE.DataTexture {
+  if (!lobbyMap) {
+    lobbyMap = dataTexture(bakeLobby(), LOBBY_MAP_SIZE, LOBBY_MAP_SIZE * 2, false);
+    lobbyMap.minFilter = THREE.LinearFilter;
+    lobbyMap.generateMipmaps = false;
+  }
+  return lobbyMap;
 }
 
 /** Small tileable noise for clouds and water (R, G, B, A = four independent fields) */

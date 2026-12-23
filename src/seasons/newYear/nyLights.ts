@@ -44,12 +44,12 @@ const DIGITS: Record<string, string[]> = {
  */
 export const YEAR_SIGN = {
   pitch: 0.36,
-  bottom: ROTUNDA_SPEC.lanternTopY + 1.05,
+  bottom: ROTUNDA_SPEC.haloY + 0.77,
   z: ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius - 0.15,
   x: ROTUNDA_SPEC.position[0],
 } as const;
-/** The halo's ring of 60, just over the steel (build/mainBlock.ts: the halo at lanternTopY + 0.28) */
-export const COUNTDOWN_RING = { r: ROTUNDA_SPEC.haloRadius, y: ROTUNDA_SPEC.lanternTopY + 0.42, count: 60 } as const;
+/** The halo's ring of 60, just over the steel (`ROTUNDA_SPEC.haloY` is the middle of its pipe) */
+export const COUNTDOWN_RING = { r: ROTUNDA_SPEC.haloRadius, y: ROTUNDA_SPEC.haloY + 0.14, count: 60 } as const;
 
 export function yearBulbs(year: number): NyBulb[] {
   const text = String(year);

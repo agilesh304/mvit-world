@@ -208,7 +208,7 @@ const TREE_NAME = 11;
 export function cardPlace(x: number, z: number, christmas: boolean): CardPlace {
   if (christmas && Math.hypot(x - TREE_MARK.x, z - TREE_MARK.z) < TREE_NAME) return 'tree';
   // on the steps under the drum, past the Buddha's own circle
-  if (Math.hypot(x - ROTUNDA_SPEC.position[0], z - ROTUNDA_SPEC.position[2]) < ROTUNDA_SPEC.radius + 7.6) return 'tower';
+  if (Math.hypot(x - ROTUNDA_SPEC.position[0], z - ROTUNDA_SPEC.position[2]) < ROTUNDA_SPEC.radius + 8) return 'tower';
   return detectDistrict(x, z).id;
 }
 

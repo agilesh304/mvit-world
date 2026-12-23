@@ -5,6 +5,11 @@ import { buildCampus } from './build';
 import { AUD, DINING } from './build/auditorium';
 import { AVENUE_SIGN, CANTEEN_MENU, CANTEEN_SIGN } from './build/canteen';
 import { SIGN_WALL } from './build/gate';
+import { BLOCK_REACH, blockDistance, blockLevel, blockLod, blockRange, createParts, partCount, partsCaster, type BlockLevel } from './build/mainBlock/mainBlockLOD';
+import { units } from './build/mainBlock/footprint';
+import { LOBBY_FLOOR } from './build/mainBlock/lobby';
+import { LOBBY_LIGHT, inLobby } from './build/mainBlock/lobbyPlan';
+import { lobbyGlass, lobbySigns } from './build/mainBlock/lobbySigns';
 import {
   BROADLEAF_CANOPY, PALM_CANOPY, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies, liveShrubs, shrubPosts,
   type FoliagePlan, type PlantPlacement,
@@ -14,12 +19,12 @@ import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
 import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
-  createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
+  createLobbyMaterial, createPartsMaterial, createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_POSTER, STAND_SIZE, atCanteen } from './newsStands';
 import { CAMPUS_BOARD } from './spots';
-import { NEWS_SHEET, getCanteenTexture, getDiningSignTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture } from './textures';
+import { NEWS_SHEET, getCanteenTexture, getDiningSignTexture, getLobbyTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture } from './textures';
 
 export interface CampusSceneOptions {
   /** Bump detail, the larger texture array, and full models further out (DETAIL_REACH) */
@@ -63,12 +68,22 @@ const UP = new THREE.Vector3(0, 1, 0);
  * - tree: the full model gives way to the 40-triangle one
  * - shrub: knee-high, so past this a pixel or two against the grass
  * - vehicle: parked cars and scooters are dropped when the nearest of them is further away
+ * - lobby: what is printed in the main block's lobby, from the edge of the room: from there it is a few pixels behind glass
  * - stall: the same for the canteen and the campus board, a few pixels under the veranda roof from there
  */
 const DETAIL_REACH = {
-  full: { tree: 36, shrub: 62, vehicle: 48, stall: 70, sign: 60 },
-  fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45, sign: 40 },
+  full: { tree: 36, shrub: 62, vehicle: 48, stall: 70, sign: 60, lobby: 26 },
+  fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45, sign: 40, lobby: 18 },
 };
+/**
+ * With the camera in the lobby, these far corners of the campus are not drawn: none of them can be seen through its glass. The courtyard, the
+ * trees, the seasons' props and whoever is out there stay
+ */
+export const UNSEEN_FROM_LOBBY: readonly string[] = ['chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'trees-far-north', 'pond'];
+/** Follow camera and player in one place: the whole lobby is drawn while the player is in it and the camera no further off than this */
+const LOBBY_NEAR = 14;
+/** From the porch as well, right outside the doors: there you look straight in, and the real room with its floor takes the shell's place */
+const LOBBY_PEEK = { full: 11, fast: 7 };
 /** Below this height a triangle casts nothing you would notice (paint, kerb tops, flat paving): left out of the shadow proxy */
 const FLAT = 0.12;
 const LOD_BAND = 5;
@@ -79,8 +94,11 @@ const LOD_BAND = 5;
  */
 const JOINED_CHUNKS: readonly string[] = ['props', 'apj', 'neighboursNorth', 'neighboursSouth'];
 
-/** The printed signs, one mesh and one draw call (`createSignMaterial`): the order of their textures, glows and `aSheet` numbers */
-export const SIGN_SHEETS = ['lettering', 'dining', 'news', 'canteen', 'road'] as const;
+/**
+ * The printed signs, one mesh and one draw call (`createSignMaterial`): the order of their textures, glows and `aSheet` numbers. The lobby's glass
+ * is in it too, and last, so that it is laid over everything printed behind it
+ */
+export const SIGN_SHEETS = ['lettering', 'dining', 'news', 'canteen', 'road', 'lobby', 'glass'] as const;
 export type SignSheet = (typeof SIGN_SHEETS)[number];
 
 type Plant = PlantPlacement & { y?: number; sy?: number };
@@ -120,14 +138,16 @@ export function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE
   const pos: number[] = [];
   const idx: number[] = [];
   for (const [id, g] of Object.entries(chunks)) {
-    if (id === 'ground') continue;
+    if (id === 'ground' || id === 'lobby' || id === 'lobbyFloor') continue;
     const P = g.attributes.position;
-    const S = g.attributes.surf;
+    const S = g.attributes.surf as THREE.BufferAttribute | undefined;
     const I = g.index!;
     const at = new Int32Array(P.count).fill(-1);
-    for (let i = 0; i < I.count; i += 3) {
+    const from = g.drawRange.start; // the main block casts without its close-up detail and without the lobby's shell
+    const end = Math.min(I.count, from + g.drawRange.count);
+    for (let i = from; i < end; i += 3) {
       const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)];
-      if (t.every((v) => S.getX(v) === SURF.LAMP)) continue;
+      if (S && t.every((v) => S.getX(v) === SURF.LAMP)) continue;
       if (Math.max(...t.map((v) => P.getY(v))) < FLAT) continue;
       for (const v of t) {
         if (at[v] < 0) {
@@ -143,6 +163,17 @@ export function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
+}
+
+/** The same buffers under a draw range of their own */
+function viewOf(g: THREE.BufferGeometry, count: number, start = 0): THREE.BufferGeometry {
+  const v = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) v.setAttribute(name, a);
+  v.setIndex(g.index);
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  v.boundingSphere = g.boundingSphere;
+  v.setDrawRange(start, count);
+  return v;
 }
 
 /** Several geometries as one, with the attributes named (every part must have them) and, for the signs, each part's number in `aSheet` */
@@ -320,13 +351,37 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const joined = own(join(JOINED_CHUNKS.map((id) => chunks[id]), ['position', 'normal', 'uv', 'color', 'surf']));
   for (const id of JOINED_CHUNKS) delete chunks[id];
   chunks[JOINED_CHUNKS[0]] = joined;
+  // The main block's mesh is this scene's own view of the shared buffers: its draw range is the level of detail (mainBlockLOD.ts)
+  const block = campus.mainBlock;
+  const blockNear = viewOf(block.near, Infinity);
+  blockNear.setDrawRange(...blockRange(block, 'mid', true));
+  chunks.mainBlock = blockNear;
+  // The lobby in three (`updateLobby` shows them together): the room; under its floor its mirror image upside down, only where the room leaves the
+  // floor in sight; the polished floor blended over that. All three before the ground and the block, which the floor hides from above
+  const { floor: floorY } = LOBBY_LIGHT;
+  const { lobbyFloor, lobby } = chunks;
+  delete chunks.lobbyFloor;
+  delete chunks.lobby;
+  const three = [['chunk-lobby', viewOf(lobby, block.roomCount), 'room'], ['lobby-mirror', viewOf(lobby, Infinity, highDetail ? 0 : block.slightCount), 'mirror'], ['lobby-floor', lobbyFloor, 'floor']] as const;
+  three.forEach(([name, geometry, is], i) => {
+    const mesh = add(new THREE.Mesh(geometry, own(createLobbyMaterial(highDetail, is))), i - 4);
+    mesh.name = name;
+    // about the terrazzo itself, or a bright crack shows along the walls
+    if (is === 'mirror') mesh.matrix.makeScale(1, -1, 1).setPosition(0, 2 * (floorY + units(LOBBY_FLOOR)), 0);
+  });
   for (const [id, geometry] of Object.entries(chunks)) {
     // The ground fills most of the screen, so it draws after the buildings that hide it
     const mesh = add(new THREE.Mesh(geometry, surface), id === 'ground' ? 2 : 0);
     mesh.name = `chunk-${id}`;
-    mesh.receiveShadow = shadows; // the shadow proxy below casts for every chunk
+    mesh.receiveShadow = shadows; // the shadow proxy below casts for every chunk but the lobby, which has its own light
   }
-  const proxy = add(new THREE.Mesh(own(shadowProxy(chunks)), own(new THREE.MeshBasicMaterial())));
+  const blockParts = add(own(createParts(block.parts, own(createPartsMaterial(highDetail))))) as THREE.InstancedMesh;
+  own(blockParts.geometry);
+  blockParts.name = 'main-block-parts';
+  blockParts.receiveShadow = shadows;
+  const casting = partsCaster(block.parts.slice(0, partCount(block.parts, 'mid', highDetail)));
+  const proxy = add(new THREE.Mesh(own(shadowProxy({ ...chunks, blockParts: casting })), own(new THREE.MeshBasicMaterial())));
+  blockNear.setDrawRange(...blockRange(block, 'mid', false)); // cast first, then drawn with the lobby's shell
   proxy.name = 'shadow-proxy';
   proxy.layers.set(SHADOW_LAYER);
   proxy.castShadow = shadows;
@@ -398,11 +453,11 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
 
   // Every printed sign in one mesh. First of the blended things (their order is above the solid ones'), so steam and lights pass in front
   const sheets: Record<SignSheet, THREE.BufferGeometry> = {
-    lettering: gateLettering(), dining: diningSigns(), news: standSigns(), canteen: canteenSigns(), road: roadSigns(),
+    lettering: gateLettering(), dining: diningSigns(), news: standSigns(), canteen: canteenSigns(), road: roadSigns(), lobby: lobbySigns(), glass: lobbyGlass(),
   };
   const { material: signMaterial, glow: signGlow, shown: signShown } = createSignMaterial([
-    getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture(), getRoadSignTexture(),
-  ]);
+    getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture(), getRoadSignTexture(), getLobbyTexture(highDetail), getLobbyTexture(highDetail),
+  ], SIGN_SHEETS.indexOf('lobby'));
   own(signMaterial);
   const signs = add(new THREE.Mesh(own(join(SIGN_SHEETS.map((k) => sheets[k]), ['position', 'normal', 'uv'], true)), signMaterial), -1);
   signs.name = 'signs';
@@ -443,6 +498,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   // landmark from the drone
   const sheetZones: Partial<Record<SignSheet, ZoneSpec>> = {
     lettering: zoneOf(sheets.lettering, reach.sign, true), dining: zoneOf(sheets.dining, reach.sign), canteen: stall, road: zoneOf(sheets.road, reach.sign),
+    lobby: zoneOf(sheets.lobby, reach.lobby), glass: zoneOf(sheets.glass, reach.sign),
   };
   signs.userData.sheets = { zones: sheetZones, glow: signGlow, shown: signShown };
   for (const [mesh, spec] of zoned) tagZone(mesh, spec);
@@ -456,11 +512,58 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const shrubNear = new Array<boolean>(shrubs.length).fill(true);
   let firstDetail = true;
   const lodAt = new THREE.Vector3(Infinity, 0, 0);
-  const updateDetail = (camera: THREE.Vector3) => {
+  const blockMesh = part('chunk-mainBlock');
+  const blockReach = highDetail ? BLOCK_REACH.full : BLOCK_REACH.fast;
+  const blockAt = new THREE.Vector3(Infinity, 0, 0);
+  let blockIs: BlockLevel | null = null;
+  /** Near, mid or far: the same mesh object throughout, so there is never a moment with two blocks or none */
+  const room = [part('chunk-lobby'), part('lobby-mirror'), part('lobby-floor')];
+  for (const m of room) m.visible = false;
+  const unseen = UNSEEN_FROM_LOBBY.map(part);
+  let roomIs = false;
+  let cameraIn = false;
+  let playerIn = false;
+  /** The whole lobby in place of its shell, and with the camera inside, the far campus left out */
+  const updateLobby = (camera: THREE.Vector3) => {
+    cameraIn = inLobby(camera.x, camera.y, camera.z, cameraIn);
+    const p = detailView.focus;
+    playerIn = inLobby(p.x, p.y, p.z, playerIn);
+    const { door, glass } = LOBBY_LIGHT;
+    const out = camera.z - glass;
+    const peek = out > -0.5 && Math.hypot(camera.x - door.x, out) < (highDetail ? LOBBY_PEEK.full : LOBBY_PEEK.fast) + (roomIs ? 0.5 : 0) && camera.y < LOBBY_LIGHT.top;
+    const now = cameraIn || (playerIn && p.distanceTo(camera) < LOBBY_NEAR) || peek;
+    for (const m of room) m.visible = now && !keep;
+    if (now === roomIs) return;
+    roomIs = now;
+    if (blockIs) blockNear.setDrawRange(...blockRange(block, blockIs, roomIs));
+  };
+  let hid = false;
+  const hideUnseen = () => {
+    if (keep || (!cameraIn && !hid)) return;
+    for (const m of unseen) {
+      if (cameraIn) m.visible = false;
+      else if (!zoned.some(([z]) => z === m)) m.visible = !(m instanceof THREE.InstancedMesh) || m.count > 0;
+    }
+    hid = cameraIn;
+  };
+  const updateBlock = (camera: THREE.Vector3) => {
+    if (!Number.isFinite(camera.x + camera.y + camera.z) || (blockIs && !blockLod.force && blockAt.distanceToSquared(camera) < 1)) return;
+    blockAt.copy(camera);
+    const level = blockLod.force ?? blockLevel(blockDistance(camera.x, camera.y, camera.z), blockIs ?? 'mid', blockReach);
+    if (level === blockIs) return;
+    blockIs = level;
+    blockMesh.geometry = level === 'far' ? block.far : blockNear;
+    blockNear.setDrawRange(...blockRange(block, level, roomIs));
+    blockParts.count = partCount(block.parts, level, highDetail);
+    blockParts.visible = !keep && level !== 'far';
+  };
+  const refresh = (camera: THREE.Vector3) => {
     view.camera.copy(camera);
     view.drone = detailView.drone;
     for (const [mesh, spec] of zoned) mesh.visible = !keep && zoneDrawn(spec, view);
     SIGN_SHEETS.forEach((k, i) => { signShown[i] = !sheetZones[k] || zoneDrawn(sheetZones[k], view) ? 1 : 0; });
+    updateLobby(camera);
+    updateBlock(camera);
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
@@ -487,6 +590,11 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       mesh.instanceColor!.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
+  };
+
+  const updateDetail = (camera: THREE.Vector3) => {
+    refresh(camera);
+    hideUnseen();
   };
 
   const _frustum = new THREE.Frustum();
@@ -529,6 +637,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     // plants and zones look again from wherever the camera is now
     firstDetail = true;
     lodAt.set(Infinity, 0, 0);
+    blockIs = null;
   };
 
   return {
@@ -540,8 +649,9 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     applyPalette(palette) {
       applyPaletteToUniforms(palette);
       const n = palette.nightFactor;
-      // in SIGN_SHEETS order: the letters are backlit steel after dark (warm), the road boards reflective sheeting catching a lamp
-      [n * 0.85, 0.12 + n * 0.35, 0.1 + n * 0.5, 0.12 + n * 0.6, 0.08 + n * 0.2].forEach((k, i) => signGlow[i].set(i ? '#ffffff' : '#ffe9c8').multiplyScalar(k));
+      // in SIGN_SHEETS order: the letters are backlit steel after dark (warm), the road boards reflective sheeting catching a lamp, the lobby's
+      // prints are seen by its own lamps at any hour
+      [n * 0.85, 0.12 + n * 0.35, 0.1 + n * 0.5, 0.12 + n * 0.6, 0.08 + n * 0.2, 0.92 - n * 0.1, 0].forEach((k, i) => signGlow[i].set(i ? '#ffffff' : '#ffe9c8').multiplyScalar(k));
       lampsOn = palette.lampBulbIntensity > 0.2;
       pools.visible = lampsOn && !keep;
     },

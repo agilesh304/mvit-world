@@ -16,10 +16,11 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 |---|---|---|
 | Main Gate | `(0, 11.9)`, opening 6.8 | Slate portal with crimson reveal, two open iron leaves, cabin on `-X`, monolith with round eye and slate sign wall on `+X` |
 | Buddha Courtyard | `(0, 0)`, brick to `r 9.7`, rim `r 11` | Radial brick, kerbed shrub ring, seated Buddha facing the gate |
-| Rotunda | `(0, -18.2)`, `r 4.3` | Five glazed storeys with magenta-crimson bands (the real `#a8174f`), flat roof, open steel halo `r 6`, sweeping glossy entrance canopy with a crimson underside; two glossy columns at `x ±1.95, z -13`; a flat frameless glass front between them (`z -13.55`, closed double doors, silver pull handles), granite planters at the step ends. The ground-floor lobby behind all the glass is drawn by interior mapping (`ROTUNDA_LOBBY`, `SURF.LOBBY`), never built |
-| Main block, left wing | from `(-5.6, -15.2)` to the nose `(-26.6, 8.2)` | White bays near the rotunda, then yellow pilasters and a rooftop pergola |
-| Main block, right wing | from `(6.6, -17.4)` to about `(44, -8)` | Seven bays that turn 0.11 to 0.29 rad, giving the concave sweep; crimson stair in bay 3 |
-| Main block, rear | to `z -52` | One measured roof outline (`MAIN_BLOCK_OUTLINE`) with the rear-left bar, rear court, deep right bar, 3 stair towers |
+| Entrance tower | `(0, -18.2)`, `r 3.9`, disc top `y 19.5` | Seven levels, as measured (the main block note below): a curved front bay between two full-height maroon columns at `x -1.8` and `2.1`, a flat reflective facet back to C, V-folded glass on 3 to 5, the round lantern and the thin disc with its steel ring `r 5.5`; maroon crescent canopy (underside `y 2.9`) over three curved black granite steps. The glass doors stand open at `z -14.7` and lead into the lobby |
+| Main block, lobby | from the doors `(0.1, -14.7)` in to `z -39.5`, `x -12.3..6.9`, floor `y 0.43`, open to `y 8.5` | Built from `lobby` in the JSON (`lobbyPlan.ts`): terrazzo with circuit lines, the dark granite ring round `(-0.5, -28.1)` under a ring of light, orange balconies on levels 1 and 2, the white name wall and the black reception desk on the right, slats and benches on the left, the directory board at `(1.9, -25.6)` (stand at `(1.5, -25)`), the two lifts (stand at `(-5.3, -33.2)`), and the mouths of the corridors of A (`x -12`), B (`z -39`) and C (`x 6.9`), closed after a few steps |
+| Main block, A wing | outer wall `(-24.8, 4.7)` to `(-12.7, -5.8)`, then 3.2 back to the tower at `(-4.6, -17.0)` | Yellow pilasters and one grey pier on the outer wall, all white on the inner one; three yellow pilasters on the end face; wrap-around pergola ending in a fin; the one-storey maroon prow round the corner; stair turret at `(-31.2, -4.8)` |
+| Main block, C wing | from `(9.3, -18.8)` round the curve `(17.4, -15.6)` to `(43.2, -9.8)`, the fold and Y8 at `(46.7, -10.1)` | White section, then an arc of 95 m with Y1 to Y7; the leaning maroon stack beside Y3 with its open doorway at `(26.5, -14.7)`; roof frame with the arch; stair turret at `(49.3, -23.4)` |
+| Main block, B wing and the rear | to `z -53.6` | One measured outline (`MAIN_BLOCK_OUTLINE`). Nobody has photographed these walls: plain white modules, `TODO: verify B facade`. Stair turret at `(-10.4, -52.9)` on the avenue |
 | APJ Space | `x 9..48, z -13..10` | Brick terrace; concentric arcs around the plaza `(33.8, -6.9)`, `r 4.95`: 4 dark granite steps, deck (0.64 up, to `r 8.8`) under 11 black portal frames, brick path, striped lawn (0.48 up), outer walk to `r 16.6`; planter wedge with sculpture at `(13.9, -6.2)` |
 | Gazebo Garden | `(-25, 18.6)` | Domed pavilion, terracotta portals on the building side, croton beds, fenced garden |
 | West Parking | around `(-36, -32)` | Car park behind the left wing, 9 cars, two-wheeler rows; Prof. Bora's lime hatchback in the bay by the wing (`pattani.ts`) |
@@ -29,6 +30,10 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 | Bus Yard | around `(22, -124)` | Packed beige lot behind the auditorium: 9 buses in painted bays at `z -142.5`, one more on the sand, clay court beside the auditorium |
 | Sports Ground | `(102.8, -158.2)`, about 35 x 50 | The real ground (drone photo): red-brown earth east of the yellow arched block, beside the two blue-roofed sheds. Faint pitch lines, goals, cricket strip with stumps; shade trees by the sheds, palms on the far edges, a bus on the rim under the red-roofed block, 2 benches. Footpath from the east road at `z -142`, between the yellow arched block and the north-east block (`SPORTS_GROUND_SPEC`) |
 | Central Park | `(6.6, 45)` | Statue plaza, paths, flower beds, between the gate road and SMVMCH |
+
+The main block is built from its survey, `docs/main-block-spec/` (metres, origin under the tower): `footprint.ts` in `build/mainBlock/` reads
+the JSON and `SITE` there is the one transform into campus units (0.71 to the metre, turned 83 degrees). Move or turn the block only in `SITE`;
+change a measurement only in the JSON.
 
 Roads (`ROAD_SPLINES`): gate road, east road `x ~53`, north service road `z -61.4`, west road `x -31..-47`, medical road, park lane.
 

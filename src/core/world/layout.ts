@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { P2 } from './geo';
+import {
+  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, canopyAt, curveAt, fromTower, offWall, toCampus, units,
+} from './build/mainBlock/footprint';
 
 /**
  * Canonical campus plan. Units are ~1.2 m. Everything was measured on the rectified satellite image
@@ -95,10 +98,14 @@ export const PLAYER_SPAWN = {
 };
 
 // ---------------------------------------------------------------- Main block
+/**
+ * The main block is measured: `docs/main-block-spec/main_block_layout.json`, tuned by `build/mainBlock/mainBlockOverrides.ts`, set down on the campus by
+ * its one parent transform (`SITE`). What stands here is only what the rest of the campus asks about it, in campus units, derived from there
+ */
+/** A storey of the neighbouring blocks (and of the façade shader). The main block's own storeys are `units(floorToFloor)`, 2.79 */
 export const FLOOR_H = 2.75;
-export const WING_FLOORS = 5;
-export const WING_ROOF_Y = FLOOR_H * WING_FLOORS;
-export const PARAPET_H = 0.85;
+export const WING_ROOF_Y = units(ROOF_Y);
+export const PARAPET_H = units(WALL_TOP - ROOF_Y);
 
 export const COURTYARD_SPEC = {
   center: [0, 0, 0] as [number, number, number],
@@ -111,154 +118,65 @@ export const COURTYARD_SPEC = {
   discH: 0.72,
 };
 
+/** A point of the tower's own frame (metres: x right, z out as you walk up to it) on the campus */
+export const towerPoint = (p: P2): P2 => toCampus(fromTower(p));
+const T = MAIN_BLOCK.tower;
+/** The entrance tower ("rotunda" in the older code): a curved bay between two columns, flat glass to both sides, a thin disc and its steel halo */
 export const ROTUNDA_SPEC = {
-  position: [0, 0, -18.2] as [number, number, number],
-  radius: 4.3,
-  /** straight glass flanks run back into the wings from the drum */
-  backZ: -26,
-  /**
-   * The real tower is not symmetrical (the Main Block photo): the round glass nose stops at this angle on the right (+x) side, and a flat,
-   * slanted face of crimson spandrels and blue glass runs from there straight back to `slantTo`, the corner where the white right wing
-   * begins (`RIGHT_FRONT.start`), tucked just behind it. The left side still curves round to its straight flank
-   */
-  slantFrom: 0.78,
-  slantTo: [5.8, -18.6] as [number, number],
-  mainTopY: FLOOR_H * 6,
-  lanternTopY: FLOOR_H * 6 + 2.35,
-  height: FLOOR_H * 6 + 2.95,
-  haloRadius: 6.0,
-  canopyRadius: 6.4,
-  canopyY: 2.62,
-  /** the two round columns under the canopy: x either side of the axis, z in front of the drum (tucked in to the real spacing) */
-  columnX: 1.95,
-  columnZ: -13.0,
+  position: [SITE.x, 0, SITE.z] as [number, number, number],
+  /** of the curved front bay; the disc on top is wider */
+  radius: units(T.drumRadius),
+  discRadius: units(T.discRadius),
+  /** top of the disc */
+  height: units(MAIN_BLOCK.levels.towerDiscTopY),
+  /** the steel ring: radius and middle of its pipe */
+  haloRadius: units(T.haloRingRadius),
+  haloY: units(HALO_METRES),
+  canopyRadius: units(T.canopy.outerRadiusFromCentre),
+  /** a point of its crescent's rim, just clear of the edge, at a bearing in degrees (`towerPoint`) */
+  canopyRim: (deg: number): P2 => canopyAt(deg, 0.08),
+  /** its underside */
+  canopyY: units(T.canopy.undersideY),
+  /** the lobby's floor, at the top of the porch steps */
+  porchY: units(MAIN_BLOCK.levels.plinthY),
 };
 
-/**
- * The ground-floor lobby behind the rotunda's glass, from the drone clip: never built, drawn by interior mapping (`SURF.LOBBY`: each pixel
- * of the glass traces its view ray into this box). Floor at the step's top; the mezzanine balcony's curved peach front is a circle round
- * (0, `balcony.z`) seen from inside. The glass itself (the entrance's flat front `entrance`, and the drum's ground floor) lies inside the box
- */
-export const ROTUNDA_LOBBY = {
-  min: [-6.5, 0.2, -26.5] as [number, number, number],
-  max: [6.5, 6.2, -13.5] as [number, number, number],
-  /** low enough that a sliver of its peach front shows at the top of the door glass from the courtyard, as in the clip */
-  balcony: { z: -26, radius: 10, y0: 2.75, y1: 3.55 },
-  /** the flat glass front between the columns: half width, z, and its doors' half width and head */
-  entrance: { half: 2.2, z: -13.55, doorHalf: 0.9, doorHead: 2.3 },
-};
-
-export type BayKind = 'window' | 'narrow' | 'slot' | 'pilaster' | 'endPilaster' | 'blank' | 'pier';
-export interface Bay {
-  kind: BayKind;
-  width: number;
-}
-
-/** Left wing front, from the rotunda outwards (from the drone footage) */
-export const LEFT_FRONT_BAYS: Bay[] = [
-  { kind: 'narrow', width: 2.7 },
-  { kind: 'pier', width: 0.7 },
-  { kind: 'window', width: 3.2 },
-  { kind: 'pier', width: 1.0 },
-  { kind: 'slot', width: 3.0 },
-  { kind: 'pier', width: 1.0 },
-  { kind: 'window', width: 3.0 },
-  { kind: 'pilaster', width: 1.05 },
-  { kind: 'window', width: 3.6 },
-  { kind: 'pilaster', width: 1.05 },
-  { kind: 'window', width: 3.6 },
-  { kind: 'blank', width: 2.2 },
-  { kind: 'window', width: 3.6 },
-  { kind: 'endPilaster', width: 1.75 },
-];
-const bayWidth = (bays: Bay[]) => bays.reduce((s, b) => s + b.width, 0);
-export const LEFT_FRONT = {
-  start: [-5.6, -15.2] as P2,
-  /** unit direction along the facade, away from the rotunda */
-  dir: [-0.668, 0.744] as P2,
-  length: bayWidth(LEFT_FRONT_BAYS),
-};
-const along = (o: P2, d: P2, s: number): P2 => [o[0] + d[0] * s, o[1] + d[1] * s];
-export const LEFT_NOSE: P2 = along(LEFT_FRONT.start, LEFT_FRONT.dir, LEFT_FRONT.length);
-
-/**
- * Right wing front: a short white section, then 7 window bays between 8 yellow pilasters. Each bay turns a little
- * further towards the courtyard, which gives the real building its concave sweep.
- */
-export const RIGHT_FRONT = {
-  start: [6.6, -17.4] as P2,
-  whiteLength: 8.0,
-  bays: 7,
-  bayWidth: 4.15,
-  headingStart: 0.11,
-  headingEnd: 0.29,
-  endWidth: 2.2,
-  /** Crimson stair stands in this bay, against its left pilaster */
-  stairBay: 2,
-};
 export interface FacadeSeg {
   a: P2;
   b: P2;
 }
-export const RIGHT_FRONT_SEGMENTS: { white: FacadeSeg; bays: FacadeSeg[]; end: FacadeSeg } = (() => {
-  const R = RIGHT_FRONT;
-  const step = (p: P2, h: number, l: number): P2 => [p[0] + Math.cos(h) * l, p[1] + Math.sin(h) * l];
-  const w1 = step(R.start, 0.14, R.whiteLength);
-  const bays: FacadeSeg[] = [];
-  let p = w1;
-  for (let i = 0; i < R.bays; i++) {
-    const n = step(p, R.headingStart + ((R.headingEnd - R.headingStart) * i) / (R.bays - 1), R.bayWidth);
-    bays.push({ a: p, b: n });
-    p = n;
-  }
-  return { white: { a: R.start, b: w1 }, bays, end: { a: p, b: step(p, R.headingEnd, R.endWidth) } };
+const seg = ({ a, e }: { a: P2; e: P2 }): FacadeSeg => ({ a: toCampus(a), b: toCampus(e) });
+/** A's courtyard side, left to right as you look at it: the yellow outer wall, then, set back, the white inner wall to the tower */
+export const LEFT_FRONT_SEGMENTS: { outer: FacadeSeg; inner: FacadeSeg } = { outer: seg(A_WALLS.outer), inner: seg(A_WALLS.inner) };
+/** A's outer corner, over the maroon prow */
+export const LEFT_NOSE: P2 = LEFT_FRONT_SEGMENTS.outer.a;
+/**
+ * C's courtyard side, left to right: the white section, the seven bays between the eight yellow pilasters (their centre lines), and the blank
+ * gable after Y8. The maroon stack stands in bay `STACK_BAY`, against its left pilaster
+ */
+const PILASTERS = [...YELLOW_S.map((s) => curveAt(s)), Y8];
+export const RIGHT_FRONT_SEGMENTS: { white: FacadeSeg; bays: FacadeSeg[]; end: FacadeSeg } = {
+  white: seg(C_WALLS.white),
+  bays: PILASTERS.slice(1).map((e, i) => seg({ a: PILASTERS[i], e })),
+  end: seg(C_WALLS.gable),
+};
+export const STACK_BAY = 2;
+/** The doorway under the maroon stack: the middle of its threshold, and the way out of it */
+export const STACK_DOORWAY = ((): { at: P2; out: P2 } => {
+  const { a, b } = seg({ a: curveAt(STACK_S - 1), e: curveAt(STACK_S + 1) });
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], out: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] };
 })();
 
-/** Roof outline of the whole main block: one polygon, measured corner by corner */
-export const MAIN_BLOCK_OUTLINE: P2[] = [
-  LEFT_FRONT.start,
-  LEFT_NOSE,
-  // West end: stepped balconies
-  [-31.4, 5.6],
-  [-32.2, 1.2],
-  [-34.6, 0.4],
-  [-34.2, -4.6],
-  [-36.2, -5.4],
-  [-35.5, -11.5],
-  // Re-entrant corner over the car park, then the rear left bar
-  [-19.0, -27.5],
-  [-29.5, -39.5],
-  [-14.5, -52.0],
-  [2.2, -37.2],
-  // Rear court and the deep right bar
-  [8.5, -35.5],
-  [33.0, -35.5],
-  [33.0, -47.8],
-  [44.4, -47.8],
-  [44.4, -29.0],
-  [48.6, -29.0],
-  [48.6, -13.2],
-  RIGHT_FRONT_SEGMENTS.end.b,
-  ...[...RIGHT_FRONT_SEGMENTS.bays].reverse().map((s) => s.b),
-  RIGHT_FRONT_SEGMENTS.white.b,
-  RIGHT_FRONT.start,
-  [5.4, -20.4],
-  [-5.2, -20.4],
-];
+/** Outline of the three wings, the hub and the tower's front, corner by corner */
+export const MAIN_BLOCK_OUTLINE: P2[] = OUTLINE.map(toCampus);
+/** The one-storey maroon prow round A's outer corner */
+export const MAIN_BLOCK_PROW: P2[] = PROW.map(toCampus);
 
-export const STAIR_TOWERS: Array<{ x: number; z: number; r: number; h: number }> = [
-  { x: -36.0, z: -8.4, r: 2.3, h: WING_ROOF_Y + 2.6 },
-  { x: -14.6, z: -52.4, r: 2.5, h: WING_ROOF_Y + 2.4 },
-  { x: 49.2, z: -20.5, r: 2.6, h: WING_ROOF_Y + 2.4 },
-];
-
-/** Raised roof rooms [x, z, w, d, h, rotY, tiled top] */
-export const ROOF_ROOMS: Array<[number, number, number, number, number, number, boolean]> = [
-  [-8.6, -33.4, 5.6, 5.6, 2.3, 0.75, true],
-  [1.6, -29.4, 5.4, 5.4, 2.0, 0.75, true],
-  [23.4, -31.2, 4.6, 3.8, 3.0, 0, false],
-  [-9.4, -21.0, 3.8, 3.2, 1.7, 0.84, true],
-];
+export const STAIR_TOWERS: Array<{ x: number; z: number; r: number; h: number }> = TURRETS.map((t) => {
+  const [x, z] = toCampus(t.p);
+  return { x, z, r: units(t.r), h: units(t.top) };
+});
 
 // ---------------------------------------------------------------- Plazas
 const DEG = Math.PI / 180;
@@ -296,24 +214,25 @@ export function apjSector(r0: number, r1: number, a0: number, a1: number, seg: n
 }
 export const STRIPED_LAWN: P2[] = apjSector(APJ_SPACE_SPEC.path[0], APJ_SPACE_SPEC.walk[1], APJ_SPACE_SPEC.lawnA0, APJ_SPACE_SPEC.lawnA1, 16);
 
-/** Point `d` units out of the right wing facade, at facade position (i bays + t) */
-const offFacade = (i: number, t: number, d: number): P2 => {
-  const { a, b } = RIGHT_FRONT_SEGMENTS.bays[i];
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  return [a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / l) * d, a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / l) * d];
-};
-/** Centre lines of the low curved planter that hugs the right wing, left and right of the crimson stair */
+/** Point `d` units out of C's yellow curve, `s` metres from Y1's centre */
+const offCurve = (s: number, d: number): P2 => toCampus(offWall(curveAt(s - 0.5), curveAt(s + 0.5), 0.5, d / SITE.scale));
+/** The same beside the bay between Y7 and Y8, past the fold: `t` from 0 to 1 */
+const offFold = (t: number, d: number): P2 => toCampus(offWall(PILASTERS[6], Y8, 5 * t, d / SITE.scale));
+/** Centre lines of the low curved planter that hugs the yellow curve, left and right of the maroon stack; it closes in on the wall at the north
+ *  end, where December's sleigh lets its riders off */
 export const APJ_FACADE_BEDS: P2[][] = [
-  [offFacade(0, 0.1, 0.96), offFacade(0, 1, 0.96), offFacade(1, 0.96, 0.96)],
-  [offFacade(2, 0.86, 0.96), offFacade(2, 1, 0.96), offFacade(3, 1, 0.96), offFacade(4, 1, 0.96), offFacade(5, 1, 0.96), offFacade(6, 0.94, 0.96)],
+  [offCurve(0.6, 0.96), offCurve(5.2, 0.96), offCurve(10.2, 0.96)],
+  [offCurve(16.4, 0.96), offCurve(19.4, 0.96), offCurve(25.2, 0.96), offCurve(31.6, 0.8), offCurve(37.0, 0.52), offFold(0.9, 0.52)],
 ];
-/** Brick terrace between the right wing and the crescent */
+/** Brick terrace between the right wing and the crescent: it runs a little way in under the wall */
 export const APJ_TERRACE: P2[] = [
   [9.3, -5.9],
   [10.4, -11.6],
   [15.3, -12.6],
-  ...RIGHT_FRONT_SEGMENTS.bays.map((_, i) => (i < 6 ? offFacade(i, 1, 0.5) : offFacade(6, 1, 0.3))),
-  [47.6, -8.6],
+  offCurve(-0.6, 0.5),
+  ...[5.2, 11.4, 14.6, 19.4, 25.2, 31.6, 37.5].map((s) => offCurve(s, s > 11 && s < 15 ? -1.0 : -0.1)),
+  offFold(1.1, -0.1),
+  [47.8, -8.6],
   [47.8, -1.0],
   apjPoint(9.2, 28 * DEG),
   apjPoint(6.9, 40 * DEG),
@@ -351,8 +270,13 @@ export const APJ_SOUTH_BED = ((): { outline: P2[]; front: P2[]; stripes: number[
   for (let d = 87; d > 31; d -= 6.6) stripes.push(d * DEG);
   return { outline: [...arc, ...east, ...south, front[2], front[1]], front, stripes };
 })();
-export const ROTUNDA_LAWN_RIGHT: P2[] = [[7.4, -15.6], [14.4, -14.6], [13.4, -12.2], [9.6, -11.2]];
-export const ROTUNDA_LAWN_LEFT: P2[] = [[-7.4, -12.2], [-8.6, -9.0], [-16.6, 0.2], [-18.0, -1.2]];
+/** The raised triangular planter with grey stone edges in front of C's white section (the drone clip, and the film at 0:50) */
+export const ROTUNDA_LAWN_RIGHT: P2[] = [
+  toCampus(offWall(C_WALLS.white.a, C_WALLS.white.e, 0.4, 0.9)), toCampus(offWall(C_WALLS.white.a, C_WALLS.white.e, 9.0, 0.9)),
+  toCampus(offWall(C_WALLS.white.a, C_WALLS.white.e, 10.6, 4.6)), toCampus(offWall(C_WALLS.white.a, C_WALLS.white.e, 0.4, 3.2)),
+];
+/** The narrow planted strip at the foot of A's white inner wall */
+export const ROTUNDA_LAWN_LEFT: P2[] = ([[1.0, 0.7], [14.6, 0.7], [14.6, 2.7], [1.0, 2.7]] as P2[]).map(([s, d]) => toCampus(offWall(A_WALLS.inner.a, A_WALLS.inner.e, s, d)));
 
 // ---------------------------------------------------------------- Gate and gazebo
 export const ENTRANCE_ARCH_SPEC = {
@@ -458,8 +382,8 @@ export function splinePoints(points: readonly (readonly [number, number])[], sam
 
 // ---------------------------------------------------------------- Fences
 export const COMPOUND_WALL_PATHS: { left: [number, number][]; right: [number, number][] } = {
-  left: [[-7.3, 12.4], [-10.2, 14.6], [-12.6, 18.0], [-18.4, 23.4], [-24.6, 29.4], [-29.2, 30.2], [-34.0, 24.6], [-37.6, 17.2], [-39.9, 10.6], [-41.4, 2.4], [-41.9, -5.6], [-38.2, -6.6]],
-  right: [[11.9, 13.6], [16.0, 13.1], [24.0, 12.9], [32.0, 12.9], [40.0, 13.0], [47.4, 13.2], [49.2, 11.0], [49.3, 2.0], [49.2, -7.0], [48.6, -13.2]],
+  left: [[-7.3, 12.4], [-10.2, 14.6], [-12.6, 18.0], [-18.4, 23.4], [-24.6, 29.4], [-29.2, 30.2], [-34.0, 24.6], [-37.6, 17.2], [-39.9, 10.6], [-41.4, 2.4], [-41.9, -5.6], [-32.9, -5.2]],
+  right: [[11.9, 13.6], [16.0, 13.1], [24.0, 12.9], [32.0, 12.9], [40.0, 13.0], [47.4, 13.2], [49.2, 11.0], [49.3, 2.0], [49.2, -7.0], [47.35, -12.2]],
 };
 
 /**
@@ -583,7 +507,7 @@ export const SPEED_BREAKER = { x: -9.75, z: 21.55, across: [0.455, 0.89] as P2, 
 
 // ---------------------------------------------------------------- Car park behind the left wing
 export const PARKING_LOT: { outline: P2[]; apron: P2[]; cars: Array<[number, number, number, number]>; bikes: Array<[number, number, number, number]> } = {
-  outline: [[-43.4, -17.4], [-36.2, -13.6], [-20.0, -28.2], [-30.4, -39.8], [-36.0, -44.4], [-43.4, -44.4]],
+  outline: [[-43.4, -17.4], [-36.2, -13.6], [-32.8, -11.9], [-29.6, -14.6], [-31.6, -16.8], [-16.2, -30.2], [-25.2, -40.8], [-36.0, -44.4], [-43.4, -44.4]],
   apron: [[-45.0, -27.6], [-42.6, -27.6], [-42.6, -33.6], [-45.0, -33.6]],
   /** [x, z, rotY, colour index] */
   cars: [

@@ -89,7 +89,8 @@ export const FULL_CHAT_CARD = 'full-chat';
  *  Additive: a new card, no entry rewritten */
 export const ROCK_BEACH_CARD = 'rock-beach';
 
-/** The Main Block's interiors, "Opening soon": the tease at its glass doors takes this vote (ui/classroom/MainBlockTease.tsx) */
+/** The Main Block's interiors: the card at its glass doors and at the closed corridors in its lobby takes this vote (ui/classroom/MainBlockTease.tsx). The
+ *  lobby is open now and the votes go on for its wings: never rename this, or everybody's votes for it are lost */
 export const MAIN_BLOCK_CARD = 'main-block-interiors';
 /** Closed doors with an "Opening soon" tease (world/teases.ts places them): each takes a vote as `open-<id>` */
 export const DOOR_IDS = ['auditorium', 'dining', 'labs', 'library', 'hostel'] as const;

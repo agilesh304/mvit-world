@@ -9,6 +9,7 @@ import { buildCourtyard } from './courtyard';
 import { buildFrontCampus } from './frontCampus';
 import { buildGate, buildGazebo } from './gate';
 import { buildMainBlock } from './mainBlock';
+import { buildMassing, type MainBlockGeometry } from './mainBlock/mainBlockLOD';
 import { buildNeighbours } from './neighbours';
 import { buildNewsStands } from './newsStands';
 import { buildProps } from './props';
@@ -19,7 +20,9 @@ import { buildVipCorner } from './vipCorner';
 export const WATER_Y = -0.3;
 
 export interface CampusGeometry {
+  /** `mainBlock` is the block near and mid; `mainBlock` below has its far massing and repeated parts */
   chunks: Record<ChunkId, THREE.BufferGeometry>;
+  mainBlock: MainBlockGeometry;
   rails: THREE.BufferGeometry;
   shade: THREE.BufferGeometry;
   water: THREE.BufferGeometry;
@@ -66,7 +69,7 @@ export function buildCampus(): CampusGeometry {
   if (cache) return cache;
   const ctx = new CampusContext();
   buildTerrain(ctx);
-  buildMainBlock(ctx);
+  const block = buildMainBlock(ctx);
   buildCourtyard(ctx);
   buildApjSpace(ctx);
   buildGate(ctx);
@@ -80,9 +83,18 @@ export function buildCampus(): CampusGeometry {
   buildCanteen(ctx);
   // the distant fields, treeline and far blocks (no paving, no colliders: they move no tree)
   buildSurroundings(ctx);
+  // the main block's mesh in three stretches, so that its draw range can leave out either end: the lobby's shell first (the whole room takes
+  // its place once you walk in), the close-up detail last
+  const [shellCount, coreCount] = [block.shell.triangleCount * 3, ctx.chunks.mainBlock.triangleCount * 3];
+  ctx.chunks.mainBlock = block.shell.append(ctx.chunks.mainBlock).append(block.fine);
+  // and the lobby's in three: its slight things (Fast's mirror image leaves them out), the rest of the room, then what only the mirror image has
+  const slightCount = block.room.slight.triangleCount * 3;
+  const roomCount = slightCount + ctx.chunks.lobby.triangleCount * 3;
+  ctx.chunks.lobby = block.room.slight.append(ctx.chunks.lobby).append(block.room.outdoors);
   const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
   const rails = ctx.rails.build();
   rails.deleteAttribute('surf');
-  cache = { chunks, rails, shade: ctx.shade.build(), water: buildWater(), collider: ctx.colliders.build(), thinCollider: ctx.thin.build(), solids: ctx.solids, context: ctx };
+  const mainBlock: MainBlockGeometry = { near: chunks.mainBlock, shellCount, coreCount, slightCount, roomCount, far: buildMassing(), parts: block.parts };
+  cache = { chunks, mainBlock, rails, shade: ctx.shade.build(), water: buildWater(), collider: ctx.colliders.build(), thinCollider: ctx.thin.build(), solids: ctx.solids, context: ctx };
   return cache;
 }

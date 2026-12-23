@@ -23,6 +23,13 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 /** A phone held sideways with a camera cut-out or notch on the left: the safe-area insets are forced through the DevTools protocol */
 const LANDSCAPE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, insets: { top: 0, left: 48, bottom: 21, right: 48 } };
 const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
+/** The 2017 photo's own shape, and a square for the plan (`block-*`) */
+const SURVEY_PHOTO = { viewport: { width: 1206, height: 801 }, deviceScaleFactor: 1 };
+const SURVEY_SQUARE = { viewport: { width: 1000, height: 1000 }, deviceScaleFactor: 1 };
+/** The drone clip's shape */
+const SURVEY_FILM = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
+/** Only the canvas in the picture */
+const BARE = 'body *:not(:has(canvas)):not(canvas) { visibility: hidden !important }';
 /** The narrowest phone the HUD is laid out for */
 const PHONE_360 = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 /** a 360 x 800 phone, the width the top HUD must hold together at */
@@ -123,7 +130,24 @@ const SHOTS = [
   { name: 'stone-land', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&at=-19.5,-61.4,-1.5708&time=10:00', wait: 7 },
   { name: 'stone-run', device: PHONE, query: 'autospawn&touch=1&id=1&play=stone&stone=8,-60.6&at=3.5,-61.2,-1.5708&time=16:00', wait: 8 },
   { name: 'stone-dusk', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=18:40', wait: 7 },
-  // the rotunda's entrance from the courtyard (the reel's flare cut lands here): glass lobby by interior mapping, magenta canopy and columns
+  // the measured main block from the cameras it was surveyed with (`?survey=`, core/world/surveyCamera.ts), nothing over the picture
+  ...[['match', 'match2017', SURVEY_PHOTO], ['plan', 'plan', SURVEY_SQUARE], ['courtyard', 'courtyard', DESKTOP], ['porch', 'porch', DESKTOP], ['tower', 'tower', DESKTOP], ['stack', 'stack', DESKTOP], ['aend', 'aEnd', DESKTOP], ['rear', 'rear', DESKTOP], ['far', 'rear&lod=far', DESKTOP], ['mid', 'courtyard&lod=mid', DESKTOP]].map(
+    ([name, survey, device]) => ({ name: `block-${name}`, device, query: `autospawn&id=1&time=${name === 'plan' ? '12:00' : '15:00'}&survey=${survey}`, wait: 6, css: BARE })
+  ),
+  // the lobby: the drone clip's own frame (`lobby.matchCamera`, 16:9), then its left side, the corridors' mouths, the lifts, and the glass from the
+  // porch, by day; the first and the last again after dark
+  ...[['match', 'lobby'], ['left', 'lobbyLeft'], ['ring', 'lobbyRing'], ['a', 'lobbyA'], ['lifts', 'lobbyLifts'], ['c', 'lobbyC'], ['glass', 'lobbyGlass'], ['night', 'lobby', '20:30'], ['glass-night', 'lobbyGlass', '20:30'],
+    ['noon', 'lobby', '12:00'], ['evening', 'lobby', '19:03'], ['lifts-evening', 'lobbyLifts', '19:03'], ['c-evening', 'lobbyC', '19:03'], ['porch-evening', 'porch', '19:03']].map(
+    ([name, survey, time = '15:00']) => ({ name: `lobby-${name}`, device: SURVEY_FILM, query: `autospawn&id=1&time=${time}&survey=${survey}`, wait: 6, css: BARE })
+  ),
+  // the player in the lobby (spawned over its floor), by day, by night and on Smooth; the Directory and the Lift on a phone held sideways, upright and on a laptop
+  ...[['walk', '0,-18.4,0'], ['walk-night', '0,-18.4,0', '20:30'], ['walk-lift', '-3.2,-31.4,0.83'], ['walk-door', '0.1,-15.9,0'], ['walk-out', '0,-22,3.1416'], ['walk-board', '1.3,-24.4,-0.6'], ['walk-smooth', '0,-18.4,0', '15:00', '&lowspec=1']].map(
+    ([name, at, time = '15:00', more = '']) => ({ name: `lobby-${name}`, device: LANDSCAPE, query: `autospawn&touch=1&id=1&at=${at}&time=${time}${more}`, wait: 8 })
+  ),
+  ...[['directory', LANDSCAPE], ['directory-phone', PHONE], ['directory-desk', DESKTOP], ['lift', LANDSCAPE], ['lift-phone', PHONE], ['lift-desk', DESKTOP]].map(
+    ([name, device]) => ({ name: `lobby-ui-${name}`, device, query: `autospawn&id=1${device === DESKTOP ? '' : '&touch=1'}&at=0,-18.4,0&time=15:00&open=${name.split('-')[0]}`, wait: 8 })
+  ),
+  // the rotunda's entrance from the courtyard (the reel's flare cut lands here): the lobby's shell behind the glass, maroon canopy and columns
   // every printed sign shares one mesh and one shader (materials.ts createSignMaterial): each sheet once, the gate and the canteen after dark too
   { name: 'signs-gate-day', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=11:00', wait: 7 },
   { name: 'signs-gate-night', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=21:00', wait: 7 },
@@ -135,7 +159,7 @@ const SHOTS = [
   { name: 'entrance-dusk', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=18:45', wait: 7 },
   { name: 'entrance-night', device: DESKTOP, query: 'autospawn&id=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
   { name: 'entrance-side', device: DESKTOP, query: 'autospawn&id=1&at=5.5,-7.5,0.6&time=12:00', wait: 7 },
-  // Smooth draws the lobby as one lit tint (no traced room, materials.ts SURF_HIGH): it should still read as a lit lobby behind the doors
+  // on Smooth it should still read as a lit lobby behind the doors
   { name: 'entrance-smooth-noon', device: DESKTOP, query: 'autospawn&id=1&lowspec=1&at=1.6,-3.5,0&time=12:00', wait: 7 },
   { name: 'entrance-smooth-night', device: DESKTOP, query: 'autospawn&id=1&lowspec=1&at=1.6,-3.5,0&time=21:00', wait: 7 },
   // BootCompile: the meter's program count is the same at the gate (the stone hidden, far away) and by the stone: nothing compiles on sight

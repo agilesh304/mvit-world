@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { SNACKS } from '../canteen/snacks';
+import { LOBBY_SHEET } from './build/mainBlock/lobbyAtlas';
+import { paintLobby } from './build/mainBlock/lobbyPaint';
 import { BACK_ROW, BENCH, FALLEN_SOFT, OWN_FALLEN, OWN_FLOOR, PODIUM, ROOM } from '../classroom/classroomLayout';
 
 type DrawFn = (ctx: CanvasRenderingContext2D) => void;
@@ -373,6 +375,17 @@ export function getRoadSignTexture(): THREE.CanvasTexture {
     ctx.fillRect(1000, 744, 24, 24);
   };
   return proceduralTexture('road-signs', 1024, 768, draw);
+}
+
+/** Everything printed in the main block's lobby, and its glass, on one sheet (mainBlock/lobbyAtlas.ts). Smooth's is smaller: a quarter of the memory */
+export function getLobbyTexture(hi: boolean): THREE.CanvasTexture {
+  const size = hi ? LOBBY_SHEET : LOBBY_SHEET / 2;
+  const t = proceduralTexture(hi ? 'lobby-hi' : 'lobby-lo', size, size, (ctx) => {
+    ctx.scale(size / LOBBY_SHEET, size / LOBBY_SHEET);
+    paintLobby(ctx);
+  });
+  t.anisotropy = 8; // the wing signs are read on the slant
+  return t;
 }
 
 /**

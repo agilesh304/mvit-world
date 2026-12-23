@@ -164,5 +164,5 @@ export function furnitureBoxes(): Array<[number, number, number, number, number,
 export const inRoom = ([x, y, z]: V3, margin = 0): boolean =>
   x > -HW + margin && x < HW - margin && z > margin && z < ROOM.d - margin && y > margin && y < ROOM.h - margin;
 
-/** The door spot on campus: in front of the rotunda's glass doors, under the canopy (the Main Block's entrance) */
-export const CLASS_DOOR_SPOT = { x: 0, z: -12.6, reach: 1.8 } as const;
+/** The door spot on campus: on the porch's top step, before the tower's open glass doors, under the canopy (the Main Block's entrance) */
+export const CLASS_DOOR_SPOT = { x: 0.2, z: -13.5, reach: 1.8 } as const;

@@ -2,14 +2,15 @@ import {
   COURTYARD_SPEC,
   ENTRANCE_ARCH_SPEC,
   LAMP_POST_POSITIONS,
-  LEFT_FRONT,
-  LEFT_NOSE,
+  LEFT_FRONT_SEGMENTS,
   OPEN_GROUND_SPEC,
   PARAPET_H,
   RIGHT_FRONT_SEGMENTS,
   ROTUNDA_SPEC,
   WING_ROOF_Y,
 } from './layout';
+import { EYE } from './build/mainBlock/mainBlockOverrides';
+import { units } from './build/mainBlock/footprint';
 import type { P2 } from './geo';
 import { SMALL_CANTEEN_SITE } from './newsStands';
 import { PEN_BENCH } from './penBench';
@@ -65,7 +66,7 @@ export interface CampusAnchors {
 }
 
 const ROOF_EDGE_Y = WING_ROOF_Y + PARAPET_H + 0.05;
-const HALO_Y = ROTUNDA_SPEC.lanternTopY + 0.35;
+const HALO_Y = ROTUNDA_SPEC.haloY + 0.07;
 
 /** Banner centred `s` along a facade segment, standing `out` metres off the wall and facing outwards */
 function bannerOn(id: string, a: P2, b: P2, t: number, out = 0.75): BannerSlotAnchor {
@@ -85,6 +86,12 @@ function bannerOn(id: string, a: P2, b: P2, t: number, out = 0.75): BannerSlotAn
 }
 
 const rightBays = RIGHT_FRONT_SEGMENTS.bays;
+const { outer: leftOuter, inner: leftInner } = LEFT_FRONT_SEGMENTS;
+/** A point of the parapet, `t` along a wall, out past the pilasters' faces together with the lights' own step forward */
+const roofEdge = ({ a, b }: { a: P2; b: P2 }, t: number, out = 0.3): Vec3Tuple => {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return [a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / len) * out, ROOF_EDGE_Y, a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / len) * out];
+};
 
 export const CAMPUS_ANCHORS: CampusAnchors = {
   COURTYARD_CENTER: [...COURTYARD_SPEC.center],
@@ -93,25 +100,32 @@ export const CAMPUS_ANCHORS: CampusAnchors = {
     rotationY: 0,
     width: 76,
   },
-  /** Parapet line from the west nose, over the rotunda halo, to the east end (festoon lights, garlands) */
+  /** Parapet line from A's outer corner, round the front of the tower's halo, to C's north end (festoon lights, garlands) */
   MAIN_ROOF_EDGE: [
-    [LEFT_NOSE[0], ROOF_EDGE_Y, LEFT_NOSE[1]],
-    [(LEFT_NOSE[0] + LEFT_FRONT.start[0]) / 2, ROOF_EDGE_Y, (LEFT_NOSE[1] + LEFT_FRONT.start[1]) / 2],
-    [LEFT_FRONT.start[0], ROOF_EDGE_Y, LEFT_FRONT.start[1]],
-    [-ROTUNDA_SPEC.haloRadius, HALO_Y, ROTUNDA_SPEC.position[2]],
-    // round the halo in eighths: the tower's slanted right face stands further out than the drum, and a chord across a quarter would sag into it
+    roofEdge(leftOuter, 0),
+    // out round the grey pier, which stands well clear of the wall
+    roofEdge(leftOuter, 0.3, units(EYE.greyPier) + 0.15),
+    roofEdge(leftOuter, 0.5, units(EYE.greyPier) + 0.15),
+    roofEdge(leftOuter, 1),
+    roofEdge(leftInner, 0.08),
+    roofEdge(leftInner, 0.55),
+    roofEdge(leftInner, 0.97),
+    // round the front of the halo in eighths: the tower's flat right face stands further out than its curved bay
     [-ROTUNDA_SPEC.haloRadius * Math.SQRT1_2, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius * Math.SQRT1_2],
     [0, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius],
     [ROTUNDA_SPEC.haloRadius * Math.SQRT1_2, HALO_Y, ROTUNDA_SPEC.position[2] + ROTUNDA_SPEC.haloRadius * Math.SQRT1_2],
-    [ROTUNDA_SPEC.haloRadius, HALO_Y, ROTUNDA_SPEC.position[2]],
-    [RIGHT_FRONT_SEGMENTS.white.a[0], ROOF_EDGE_Y, RIGHT_FRONT_SEGMENTS.white.a[1]],
-    ...rightBays.map((s): Vec3Tuple => [s.a[0], ROOF_EDGE_Y, s.a[1]]),
-    [RIGHT_FRONT_SEGMENTS.end.b[0], ROOF_EDGE_Y, RIGHT_FRONT_SEGMENTS.end.b[1]],
+    roofEdge(RIGHT_FRONT_SEGMENTS.white, 0.06),
+    roofEdge(RIGHT_FRONT_SEGMENTS.white, 0.94),
+    ...rightBays.slice(0, -1).map((s) => roofEdge(s, 0)),
+    // past Y7, the broad pilaster at the fold: out in front of it, then round its corner
+    roofEdge(rightBays[rightBays.length - 2], 0.99, 0.55),
+    roofEdge(rightBays[rightBays.length - 1], 0.1, 0.45),
+    roofEdge(rightBays[rightBays.length - 1], 1),
   ],
   FACADE_BANNER_SLOTS: [
-    bannerOn('left-wing-banner', LEFT_NOSE, LEFT_FRONT.start, 0.82),
+    bannerOn('left-wing-banner', leftInner.a, leftInner.b, 0.42),
     bannerOn('right-wing-banner', RIGHT_FRONT_SEGMENTS.white.a, RIGHT_FRONT_SEGMENTS.white.b, 0.55),
-    bannerOn('left-wing-outer-banner', LEFT_NOSE, LEFT_FRONT.start, 0.2),
+    bannerOn('left-wing-outer-banner', leftOuter.a, leftOuter.b, 0.457, 0.9),
     bannerOn('right-wing-outer-banner', rightBays[4].a, rightBays[4].b, 0.5),
   ],
   OPEN_GROUND_CENTER: [...OPEN_GROUND_SPEC.center],

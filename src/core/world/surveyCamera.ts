@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+import type { CameraShot } from '../controller/cameraShot';
+import { LAYOUT, SITE, curveAt, floorY, fromTower, lobby, toCampus, units, wing } from './build/mainBlock/footprint';
+import type { P2 } from './geo';
+
+/**
+ * Survey cameras for checking the main block against its measurements: `?survey=<name>`, on Preview and the local server only (App.tsx asks
+ * `isPreviewHost`). Every one stands at measured metres and goes through the block's own parent transform, so a mistake in that would show too
+ */
+interface Survey {
+  /** world metres, y up */
+  from: [number, number, number];
+  look: [number, number, number];
+  /** vertical */
+  fov: number;
+  /** straight down with north at the top, like `main_block_plan.png` */
+  north?: boolean;
+}
+const M = LAYOUT.matchCamera2017;
+const DEG = Math.PI / 180;
+const ahead = ([x, y, z]: number[], bearing: number, down: number, reach = 100): [number, number, number] => [
+  x + Math.sin(bearing * DEG) * Math.cos(down * DEG) * reach, y - Math.sin(down * DEG) * reach, z - Math.cos(bearing * DEG) * Math.cos(down * DEG) * reach,
+];
+const H = LAYOUT.lobby.matchCamera;
+/** A point of the lobby: [r, i] metres and the height over its floor */
+const inside = (r: number, i: number, h: number): [number, number, number] => { const [x, z] = lobby([r, i]); return [x, floorY(0) + h, z]; };
+const drone = inside(H.position[0], H.position[1], H.position[2]);
+const lift = (p: P2, y: number): [number, number, number] => [p[0], y, p[1]];
+
+export const SURVEYS = {
+  /** the 2017 photo's own camera (`matchCamera2017`), 3216 x 2136 */
+  match2017: { from: M.position as [number, number, number], look: ahead(M.position, M.lookBearing, M.pitchDownDeg), fov: M.verticalFovDeg },
+  /** from straight above, 130 m of ground from top to bottom */
+  plan: { from: [-4, 330, -14], look: [-4, 0, -14], fov: 22.5, north: true },
+  /** over the Buddha circle, the drone's view of both courtyard walls */
+  courtyard: { from: [LAYOUT.ground.buddhaCircle.x + 32, 27, LAYOUT.ground.buddhaCircle.z + 6], look: [4, 11, -5], fov: 62 },
+  /** the tower's front from a storey up: the round bay, the flat facet, the V-folds on 3 to 5 */
+  tower: { from: lift(fromTower([3, 27]), 15), look: lift(fromTower([0.6, 3]), 14.5), fov: 48 },
+  /** up the porch steps to the doors */
+  porch: { from: lift(fromTower([4.4, 17.5]), 2.6), look: lift(fromTower([0, 3]), 3.2), fov: 52 },
+  /** the stack, the arch and C's roof frame from the ground (the film at 0:50) */
+  stack: { from: [30, 1.9, -16], look: lift(curveAt(10), 12.5), fov: 66 },
+  /** A's end face, its turret, the prow and the wrapped pergola */
+  aEnd: { from: lift(wing('A', [92, -8]), 20), look: lift(wing('A', [44, 4]), 11), fov: 40 },
+  /** B and the back of C, from over the car park */
+  rear: { from: [-78, 42, -30], look: [-12, 6, 0], fov: 46 },
+  /** the drone clip at 0:05, just inside the doors (`lobby.matchCamera`), 16:9 */
+  lobby: { from: drone, look: ahead(drone, LAYOUT.lobby.frame.axisBearing + H.yawRightDeg, H.pitchDownDeg), fov: H.verticalFovDeg },
+  /** the lobby's left side: slats, benches, the straight balcony (the film at 1:10) */
+  lobbyLeft: { from: inside(3.2, 6.6, 1.6), look: inside(-6.5, 12.6, 2.3), fov: 58 },
+  /** past the ring in the floor to the mouths of A and B */
+  lobbyRing: { from: inside(2.2, 13.2, 1.7), look: inside(-3.4, 23, 1.7), fov: 66 },
+  /** A's mouth (1:35), B's with the lifts beside it (6:39, 6:49), and C's (8:45) */
+  lobbyA: { from: inside(0.6, 19.4, 1.6), look: inside(-8.5, 14.6, 1.6), fov: 56 },
+  lobbyLifts: { from: inside(0.4, 21.6, 1.6), look: inside(-6.6, 28.6, 1.5), fov: 66 },
+  lobbyC: { from: inside(-2, 21.6, 1.6), look: inside(7, 20.6, 1.5), fov: 60 },
+  /** the glass from outside, up on the porch */
+  lobbyGlass: { from: inside(-1.6, -7.5, 1.9), look: inside(1, 12, 2.2), fov: 50 },
+} as const satisfies Record<string, Survey>;
+export type SurveyId = keyof typeof SURVEYS;
+
+export function surveyShot(name: string | null): CameraShot | null {
+  if (!name || !Object.keys(SURVEYS).includes(name)) return null;
+  const s: Survey = SURVEYS[name as SurveyId];
+  const at = ([x, y, z]: readonly number[]): THREE.Vector3 => {
+    const [cx, cz] = toCampus([x, z]);
+    return new THREE.Vector3(cx, units(y), cz);
+  };
+  const [position, look] = [at(s.from), at(s.look)];
+  // north on the campus: the parent transform turned the plan
+  const up = s.north ? new THREE.Vector3(Math.sin(SITE.turn), 0, -Math.cos(SITE.turn)) : new THREE.Vector3(0, 1, 0);
+  const quaternion = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(position, look, up));
+  return { position, quaternion, fov: s.fov, showsPlayer: false, cut: true, snap: true };
+}

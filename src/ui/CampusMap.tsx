@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, BLUE_SHEDS, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
-  MAIN_BLOCK_OUTLINE, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, SPORTS_GROUND,
+  MAIN_BLOCK_OUTLINE, MAIN_BLOCK_PROW, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, STAIR_TOWERS, SPORTS_GROUND,
   SPORTS_GROUND_SPEC, splinePoints, type DistrictZone,
 } from '../core/world/layout';
 import { placeLabel, useCopy } from '../core/copy/VibeContext';
@@ -10,6 +10,9 @@ import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
 import { PEN_BENCH } from '../core/world/penBench';
 import { nearestPlayable, travelTo, type Playable } from '../core/world/playables';
 import type { P2 } from '../core/world/geo';
+import { toCampus } from '../core/world/build/mainBlock/footprint';
+import { BENCHES, BOARD, CORRIDORS, DESK_BACK, DESK_FRONT, GLASS_LINES, INNER_COLUMNS, LIFT_HALL, LIFT_WALL, NAME_WALL, RING, ROOM } from '../core/world/build/mainBlock/lobbyPlan';
+import { WING_COLOURS } from '../core/data/mainBlockRooms';
 
 type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
 
@@ -49,7 +52,11 @@ export const CampusPlan: React.FC = React.memo(() => {
         <polygon key={b.id} points={pts(b.pts)} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
       ))}
       <polygon points={pts(MAIN_BLOCK_OUTLINE)} fill="#f6f3ec" stroke="#8e9794" strokeWidth={0.8} />
-      <circle cx={ROTUNDA_SPEC.position[0]} cy={ROTUNDA_SPEC.position[2]} r={ROTUNDA_SPEC.radius + 0.8} fill="#a3173a" />
+      {STAIR_TOWERS.map((t) => (
+        <circle key={`${t.x}`} cx={t.x} cy={t.z} r={t.r} fill="#f6f3ec" stroke="#8e9794" strokeWidth={0.8} />
+      ))}
+      <polygon points={pts(MAIN_BLOCK_PROW)} fill="#8a1f33" />
+      <circle cx={ROTUNDA_SPEC.position[0]} cy={ROTUNDA_SPEC.position[2]} r={ROTUNDA_SPEC.discRadius} fill="#8a1f33" />
       <rect x={ax - aw / 2} y={az - ad / 2} width={aw} height={ad} fill="#31566e" />
       <circle cx={GAZEBO_SPEC.position[0]} cy={GAZEBO_SPEC.position[2]} r={3.6} fill="#f2e8cf" stroke="#b5634a" strokeWidth={0.8} />
       {NEWS_STANDS.map((s) => (
@@ -60,6 +67,39 @@ export const CampusPlan: React.FC = React.memo(() => {
         <rect x={-1.9} y={-1.3} width={3.8} height={2.6} rx={0.5} fill="#8f574c" stroke="#fff" strokeWidth={0.5} />
         <path d="M-1.1,0.3 L1.1,-0.3" stroke="#f0c51c" strokeWidth={0.7} strokeLinecap="round" />
       </g>
+    </g>
+  );
+});
+
+const plan = (p: readonly P2[]) => p.map(toCampus).map(([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`).join(' ');
+/**
+ * The main block's ground floor, over the tower on the minimap while you walk in it: the same walls, desk, benches and corridors as the room
+ * itself (build/mainBlock/lobbyPlan.ts). The big map and the film keep the plan above as it is
+ */
+const LobbyPlan: React.FC = React.memo(() => {
+  const [cx, cz] = toCampus(RING.centre);
+  const ringR = Math.hypot(...((q: P2): P2 => [q[0] - cx, q[1] - cz])(toCampus([RING.centre[0] + (RING.inner + RING.outer) / 2, RING.centre[1]])));
+  return (
+    <g strokeLinejoin="round" strokeLinecap="round" fill="none">
+      <polygon points={plan(ROOM)} fill="#efeadf" stroke="#4a5358" strokeWidth={0.5} />
+      {(['A', 'B', 'C'] as const).map((w) => (
+        <polygon key={w} points={plan(CORRIDORS[w])} fill={WING_COLOURS[w]} fillOpacity={0.75} />
+      ))}
+      <polygon points={plan(LIFT_HALL)} fill={WING_COLOURS.B} fillOpacity={0.35} />
+      <circle cx={cx} cy={cz} r={ringR} stroke="#4f555c" strokeWidth={0.42} />
+      <polygon points={plan([...DESK_FRONT, ...[...DESK_BACK].reverse()])} fill="#23282c" />
+      {BENCHES.map((b, i) => (
+        <polygon key={i} points={plan(b)} fill="#3b4248" />
+      ))}
+      {INNER_COLUMNS.map((c) => {
+        const [x, z] = toCampus(c);
+        return <circle key={`${x}`} cx={x} cy={z} r={0.3} fill="#8fa3c0" />;
+      })}
+      <polyline points={plan([BOARD.a, BOARD.e])} stroke="#e2466a" strokeWidth={0.5} />
+      <polyline points={plan(LIFT_WALL)} stroke="#6d4b3a" strokeWidth={0.7} />
+      <polyline points={plan(NAME_WALL)} stroke="#f08a4b" strokeWidth={0.5} />
+      <polyline points={plan(GLASS_LINES.left)} stroke="#6fb6cf" strokeWidth={0.45} />
+      <polyline points={plan(GLASS_LINES.right)} stroke="#6fb6cf" strokeWidth={0.45} />
     </g>
   );
 });
@@ -93,7 +133,7 @@ const TargetDot: React.FC<{ session: ActivitySession | null; playerPosRef: LiveP
       dot.current?.setAttribute('visibility', target ? 'visible' : 'hidden');
       if (!target) return;
       const { x, z } = playerPosRef.current;
-      const keep = (v: number, centre: number) => (span ? Math.min(centre + span - 5, Math.max(centre - span + 5, v)) : v);
+      const keep = (v: number, centre: number) => (span ? Math.min(centre + span - 5 * scale, Math.max(centre - span + 5 * scale, v)) : v);
       dot.current?.setAttribute('transform', `translate(${keep(target.x, x).toFixed(2)} ${keep(target.z, z).toFixed(2)}) scale(${scale})`);
     };
     update();
@@ -155,10 +195,16 @@ const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; sc
   </g>
 );
 
-export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; session: ActivitySession | null; plays: readonly Playable[]; isTouchDevice: boolean; onOpen: () => void }> = ({ playerPosRef, headingDeg, session, plays, isTouchDevice, onOpen }) => {
+/** Half the width of the minimap's picture, in the game's units: outside, and in the lobby */
+const MAP_SPAN = 34;
+const LOBBY_SPAN = 13;
+export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; session: ActivitySession | null; plays: readonly Playable[]; indoors: boolean; isTouchDevice: boolean; onOpen: () => void }> = ({ playerPosRef, headingDeg, session, plays, indoors, isTouchDevice, onOpen }) => {
   const copy = useCopy();
   const svgRef = useRef<SVGSVGElement>(null);
-  const marker = usePlayerMarker(playerPosRef, headingDeg, svgRef, 34);
+  // indoors the map comes closer, and what is drawn on it keeps its size in the picture
+  const span = indoors ? LOBBY_SPAN : MAP_SPAN;
+  const size = span / MAP_SPAN;
+  const marker = usePlayerMarker(playerPosRef, headingDeg, svgRef, span);
   return (
     <button
       type="button"
@@ -169,9 +215,10 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
     >
       <svg ref={svgRef} viewBox="-34 -34 68 68" className="block h-full w-full">
         <CampusPlan />
-        {!session && <PlayDots plays={plays} playerPosRef={playerPosRef} span={34} r={3.1} />}
-        <TargetDot session={session} playerPosRef={playerPosRef} span={34} scale={1} />
-        <PlayerArrow markerRef={marker} scale={1.05} />
+        {indoors && <LobbyPlan />}
+        {!session && <PlayDots plays={plays} playerPosRef={playerPosRef} span={span} r={3.1 * size} />}
+        <TargetDot session={session} playerPosRef={playerPosRef} span={span} scale={size} />
+        <PlayerArrow markerRef={marker} scale={1.05 * size} />
       </svg>
       {!isTouchDevice && (
         <span className="absolute right-1.5 bottom-1.5 hidden sm:block">

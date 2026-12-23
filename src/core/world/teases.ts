@@ -1,4 +1,4 @@
-import { AUDITORIUM_SPEC, BUS_YARD, COLLEGE_BUS, PARKING_LOT, RIGHT_FRONT, RIGHT_FRONT_SEGMENTS, ROCK_BEACH_BUS, STAIR_TOWERS } from './layout';
+import { AUDITORIUM_SPEC, BUS_YARD, COLLEGE_BUS, PARKING_LOT, ROCK_BEACH_BUS, STACK_DOORWAY, STAIR_TOWERS } from './layout';
 import { AUD, DINING } from './build/auditorium';
 import { ROCK_BEACH_CARD, TRIP_ORDER, doorCard, rideCard, tripCard, type DoorId, type RideId, type TripId } from '../data/hypeBook';
 
@@ -38,13 +38,8 @@ const hallBays = (() => {
   const pitch = finPitch / scale;
   return Array.from({ length: fins - 1 }, (_, i) => (i + 1 - (fins - 1) / 2) * pitch - pitch / 2);
 })();
-/** In front of the grey door under the crimson stair (right wing, bay RIGHT_FRONT.stairBay), out on the terrace */
-const labsDoor = ((): [number, number] => {
-  const { a, b } = RIGHT_FRONT_SEGMENTS.bays[RIGHT_FRONT.stairBay];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-  return [a[0] + dx * 1.85 - dz * 1.5, a[1] + dz * 1.85 + dx * 1.5];
-})();
+/** Before the dark doorway under the maroon stack (C wing, beside Y3), clear of the paper stand across the terrace */
+const labsDoor: [number, number] = [STACK_DOORWAY.at[0] + STACK_DOORWAY.out[0] * 0.6, STACK_DOORWAY.at[1] + STACK_DOORWAY.out[1] * 0.6];
 /** The stair tower at the back of the Main Block, on the avenue */
 const rearTower = STAIR_TOWERS.find((t) => t.z < -40)!;
 

@@ -1,7 +1,7 @@
 import { SURF, polygonArea, type P2 } from '../geo';
 import {
-  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_SPEC, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT,
-  PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT,
+  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_SPEC, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT_SEGMENTS,
+  PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT_SEGMENTS, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT,
   splinePoints, walkableEdges,
 } from '../layout';
 import type { CampusContext } from './context';
@@ -42,9 +42,11 @@ export function offsetPolygon(pts: readonly P2[], d: number): P2[] {
 }
 
 export const FORECOURT: P2[] = [
-  [LEFT_FRONT.start[0] + 0.4, LEFT_FRONT.start[1] - 1.2],
-  [-18.4, -1.0], [-16.4, 5.0], [-12.6, 9.6], [-7.3, 12.6], [12.0, 13.6], [12.4, 3.2], [9.3, -5.9], [10.4, -11.6], [15.3, -12.6],
-  [14.6, -16.2], [RIGHT_FRONT.start[0], RIGHT_FRONT.start[1]], [0, -14],
+  // along A's walls: the inner one from the tower to the step, then the outer one
+  LEFT_FRONT_SEGMENTS.inner.b, LEFT_FRONT_SEGMENTS.inner.a, LEFT_FRONT_SEGMENTS.outer.b,
+  [-18.4, -0.9], [-16.4, 5.0], [-12.6, 9.6], [-7.3, 12.6], [12.0, 13.6], [12.4, 3.2], [9.3, -5.9], [10.4, -11.6], [15.3, -12.6],
+  // along C's white section, and in under the tower's canopy
+  RIGHT_FRONT_SEGMENTS.bays[0].a, RIGHT_FRONT_SEGMENTS.white.b, RIGHT_FRONT_SEGMENTS.white.a, [6.0, -18.6], [0, -17.4],
 ];
 
 const GRASS = '#75834a';
@@ -86,9 +88,21 @@ export function buildTerrain(ctx: CampusContext): void {
   b.mat(SURF.CONCRETE, '#bdb6a8').poly(GATE_APRON, 0.052);
   b.mat(SURF.BRICK, '#b07258').poly([[-3.6, 10.6], [3.6, 10.6], [3.9, 15.6], [-5.4, 17.6]], 0.062);
   ctx.pave(FORECOURT, GATE_APRON, APJ_TERRACE);
+  // Raised beds with grey stone edges at the foot of the two white walls (the film at 0:50), with slim dark cypresses against the wall
+  // (in the courtyard's mesh, not the ground's: they stand up and throw shadows)
+  const beds = ctx.chunks.courtyard;
   for (const lawn of [ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT]) {
-    b.mat(SURF.CONCRETE, '#dcd8cc').wallAlong(lawn, 0.24, 0, 0.2, true);
-    b.mat(SURF.GRASS, LAWN).poly(lawn, 0.13);
+    beds.mat(SURF.STONE, '#8d9398').wallAlong(lawn, 0.24, 0, 0.42, true);
+    b.mat(SURF.GRASS, LAWN).poly(lawn, 0.34);
+    const [p, q] = lawn;
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const [nx, nz] = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
+    beds.mat(SURF.LEAF, '#3d6b2e');
+    for (let s = 0.7; s < l - 0.4; s += 1.05) {
+      const [x, z] = [p[0] + ((q[0] - p[0]) * s) / l + nx * 0.42, p[1] + ((q[1] - p[1]) * s) / l + nz * 0.42];
+      beds.lathe(x, z, [[0.1, 0.34], [0.24, 0.62], [0.19, 1.5], [0, 2.35 + 0.35 * Math.sin(s * 5)]], 5);
+    }
+    ctx.colliders.prism('low', lawn, 0, 0.9);
   }
   // Two curved path bands sweep round the courtyard towards the left wing
   const D = Math.PI / 180;
