@@ -7,6 +7,8 @@ import type { DistrictZone } from '../world/layout';
 import type { DayPart } from '../scenic/dayPart';
 import type { Landmark } from '../world/seats';
 import type { SpotAction } from '../world/spots';
+import type { StudioTab } from '../avatar/studio';
+import type { AvatarPreset, BEARDS, BROW_SHAPES, EYEWEAR, EYE_SHAPES, HAIR_STYLES, MOUTHS, NOSE_SHAPES, OUTFITS, SHOES } from '../avatar/spec';
 import type { AvatarStyle } from '../characters/avatarMesh';
 import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
@@ -125,7 +127,43 @@ export interface Copy {
     back: string;
     settings: { voice: string; graphics: string; sound: string; screen: string };
     credits: { title: string; lines: string[] };
-    customize: { title: string; intro: string };
+  };
+  /** The avatar studio (ui/studio/AvatarStudio.tsx): Customize on the title and on the profile card */
+  studio: {
+    title: string;
+    /** the button on the profile card, and the line under it */
+    open: string;
+    openHint: string;
+    hint: string;
+    random: string;
+    pose: string;
+    undo: string;
+    done: string;
+    tabs: Record<StudioTab, string>;
+    presetsTitle: string;
+    presets: Record<AvatarPreset['key'], { name: string; line: string }>;
+    parts: Record<'style' | 'skin' | 'name' | 'dept' | 'eyes' | 'eyeColour' | 'brows' | 'nose' | 'mouth' | 'hair' | 'hairColour' | 'beard' | 'glasses' | 'outfit' | 'shirt' | 'bottom' | 'shoes' | 'extras', string>;
+    options: {
+      eyes: Record<(typeof EYE_SHAPES)[number], string>;
+      brows: Record<(typeof BROW_SHAPES)[number], string>;
+      nose: Record<(typeof NOSE_SHAPES)[number], string>;
+      mouth: Record<(typeof MOUTHS)[number], string>;
+      hair: Record<(typeof HAIR_STYLES)[number], string>;
+      beard: Record<(typeof BEARDS)[number], string>;
+      glasses: Record<(typeof EYEWEAR)[number], string>;
+      outfit: Record<(typeof OUTFITS)[number], string>;
+      shoes: Record<(typeof SHOES)[number], string>;
+    };
+    /** read out for a swatch: which row, and which one of it */
+    swatch(row: string, n: number): string;
+    /** the shirt's first swatch is the department's own colour, the last one opens the colour picker */
+    deptShirt(dept: string): string;
+    ownShirt: string;
+    bag: string;
+    bagLine: string;
+    id: string;
+    idLine: string;
+    wardrobe: string;
   };
   /** `waved`: the toast after your wave; `wavedAt`: after someone else's. `story` is the card of a conversation that is not built yet */
   person: { wave: string; waved(name: string): string; wavedAt(name: string): { title: string; body: string }; close: string; soon: string; story(name: string): { title: string; body: string };
@@ -535,7 +573,7 @@ export interface Copy {
       /** a milestone piece not reached yet */
       locked: string;
       /** another look than the hero's */
-      heroOnly(look: string): string;
+      heroOnly: string;
     };
   };
   toasts: {
@@ -1040,7 +1078,47 @@ const GENERAL: Copy = {
         'Tech bytes in The MVIT Daily are headlines from Hacker News and DEV, each with its link.',
       ],
     },
-    customize: { title: 'Customize', intro: 'Your name, your department colour and your look. The avatar at the gate changes as you pick.' },
+  },
+  studio: {
+    title: 'Avatar Studio',
+    open: 'Open the Avatar Studio',
+    openHint: 'Face, hair, beard, glasses, outfit and gear',
+    hint: 'Drag to turn',
+    random: 'Randomize',
+    pose: 'Pose',
+    undo: 'Undo',
+    done: 'Done',
+    tabs: { quick: 'Quick', base: 'Base', face: 'Face', hair: 'Hair', beard: 'Beard', glasses: 'Glasses', outfit: 'Outfit', gear: 'Gear' },
+    presetsTitle: 'Start from a ready look',
+    presets: {
+      topper: { name: 'First Bencher', line: 'Ironed shirt, sharp parting' },
+      classic: { name: 'Classic Kurti', line: 'Long braid, easy smile' },
+      coder: { name: 'Hackathon Mode', line: 'Hoodie, curls, no sleep' },
+      sports: { name: 'Ground Star', line: 'Loose tee, dark shades' },
+    },
+    parts: {
+      style: 'Body', skin: 'Skin tone', name: 'Your name', dept: 'Department', eyes: 'Eyes', eyeColour: 'Eye colour', brows: 'Eyebrows', nose: 'Nose', mouth: 'Smile', hair: 'Hairstyle',
+      hairColour: 'Hair colour', beard: 'Facial hair', glasses: 'Eyewear', outfit: 'Outfit', shirt: 'Top colour', bottom: 'Bottom colour', shoes: 'Shoes', extras: 'Extras',
+    },
+    options: {
+      eyes: { almond: 'Almond', round: 'Round', sleepy: 'Sleepy', sharp: 'Sharp' },
+      brows: { soft: 'Soft', thick: 'Thick', arched: 'Arched', straight: 'Straight' },
+      nose: { soft: 'Soft', broad: 'Broad', sharp: 'Sharp', button: 'Button' },
+      mouth: { smile: 'Smile', calm: 'Calm', grin: 'Grin', smirk: 'Smirk' },
+      hair: { fade: 'Short fade', curls: 'Messy curls', sidepart: 'Side part', slick: 'Slick back', quiff: 'Quiff', buzz: 'Buzz cut', ponytail: 'Ponytail', braid: 'Braid', wavy: 'Open wavy', bun: 'Bun', bob: 'Bob', long: 'Long straight' },
+      beard: { clean: 'Clean', stubble: 'Light stubble', pencil: 'Thin mustache', thick: 'TN thick mustache', goatee: 'Goatee', full: 'Full beard' },
+      glasses: { none: 'None', round: 'Round frames', rect: 'Rectangle specs', shades: 'Dark shades' },
+      outfit: { formal: 'Formals', kurti: 'Kurti & churidar', labcoat: 'Lab coat', hoodie: 'Dept hoodie', tee: 'Oversized tee' },
+      shoes: { formal: 'Formal', sneakers: 'Sneakers', casual: 'Casual' },
+    },
+    swatch: (row, n) => `${row} ${n}`,
+    deptShirt: (dept) => `${dept} colour`,
+    ownShirt: 'Pick any colour',
+    bag: 'Backpack',
+    bagLine: 'For books. Mostly for snacks.',
+    id: 'MVIT ID card',
+    idLine: 'On its lanyard. The guards at the gate look for it.',
+    wardrobe: 'Cap, press badge and gold lanyard are in the wardrobe on your profile card.',
   },
   person: {
     wave: 'Wave',
@@ -1801,7 +1879,7 @@ const GENERAL: Copy = {
       wear: 'Wear',
       takeOff: 'Take off',
       locked: 'Locked',
-      heroOnly: (look) => `The wardrobe fits the ${look} look. Pick it below to dress up.`,
+      heroOnly: 'The new avatar is switched off on this device, so these stay in the wardrobe for now.',
     },
   },
   toasts: {
@@ -2464,7 +2542,47 @@ const LOCAL: Copy = {
         'MVIT Daily la vara tech bytes: Hacker News, DEV headlines, link oda.',
       ],
     },
-    customize: { title: 'Customize', intro: 'Peru, department colour, un look. Pick panna gate la nikkura avatar udane maarum.' },
+  },
+  studio: {
+    title: 'Avatar Studio',
+    open: 'Avatar Studio ku po',
+    openHint: 'Mugam, mudi, meesai, specs, dress, ellaame',
+    hint: 'Izhuthu suthi paaru',
+    random: 'Kalakki podu',
+    pose: 'Pose kudu',
+    undo: 'Pazhaya padi',
+    done: 'Mudinjadhu',
+    tabs: { quick: 'Quick', base: 'Base', face: 'Mugam', hair: 'Mudi', beard: 'Meesai', glasses: 'Specs', outfit: 'Dress', gear: 'Gear' },
+    presetsTitle: 'Ready ah irukkura look, onnu edu',
+    presets: {
+      topper: { name: 'First Bench', line: 'Iron panna shirt, neat ah vagidu' },
+      classic: { name: 'Classic Kurti', line: 'Neela pinnal, azhagana sirippu' },
+      coder: { name: 'Hackathon Mode', line: 'Hoodie, surutta mudi, thookkame illa' },
+      sports: { name: 'Ground Star', line: 'Loose tee, cooling glass' },
+    },
+    parts: {
+      style: 'Body', skin: 'Skin tone', name: 'Un peru', dept: 'Department', eyes: 'Kannu', eyeColour: 'Kannu colour', brows: 'Puruvam', nose: 'Mookku', mouth: 'Sirippu', hair: 'Hairstyle',
+      hairColour: 'Mudi colour', beard: 'Meesai, thaadi', glasses: 'Specs', outfit: 'Dress', shirt: 'Mela colour', bottom: 'Keezha colour', shoes: 'Shoes', extras: 'Extras',
+    },
+    options: {
+      eyes: { almond: 'Almond', round: 'Urundai', sleepy: 'Thookkam', sharp: 'Sharp' },
+      brows: { soft: 'Soft', thick: 'Adarthi', arched: 'Valaivu', straight: 'Nera' },
+      nose: { soft: 'Soft', broad: 'Agalam', sharp: 'Koorma', button: 'Chinna' },
+      mouth: { smile: 'Sirippu', calm: 'Amaidhi', grin: 'Pallu theriya', smirk: 'Nakkal' },
+      hair: { fade: 'Short fade', curls: 'Surutta mudi', sidepart: 'Side vagidu', slick: 'Pinnadi vaaru', quiff: 'Spike', buzz: 'Summer cut', ponytail: 'Ponytail', braid: 'Pinnal', wavy: 'Free hair', bun: 'Kondai', bob: 'Bob cut', long: 'Neela mudi' },
+      beard: { clean: 'Clean shave', stubble: 'Light thaadi', pencil: 'Mellisa meesai', thick: 'Gethu meesai', goatee: 'Goatee', full: 'Full thaadi' },
+      glasses: { none: 'Vendaam', round: 'Round specs', rect: 'Rectangle specs', shades: 'Cooling glass' },
+      outfit: { formal: 'Formals', kurti: 'Kurti, churidar', labcoat: 'Lab coat', hoodie: 'Dept hoodie', tee: 'Loose tee' },
+      shoes: { formal: 'Formal', sneakers: 'Sneakers', casual: 'Seruppu' },
+    },
+    swatch: (row, n) => `${row} ${n}`,
+    deptShirt: (dept) => `${dept} colour`,
+    ownShirt: 'Endha colour um pick pannu',
+    bag: 'Backpack',
+    bagLine: 'Book ku nu solluvom. Unmaiya snacks ku.',
+    id: 'MVIT ID card',
+    idLine: 'Kazhuthula maattiko. Gate la Selvam Anna idha thaan paappaaru.',
+    wardrobe: 'Cap, press badge, gold lanyard ellaam profile card oda wardrobe la irukku.',
   },
   person: {
     wave: 'Kai kaattu',
@@ -3174,7 +3292,7 @@ const LOCAL: Copy = {
       wear: 'Podu',
       takeOff: 'Kazhatu',
       locked: 'Innum illa',
-      heroOnly: (look) => `Dress code ${look} look ku mattum thaan. Keezha adha select pannu.`,
+      heroOnly: 'Indha device la pudhu avatar off la irukku, so idhellaam wardrobe la ye irukkum.',
     },
   },
   toasts: {

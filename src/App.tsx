@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { heroEnabled, heroKick } from './core/characters/heroRig';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
@@ -158,6 +158,8 @@ import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, 
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
 import { OverlayBoundary } from './ui/OverlayBoundary';
+import { STUDIO_TABS, studioOpen, studioTab, type StudioTab } from './core/avatar/studio';
+import { myIdOn, myStyle } from './core/avatar/myLook';
 import { isMuted, loadChatConfig, takeNote } from './core/chat/chatClient';
 import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
@@ -184,6 +186,10 @@ import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
 import { useSheetFocus } from './ui/hudFocus';
 import { startUpdateCheck, typingNow, updateDemoAllowed } from './core/pwa/updateCheck';
 import { UpdatePill } from './ui/UpdatePill';
+
+/** The avatar studio, loaded when it is first opened */
+const AvatarStudio = lazy(() => import('./ui/studio/AvatarStudio'));
+const StudioScene = lazy(() => import('./core/avatar/StudioScene'));
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -321,12 +327,17 @@ export function App() {
     if (ready && (paperFresh || !paperWait)) ensureToday(day, paperFresh);
   }, [ready, paperWait, paperFresh, day, ensureToday]);
   useEffect(() => onTaskSignal((id) => task(day, id)), [task, day]);
-  // The wardrobe dresses the hero only (the 'boy' look with the hero on); other players see it through the card
-  const wear = heroEnabled() && profile.style === 'boy' ? wearBits(progress) : 0;
+  // The wardrobe dresses the articulated avatar, whatever its look (not the old body of `?hero=0`); other players see it through the card
+  const wear = heroEnabled() ? wearBits(progress) : 0;
   useEffect(() => {
     playerWear.set(wear);
   }, [wear]);
   const idWorn = idWornOn(progress, day);
+  // what the avatar's own stores need to know (avatar/myLook.ts): the crowd is told it, the classroom draws it
+  useEffect(() => {
+    myIdOn.set(idWorn);
+    myStyle.set(profile.style);
+  }, [idWorn, profile.style]);
   const tier = conductTier(progress.conduct.score);
   const freshness = useFreshness(progress, day);
 
@@ -346,6 +357,18 @@ export function App() {
   const [sleighGiftLap, setSleighGiftLap] = useState(-1);
   const sleigh = useStore(sleighView);
   const [openWindow, setOpenWindow] = useState<WindowId | null>(null);
+  /** The avatar studio (ui/studio, core/avatar/StudioScene.tsx), from the title's Customize or the profile card; `?studio=1` opens it for shots */
+  const studioOn = useStore(studioOpen);
+  const openStudio = useCallback(() => {
+    thumbStick.release();
+    studioOpen.set(true);
+  }, []);
+  useEffect(() => {
+    if (searchParams.get('studio') !== '1') return;
+    const at = searchParams.get('tab') as StudioTab;
+    if (STUDIO_TABS.includes(at)) studioTab.set(at);
+    openStudio();
+  }, [searchParams, openStudio]);
   /** The bench the player sits on, and whether they cleared the screen for a picture */
   const [seat, setSeat] = useState<Seat | null>(null);
   // the others on the channel are told which bench and which place on it (crowd.ts SEAT_BENCH), so they sit down beside, not on, the player
@@ -473,7 +496,7 @@ export function App() {
   /** Whose card the curtain shows: Ground League's or the classroom's */
   const [curtainScene, setCurtainScene] = useState<'league' | 'class' | 'hall'>('league');
   /** A window, the cut-scene or the curtain covers the campus: the player waits and the HUD steps aside */
-  const busy = spawnModalOpen || openWindow !== null || cutOn || curtain !== 'off';
+  const busy = spawnModalOpen || studioOn || openWindow !== null || cutOn || curtain !== 'off';
   // Windows, matches and benches let go of the thumb stick in MobileControls, the map in CampusHUD. A student's card does it here
   useEffect(() => {
     if (selectedNpc) thumbStick.release();
@@ -2514,7 +2537,7 @@ export function App() {
   useSheetFocus('profile', selectedNpc !== null);
 
   return (
-    <div className={`relative h-full w-full overflow-hidden touch-none select-none ${titleOn ? 'on-title' : ''}`}>
+    <div className={`relative h-full w-full overflow-hidden touch-none select-none ${titleOn ? 'on-title' : ''} ${studioOn ? 'on-studio' : ''}`}>
       <KeyboardControls map={KEYBOARD_MAP}>
         <Canvas
           key={canvasKey}
@@ -2601,6 +2624,12 @@ export function App() {
           )}
 
           {seat && <SeatScene seat={seat} />}
+
+          {studioOn && (
+            <Suspense fallback={null}>
+              <StudioScene />
+            </Suspense>
+          )}
 
           <Player
             cameraMode={cameraMode}
@@ -2834,6 +2863,7 @@ export function App() {
         <TitleScreen
           profile={profile}
           onProfile={setProfile}
+          onStudio={openStudio}
           lowSpec={lowSpec}
           onToggleLowSpec={handleToggleLowSpec}
           seasonBadge={activeSeason.badgeText}
@@ -2850,8 +2880,14 @@ export function App() {
           }}
         />
       )}
-      <SpawnModal
+      {/* (mounted while it is open only: it starts from the profile as it is now) */}
+      {spawnModalOpen && hasArrived && <SpawnModal
         returning={hasArrived}
+        onStudio={(p) => {
+          setProfile(p);
+          setSpawnModalOpen(false);
+          openStudio();
+        }}
         progress={progress}
         day={day}
         vitals={vitals}
@@ -2859,7 +2895,7 @@ export function App() {
         onToggleId={toggleId}
         onBuyWear={buyWearable}
         onToggleWear={toggleWearable}
-        open={spawnModalOpen && hasArrived}
+        open
         initialProfile={profile}
         seasonBadge={activeSeason.badgeText}
         onSpawn={(updated) => {
@@ -2869,7 +2905,22 @@ export function App() {
           setSpawnModalOpen(false);
           setHasArrived(true);
         }}
-      />
+      />}
+      {studioOn && (
+        <OverlayBoundary name="studio" onError={() => studioOpen.set(false)}>
+          <Suspense fallback={null}>
+            <AvatarStudio
+              profile={profile}
+              idWorn={idWorn}
+              onToggleId={titleOn ? () => (idWorn ? takeOffId(day, 'outside') : putOnId(day)) : toggleId}
+              wear={wear}
+              onDropWear={toggleWearable}
+              onProfile={setProfile}
+              onClose={() => studioOpen.set(false)}
+            />
+          </Suspense>
+        </OverlayBoundary>
+      )}
 
       <DebugOverlay
         enabled={debugEnabled}

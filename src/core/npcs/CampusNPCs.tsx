@@ -5,12 +5,16 @@ import { Html } from '@react-three/drei';
 import { SEATED_LIFT, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLean, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
 import { BIKE } from '../world/bicycle';
 import { PLAYER_REST_HEIGHT, playerLook } from '../characters/AvatarKit';
-import { HERO_REMOTES, HeroCrowd, heroLookOf, remoteSelfieHand } from '../characters/heroCrowd';
+import { HERO_REMOTES, HeroCrowd, remoteSelfieHand, type HeroDress } from '../characters/heroCrowd';
+import { crowdLook } from '../avatar/crowdLook';
+import { packLook, sameLook, type AvatarLookSpec } from '../avatar/spec';
+import type { MotionInput } from '../avatar/gait';
+import { livePlayer } from '../controller/livePlayer';
 import { SELFIE, outOfPicture } from '../selfie/selfie';
 import { heroEnabled, type HeroPose } from '../characters/heroRig';
 import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
-import { MAX_CROWD } from '../presence/crowd';
+import { MAX_CROWD, type LivePerson } from '../presence/crowd';
 import { npcWaveNow, waveAmount } from '../presence/flair';
 import { emoteKind } from '../presence/emotes';
 import { newOldEmote, oldEmote } from '../characters/emotePose';
@@ -49,6 +53,21 @@ const _phoneHand = new THREE.Vector3();
 const _greetHand = new THREE.Vector3();
 const _oldEmote = newOldEmote();
 const _greet: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
+/** What each live student looks like: what their page says, or a look of their own from their id while it says nothing (an older page) */
+const looks = new Map<string, { sent: AvatarLookSpec | null; style: string; look: AvatarLookSpec }>();
+function lookOf(p: LivePerson): AvatarLookSpec {
+  let known = looks.get(p.id);
+  if (!known || known.style !== p.card.style || !sameLook(known.sent, p.look)) {
+    if (looks.size > 200) looks.clear();
+    known = { sent: p.look, style: p.card.style, look: p.look ?? crowdLook(p.id, p.card.style) };
+    looks.set(p.id, known);
+  }
+  return known.look;
+}
+/** They look back at this player from this near, when they are not turned away */
+const LOOKS_BACK = { near: 4.5, wide: 1.9 } as const;
+const _look = { yaw: 0, pitch: 0 };
+const _move: MotionInput = { speed: 0, yaw: 0, moving: false };
 /** Another player's selfie on the old body (no phone arm to aim): the wave for the wave pose, else the arm held out at shoulder height */
 const SNAP_ARM = 4.5;
 
@@ -83,8 +102,8 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     return { bodies: mesh, blobs: shadow };
   }, []);
 
-  // Live students with the hero's look (the 'boy' look, hero skin) are drawn as heroes, the nearest HERO_REMOTES of them in the picture:
-  // one draw call each. The rest, and everyone with `?hero=0` here, stay in the instanced mesh
+  // Live students are drawn as the articulated avatar in their own look, the nearest HERO_REMOTES of them in the picture: one draw call
+  // each. The rest, and everyone with `?hero=0` here, stay in the instanced mesh, in the same colours
   const heroes = useMemo(() => (heroEnabled() ? new HeroCrowd(HERO_REMOTES) : null), []);
   useEffect(() => () => heroes?.dispose(), [heroes]);
   const heroPose = useMemo<HeroPose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false }), []);
@@ -154,12 +173,13 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       _ball.center.set(p.x, p.y + 0.9, p.z);
       const away = camera.position.distanceTo(_ball.center);
       if (away > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
-      const key = `${p.id}|${p.card.colour}|${p.card.style}|${p.hat}`;
+      const look = lookOf(p);
+      const key = `${p.id}|${p.card.colour}|${p.card.style}|${p.hat}|${packLook(look)}`;
       if (slots[slot] !== -1 || dress[slot] !== key) {
         slots[slot] = -1;
         dress[slot] = key;
         liveIds[slot] = p.id;
-        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, p.hat), p.id.length + p.id.charCodeAt(0));
+        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, look.id === 1, p.hat, look), p.id.length + p.id.charCodeAt(0));
       }
       // on a cycle (world/bicycle.ts) the old body sits up on the saddle as on a bench; the hero's own pose lifts it (heroRig.ts `ride`)
       // a quick reaction (presence/emotes.ts), as on their own screen
@@ -185,11 +205,8 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       else if (old && old.carry > 0.05 && waved === 0) setAvatarCarry(bodies, slot, old.carry);
       else setAvatarWave(bodies, slot, Math.max(waved, old ? old.wave : 0));
       setAvatarSit(bodies, slot, Math.max(p.sit ? 1 : 0, 0.85 * p.rideOn));
-      if (heroes && p.card.style === 'boy' && p.card.skin === 0) {
+      if (heroes && p.card.skin === 0) {
         Object.assign(heroPose, {
-          phase: p.phase,
-          amount: p.stride,
-          speed: p.stride > 0.35 ? (p.stride - 0.35) / 0.14 : 0,
           sit: p.sit ? 1 : 0,
           seat: p.sit ? 1 : 0,
           wave: waved,
@@ -213,10 +230,21 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
           const m = greetHandMotion(greet.kind, greet.together, greet.t);
           heroPose.greetHand = _greetHand.set(at.x, at.y + m.dy, at.z + m.dz);
         }
-        // the department colour on the shirt, a look preset of their own: never twelve copies of one student
-        // their phone in the hand (the whole selfie long: here it is not the lens), on the stick, flashing at each shutter press
-        const dress = { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, wear: p.card.wear, look: heroLookOf(p.id), phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
-        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, dress, away);
+        // their own look, in their own shirt; their phone in the hand (the whole selfie long: here it is not the lens), on the stick, flashing
+        // at each shutter press
+        const dress: HeroDress = { look, style: p.card.style, shirt: p.card.colour, hat: p.hat, wear: p.card.wear, phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
+        // the stride, the lean and the turn from the ground they cover on this screen; near this player, they look back
+        const afoot = !p.sit && p.rideOn < 0.5 && p.sleighSeat < 0;
+        const [tx, tz] = [livePlayer.x - p.x, livePlayer.z - p.z];
+        const near = Math.hypot(tx, tz);
+        const to = Math.atan2(tx, tz) - p.yaw;
+        _look.yaw = Math.atan2(Math.sin(to), Math.cos(to));
+        _look.pitch = -Math.atan2(livePlayer.y - PLAYER_REST_HEIGHT - p.y, Math.max(0.6, near));
+        _move.speed = afoot ? p.speed : 0;
+        _move.yaw = p.yaw;
+        _move.moving = afoot && p.speed > 0.3;
+        _move.look = near > 0.3 && near < LOOKS_BACK.near && Math.abs(_look.yaw) < LOOKS_BACK.wide && p.speed < 6 ? _look : null;
+        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, dress, away, true, _move, delta);
         if (rig) {
           rig.mesh.userData.liveId = p.id;
           bodies.setMatrixAt(slot, HIDDEN); // drawn as the hero: the instance folds away, the blob shadow stays

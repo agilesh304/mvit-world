@@ -1,6 +1,5 @@
 import React from 'react';
 import { heroEnabled } from '../core/characters/heroRig';
-import type { AvatarStyle } from '../core/characters/avatarMesh';
 import { useCopy } from '../core/copy/VibeContext';
 import type { PlayerProgress } from '../core/data/types';
 import { WEARABLES, ownsWear, wearing, type WearId } from '../core/data/wardrobe';
@@ -9,18 +8,16 @@ import { CoinIcon } from './ProgressCard';
 /** The hero's wardrobe on the profile card: buy with Canteen Coins, put on and take off; a milestone piece shows how to earn it */
 export const Wardrobe: React.FC<{
   progress: PlayerProgress;
-  /** the look picked on the card: the wardrobe dresses only the hero */
-  style: AvatarStyle;
   onBuy: (id: WearId) => void;
   onToggle: (id: WearId) => void;
-}> = ({ progress, style, onBuy, onToggle }) => {
+}> = ({ progress, onBuy, onToggle }) => {
   const copy = useCopy();
   const text = copy.progress.wardrobe;
-  const fits = style === 'boy' && heroEnabled();
+  const fits = heroEnabled();
   return (
     <section aria-label={text.title} className="bg-slate-deep/60 border-slate-line mt-2 rounded-[11px] border px-3.5 py-3">
       <h3 className="text-steel-dim mb-1.5 text-[12px] font-semibold tracking-[0.04em] uppercase">{text.title}</h3>
-      {!fits && <p className="text-steel-dim mb-2 text-[12px] leading-snug">{text.heroOnly(copy.arrival.styles.boy)}</p>}
+      {!fits && <p className="text-steel-dim mb-2 text-[12px] leading-snug">{text.heroOnly}</p>}
       <ul className="flex flex-col gap-2">
         {WEARABLES.map((w) => {
           const item = text.items[w.id];

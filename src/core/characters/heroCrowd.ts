@@ -1,46 +1,23 @@
 import * as THREE from 'three';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { createHeroMaterial, createHeroRig, dressHero, heroArmLength, heroHand, heroShoulderP, poseHero, type HeroPose, type HeroRig } from './heroRig';
+import { createHeroRig, heroArmLength, heroFace, heroHand, heroShoulderP, poseHero, type HeroDressing, type HeroPose, type HeroRig } from './heroRig';
+import { Locomotion, type MotionInput } from '../avatar/gait';
 import { SELFIE, selfieArmTarget, selfieLens } from '../selfie/selfie';
 
 /**
- * Other people drawn as the hero: remote students on campus, and the other athletes of a Ground League match.
+ * Other people drawn as the articulated avatar: remote students on campus, and the other athletes of a Ground League match.
  *
- * - A pool of `size` clones of one cached base rig (`SkeletonUtils.clone`): every clone shares the base's geometry and the atlas, and has
- *   its own bones and its own material (fade, jersey, hat, look preset; one shader program for all). Nothing shared is ever disposed here.
+ * - A pool of `size` rigs (heroRig.ts, `far`: half the triangles and texture of the player's own). Each is one draw call whatever its person
+ *   wears: the outfit, hair, beard and glasses are its one mesh, the face and the cloth its one texture.
  * - People take a slot by key when they come into reach and give it back when they are not drawn in a frame (join and leave). With the pool
  *   full, `draw` returns null and the caller draws that person as before (the instanced avatar): the pool's size caps the draw calls.
- * - Each visible clone is one draw call; off-screen ones are hidden and not posed; far ones are posed every third frame.
- * - No clone casts into the shadow map: the callers' blob shadows go under them, as under everyone.
+ * - Dressing somebody builds their mesh and paints their texture: one person a frame, the others wait a frame or two as the instanced body.
+ * - Each slot carries its person's own momentum (avatar/gait.ts), so everyone leans, turns, looks round and blinks for themselves.
+ * - Off-screen ones are hidden and not posed; far ones are posed every third frame. No rig casts into the shadow map: the callers' blob
+ *   shadows go under them, as under everyone.
  */
-
-/** Looks for remote students, so a lobby is not one face over and over: skin tone, trousers (colour, how much of it) */
-export const HERO_LOOKS: ReadonlyArray<{ skin: readonly [number, number, number]; trouser: string; mix: number }> = [
-  { skin: [1, 1, 1], trouser: '#1d2330', mix: 0 },
-  { skin: [1.12, 1.06, 1.02], trouser: '#2c3d5c', mix: 0.85 },
-  { skin: [0.84, 0.82, 0.82], trouser: '#4d4236', mix: 0.8 },
-  { skin: [0.95, 0.93, 0.92], trouser: '#3b4049', mix: 0.75 },
-  { skin: [1.18, 1.1, 1.05], trouser: '#262626', mix: 0.5 },
-  { skin: [0.9, 0.88, 0.88], trouser: '#5a5f6b', mix: 0.8 },
-];
-/** A stable look for a key (a peer id, an athlete) */
-export function heroLookOf(key: string): number {
-  let h = 7;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return h % HERO_LOOKS.length;
-}
-
-export interface HeroDress {
-  /** the shirt's colour and how much of it replaces the picture's cyan (1 a jersey or a remote student's colour) */
-  shirt: THREE.ColorRepresentation;
-  tint: number;
-  /** the ID on (false: the torso without it) */
-  id: boolean;
-  hat: boolean;
-  /** the wardrobe's bits (data/wardrobe.ts); the cap takes the shirt's colour */
-  wear: number;
-  /** HERO_LOOKS index */
-  look: number;
+export interface HeroDress extends HeroDressing {
+  /** the shirt's colour right now, over the painted one (a match's jersey taking the other team's colour); none leaves it as painted */
+  tint?: THREE.Color | null;
   /** Selfie Mode's phone in the hand (1) or not, on the stick (1), and the shutter's flash (0..1); none when left out */
   phone?: number;
   stick?: number;
@@ -49,7 +26,7 @@ export interface HeroDress {
 
 /** Remote students drawn as heroes at once on campus, nearest first (one draw call each; the rest keep the instanced body) */
 export const HERO_REMOTES = 7;
-/** Beyond this many units from the camera a clone is posed every third frame */
+/** Beyond this many units from the camera a rig is posed every third frame */
 export const HERO_FAR = 18;
 
 /** The picture shape a remote selfie is framed for (only the arm's aim depends on it): a landscape screen */
@@ -81,91 +58,98 @@ export function remoteSelfieHand(out: THREE.Vector3, stick: boolean, faceY: numb
   return out.copy(hand);
 }
 
-let base: HeroRig | null = null;
-function baseRig(): HeroRig {
-  if (!base) base = createHeroRig();
-  return base;
-}
-
 interface Slot {
   rig: HeroRig;
+  walk: Locomotion;
   key: string | null;
+  /** has been dressed for `key`: only then it is shown */
+  ready: boolean;
   drawn: boolean;
   tick: number;
 }
+/** A number for a key, so no two people breathe or blink together */
+const seedOf = (key: string): number => {
+  let h = 7;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return (h % 997) / 60;
+};
 
 export class HeroCrowd {
   readonly group = new THREE.Group();
   private readonly slots: Slot[] = [];
   private frame = 0;
+  private dressed = false;
 
-  constructor(readonly size: number) {
+  /** `far` false: the player's own full detail (the classroom's bench, seen from right behind) */
+  constructor(readonly size: number, far = true) {
     this.group.name = 'hero-crowd';
     for (let i = 0; i < size; i++) {
-      const mesh = cloneSkinned(baseRig().mesh) as THREE.SkinnedMesh;
-      const material = createHeroMaterial();
-      mesh.material = material;
-      mesh.name = 'hero-remote';
-      mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.visible = false;
-      const rig: HeroRig = {
-        mesh,
-        bones: mesh.skeleton.bones,
-        uniforms: material.userData.hero,
-        dispose() {
-          mesh.skeleton.dispose();
-          material.dispose();
-        },
-      };
-      this.group.add(mesh);
-      this.slots.push({ rig, key: null, drawn: false, tick: i });
+      const rig = createHeroRig(far);
+      rig.mesh.name = 'hero-remote';
+      rig.mesh.visible = false;
+      this.group.add(rig.mesh);
+      this.slots.push({ rig, walk: new Locomotion(i), key: null, ready: false, drawn: false, tick: i });
     }
   }
 
   /** Start a frame: nobody is drawn yet */
   begin(): void {
     this.frame++;
+    this.dressed = false;
     for (const s of this.slots) s.drawn = false;
   }
 
   /**
    * Draw one person this frame, at `position` turned `yaw` (or `quaternion`), posed and dressed; `distance` from the camera, `onScreen`
-   * if any of them is in the picture. Returns their rig (the hand for a held thing: heroHand), or null with the pool full
+   * if any of them is in the picture. `move`: how they go over the ground, for the stride and all that comes with it (without it `pose` has
+   * its own phase, amount and speed). Returns their rig (the hand for a held thing: heroHand), or null with the pool full or while they
+   * wait to be dressed
    */
-  draw(key: string, position: THREE.Vector3, rotation: number | THREE.Quaternion, pose: HeroPose, dress: HeroDress, distance: number, onScreen = true): HeroRig | null {
+  draw(key: string, position: THREE.Vector3, rotation: number | THREE.Quaternion, pose: HeroPose, dress: HeroDress, distance: number, onScreen = true, move: MotionInput | null = null, dt = 1 / 60): HeroRig | null {
     let slot = this.slots.find((s) => s.key === key);
     if (!slot) {
-      slot = this.slots.find((s) => s.key === null);
+      // back again in the same clothes: nothing to build
+      slot = this.slots.find((s) => s.key === null && !s.rig.needs(dress)) ?? this.slots.find((s) => s.key === null);
       if (!slot) return null;
       slot.key = key;
+      slot.ready = !slot.rig.needs(dress);
       slot.tick = this.frame; // pose on arrival
+      slot.walk = new Locomotion(seedOf(key));
     }
     slot.drawn = true;
     const { rig } = slot;
-    rig.mesh.visible = onScreen;
+    if (rig.needs(dress) && !this.dressed) {
+      rig.dress(dress);
+      this.dressed = true;
+      slot.ready = true;
+    }
+    const motion = move ? slot.walk.step(dt, move) : null;
+    rig.mesh.visible = onScreen && slot.ready;
+    if (!slot.ready) return null;
     rig.mesh.position.copy(position);
     if (typeof rotation === 'number') rig.mesh.quaternion.setFromAxisAngle(_up, rotation);
     else rig.mesh.quaternion.copy(rotation);
     const u = rig.uniforms;
-    u.uShirt.value.set(dress.shirt);
-    u.uTint.value = dress.tint;
-    u.uNoId.value = dress.id ? 0 : 1;
-    dressHero(u, dress.wear, dress.hat, dress.shirt);
+    u.uTint.value = dress.tint ? 1 : 0;
+    if (dress.tint) u.uShirt.value.copy(dress.tint);
     u.uPhone.value = dress.phone ?? 0;
     u.uStick.value = dress.stick ?? 0;
     u.uShutter.value = dress.shutter ?? 0;
-    const look = HERO_LOOKS[((dress.look % HERO_LOOKS.length) + HERO_LOOKS.length) % HERO_LOOKS.length];
-    u.uSkinTone.value.setRGB(look.skin[0], look.skin[1], look.skin[2]);
-    u.uTrouser.value.set(look.trouser);
-    u.uTrouserMix.value = look.mix;
+    heroFace(u, motion, (pose.emoteW ?? 0) > 0.3 || (pose.selfie ?? 0) > 0.3 || (pose.greet ?? 0) > 0.4);
     // off the picture: no pose. Far: every third frame
-    if (onScreen && (distance < HERO_FAR || (this.frame - slot.tick) % 3 === 0)) poseHero(rig, pose);
+    if (onScreen && (distance < HERO_FAR || (this.frame - slot.tick) % 3 === 0)) {
+      if (motion) {
+        pose.motion = motion;
+        pose.phase = motion.phase;
+        pose.amount = 0.85 * motion.amount;
+        pose.speed = motion.speed;
+      } else pose.motion = null;
+      poseHero(rig, pose);
+    }
     return rig;
   }
 
-  /** End a frame: whoever was not drawn has left (their slot is free), and unused clones are hidden */
+  /** End a frame: whoever was not drawn has left (their slot is free), and unused rigs are hidden */
   end(): void {
     for (const s of this.slots)
       if (!s.drawn) {
@@ -174,7 +158,7 @@ export class HeroCrowd {
       }
   }
 
-  /** How many clones are in the picture this frame (each is one draw call) */
+  /** How many are in the picture this frame (each is one draw call) */
   get visibleCount(): number {
     return this.slots.filter((s) => s.rig.mesh.visible).length;
   }
@@ -184,7 +168,6 @@ export class HeroCrowd {
     return heroHand(rig, out);
   }
 
-  /** The clones' own bones and materials; the shared geometry and atlas stay */
   dispose(): void {
     for (const s of this.slots) s.rig.dispose();
     this.group.clear();

@@ -4,6 +4,9 @@ import { useFrame } from '@react-three/fiber';
 import { useStore } from '../activities/store';
 import { sfx } from '../audio/sfx';
 import { HeroCrowd, type HeroDress } from '../characters/heroCrowd';
+import { crowdLook } from '../avatar/crowdLook';
+import { myLookNow, myStyle } from '../avatar/myLook';
+import { crowd } from '../presence/campusNet';
 import type { HeroPose } from '../characters/heroRig';
 import { SEATED_LIFT } from '../characters/avatarMesh';
 import { playerWear, santaHat } from '../presence/flair';
@@ -414,7 +417,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
     parts.crowd.begin();
     // the player sits down at the bench only: from the door and at the board they are the camera
     // in a duel the bench is the dodger's: this player's own look, or the rival's shirt when they dodge
-    const dress = duel ? dressOf(duel.setup.colours[dodgerOf(duel.state.half)], dodgerOf(duel.state.half) === duel.me && lanyard) : dressOf(shirt, lanyard);
+    const dress = duel ? dressOf(duel.setup.colours[dodgerOf(duel.state.half)], lanyard, dodgerOf(duel.state.half) === duel.me ? null : duel.setup.names[dodgerOf(duel.state.half)]) : dressOf(shirt, lanyard);
     if (view === 'bench') parts.crowd.draw('me', _zero, Math.PI, pose, dress, camera.position.distanceTo(_v.setFromMatrixPosition(_n)));
     parts.crowd.end();
     fx.end();
@@ -491,7 +494,7 @@ function makeParts(): Parts {
   }
   const fx = new DodgeFx();
   group.add(fx.mesh);
-  const crowd = new HeroCrowd(1);
+  const crowd = new HeroCrowd(1, false);
   crowd.group.matrixAutoUpdate = false;
   group.add(crowd.group);
   return { group, lecturers, fx, crowd };
@@ -578,6 +581,10 @@ function tumbleAngle(t: number): number {
   return TUMBLE.angle - 0.12 * Math.abs(Math.sin(b * 9)) * Math.exp(-b * 6);
 }
 
-function dressOf(shirt: string, lanyard: boolean): HeroDress {
-  return { shirt, tint: 0, id: lanyard, hat: santaHat.get(), wear: playerWear.get(), look: 0 };
+/** Who sits at the bench: this player in their own look, or a duel's rival in theirs (as the campus knows them, else one from their name) */
+function dressOf(shirt: string, lanyard: boolean, rival: string | null = null): HeroDress {
+  if (rival === null) return { look: myLookNow(), style: myStyle.get(), shirt, id: lanyard, hat: santaHat.get(), wear: playerWear.get() };
+  const known = [...crowd.people.values()].find((p) => p.card.name === rival);
+  const style = known?.card.style ?? 'boy';
+  return { look: known?.look ?? crowdLook(rival, style), style, shirt };
 }

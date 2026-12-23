@@ -26,7 +26,11 @@ import { greetingNear, myGreeting } from './greetHere';
 import type { Copy } from '../copy/dictionary';
 import { bikeLive } from '../world/bicycle';
 import { sfx } from '../audio/sfx';
+import { lookIntoYaw } from '../avatar/spec';
+import { myLookNow } from '../avatar/myLook';
 
+/** On the move the look goes along in this many seconds' first moment only (a place without one means "as before"): a dozen bytes a place saved */
+const LOOK_EVERY = 2;
 /** Close enough to wave at: about 4 m (1 unit = 1.2 m) */
 export const WAVE_REACH = 3.4;
 const TAG_REACH = 26;
@@ -126,6 +130,7 @@ interface LiveLayerProps {
 export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNear }) => {
   const [tags, setTags] = useState<LivePerson[]>([]);
   const groups = useRef(new Map<string, THREE.Group>());
+  const told = useRef({ x: 0, z: 0, t: 0 });
   const mine = useStore(playerSay);
   useStore(mutedCards); // a mute hides their bubbles at once
   const own = useRef<THREE.Group>(null);
@@ -151,9 +156,15 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
       if (kind) sfx.emote(kind, 0.45);
       if (kind === 'pongal' && pongalPlace.get() !== 'away') pongal.boil(true);
     }
+    // what this player looks like rides on the heading (avatar/spec.ts): with every place they stand at, and every few steps on the way
+    const gone = Math.hypot(livePlayer.x - told.current.x, livePlayer.z - told.current.z);
+    told.current.x = livePlayer.x;
+    told.current.z = livePlayer.z;
+    told.current.t += delta;
+    const tell = gone < 0.4 * delta || told.current.t % LOOK_EVERY < 0.45;
     steerGreeting();
     steerEmote(liveNpcPositionsRef.current, camera.position);
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState()));
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, lookIntoYaw(liveBody.yaw, tell ? myLookNow() : null), santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState()));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);

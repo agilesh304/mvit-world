@@ -304,6 +304,11 @@ const SHOTS = [
   { name: 'title-portrait', device: PHONE, query: 'touch=1&time=20:40', wait: 9 },
   { name: 'title-landscape', device: DESKTOP, query: 'time=20:40', wait: 9 },
   { name: 'title-phone-landscape', device: LANDSCAPE, query: 'touch=1&time=20:40', wait: 9 },
+  // The Avatar Studio (Character Engine 2.0): close-up and whole body, both ways up
+  { name: 'studio-beard', device: LANDSCAPE, query: 'touch=1&studio=1&tab=beard', wait: 9 },
+  { name: 'studio-glasses', device: PHONE, query: 'touch=1&studio=1&tab=glasses', wait: 9 },
+  { name: 'studio-outfit', device: LANDSCAPE, query: 'touch=1&studio=1&tab=outfit', wait: 9 },
+  { name: 'studio-gear', device: PHONE, query: 'touch=1&studio=1&tab=gear', wait: 9 },
   { name: 'hud-v2', device: DESKTOP, query: 'autospawn&id=1&time=20:40', wait: 7 },
   { name: 'hud-v2-phone', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&time=20:40', wait: 7 },
   { name: 'panel-daily', device: DESKTOP, query: 'autospawn&id=1&open=paper&time=20:40', wait: 8 },

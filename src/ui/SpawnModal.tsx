@@ -27,6 +27,9 @@ export const DEPT_OPTIONS: Array<{ dept: string; color: string }> = [
   { dept: 'Visitor', color: '#8a5a8c' },
 ];
 
+/** The shirt in another department: its colour, unless the player chose one of their own in the avatar studio */
+export const shirtIn = (profile: Pick<PlayerProfile, 'color'>, to: { color: string }): string => (DEPT_OPTIONS.some((d) => d.color === profile.color) ? to.color : profile.color);
+
 const PROFILE_STORAGE_KEY = 'mvit_world_profile';
 
 export function loadSavedProfile(): PlayerProfile {
@@ -67,6 +70,8 @@ interface SpawnModalProps {
   /** the wardrobe (profile card only) */
   onBuyWear: (id: WearId) => void;
   onToggleWear: (id: WearId) => void;
+  /** on to the avatar studio, with what the card says so far */
+  onStudio: (profile: PlayerProfile) => void;
   onSpawn: (profile: PlayerProfile) => void;
 }
 
@@ -82,6 +87,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   onToggleId,
   onBuyWear,
   onToggleWear,
+  onStudio,
   onSpawn,
 }) => {
   const copy = useCopy();
@@ -93,16 +99,14 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
 
   if (!open) return null;
 
+  const filled = (): PlayerProfile => {
+    const p: PlayerProfile = { name: name.trim() || copy.arrival.fallbackName, dept: selectedDept.dept, color: shirtIn(initialProfile, selectedDept), style };
+    saveProfile(p);
+    return p;
+  };
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const finalProfile: PlayerProfile = {
-      name: name.trim() || copy.arrival.fallbackName,
-      dept: selectedDept.dept,
-      color: selectedDept.color,
-      style,
-    };
-    saveProfile(finalProfile);
-    onSpawn(finalProfile);
+    onSpawn(filled());
   };
 
   const profileFields = (
@@ -185,6 +189,13 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
             <div className="spawn-cols">
               <div className="spawn-col">
                 <ProgressCard progress={progress} day={day} vitals={vitals} />
+                <button type="button" onClick={() => onStudio(filled())} className="spawn-studio">
+                  <span aria-hidden="true" className="text-[22px]">🪞</span>
+                  <span>
+                    <b>{copy.studio.open}</b>
+                    <small>{copy.studio.openHint}</small>
+                  </span>
+                </button>
                 {profileFields}
               </div>
               <div className="spawn-col">
@@ -201,7 +212,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
                     {idWorn ? copy.conduct.removeId : copy.conduct.wearId}
                   </button>
                 </section>
-                <Wardrobe progress={progress} style={style} onBuy={onBuyWear} onToggle={onToggleWear} />
+                <Wardrobe progress={progress} onBuy={onBuyWear} onToggle={onToggleWear} />
               </div>
             </div>
           ) : (

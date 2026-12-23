@@ -12,8 +12,8 @@ const now = () => performance.now() / 1000;
 export const playerWave = { at: -1e9 };
 /** npc id -> when they waved back */
 const npcWaves: Record<string, number> = {};
-/** Which way the drawn body faces (AvatarKit writes it), and whether it sits */
-export const liveBody = { yaw: 0, sit: 0 };
+/** Which way the drawn body faces (AvatarKit writes it), whether it sits, and whether its feet are on the ground (Player.tsx writes that) */
+export const liveBody = { yaw: 0, sit: 0, grounded: true };
 /** The bench the player sits on (its SEATS index, -1 none) and the place on it (App writes it): the others leave that place free */
 export const liveSeat = { bench: -1, slot: -1 };
 

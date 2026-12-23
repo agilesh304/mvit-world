@@ -287,7 +287,7 @@ export function emoteChecks(check: Check): void {
     heroGreetHand(rig, hand);
     rig.mesh.updateMatrixWorld(true);
     rig.bones[HERO_BONE.armN].getWorldPosition(shoulder);
-    const lean = new THREE.Vector3(0, 1, 0).applyQuaternion(rig.bones[HERO_BONE.spine].quaternion).z;
+    const lean = new THREE.Vector3(0, 1, 0).transformDirection(rig.bones[HERO_BONE.chest].matrixWorld).z;
     const level = Math.abs(hand.y - shoulder.y) < 0.08 && hand.z > 0.55 && Math.abs(hand.x) < 0.2;
     // before the arm goes out it goes back: the punch
     poseHero(rig, { ...base, emote: POINT, emoteW: 1, emoteT: 0.1 });

@@ -1,9 +1,9 @@
 // Run through scripts/verify-world.mjs
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, PHONE, PHONE_KINDS, createHeroRig, getHeroGeometry, heroArmLength, heroForearm, heroGreetHand, heroHand, heroJoints, heroShoulderP, heroTriangles, poseHero, rideFoot, rideGrip, rideLeg, type HeroPose } from '../src/core/characters/heroRig';
-import { HERO_REMOTES, HeroCrowd, REMOTE_RAISE, remoteSelfieHand } from '../src/core/characters/heroCrowd';
+import { HERO_BONE, HERO_KICK_CONTACT, HERO_KICK_SECONDS, createHeroRig, heroArmLength, heroGreetHand, heroHand, heroJoints, heroShoulderP, poseHero, rideFoot, rideGrip, rideLeg, type HeroPose } from '../src/core/characters/heroRig';
+import { HERO_REMOTES, REMOTE_RAISE, remoteSelfieHand } from '../src/core/characters/heroCrowd';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieFacing, selfieFov, selfieLens, selfiePlace } from '../src/core/selfie/selfie';
-import { PHONE_HIDE, PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
+import { PLAYER_REST_HEIGHT } from '../src/core/characters/AvatarKit';
 import * as THREE from 'three';
 import { TIMER_CLOCK, isFiberDist, swapFiberClock } from './timerClock.mjs';
 import { BVH_OPTIONS } from '../src/core/world/bvhOptions';
@@ -115,7 +115,7 @@ import { CLOSE, ROOM, ROOM_LIMITS, RoomCore, closeReply, guardSockets, type Budg
 import { roomReply } from '../functions/api/room';
 import { SCREEN_ICON, ScreenButton } from '../src/ui/ScreenButton';
 import { CARRIER, HOP, bikeUnder, canHop, carrierSeat, hopTarget, pairWith, pillionPair, riderHolds, solidOthers, stepOffSpot } from '../src/core/presence/pillion';
-import { GREET, GREET_HAND, GREET_KINDS, greetHandMotion, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
+import { GREET, GREET_KINDS, greetOf, greetShow, meetSpot, type Greeter as GreetPerson, type GreetShow } from '../src/core/presence/greet';
 import { SAY_COOLDOWN } from '../src/ui/SayBar';
 
 import { giftCoins } from '../src/core/data/progressRules';
@@ -285,6 +285,8 @@ import { dodgeDuelChecks } from './verify-dodge.checks';
 import { updateChecks } from './verify-update.checks';
 import { dailyChecks } from './verify-daily.checks';
 import { emoteChecks, pongalChecks } from './verify-pongal.checks';
+import { defaultLook } from '../src/core/avatar/spec';
+import { avatarLookChecks, avatarMotionChecks, avatarRigChecks, avatarStudioChecks } from './verify-avatar.checks';
 import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
@@ -584,7 +586,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
     worst.calls + HERO_REMOTES <= MAX_CALLS && refresh.calls + HERO_REMOTES <= MAX_CALLS,
     `${worst.calls} + ${HERO_REMOTES} = ${worst.calls + HERO_REMOTES} calls; on a shadow frame ${refresh.calls} + ${HERO_REMOTES} = ${refresh.calls + HERO_REMOTES}`
   );
-  check(`${tier}: room is left under the limit for what comes next (${ROOMY_CALLS} of ${MAX_CALLS} at most, all of the above counted)`, refresh.calls + HERO_REMOTES <= ROOMY_CALLS, `${refresh.calls + HERO_REMOTES}`);
+  check(`${tier}: with ${HERO_REMOTES} other players on screen, each in a look of their own, the dearest frame of all stays within ${ROOMY_CALLS} draw calls (${MAX_CALLS} is the limit)`, refresh.calls + HERO_REMOTES <= ROOMY_CALLS, `${refresh.calls + HERO_REMOTES}`);
   check(`${tier}: an ordinary day and the New Year campus (Dec 30 to Jan 2) both stay within ${ROOMY_CALLS} draw calls at worst, the daily boards adding none`,
     seasonal.newYear <= ROOMY_CALLS && seasonal.plain < seasonal.newYear && seasonal.newYear < refresh.calls + HERO_REMOTES,
     `ordinary ${seasonal.plain}, New Year ${seasonal.newYear}, Christmas with New Year switched on as well ${refresh.calls + HERO_REMOTES}`);
@@ -4531,177 +4533,6 @@ console.log('\n== Sit and chill ==');
   check('the ID lanyard lies outside the shirt, and its cord rides over the backpack straps', cord.length > 30 && cordAir > 0.004 && cardClear && CORD_AIR > STRAP_AIR, `${(cordAir * 1200).toFixed(0)} mm of air at the closest, ${cord.length} points`);
   check('backpack straps lie outside the shirt, so nothing dark pokes through a white chest', strap.length > 20 && shirt.length > 4 && air > 0.004 && STRAP_AIR > 0.004 && TORSO_DEPTH > 0, `${(air * 1200).toFixed(0)} mm of air at the closest, ${strap.length} points over ${shirt.length} facets`);
 
-  // ---- The hero (characters/heroRig.ts): one skinned mesh, one material, a light atlas, and poses that land where the old avatar's did
-  {
-    const heroGeo = getHeroGeometry();
-    const tris = heroTriangles();
-    const uvs = [heroGeo.attributes.uv.array, heroGeo.attributes.uvAlt.array].flatMap((a) => Array.from(a as Float32Array));
-    const rig = createHeroRig();
-    const atlasBytes = statSync('public/textures/hero-atlas.webp').size;
-    const heroRigBytes = statSync('src/core/characters/heroRig.ts').size + statSync('src/core/characters/heroShape.ts').size;
-    check(
-      'the hero is one skinned mesh with one material: one draw call, 800 to 2,800 triangles (body, Santa hat, wardrobe and the selfie phone, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
-      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 2800 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
-      `${tris} triangles, ${rig.bones.length} bones`
-    );
-    check('the hero atlas and its code stay under 300 KB together', atlasBytes + heroRigBytes < 300_000, `atlas ${(atlasBytes / 1024).toFixed(1)} KB + rig and shape ${(heroRigBytes / 1024).toFixed(1)} KB`);
-    const base: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false };
-    const handAt = (p: Partial<HeroPose>) => {
-      poseHero(rig, { ...base, ...p });
-      return heroHand(rig, new THREE.Vector3());
-    };
-    const rest = handAt({});
-    const aim = handAt({ arm: 4.5 });
-    const mouth = handAt({ arm: 2 });
-    const run = [0, 1, 2, 3, 4, 5].map((i) => handAt({ phase: i, amount: 1.25, speed: 10.2 }));
-    // the kick: the N knee (the hero's right) comes up in front
-    poseHero(rig, { ...base, kick: 0.5 });
-    rig.mesh.updateMatrixWorld(true);
-    const knee = new THREE.Vector3().setFromMatrixPosition(rig.bones[8].matrixWorld);
-    const faults: string[] = [];
-    const at = (v: THREE.Vector3) => v.toArray().map((n) => n.toFixed(2)).join(', ');
-    if (!(rest.y > 0.55 && rest.y < 0.8 && Math.abs(rest.x) > 0.15)) faults.push(`hanging hand at ${at(rest)}`);
-    if (!(aim.z > 0.3 && Math.abs(aim.y - 1.17) < 0.15)) faults.push(`aiming hand at ${at(aim)}`);
-    if (!(mouth.y > 1.1 && mouth.y < 1.35 && mouth.z > 0)) faults.push(`hand to the lips at ${at(mouth)}`);
-    if (!run.every((h) => Number.isFinite(h.x + h.y + h.z))) faults.push('a sprint pose is not a number');
-    if (!(knee.z > 0.2)) faults.push(`the kicking knee only reaches z ${knee.z.toFixed(2)}`);
-    // seated: thighs forward (1.36 rad, as the old avatar) at the old avatar's seat height (SEATED_LIFT places bodies by its hips), shins down
-    poseHero(rig, { ...base, sit: 1, seat: 1 });
-    rig.mesh.updateMatrixWorld(true);
-    const lap = new THREE.Vector3().setFromMatrixPosition(rig.bones[10].matrixWorld);
-    const hipsY = new THREE.Vector3().setFromMatrixPosition(rig.bones[0].matrixWorld).y;
-    if (!(lap.z > 0.22 && Math.abs(lap.y - hipsY) < 0.12 && Math.abs(hipsY - 0.71) < 0.02)) faults.push(`seated knee at ${at(lap)}, hips at ${hipsY.toFixed(2)}`);
-    rig.dispose();
-    // the remote pool: seven clones of one rig, sharing its geometry and atlas, a material each; an eighth waits; leavers free their slot
-    const pool = new HeroCrowd(HERO_REMOTES);
-    pool.begin();
-    const drawn = Array.from({ length: HERO_REMOTES + 1 }, (_, i) => pool.draw(`peer-${i}`, new THREE.Vector3(i, 0, 0), 0, base, { shirt: i % 2 ? '#2d6a9f' : '#d47f2a', tint: 1, id: true, hat: i === 0, wear: i === 1 ? 7 : 0, look: i }, 5 + i * 4));
-    pool.end();
-    const got = drawn.filter((r): r is NonNullable<typeof r> => r !== null);
-    const mats = new Set(got.map((r) => r.mesh.material));
-    const sharing = got.every((r) => r.mesh.geometry === heroGeo && (r.mesh.material as THREE.MeshLambertMaterial).map === (got[0].mesh.material as THREE.MeshLambertMaterial).map && !r.mesh.castShadow && r.bones.length === 12);
-    const full = pool.visibleCount;
-    pool.begin();
-    pool.draw('peer-0', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, wear: 0, look: 0 }, 2);
-    pool.end();
-    const afterLeave = pool.visibleCount;
-    pool.dispose();
-    const kinds = heroGeo.attributes.partKind.array as Float32Array;
-    const trisOf = (lo: number, hi: number) => Array.from(kinds).filter((k) => k > lo && k < hi).length / 3;
-    const hatTris = trisOf(2.5, 3.5);
-    const wardrobeTris = [trisOf(3.5, 4.5), trisOf(4.5, 5.5), trisOf(5.5, 6.5), trisOf(6.5, 7.5), trisOf(7.5, 8.5)];
-    check(
-      `remote heroes: a pool of ${HERO_REMOTES} clones sharing one geometry and atlas (a material each), the next one waits, leavers free their slot; the Santa hat is in the same mesh`,
-      got.length === HERO_REMOTES && drawn[HERO_REMOTES] === null && mats.size === HERO_REMOTES && sharing && full === HERO_REMOTES && afterLeave === 1 && heroGeo.attributes.position.count > 0 && hatTris > 40,
-      `${got.length} drawn, ${full} visible, ${afterLeave} after the others left, hat ${hatTris} triangles`
-    );
-    // the wardrobe: each piece in the same mesh (cap, backpack, glasses, press badge, gold lanyard), on the head or the spine, clear of the body it sits on
-    {
-      const pos = heroGeo.attributes.position.array as Float32Array;
-      const bone = heroGeo.attributes.skinIndex.array as Uint16Array;
-      const faults: string[] = [];
-      // the body's own front, where a ray from ahead meets it first: the badge and the lanyard must sit in front of it
-      const bodyIdx = heroGeo.index;
-      const corner = (t: number) => (bodyIdx ? bodyIdx.getX(t) : t);
-      const bodyTris: THREE.Triangle[] = [];
-      for (let t = 0; t < (bodyIdx ? bodyIdx.count : kinds.length); t += 3) {
-        const [ia, ib, ic] = [corner(t), corner(t + 1), corner(t + 2)];
-        if (kinds[ia] > 2.5) continue;
-        const pt = (j: number) => new THREE.Vector3(pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]);
-        const tri = new THREE.Triangle(pt(ia), pt(ib), pt(ic));
-        if (Math.max(tri.a.y, tri.b.y, tri.c.y) > 0.9 && Math.min(tri.a.y, tri.b.y, tri.c.y) < 1.3 && Math.max(tri.a.z, tri.b.z, tri.c.z) > 0) bodyTris.push(tri);
-      }
-      const ray = new THREE.Ray();
-      const hit = new THREE.Vector3();
-      const frontAt = (x: number, y: number) => {
-        let front = -Infinity;
-        ray.set(new THREE.Vector3(x, y, 2), new THREE.Vector3(0, 0, -1));
-        for (const t of bodyTris) if (ray.intersectTriangle(t.a, t.b, t.c, false, hit)) front = Math.max(front, hit.z);
-        return front;
-      };
-      let chestAir = Infinity;
-      for (let i = 0; i < kinds.length; i++) {
-        const k = Math.round(kinds[i]);
-        if (k < 4 || k > 8) continue;
-        const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
-        if (bone[i * 4] !== (k === 4 || k === 6 ? 2 : 1)) faults.push(`a piece ${k} vertex is not on its bone`);
-        if (k === 4 && !(y > 1.36 && y < 1.5)) faults.push(`cap at y ${y.toFixed(3)}`);
-        if (k === 5 && !(y > 0.78 && y < 1.26 && (z < -0.1 || Math.abs(x) > 0.06))) faults.push(`backpack at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}`);
-        if (k === 6 && !(y > 1.34 && y < 1.4 && z > -0.02)) faults.push(`glasses at y ${y.toFixed(3)}, z ${z.toFixed(3)}`);
-        if (k === 7 && !(y > 1.07 && y < 1.13 && x > 0.03 && x < 0.082)) faults.push(`press badge at ${x.toFixed(3)}, ${y.toFixed(3)}`);
-        if (k === 8 && !(y > 0.97 && y < 1.27 && Math.abs(x) < 0.085 && z > 0)) faults.push(`gold lanyard at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}`);
-        if ((k === 7 || (k === 8 && y < 1.21)) && i % 2 === 0) chestAir = Math.min(chestAir, z - frontAt(x, y));
-      }
-      if (!(chestAir > 0.001)) faults.push(`the badge or the gold lanyard dips ${(chestAir * 1000).toFixed(1)} mm into the shirt`);
-      check(
-        'the wardrobe is in the hero mesh: a cap on the head, glasses at the eyes; a backpack and straps, the press badge on the left chest and the gold lanyard down the front, on the spine and outside the shirt (no draw call of its own)',
-        wardrobeTris.every((n) => n > 20) && faults.length === 0,
-        faults.slice(0, 3).join('; ') || `cap ${wardrobeTris[0]}, backpack ${wardrobeTris[1]}, glasses ${wardrobeTris[2]}, badge ${wardrobeTris[3]}, lanyard ${wardrobeTris[4]} triangles; ${(chestAir * 1000).toFixed(1)} mm of air at the closest; ${tris} in all`
-      );
-    }
-    check('the hero poses as the old avatar does: the hand hangs at the hip, aims at shoulder height, comes to the lips; a sprint and a kick hold together', faults.length === 0, faults.join('; ') || `rest ${at(rest)}, aim ${at(aim)}, lips ${at(mouth)}`);
-    // Selfie Mode's phone: in the same mesh, on the P palm, a slim slab at the hand with a screen and a flash; the stick runs out along the
-    // forearm; all of it folded unless a selfie is on
-    {
-      const pos = heroGeo.attributes.position.array as Float32Array;
-      const bone = heroGeo.attributes.skinIndex.array as Uint16Array;
-      const J = heroJoints();
-      const palm = J.pos[HERO_BONE.palmP];
-      const down = heroForearm();
-      const bad: string[] = [];
-      let stickFar = 0;
-      for (let i = 0; i < kinds.length; i++) {
-        const k = Math.round(kinds[i]);
-        if (k < PHONE_KINDS.phone) continue;
-        const v = new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-        if (bone[i * 4] !== HERO_BONE.palmP) bad.push(`phone part ${k} off the palm bone`);
-        const along = v.clone().sub(palm).dot(down);
-        if (k === PHONE_KINDS.stick) stickFar = Math.max(stickFar, along);
-        else if (!(v.distanceTo(palm) < PHONE.hh + PHONE.along + 0.03)) bad.push(`phone part ${k} ${(v.distanceTo(palm) * 1200).toFixed(0)} mm from the palm`);
-      }
-      const phoneTris = [PHONE_KINDS.phone, PHONE_KINDS.screen, PHONE_KINDS.stick, PHONE_KINDS.flash].map((k) => trisOf(k - 0.5, k + 0.5));
-      const pool = new HeroCrowd(1);
-      pool.begin();
-      const r1 = pool.draw('snapper', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, wear: 0, look: 0, phone: 1, stick: 1, shutter: 0.5 }, 3);
-      const up = r1 ? [r1.uniforms.uPhone.value, r1.uniforms.uStick.value, r1.uniforms.uShutter.value].join() : '';
-      pool.end();
-      pool.begin();
-      const r2 = pool.draw('snapper', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, wear: 0, look: 0 }, 3);
-      const down0 = r2 ? r2.uniforms.uPhone.value + r2.uniforms.uStick.value + r2.uniforms.uShutter.value : -1;
-      pool.end();
-      pool.dispose();
-      const reach = r1 ? r1.uniforms.uStickReach.value.length() : 0;
-      check(
-        'the selfie phone is part of the hero mesh (no draw call of its own): a slim phone, its screen and flash at the left hand, a stick along the forearm, shown only while a selfie is on (and folded on the local lens)',
-        bad.length === 0 && phoneTris.every((n) => n >= 8) && Math.abs(stickFar - (PHONE.along + PHONE.stick + PHONE.deep / 2)) < 0.02 && up === '1,1,0.5' && down0 === 0 && Math.abs(reach - PHONE.stick) < 1e-6 && PHONE_HIDE > 0.5 && PHONE_HIDE < 1 && PHONE.hh * 2 * 1.2 > 0.12 && PHONE.hh * 2 * 1.2 < 0.18,
-        bad.slice(0, 3).join('; ') || `${phoneTris.join(' + ')} triangles, stick ${(stickFar * 1200).toFixed(0)} mm out, phone ${(PHONE.hh * 2 * 1200).toFixed(0)} mm tall`
-      );
-    }
-    // the greeting hand: a handshake's palms meet halfway at the gap, a fist bump's knuckles touch at the tap
-    {
-      const greetRig = createHeroRig();
-      const palmAt = (kind: 'shake' | 'bump', t: number) => {
-        const h = GREET_HAND[kind];
-        const m = greetHandMotion(kind, true, t);
-        poseHero(greetRig, { ...base, greet: 1, greetHand: new THREE.Vector3(h.x, h.y + m.dy, h.z + m.dz) });
-        return heroGreetHand(greetRig, new THREE.Vector3());
-      };
-      poseHero(greetRig, { ...base });
-      const hanging = heroGreetHand(greetRig, new THREE.Vector3());
-      // the partner faces back from the gap: their palm (x, y, z) is (-x, y, gap - z) here
-      const apart = (v: THREE.Vector3) => Math.hypot(2 * v.x, GREET.gap - 2 * v.z);
-      const shake = palmAt('shake', GREET.lead + 0.6);
-      const bump = palmAt('bump', GREET.lead);
-      const away = palmAt('bump', 1.6);
-      greetRig.dispose();
-      check(
-        'a handshake meets halfway: the right palms at the gap within 3 cm, at a handshake height; a fist bump\'s fists touch at the tap and spring back after',
-        apart(shake) < 0.025 && shake.y > 0.78 && shake.y < 0.95 && Math.abs(apart(bump) - 2 * 0.045) < 0.025 && apart(away) > apart(bump) + 0.12 && hanging.distanceTo(shake) > 0.25,
-        `shake ${(apart(shake) * 1200).toFixed(0)} mm apart at y ${shake.y.toFixed(2)}, bump ${(apart(bump) * 1200).toFixed(0)} mm, after ${(apart(away) * 1200).toFixed(0)} mm`
-      );
-    }
-  }
-
   // ---- The awning hangs clear of the menu board for everyone who stands in front of the counter
   const [menuTop, lowest] = [CANTEEN_MENU.bottom + CANTEEN_MENU.height, Math.min(CANTEEN_AWNING.hem, CANTEEN_AWNING.y0, CANTEEN_AWNING.y1)];
   const blocked: string[] = [];
@@ -5979,10 +5810,15 @@ console.log('\n== Music ==');
 console.log('\n== Texture recovery ==');
 const textures: THREE.Texture[] = [getSurfaceArray(512), getSurfaceArray(256), getNoiseTexture(), getFoliageAtlas(), getRailingTexture(), getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture()];
 const versions = textures.map((t) => t.version);
-const opsBefore = canvases.map((c) => c.ops);
-canvases.forEach((c) => { c.ops = 0; c.width = 0; });
+// an avatar's own canvas comes back too; one nobody wears yet (a speck of 2 px) or that was thrown away has nothing to bring back
+const someone = createHeroRig();
+someone.dress({ look: defaultLook('girl'), style: 'girl', shirt: '#2d6a9f' });
+const drawn = canvases.filter((c) => c.width > 2);
+const opsBefore = drawn.map((c) => c.ops);
+drawn.forEach((c) => { c.ops = 0; c.width = 0; });
 refreshAllProceduralTextures();
-check('canvases are redrawn after a tab resume', canvases.length > 0 && canvases.every((c, i) => c.ops === opsBefore[i] && c.ops > 0 && c.width > 0), `${canvases.length} canvas`);
+check('canvases are redrawn after a tab resume, an avatar\'s own among them', drawn.length > 1 && drawn.at(-1)!.ops > 0 && drawn.every((c, i) => c.ops === opsBefore[i] && c.ops > 0 && c.width > 0), `${drawn.length} canvas`);
+someone.dispose();
 check('every procedural texture is uploaded again', textures.every((t, i) => t.version > versions[i]), `${textures.length} textures`);
 const megabytes = (t: THREE.Texture) => {
   const i = t.image as any;
@@ -9325,6 +9161,19 @@ pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
 // The daily autopilot: the paper, the concept, the switches and the morning robot (scripts/verify-daily.checks.ts)
 pending.push(dailyChecks(check));
+// Character Engine 2.0 and the avatar studio (scripts/verify-avatar.checks.ts)
+{ // ~2s
+  avatarLookChecks(check);
+}
+{ // ~4s
+  avatarRigChecks(check);
+}
+{ // ~2s
+  avatarMotionChecks(check);
+}
+{ // ~1s
+  avatarStudioChecks(check);
+}
 // Pongal 2027, the quick reactions and the three Spider-Men (scripts/verify-pongal.checks.ts)
 pongalChecks(check);
 emoteChecks(check);

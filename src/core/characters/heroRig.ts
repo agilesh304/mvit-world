@@ -1,712 +1,90 @@
 import * as THREE from 'three';
-import { HERO_SHAPE } from './heroShape';
-import { CARRY, carryArm } from './avatarMesh';
-import { sharedUniforms } from '../world/materials';
-import { registerDataTexture } from '../world/textures';
+import type { AvatarStyle } from './avatarMesh';
+import { carryArm, CARRY } from './avatarMesh';
 import { BIKE, RIDER, pedalAt } from '../world/bicycle';
 import { emotePose, newEmotePose } from './emotePose';
+import { emoteKind } from '../presence/emotes';
+import { bodyKey, type BodyRequest } from '../avatar/body';
+import { AvatarPaint, createHeroMaterial, dropBody, takeBody, type HeroUniforms } from '../avatar/skin';
+import { BONE_PARENT, ELBOW_STRAIGHT, HERO_BONE, HERO_HIP_Y, handFrame, heroJoints } from '../avatar/skeleton';
+import { FOOT, footCycle, footStep, hipBob, newFootStep, runOf, sprintOf, type Motion } from '../avatar/gait';
+import { defaultLook, type AvatarLookSpec } from '../avatar/spec';
+
+export { HERO_BONE, HERO_HIP_Y, heroJoints };
+export { PHONE, KIND as PHONE_KINDS, heroForearm } from '../avatar/body';
+export type { HeroUniforms };
 
 /**
- * The playable hero: one low-poly body lofted from the turnaround's silhouette (scripts/hero-atlas.py writes the rings and the atlas),
- * photo-mapped from the front, side and back views, skinned to 12 bones, one material: one draw call.
+ * The player's avatar in motion: one skinned mesh on an articulated skeleton (avatar/skeleton.ts), dressed from its look (avatar/body.ts,
+ * avatar/paint.ts), one material: one draw call, whatever it wears.
  *
- * - Bind pose: arms hanging (the picture's A-pose is turned down about the shoulder, `ARM_REST` left out to the side), legs nearly straight.
- * - UVs: each part (head, torso, each arm, each leg) wraps one cylindrical strip of the atlas, seam on the back's midline. The strips are
- *   baked from the front, side and back views blended by the surface's own normal (scripts/hero-atlas.py), so no view meets another at a
- *   hard cut across a cheek or a sleeve.
- * - `uvAlt` is the front of the torso baked with the ID painted out, shown when the ID is off (`uNoId`).
- * - Jersey tint: the shader keys the shirt by its cyan (min(g, b) - r) on the shirt's own parts and recolours it, keeping the folds.
- *   Remote students also get a look preset (skin tone, trousers); the Santa hat is in the mesh, folded away unless worn.
- * - The poses follow the old avatar's shader (`avatarMesh.ts`) value for value: stride, carry channel, wave, sit, lean and hip turn,
- *   with a speed-driven gait on top (walk, run, sprint) and a kick.
+ * `poseHero()` sets every joint for one frame. The legs are solved from where the feet are (avatar/gait.ts): planted feet stay planted, the
+ * knees bend to let them. Everything the first hero could do is kept with the same numbers: carrying, waving, seats, the cycle, the kick,
+ * greetings, Selfie Mode and the quick reactions. N is the -X side (the avatar's right), P the +X side (the arm that carries and waves).
  */
-
-type Ring = readonly number[];
-const S = HERO_SHAPE;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const unit = (v: number | undefined): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v as number)) : 0);
+const num = (v: number | undefined): number => (Number.isFinite(v) ? (v as number) : 0);
 
-/** Bones, in skeleton order. N is the -X side (the hero's right), P the +X side (the arm that carries and waves, as on the old avatar) */
-export const HERO_BONE = { hips: 0, spine: 1, head: 2, armN: 3, foreN: 4, armP: 5, foreP: 6, thighN: 7, shinN: 8, thighP: 9, shinP: 10, palmP: 11 } as const;
-const PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 6];
-
-/** How far the hanging arm stays out from the side, radians (clear of the shirt at the elbow) */
-const ARM_REST = 0.16;
-/** Share of the picture's stance taken out of the legs */
-const LEG_STRAIGHTEN = 0.6;
 /** The old avatar's hip height: seats place bodies by it (SEATED_LIFT), so a seated hero is lifted by the difference */
 const OLD_HIP_Y = 0.71;
-/** Where the sleeve's roll ends and the elbow bends, as a row of the picture */
-const ELBOW_ROW = 585;
-const KNEE_ROW = 1150;
-const NECK_ROW = 292;
-/** How far the neck's normals tip up from straight out (rise over run) */
-const NECK_LIFT = 0.4;
 
-const rowY = (py: number) => (S.sole - py) * S.K;
-const HEAD_RINGS = S.head as readonly Ring[];
-const TORSO_RINGS = S.torso as readonly Ring[];
-export const HERO_HIP_Y = rowY(880);
-const KNEE_Y = rowY(KNEE_ROW);
-const NECK_Y = rowY(NECK_ROW);
-
-// ---- parts
-const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7, badge: 8, lanyard: 9, phone: 10, screen: 11, stick: 12, flash: 13 } as const;
-/**
- * `partKind` in the shader: 0-2 the body, 3 the Santa hat, then the wardrobe (data/wardrobe.ts), each folded away unless worn; 9-12 Selfie
- * Mode's phone (body, screen, the stick, the flash), folded away unless a selfie is on (the stick: unless it is out)
- */
-const KIND_OF: Partial<Record<number, number>> = {
-  [PART.hat]: 3, [PART.cap]: 4, [PART.backpack]: 5, [PART.glasses]: 6, [PART.badge]: 7, [PART.lanyard]: 8,
-  [PART.phone]: 9, [PART.screen]: 10, [PART.stick]: 11, [PART.flash]: 12,
-};
-/** The `partKind`s of the selfie's phone and stick */
-export const PHONE_KINDS = { phone: 9, screen: 10, stick: 11, flash: 12 } as const;
-type StripKey = 'head' | 'torso' | 'armR' | 'armL' | 'legR' | 'legL';
-type Strip = { x: number; y: number; w: number; h: number; t?: readonly number[] };
-const STRIPS = S.strips as unknown as Record<StripKey | 'torsoNoId', Strip> & { swatch: { red: readonly number[]; white: readonly number[] } };
-
-interface Built {
-  pos: number[]; // bind positions (arms hanging)
-  src: number[]; // where the vertex sat in the picture (A-pose)
-  part: number[];
-  /** the strip, the ring (-1 the start cap's centre, -2 the end cap's) and the column round the ring; a hat vertex's colour (1 red, 2 white),
-   * or a wardrobe piece's shade (0 to 1) */
-  strip: Array<StripKey | null>;
-  ring: number[];
-  col: number[];
-  tone: number[];
-  skin: number[]; // 2 bones, 2 weights per vertex
-  index: number[];
-}
-
-/**
- * Loft rings into a closed tube: each ring is a superellipse round `c` in the plane of `u` (width) and `v` (depth), its columns starting at
- * the back's midline (-v), as the atlas strips are baked (scripts/hero-atlas.py `ring_points`). `place` turns an A-pose point into its bind
- * position, `bind` gives its two bones and the second one's weight
- */
-function loft(
-  b: Built,
-  part: number,
-  strip: StripKey | null,
-  rings: ReadonlyArray<{ c: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; hw: number; hd: number }>,
-  seg: number,
-  exponent: number,
-  place: (p: THREE.Vector3) => THREE.Vector3,
-  bind: (src: THREE.Vector3) => [number, number, number],
-  caps: readonly boolean[],
-  tone: (ring: number) => number = () => 0
-): void {
-  const start = b.pos.length / 3;
-  const e = 2 / exponent;
-  const se = (t: number) => Math.sign(t) * Math.pow(Math.abs(t), e);
-  const push = (src: THREE.Vector3, ring: number, col: number) => {
-    const p = place(src.clone());
-    b.pos.push(p.x, p.y, p.z);
-    b.src.push(src.x, src.y, src.z);
-    b.part.push(part);
-    b.strip.push(strip);
-    b.ring.push(ring);
-    b.col.push(col);
-    b.tone.push(tone(ring < 0 ? (ring === -1 ? 0 : rings.length - 1) : ring));
-    const [i0, i1, w] = bind(src);
-    b.skin.push(i0, i1, 1 - w, w);
-  };
-  rings.forEach((r, i) => {
-    for (let j = 0; j < seg; j++) {
-      const a = -Math.PI / 2 + (j / seg) * Math.PI * 2;
-      push(r.c.clone().addScaledVector(r.u, r.hw * se(Math.cos(a))).addScaledVector(r.v, r.hd * se(Math.sin(a))), i, j);
-    }
-  });
-  const at = (i: number) => v3(b.src[i * 3], b.src[i * 3 + 1], b.src[i * 3 + 2]);
-  const tri = (a: number, c: number, d: number, out: THREE.Vector3) => {
-    // wound so the face looks away from the tube's axis (or along the axis for a cap)
-    const pa = at(a);
-    const n = at(c).sub(pa).cross(at(d).sub(pa));
-    if (n.dot(out) >= 0) b.index.push(a, c, d);
-    else b.index.push(a, d, c);
-  };
-  const outward = (ids: number[], ring: number) => ids.reduce((s, i) => s.add(at(i)), v3()).multiplyScalar(1 / ids.length).sub(rings[ring].c);
-  for (let i = 0; i < rings.length - 1; i++)
-    for (let j = 0; j < seg; j++) {
-      const a = start + i * seg + j;
-      const c = start + i * seg + ((j + 1) % seg);
-      const d = start + (i + 1) * seg + j;
-      const f = start + (i + 1) * seg + ((j + 1) % seg);
-      tri(a, c, d, outward([a, c, d], i));
-      tri(c, f, d, outward([c, f, d], i));
-    }
-  ([0, rings.length - 1] as const).forEach((ri, k) => {
-    if (!caps[k]) return;
-    const r = rings[ri];
-    const other = rings[k === 0 ? 1 : rings.length - 2];
-    const centre = b.pos.length / 3;
-    push(r.c.clone(), k === 0 ? -1 : -2, -1);
-    const out = r.c.clone().sub(other.c).normalize();
-    for (let j = 0; j < seg; j++) tri(centre, start + ri * seg + j, start + ri * seg + ((j + 1) % seg), out);
-  });
-}
-
-const horizontal = (r: Ring) => ({ c: v3(r[1], r[0], r[3]), u: v3(1, 0, 0), v: v3(0, 0, 1), hw: r[2], hd: r[4] });
-
-/** The joints of the bind pose (arms hanging), in the body's own frame: soles at 0, facing +Z */
-export interface HeroJoints {
-  pos: THREE.Vector3[];
-  /** the arm's turn from the picture down to hanging, per side (-1 N, +1 P), radians about Z (angles from straight down, towards +X) */
-  armTurn: Record<-1 | 1, number>;
-}
-
-function armData(side: -1 | 1) {
-  return side < 0 ? S.arms.right : S.arms.left;
-}
-
-function joints(): HeroJoints {
-  const pos: THREE.Vector3[] = [];
-  const armTurn = { [-1]: 0, [1]: 0 } as Record<-1 | 1, number>;
-  pos[HERO_BONE.hips] = v3(0, HERO_HIP_Y, 0);
-  pos[HERO_BONE.spine] = v3(0, HERO_HIP_Y, 0);
-  pos[HERO_BONE.head] = v3(0, NECK_Y, 0.012);
-  for (const side of [-1, 1] as const) {
-    const a = armData(side);
-    const sh = v3(a.shoulder[0], a.shoulder[1], a.rings[1][3]);
-    // the picture's arm points from the shoulder to the wrist; hanging, it points down and `ARM_REST` out
-    const wrist = (a.rings as readonly Ring[]).reduce((best, r) => (Math.abs(r[0] - a.wristY) < Math.abs(best[0] - a.wristY) ? r : best));
-    const now = Math.atan2(wrist[1] - sh.x, -(wrist[0] - sh.y));
-    armTurn[side] = side * ARM_REST - now;
-    const turn = (p: THREE.Vector3) => p.sub(sh).applyAxisAngle(v3(0, 0, 1), armTurn[side]).add(sh);
-    const dir = v3(wrist[1] - sh.x, wrist[0] - sh.y, 0).normalize();
-    const elbowA = sh.clone().addScaledVector(dir, (rowY(372) - rowY(ELBOW_ROW)) / Math.abs(dir.y));
-    const palmRing = (a.rings as readonly Ring[]).reduce((best, r) => (Math.abs(r[0] - (a.wristY - 0.07)) < Math.abs(best[0] - (a.wristY - 0.07)) ? r : best));
-    pos[side < 0 ? HERO_BONE.armN : HERO_BONE.armP] = sh.clone();
-    pos[side < 0 ? HERO_BONE.foreN : HERO_BONE.foreP] = turn(elbowA.clone());
-    if (side > 0) pos[HERO_BONE.palmP] = turn(v3(palmRing[1], palmRing[0], palmRing[3]));
-  }
-  for (const side of [-1, 1] as const) {
-    const rings = (side < 0 ? S.legs.right : S.legs.left) as readonly Ring[];
-    const hip = v3(rings[0][1], HERO_HIP_Y, rings[0][3]);
-    pos[side < 0 ? HERO_BONE.thighN : HERO_BONE.thighP] = hip;
-    const knee = rings.reduce((best, r) => (Math.abs(r[0] - KNEE_Y) < Math.abs(best[0] - KNEE_Y) ? r : best));
-    pos[side < 0 ? HERO_BONE.shinN : HERO_BONE.shinP] = legPlace(side, v3(knee[1], KNEE_Y, knee[3]));
-  }
-  return { pos, armTurn };
-}
-
-/** The legs, turned a little in from the picture's stance about the hip */
-function legTurn(side: -1 | 1): number {
-  const rings = (side < 0 ? S.legs.right : S.legs.left) as readonly Ring[];
-  const top = rings[0];
-  const ankle = rings.reduce((best, r) => (Math.abs(r[0] - 0.12) < Math.abs(best[0] - 0.12) ? r : best));
-  return -Math.atan2(ankle[1] - top[1], top[0] - ankle[0]) * LEG_STRAIGHTEN;
-}
-function legPlace(side: -1 | 1, p: THREE.Vector3): THREE.Vector3 {
-  const rings = (side < 0 ? S.legs.right : S.legs.left) as readonly Ring[];
-  const hip = v3(rings[0][1], HERO_HIP_Y, 0);
-  const z = p.z;
-  p.sub(hip).applyAxisAngle(v3(0, 0, 1), legTurn(side)).add(hip);
-  p.z = z;
-  return p;
-}
-
-// ---- the Santa hat: in the same mesh, on the head bone, folded away to a point unless worn (`uHat`), so it costs no draw call
-/** [radius, height] rings of the old avatar's hat (avatarMesh.ts), and its colour (1 red, 2 white) */
-const HAT_RINGS: ReadonlyArray<readonly [number, number, number]> = [
-  [0.146, 0.018, 2], [0.164, 0.044, 2], [0.15, 0.074, 2],
-  [0.15, 0.07, 1], [0.118, 0.15, 1], [0.056, 0.235, 1], [0.012, 0.272, 1],
-];
-const BOBBLE: ReadonlyArray<readonly [number, number]> = [[0.016, 0.256], [0.034, 0.272], [0.034, 0.298], [0.016, 0.314]];
-/** Sat on the hero's smaller head: narrower than deep, tipped back as on the old avatar */
-const HAT_PLACE = new THREE.Matrix4()
-  .makeTranslation(0, 1.398, 0.018)
-  .multiply(new THREE.Matrix4().makeRotationX(-0.42))
-  .multiply(new THREE.Matrix4().makeScale(0.63, 0.7, 0.78));
-
-// ---- the wardrobe (data/wardrobe.ts): like the hat, in the same mesh, folded away unless worn, so it costs no draw call. Each piece is
-// one plain colour from the shader (the cap in the department colour); its shade per vertex rides in `shirtPart`, which no piece uses
-/** The cap's crown: [height, half width, half depth] round the head's axis, clear of the head's own rings by a centimetre or more */
-const CAP_CROWN: ReadonlyArray<readonly [number, number, number]> = [
-  [1.398, 0.092, 0.118], [1.436, 0.091, 0.116], [1.463, 0.084, 0.107], [1.48, 0.068, 0.088], [1.488, 0.038, 0.05],
-];
-const CAP_Z = 0.02;
-/** The peak: a thin oval out over the brow, its front tipped down a little */
-const CAP_PEAK = { y: [1.399, 1.406], z: 0.128, hw: 0.084, hd: 0.088, tilt: 0.2 };
-/** The backpack, as the old avatar's (`avatarMesh.ts`), its front on the hero's back: [height, half width, half depth] */
-const PACK: ReadonlyArray<readonly [number, number, number]> = [
-  [0.8, 0.095, 0.052], [0.815, 0.118, 0.066], [0.88, 0.125, 0.072], [1.04, 0.122, 0.071], [1.12, 0.112, 0.064], [1.16, 0.088, 0.047],
-];
-const PACK_Z = -0.182;
-/** A strap: this far out from the middle over the shoulder (`x`), and at its lower end on the chest (`low`); this much air off the shirt */
-const STRAP = { x: 0.085, low: 0.104, air: 0.012, thick: 0.005, wide: 0.013 };
-/** The press badge (the `press-badge` milestone): a little card clipped on the left chest, [x, y] of its middle, half width and height */
-const BADGE = { x: 0.056, y: 1.1, hw: 0.023, hh: 0.017, deep: 0.004, air: 0.004 };
-/**
- * The gold lanyard (the `gold-lanyard` milestone): straps over the painted green ones, from the side of the neck down the chest to the ID's
- * clip. [x, y] down the front, a breath off the shirt (`air`); the ID card itself stays the picture's
- */
-const GOLD = { front: [[0.05, 1.215], [0.042, 1.17], [0.031, 1.12], [0.02, 1.07], [0.01, 1.025], [0.003, 1.0]] as const, air: 0.006, thick: 0.004, wide: 0.009 };
-/** The glasses: two rims round the eyes, a bridge and the arms back to the ears */
-const SPECS = { x: 0.036, y: 1.372, z: 0.118, a: 0.026, b: 0.019, thick: 0.006, wide: 0.005, wrap: 0.3 };
-
-/** The torso's own surface: the front (+1) or the back (-1) at `x` across, at height `y`, from the lofted rings */
-function torsoZ(x: number, y: number, side: 1 | -1): number {
-  const rs = TORSO_RINGS;
-  let i = 0;
-  while (i < rs.length - 2 && rs[i + 1][0] > y) i++;
-  const t = Math.min(1, Math.max(0, (rs[i][0] - y) / (rs[i][0] - rs[i + 1][0])));
-  const [cz, hw, hd] = [3, 2, 4].map((k) => lerp(rs[i][k], rs[i + 1][k], t));
-  const e = S.parts.torso.exp;
-  const u = Math.min(1, Math.abs(x) / hw);
-  return cz + side * hd * Math.pow(1 - Math.pow(u, e), 1 / e);
-}
-
-/**
- * A tube along `pts`: each ring across the path, `thick` along the path's normal that is square to `w`, `wide` along `w`
- * (straps lie flat on the body with `w` across them; the glasses' rims face forward with `w` = +Z)
- */
-function tube(
-  b: Built,
-  part: number,
-  pts: THREE.Vector3[],
-  w: THREE.Vector3,
-  thick: number,
-  wide: number,
-  seg: number,
-  bone: number,
-  caps: readonly boolean[],
-  shade: number
-): void {
-  const rings = pts.map((c, i) => {
-    const along = pts[Math.min(pts.length - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
-    return { c, u: along.clone().cross(w).normalize(), v: w.clone().normalize(), hw: thick, hd: wide };
-  });
-  loft(b, part, null, rings, seg, 2, (p) => p, () => [bone, bone, 0], caps, () => shade);
-}
-
-function buildWardrobe(b: Built): void {
-  const toHead = (): [number, number, number] => [HERO_BONE.head, HERO_BONE.head, 0];
-  const toSpine = (): [number, number, number] => [HERO_BONE.spine, HERO_BONE.spine, 0];
-  const flat = (cx: number, y: number, cz: number, hw: number, hd: number) => ({ c: v3(cx, y, cz), u: v3(1, 0, 0), v: v3(0, 0, 1), hw, hd });
-  const same = (p: THREE.Vector3) => p;
-
-  // cap: the crown (open below: the head fills it), then the peak
-  loft(b, PART.cap, null, CAP_CROWN.map(([y, hw, hd]) => flat(0, y, CAP_Z, hw, hd)), 10, 2.2, same, toHead, [false, true], () => 1);
-  const pivot = v3(0, (CAP_PEAK.y[0] + CAP_PEAK.y[1]) / 2, 0.06);
-  const tip = (p: THREE.Vector3) => p.sub(pivot).applyAxisAngle(v3(1, 0, 0), CAP_PEAK.tilt).add(pivot);
-  loft(b, PART.cap, null, CAP_PEAK.y.map((y) => flat(0, y, CAP_PEAK.z, CAP_PEAK.hw, CAP_PEAK.hd)), 12, 2.2, tip, toHead, [true, true], () => 0.72);
-
-  // backpack: the bag on the back, then a strap over each shoulder down the chest, a breath off the shirt
-  loft(b, PART.backpack, null, PACK.map(([y, hw, hd]) => flat(0, y, PACK_Z, hw, hd)), 10, 3.2, same, toSpine, [true, true], () => 1);
-  for (const s of [-1, 1] as const) {
-    const x = s * STRAP.x;
-    // over the shoulder, then down the chest, out a little towards the armpit, where it ends (as under the arm to the bag)
-    const out = (y: number) => s * lerp(STRAP.x, STRAP.low, smooth(1.17, 1.0, y));
-    const onBack = (y: number) => v3(out(y), y, torsoZ(out(y), y, -1) - STRAP.air);
-    const onFront = (y: number) => v3(out(y), y, torsoZ(out(y), y, 1) + STRAP.air);
-    const pts = [onBack(1.06), onBack(1.17), v3(x, 1.215, -0.082), v3(x, 1.24, -0.035), v3(x, 1.246, 0), v3(x, 1.238, 0.035), v3(x, 1.212, 0.068), onFront(1.15), onFront(1.08), onFront(1.0)];
-    tube(b, PART.backpack, pts, v3(1, 0, 0), STRAP.thick, STRAP.wide, 4, HERO_BONE.spine, [true, true], 0.82);
-  }
-
-  // glasses: a rim round each eye (its outer side swept back a little with the face), the bridge, the arms to the ears
-  const N = 8;
-  for (const s of [-1, 1] as const) {
-    const cx = s * SPECS.x;
-    const rim = Array.from({ length: N + 1 }, (_, i) => {
-      const a = ((i % N) / N) * Math.PI * 2;
-      const px = cx + SPECS.a * Math.cos(a);
-      return v3(px, SPECS.y + SPECS.b * Math.sin(a), SPECS.z - SPECS.wrap * Math.max(0, s * (px - cx)));
-    });
-    tube(b, PART.glasses, rim, v3(0, 0, 1), SPECS.thick, SPECS.wide, 4, HERO_BONE.head, [false, false], 0);
-    const hinge = cx + s * SPECS.a;
-    tube(b, PART.glasses, [v3(hinge, SPECS.y + 0.004, SPECS.z - SPECS.wrap * SPECS.a), v3(s * 0.083, SPECS.y + 0.006, 0.075), v3(s * 0.085, SPECS.y + 0.004, 0)], v3(0, 1, 0), 0.004, 0.006, 4, HERO_BONE.head, [true, true], 0);
-  }
-  const bridge = SPECS.x - SPECS.a + 0.001;
-  tube(b, PART.glasses, [v3(-bridge, SPECS.y + 0.006, SPECS.z + 0.001), v3(bridge, SPECS.y + 0.006, SPECS.z + 0.001)], v3(0, 0, 1), 0.004, 0.005, 4, HERO_BONE.head, [true, true], 0);
-
-  /** a flat card facing forward on the chest: two rings stacked along z, nearly square corners */
-  const card = (part: number, x: number, y: number, hw: number, hh: number, z: number, deep: number, shade: number) =>
-    loft(b, part, null, [z, z + deep].map((cz) => ({ c: v3(x, y, cz), u: v3(1, 0, 0), v: v3(0, 1, 0), hw, hd: hh })), 8, 8, same, toSpine, [true, true], () => shade);
-
-  // press badge: on the left chest (+x, the hero's left), a breath off the shirt at its most forward point
-  const badgeZ = Math.max(...[-1, 0, 1].flatMap((i) => [-1, 1].map((j) => torsoZ(BADGE.x + i * BADGE.hw, BADGE.y + j * BADGE.hh, 1)))) + BADGE.air;
-  card(PART.badge, BADGE.x, BADGE.y, BADGE.hw, BADGE.hh, badgeZ, BADGE.deep, 1);
-
-  // gold lanyard: round the side of the neck, then down the chest on each side, meeting at the clip over the ID
-  for (const s of [-1, 1] as const) {
-    const down = GOLD.front.map(([x, y]) => v3(s * x, y, torsoZ(s * x, y, 1) + GOLD.air));
-    const pts = [v3(s * 0.066, 1.262, 0.012), v3(s * 0.058, 1.246, 0.05), ...down];
-    tube(b, PART.lanyard, pts, v3(1, 0, 0), GOLD.thick, GOLD.wide, 4, HERO_BONE.spine, [true, true], 0.9);
-  }
-  const clipZ = torsoZ(0, 0.995, 1) + GOLD.air;
-  card(PART.lanyard, 0, 0.993, 0.009, 0.011, clipZ, 0.006, 1.25);
-}
-
-/**
- * Selfie Mode's phone, held in the P hand: a slim slab across the hand (its long side along the hand's forward, which turns upright when
- * the arm is raised), the screen facing back up the arm to the face, the flash on its back. On the stick it rides `stick` further out along
- * the forearm (the shader moves it, `uStickReach`), at the end of a thin rod from the fist. Half sizes and lengths in units (1.2 m)
- */
-export const PHONE = { hw: 0.031, hh: 0.06, deep: 0.009, along: 0.03, stick: 0.36, rod: 0.0065 } as const;
-
-/** The forearm's way down in the bind pose (elbow to palm, P arm): the stick runs along it */
-export function heroForearm(): THREE.Vector3 {
-  const J = heroJoints();
-  return J.pos[HERO_BONE.palmP].clone().sub(J.pos[HERO_BONE.foreP]).normalize();
-}
-
-function buildPhone(b: Built): void {
-  const J = heroJoints();
-  const down = heroForearm();
-  // the phone's long side: the hand's forward, square to the arm; its width across both
-  const long = v3(0, 0, 1).addScaledVector(down, -down.z).normalize();
-  const wide = new THREE.Vector3().crossVectors(down, long).normalize();
-  const mid = J.pos[HERO_BONE.palmP].clone().addScaledVector(down, PHONE.along);
-  const toPalm = (): [number, number, number] => [HERO_BONE.palmP, HERO_BONE.palmP, 0];
-  const same = (p: THREE.Vector3) => p;
-  /** a rounded slab in the plane of `wide` and `long`, from `a` to `b` along the arm */
-  const slab = (part: number, at: THREE.Vector3, a: number, bb: number, hw: number, hh: number, shade: number) =>
-    loft(b, part, null, [a, bb].map((t) => ({ c: at.clone().addScaledVector(down, t), u: wide, v: long, hw, hd: hh })), 10, 7, same, toPalm, [true, true], () => shade);
-  slab(PART.phone, mid, -PHONE.deep / 2, PHONE.deep / 2, PHONE.hw, PHONE.hh, 1);
-  // the screen, a breath proud of the face that looks back up the arm
-  slab(PART.screen, mid, -PHONE.deep / 2 - 0.0016, -PHONE.deep / 2 + 0.001, PHONE.hw - 0.0035, PHONE.hh - 0.006, 1);
-  // the flash and lens on the back, at the top corner
-  const corner = mid.clone().addScaledVector(long, PHONE.hh - 0.014).addScaledVector(wide, PHONE.hw - 0.012);
-  slab(PART.flash, corner, PHONE.deep / 2 - 0.001, PHONE.deep / 2 + 0.0022, 0.0075, 0.0075, 1);
-  // the stick: from inside the fist out to the phone's back on the stick's end
-  const from = J.pos[HERO_BONE.palmP].clone().addScaledVector(down, -0.015);
-  const to = mid.clone().addScaledVector(down, PHONE.stick + PHONE.deep / 2);
-  tube(b, PART.stick, [from, from.clone().lerp(to, 0.5), to], long, PHONE.rod, PHONE.rod, 6, HERO_BONE.palmP, [true, true], 0.9);
-}
-
-let cached: THREE.BufferGeometry | null = null;
-let cachedJoints: HeroJoints | null = null;
-
-export function heroJoints(): HeroJoints {
-  if (!cachedJoints) cachedJoints = joints();
-  return cachedJoints;
-}
-
-/** The hero's body: non-indexed (each triangle carries its strip UVs; the strips wrap at the back), soles at 0, facing +Z, arms hanging */
-export function getHeroGeometry(): THREE.BufferGeometry {
-  if (cached) return cached;
-  const J = heroJoints();
-  const b: Built = { pos: [], src: [], part: [], strip: [], ring: [], col: [], tone: [], skin: [], index: [] };
-  const same = (p: THREE.Vector3) => p;
-  const P = S.parts;
-
-  // head and neck: the head bone above the neck, the spine below
-  loft(b, PART.head, 'head', HEAD_RINGS.map(horizontal), P.head.seg, P.head.exp, same, (p) => [HERO_BONE.spine, HERO_BONE.head, smooth(NECK_Y - 0.015, NECK_Y + 0.04, p.y)], P.head.caps);
-  // torso: the hips below the belt, the spine above (bends for a lean, turns against the legs)
-  loft(b, PART.torso, 'torso', TORSO_RINGS.map(horizontal), P.torso.seg, P.torso.exp, same, (p) => [HERO_BONE.hips, HERO_BONE.spine, smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.13, p.y)], P.torso.caps);
-  // arms, rings across the arm's own line
-  for (const side of [-1, 1] as const) {
-    const key: StripKey = side < 0 ? 'armR' : 'armL';
-    const rings = armData(side).rings as readonly Ring[];
-    const sh = J.pos[side < 0 ? HERO_BONE.armN : HERO_BONE.armP];
-    const elbow = J.pos[side < 0 ? HERO_BONE.foreN : HERO_BONE.foreP];
-    const turn = J.armTurn[side];
-    const place = (p: THREE.Vector3) => p.sub(sh).applyAxisAngle(v3(0, 0, 1), turn).add(sh);
-    const tubes = rings.map((r, i) => {
-      const next = rings[Math.min(rings.length - 1, i + 1)];
-      const prev = rings[Math.max(0, i - 1)];
-      const along = v3(next[1] - prev[1], next[0] - prev[0], 0).normalize();
-      return { c: v3(r[1], r[0], r[3]), u: v3(-along.y, along.x, 0), v: v3(0, 0, 1), hw: r[2], hd: r[4] };
-    });
-    const upper = side < 0 ? HERO_BONE.armN : HERO_BONE.armP;
-    const fore = side < 0 ? HERO_BONE.foreN : HERO_BONE.foreP;
-    // the elbow: the bend shares out over a few centimetres either side, measured in the bind pose
-    loft(b, PART.arm, key, tubes, P[key].seg, P[key].exp, place, (p) => [upper, fore, smooth(elbow.y + 0.03, elbow.y - 0.03, place(p.clone()).y)], P[key].caps);
-  }
-  // legs and shoes: the thigh above the knee, the shin (and the shoe) below
-  for (const side of [-1, 1] as const) {
-    const key: StripKey = side < 0 ? 'legR' : 'legL';
-    const rings = (side < 0 ? S.legs.right : S.legs.left) as readonly Ring[];
-    const thigh = side < 0 ? HERO_BONE.thighN : HERO_BONE.thighP;
-    const shin = side < 0 ? HERO_BONE.shinN : HERO_BONE.shinP;
-    loft(b, PART.leg, key, rings.map(horizontal), P[key].seg, P[key].exp, (p) => legPlace(side, p), (p) => [thigh, shin, smooth(KNEE_Y + 0.035, KNEE_Y - 0.035, p.y)], P[key].caps);
-  }
-  // the hat and its bobble, folded away unless worn
-  const hatRing = (r: number, y: number) => ({ c: v3(0, y, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), hw: r, hd: r });
-  const onHead = (p: THREE.Vector3) => p.applyMatrix4(HAT_PLACE);
-  const toHead = (): [number, number, number] => [HERO_BONE.head, HERO_BONE.head, 0];
-  loft(b, PART.hat, null, HAT_RINGS.map(([r, y]) => hatRing(r, y)), 8, 2, onHead, toHead, [false, true], (i) => HAT_RINGS[i][2]);
-  loft(b, PART.hat, null, BOBBLE.map(([r, y]) => hatRing(r, y)), 6, 2, onHead, toHead, [true, true], () => 2);
-  buildWardrobe(b);
-  buildPhone(b);
-
-  // smooth normals on the shared vertices (bind pose), then each triangle's own UVs
-  const ig = new THREE.BufferGeometry();
-  ig.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-  ig.setIndex(b.index);
-  ig.computeVertexNormals();
-  const nrm = ig.attributes.normal as THREE.BufferAttribute;
-  // the neck's rings face out from their own axis, tipped a little up (`NECK_LIFT`): averaged with the chin's underside they would tip down
-  // and shade the crease dark. The collar's edge (the torso's top ring) faces straight out, no rim lit round it; and the throat's skin in the
-  // collar's V (the front of the torso's top rings, `S.collar`) faces as the neck does, so neck and V take one light
-  const out = new THREE.Vector3();
-  const was = new THREE.Vector3();
-  for (let i = 0; i < b.ring.length; i++) {
-    const ring = b.ring[i];
-    const neck = b.strip[i] === 'head' && ring >= S.neck;
-    const collar = b.strip[i] === 'torso' && ring >= 0 && ring < S.collar;
-    if (!neck && !collar) continue;
-    const [, cx, hw, cz, hd] = (neck ? HEAD_RINGS : TORSO_RINGS)[ring];
-    out.set((b.src[i * 3] - cx) / (hw * hw), 0, (b.src[i * 3 + 2] - cz) / (hd * hd)).normalize();
-    const front = Math.max(0, out.z);
-    out.y = neck || ring > 0 ? NECK_LIFT : 0;
-    out.normalize();
-    // past the V's edges the torso's top keeps its own normals: the shoulders' slope takes the sun from above
-    const share = neck || ring === 0 ? 1 : smooth(0.35, 0.85, front);
-    was.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).lerp(out, share).normalize();
-    nrm.setXYZ(i, was.x, was.y, was.z);
-  }
-
-  const n = b.index.length;
-  const POS = new Float32Array(n * 3);
-  const NRM = new Float32Array(n * 3);
-  const UV = new Float32Array(n * 2);
-  const UV2 = new Float32Array(n * 2);
-  const SHIRT = new Float32Array(n);
-  const KIND = new Float32Array(n);
-  const SI = new Uint16Array(n * 4);
-  const SW = new Float32Array(n * 4);
-  const A = S.atlas;
-  const sw = STRIPS.swatch;
-  for (let t = 0; t < n; t += 3) {
-    const ids = [b.index[t], b.index[t + 1], b.index[t + 2]];
-    const part = b.part[ids[0]];
-    const key = b.strip[ids[0]];
-    // round each ring: a triangle across the back's seam takes column `seg` (s = 1) for its column-0 corners
-    const seg = key ? S.parts[key].seg : 1;
-    const cols = ids.map((i) => b.col[i]);
-    const wraps = cols.includes(0) && cols.includes(seg - 1);
-    const s = cols.map((c) => (c < 0 ? -1 : (wraps && c === 0 ? seg : c) / seg));
-    const ringS = s.filter((v) => v >= 0);
-    const mid = ringS.reduce((a, v) => a + v, 0) / Math.max(1, ringS.length);
-    const sOf = s.map((v) => (v < 0 ? mid : v));
-    const front = part === PART.torso && sOf.every((v) => v > 0.27 && v < 0.73);
-    for (let k = 0; k < 3; k++) {
-      const i = ids[k];
-      const o = t + k;
-      POS.set([b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]], o * 3);
-      NRM.set([nrm.getX(i), nrm.getY(i), nrm.getZ(i)], o * 3);
-      if (key) {
-        const st = STRIPS[key];
-        const ring = b.ring[i];
-        const tv = ring === -1 ? 0 : ring === -2 ? 1 : st.t![ring];
-        const uvIn = (q: Strip): [number, number] => [(q.x + sOf[k] * q.w) / A, 1 - (q.y + tv * q.h) / A];
-        UV.set(uvIn(st), o * 2);
-        UV2.set(uvIn(front ? STRIPS.torsoNoId : st), o * 2);
-      } else {
-        const c = part === PART.hat && b.tone[i] === 1 ? sw.red : sw.white;
-        UV.set([c[0], c[1]], o * 2);
-        UV2.set([c[0], c[1]], o * 2);
-      }
-      // the shirt's own parts (the torso above the belt, the arms down to the cuff); the trousers (under the belt, down to the shoe); the hat
-      const y = b.src[i * 3 + 1];
-      const worn = KIND_OF[part];
-      SHIRT[o] = part === PART.torso ? smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.06, y) : part === PART.arm ? smooth(rowY(640), rowY(600), y) : worn && worn > 3 ? b.tone[i] : 0;
-      KIND[o] = worn ?? (part === PART.torso ? 2 * (1 - SHIRT[o]) : part === PART.leg ? 2 * smooth(0.085, 0.12, y) : 0);
-      SI.set([b.skin[i * 4], b.skin[i * 4 + 1], 0, 0], o * 4);
-      SW.set([b.skin[i * 4 + 2], b.skin[i * 4 + 3], 0, 0], o * 4);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(POS, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(NRM, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
-  g.setAttribute('uvAlt', new THREE.BufferAttribute(UV2, 2));
-  g.setAttribute('shirtPart', new THREE.BufferAttribute(SHIRT, 1));
-  g.setAttribute('partKind', new THREE.BufferAttribute(KIND, 1));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
-  g.boundingSphere = new THREE.Sphere(v3(0, 0.75, 0), 1.0);
-  ig.dispose();
-  cached = g;
-  return g;
-}
-
-/** The backpack's charcoal, as the old avatar's */
-export const PACK_COLOUR = '#39414d';
-
-/** Dress one hero: the Santa hat (over the cap: never both), the wardrobe's bits (data/wardrobe.ts `wearBits`) and the cap's colour */
-export function dressHero(u: HeroUniforms, wear: number, hat: boolean, capColour: THREE.ColorRepresentation): void {
-  u.uHat.value = hat ? 1 : 0;
-  u.uWear.value.set(wear & 1 && !hat ? 1 : 0, wear & 2 ? 1 : 0, wear & 4 ? 1 : 0, wear & 8 ? 1 : 0);
-  u.uGoldOn.value = wear & 16 ? 1 : 0;
-  u.uCap.value.set(capColour);
-}
-
-export const HERO_ATLAS_URL = '/textures/hero-atlas.webp';
-let atlas: THREE.Texture | null = null;
-function getAtlas(): THREE.Texture {
-  if (atlas) return atlas;
-  const tex = new THREE.Texture();
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.flipY = true;
-  if (typeof Image !== 'undefined') {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      tex.image = img;
-      tex.needsUpdate = true;
-    };
-    img.src = HERO_ATLAS_URL;
-  }
-  registerDataTexture(tex);
-  atlas = tex;
-  return tex;
-}
-
-export interface HeroUniforms {
-  uFade: { value: number };
-  uNoId: { value: number };
-  /** the jersey (or a remote student's own colour) and how much of it */
-  uShirt: { value: THREE.Color };
-  uTint: { value: number };
-  /** the Santa hat: 1 worn, 0 folded away */
-  uHat: { value: number };
-  /** the wardrobe, 1 worn or 0 folded away: cap, backpack, glasses, press badge; and the gold lanyard (only with the ID on) */
-  uWear: { value: THREE.Vector4 };
-  uGoldOn: { value: number };
-  /** the cap's colour (the department's), and the backpack's */
-  uCap: { value: THREE.Color };
-  uPack: { value: THREE.Color };
-  /** the press badge's crimson (The MVIT Daily's) and the lanyard's gold */
-  uBadge: { value: THREE.Color };
-  uGold: { value: THREE.Color };
-  /** a look preset: skin tone multiplier, trouser colour and how much of it (remote students, so a crowd is not one face twelve times) */
-  uSkinTone: { value: THREE.Color };
-  uTrouser: { value: THREE.Color };
-  uTrouserMix: { value: number };
-  /** a lamp's warmth after dark on top of the night's (the local hero under the gazebo's lamp, vipCorner.ts `loungeWarmth`); 0 elsewhere */
-  uWarm: { value: number };
-  /** Selfie Mode's phone in the hand (1) or folded away (0), on the stick (1), and the shutter's flash (0..1, fading) */
-  uPhone: { value: number };
-  uStick: { value: number };
-  uShutter: { value: number };
-  /** how far the phone rides out on the stick, in the bind pose (the same for every hero) */
-  uStickReach: { value: THREE.Vector3 };
-}
-let stickReach: THREE.Vector3 | null = null;
-
-/** One material per hero (its own fade, ID, jersey, hat and look); Lambert, the shared atlas, the avatars' rim and night warmth */
-export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { hero: HeroUniforms } } {
-  const u: HeroUniforms = {
-    uFade: { value: 1 },
-    uNoId: { value: 0 },
-    uShirt: { value: new THREE.Color('#7fb9c6') },
-    uTint: { value: 0 },
-    uHat: { value: 0 },
-    uWear: { value: new THREE.Vector4() },
-    uGoldOn: { value: 0 },
-    uCap: { value: new THREE.Color('#2d6a9f') },
-    uPack: { value: new THREE.Color(PACK_COLOUR) },
-    uBadge: { value: new THREE.Color('#b3173d') },
-    uGold: { value: new THREE.Color('#e0aa2a') },
-    uSkinTone: { value: new THREE.Color(1, 1, 1) },
-    uTrouser: { value: new THREE.Color('#1d2330') },
-    uTrouserMix: { value: 0 },
-    uWarm: { value: 0 },
-    uPhone: { value: 0 },
-    uStick: { value: 0 },
-    uShutter: { value: 0 },
-    uStickReach: { value: (stickReach ??= heroForearm().multiplyScalar(PHONE.stick)) },
-  };
-  const m = new THREE.MeshLambertMaterial({ map: getAtlas() });
-  m.name = 'hero';
-  m.userData.hero = u;
-  m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, sharedUniforms, u);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nuniform float uPhone;\nuniform float uStick;\nuniform vec3 uStickReach;\nvarying float vShirtPart;\nvarying float vPartKind;`)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;`)
-      // the hat and each piece of the wardrobe, unless worn, fold to one point inside the head: no triangle is drawn
-      .replace(
-        '#include <begin_vertex>',
-        `vec3 transformed = vec3(position);
-        float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : partKind < 6.5 ? uWear.z : partKind < 7.5 ? uWear.w
-          : partKind < 8.5 ? uGoldOn * (1.0 - uNoId) : partKind > 10.5 && partKind < 11.5 ? uPhone * uStick : uPhone;
-        if (partKind > 2.5 && wornPiece < 0.5) transformed = vec3(0.0, 1.32, 0.0);
-        // the phone rides out to the stick's end when the stick is out
-        else if (partKind > 8.5 && (partKind < 10.5 || partKind > 11.5)) transformed += uStickReach * uStick;`
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;\nuniform float uShutter;`
-      )
-      .replace(
-        '#include <clipping_planes_fragment>',
-        `#include <clipping_planes_fragment>
-        // screen-door fade, as the avatars: no sorting, no blending
-        if (uFade < 0.99 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= uFade) discard;`
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        {
-          vec3 c = diffuseColor.rgb;
-          float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          float worn = step(vPartKind, 2.5);
-          // the shirt is the cyan of the picture: recoloured to the jersey, its folds and shadows kept
-          float shirt = smoothstep(0.02, 0.07, min(c.g, c.b) - c.r) * vShirtPart;
-          vec3 jersey = uShirt * clamp(luma / 0.36, 0.0, 1.7);
-          // the trousers' dark denim, recoloured for a look preset
-          float denim = clamp(vPartKind * 0.5, 0.0, 1.0) * worn * (1.0 - shirt) * smoothstep(0.16, 0.05, luma);
-          vec3 trouser = uTrouser * clamp(luma / 0.05, 0.0, 2.2);
-          // skin: warm, red over blue, off the shirt and the trousers
-          float skin = smoothstep(0.015, 0.06, c.r - c.b) * (1.0 - shirt) * (1.0 - denim) * worn;
-          c = mix(c, jersey, shirt * uTint);
-          c = mix(c, trouser, denim * uTrouserMix);
-          c *= mix(vec3(1.0), uSkinTone, skin);
-          // the wardrobe: one colour each, shaded by the piece's own value (the cap's peak, the straps); the glasses' frames are near black
-          if (vPartKind > 3.5) c = vPartKind < 4.5 ? uCap * vShirtPart : vPartKind < 5.5 ? uPack * vShirtPart : vPartKind < 6.5 ? vec3(0.045, 0.04, 0.04) : vPartKind < 7.5 ? uBadge * vShirtPart : vPartKind < 8.5 ? uGold * vShirtPart
-            // the phone: graphite body, a dark blue screen (lit below), the stick's brushed grey, the flash's white
-            : vPartKind < 9.5 ? vec3(0.075, 0.08, 0.095) : vPartKind < 10.5 ? vec3(0.04, 0.07, 0.13) : vPartKind < 11.5 ? vec3(0.3, 0.31, 0.33) : vec3(0.9, 0.9, 0.86);
-          // matte: the picture's studio light is baked in, lifted a touch so the sun's own shading does not darken it twice
-          diffuseColor.rgb = c * 1.06;
-        }`
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        {
-          float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.0);
-          totalEmissiveRadiance += diffuseColor.rgb * uSkyLight * (0.06 + 0.3 * rim);
-          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.42) * uNight * (0.16 + uWarm);
-          // the phone's screen glows; the shutter flashes it white, and the flash on its back
-          if (vPartKind > 9.5 && vPartKind < 10.5) totalEmissiveRadiance += vec3(0.22, 0.4, 0.7) * 0.55 + vec3(1.0, 0.98, 0.94) * uShutter * 2.6;
-          if (vPartKind > 11.5) totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * (0.08 + uShutter * 4.0);
-        }`
-      );
-  };
-  m.customProgramCacheKey = () => 'hero-rig';
-  return m as THREE.MeshLambertMaterial & { userData: { hero: HeroUniforms } };
+/** Everything one avatar wears: its look, and what the campus puts on it (the wardrobe's pieces, the Santa hat, the ID's state) */
+export interface HeroDressing {
+  look: AvatarLookSpec;
+  style: AvatarStyle;
+  shirt: string;
+  /** the wardrobe's bits (data/wardrobe.ts `wearBits`): cap 1, backpack 2, glasses 4, press badge 8, gold lanyard 16 */
+  wear?: number;
+  hat?: boolean;
+  /** the cap's colour (the department's); the shirt's without one */
+  cap?: string;
+  /** the ID worn on the chest; the look's own choice when not given */
+  id?: boolean;
 }
 
 export interface HeroRig {
   mesh: THREE.SkinnedMesh;
   bones: THREE.Bone[];
   uniforms: HeroUniforms;
+  /** Dress it; true when something had to be built or painted (the crowd spreads those over frames) */
+  dress(d: HeroDressing): boolean;
+  /** Would dress() have work to do? */
+  needs(d: HeroDressing): boolean;
   dispose(): void;
 }
 
-/** One hero: the skinned mesh (one draw call) and its bones; pose it with poseHero() */
-export function createHeroRig(): HeroRig {
+/** The mesh a dressing asks for */
+export function heroBody(d: HeroDressing, far: boolean): BodyRequest {
+  const wear = d.wear ?? 0;
+  const look = { ...d.look };
+  if (wear & 4 && !look.glasses) look.glasses = 2;
+  if (d.id !== undefined) look.id = d.id ? 1 : 0;
+  return { look, style: d.style, hat: d.hat ? 'santa' : wear & 1 ? 'cap' : 'none', cap: d.cap ?? d.shirt, press: !!(wear & 8), gold: !!(wear & 16), pack: !!(wear & 2), far };
+}
+
+/** One avatar: the skinned mesh (one draw call) and its bones; pose it with poseHero(). `far` for another player: half the triangles and texture */
+export function createHeroRig(far = false): HeroRig {
   const J = heroJoints();
   const bones = J.pos.map(() => new THREE.Bone());
   bones.forEach((bone, i) => {
-    const p = PARENT[i];
+    const p = BONE_PARENT[i];
     bone.name = Object.keys(HERO_BONE)[i];
-    bone.position.copy(J.pos[i]).sub(p >= 0 ? J.pos[p] : v3());
-    if (p >= 0) bones[p].add(bone);
+    bone.position.copy(J.pos[i]);
+    if (p >= 0) {
+      bone.position.sub(J.pos[p]);
+      bones[p].add(bone);
+    }
   });
-  const material = createHeroMaterial();
-  const mesh = new THREE.SkinnedMesh(getHeroGeometry(), material);
+  const paint = new AvatarPaint(far ? 512 : 1024);
+  const material = createHeroMaterial(paint.texture);
+  let body = takeBody(heroBody({ look: defaultLook('boy'), style: 'boy', shirt: '#7fb9c6' }, far));
+  const mesh = new THREE.SkinnedMesh(body.geometry, material);
   mesh.add(bones[0]);
   mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones));
@@ -714,23 +92,47 @@ export function createHeroRig(): HeroRig {
   mesh.frustumCulled = false;
   mesh.castShadow = false; // the blob under the feet is its shadow, as for every moving body
   mesh.receiveShadow = true;
+  const key = (d: HeroDressing) => `${bodyKey(heroBody(d, far))}|${d.shirt}|${Object.values(d.look).join('.')}`;
+  let worn = '';
+  let kept = true;
   return {
     mesh,
     bones,
     uniforms: material.userData.hero,
+    needs: (d) => key(d) !== worn,
+    dress(d) {
+      const k = key(d);
+      if (k === worn) return false;
+      worn = k;
+      const q = heroBody(d, far);
+      if (!kept || bodyKey(q) !== body.key) {
+        const next = takeBody(q);
+        mesh.geometry = next.geometry;
+        if (kept) dropBody(body.key);
+        kept = true;
+        body = next;
+      }
+      paint.wear({ look: d.look, style: d.style, shirt: d.shirt }, material.userData.hero);
+      return true;
+    },
+    // (dressed again afterwards it is whole again: React's development double run disposes a rig it goes on to use)
     dispose() {
+      if (kept) dropBody(body.key);
+      kept = false;
+      worn = '';
+      paint.dispose();
       mesh.skeleton.dispose();
       material.dispose();
     },
   };
 }
 
-/** Everything that poses the hero for one frame. The stride, carry, wave, sit, lean and hip channels mean what they mean on the old avatar */
+/** Everything that poses the avatar for one frame. The stride, carry, wave, sit, lean and hip channels mean what they mean on the old avatar */
 export interface HeroPose {
-  /** stride phase (radians) and amount (0 standing, 0.85 walking, 1.25 running) */
+  /** stride phase (radians) and amount (0 standing, 0.85 and up striding) */
   phase: number;
   amount: number;
-  /** ground speed, units a second: blends the walk into a run and a sprint */
+  /** ground speed, units a second: the stride's own shape (avatar/gait.ts) */
   speed: number;
   /** knees and hips bent: a seat or a crouch (0..1) */
   sit: number;
@@ -750,6 +152,8 @@ export interface HeroPose {
   idle: number;
   /** the head stays still (a match: the eyes are on the aim) */
   steady: boolean;
+  /** momentum, the lag of a turn, the give of the knees, where the head looks (avatar/gait.ts `Locomotion`); without it the body just strides */
+  motion?: Motion | null;
   /** Selfie Mode (core/selfie): 0..1 of the phone raised in the left (P) hand, the right arm's pose (0 chill, 1 wave, 2 flex) and how high
    *  the lens is over the face (radians). Not a channel of the old avatar: it only ever overrides the arms and the head */
   selfie?: number;
@@ -776,6 +180,7 @@ export interface HeroPose {
   emoteT?: number;
 }
 
+type Arm = readonly [number, number, number, number, number];
 /**
  * Selfie Mode's arms, as [shoulder swing (negative forward), twist about the upright, out to the side (+ is out for P, - for N),
  * elbow bend (negative), forearm out]. The phone arm is aimed each frame at `selfieHand` (selfieArm()); this is where it rests without one:
@@ -787,7 +192,7 @@ const SELFIE_PHONE = [-1.15, 0.5, 0, SELFIE_ELBOW, 0] as const;
 const SELFIE_REST = [0.03, 0, 0.1, -0.16, 0] as const;
 /** The other arm: hand on the hip, a wave, a bicep flex with the elbow kept near the body (not out into the people beside). Functions of
  *  the time for the moving ones */
-const SELFIE_FREE: ReadonlyArray<(t: number) => readonly [number, number, number, number, number]> = [
+const SELFIE_FREE: ReadonlyArray<(t: number) => Arm> = [
   () => [0.12, 0, -0.5, -0.1, 1.85],
   (t) => [-0.22, 0, -(2.55 + 0.1 * Math.sin(t * 9)), 0, -(0.25 + 0.55 * Math.sin(t * 9))],
   (t) => [-0.62, 0.5, -0.72, -0.2, -2.05 - 0.1 * Math.max(0, Math.sin(t * 3.2))],
@@ -798,6 +203,9 @@ export function heroShoulderP(out: THREE.Vector3): THREE.Vector3 {
   return out.copy(heroJoints().pos[HERO_BONE.armP]);
 }
 
+const X = v3(1, 0, 0);
+const Y = v3(0, 1, 0);
+const Z = v3(0, 0, 1);
 const _w = new THREE.Vector3();
 const _e = new THREE.Vector3();
 /** Shoulder to palm of the P arm with the elbow bent `elbow` (negative: forward) */
@@ -813,26 +221,20 @@ export const heroArmLength = (): number => phoneArm().length();
 
 const _aim = new THREE.Vector3();
 const _mirror = new THREE.Vector3();
-/** The phone arm aimed at `target` (the hero's frame): aimArm with the phone's nearly straight elbow */
-function selfieArm(target: THREE.Vector3): readonly [number, number, number, number, number] | null {
-  return aimArm(phoneArm(), SELFIE_ELBOW, target);
-}
+/** The phone arm aimed at `target` (the arms' rest frame): aimArm with the phone's nearly straight elbow */
+const selfieArm = (target: THREE.Vector3): Arm | null => aimArm(phoneArm(), SELFIE_ELBOW, target);
 
 /**
- * The N (right) arm's palm on `target` (the hero's frame): the elbow bent just enough for the shoulder-to-palm reach to be the target's
- * distance (as straight as the arm goes when it is further), then aimed as the P arm would be at the mirrored point, and mirrored back (the
- * twist and the turn out change sign). A greeting's hand: a handshake, a fist bump
+ * A palm on `target` (the arms' rest frame): the P arm, or with `mirrored` the N arm, which is aimed as the P arm would be at the mirrored
+ * point and mirrored back (the twist and the turn out change sign). The elbow bends just enough for the shoulder-to-palm reach to be the
+ * target's distance (as straight as the arm goes when it is further). A handshake, a fist bump, a grip
  */
-function greetArm(target: THREE.Vector3): readonly [number, number, number, number, number] | null {
-  return reachArm(target, true);
-}
-/** A palm on `target` (the hero's frame, arms in their rest frame): the P arm, or with `mirrored` the N arm (greetArm()'s way) */
-function reachArm(target: THREE.Vector3, mirrored: boolean): readonly [number, number, number, number, number] | null {
+function reachArm(target: THREE.Vector3, mirrored: boolean): Arm | null {
   _mirror.set(mirrored ? -target.x : target.x, target.y, target.z);
   const want = _aim.subVectors(_mirror, heroJoints().pos[HERO_BONE.armP]).length();
   // the reach shrinks as the elbow bends: bisect the bend for the wanted reach
   let lo = -2.3;
-  let hi = 0;
+  let hi = ELBOW_STRAIGHT - 0.02;
   if (armReach(hi).length() <= want) lo = hi;
   else
     for (let i = 0; i < 18; i++) {
@@ -844,68 +246,12 @@ function reachArm(target: THREE.Vector3, mirrored: boolean): readonly [number, n
   return r && mirrored ? [r[0], -r[1], -r[2], r[3], -r[4]] : r;
 }
 
-/** The sole under the ball of the foot, standing (a point of the shin's frame): it goes on the pedal */
-const FOOT_BALL = { y: 0.0, z: 0.06 } as const;
 /**
- * A leg's thigh and knee (setRot's angles: the thigh negative forward, the knee positive bent) for the ball of the foot on `ty, tz` (the
- * hero's frame, y up and z forward), the hip joint `hipY` high: two bones in the leg's own plane, the knee forward. The rest pose's own small
- * angles are allowed for; out of reach, the leg points straight at it
- */
-export function rideLeg(hipY: number, ty: number, tz: number): [number, number] {
-  const J = heroJoints();
-  const hip = J.pos[HERO_BONE.thighP];
-  const knee = J.pos[HERO_BONE.shinP];
-  const v1y = knee.y - hip.y;
-  const v1z = knee.z - hip.z;
-  const v2y = FOOT_BALL.y - knee.y;
-  const v2z = FOOT_BALL.z - knee.z;
-  const L1 = Math.hypot(v1y, v1z);
-  const L2 = Math.hypot(v2y, v2z);
-  // a direction's angle: 0 straight down, negative forward (as a turn about X by a adds a)
-  const ang = (y: number, z: number) => Math.atan2(-z, -y);
-  const dy = ty - hipY;
-  const dz = tz - hip.z;
-  const d = Math.min(L1 + L2 - 1e-4, Math.max(Math.abs(L1 - L2) + 1e-4, Math.hypot(dy, dz)));
-  const alpha = Math.acos(Math.min(1, Math.max(-1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
-  const thighAng = ang(dy, dz) - alpha;
-  const ky = hipY - Math.cos(thighAng) * L1;
-  const kz = hip.z - Math.sin(thighAng) * L1;
-  const shinAng = ang(ty - ky, tz - kz);
-  const thigh = thighAng - ang(v1y, v1z);
-  return [thigh, shinAng - ang(v2y, v2z) - thigh];
-}
-
-/** The ball of a foot after rideLeg() (the hero's frame): verify holds it on the pedal */
-export function rideFoot(hipY: number, thigh: number, knee: number): { y: number; z: number } {
-  const J = heroJoints();
-  const hip = J.pos[HERO_BONE.thighP];
-  const k = J.pos[HERO_BONE.shinP];
-  const turn = (y: number, z: number, a: number): [number, number] => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
-  const [ay, az] = turn(k.y - hip.y, k.z - hip.z, thigh);
-  const [by, bz] = turn(FOOT_BALL.y - k.y, FOOT_BALL.z - k.z, thigh + knee);
-  return { y: hipY + ay + by, z: hip.z + az + bz };
-}
-
-const _bikeAxis = new THREE.Vector3();
-const _bikeHead = new THREE.Vector3();
-/**
- * A grip of the bars (side +1 the left, P; -1 the right, N), turned `steer` about the head tube, in the hero's frame (the bike stands
- * RIDER.back ahead of the body)
- */
-export function rideGrip(side: 1 | -1, steer: number, out: THREE.Vector3): THREE.Vector3 {
-  _bikeHead.set(...BIKE.head.bottom);
-  _bikeAxis.set(...BIKE.head.top).sub(_bikeHead).normalize();
-  out.set(side * BIKE.grips[0], BIKE.grips[1], BIKE.grips[2]).sub(_bikeHead).applyAxisAngle(_bikeAxis, steer).add(_bikeHead);
-  out.z += RIDER.back;
-  return out;
-}
-
-/**
- * The P arm, shoulder-to-palm `w` with the elbow at `elbow`, aimed at `target` (the hero's frame): the shoulder's swing about X then the
+ * The P arm, shoulder-to-palm `w` with the elbow at `elbow`, aimed at `target` (the arms' rest frame): the shoulder's swing about X then the
  * twist about the upright (`setRot`'s order, no turn out), in closed form. The swing brings the arm to the target's height, the twist round
  * to its bearing. Null if it cannot be aimed
  */
-function aimArm(w: THREE.Vector3, elbow: number, target: THREE.Vector3): readonly [number, number, number, number, number] | null {
+function aimArm(w: THREE.Vector3, elbow: number, target: THREE.Vector3): Arm | null {
   _aim.subVectors(target, heroJoints().pos[HERO_BONE.armP]);
   const len = _aim.length();
   if (!(len > 1e-4)) return null;
@@ -927,6 +273,61 @@ function aimArm(w: THREE.Vector3, elbow: number, target: THREE.Vector3): readonl
   return Number.isFinite(swing) && Number.isFinite(twist) ? [swing, twist, 0, elbow, 0] : null;
 }
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+// ---- legs
+/** The sole under the ball of the foot, standing flat: forward of the body's middle line, on the ground. It goes on the pedal */
+const FOOT_BALL = { y: 0.0, z: 0.06 } as const;
+/** The flat foot's ankle from its ball */
+const ankleOver = (): { y: number; z: number } => ({ y: FOOT.ankle, z: heroJoints().pos[HERO_BONE.footP].z - FOOT_BALL.z });
+/** The longest a leg reaches, hip joint to ankle, with a breath of a bend left in it */
+const LEG = (() => {
+  const J = heroJoints();
+  const [h, k, a] = [J.pos[HERO_BONE.thighP], J.pos[HERO_BONE.shinP], J.pos[HERO_BONE.footP]];
+  const [v1y, v1z, v2y, v2z] = [k.y - h.y, k.z - h.z, a.y - k.y, a.z - k.z];
+  const L1 = Math.hypot(v1y, v1z);
+  const L2 = Math.hypot(v2y, v2z);
+  return { v1y, v1z, v2y, v2z, L1, L2, reach: (L1 + L2) * 0.9985, a1: Math.atan2(-v1z, -v1y), a2: Math.atan2(-v2z, -v2y), out: Math.atan2(a.x - h.x, h.y - a.y), z: h.z };
+})();
+/** Thigh and knee (setRot's angles: the thigh negative forward, the knee positive bent) that bring the ankle `down` under and `ahead` of the hip joint */
+function solveLeg(down: number, ahead: number): readonly [number, number] {
+  const { L1, L2, a1, a2 } = LEG;
+  const d = Math.min(LEG.reach, Math.max(Math.abs(L1 - L2) + 0.03, Math.hypot(down, ahead)));
+  const to = Math.atan2(-ahead, down);
+  const alpha = Math.acos(Math.min(1, Math.max(-1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
+  const thighAng = to - alpha;
+  const ky = Math.cos(thighAng) * L1;
+  const kz = -Math.sin(thighAng) * L1;
+  const scale = d / (Math.hypot(down, ahead) || 1);
+  const shinAng = Math.atan2(-(ahead * scale - kz), down * scale - ky);
+  return [thighAng - a1, wrap(shinAng - a2 - (thighAng - a1))];
+}
+/** A leg for the ball of its flat foot on `ty, tz` (the hero's frame, y up and z forward), the hip joint `hipY` high: a pedal, a stance */
+export function rideLeg(hipY: number, ty: number, tz: number): readonly [number, number] {
+  const a = ankleOver();
+  return solveLeg(hipY - (ty + a.y), tz + a.z - LEG.z);
+}
+/** The ball of a flat foot after rideLeg() (the hero's frame): verify holds it on the pedal */
+export function rideFoot(hipY: number, thigh: number, knee: number): { y: number; z: number } {
+  const turn = (y: number, z: number, a: number): [number, number] => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+  const [ay, az] = turn(LEG.v1y, LEG.v1z, thigh);
+  const [by, bz] = turn(LEG.v2y, LEG.v2z, thigh + knee);
+  const a = ankleOver();
+  return { y: hipY + ay + by - a.y, z: LEG.z + az + bz - a.z };
+}
+
+const _bikeAxis = new THREE.Vector3();
+const _bikeHead = new THREE.Vector3();
+/**
+ * A grip of the bars (side +1 the left, P; -1 the right, N), turned `steer` about the head tube, in the hero's frame (the bike stands
+ * RIDER.back ahead of the body)
+ */
+export function rideGrip(side: 1 | -1, steer: number, out: THREE.Vector3): THREE.Vector3 {
+  _bikeHead.set(...BIKE.head.bottom);
+  _bikeAxis.set(...BIKE.head.top).sub(_bikeHead).normalize();
+  out.set(side * BIKE.grips[0], BIKE.grips[1], BIKE.grips[2]).sub(_bikeHead).applyAxisAngle(_bikeAxis, steer).add(_bikeHead);
+  out.z += RIDER.back;
+  return out;
+}
 
 export const HERO_KICK_SECONDS = 0.62;
 /** The kick, as keys over its 0..1: thigh (negative forward), knee (positive bent), lean back, arms flung */
@@ -954,9 +355,6 @@ function kickAt(k: number): [number, number, number, number] {
 
 const qx = new THREE.Quaternion();
 const qy = new THREE.Quaternion();
-const X = v3(1, 0, 0);
-const Y = v3(0, 1, 0);
-const Z = v3(0, 0, 1);
 function setRot(bone: THREE.Bone, x: number, y = 0, z = 0): void {
   // z after y after x, as the old shader turns an arm: swing, then twist, then out to the side
   bone.quaternion.setFromAxisAngle(Z, z).multiply(qy.setFromAxisAngle(Y, y)).multiply(qx.setFromAxisAngle(X, x));
@@ -966,215 +364,316 @@ function setRot(bone: THREE.Bone, x: number, y = 0, z = 0): void {
 const RIDE_SOLE = 0.012;
 const _bar = new THREE.Vector3();
 const _emote = newEmotePose();
-/**
- * An arm on its grip (side +1 the left, P; -1 the right, N): the grip taken into the arms' rest frame (the hips `hipsY` high, the back bent
- * `forward` about them), then reached as a greeting's hand is
- */
-function rideArm(side: 1 | -1, steer: number, hipsY: number, forward: number): readonly [number, number, number, number, number] | null {
-  rideGrip(side, steer, _bar);
-  const rest = heroJoints().pos[HERO_BONE.spine].y;
-  const y = _bar.y - hipsY;
-  const z = _bar.z;
-  const c = Math.cos(-forward);
-  const s = Math.sin(-forward);
-  _bar.set(_bar.x, rest + y * c - z * s, y * s + z * c);
-  return reachArm(_bar, side < 0);
-}
+const _foot = newFootStep();
+const _chest = new THREE.Matrix4();
+const _local = new THREE.Matrix4();
+const _hipQ = new THREE.Quaternion();
+const _at = new THREE.Vector3();
+/** A point of the hero's frame, taken into the arms' rest frame: where it would be if the back were straight. `_chest` is the chest's turn */
+const toRest = (p: THREE.Vector3): THREE.Vector3 => _bar.copy(p).applyMatrix4(_chest);
+const _grip = new THREE.Vector3();
 
-/** Pose the hero's bones for one frame */
+/** How the fingers curl: [the three, the index finger], radians */
+const HAND = { loose: [0.56, 0.44], fist: [1.75, 1.7], grip: [1.25, 1.15], open: [0.04, 0.02], point: [1.8, 0.02] } as const;
+type Hand = readonly [number, number];
+
+/** Pose the avatar's bones for one frame */
 export function poseHero(rig: HeroRig, p: HeroPose): void {
   const B = rig.bones;
   const J = heroJoints();
-  const inEmote = Number.isFinite(p.emoteW) ? Math.min(1, Math.max(0, p.emoteW as number)) * (1 - Math.min(1, Math.max(0, p.selfie || 0))) : 0;
+  const m = p.motion ?? null;
+  const sel = unit(p.selfie);
+  const inEmote = unit(p.emoteW) * (1 - sel);
   const em = inEmote > 0 ? emotePose(p.emote ?? 0, p.emoteT ?? 0, _emote) : null;
+  const kind = em ? emoteKind(p.emote ?? 0) : null;
   const ew = em ? inEmote * inEmote * (3 - 2 * inEmote) : 0;
   // running on the spot (PT Sir!): the reaction's own stride
-  const phase = em?.run ? em.run.phase : p.phase;
-  const speed = em?.run ? Math.max(p.speed, em.run.speed * ew) : p.speed;
-  const own = Number.isFinite(p.amount) ? p.amount : 0;
-  const amt = em?.run ? Math.max(own, em.run.amount * ew) : own;
-  // the feet of a reaction are planted where its pose has them, unless they are walking
-  const planted = em?.feet ? ew * (1 - Math.min(1, own * 1.6)) : 0;
-  const run = smooth(4.5, 8, speed) * Math.min(1, amt);
-  const sprint = smooth(8.6, 10.4, speed) * Math.min(1, amt);
+  const phase = em?.run ? em.run.phase : num(p.phase);
+  const speed = em?.run ? Math.max(num(p.speed), em.run.speed * ew) : num(p.speed);
+  const own = Math.min(1, Math.max(0, num(p.amount) / 0.85));
+  const go = em?.run ? Math.max(own, ew) : own;
+  const still = 1 - go;
+  const run = runOf(speed) * go;
+  const sprint = sprintOf(speed) * go;
+  const walk = go * (1 - runOf(speed));
   const breath = Math.sin(p.time * 1.9 + p.idle);
+  const shift = Math.sin(p.time * 0.52 + p.idle * 2);
   const kick = p.kick > 0 && p.kick < 1 ? p.kick : 0;
   const kw = kick ? smooth(0, 0.08, kick) * (1 - smooth(0.88, 1, kick)) : 0;
   const [kThigh, kKnee, kLean, kArms] = kickAt(kick);
   const wave = Math.max(0, p.wave);
   const sit = p.sit;
-  const sel = Math.min(1, Math.max(0, Number.isFinite(p.selfie) ? (p.selfie as number) : 0));
+  const up = 1 - Math.min(1, sit); // off a seat
   const selfiePose = Math.min(SELFIE_FREE.length - 1, Math.max(0, Math.round(p.selfiePose ?? 0)));
   // on a cycle: the hips up on the saddle and the back bent to the bars (the head kept up), legs and arms aimed below
-  const rd = Math.min(1, Math.max(0, Number.isFinite(p.ride) ? (p.ride as number) : 0));
-  const crank = Number.isFinite(p.rideCrank) ? (p.rideCrank as number) : 0;
-  const steer = Number.isFinite(p.rideSteer) ? (p.rideSteer as number) : 0;
-  const bob = Math.abs(Math.cos(phase)) * (0.035 + 0.025 * run) * amt - 0.025 * run - 0.03 * kw;
-  const hipsY = J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat + RIDER.lift * rd + (em ? (em.hop - em.drop) * ew : 0);
-  const forward = 0.07 * Math.min(1, amt) + 0.12 * run + 0.14 * sprint + p.lean + kLean * kw + 0.012 * breath * (1 - Math.min(1, amt)) + RIDER.lean * rd + (em ? em.lean * ew : 0);
+  const rd = unit(p.ride);
+  const crank = num(p.rideCrank);
+  const steer = num(p.rideSteer);
+  const free = 1 - rd;
+  const air = m ? m.air * free * up : 0;
+  const dip = m ? Math.max(0, m.dip) * free * up : 0;
+  const pivot = m ? m.pivot * still * free * up : 0;
 
-  // legs, as the old shader: side +1 is N (-X), -1 is P
-  for (const side of [1, -1] as const) {
-    const st = Math.sin(phase) * side;
-    const ct = Math.cos(phase) * side;
-    let thigh = -(0.62 + 0.22 * run + 0.16 * sprint) * st * amt - 1.36 * sit;
-    let knee = (0.12 + 0.12 * run + (1.05 + 0.55 * run + 0.35 * sprint) * Math.max(0, ct)) * amt + 1.36 * sit;
+  // ---- hips: the stride's bob and sway, the pelvis turning with the leg in front, a turn's lag, the bank
+  // the knee is furthest forward well before its foot lands, the more so the faster: the opposite arm goes with the knee, the hips and shoulders between
+  const lead = 0.3 * walk + 1.05 * run;
+  const st = Math.sin(phase + lead);
+  const stHips = Math.sin(phase + lead * 0.5);
+  const stChest = Math.sin(phase + lead * 0.7);
+  const mid = Math.cos(phase - Math.PI / 2 - Math.PI * 0.32);
+  const hipYaw = (0.13 * walk + 0.2 * run + 0.06 * sprint) * stHips + (m ? m.lagHips * 0.55 * (1 - 0.6 * go) * free * up : 0);
+  const hipRoll = (-(0.055 * walk + 0.045 * run) * mid + (0.022 * shift * still + 0.05 * Math.sin(phase) * pivot) * (1 - ew) * up) * free;
+  const bank = m ? m.bank * free * up : 0;
+  const sway = (-0.02 * walk * mid - 0.008 * run * mid + 0.012 * shift * still * (1 - ew) * up) * free;
+  const bob = hipBob(phase, speed) * go * free * up;
+  let hipsY = J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat + RIDER.lift * rd - 0.03 * kw - 0.004 * still * up * free - 0.12 * dip + (em ? (em.hop - em.drop) * ew : 0);
+  const bankX = -Math.sin(bank) * 0.05;
+  const floor = em ? em.hop * ew : 0; // a hop takes the feet along
+
+  const forward = (0.055 * walk + 0.15 * run + 0.13 * sprint) * free + p.lean + kLean * kw + 0.012 * breath * still + RIDER.lean * rd + (em ? em.lean * ew : 0) + (m ? (m.push * (1 - sit) + 0.32 * dip + 0.12 * air) * free : 0);
+
+  // ---- feet, then the hips lowered until both planted ones are in reach
+  const planted = em?.feet ? ew * (1 - Math.min(1, own * 1.6)) : 0;
+  const feet = [1, -1].map((side) => {
+    const right = side > 0;
+    footStep(footCycle(phase, right), speed, _foot);
+    const lift = Math.max(0, Math.sin(phase) * side) * 0.05 * pivot;
+    const spread = 0.004 + (em ? em.spread * 0.55 * ew * still : 0);
+    let z = lerp(J.pos[HERO_BONE.footP].z, _foot.z + J.pos[HERO_BONE.footP].z, go);
+    let y = lerp(FOOT.ankle + lift, _foot.y, go);
+    let pitch = _foot.pitch * go + 0.3 * lift * 10 * still;
+    let toe = _foot.toe * go;
+    let x = lerp(0.1 + spread, 0.1 - 0.02 * walk - 0.055 * run - 0.012 * sprint, go);
+    if (air > 0) {
+      // off the ground: one knee up, the other leg trailing, the toes hanging
+      z = lerp(z, right ? 0.1 : -0.17, air);
+      y = lerp(y, right ? 0.24 : 0.15, air);
+      pitch = lerp(pitch, right ? 0.25 : 0.75, air);
+      toe *= 1 - air;
+    }
+    if (em && planted > 0) {
+      z = lerp(z, (right ? em.feet!.right : em.feet!.left) + J.pos[HERO_BONE.footP].z, planted);
+      y = lerp(y, FOOT.ankle, planted);
+      // the back foot of a lunge comes up on its ball
+      const back = (right ? em.feet!.right : em.feet!.left) < -0.1 ? 0.42 : 0;
+      pitch = lerp(pitch, back, planted);
+      if (back) {
+        y += (FOOT.ankle * (Math.cos(back) - 1) + FOOT.ball * Math.sin(back)) * planted;
+        z += (FOOT.ankle * Math.sin(back) + FOOT.ball * (1 - Math.cos(back))) * planted;
+        toe = lerp(toe, -back, planted);
+      }
+    }
+    return { side, right, x: right ? -x : x, y: y + floor, z, pitch, toe, down: go < 0.5 || _foot.down };
+  });
+  if (rd < 1 && sit < 0.02 && !kw && air < 0.05)
+    for (const f of feet) {
+      if (!f.down) continue;
+      const ahead = f.z - LEG.z;
+      const across = Math.abs(f.x - sway) - 0.082;
+      const most = f.y + Math.sqrt(Math.max(0.02, LEG.reach * LEG.reach - ahead * ahead - across * across));
+      if (hipsY > most) hipsY = lerp(hipsY, most, free * (1 - Math.min(1, sit / 0.02)));
+    }
+
+  setRot(B[HERO_BONE.hips], 0, p.hip + hipYaw * up, hipRoll);
+  B[HERO_BONE.hips].position.set(sway + bankX, hipsY, 0);
+  _hipQ.copy(B[HERO_BONE.hips].quaternion).invert();
+
+  // ---- legs
+  for (const f of feet) {
+    const { side, right } = f;
+    const hipBone = J.pos[right ? HERO_BONE.thighN : HERO_BONE.thighP];
+    // the ankle, from the hip joint, in the hips' own frame (the match's hip turn takes the feet along)
+    _at.set(f.x, f.y, f.z);
+    if (p.hip) _at.applyAxisAngle(Y, p.hip);
+    _at.sub(B[HERO_BONE.hips].position).applyQuaternion(_hipQ);
+    _at.x -= hipBone.x;
+    _at.y -= hipBone.y - HERO_HIP_Y;
+    _at.z -= hipBone.z;
+    const sideways = Math.hypot(_at.x, _at.y);
+    let out = Math.atan2(_at.x, -_at.y) + (right ? LEG.out : -LEG.out);
+    let [thigh, knee] = solveLeg(sideways, _at.z);
+    let pitch = f.pitch;
+    let toe = f.toe;
+    if (sit > 0) {
+      // a seat, or a crouch: hips and knees bent alike, the feet flat
+      thigh = lerp(thigh, thigh * up - 1.36 * sit, Math.min(1, sit * 4));
+      knee = lerp(knee, knee * up + 1.36 * sit, Math.min(1, sit * 4));
+      out *= up;
+      pitch *= up;
+      toe *= up;
+    }
     if (rd > 0) {
       // the ball of the foot on its pedal: the left (P) leg on the left pedal, the right on the one half a turn on
-      const pedal = pedalAt(crank, side > 0 ? -1 : 1);
+      const pedal = pedalAt(crank, right ? -1 : 1);
       const [t, k] = rideLeg(hipsY, pedal.y + RIDE_SOLE, pedal.z + RIDER.back);
       thigh = lerp(thigh, t, rd);
       knee = lerp(knee, k, rd);
+      out *= free;
+      pitch *= free;
+      toe *= free;
     }
     if (kw) {
       // the N leg (the hero's right) kicks; the other one bends under the weight
-      if (side > 0) {
-        thigh = lerp(thigh, kThigh, kw);
-        knee = lerp(knee, kKnee, kw);
-      } else {
-        thigh = lerp(thigh, -0.12, kw);
-        knee = lerp(knee, 0.28, kw);
-      }
+      thigh = lerp(thigh, right ? kThigh : thigh - 0.05, kw);
+      knee = lerp(knee, right ? kKnee : knee + 0.08, kw);
+      if (right) pitch = lerp(pitch, thigh + knee + 0.35, kw);
     }
-    if (em && planted > 0) {
-      const [t, k] = rideLeg(hipsY, 0, (side > 0 ? em.feet!.right : em.feet!.left) + FOOT_BALL.z);
-      thigh = lerp(thigh, t, planted);
-      knee = lerp(knee, k, planted);
-    } else if (em && em.drop > 0) {
-      // the knees take a bounce that has no feet of its own
-      const [t, k] = rideLeg(hipsY, 0, FOOT_BALL.z);
-      thigh = lerp(thigh, t, ew * (1 - Math.min(1, amt)));
-      knee = lerp(knee, k, ew * (1 - Math.min(1, amt)));
-    }
-    setRot(B[side > 0 ? HERO_BONE.thighN : HERO_BONE.thighP], thigh, 0, em ? -side * em.spread * ew * (1 - Math.min(1, amt)) : 0);
-    setRot(B[side > 0 ? HERO_BONE.shinN : HERO_BONE.shinP], knee);
+    setRot(B[right ? HERO_BONE.thighN : HERO_BONE.thighP], thigh, 0, out);
+    setRot(B[right ? HERO_BONE.shinN : HERO_BONE.shinP], knee);
+    // the foot keeps its own tilt and heading, whatever the leg over it does
+    setRot(B[right ? HERO_BONE.footN : HERO_BONE.footP], pitch - thigh - knee, -hipYaw * up * 0.9, -out - hipRoll);
+    setRot(B[right ? HERO_BONE.toeN : HERO_BONE.toeP], toe);
+    void side;
   }
 
-  // arms: the P arm carries and waves (CARRY in avatarMesh.ts)
+  // ---- back: bent between the hips and the chest, the shoulders turning against the hips
+  const against = (0.2 * walk + 0.36 * run + 0.1 * sprint) * stChest;
+  const lag = m ? (m.lagChest - m.lagHips * 0.55) * (1 - 0.6 * go) * free * up : 0;
+  // (on a cycle they turn with the bars: the outer arm reaches for its grip)
+  const twist = -p.hip + (em ? em.twist * ew : 0) - against * up + lag * (1 - ew) + 0.72 * steer * rd;
+  const spineRoll = -hipRoll * 0.6 - bank * 0.4;
+  setRot(B[HERO_BONE.spine], forward * 0.5, twist * 0.4, spineRoll);
+  setRot(B[HERO_BONE.chest], forward * 0.5, twist * 0.6, -hipRoll * 0.4 - bank * 0.35);
+
+  // the chest's turn, to take a hand's target into the arms' rest frame
+  B[HERO_BONE.hips].updateMatrix();
+  B[HERO_BONE.spine].updateMatrix();
+  B[HERO_BONE.chest].updateMatrix();
+  _chest.multiplyMatrices(B[HERO_BONE.hips].matrix, _local.multiplyMatrices(B[HERO_BONE.spine].matrix, B[HERO_BONE.chest].matrix)).invert();
+  _chest.premultiply(_local.makeTranslation(J.pos[HERO_BONE.chest].x, J.pos[HERO_BONE.chest].y, J.pos[HERO_BONE.chest].z));
+
+  // ---- arms: the P arm carries and waves (CARRY in avatarMesh.ts)
   for (const side of [1, -1] as const) {
-    const st = Math.sin(phase) * side;
-    const carryArmSide = side < 0;
-    const a = carryArm(carryArmSide ? p.arm : 0);
-    // a walk keeps the forward hand low and relaxed (no tray-carry forearm); the run's and sprint's pump is the old value, eased in by `run`
-    const fwd = Math.max(0, -st);
-    const walkElbow = -(0.14 + (0.18 + 0.12 * fwd) * amt);
-    const runElbow = -(0.16 + (0.35 + 0.3 * fwd) * amt);
-    const walkSwing = 0.55 * st * amt * (1 - 0.3 * fwd);
-    // seated: the upper arm hangs nearly straight, the forearm angles down onto the thigh, turned in so the palm rests face down
-    let elbow = lerp(walkElbow, runElbow, run) - (1.0 * run + 0.25 * sprint) - 0.56 * sit;
-    let shoulder = lerp(walkSwing, 0.55 * st * amt, run) + (0.25 * run + 0.15 * sprint) * st * amt + 0.03 * breath * (1 - Math.min(1, amt)) - 0.26 * sit;
+    const s = st * side;
+    const carries = side < 0;
+    const a = carryArm(carries ? p.arm : 0);
+    let hand: Hand = HAND.loose;
+    let curl = 1.1 * run;
+    // opposite the leg: a walk's low easy swing from the shoulder, a run's bent pump that closes in front
+    const fwd = Math.max(0, -s);
+    const back = Math.max(0, s);
+    let shoulder = (0.36 * walk + 0.62 * run + 0.2 * sprint) * s - 0.1 * run * fwd + 0.03 * breath * still - 0.26 * sit - 0.35 * air + 0.25 * dip;
+    let elbow = -(0.2 * still + (0.14 + 0.14 * fwd) * walk + (1.34 + 0.42 * fwd - 0.34 * back + 0.14 * sprint) * run) - 0.56 * sit - 0.55 * air - 0.35 * dip;
     elbow = lerp(elbow, -a.elbow, a.hold);
-    shoulder = lerp(shoulder, a.shoulder + CARRY.swing * st * amt - 0.5 * sit, a.hold);
-    // the carry twist's sense, mirrored for the N arm
-    let twist = lerp(-side * 0.5 * sit, a.twist, a.hold);
-    let out = 0;
+    shoulder = lerp(shoulder, a.shoulder + CARRY.swing * s * go - 0.5 * sit, a.hold);
+    // the carry twist's sense, mirrored for the N arm; a run's fists come in towards the middle
+    let twist = lerp(-side * (0.5 * sit + (0.12 + 0.2 * fwd) * run), a.twist, a.hold);
+    let out = -side * (0.035 * still + 0.05 * walk + 0.1 * run + 0.4 * air + 0.2 * dip) * (1 - a.hold);
     let elbowOut = 0;
-    if (carryArmSide && wave > 0) {
+    if (a.hold > 0.4) hand = HAND.grip;
+    if (carries && wave > 0) {
       elbow *= 1 - wave;
       elbowOut = wave * (0.25 + 0.55 * Math.sin(p.time * 9));
       shoulder = shoulder * (1 - wave) - 0.22 * wave;
-      out = wave * (2.55 + 0.1 * Math.sin(p.time * 9));
+      out = lerp(out, 2.55 + 0.1 * Math.sin(p.time * 9), wave);
+      if (wave > 0.4) hand = HAND.open;
     }
     if (kw) {
-      // flung for balance: the kicking side's arm back, the other forward and out
+      // flung for balance: the kicking side's arm back, the other forward and out, low, a soft bend at the elbow
       const fling = kArms * kw;
-      // relaxed: the elbows stay bent, the swing a counterweight rather than a fling
-      // and low: the balance arms angle down and out, a soft bend at the elbow, neither forearm held level
       shoulder = lerp(shoulder, side > 0 ? 0.3 : -0.3, fling * (1 - a.hold));
       out += side * -0.34 * fling;
       elbow = lerp(elbow, side > 0 ? -0.42 : -0.5, fling * (1 - a.hold));
     }
     // the shader's twist turns the hand in across the body about the upright: Y by minus the twist
     twist = -twist;
-    const onBars = rd > 0 ? rideArm(side > 0 ? -1 : 1, steer, hipsY, forward) : null;
-    if (onBars) {
-      // the hands on the grips; a wave lets go of the left one
-      const k = rd * (side < 0 ? 1 - Math.min(1, wave) : 1);
-      shoulder = lerp(shoulder, onBars[0], k);
-      twist = lerp(twist, onBars[1], k);
-      out = lerp(out, onBars[2], k);
-      elbow = lerp(elbow, onBars[3], k);
-      elbowOut = lerp(elbowOut, onBars[4], k);
-    }
-    const gr = side > 0 && p.greetHand && Number.isFinite(p.greet) ? Math.min(1, Math.max(0, p.greet as number)) : 0;
-    const meet = gr > 0 ? greetArm(p.greetHand as THREE.Vector3) : null;
-    if (meet) {
-      // a greeting: the right hand out to the partner's
-      shoulder = lerp(shoulder, meet[0], gr);
-      twist = lerp(twist, meet[1], gr);
-      out = lerp(out, meet[2], gr);
-      elbow = lerp(elbow, meet[3], gr);
-      elbowOut = lerp(elbowOut, meet[4], gr);
-    }
-    if (em && !em.run && !(carryArmSide && wave > 0)) {
-      // a quick reaction: both arms are its own (running for it, they are the run's; a wave keeps its hand)
-      const to = side > 0 ? em.right : em.left;
-      shoulder = lerp(shoulder, to[0], ew);
-      twist = lerp(twist, to[1], ew);
-      out = lerp(out, to[2], ew);
-      elbow = lerp(elbow, to[3], ew);
-      elbowOut = lerp(elbowOut, to[4], ew);
+    const to = (arm: Arm | null, k: number, shape: Hand | null = null) => {
+      if (!arm || !(k > 0)) return;
+      shoulder = lerp(shoulder, arm[0], k);
+      twist = lerp(twist, arm[1], k);
+      out = lerp(out, arm[2], k);
+      elbow = lerp(elbow, arm[3], k);
+      elbowOut = lerp(elbowOut, arm[4], k);
+      if (shape && k > 0.4) {
+        hand = shape;
+        curl = 0;
+      }
+    };
+    // the hands on the grips; a wave lets go of the left one
+    if (rd > 0) to(reachArm(toRest(rideGrip(side > 0 ? -1 : 1, steer, _grip)), side > 0), rd * (carries ? 1 - Math.min(1, wave) : 1), HAND.grip);
+    // a greeting: the right hand out to the partner's
+    const gr = side > 0 && p.greetHand ? unit(p.greet) : 0;
+    if (gr > 0) to(reachArm(toRest(p.greetHand as THREE.Vector3), true), gr, HAND.open);
+    // a quick reaction: both arms are its own (running for it, they are the run's; a wave keeps its hand)
+    if (em && !em.run && !(carries && wave > 0)) {
+      const shape = kind === 'point' ? (side > 0 ? HAND.point : HAND.fist) : kind === 'hype' || kind === 'duel' ? HAND.fist : kind === 'pongal' ? HAND.open : kind === 'laugh' ? HAND.grip : null;
+      to(side > 0 ? em.right : em.left, ew, kind === 'duel' && side > 0 ? HAND.grip : shape);
     }
     if (sel > 0) {
       // Selfie Mode: the phone in the P hand, the N arm in the chosen pose
       // (a postcard: the P arm is free too. It rests at the side, or mirrors the N arm's flex)
-      const free = SELFIE_FREE[selfiePose](p.time);
-      const to = side > 0 ? free : p.selfieFree ? (selfiePose === 2 ? [free[0], -free[1], -free[2], free[3], -free[4]] : SELFIE_REST) : (p.selfieHand && selfieArm(p.selfieHand)) || SELFIE_PHONE;
-      shoulder = lerp(shoulder, to[0], sel);
-      twist = lerp(twist, to[1], sel);
-      out = lerp(out, to[2], sel);
-      elbow = lerp(elbow, to[3], sel);
-      elbowOut = lerp(elbowOut, to[4], sel);
+      const f = SELFIE_FREE[selfiePose](p.time);
+      const arm: Arm = side > 0 ? f : p.selfieFree ? (selfiePose === 2 ? [f[0], -f[1], -f[2], f[3], -f[4]] : SELFIE_REST) : (p.selfieHand && selfieArm(toRest(p.selfieHand))) || SELFIE_PHONE;
+      to(arm, sel, side > 0 || p.selfieFree ? (selfiePose === 0 ? HAND.fist : selfiePose === 1 ? HAND.open : HAND.fist) : HAND.grip);
     }
-    setRot(B[side > 0 ? HERO_BONE.armN : HERO_BONE.armP], shoulder, twist, out);
-    setRot(B[side > 0 ? HERO_BONE.foreN : HERO_BONE.foreP], elbow, 0, elbowOut);
+    const [upper, fore, fing, index] = side > 0 ? [HERO_BONE.armN, HERO_BONE.foreN, HERO_BONE.fingN, HERO_BONE.indexN] : [HERO_BONE.armP, HERO_BONE.foreP, HERO_BONE.fingP, HERO_BONE.indexP];
+    setRot(B[upper], shoulder, twist, out);
+    B[upper].position.y = J.pos[upper].y - J.pos[HERO_BONE.chest].y + 0.0028 * breath * still;
+    setRot(B[fore], elbow, 0, elbowOut);
+    setRot(B[fing], 0, 0, side * (hand[0] + curl));
+    setRot(B[index], 0, 0, side * (hand[1] + curl));
   }
 
-  // body: the stride's lean and bob, the match's lean and hip turn, the kick's lean back, a rider's lean to the bars
-  setRot(B[HERO_BONE.hips], 0, p.hip, 0);
-  setRot(B[HERO_BONE.spine], forward, -p.hip + (em ? em.twist * ew : 0), 0);
-  const look = p.steady ? 0 : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * (1 - Math.min(1, amt)) * (1 - Math.min(1, wave)) * (1 - kw) * (1 - ew);
-  // the head keeps the eyes level through a sprint's lean; in a selfie it turns to the lens over the left shoulder and tips up to it
-  const lensPitch = Number.isFinite(p.selfiePitch) ? (p.selfiePitch as number) : 0;
-  setRot(B[HERO_BONE.head], lerp(-0.6 * (0.12 * run + 0.14 * sprint), -0.55 * lensPitch, sel) - 0.75 * RIDER.lean * rd + (em ? em.nod * ew : 0), lerp(look, p.selfieTurn ?? 0.3, sel) + (em ? em.turn * ew : 0), lerp(0, p.selfieFree ? 0 : 0.06, sel) + (em ? em.tilt * ew : 0));
-  B[HERO_BONE.hips].position.set(0, hipsY, 0);
+  // ---- head: level through a lean, the eyes ahead of a turn; in a selfie it turns to the lens over the left shoulder and tips up to it
+  const look = p.steady ? 0 : m ? m.headYaw * (1 - ew * 0.85) * (1 - kw) : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * still * (1 - Math.min(1, wave)) * (1 - kw) * (1 - ew);
+  const level = -0.62 * (forward - (em ? em.lean * ew : 0) - RIDER.lean * rd - p.lean) + (m && !p.steady ? m.headPitch : 0);
+  const nod = lerp(level, -0.55 * num(p.selfiePitch), sel) - 0.75 * RIDER.lean * rd + (em ? em.nod * ew : 0);
+  const turn = lerp(look, p.selfieTurn ?? 0.3, sel) + (em ? em.turn * ew : 0) + against * up * 0.9 * (1 - sel) - (hipYaw * up - lag * 0.4) * 0.8 * (1 - sel);
+  const tilt = lerp(bank * 0.55, p.selfieFree ? 0 : 0.06, sel) + (em ? em.tilt * ew : 0);
+  setRot(B[HERO_BONE.neck], nod * 0.35, turn * 0.35, tilt * 0.35);
+  setRot(B[HERO_BONE.head], nod * 0.65, turn * 0.65, tilt * 0.65);
+  // a ponytail streams back with the pace and swings with the steps
+  setRot(B[HERO_BONE.tail], 0.5 * run + 0.25 * sprint + 0.1 * Math.sin(phase * 2) * go + forward * 0.5 + 0.015 * breath, 0, 0.22 * Math.sin(phase + 0.7) * go + (m ? m.lagChest * 0.5 : 0));
 }
 
 const _m = new THREE.Matrix4();
-/** The carrying palm in the hero's own frame (soles at 0, facing +Z), after poseHero(): the snack and the gear go here */
-export function heroHand(rig: HeroRig, out: THREE.Vector3): THREE.Vector3 {
-  let bone: THREE.Object3D | null = rig.bones[HERO_BONE.palmP];
+const _palm = new THREE.Vector3();
+/** A bone's matrix in the hero's own frame (soles at 0, facing +Z), after poseHero() */
+function boneMatrix(rig: HeroRig, bone: number): THREE.Matrix4 {
+  let b: THREE.Object3D | null = rig.bones[bone];
   _m.identity();
-  while (bone && bone !== rig.mesh) {
-    bone.updateMatrix();
-    _m.premultiply(bone.matrix);
-    bone = bone.parent;
+  while (b && b !== rig.mesh) {
+    b.updateMatrix();
+    _m.premultiply(b.matrix);
+    b = b.parent;
   }
-  return out.setFromMatrixPosition(_m);
+  return _m;
 }
-
-const _palmN = new THREE.Vector3();
-/** The right (N) palm in the hero's own frame, after poseHero(): the greeting hand (it has no bone of its own: the forearm carries it) */
+/** The carrying palm in the hero's own frame, after poseHero(): the snack and the gear go here */
+export function heroHand(rig: HeroRig, out: THREE.Vector3): THREE.Vector3 {
+  return out.setFromMatrixPosition(boneMatrix(rig, HERO_BONE.palmP));
+}
+/** The right (N) palm in the hero's own frame, after poseHero(): the greeting hand (the P palm mirrored, from the N wrist) */
 export function heroGreetHand(rig: HeroRig, out: THREE.Vector3): THREE.Vector3 {
   const J = heroJoints();
-  let bone: THREE.Object3D | null = rig.bones[HERO_BONE.foreN];
-  _m.identity();
-  while (bone && bone !== rig.mesh) {
-    bone.updateMatrix();
-    _m.premultiply(bone.matrix);
-    bone = bone.parent;
+  const palm = J.pos[HERO_BONE.palmP];
+  _palm.set(-palm.x, palm.y, palm.z).sub(J.pos[HERO_BONE.handN]);
+  return out.copy(_palm).applyMatrix4(boneMatrix(rig, HERO_BONE.handN));
+}
+/** The tip of the right index finger, and the ball and heel of a foot, in the hero's own frame (verify, the point) */
+export function heroMark(rig: HeroRig, mark: 'tipN' | 'ballN' | 'ballP' | 'heelN' | 'heelP' | 'ankleN' | 'ankleP', out: THREE.Vector3): THREE.Vector3 {
+  if (mark === 'tipN') {
+    const { along } = handFrame();
+    return out.set(-along.x, along.y, along.z).multiplyScalar(0.08).applyMatrix4(boneMatrix(rig, HERO_BONE.indexN));
   }
-  // the P palm mirrored, from the N elbow
-  _palmN.set(-J.pos[HERO_BONE.palmP].x, J.pos[HERO_BONE.palmP].y, J.pos[HERO_BONE.palmP].z).sub(J.pos[HERO_BONE.foreN]);
-  return out.copy(_palmN).applyMatrix4(_m);
+  const n = mark.endsWith('N');
+  if (mark.startsWith('ankle')) return out.setFromMatrixPosition(boneMatrix(rig, n ? HERO_BONE.footN : HERO_BONE.footP));
+  return out.set(0, -FOOT.ankle, mark.startsWith('heel') ? -FOOT.heel : FOOT.ball).applyMatrix4(boneMatrix(rig, n ? HERO_BONE.footN : HERO_BONE.footP));
 }
 
-/** Triangles in the hero's one draw call */
-export function heroTriangles(): number {
-  return getHeroGeometry().attributes.position.count / 3;
+/** The face for this frame: a mood of the motion's, or a grin while a reaction or a selfie is on */
+export function heroFace(u: HeroUniforms, m: Motion | null, grin = false): void {
+  u.uEyes.value = grin ? 4 : m ? m.eyes : 0;
+  u.uMouth.value = grin ? 1 : m ? m.mouth : 0;
 }
 
-/** The hero stands in for the 'boy' look unless switched off: `?hero=0` (kept on the device; `?hero=1` turns it back on) */
+/** Triangles in one hero's draw call as it is dressed now */
+export function heroTriangles(rig: HeroRig): number {
+  const g = rig.mesh.geometry;
+  return (g.index ? g.index.count : g.attributes.position.count) / 3;
+}
+
+/** The new avatar is drawn unless switched off: `?hero=0` (kept on the device; `?hero=1` turns it back on) */
 export const HERO_KEY = 'mvit_world_hero';
 export function heroEnabled(): boolean {
   if (typeof window === 'undefined') return true;

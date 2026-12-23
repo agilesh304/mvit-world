@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SEATED_LIFT, carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
@@ -15,7 +15,13 @@ import type { SnackId } from '../canteen/snacks';
 import { leagueAim, leagueBody } from '../league/leagueLive';
 import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatrix } from '../league/gearMesh';
 import { SPLASH } from '../league/leagueRules';
-import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroArmLength, heroEnabled, heroHand, heroShoulderP, poseHero, type HeroPose } from './heroRig';
+import { HERO_KICK_SECONDS, createHeroRig, heldKick, heroActions, heroArmLength, heroEnabled, heroFace, heroHand, heroShoulderP, poseHero, type HeroDressing, type HeroPose } from './heroRig';
+import { Locomotion, type Mood } from '../avatar/gait';
+import { instancedLook } from '../avatar/crowdLook';
+import { myLook } from '../avatar/myLook';
+import { defaultLook, type AvatarLookSpec } from '../avatar/spec';
+import { crowd } from '../presence/campusNet';
+import { ptSight } from '../world/ptSight';
 import { WEAR_MASK } from '../data/wardrobe';
 import { CARD, cardRig, snapMode } from '../selfie/postcard';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
@@ -88,25 +94,43 @@ const SHOT_HAT = typeof window !== 'undefined' && new URLSearchParams(window.loc
 /** For shots: `?wear=7` dresses the hero in the wardrobe's bits (1 cap, 2 backpack, 4 glasses) whatever the saved progress says */
 const SHOT_WEAR = typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('wear')) & WEAR_MASK || 0 : 0;
 
-/** The player's own student: the same model as the NPCs, posed from the controller state */
-/** What the player's own student wears */
-export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean, hat = false): AvatarLook {
-  return {
-    shirt,
-    trouser: style === 'girl' ? '#3a3346' : '#2c3442',
-    hair: '#231d1a',
-    skin: '#c98f68',
-    hairStyle: style === 'girl' ? 'wavy' : style === 'neutral' ? 'crop' : 'part',
-    backpack: true,
-    kurta: style === 'girl',
-    lanyard,
-    hat,
-  };
+/** What a student wears on the old instanced body (`?hero=0`): their look as far as it can show it */
+export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean, hat = false, look: AvatarLookSpec | null = null): AvatarLook {
+  return instancedLook(look ?? defaultLook(style), shirt, hat, lanyard);
 }
 
+/** What the player's head turns to: PT Sir on their heels (a glance over the shoulder now and then), else the nearest other player */
+export const GAZE = { near: 4.5, wide: 1.9, every: 0.2, glance: 0.75, glanceEvery: 2.6 } as const;
+const _gaze = { yaw: 0, pitch: 0 };
+function gazeAt(x: number, z: number, y = 0): { yaw: number; pitch: number } {
+  const dx = x - livePlayer.x;
+  const dz = z - livePlayer.z;
+  const a = Math.atan2(dx, dz) - liveBody.yaw;
+  _gaze.yaw = Math.atan2(Math.sin(a), Math.cos(a));
+  _gaze.pitch = -Math.atan2(y, Math.max(0.6, Math.hypot(dx, dz)));
+  return _gaze;
+}
+/** The nearest other player ahead or beside, within GAZE.near: their id, or null */
+function nearestFace(): string | null {
+  let best: string | null = null;
+  let bestD: number = GAZE.near;
+  for (const p of crowd.people.values()) {
+    if (!p.placed || p.away) continue;
+    const d = Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z);
+    if (d < bestD && d > 0.3 && Math.abs(gazeAt(p.x, p.z).yaw) < GAZE.wide) {
+      best = p.id;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** The player's own student, posed from the controller's state */
 export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style, lanyard, isMovingRef, isRunningRef, paceRef, fadeRef, sitRef }) => {
+  const saved = useStore(myLook);
+  const look = useMemo(() => saved ?? defaultLook(style), [saved, style]);
   const { body, blob } = useMemo(() => {
-    const mesh = createAvatarMesh([playerLook(accentColor, style, false)]);
+    const mesh = createAvatarMesh([playerLook('#7fb9c6', 'boy', false)]);
     mesh.setMatrixAt(0, IDENTITY);
     mesh.name = 'player-avatar';
     mesh.frustumCulled = false;
@@ -114,14 +138,17 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     shadow.setMatrixAt(0, IDENTITY);
     shadow.frustumCulled = false;
     return { body: mesh, blob: shadow };
-  }, [accentColor, style]);
+  }, []);
 
-  // The hero (heroRig.ts): the photo-mapped body in place of the 'boy' look, one draw call as before. `?hero=0` keeps the old body.
-  // The instanced body above is still posed (cheap, never drawn then), so every channel stays as it was if the hero is switched off
-  const hero = useMemo(() => (style === 'boy' && heroEnabled() ? createHeroRig() : null), [style]);
+  // The articulated avatar (heroRig.ts), whatever the look: one draw call. `?hero=0` keeps the old body. The instanced body above is still
+  // posed (cheap, never drawn then), so every channel stays as it was if the hero is switched off
+  const hero = useMemo(() => (heroEnabled() ? createHeroRig() : null), []);
   useEffect(() => () => hero?.dispose(), [hero]);
+  /** its own momentum: the stride, the lean, the lag of a turn, the give of the knees, the eyes (avatar/gait.ts) */
+  const walk = useMemo(() => new Locomotion(0.6), []);
+  const gaze = useMemo(() => ({ next: 0, who: null as string | null }), []);
   const heroPose = useMemo<HeroPose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0.6, steady: false }), []);
-  const kick = useMemo(() => ({ t: -1, seen: heroActions.kick, hold: heldKick(), speed: 0 }), []);
+  const kick = useMemo(() => ({ t: -1, seen: heroActions.kick, hold: heldKick() }), []);
   const shutter = useMemo(() => ({ seen: selfieRig.shots, at: -1e9 }), []);
   // K kicks with every look (Oru Kal's stone listens to the same count); only the hero swings a leg, the old body lunges
   useEffect(() => {
@@ -138,9 +165,15 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
 
   // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
   const hat = useStore(santaHat) || SHOT_HAT;
+  const wear = useStore(playerWear) | SHOT_WEAR;
   useEffect(() => {
-    setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
-  }, [body, accentColor, style, lanyard, hat]);
+    setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat, look), 0);
+  }, [body, accentColor, style, lanyard, hat, look]);
+  // the hero is dressed when something changes (a new mesh, a new texture), never in a frame's own time
+  useLayoutEffect(() => {
+    const d: HeroDressing = { look, style, shirt: accentColor, wear, hat, cap: accentColor, id: lanyard };
+    hero?.dress(d);
+  }, [hero, look, style, accentColor, wear, hat, lanyard]);
 
   // The snack in the hand (canteen/carry.ts): placed on the palm every frame from the same numbers that pose the arm, so it never lags
   const held = useMemo(createHeldSnackMesh, []);
@@ -246,7 +279,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     motion.land += dt;
     const landing = motion.land < LOCOMOTION.landSeconds ? Math.sin((Math.PI * motion.land) / LOCOMOTION.landSeconds) * motion.hard : 0;
 
-    kick.speed += (Math.min(16, Math.hypot(side, ahead)) - kick.speed) * (1 - Math.exp(-8 * dt));
+    const pace = Math.min(16, Math.hypot(side, ahead));
     // on a cycle (world/bicycle.ts): up onto the saddle and down off it in about a third of a second; the legs pedal instead of striding
     bikeLive.amount += ((bikeLive.on && !lg ? 1 : 0) - bikeLive.amount) * (1 - Math.exp(-11 * dt));
     const ride = bikeLive.amount < 0.005 ? 0 : bikeLive.amount;
@@ -270,7 +303,8 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // Ground League: ducked or kneeling, the gear in the hand instead of a snack, the jersey taking the other team's colour
     league.crouch += ((lg ? (leagueBody.down ? 1 : leagueBody.crouch) : 0) - league.crouch) * (1 - Math.exp(-14 * dt));
     league.down += ((lg && leagueBody.down ? 1 : 0) - league.down) * (1 - Math.exp(-8 * dt));
-    const ducked = Math.max(sitRef.current, league.crouch, LOCOMOTION.landBend * landing);
+    // (the hero's own knees give on a landing, its feet stay down: gait.ts `dip`)
+    const ducked = Math.max(sitRef.current, league.crouch, hero ? 0 : LOCOMOTION.landBend * landing);
     // the old body has no pedals to reach: it sits, lifted to the saddle as onto a bench
     const oldRide = hero ? 0 : ride;
     // the aiming arm: up quickly, down gently (MatchScene keeps it up a moment after the last splash)
@@ -319,7 +353,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     }
     const drop = CROUCH_DROP * (lg ? league.crouch : 0);
     leagueBody.crouchShown = drop / CROUCH_DROP;
-    const dip = LOCOMOTION.landDrop * landing;
+    const dip = hero ? 0 : LOCOMOTION.landDrop * landing;
     if (body3.current) {
       body3.current.position.y = -PLAYER_REST_HEIGHT - drop - dip + (BIKE.saddle[1] + SEATED_LIFT) * oldRide + (old ? old.hop : 0);
       body3.current.rotation.x = 0.38 * league.down;
@@ -333,7 +367,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       league.tinted = true;
     } else if (league.tinted) {
       league.tinted = false;
-      setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
+      setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat, look), 0);
     }
     // a kick: asked for (K, heroKick()) when free to (not in a match, not on a seat), or held still for a shot (`?kick=`). A press in the
     // kick's follow-through starts the next one, so a dribble never waits for the leg to come down
@@ -352,10 +386,25 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       body3.current.rotation.x -= 0.1 * k;
     }
     if (hero) {
+      // ---- momentum: the stride turns by the ground really covered, so a planted foot stays where it was put
+      const afoot = ride < 0.5 && sitRef.current < 0.3;
+      const chased = ptSight.state !== 'off';
+      const now = frame.clock.elapsedTime;
+      if (now >= gaze.next) {
+        gaze.next = now + GAZE.every;
+        gaze.who = lg ? null : nearestFace();
+      }
+      // PT Sir first (a look over the shoulder, eyes ahead again), then whoever stands near
+      const friend = gaze.who ? crowd.people.get(gaze.who) : undefined;
+      const glance = chased && (ptSight.state === 'spotted' || now % GAZE.glanceEvery < GAZE.glance);
+      const at = glance ? gazeAt(ptSight.x, ptSight.z) : !chased && friend && pace < 6 ? gazeAt(friend.x, friend.z, friend.y + PLAYER_REST_HEIGHT - livePlayer.y) : null;
+      const mood: Mood = ptSight.state === 'spotted' ? 'startled' : chased || lg ? 'focus' : 'normal';
+      const m = walk.step(dt, { speed: afoot ? pace : 0, yaw: liveBody.yaw, moving: afoot && pace > 0.35, back: league.back > 0.5, grounded: liveBody.grounded || !afoot, look: at, mood });
       Object.assign(heroPose, {
-        phase: state.phase,
-        amount: state.amount,
-        speed: kick.speed,
+        motion: m,
+        phase: m.phase,
+        amount: 0.85 * m.amount,
+        speed: m.speed,
         sit: ducked,
         seat: sitRef.current,
         arm: lg ? leagueArm : hand.arm,
@@ -382,9 +431,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         emoteT: show.t,
       });
       if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
-        const at = GREET_HAND[greet.kind];
-        const m = greetHandMotion(greet.kind, greet.together, greet.t);
-        heroPose.greetHand = _greetHand.set(at.x, at.y + m.dy, at.z + m.dz);
+        const hand = GREET_HAND[greet.kind];
+        const go = greetHandMotion(greet.kind, greet.together, greet.t);
+        heroPose.greetHand = _greetHand.set(hand.x, hand.y + go.dy, hand.z + go.dz);
       }
       // the phone arm runs out of the picture's bottom edge, to the hand that is holding the lens (selfie.ts)
       const group = body3.current;
@@ -395,12 +444,11 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         _lensQ.copy(group.getWorldQuaternion(_bodyQ).invert()).multiply(selfieRig.quat);
         heroPose.selfieHand = selfieArmTarget(_phoneHand, _lens, _lensQ, selfieRig.aspect, heroShoulderP(_shoulder), heroArmLength());
       }
-      if (SHOT_GAIT) Object.assign(heroPose, SHOT_GAIT);
+      if (SHOT_GAIT) Object.assign(heroPose, SHOT_GAIT, { motion: null });
       poseHero(hero, heroPose);
       const u = hero.uniforms;
-      dressHero(u, playerWear.get() | SHOT_WEAR, hat, accentColor);
+      heroFace(u, m, show.w > 0.3 || selfie > 0.3 || greetArm > 0.4 || greet.kind === 'selfie');
       u.uFade.value = Math.max(0, fadeRef.current);
-      u.uNoId.value = lanyard ? 0 : 1;
       u.uTint.value = lg ? 1 : 0;
       if (lg) u.uShirt.value.copy(_jersey);
       // under the gazebo's lamp after dark (Sheru Bhai's lounge) the hero is lit warm too: the shader scales its night warmth by it

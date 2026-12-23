@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GeoBuilder, type P3 } from '../world/geo';
-import { HeroCrowd, heroLookOf } from '../characters/heroCrowd';
+import { HeroCrowd } from '../characters/heroCrowd';
+import { crowdLook } from '../avatar/crowdLook';
+import type { AvatarLookSpec } from '../avatar/spec';
+import type { MotionInput } from '../avatar/gait';
 import { heroEnabled, heroHand, type HeroPose, type HeroRig } from '../characters/heroRig';
 import { carryHand, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarShirt, setAvatarSit, setAvatarStride, raisedArm, raisedTilt, type AvatarLook } from '../characters/avatarMesh';
 import { DRUM, TEAM_COLOURS, type Team } from './arenaLayout';
@@ -36,6 +39,13 @@ const CROUCH_DROP = 0.3;
 const HAIR = ['#231d1a', '#2b211c', '#1a1514', '#3a2a20'];
 const SKIN = ['#c98f68', '#a8714f', '#d9a47e', '#8e5d3f', '#b98260'];
 const GIRLS = new Set(['Divya', 'Meena', 'Priya']);
+
+/** An athlete's look on the articulated avatar: a face and hair of their own, in the match kit (a tee, dark track pants, sneakers, no bag or ID) */
+export const athleteStyle = (name: string): 'girl' | 'boy' => (GIRLS.has(name) ? 'girl' : 'boy');
+export function athleteLook(name: string, i: number): AvatarLookSpec {
+  const look = crowdLook(`${name}-${i}`, athleteStyle(name));
+  return { ...look, outfit: 4, bottom: i % 2 ? 2 : 0, shoes: 1, bag: 0, id: 0, glasses: look.glasses === 2 ? 0 : look.glasses };
+}
 
 /** A bot's kit: the team jersey, track pants, no bag */
 export function botLook(team: Team, name: string, i: number): AvatarLook {
@@ -396,15 +406,16 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
   const slotOf = new Map<number, number>(othersOf.map((n, i) => [n.id, i]));
   const bots = add(createAvatarMesh(othersOf.map((n, i) => botLook(n.team, n.name, i))), 'league-bots');
   owned.push({ dispose: () => bots.dispose() });
-  // the others as the hero in their team's jersey, one draw call each (bots named as girls keep the classic body, as do all with `?hero=0`);
-  // the instanced mesh is drawn only while somebody is still on it
+  // the others as the articulated avatar in their team's jersey, one draw call each (`?hero=0` keeps the classic body); the instanced mesh is
+  // drawn only while somebody is still on it (the first moments, while they are dressed one a frame)
   const heroes = heroEnabled() ? new HeroCrowd(BOTS) : null;
   if (heroes) {
     heroes.group.name = 'league-heroes';
     group.add(heroes.group);
     owned.push(heroes);
   }
-  const heroOk = othersOf.map((n) => !GIRLS.has(n.name));
+  const botDress = othersOf.map((n, i) => ({ look: athleteLook(n.name, i), style: athleteStyle(n.name), shirt: TEAM_COLOURS[n.team].jersey, id: false, tint: new THREE.Color() }));
+  const botMove: MotionInput = { speed: 0, yaw: 0, moving: false, mood: 'focus' };
   const botPose: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: true };
   const blobs = add(createBlobMesh(BOTS), 'league-bot-shadows', 7);
   owned.push({ dispose: () => blobs.dispose() }, blobs.geometry, blobs.material as THREE.Material);
@@ -579,10 +590,13 @@ export function createMatchVisuals(names: Array<{ team: Team; name: string }>, h
         _c.set(TEAM_COLOURS[a.team].jersey).lerp(_c2.set(SPLASH[a.splashedBy]), Math.min(0.85, (1 - a.clean / 100) * 0.85));
         setAvatarShirt(bots, i, _c.r, _c.g, _c.b);
         let rig: HeroRig | null = null;
-        if (heroes && heroOk[i]) {
-          Object.assign(botPose, { phase: phase[i], amount: stride[i], speed: a.speed, sit: crouch[i], arm, time, idle: i });
+        if (heroes) {
+          Object.assign(botPose, { sit: crouch[i], arm, time, idle: i });
+          const on = a.state === 'play';
+          Object.assign(botMove, { speed: on ? a.speed : 0, yaw: a.heading, moving: on && a.speed > 0.4 });
+          botDress[i].tint.copy(_c);
           const away = me ? Math.hypot(a.x - me.x, a.z - me.z) : 0;
-          rig = heroes.draw(`athlete-${othersOf[i].id}`, _p, _q, botPose, { shirt: _c, tint: 1, id: false, hat: false, wear: 0, look: heroLookOf(`${othersOf[i].name}-${i}`) }, away);
+          rig = heroes.draw(`athlete-${othersOf[i].id}`, _p, _q, botPose, botDress[i], away, true, botMove, dt);
         }
         if (rig) bots.setMatrixAt(i, ZERO);
         else classic++;

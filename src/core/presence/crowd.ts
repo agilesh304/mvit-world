@@ -1,4 +1,5 @@
 import type { AvatarStyle } from '../characters/avatarMesh';
+import { lookFromYaw, plainYaw, sameLook, type AvatarLookSpec } from '../avatar/spec';
 import { WEAR_MASK } from '../data/wardrobe';
 import { BIKE_RETURN, RIDER, newRide, stepRide, type RideState } from '../world/bicycle';
 import { HOP, bikeUnder, carrierSeat, type SeatSpot } from './pillion';
@@ -102,6 +103,8 @@ export const SNAP_FLASH = 0.7;
 export interface LivePerson {
   id: string;
   card: LiveCard;
+  /** what they look like (avatar/spec.ts), as their page says; null from an older page */
+  look: AvatarLookSpec | null;
   x: number;
   y: number;
   z: number;
@@ -348,7 +351,7 @@ export class LiveCrowd {
         const spare = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id));
         if (spare) this.people.delete(spare.id);
       }
-      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, emote: 0, emoteTurn: 0, emoteAgo: 1e9, emoteShow: newEmoteShow(), inMatch: false, heldUntil: 0 });
+      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, look: null, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, emote: 0, emoteTurn: 0, emoteAgo: 1e9, emoteShow: newEmoteShow(), inMatch: false, heldUntil: 0 });
     }
   }
 
@@ -385,9 +388,13 @@ export class LiveCrowd {
     return gone;
   }
 
-  place(id: string, row: PoseRow): void {
+  place(id: string, sent: PoseRow): void {
     const p = this.people.get(id);
     if (!p) return;
+    // the heading carries their look, whole turns on top (avatar/spec.ts); a page that sends none keeps what is known
+    const look = lookFromYaw(sent[3]);
+    if (look && !sameLook(look, p.look)) p.look = look;
+    const row: PoseRow = [sent[0], sent[1], sent[2], plainYaw(sent[3]), sent[4]];
     p.sleighSeat = readSleighSeat(row[4]);
     p.sparkler = (row[4] & SPARKLER) !== 0;
     p.inMatch = (row[4] & IN_MATCH) !== 0;

@@ -1,3 +1,4 @@
+import { ELBOW_STRAIGHT } from '../avatar/skeleton';
 import { emoteKind, type EmoteKind } from '../presence/emotes';
 
 /**
@@ -65,8 +66,8 @@ const POSES: Record<EmoteKind, (t: number, o: EmotePose) => void> = {
     o.lean = mix(-0.1 * wind, 0.25, out) + 0.05 * over + 0.06 * jab;
     o.twist = mix(-0.25 * wind, 0.3, out) + 0.05 * jab;
     o.drop = 0.075 * out + 0.012 * jab;
-    // the arm is level whatever the back does: a quarter turn, less the lean; and straight ahead, whatever the shoulders do
-    const level: ArmPose = [-1.52 - o.lean, 0.1 - o.twist, 0, -0.02 - 0.42 * jab * (1 - jab), 0];
+    // the arm is level whatever the back does: a quarter turn, less the lean; straight ahead, whatever the shoulders do; and dead straight itself
+    const level: ArmPose = [-1.56 - o.lean, 0.1 - o.twist, 0, ELBOW_STRAIGHT - 0.03 - 0.42 * jab * (1 - jab), 0];
     mixArm(o.right, COCKED, level, out);
     o.left = [...ON_HIP];
     // the eyes stay on whoever did it, the chin stuck out
