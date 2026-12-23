@@ -37,10 +37,11 @@ export const SURF = {
   /** Fish-scale cobbles of the APJ plaza. u, v in metres */
   FAN: 18,
   /**
-   * The rotunda's lobby seen through its glass (`ROTUNDA_LOBBY`): interior mapping, no room is built. u, v in metres along and up the glass;
-   * seed 1 is the entrance's front (its doors drawn on it), 2 the rest
+   * The entrance lobby seen through its glass (`ROTUNDA_LOBBY`): interior mapping, no room is built. u, v in metres along and up the glass
    */
   LOBBY: 19,
+  /** Metal composite panels (the main block's maroon): smooth, with fine upright joints every `seed` units of u. seed 0 = no joints */
+  PANEL: 20,
 } as const;
 
 const _a = new THREE.Vector3();
@@ -172,6 +173,27 @@ export class GeoBuilder {
     return this.tri(i, i + 1, i + 2).tri(i, i + 2, i + 3);
   }
 
+  /** The same quad with its corners darkened by `k` (1 = unshaded): soft contact shade baked in, at no extra triangle */
+  quadShaded(a: P3, b: P3, c: P3, d: P3, k: readonly [number, number, number, number], uv?: readonly [P2, P2, P2, P2]): this {
+    const at = this.pos.length / 3;
+    this.quad(a, b, c, d, uv);
+    k.forEach((f, i) => { for (let j = 0; j < 3; j++) this.col[(at + i) * 3 + j] *= f; });
+    return this;
+  }
+
+  /** Everything `o` holds, added after what is here */
+  append(o: GeoBuilder): this {
+    const from = this.pos.length / 3;
+    const add = (to: number[], more: readonly number[], shift = 0) => { for (const v of more) to.push(v + shift); };
+    add(this.pos, o.pos);
+    add(this.nor, o.nor);
+    add(this.uvs, o.uvs);
+    add(this.col, o.col);
+    add(this.srf, o.srf);
+    add(this.idx, o.idx, from);
+    return this;
+  }
+
   /** Box centred at (cx, cz) standing on y0. The bottom face is skipped unless asked for */
   box(cx: number, y0: number, cz: number, w: number, h: number, d: number, faces: BoxFaces = {}): this {
     const { top = true, bottom = false, front = true, back = true, right = true, left = true } = faces;
@@ -200,8 +222,8 @@ export class GeoBuilder {
     return this.pop();
   }
 
-  /** Flat polygon facing up at height y (any winding) */
-  poly(pts: readonly P2[], y: number, holes: ReadonlyArray<readonly P2[]> = []): this {
+  /** Flat polygon facing up at height y (any winding); `down` turns it over (a ceiling, a soffit) */
+  poly(pts: readonly P2[], y: number, holes: ReadonlyArray<readonly P2[]> = [], down = false): this {
     const contour = pts.map(([x, z]) => new THREE.Vector2(x, -z));
     const holeV = holes.map((h) => h.map(([x, z]) => new THREE.Vector2(x, -z)));
     if (THREE.ShapeUtils.isClockWise(contour)) contour.reverse();
@@ -209,8 +231,8 @@ export class GeoBuilder {
     const faces = THREE.ShapeUtils.triangulateShape(contour, holeV);
     const all = [contour, ...holeV].flat();
     const base = this.pos.length / 3;
-    for (const p of all) this.vert([p.x, y, -p.y], [0, 1, 0], p.x, p.y);
-    for (const [a, b, c] of faces) this.tri(base + a, base + b, base + c);
+    for (const p of all) this.vert([p.x, y, -p.y], [0, down ? -1 : 1, 0], p.x, p.y);
+    for (const [a, b, c] of faces) down ? this.tri(base + a, base + c, base + b) : this.tri(base + a, base + b, base + c);
     return this;
   }
 

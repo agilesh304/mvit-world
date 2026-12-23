@@ -5,6 +5,7 @@ import { buildCampus } from './build';
 import { AUD, DINING } from './build/auditorium';
 import { AVENUE_SIGN, CANTEEN_MENU, CANTEEN_SIGN } from './build/canteen';
 import { SIGN_WALL } from './build/gate';
+import { BLOCK_REACH, blockDistance, blockLevel, blockLod, createParts, partCount, partsCaster, type BlockLevel } from './build/mainBlock/mainBlockLOD';
 import {
   BROADLEAF_CANOPY, PALM_CANOPY, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry, createShrubGeometry, buildFoliagePlan, liveCanopies, liveShrubs, shrubPosts,
   type FoliagePlan, type PlantPlacement,
@@ -14,7 +15,7 @@ import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
 import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
-  createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
+  createPartsMaterial, createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_POSTER, STAND_SIZE, atCanteen } from './newsStands';
@@ -122,12 +123,13 @@ export function shadowProxy(chunks: Record<string, THREE.BufferGeometry>): THREE
   for (const [id, g] of Object.entries(chunks)) {
     if (id === 'ground') continue;
     const P = g.attributes.position;
-    const S = g.attributes.surf;
+    const S = g.attributes.surf as THREE.BufferAttribute | undefined;
     const I = g.index!;
     const at = new Int32Array(P.count).fill(-1);
-    for (let i = 0; i < I.count; i += 3) {
+    const end = Math.min(I.count, g.drawRange.count); // the main block casts without its close-up detail
+    for (let i = 0; i < end; i += 3) {
       const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)];
-      if (t.every((v) => S.getX(v) === SURF.LAMP)) continue;
+      if (S && t.every((v) => S.getX(v) === SURF.LAMP)) continue;
       if (Math.max(...t.map((v) => P.getY(v))) < FLAT) continue;
       for (const v of t) {
         if (at[v] < 0) {
@@ -320,13 +322,26 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const joined = own(join(JOINED_CHUNKS.map((id) => chunks[id]), ['position', 'normal', 'uv', 'color', 'surf']));
   for (const id of JOINED_CHUNKS) delete chunks[id];
   chunks[JOINED_CHUNKS[0]] = joined;
+  // The main block's mesh is this scene's own view of the shared buffers: its draw range is the level of detail (mainBlockLOD.ts)
+  const block = campus.mainBlock;
+  const blockNear = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(block.near.attributes)) blockNear.setAttribute(name, a);
+  blockNear.setIndex(block.near.index);
+  blockNear.boundingSphere = block.near.boundingSphere;
+  blockNear.setDrawRange(0, block.coreCount);
+  chunks.mainBlock = blockNear;
   for (const [id, geometry] of Object.entries(chunks)) {
     // The ground fills most of the screen, so it draws after the buildings that hide it
     const mesh = add(new THREE.Mesh(geometry, surface), id === 'ground' ? 2 : 0);
     mesh.name = `chunk-${id}`;
     mesh.receiveShadow = shadows; // the shadow proxy below casts for every chunk
   }
-  const proxy = add(new THREE.Mesh(own(shadowProxy(chunks)), own(new THREE.MeshBasicMaterial())));
+  const blockParts = add(own(createParts(block.parts, own(createPartsMaterial(highDetail))))) as THREE.InstancedMesh;
+  own(blockParts.geometry);
+  blockParts.name = 'main-block-parts';
+  blockParts.receiveShadow = shadows;
+  const casting = partsCaster(block.parts.slice(0, partCount(block.parts, 'mid', highDetail)));
+  const proxy = add(new THREE.Mesh(own(shadowProxy({ ...chunks, blockParts: casting })), own(new THREE.MeshBasicMaterial())));
   proxy.name = 'shadow-proxy';
   proxy.layers.set(SHADOW_LAYER);
   proxy.castShadow = shadows;
@@ -456,11 +471,28 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const shrubNear = new Array<boolean>(shrubs.length).fill(true);
   let firstDetail = true;
   const lodAt = new THREE.Vector3(Infinity, 0, 0);
+  const blockMesh = part('chunk-mainBlock');
+  const blockReach = highDetail ? BLOCK_REACH.full : BLOCK_REACH.fast;
+  const blockAt = new THREE.Vector3(Infinity, 0, 0);
+  let blockIs: BlockLevel | null = null;
+  /** Near, mid or far: the same mesh object throughout, so there is never a moment with two blocks or none */
+  const updateBlock = (camera: THREE.Vector3) => {
+    if (!Number.isFinite(camera.x + camera.y + camera.z) || (blockIs && !blockLod.force && blockAt.distanceToSquared(camera) < 1)) return;
+    blockAt.copy(camera);
+    const level = blockLod.force ?? blockLevel(blockDistance(camera.x, camera.y, camera.z), blockIs ?? 'mid', blockReach);
+    if (level === blockIs) return;
+    blockIs = level;
+    blockMesh.geometry = level === 'far' ? block.far : blockNear;
+    blockNear.setDrawRange(0, level === 'near' ? Infinity : block.coreCount);
+    blockParts.count = partCount(block.parts, level, highDetail);
+    blockParts.visible = !keep && level !== 'far';
+  };
   const updateDetail = (camera: THREE.Vector3) => {
     view.camera.copy(camera);
     view.drone = detailView.drone;
     for (const [mesh, spec] of zoned) mesh.visible = !keep && zoneDrawn(spec, view);
     SIGN_SHEETS.forEach((k, i) => { signShown[i] = !sheetZones[k] || zoneDrawn(sheetZones[k], view) ? 1 : 0; });
+    updateBlock(camera);
     if (!Number.isFinite(camera.x + camera.y + camera.z) || lodAt.distanceToSquared(camera) < 9) return;
     lodAt.copy(camera);
     let changed = false;
@@ -529,6 +561,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     // plants and zones look again from wherever the camera is now
     firstDetail = true;
     lodAt.set(Infinity, 0, 0);
+    blockIs = null;
   };
 
   return {

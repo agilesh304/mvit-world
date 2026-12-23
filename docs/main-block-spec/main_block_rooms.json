@@ -1,0 +1,657 @@
+{
+ "_readme": "Rooms of the MVIT main block, from the hanging wing signs and door signs in the college video https://youtu.be/rQL1SXP3Mfs. name null = not seen, do not invent one. Which side of the corridor a room is on, and its size, are not known.",
+ "numbering": {
+  "order": "A, then B, then C on every floor",
+  "alongCorridor": {
+   "A": "highest number is nearest the lobby (208 and 305 are the first doors)",
+   "B": "lowest number is nearest the lobby (inferred)",
+   "C": "lowest number is nearest the lobby (213 is the first door)"
+  }
+ },
+ "directoryBoard": {
+  "note": "Text on the lobby board, for the in-game sign. It is older than the wing signs in places.",
+  "G": {
+   "A": [
+    "Chairman Office",
+    "Principal Office",
+    "Conference Hall",
+    "Placement Cell",
+    "Examination Cell",
+    "Fluid Mechanics Lab"
+   ],
+   "B": [
+    "Administrative Office",
+    "Auditorium",
+    "General Store"
+   ],
+   "C": [
+    "International Admission Office",
+    "Dept of Mechanical Engineering",
+    "Physical Director Room",
+    "Canteen"
+   ]
+  },
+  "1": {
+   "A": [
+    "Dept of MBA",
+    "Electronic Devices Lab",
+    "Microprocessor Lab"
+   ],
+   "B": [
+    "Central Library"
+   ],
+   "C": [
+    "Audio Visual Room",
+    "Digital Library",
+    "CAD Lab",
+    "Mechanical Labs & Lecture Halls"
+   ]
+  },
+  "2": {
+   "A": [
+    "Dept of ECE",
+    "ECE Labs & Lecture Halls"
+   ],
+   "B": [
+    "Simulation Lab",
+    "Advanced Communication Lab"
+   ],
+   "C": [
+    "Dept of EEE",
+    "EEE Labs & Lecture Halls",
+    "Workshop"
+   ]
+  },
+  "3": {
+   "A": [
+    "CSE Labs & Lecture Halls",
+    "Computer Lab II",
+    "Canteen & Xerox"
+   ],
+   "B": [
+    "Dept of Information Technology",
+    "Computer Lab III"
+   ],
+   "C": [
+    "Dept of CSE",
+    "R&D Lab",
+    "Electronic Circuits Lab"
+   ]
+  },
+  "4": {
+   "A": [
+    "Dept of Science & Humanities (I Year)",
+    "Drawing Hall"
+   ],
+   "B": [
+    "Computer Lab First Year",
+    "NSS Cell & Department Library"
+   ],
+   "C": [
+    "Physics Lab",
+    "Chemistry Lab",
+    "Tutorial Hall",
+    "Conference Hall"
+   ]
+  }
+ },
+ "signColours": {
+  "A": "#E2466A",
+  "B": "#2E9BE0",
+  "C": "#5DBB3F",
+  "lobbyBoardC": "#A9CC2E"
+ },
+ "floors": {
+  "G": {
+   "A": {
+    "status": "sign read",
+    "signAt": "1:35",
+    "rooms": [
+     {
+      "no": "G01",
+      "name": "Conference Hall"
+     },
+     {
+      "no": "G02",
+      "name": "Principal Office"
+     },
+     {
+      "no": "G03",
+      "name": "Food Analysis Laboratory"
+     },
+     {
+      "no": "G04",
+      "name": "Thermal Engineering Lab"
+     },
+     {
+      "no": "G05",
+      "name": "Placement Cell"
+     },
+     {
+      "no": "G06",
+      "name": "Fluid Mechanics Machinery Lab"
+     }
+    ]
+   },
+   "B": {
+    "status": "sign read",
+    "signAt": "6:39",
+    "rooms": [
+     {
+      "no": "G07",
+      "name": "General Stores"
+     },
+     {
+      "no": "G08",
+      "name": "Administrative Office"
+     },
+     {
+      "no": "G09",
+      "name": "Auditorium"
+     }
+    ],
+    "unnumbered": [
+     "Exam Cell",
+     "Boys Rest Room",
+     "Girls Rest Room"
+    ]
+   },
+   "C": {
+    "status": "sign read",
+    "signAt": "8:48",
+    "rooms": [
+     {
+      "no": "G10",
+      "name": "Material Testing & Metallurgy Lab / Dynamics of Machine Lab"
+     },
+     {
+      "no": "G11",
+      "name": "Department of Mechanical Engineering"
+     },
+     {
+      "no": "G12",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "G13",
+      "name": "Food Microbiology Laboratory"
+     },
+     {
+      "no": "G14",
+      "name": "International Admission Office / CGC / Alumni Cell"
+     },
+     {
+      "no": "G15",
+      "name": "Electrical Machines Lab"
+     },
+     {
+      "no": "G16",
+      "name": "Manufacturing Process Lab"
+     },
+     {
+      "no": "G17",
+      "name": "Canteen"
+     }
+    ],
+    "unnumbered": [
+     "Boys Rest Room",
+     "Girls Rest Room"
+    ],
+    "note": "A door sign at 9:49 reads G14 Food Processing & Preservation Lab, so G14 has changed use or shares its number. Ask the college."
+   }
+  },
+  "1": {
+   "A": {
+    "status": "partly read",
+    "rooms": [
+     {
+      "no": "101",
+      "name": null
+     },
+     {
+      "no": "102",
+      "name": "Store Room"
+     },
+     {
+      "no": "103",
+      "name": "Micro Processor Lab"
+     },
+     {
+      "no": "104",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "105",
+      "name": "Electronic Devices Lab"
+     },
+     {
+      "no": "106",
+      "name": null
+     },
+     {
+      "no": "107",
+      "name": null
+     }
+    ],
+    "unnumbered": [
+     "Department of Management Studies (MBA)"
+    ],
+    "note": "From door signs at 14:42 to 15:29. The wing sign is not shown close up."
+   },
+   "B": {
+    "status": "directory only",
+    "rooms": [
+     {
+      "no": "108",
+      "name": "Central Library"
+     }
+    ],
+    "note": "The number 108 is inferred: C starts at 109. Library shown 13:17 to 14:02."
+   },
+   "C": {
+    "status": "sign read",
+    "signAt": "15:52",
+    "rooms": [
+     {
+      "no": "109",
+      "name": "Audio Visual Room & Digital Library"
+     },
+     {
+      "no": "110",
+      "name": "Business Analytics & Skill Development Lab"
+     },
+     {
+      "no": "111",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "112",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "113",
+      "name": "Mechanical Measurements and Metrology Lab"
+     },
+     {
+      "no": "114",
+      "name": "Department of Robotics and Automation"
+     },
+     {
+      "no": "115",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "116",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "117",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "118",
+      "name": "Staff Room & Department Library"
+     },
+     {
+      "no": "119",
+      "name": "Staff Room"
+     }
+    ],
+    "unnumbered": [
+     "Staff Gents and Ladies Rest Rooms",
+     "Student Boys and Girls Rest Rooms",
+     "Drinking Water"
+    ]
+   }
+  },
+  "2": {
+   "A": {
+    "status": "sign read",
+    "signAt": "19:37",
+    "rooms": [
+     {
+      "no": "201",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "202",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "203",
+      "name": "Communication Lab"
+     },
+     {
+      "no": "204",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "205",
+      "name": "Digital Lab / Hardware Lab"
+     },
+     {
+      "no": "206",
+      "name": "Department of ECE / IQAC Office"
+     },
+     {
+      "no": "207",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "208",
+      "name": "Incubation Cell"
+     }
+    ],
+    "unnumbered": [
+     "Drinking Water"
+    ],
+    "note": "One door sign near 21:49 looked like 202 Hardware Lab, but the wing sign says 202 Lecture Hall and 205 Hardware Lab. The wing sign is used."
+   },
+   "B": {
+    "status": "partly read",
+    "rooms": [
+     {
+      "no": "209",
+      "name": null
+     },
+     {
+      "no": "210",
+      "name": null
+     },
+     {
+      "no": "211",
+      "name": "Advanced Communication Lab"
+     },
+     {
+      "no": "212",
+      "name": null
+     }
+    ],
+    "unnumbered": [
+     "Simulation Lab (number not seen)"
+    ],
+    "note": "211 from the door sign at 22:43."
+   },
+   "C": {
+    "status": "sign read",
+    "signAt": "23:22",
+    "rooms": [
+     {
+      "no": "213",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "214",
+      "name": "Department of EEE"
+     },
+     {
+      "no": "215",
+      "name": "Micro Processor Lab"
+     },
+     {
+      "no": "216",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "217",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "218",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "219",
+      "name": "Basic Electrical and Electronics Lab / Measurement and Control Lab"
+     },
+     {
+      "no": "220",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "221",
+      "name": "Workshop Practice Lab"
+     },
+     {
+      "no": "222",
+      "name": "Staff Room"
+     },
+     {
+      "no": "223",
+      "name": "Lecture Hall"
+     }
+    ],
+    "unnumbered": [
+     "Boys Rest Room",
+     "Girls Rest Room",
+     "Drinking Water"
+    ]
+   }
+  },
+  "3": {
+   "A": {
+    "status": "sign read",
+    "signAt": "26:45",
+    "rooms": [
+     {
+      "no": "301",
+      "name": "Computer Lab II"
+     },
+     {
+      "no": "302",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "303",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "304",
+      "name": "Staff Room & Department Library"
+     },
+     {
+      "no": "305",
+      "name": "Lecture Hall"
+     }
+    ],
+    "unnumbered": [
+     "Drinking Water"
+    ],
+    "note": "The directory also puts a Canteen & Xerox counter on this floor; shown 26:35 to 26:44."
+   },
+   "B": {
+    "status": "sign read",
+    "signAt": "28:05",
+    "rooms": [
+     {
+      "no": "306",
+      "name": "Staff Room & Department Library"
+     },
+     {
+      "no": "307",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "308",
+      "name": "Computer Lab III"
+     },
+     {
+      "no": "309",
+      "name": "Department of Information Technology & Staff Room"
+     }
+    ],
+    "unnumbered": [
+     "Girls Rest Room",
+     "Drinking Water"
+    ]
+   },
+   "C": {
+    "status": "sign read",
+    "signAt": "29:43",
+    "rooms": [
+     {
+      "no": "310",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "311",
+      "name": "Department of CSE"
+     },
+     {
+      "no": "312",
+      "name": "R&D Lab"
+     },
+     {
+      "no": "313",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "314",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "315",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "316",
+      "name": "Seminar Hall"
+     },
+     {
+      "no": "317",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "318",
+      "name": "Electronic Lab / Digital Lab"
+     },
+     {
+      "no": "319",
+      "name": "Staff Room"
+     },
+     {
+      "no": "320",
+      "name": "Lecture Hall"
+     }
+    ],
+    "unnumbered": [
+     "Boys Rest Room",
+     "Girls Rest Room",
+     "Drinking Water"
+    ]
+   }
+  },
+  "4": {
+   "A": {
+    "status": "directory only",
+    "rooms": [
+     {
+      "no": "401",
+      "name": null
+     },
+     {
+      "no": "402",
+      "name": null
+     },
+     {
+      "no": "403",
+      "name": null
+     },
+     {
+      "no": "404",
+      "name": null
+     },
+     {
+      "no": "405",
+      "name": null
+     },
+     {
+      "no": "406",
+      "name": null
+     }
+    ],
+    "unnumbered": [
+     "Department of Science & Humanities (I Year)",
+     "Drawing Hall"
+    ],
+    "note": "Numbers 401 to 406 are inferred: B starts at 407. The wing sign was not found in the video."
+   },
+   "B": {
+    "status": "sign read",
+    "signAt": "35:29",
+    "rooms": [
+     {
+      "no": "407",
+      "name": "Staff Room"
+     },
+     {
+      "no": "408",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "409",
+      "name": "Computer Lab I Year / Language Lab"
+     },
+     {
+      "no": "410",
+      "name": "Lecture Hall"
+     }
+    ],
+    "unnumbered": [
+     "Boys Rest Room",
+     "Drinking Water"
+    ]
+   },
+   "C": {
+    "status": "sign read",
+    "signAt": "36:00",
+    "rooms": [
+     {
+      "no": "411",
+      "name": "Chemistry Lab"
+     },
+     {
+      "no": "412",
+      "name": "Staff Room"
+     },
+     {
+      "no": "413",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "414",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "415",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "416",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "417",
+      "name": "Drawing Hall"
+     },
+     {
+      "no": "418",
+      "name": "Lecture Hall"
+     },
+     {
+      "no": "419",
+      "name": "Physics Lab"
+     },
+     {
+      "no": "420",
+      "name": "Girls Common Room"
+     },
+     {
+      "no": "421",
+      "name": "Lecture Hall"
+     }
+    ]
+   }
+  }
+ }
+}

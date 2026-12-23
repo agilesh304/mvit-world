@@ -68,7 +68,7 @@ export const HIDING_SPOTS: readonly HidingSpot[] = [
   },
   {
     id: 'wing-wall',
-    x: -29.3, z: -18.4,
+    x: -29.8, z: -19.0,
     hint: { general: 'Find Kutty: against the wall where the cars nose in', local: 'Kutty enga? Car munnaadi nikkura wall kitta' },
   },
   {

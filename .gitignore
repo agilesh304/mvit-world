@@ -22,6 +22,8 @@ tmp_launch/
 
 # reference photos for a session, never committed
 tmp_refs/
+# the college's infrastructure film and any still cut from it: looked at while modelling, never committed
+tmp_infra/
 
 # TypeScript incremental build cache, rewritten by every build
 tsconfig.tsbuildinfo

@@ -154,6 +154,8 @@ import { EMOTE_KINDS, EMOTE_SECONDS, standoffBearings, type EmoteKind } from './
 import { emoteWorld, myStandoff } from './core/presence/emoteHere';
 import { standInFriends } from './core/presence/emoteMates';
 import { isPreviewHost } from './core/net/host';
+import { blockLod } from './core/world/build/mainBlock/mainBlockLOD';
+import { surveyShot } from './core/world/surveyCamera';
 import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startEmote, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
@@ -599,6 +601,19 @@ export function App() {
       cameraShot.current = null;
     };
   }, [titleOn]);
+  // `?survey=` (Preview and local only; world/surveyCamera.ts): the camera stands where the main block was measured from, such as the 2017 photo's.
+  // It shows the block in full from any distance; `&lod=mid|far` shows one of its lighter levels instead, `&lod=auto` lets the distance choose
+  useEffect(() => {
+    const shot = isPreviewHost() && hasArrived ? surveyShot(searchParams.get('survey')) : null;
+    if (!shot) return;
+    const lod = searchParams.get('lod');
+    blockLod.force = lod === 'auto' ? null : lod === 'mid' || lod === 'far' ? lod : 'near';
+    cameraShot.current = shot;
+    return () => {
+      blockLod.force = null;
+      cameraShot.current = null;
+    };
+  }, [hasArrived, searchParams]);
   // Every errand and every match starts from standing
   useEffect(() => {
     if (session?.nonce) thumbStick.release();

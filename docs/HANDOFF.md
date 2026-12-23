@@ -1,9 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-23 (Pongal 2027, the quick reactions and the redeployed room Worker in Production: merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-23 (the measured Main Block, PASS 1, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): Pongal 2027 and the quick reactions with the three Spider-Men SHIPPED to Production on the user's word (they checked
+- **2026-12-23 (latest): the Main Block rebuilt from its survey, PASS 1 (exterior), branch `feat/main-block-v2` (cut from `main` `824bcb1`), commit
+  `@@HASH@@`. PREVIEW ONLY, not merged:** deploy `@@DEPLOY@@` (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 651 PASS, 0 FAIL, build clean.
+  `main`, `preview`, Production, `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
+  - **What it is:** `docs/main-block-spec/main_block_layout.json` (committed with its spec, plan and elevations) drives the new `src/core/world/build/mainBlock/`;
+    the old `build/mainBlock.ts` is gone. One parent transform (`SITE` in `footprint.ts`: 0.71 units to the metre, turned 83 degrees, tower on `(0, -18.2)`),
+    so the Buddha circle, gate, plaza and planter stayed where they were. `layout.ts` takes its old names (`ROTUNDA_SPEC`, `MAIN_BLOCK_OUTLINE`...) from it.
+  - **Counted off the drawn triangles by verify** (new section "The measured main block"): C has 8 yellow pilasters and 5 window rows, A's end face 3,
+    the tower 7 levels, slot windows only on Y2/Y4/Y6 and one on A, the curve 95.0 m, the stack leaning 1.90 to 2.90 m, 48 solar rows all at bearing 100.
+    Laid over the 2017 photo from its own camera, the tower, C, the stack and the arch fall on it; A's end face and turret are up to about 1.5% of the
+    picture's width off, because they follow the JSON's numbers.
+  - **Budget:** worst frame 53 calls on Full, 50 on Fast (was 52 / 49): one new call, `main-block-parts`. Windows, glass and solar panels are merged into
+    the block's chunk (no call of their own); ledges, beams, slats, posts, rails and brackets are the 600 instances. Worst view 107,713 triangles on Full and
+    95,087 on Fast (was 96,060 / 83,885). The block itself: 18,500 near, 11,900 mid, about 1,200 far.
+  - **Walkable:** three porch steps, the open glass doors (1 unit in: the lobby behind is still drawn, not built), the canopy zone, the doorway under the stack.
+  - **Moved to fit the new walls:** the class-door spot (now on the porch's top step), Kutty's wing-wall hiding place, the Open Labs tease, the planters, the
+    compound wall's ends, festoon and banner anchors, New Year's ring, Pongal's thoranam line.
+  - **By eye, not measured:** the directions of B's and C's turret openings, pier depth, the slot windows' size. B's walls and the backs of A and C are plain
+    placeholders (`TODO: verify B facade`): photos from the car park would settle them.
+  - **To look with:** `?survey=match2017|plan|courtyard|tower|porch|stack|aEnd|rear` on Preview, or `npm run shots -- block-`.
+  - **Next:** the user checks Preview on a phone (the frame rate on a real phone is not measured yet); then **PASS 2** on this same branch: the walkable three-storey lobby and the corridor mouths, at
+    most 2 to 3 calls while inside and none outdoors (outdoors has 2 to spare under 55).
+- **2026-12-23 (earlier): Pongal 2027 and the quick reactions with the three Spider-Men SHIPPED to Production on the user's word (they checked
   `feat-pongal` on their phone), and the room Worker redeployed.** `feat/pongal-and-emotes` (tip `875e3ae`, pushed) merged into `main` as
   **`7ebce8d`**, no conflicts; tsc clean, verify 640 PASS, 0 FAIL and build clean on the branch and again on `main`. **Production deployment
   `0b40bd57`** (https://0b40bd57.mvit-world.pages.dev), serving `index-BkA5GOFt.js`. Root `wrangler.jsonc`, `functions/` and the Worker's own files

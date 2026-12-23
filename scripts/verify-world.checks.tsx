@@ -18,6 +18,11 @@ import { SHADOW_STEP, aimSun, configureSunShadow } from '../src/core/scene/sun';
 import { CAMPUS_ANCHORS } from '../src/core/world/anchors';
 import { buildCampus } from '../src/core/world/build';
 import { SIGN_WALL } from '../src/core/world/build/gate';
+import * as BLOCK from '../src/core/world/build/mainBlock/footprint';
+import { PAINT as BLOCK_PAINT } from '../src/core/world/build/mainBlock/kit';
+import * as BLOCK_LOD from '../src/core/world/build/mainBlock/mainBlockLOD';
+import { PORCH } from '../src/core/world/build/mainBlock/tower';
+import { surveyShot } from '../src/core/world/surveyCamera';
 import { BENCH_POST_Z } from '../src/core/world/build/props';
 import { AUD, DINING, HALL_HALF } from '../src/core/world/build/auditorium';
 import { CampusWorld } from '../src/core/world/CampusWorld';
@@ -26,10 +31,10 @@ import {
   BROADLEAF_CANOPY, PALM_CANOPY, buildFoliagePlan, canopiesOf, createFarPalmGeometry, createFarTreeGeometry, createNearTreeGeometry, createPalmGeometry,
   createTrunkCollider, distToSolid, inGateSightline, liveCanopies,
 } from '../src/core/world/foliage';
-import { pointInPolygon } from '../src/core/world/geo';
+import { SURF, pointInPolygon } from '../src/core/world/geo';
 import {
   APJ_DECK_Y, APJ_SOUTH_BED, APJ_SPACE_SPEC, AUDITORIUM_SPEC, BLACK_STEPS, BLUE_SHEDS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, stepsApron, stepsEdgeAngles, stepsPoint, stepsSector, apjPoint, COMPOUND_WALL_PATHS, APJ_GATEWAY, DISTRICTS, GAZEBO_ENTRANCE, ENTRANCE_ARCH_SPEC, LAMP_POST_POSITIONS, MAIN_BLOCK_OUTLINE, PARKING_LOT, PLAYER_SPAWN, POND_SPEC,
-  ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints, NUMBERED_TREES, ROCK_BEACH_BUS, ROTUNDA_SPEC,
+  ROAD_SPLINES, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT, detectDistrict, inWalkable, splinePoints, NUMBERED_TREES, ROCK_BEACH_BUS, ROTUNDA_SPEC, STACK_DOORWAY,
 } from '../src/core/world/layout';
 import { SMOOTH_SHADOW, sharedUniforms } from '../src/core/world/materials';
 import { buildWorldPalette, getCurrentISTHour } from '../src/core/world/palette';
@@ -366,7 +371,8 @@ const meshesOf = (g: THREE.Object3D) => {
 const trisOf = (m: THREE.Mesh) => {
   const g = m.geometry;
   const im = m as THREE.InstancedMesh;
-  return ((g.index ? g.index.count : g.attributes.position.count) / 3) * (im.isInstancedMesh ? im.count : 1);
+  // a mesh may draw only the first part of its index (the main block's level of detail)
+  return (Math.min(g.index ? g.index.count : g.attributes.position.count, g.drawRange.count) / 3) * (im.isInstancedMesh ? im.count : 1);
 };
 const low = createCampusScene({ highDetail: false, shadows: true, treeDensity: 0.65 });
 const full = createCampusScene({ highDetail: true, shadows: true, treeDensity: 1 }); // last, so liveCanopies holds its trees
@@ -785,8 +791,10 @@ check('every destination can be walked to from the gate', unreachable.length ===
 }
 const escaped = walkable.filter(([x, z]) => !inWalkable(x, z, -1));
 check('nobody can walk off the map', escaped.length === 0, list(escaped));
-const trespassing = walkable.filter(([x, z]) => pointInPolygon(x, z, MAIN_BLOCK_OUTLINE) || pointInPolygon(x, z, POND_SPEC.shore));
-check('no route leads into the main block or the pond', trespassing.length === 0, list(trespassing));
+// the block's own ground outline leaves out its two open doorways (the lobby's and the one under the stack), 1.5 m deep
+const GROUND_LINE = BLOCK.GROUND_OUTLINE.map(BLOCK.toCampus);
+const trespassing = walkable.filter(([x, z]) => pointInPolygon(x, z, GROUND_LINE) || pointInPolygon(x, z, POND_SPEC.shore));
+check('no route leads into the main block (past its two open doorways) or the pond', trespassing.length === 0, list(trespassing));
 
 // What you see is what you bump into: geometry at body height sits on a collider, and every collider on geometry
 {
@@ -7963,12 +7971,179 @@ console.log('\n== Realism pass: walk, bus, rotunda, surroundings ==');
   check('the Rock Beach bus parks off the asphalt, its card shows on open ground in front of its nose, and its vote is in VOTE_CARDS',
     !busOnRoad && spotFree && VOTE_CARDS.includes(ROCK_BEACH_CARD) && TEASE_CARDS.includes(ROCK_BEACH_CARD) && SPOTS.every((sp) => Math.hypot(sp.x - BEACH_SPOT.x, sp.z - BEACH_SPOT.z) > sp.reach + BEACH_SPOT.reach),
     `bus at (${B.x}, ${B.z}), card at (${BEACH_SPOT.x}, ${BEACH_SPOT.z})`);
-  const R = ROTUNDA_SPEC;
-  const slantR = Math.hypot(R.slantTo[0] - R.position[0], R.slantTo[1] - R.position[2]);
-  check('the rotunda\'s right flank is a flat slanted face into the white wing, still under the halo', R.slantFrom > 0.3 && R.slantFrom < 1.2 && slantR < R.haloRadius && R.slantTo[0] > R.radius && R.slantTo[1] < R.position[2],
-    `round nose to ${(R.slantFrom * 180 / Math.PI).toFixed(0)} degrees, the slant ends ${slantR.toFixed(2)} from the axis`);
   check('the distant surroundings (fields, treeline, the far hall, pond and block) all lie outside the walkable map, with no collider',
     surroundingsOutside() && surroundingsPoints().length > 20, `${surroundingsPoints().length} points checked`);
+}
+
+// ================================================================ The measured main block (docs/main-block-spec)
+console.log('\n== The measured main block ==');
+{
+  type J2 = readonly [number, number];
+  const J = JSON.parse(readFileSync('docs/main-block-spec/main_block_layout.json', 'utf8')) as typeof BLOCK.LAYOUT;
+  const { SITE } = BLOCK;
+  const [sc, ss] = [Math.cos(SITE.turn), Math.sin(SITE.turn)];
+  /** Campus units back to the plan's metres */
+  const metres = (x: number, z: number): [number, number] => {
+    const [px, pz] = [(x - SITE.x) / SITE.scale, (z - SITE.z) / SITE.scale];
+    return [sc * px + ss * pz, -ss * px + sc * pz];
+  };
+  // Every triangle of the block as it is built, back in the plan's metres: what is counted below is what is drawn
+  interface Tri { pts: Array<[number, number, number]>; n: [number, number, number]; c: [number, number, number]; y0: number; y1: number; wide: number; hue: string; surf: number }
+  const near = campus.mainBlock.near;
+  const [P, C, SF, I] = [near.attributes.position, near.attributes.color, near.attributes.surf, near.index!];
+  const HUES = Object.fromEntries((['yellow', 'maroon', 'grey', 'white'] as const).map((k) => [k, new THREE.Color(BLOCK_PAINT[k])]));
+  const SLOT_INK = new THREE.Color('#2e2917');
+  const hueOf = (v: number): string => {
+    const [r, g, b] = [C.getX(v), C.getY(v), C.getZ(v)];
+    if (Math.abs(r - SLOT_INK.r) + Math.abs(g - SLOT_INK.g) + Math.abs(b - SLOT_INK.b) < 0.004) return 'slot';
+    for (const [k, h] of Object.entries(HUES)) {
+      const m = Math.max(r / h.r, g / h.g, b / h.b);
+      if (m > 0.6 && m < 1.02 && Math.abs(r / h.r - m) + Math.abs(g / h.g - m) + Math.abs(b / h.b - m) < 0.05) return k;
+    }
+    return '';
+  };
+  const tris: Tri[] = [];
+  for (let i = 0; i < I.count; i += 3) {
+    const v = [I.getX(i), I.getX(i + 1), I.getX(i + 2)];
+    const pts = v.map((k): [number, number, number] => { const [x, z] = metres(P.getX(k), P.getZ(k)); return [x, P.getY(k) / SITE.scale, z]; });
+    const [a, b, c] = pts;
+    const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n: [number, number, number] = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+    const l = Math.hypot(...n) || 1;
+    const ys = pts.map((p) => p[1]);
+    const wide = Math.max(...pts.flatMap((p) => pts.map((q) => Math.hypot(p[0] - q[0], p[2] - q[2]))));
+    tris.push({ pts, n: [n[0] / l, n[1] / l, n[2] / l], c: [(a[0] + b[0] + c[0]) / 3, (ys[0] + ys[1] + ys[2]) / 3, (a[2] + b[2] + c[2]) / 3], y0: Math.min(...ys), y1: Math.max(...ys), wide, hue: hueOf(v[0]), surf: SF.getX(v[0]) });
+  }
+  /** Runs of a sorted list of numbers further apart than `gap` */
+  const runs = (list: number[], gap: number) => { const s = [...list].sort((p, q) => p - q); return s.filter((x, i) => i === 0 || x - s[i - 1] > gap).length; };
+  /** How far along a wall a point lies, how far out of it, and whether a triangle faces the same way */
+  const onWall = (w: { a: J2; e: J2 }) => {
+    const l = Math.hypot(w.e[0] - w.a[0], w.e[1] - w.a[1]);
+    const d = [(w.e[0] - w.a[0]) / l, (w.e[1] - w.a[1]) / l];
+    const o = [-d[1], d[0]];
+    return { l, s: (x: number, z: number) => (x - w.a[0]) * d[0] + (z - w.a[1]) * d[1], out: (x: number, z: number) => (x - w.a[0]) * o[0] + (z - w.a[1]) * o[1], faces: (n: readonly number[]) => n[0] * o[0] + n[2] * o[1] > 0.94 };
+  };
+  const front = (w: { a: J2; e: J2 }, t: Tri, slack = 0.5) => { const f = onWall(w); const s = f.s(t.c[0], t.c[2]); return f.faces(t.n) && s > -slack && s < f.l + slack && Math.abs(f.out(t.c[0], t.c[2])) < 1.5; };
+
+  // ---- Counts, off the triangles themselves
+  const tall = tris.filter((t) => t.hue === 'yellow' && t.y1 - t.y0 > 15 && Math.abs(t.n[1]) < 0.1 && t.wide > 0.9);
+  const stations: J2[] = [...BLOCK.YELLOW_S.map((s) => BLOCK.curveAt(s)), BLOCK.Y8];
+  const onC = stations.map((p) => tall.filter((t) => Math.hypot(t.c[0] - p[0], t.c[2] - p[1]) < 1.3).length);
+  const strayC = tall.filter((t) => t.c[2] < -14 && !stations.some((p) => Math.hypot(t.c[0] - p[0], t.c[2] - p[1]) < 1.3)).length;
+  const bay = (i: number) => { const [p, q] = [BLOCK.curveAt(BLOCK.YELLOW_S[i]), BLOCK.curveAt(BLOCK.YELLOW_S[i + 1])]; return tris.filter((t) => t.surf === SURF.WINDOW && front({ a: p, e: q }, t, -0.7)); };
+  const rows = [0, 1, 2, 3, 4, 5].map((i) => runs(bay(i).filter((t) => t.y1 - t.y0 > 1).map((t) => t.y0), 1.5));
+  check('C has 8 yellow pilasters (Y1 to Y7 on the curve, Y8 past the fold) and 5 rows of windows in every bay between them',
+    stations.length === 8 && onC.every((n) => n > 0) && strayC === 0 && rows.every((n) => n === 5) && J.levels.wingFloors === 5, `${onC.filter((n) => n > 0).length} pilasters, ${rows.join('/')} rows`);
+  const alongEnd = tall.filter((t) => front(BLOCK.A_WALLS.end, t)).map((t) => onWall(BLOCK.A_WALLS.end).s(t.c[0], t.c[2]));
+  const alongOuter = tall.filter((t) => front(BLOCK.A_WALLS.outer, t)).map((t) => onWall(BLOCK.A_WALLS.outer).s(t.c[0], t.c[2]));
+  check('A\'s end face has 3 yellow pilasters and its courtyard wall 3 more, the first of them round the corner', runs(alongEnd, 1.2) === 3 && runs(alongOuter, 1.2) === 3, `${runs(alongEnd, 1.2)} and ${runs(alongOuter, 1.2)}`);
+  const slots = tris.filter((t) => t.hue === 'slot');
+  const slotC = BLOCK.YELLOW_S.map((s) => { const p = BLOCK.curveAt(s); return runs(slots.filter((t) => Math.hypot(t.c[0] - p[0], t.c[2] - p[1]) < 1.3).map((t) => t.y0), 1.5); });
+  const slotA = slots.filter((t) => t.c[2] > 14);
+  const want = BLOCK.YELLOW_S.map((_, i) => (J.facades.C_curved_east.slotWindowsOn.includes(`Y${i + 1}`) ? 5 : 0));
+  check('slot windows only in Y2, Y4 and Y6, one to a floor, and a single one on A: the top floor of the yellow after the grey pier',
+    slotC.join() === want.join() && want.join() === '0,5,0,5,0,5,0' && slotA.length === 2 && slotA.every((t) => t.y0 > BLOCK.floorY(4)) && slots.length === 2 * 15 + 2, slotC.join('/'));
+  // the tower: the glass of the flat facet to C (levels 1 to 5), the lobby's under it, the lantern's over it
+  const facet = { a: BLOCK.fromTower(BLOCK.TOWER_FRONT.right[0]), e: BLOCK.fromTower(BLOCK.TOWER_FRONT.right[1]) };
+  const curtain = tris.filter((t) => t.surf === SURF.CURTAIN);
+  const facetRows = runs(curtain.filter((t) => front(facet, t) && t.y1 < J.tower.glassRangesY.L6[0]).map((t) => t.y0), 1.5);
+  const lantern = curtain.some((t) => Math.hypot(t.c[0], t.c[2]) < 5 && t.y0 > J.tower.glassRangesY.L5[1]);
+  const ground = tris.some((t) => t.surf === SURF.LOBBY);
+  const folds = [J.tower.glassRangesY.L2, J.tower.glassRangesY.L3, J.tower.glassRangesY.L4, J.tower.glassRangesY.L5].map(([y0, y1]) => curtain.some((t) => {
+    const [x, z] = BLOCK.toTower([t.c[0], t.c[2]]);
+    return t.y0 > y0 - 0.1 && t.y1 < y1 + 0.1 && Math.abs(x) < 2.5 && z > 3.4 && z < 4.6;
+  }));
+  check('the tower has 7 levels: the lobby, five storeys of glass with the bay folded into a V only on 3 to 5, and the lantern under the disc',
+    facetRows === 5 && lantern && ground && J.tower.levels.length === 7 && folds.join() === 'false,true,true,true', `${facetRows + Number(lantern) + Number(ground)} levels`);
+  // C's front is an arc of 95 m that bows into the building; the stack leans out over it
+  const [p, m, q] = [0, 18.75, 37.5].map((s) => BLOCK.curveAt(s));
+  const chord = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  const sag = Math.hypot(m[0] - mid[0], m[1] - mid[1]);
+  const radius = (chord * chord) / 8 / sag + sag / 2;
+  const inwards = pointInPolygon(mid[0] + (m[0] - mid[0]) * 3, mid[1] + (m[1] - mid[1]) * 3, [...BLOCK.OUTLINE]);
+  const stackWall = { a: BLOCK.curveAt(BLOCK.STACK_S - 1.7), e: BLOCK.curveAt(BLOCK.STACK_S + 1.7) };
+  const st = onWall(stackWall);
+  const reachAt = (y: number) => Math.max(...tris.filter((t) => t.hue === 'maroon').flatMap((t) => t.pts).filter(([x, py, z]) => Math.abs(py - y) < 0.05 && st.s(x, z) > -0.1 && st.s(x, z) < st.l + 0.1).map(([x, , z]) => st.out(x, z)));
+  const [foot, head] = [reachAt(J.maroonStack.bottomY), reachAt(J.maroonStack.topY)];
+  check('C\'s yellow wall is an arc of 95 m that bows into the building, and the maroon stack leans out from 1.9 m to 2.9 m',
+    Math.abs(radius - 95) < 0.5 && inwards && Math.abs(foot - J.maroonStack.projectionAtBottom) < 0.1 && Math.abs(head - J.maroonStack.projectionAtTop) < 0.1, `radius ${radius.toFixed(1)} m, stack ${foot.toFixed(2)} to ${head.toFixed(2)} m`);
+  // the solar rows
+  const panels = tris.filter((t) => t.surf === SURF.SOLAR);
+  const skew = panels.map((t) => {
+    const [a, b] = t.pts.flatMap((u, i) => t.pts.slice(i + 1).map((w) => [u, w] as const)).filter(([u, w]) => Math.abs(u[1] - w[1]) < 0.01).sort((u, w) => Math.hypot(w[0][0] - w[1][0], w[0][2] - w[1][2]) - Math.hypot(u[0][0] - u[1][0], u[0][2] - u[1][2]))[0];
+    const bearing = (Math.atan2(b[0] - a[0], -(b[2] - a[2])) / Math.PI) * 180;
+    return Math.abs(((bearing - J.solar.rowBearing + 270) % 180) - 90);
+  });
+  const wingOf = (x: number, z: number) => (['A', 'B', 'C'] as const).filter((id) => { const b = (J.wings[id].bearing / 180) * Math.PI; const u = x * Math.sin(b) - z * Math.cos(b); const v = x * Math.cos(b) + z * Math.sin(b); return u > 8 && u < 72 && Math.abs(v) < 28; });
+  const wingsWithSun = new Set(panels.flatMap((t) => wingOf(t.c[0], t.c[2])));
+  check('every solar row on all three wings lies along bearing 100, whatever its wing\'s angle', panels.length > 60 && Math.max(...skew) < 0.5 && wingsWithSun.size === 3, `${panels.length / 2} rows, at most ${Math.max(...skew).toFixed(2)} degrees off`);
+
+  // ---- One source, one transform, nothing invented
+  const files = readdirSync('src/core/world/build/mainBlock').map((f) => [f, readFileSync(`src/core/world/build/mainBlock/${f}`, 'utf8')] as const);
+  const retyped = files.flatMap(([f, src]) => src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).flatMap((l) => [21.3, 20.25, 27.5, 24.5, 23.9, 26.3, 25.6, 3.93].filter((n) => new RegExp(`(?<![\\d.-])${String(n).replace('.', '\\.')}(?!\\d)`).test(l.replace(/\/\/.*$/, ''))).map((n) => `${n} in ${f}`)));
+  const heights = near.boundingBox ?? (near.computeBoundingBox(), near.boundingBox!);
+  const T = SITE.scale;
+  check('the measurements come from main_block_layout.json: imported once, no height typed again, one parent transform for the whole block',
+    /from '[./]+docs\/main-block-spec\/main_block_layout\.json'/.test(files.find(([f]) => f === 'footprint.ts')![1]) && retyped.length === 0 && files.filter(([, s]) => /SITE\.scale|new THREE\.Vector3\(s, s, s\)/.test(s)).length <= 3 && Math.abs(heights.max.y - J.levels.towerDiscTopY * T) < 0.02,
+    retyped.join(', ') || `${T} units to the metre, disc top ${heights.max.y.toFixed(2)}`);
+  const said = String(J.lobby.frame.toWorld);
+  const [r0, i0] = [2, 3];
+  const [lx, lz] = BLOCK.lobby([r0, i0]);
+  const nums = (said.match(/-?\s*\d+\.\d+/g) ?? []).map((s) => Number(s.replace(/\s/g, '')));
+  const framed = nums.length >= 6 && Math.abs(lx - (nums[0] + nums[1] * r0 + nums[2] * i0)) < 1e-6 && Math.abs(lz - (nums[3] + nums[4] * r0 + nums[5] * i0)) < 1e-6;
+  const colourOnPlain = tall.filter((t) => BLOCK.PLAIN_WALLS.some((w) => w.wing === 'B' && front(w, t, -1.5))).length;
+  check('the walls nobody has photographed stay neutral: B is plain white modules marked "TODO: verify B facade"', /TODO: verify B facade/.test(files.find(([f]) => f === 'facade.ts')![1]) && colourOnPlain === 0 && framed, framed ? '' : `lobby frame: ${said}`);
+
+  // ---- Walkable: up the porch steps, in at both doorways, all along under the canopy
+  const at = (tp: J2) => BLOCK.toCampus(BLOCK.fromTower(tp as [number, number]));
+  const reachable = ([x, z]: J2, r = 0.45) => walkable.find(([wx, wz]) => Math.hypot(wx - x, wz - z) < r);
+  const door = at([0, BLOCK.GROUND_GLASS.right[0][1] - BLOCK.DOORWAY.depth / 2]);
+  const under = [-6.5, -4, -1.5, 1.5, 4, 6.5].map((x) => at([x, 6.4]));
+  const stackIn: J2 = [STACK_DOORWAY.at[0] - STACK_DOORWAY.out[0] * 0.5, STACK_DOORWAY.at[1] - STACK_DOORWAY.out[1] * 0.5];
+  const steps = PORCH.map((s) => at([0, s.z + s.r - 0.35]));
+  const climbed = steps.every((s, i) => { const w = reachable(s, 0.35); return w && Math.abs(w[2] - PORCH[i].y * T) < 0.17; });
+  const doorAt = reachable(door);
+  check('the porch steps, the glass doorway, the canopy zone and the doorway under the stack can all be walked',
+    climbed && !!doorAt && Math.abs(doorAt[2] - J.levels.plinthY * T) < 0.08 && under.every((u) => !!reachable(u)) && !!reachable(stackIn),
+    [climbed ? '' : 'steps', doorAt ? '' : 'doorway', under.every((u) => !!reachable(u)) ? '' : 'canopy', reachable(stackIn) ? '' : 'stack doorway'].filter(Boolean).join(', ') || `lobby floor at ${doorAt![2].toFixed(2)}`);
+  const own = solids.filter((s) => s.tag === 'building' && s.pts.some(([x, z]) => { const [mx, mz] = metres(x, z); return Math.hypot(mx, mz) < 75 && mx < 30; }));
+  check('its collisions are simple prisms, never the drawn mesh', own.length > 10 && own.length < 80 && own.reduce((n, s) => n + s.pts.length, 0) < 900, `${own.length} prisms, ${num(own.reduce((n, s) => n + s.pts.length, 0))} corners`);
+
+  // ---- Distance: one mesh object that is always drawn, the instanced parts beside it; a gap keeps it from flickering
+  const faults: string[] = [];
+  const said3: string[] = [];
+  for (const [name, scene, reach] of [['Full', full, BLOCK_LOD.BLOCK_REACH.full], ['Fast', low, BLOCK_LOD.BLOCK_REACH.fast]] as const) {
+    const mesh = scene.group.children.find((o) => o.name === 'chunk-mainBlock') as THREE.Mesh;
+    const parts = scene.group.children.find((o) => o.name === 'main-block-parts') as THREE.InstancedMesh;
+    if (!mesh || !parts) { faults.push(`${name}: no mesh`); continue; }
+    const drawn = (z: number) => {
+      scene.updateDetail(new THREE.Vector3(0, 2, z));
+      const g = mesh.geometry;
+      const n = Math.min(g.index!.count, g.drawRange.count) / 3;
+      return { n, parts: parts.visible ? parts.count : 0, mesh: mesh.visible };
+    };
+    const back = (d: number) => { let z = 0; while (BLOCK_LOD.blockDistance(0, 2, z) < d) z += 1; return z; };
+    const [a, b, c] = [drawn(-6), drawn(back(reach.near + 6)), drawn(back(reach.far + 6))];
+    if (!a.mesh || !b.mesh || !c.mesh) faults.push(`${name}: a level without its block`);
+    if (!(a.n > b.n && b.n > c.n && c.n > 300) || !(a.parts > b.parts && b.parts > 0 && c.parts === 0)) faults.push(`${name}: ${a.n}+${a.parts}, ${b.n}+${b.parts}, ${c.n}+${c.parts}`);
+    if (c.n > 5000 || b.n + b.parts * 12 > 40000 || a.n + a.parts * 12 > 150000) faults.push(`${name}: over the spec's triangles`);
+    // walking to and fro across a line changes the level once each way at most
+    let turns = 0;
+    let was = BLOCK_LOD.blockLevel(reach.near, 'near', reach);
+    for (let i = 0; i < 40; i++) { const now = BLOCK_LOD.blockLevel(reach.near + (i % 2 ? 1 : 0.2), was, reach); if (now !== was) turns++; was = now; }
+    if (turns > 1) faults.push(`${name}: flickers ${turns} times`);
+    said3.push(`${name} ${num(a.n + a.parts * 12)} / ${num(b.n + b.parts * 12)} / ${num(c.n)}`);
+    scene.updateDetail(new THREE.Vector3(0, 2, 8));
+  }
+  check('the block has three distances that never show two of it or none, inside the spec\'s triangles, with a gap against flicker', faults.length === 0, faults.join('; ') || `triangles near / mid / far: ${said3.join(', ')}`);
+
+  // ---- The survey cameras are for Preview; the film never leaves the disk
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const shot = surveyShot('match2017');
+  check('?survey= works on Preview and the local server only, and the college\'s film is ignored by git',
+    /isPreviewHost\(\) && hasArrived \? surveyShot\(/.test(app) && !!shot && surveyShot('constructor') === null && Math.abs(shot.fov - J.matchCamera2017.verticalFovDeg) < 1e-6 && /^tmp_infra\/\s*$/m.test(readFileSync('.gitignore', 'utf8')));
 }
 
 // ---- HUD (overnight Phase 1): the contextual action slot and sheet focus

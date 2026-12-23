@@ -1,5 +1,6 @@
 import type { P2, P3 } from '../../core/world/geo';
 import { CAMPUS_ANCHORS } from '../../core/world/anchors';
+import { ROTUNDA_SPEC, towerPoint } from '../../core/world/layout';
 import { POSTCARD_SPOT } from '../../core/world/playables';
 
 /**
@@ -67,11 +68,10 @@ const OPEN = 3.3;
 /** Under the gate's lintel, on the road's face and on the courtyard's */
 const UNDER = 3.6;
 /** Round the front of the red tower's entrance canopy: its rim (radius, height of the underside), in straight pieces between bearings */
-const [FX, , FZ] = CAMPUS_ANCHORS.MAIN_FACADE.position;
-const CANOPY = { x: FX, z: FZ - 6.4, r: 6.46, y: 2.58 };
 const rim = (deg: number): P3 => {
   const a = (deg * Math.PI) / 180;
-  return [CANOPY.x + Math.cos(a) * CANOPY.r, CANOPY.y, CANOPY.z + Math.sin(a) * CANOPY.r];
+  const [x, z] = towerPoint([Math.cos(a) * ROTUNDA_SPEC.canopyRim[0], Math.sin(a) * ROTUNDA_SPEC.canopyRim[1]]);
+  return [x, ROTUNDA_SPEC.canopyY - 0.04, z];
 };
 const CANOPY_CUTS = [128, 109, 90, 71, 52];
 export const THORANAMS: readonly Thoranam[] = [

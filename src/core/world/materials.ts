@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { WorldPalette } from './palette';
 import { SURF } from './geo';
+import { LAYOUT as MAIN_BLOCK, units } from './build/mainBlock/footprint';
 import { ROTUNDA_LOBBY } from './layout';
 import { CINE } from '../../teaser/cine';
 import { SURFACE_TILE_METRES, getFoliageAtlas, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
@@ -142,6 +143,8 @@ const SURFACE_VERTEX_PARS = /* glsl */ `
 `;
 
 const LB = ROTUNDA_LOBBY;
+/** The balcony repeats one storey higher */
+const LB_STOREY = units(MAIN_BLOCK.levels.floorToFloor);
 const glf = (n: number): string => n.toFixed(3);
 
 const SURFACE_FRAGMENT_PARS = /* glsl */ `
@@ -221,14 +224,18 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   /**
    * The rotunda's lobby behind the glass, by interior mapping: the view ray from the glass runs into a box that is never built
    * (ROTUNDA_LOBBY in layout.ts), and whatever it meets first is drawn. True parallax from every angle for one flat or curved pane, no texture.
-   * From the drone clip: a pale granite floor with black angled stripes from the door and a dark ring, yellow walls with a dark rail, a
-   * white wall of pastel squares, the mezzanine's curved peach front overhead, white ceilings with oval cove lights
+   * From the drone clip: a pale floor with black angled stripes from the door and a dark ring, yellow walls with a dark rail, a white wall of
+   * pastel squares, the balcony's curved orange front on two floors, a ring of light right over the ring in the floor
    */
   float lbLine(float d, float hw) { return aaLine(abs(d), hw, fwidth(d)); }
   #ifdef SURF_HIGH
   const vec3 LB_MIN = vec3(${LB.min.map(glf).join(', ')});
   const vec3 LB_MAX = vec3(${LB.max.map(glf).join(', ')});
-  const vec4 LB_BAL = vec4(${glf(LB.balcony.z)}, ${glf(LB.balcony.radius)}, ${glf(LB.balcony.y0)}, ${glf(LB.balcony.y1)});
+  // the measured centre of the floor ring, the light over it and the balcony's front; the balcony's radius, underside and rail; a storey
+  const vec2 LB_C = vec2(${glf(LB.ring.x)}, ${glf(LB.ring.z)});
+  const float LB_RING = ${glf(LB.ring.r)};
+  const vec3 LB_BAL = vec3(${glf(LB.balcony.radius)}, ${glf(LB.balcony.y0)}, ${glf(LB.balcony.y1)});
+  const float LB_STOREY = ${glf(LB_STOREY)};
   const vec3 LB_YELLOW = vec3(0.80, 0.53, 0.10);
   const vec3 LB_WHITE = vec3(0.86, 0.85, 0.82);
   const vec3 LB_PEACH = vec3(0.86, 0.38, 0.24);
@@ -248,13 +255,13 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     float ink = 0.0;
     for (int k = 0; k < 4; k++) {
       float fk = float(k);
-      float x0 = -1.35 + fk * 0.9;
+      float x0 = -0.82 + fk * 0.55;
       float s = fk < 1.5 ? -1.0 : 1.0;
       // each stripe runs in from the door, jogs out on a diagonal, runs on, then jogs back: the clip's angled "circuit" lines
-      float off = s * (clamp(rel - 1.0 - fk * 0.4, 0.0, 0.8) - clamp(rel - 4.2 + fk * 0.3, 0.0, 0.8)) * (0.6 + 0.25 * fk);
-      ink = max(ink, lbLine(p.x - x0 - off, 0.065) * step(rel, 7.0));
+      float off = s * (clamp(rel - 1.0 - fk * 0.4, 0.0, 0.8) - clamp(rel - 4.2 + fk * 0.3, 0.0, 0.8)) * (0.35 + 0.15 * fk);
+      ink = max(ink, lbLine(p.x - x0 - off, 0.05) * step(rel, 10.4));
     }
-    ink = max(ink, lbLine(length(p - vec2(0.0, -21.8)) - 2.6, 0.08));
+    ink = max(ink, lbLine(length(p - LB_C) - LB_RING, 0.23));
     return mix(c, vec3(0.03), ink);
   }
 
@@ -262,7 +269,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     // q: metres along the wall, up
     vec3 low = mix(LB_WHITE, LB_YELLOW, yellow);
     low = mix(low, vec3(0.04), lbLine(q.y - 0.98, 0.035) * yellow);
-    vec3 c = q.y < LB_BAL.z ? low : lbSquares(q);
+    vec3 c = q.y < LB_BAL.y ? low : lbSquares(q);
     if (yellow < 0.5) c = lbSquares(q);
     return c * (0.84 + 0.16 * smoothstep(0.2, 0.8, q.y));
   }
@@ -280,28 +287,31 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     float t = min(min(tf.x, tf.y), tf.z);
     vec3 p = ro + rd * t;
     vec3 c;
-    if (t == tf.y) c = rd.y < 0.0 ? lbFloor(p.xz) : lbCeiling(p.xz, vec2(0.0, -21.0), vec2(3.2, 2.1));
+    if (t == tf.y) c = rd.y < 0.0 ? lbFloor(p.xz) : lbCeiling(p.xz, vec2(LB_C.x, LB_C.y + 6.0), vec2(3.2, 2.1));
     else if (t == tf.z) c = lbWall(vec2(p.x, p.y), step(p.x, 2.5));
     else c = lbWall(vec2(p.z, p.y), step(p.x, 0.0));
-    // the mezzanine's curved front, a vertical cylinder seen from outside it, and the ceiling under it
-    vec2 o = ro.xz - vec2(0.0, LB_BAL.x);
+    // the balcony's curved front on two floors, a vertical cylinder seen from outside it, and the ceiling under each
+    vec2 o = ro.xz - LB_C;
     float a = dot(rd.xz, rd.xz);
     float b = dot(o, rd.xz);
-    float disc = b * b - a * (dot(o, o) - LB_BAL.y * LB_BAL.y);
+    float disc = b * b - a * (dot(o, o) - LB_BAL.x * LB_BAL.x);
     if (disc > 0.0) {
       float tc = (-b - sqrt(disc)) / a;
       vec3 q = ro + rd * tc;
-      if (tc > 0.0 && tc < t && q.y > LB_BAL.z && q.y < LB_BAL.w) {
+      float up = q.y > LB_BAL.y + LB_STOREY ? q.y - LB_STOREY : q.y;
+      if (tc > 0.0 && tc < t && up > LB_BAL.y && up < LB_BAL.z) {
         t = tc;
-        c = mix(LB_PEACH * (0.9 + 0.1 * (q.y - LB_BAL.z)), LB_WHITE, lbLine(q.y - LB_BAL.w + 0.05, 0.03));
+        c = mix(LB_PEACH * (0.9 + 0.1 * (up - LB_BAL.y)), vec3(0.05), lbLine(up - LB_BAL.z + 0.05, 0.03));
       }
     }
     if (rd.y > 0.0) {
-      float tp = (LB_BAL.z - ro.y) / rd.y;
-      vec3 q = ro + rd * tp;
-      if (tp < t && length(q.xz - vec2(0.0, LB_BAL.x)) < LB_BAL.y) {
-        t = tp;
-        c = lbCeiling(q.xz, vec2(0.0, -21.5), vec2(2.4, 1.5));
+      for (int k = 0; k < 2; k++) {
+        float tp = (LB_BAL.y + LB_STOREY * float(k) - ro.y) / rd.y;
+        vec3 q = ro + rd * tp;
+        if (tp > 0.0 && tp < t && length(q.xz - LB_C) < LB_BAL.x) {
+          t = tp;
+          c = lbCeiling(q.xz, LB_C, vec2(LB_RING));
+        }
       }
     }
     dist = t;
@@ -323,25 +333,17 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     // lit inside, by day a little under the sunlit walls outside, by night warm: it is what you see through the door from the courtyard
     // seen through tinted glass: a little green-grey and darker than the room itself
     vec3 light = mix(vec3(0.5, 0.52, 0.52), vec3(0.95, 0.7, 0.42), uNight) * (1.0 - 0.45 * smoothstep(2.0, 12.0, dist));
-    // frameless glass: faint joints, and on the entrance's front the closed double doors, their seam, head and silver patch fittings
-    float u = vSUv.x;
-    float v = vSUv.y;
-    float metal = lbLine(fract(u / 1.1 + 0.5) - 0.5, 0.004) * 0.35 * step(vSeed, 1.5);
-    if (vSeed < 1.5) {
-      float door = step(abs(u), ${glf(LB.entrance.doorHalf)});
-      metal = max(metal, lbLine(u, 0.006) * door * step(v, ${glf(LB.entrance.doorHead)}));
-      metal = max(metal, lbLine(abs(u) - ${glf(LB.entrance.doorHalf)}, 0.012) * step(v, ${glf(LB.entrance.doorHead)}));
-      metal = max(metal, lbLine(v - ${glf(LB.entrance.doorHead)}, 0.014));
-      vec2 fit = vec2(min(abs(abs(u) - ${glf(LB.entrance.doorHalf - 0.07)}), abs(abs(u) - 0.07)), min(abs(v - 0.32), abs(v - ${glf(LB.entrance.doorHead - 0.1)})));
-      metal = max(metal, door * step(fit.x, 0.07) * step(fit.y, 0.045));
-    }
+    // frameless glass: only faint joints between the panes. seed 1 is the open doorway, where nothing stands between you and the room
+    float open = step(0.5, vSeed);
+    light *= mix(mix(vec3(0.5, 0.58, 0.58), vec3(1.0), uNight), vec3(1.0), open);
+    float metal = lbLine(fract(vSUv.x / 1.2 + 0.5) - 0.5, 0.004) * 0.35 * (1.0 - open);
     col = mix(room * 0.04, vec3(0.62, 0.64, 0.66), metal);
     sEmissive = room * light * (1.0 - metal);
-    sGlass = 0.11 * (1.0 - metal);
+    sGlass = 0.17 * (1.0 - metal) * (1.0 - open);
     sRough = mix(0.06, 0.3, metal);
   }
 
-  /** Rotunda curtain wall: tall reflective panes, slightly out of plane so the sky breaks up between them */
+  /** Curtain wall: tall reflective panes, slightly out of plane so the sky breaks up between them. White = clear dark glass, else its own tint */
   void shadeCurtain(inout vec3 col) {
     vec2 size = vec2(0.92, 2.75);
     vec2 p = vSUv / size;
@@ -354,8 +356,10 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     float h = cHash(cell + vSeed);
     vec3 inside = mix(vec3(0.012, 0.020, 0.026), vec3(0.045, 0.062, 0.070), smoothstep(0.0, 0.36, f.y) * h);
     inside = mix(inside, vec3(0.17, 0.12, 0.03), step(0.9, cHash(cell * 1.7 + 5.0)) * 0.6); // yellow lobby wall behind some panes
+    float own = 1.0 - step(2.9, col.r + col.g + col.b);
+    inside = mix(inside, col * (0.5 + 0.55 * h) * mix(1.15, 0.8, f.y), own);
     col = mix(inside, vec3(0.10, 0.12, 0.13), bars);
-    sGlass = (1.0 - bars) * 0.13;
+    sGlass = (1.0 - bars) * mix(0.13, 0.19, own);
     sRough = mix(0.08, 0.5, bars);
     sTilt = (vec3(h, cHash(cell.yx + 9.0), cHash(cell + 4.0)) - 0.5) * 0.06;
     float floorLit = step(0.35, cHash(vec2(cell.y, 3.0)));
@@ -541,6 +545,18 @@ const SURFACE_COLOR = /* glsl */ `
       shadeFan(col, detail);
       col *= 0.86 + 0.28 * macro.r;
       sRough = 0.86;
+    } else if (sid == ${SURF.PANEL}) {
+      // painted metal panels: each a hair lighter or darker than the next, a fine dark joint between them
+      if (vSeed > 0.0) {
+        float at = vSUv.x / vSeed;
+        float fw = fwidth(vSUv.x);
+        float seen = 1.0 - smoothstep(0.08, 0.3, fw);
+        col *= 1.0 + (cHash(vec2(floor(at), 5.0)) - 0.5) * 0.1 * seen;
+        col *= 1.0 - 0.42 * aaLine((0.5 - abs(fract(at) - 0.5)) * vSeed, 0.012, fw) * seen;
+      }
+      sRough = 0.42;
+      sGlass = 0.03;
+      sOcc = mix(1.0, 0.72 + 0.28 * low, upright);
     } else if (sid == ${SURF.LAMP}) {
       // glows in its own colour: near-white lamp glass stays as it was, red and gold paper stars glow red and gold
       sEmissive = uLampGlow * (col / max(max(col.r, col.g), max(col.b, 0.05)));
@@ -614,6 +630,32 @@ export function createSurfaceMaterial(high: boolean): THREE.Material {
   mat.onBeforeCompile = (shader) => injectSurface(shader as never, high, high ? 512 : 256);
   mat.customProgramCacheKey = () => `campus-surface-${high}`;
   mat.name = 'campus-surface';
+  return mat;
+}
+
+/**
+ * The main block's repeated parts (ledges, beams, slats, rails): plain painted boxes, instanced, each with its own colour. The surface shader
+ * above has a branch for every material on campus and would have to be compiled a second time for instances; this one is a few lines
+ */
+export function createPartsMaterial(high: boolean): THREE.Material {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSWorld;\n${COMMON_GLSL}\n${HAZE_GLSL}`)
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.34) * uNight * 0.18 * exp(-max(vSWorld.y, 0.0) * 0.22);`
+      )
+      .replace('#include <fog_fragment>', FOG_GLSL);
+    if (!high) shader.fragmentShader = smoothShadow(shader.fragmentShader);
+  };
+  mat.customProgramCacheKey = () => `campus-parts-${high}`;
+  mat.name = 'campus-parts';
   return mat;
 }
 

@@ -1,0 +1,1370 @@
+{
+ "_readme": "MVIT main block. Units metres. Origin = centre of the entrance tower at ground. +x = east, +z = south, +y = up (three.js right-handed). Wing frames: u runs outward from the tower along 'bearing' (deg clockwise from north), v is 90deg clockwise from u. world = u*(sin b, -cos b) + v*(cos b, sin b). Accuracy: plan about +/-1 m, heights about +/-0.5 m, B wing facades unverified. Lobby numbers use their own frame, see lobby.frame.",
+ "levels": {
+  "floorToFloor": 3.93,
+  "wingFloors": 5,
+  "plinthY": 0.6,
+  "wingRoofSlabY": 20.25,
+  "wallTopY": 21.3,
+  "towerLevels": 7,
+  "towerDiscTopY": 27.5,
+  "pergolaA_topY": 24.5,
+  "pergolaC_beamY_at_Y1": 23.9,
+  "pergolaC_beamY_at_Y7": 26.3,
+  "pergolaC_archTopY": 25.6
+ },
+ "palette": {
+  "wallWhite": "#EEF1F5",
+  "pilasterGrey": "#AEB9CC",
+  "yellow": "#E3B21C",
+  "maroonACP": "#8A1F33",
+  "canopyEdge": "#A83A52",
+  "glassDark": "#26323D",
+  "glassReflective": "#5E8FB5",
+  "roofScreed": "#B98A78",
+  "pergolaWhite": "#F4F4F2",
+  "gateGrey": "#9EA8AF",
+  "pavingBuff": "#D2B48C",
+  "pavingRed": "#A8604A"
+ },
+ "wings": {
+  "A": {
+   "bearing": 146,
+   "color": "red/pink on lobby board",
+   "footprint_uv": [
+    [
+     6,
+     27
+    ],
+    [
+     34.5,
+     27
+    ],
+    [
+     34.5,
+     22.5
+    ],
+    [
+     40.5,
+     22.5
+    ],
+    [
+     40.5,
+     12.5
+    ],
+    [
+     47.5,
+     12
+    ],
+    [
+     47.5,
+     -1.5
+    ],
+    [
+     25,
+     -1.5
+    ],
+    [
+     25,
+     3
+    ],
+    [
+     6,
+     3
+    ]
+   ],
+   "stairTurret": {
+    "u": 45.5,
+    "v": 14.6,
+    "r": 2.8,
+    "topY": 25.7
+   }
+  },
+  "B": {
+   "bearing": 236,
+   "color": "blue on lobby board",
+   "footprint_uv": [
+    [
+     10,
+     -5.5
+    ],
+    [
+     47,
+     -5.5
+    ],
+    [
+     47,
+     22
+    ],
+    [
+     14,
+     22
+    ],
+    [
+     12,
+     20
+    ]
+   ],
+   "stairTurret": {
+    "u": 46.5,
+    "v": 21,
+    "r": 3.2,
+    "topY": 25.0
+   },
+   "roofRoom_uv": [
+    [
+     16.5,
+     5.5
+    ],
+    [
+     24.5,
+     5.5
+    ],
+    [
+     24.5,
+     13.5
+    ],
+    [
+     16.5,
+     13.5
+    ]
+   ],
+   "roofRoomH": 3.2
+  },
+  "C": {
+   "bearing": 10,
+   "color": "lime green on lobby board",
+   "footprint_uv": [
+    [
+     11.5,
+     -25.5
+    ],
+    [
+     43.7,
+     -25.5
+    ],
+    [
+     43.7,
+     -40.5
+    ],
+    [
+     59.5,
+     -40.5
+    ],
+    [
+     59.5,
+     -17
+    ],
+    [
+     66.5,
+     -17
+    ],
+    [
+     69.5,
+     -10
+    ],
+    [
+     66.8,
+     4.6
+    ],
+    [
+     61.6,
+     8.8
+    ],
+    [
+     "arc",
+     95
+    ],
+    [
+     24.6,
+     2.4
+    ],
+    [
+     22.5,
+     -1
+    ],
+    [
+     13,
+     -1.5
+    ]
+   ],
+   "stairTurret": {
+    "u": 69,
+    "v": -11,
+    "r": 3.0,
+    "topY": 25.0
+   },
+   "roofRoom_uv": [
+    [
+     28,
+     -21
+    ],
+    [
+     35,
+     -21
+    ],
+    [
+     35,
+     -16.5
+    ],
+    [
+     28,
+     -16.5
+    ]
+   ],
+   "roofRoomH": 3.0
+  }
+ },
+ "hub": {
+  "note": "World x,z. Roofed core that joins A, B, C behind the tower. Same wall height as the wings. Holds lobby, lift and main stair.",
+  "footprint_xz": [
+   [
+    -21,
+    -15.5
+   ],
+   [
+    0.8,
+    -13.1
+   ],
+   [
+    0.9,
+    -9.0
+   ],
+   [
+    2.6,
+    -8.6
+   ],
+   [
+    4.9,
+    -2.75
+   ],
+   [
+    4.9,
+    2.75
+   ],
+   [
+    3.2,
+    6.2
+   ],
+   [
+    0.7,
+    6.8
+   ],
+   [
+    -5.2,
+    10.1
+   ],
+   [
+    -21.2,
+    -9.8
+   ]
+  ]
+ },
+ "facades": {
+  "C_curved_east": {
+   "note": "Runs from tower side (s=0 at Y1) to north. Plan is an arc, R about 95 m, concave towards the courtyard.",
+   "arcRadius": 95,
+   "s_centres": {
+    "Y1": 0,
+    "Y2": 5.2,
+    "Y3": 10.8,
+    "MAROON": 13.0,
+    "Y4": 19.4,
+    "Y5": 25.2,
+    "Y6": 31.6,
+    "Y7": 37.5
+   },
+   "after_Y7": "facade folds about 30deg away; one 3.8 m window bay, then Y8 5.0 m after Y7, then blank white gable with one small square window per floor",
+   "pilasterWidth": 1.2,
+   "pilasterProjection": 0.6,
+   "slotWindowsOn": [
+    "Y2",
+    "Y4",
+    "Y6"
+   ],
+   "windowBays": [
+    "Y1-Y2",
+    "Y2-Y3",
+    "MAROON-Y4",
+    "Y4-Y5",
+    "Y5-Y6",
+    "Y6-Y7",
+    "Y7-Y8"
+   ]
+  },
+  "C_white_section": {
+   "note": "Between tower and Y1, set back about 3.5 m from the yellow section.",
+   "sequence": [
+    [
+     "blankRecess",
+     2.6
+    ],
+    [
+     "greyPier",
+     2.0
+    ],
+    [
+     "window",
+     2.5
+    ],
+    [
+     "post",
+     0.5
+    ],
+    [
+     "window",
+     2.7
+    ],
+    [
+     "wall",
+     0.5
+    ],
+    [
+     "greyReturnToY1",
+     3.6
+    ]
+   ]
+  },
+  "A_courtyard_outer": {
+   "slotWindow": "one, top floor, first yellow pilaster after the grey pier",
+   "note": "s=0 at the outer (south-east) corner, runs towards the tower, 22.5 m, face at v=-1.5.",
+   "sequence": [
+    [
+     "yellow",
+     1.4
+    ],
+    [
+     "windowSmall",
+     2.2
+    ],
+    [
+     "post",
+     0.6
+    ],
+    [
+     "window",
+     4.0
+    ],
+    [
+     "wall",
+     0.4
+    ],
+    [
+     "greyPier",
+     3.4
+    ],
+    [
+     "window",
+     3.9
+    ],
+    [
+     "yellow",
+     1.2
+    ],
+    [
+     "window",
+     4.0
+    ],
+    [
+     "yellow",
+     1.4
+    ]
+   ]
+  },
+  "A_courtyard_inner": {
+   "note": "Continues to the tower, 19 m, set back 4.5 m (face at v=3). No yellow here.",
+   "sequence": [
+    [
+     "window",
+     3.0
+    ],
+    [
+     "whitePier",
+     1.2
+    ],
+    [
+     "stairBay_smallWindow",
+     4.6
+    ],
+    [
+     "whitePier",
+     1.2
+    ],
+    [
+     "window",
+     4.4
+    ],
+    [
+     "whitePier",
+     0.9
+    ],
+    [
+     "window",
+     2.7
+    ],
+    [
+     "wall",
+     1.0
+    ]
+   ]
+  },
+  "A_end_southeast": {
+   "note": "Left to right seen from outside, starting at the stair turret.",
+   "sequence": [
+    [
+     "wall_smallSquareWindow",
+     1.6
+    ],
+    [
+     "yellow",
+     1.6
+    ],
+    [
+     "window",
+     5.2
+    ],
+    [
+     "yellow",
+     1.5
+    ],
+    [
+     "window",
+     3.0
+    ],
+    [
+     "yellow",
+     1.6
+    ]
+   ]
+  }
+ },
+ "tower": {
+  "frontBearing": 95,
+  "flatGlassFacet_xz": [
+   [
+    4.9,
+    -2.75
+   ],
+   [
+    2.6,
+    -8.6
+   ]
+  ],
+  "drumRadius": 5.5,
+  "discRadius": 7.0,
+  "discThickness": 0.9,
+  "haloRingRadius": 7.75,
+  "columnsSpacing": 5.5,
+  "columnRadius": 0.45,
+  "canopy": {
+   "undersideY": 4.1,
+   "topY": 5.2,
+   "width": 19,
+   "outerRadiusFromCentre": 9.0
+  },
+  "levels": [
+   {
+    "l": 0,
+    "y": 0,
+    "type": "entrance: dark glass set back under canopy, 2 maroon round columns"
+   },
+   {
+    "l": 1,
+    "type": "flush curved glass"
+   },
+   {
+    "l": 2,
+    "type": "flush curved glass"
+   },
+   {
+    "l": 3,
+    "type": "V-fold recessed glass + white steel balcony rail"
+   },
+   {
+    "l": 4,
+    "type": "V-fold recessed glass"
+   },
+   {
+    "l": 5,
+    "type": "V-fold recessed glass"
+   },
+   {
+    "l": 6,
+    "type": "recessed clear round lantern under the disc"
+   }
+  ],
+  "glassRangesY": {
+   "L1": [
+    5.4,
+    8.05
+   ],
+   "L2": [
+    9.3,
+    11.85
+   ],
+   "L3": [
+    13.2,
+    15.65
+   ],
+   "L4": [
+    17.15,
+    19.6
+   ],
+   "L5": [
+    20.95,
+    23.1
+   ],
+   "L6": [
+    24.1,
+    26.5
+   ]
+  },
+  "bandsBetweenGlass": "maroon ACP panels, vertical joints about 0.6 m apart"
+ },
+ "maroonProw": {
+  "wing": "A",
+  "note": "One storey at the outer corner. Tapers to nothing at both ends, points outwards at the corner.",
+  "footprint_uv": [
+   [
+    47.5,
+    13
+   ],
+   [
+    50,
+    -3.1
+   ],
+   [
+    41.6,
+    -3.9
+   ],
+   [
+    35,
+    -1.5
+   ],
+   [
+    47.5,
+    -1.5
+   ]
+  ],
+  "topY": 4.5
+ },
+ "pergolaA": {
+  "depth": 3.5,
+  "runsCourtyardSide": 22.5,
+  "wrapsEndFace": 13.5,
+  "slatSpacing": 0.9,
+  "postSpacing": 3.6,
+  "beam": [
+   0.5,
+   0.6
+  ],
+  "undersideY": 23.9,
+  "topY": 24.5,
+  "endsIn": "white triangular fin at the step in the wall",
+  "estimated": [
+   "slatSpacing",
+   "beam"
+  ]
+ },
+ "maroonStack": {
+  "width": 3.4,
+  "projectionAtTop": 2.9,
+  "projectionAtBottom": 1.9,
+  "bottomY": 4.6,
+  "topY": 21.0,
+  "openLevels": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "bandHeight": 1.6,
+  "openingHeight": 2.3,
+  "note": "Open balconies on the front and the tower-facing side, steel rail in each. Front face leans outward towards the top. Dark doorway below at ground level. White arch stands on the roof directly above."
+ },
+ "windowModule": {
+  "sill": 0.9,
+  "windowHeight": 1.3,
+  "transomBar": 0.2,
+  "ventilatorHeight": 0.7,
+  "ledgeBottom": 3.1,
+  "ledgeThickness": 0.15,
+  "ledgeProjection": 0.6,
+  "revealDepth": 0.2,
+  "panes": "4-pane sliding in full bays, 2 in small, black grille",
+  "note": "Heights above each finished floor. White wall fills the rest."
+ },
+ "ground": {
+  "buddhaCircle": {
+   "x": 24.3,
+   "z": 1.5,
+   "r": 14,
+   "plinthR": 5.5
+  },
+  "plazaCircleNorth": {
+   "x": 22.1,
+   "z": -45.2,
+   "r": 7.4
+  },
+  "gate": {
+   "x": 38.2,
+   "z": 6.2,
+   "width": 11,
+   "facingBearing": 100
+  },
+  "domeGazebo": {
+   "x": 43.1,
+   "z": 38.8,
+   "r": 3.3
+  },
+  "wedgePlanter": [
+   [
+    18.6,
+    -33.1
+   ],
+   [
+    21.0,
+    -33.5
+   ],
+   [
+    22.7,
+    -14.7
+   ],
+   [
+    16.5,
+    -12.6
+   ]
+  ]
+ },
+ "solar": {
+  "rowBearing": 100,
+  "note": "All rows on all three wings run the same way (about east-west), not along each wing's axis.",
+  "tiltDeg": 10,
+  "rowDepth": 2.0,
+  "rowPitch": 2.9
+ },
+ "matchCamera2017": {
+  "note": "Reproduces the Wikimedia photo Mvitimage.jpg. Image aspect 3216x2136.",
+  "position": [
+   122.7,
+   25.9,
+   96.5
+  ],
+  "lookBearing": 308.7,
+  "pitchDownDeg": 4.6,
+  "verticalFovDeg": 26.5
+ },
+ "lobby": {
+  "_readme": "Measured from the college drone film (3D reconstruction of 120 frames, 0:00-0:30). Accuracy about +/-0.5 m in plan up to i=20, +/-1.5 m beyond that, heights about +/-5%. Items marked est are estimated.",
+  "frame": {
+   "note": "Points are [r, i] in metres. Origin = midpoint between the two maroon entrance columns. i runs into the building, r to the right when walking in (towards C). h = height above lobby floor.",
+   "toWorld": "x = 4.88 + 0.087*r - 0.996*i ;  z = 0.43 - 0.996*r - 0.087*i ;  y = 0.6 + h",
+   "axisBearing": 275
+  },
+  "matchCamera": {
+   "note": "Reproduces the lobby drone clip at 0:05.0. Position is [r, i, h] in the lobby frame.",
+   "position": [
+    0.0,
+    1.3,
+    1.46
+   ],
+   "yawRightDeg": 1.1,
+   "pitchDownDeg": 0.5,
+   "verticalFovDeg": 37.5,
+   "aspect": "16:9"
+  },
+  "heights": {
+   "doorHead": 2.4,
+   "entranceGlassTop_canopySoffit": 3.5,
+   "ceilingUnderBalcony": 3.2,
+   "corridorCeiling": 3.0,
+   "L1_floor": 3.93,
+   "L1_apronBottom": 3.2,
+   "L1_slot": [
+    4.35,
+    4.5
+   ],
+   "L1_apronTop": 5.1,
+   "L1_railTop": 5.35,
+   "L2_apronBottom": 7.13,
+   "L2_note": "same balcony repeated one floor (3.93) higher. The film itself measured 7.5, so allow for +0.4.",
+   "voidLevels": "open from ground to the underside of level 3"
+  },
+  "entranceColumns": {
+   "centres": [
+    [
+     -2.75,
+     0
+    ],
+    [
+     2.75,
+     0
+    ]
+   ],
+   "diameter": 0.87,
+   "jointsAtHeight": [
+    1.35,
+    2.8
+   ],
+   "material": "maroon ACP"
+  },
+  "outerColumns": {
+   "centres": [
+    [
+     -6.0,
+     3.5
+    ],
+    [
+     10.0,
+     8.8
+    ]
+   ],
+   "diameter": 0.87,
+   "material": "maroon ACP"
+  },
+  "entranceGlass": {
+   "line": [
+    [
+     -2.4,
+     0
+    ],
+    [
+     2.4,
+     0
+    ]
+   ],
+   "doorOpening": [
+    [
+     -1.0,
+     0
+    ],
+    [
+     1.0,
+     0
+    ]
+   ],
+   "doors": "two frameless glass leaves, open outwards 90 deg, vertical steel handles, round college seal sticker at eye height",
+   "sideGlassLeft": [
+    [
+     -3.2,
+     0.8
+    ],
+    [
+     -5.8,
+     3.3
+    ]
+   ],
+   "sideGlassRight": [
+    [
+     3.2,
+     0
+    ],
+    [
+     9.8,
+     8.4
+    ]
+   ],
+   "transomAt": 2.4
+  },
+  "porch": {
+   "material": "black granite",
+   "topEdgeArc": {
+    "centre": [
+     0,
+     1.5
+    ],
+    "radius": 4.7
+   },
+   "stepEdgeArc": {
+    "centre": [
+     0,
+     1.3
+    ],
+    "radius": 6.5
+   },
+   "riser": 0.15,
+   "stepLights": "small white square lights in each riser, about every 2 m",
+   "mat": [
+    [
+     -1.9,
+     -0.6
+    ],
+    [
+     1.9,
+     -0.6
+    ],
+    [
+     1.9,
+     -1.6
+    ],
+    [
+     -1.9,
+     -1.6
+    ]
+   ]
+  },
+  "innerColumns": {
+   "centres": [
+    [
+     -4.4,
+     14.6
+    ],
+    [
+     3.3,
+     15.5
+    ]
+   ],
+   "diameter": 0.6,
+   "colour": "#A9B8CE",
+   "skirting": "white, 0.1 high"
+  },
+  "balcony": {
+   "colour": "#EE7F55",
+   "arc": {
+    "centre": [
+     -0.15,
+     18.8
+    ],
+    "radius": 4.8,
+    "from": [
+     -3.65,
+     15.5
+    ],
+    "to": [
+     2.9,
+     15.2
+    ]
+   },
+   "leftRun": [
+    [
+     -4.6,
+     14.6
+    ],
+    [
+     -7.5,
+     11.7
+    ]
+   ],
+   "leftRunNote": "straight, 45 deg, continues past the camera view",
+   "apronThickness": 0.25,
+   "rail": "black, thin posts, single top rail"
+  },
+  "ring": {
+   "note": "dark granite ring in the floor, glowing white ring light in the ceiling directly above, balcony edge is concentric with it",
+   "centre": [
+    -0.15,
+    18.8
+   ],
+   "innerRadius": 2.3,
+   "outerRadius": 2.95,
+   "arms": [
+    [
+     [
+      -2.2,
+      16.6
+     ],
+     [
+      -4.4,
+      14.4
+     ]
+    ],
+    [
+     [
+      1.9,
+      16.6
+     ],
+     [
+      3.6,
+      14.7
+     ]
+    ]
+   ],
+   "armWidth": 0.45
+  },
+  "floorLines": {
+   "width": 0.14,
+   "colour": "#1E1F22",
+   "paths": [
+    [
+     [
+      -2.2,
+      12.6
+     ],
+     [
+      -2.2,
+      10.5
+     ],
+     [
+      -1.15,
+      8.45
+     ]
+    ],
+    [
+     [
+      -1.15,
+      14.4
+     ],
+     [
+      -1.15,
+      4.6
+     ],
+     [
+      -0.5,
+      3.4
+     ],
+     [
+      -0.5,
+      0
+     ]
+    ],
+    [
+     [
+      -0.65,
+      14.4
+     ],
+     [
+      -0.65,
+      7.4
+     ],
+     [
+      0,
+      6.2
+     ]
+    ],
+    [
+     [
+      0.55,
+      14.4
+     ],
+     [
+      0.55,
+      11.2
+     ],
+     [
+      0,
+      10.0
+     ],
+     [
+      0,
+      0
+     ]
+    ],
+    [
+     [
+      1.15,
+      14.4
+     ],
+     [
+      1.15,
+      5.6
+     ],
+     [
+      0.55,
+      4.35
+     ],
+     [
+      0.55,
+      0
+     ]
+    ],
+    [
+     [
+      2.2,
+      12.6
+     ],
+     [
+      2.2,
+      10.6
+     ],
+     [
+      1.15,
+      8.5
+     ]
+    ]
+   ]
+  },
+  "directoryBoard": {
+   "base": [
+    [
+     2.5,
+     15.4
+    ],
+    [
+     3.45,
+     14.65
+    ]
+   ],
+   "height": 2.3,
+   "thickness": 0.15,
+   "note": "white header with seal, blue-grey body, rows G 1 2 3 4 alternating left and right, tags A #E2466A, B #2E9BE0, C #A9CC2E"
+  },
+  "nameWall": {
+   "line": [
+    [
+     3.0,
+     15.4
+    ],
+    [
+     9.6,
+     8.5
+    ]
+   ],
+   "height": "full void",
+   "squareModule": 0.53,
+   "note": "s = distance along the wall from [3.0,15.4], h = height of the lower edge. Every square is 0.53 x 0.53 unless w,hh given.",
+   "lettering": [
+    {
+     "text": "Manakula Vinayagar",
+     "s": [
+      3.3,
+      6.6
+     ],
+     "h": [
+      3.6,
+      4.0
+     ]
+    },
+    {
+     "text": "Institute of Technology",
+     "s": [
+      3.1,
+      6.8
+     ],
+     "h": [
+      3.25,
+      3.5
+     ]
+    }
+   ],
+   "tv": {
+    "s": [
+     4.3,
+     5.7
+    ],
+    "h": [
+     2.3,
+     3.05
+    ]
+   },
+   "framedPictures": {
+    "s": [
+     1.85,
+     2.7
+    ],
+    "h": [
+     1.15,
+     2.05
+    ],
+    "note": "real portrait: use a generic framed picture"
+   },
+   "squares": [
+    {
+     "c": "beige",
+     "s": 1.86,
+     "h": 4.55,
+     "hh": 1.06
+    },
+    {
+     "c": "beige",
+     "s": 1.86,
+     "h": 3.05,
+     "hh": 1.06
+    },
+    {
+     "c": "beige",
+     "s": 1.35,
+     "h": 1.15,
+     "hh": 1.4
+    },
+    {
+     "c": "beige",
+     "s": 2.4,
+     "h": 2.05
+    },
+    {
+     "c": "beige",
+     "s": 3.88,
+     "h": 1.1
+    },
+    {
+     "c": "beige",
+     "s": 6.55,
+     "h": 4.6
+    },
+    {
+     "c": "beige",
+     "s": 2.32,
+     "h": 6.05
+    },
+    {
+     "c": "beige",
+     "s": 2.32,
+     "h": 7.1
+    },
+    {
+     "c": "orange",
+     "s": 5.5,
+     "h": 5.55
+    },
+    {
+     "c": "orange",
+     "s": 4.96,
+     "h": 5.05
+    },
+    {
+     "c": "blue",
+     "s": 4.96,
+     "h": 4.55
+    },
+    {
+     "c": "blue",
+     "s": 5.5,
+     "h": 4.05
+    },
+    {
+     "c": "blue",
+     "s": 3.4,
+     "h": 6.6
+    }
+   ],
+   "colours": {
+    "beige": "#CFC8C2",
+    "orange": "#F6A93B",
+    "blue": "#BFD9EE"
+   }
+  },
+  "receptionDesk": {
+   "height": 1.15,
+   "toeRecessBelow": 0.3,
+   "colour": "#2A2C30",
+   "front": [
+    [
+     3.5,
+     14.7
+    ],
+    [
+     3.6,
+     11.65
+    ],
+    [
+     4.0,
+     11.3
+    ],
+    [
+     7.6,
+     7.5
+    ]
+   ],
+   "est": "last point; front runs parallel to the name wall about 2 m away"
+  },
+  "benches": {
+   "height": 0.5,
+   "colour": "#2F3338",
+   "note": "solid black faceted blocks, small dark toe gap. Only the ends facing the walkway were visible; the far sides are est.",
+   "blocks": [
+    {
+     "side": "right",
+     "visible": [
+      [
+       4.0,
+       10.4
+      ],
+      [
+       3.45,
+       9.9
+      ],
+      [
+       3.4,
+       8.6
+      ],
+      [
+       3.73,
+       8.3
+      ]
+     ]
+    },
+    {
+     "side": "right",
+     "visible": [
+      [
+       3.65,
+       8.1
+      ],
+      [
+       3.4,
+       7.5
+      ],
+      [
+       3.45,
+       4.6
+      ]
+     ]
+    },
+    {
+     "side": "left",
+     "visible": [
+      [
+       -4.55,
+       11.55
+      ],
+      [
+       -4.1,
+       11.8
+      ],
+      [
+       -4.15,
+       13.0
+      ]
+     ]
+    },
+    {
+     "side": "left",
+     "visible": [
+      [
+       -4.45,
+       8.35
+      ],
+      [
+       -4.15,
+       8.5
+      ],
+      [
+       -4.1,
+       10.4
+      ]
+     ]
+    }
+   ]
+  },
+  "slatScreen": {
+   "line": [
+    [
+     -5.0,
+     14.1
+    ],
+    [
+     -7.6,
+     11.5
+    ]
+   ],
+   "height": 3.0,
+   "colour": "#9FB0C6",
+   "note": "blue-grey horizontal slats in a random brick pattern on slim posts, under the left balcony run. Yellow corridor wall shows through."
+  },
+  "yellowWallA": {
+   "line": [
+    [
+     -3.35,
+     21.3
+    ],
+    [
+     -5.95,
+     18.6
+    ]
+   ],
+   "height": 2.95,
+   "note": "back wall of the A corridor; continue it along A's axis at about v=14.4. Two notice boards, one thick dark stripe at h 1.2 to 1.35 and a thin one at 0.95."
+  },
+  "yellowWallB": {
+   "line": [
+    [
+     1.2,
+     26.4
+    ],
+    [
+     -6.3,
+     35.2
+    ]
+   ],
+   "height": 3.0,
+   "note": "right-hand wall of the B corridor when walking away from the lobby, parallel to B's axis at about v=14.5. Has the small service window."
+  },
+  "darkDoor": {
+   "line": [
+    [
+     1.9,
+     27.7
+    ],
+    [
+     2.7,
+     27.2
+    ]
+   ],
+   "height": 2.3,
+   "note": "fire extinguisher to its left"
+  },
+  "hangingSigns": [
+   {
+    "wing": "A",
+    "at": [
+     -4.7,
+     17.2
+    ],
+    "h": [
+     2.6,
+     3.1
+    ]
+   },
+   {
+    "wing": "B",
+    "at": [
+     -1.2,
+     26.6
+    ],
+    "h": [
+     2.3,
+     2.8
+    ]
+   }
+  ],
+  "lifts": {
+   "count": 2,
+   "est": "position",
+   "at_B_uv": [
+    [
+     22,
+     3.5
+    ],
+    [
+     22,
+     11
+    ]
+   ],
+   "note": "Seen at 6:39 of the 48-minute video: two lifts side by side in a brown granite wall, left of the B corridor mouth, doors facing back to the lobby. White 0.6 m ceiling tiles in front."
+  },
+  "corridors_est": {
+   "A": {
+    "v": [
+     11.0,
+     14.4
+    ],
+    "note": "runs along A's axis"
+   },
+   "B": {
+    "v": [
+     11.7,
+     14.5
+    ],
+    "note": "runs along B's axis, auditorium at the far end"
+   },
+   "C": {
+    "v": null,
+    "note": "starts behind the name wall; not measured"
+   }
+  },
+  "towerLounge": {
+   "levels": [
+    4,
+    5
+   ],
+   "est": "level, from the order of the video",
+   "note": "double-height round lounge inside the tower: V-fold glazing in the centre, tall black-mullion glass left and right, white band between two window rows, steel rail, black faceted benches"
+  },
+  "palette": {
+   "yellowWall": "#E9C21E",
+   "floor": "#C9C6C6",
+   "floorNote": "pale polished terrazzo, strong reflection",
+   "ceiling": "#F2F2F0"
+  }
+ }
+}

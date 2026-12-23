@@ -23,6 +23,11 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 /** A phone held sideways with a camera cut-out or notch on the left: the safe-area insets are forced through the DevTools protocol */
 const LANDSCAPE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, insets: { top: 0, left: 48, bottom: 21, right: 48 } };
 const DESKTOP = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
+/** The 2017 photo's own shape, and a square for the plan (`block-*`) */
+const SURVEY_PHOTO = { viewport: { width: 1206, height: 801 }, deviceScaleFactor: 1 };
+const SURVEY_SQUARE = { viewport: { width: 1000, height: 1000 }, deviceScaleFactor: 1 };
+/** Only the canvas in the picture */
+const BARE = 'body *:not(:has(canvas)):not(canvas) { visibility: hidden !important }';
 /** The narrowest phone the HUD is laid out for */
 const PHONE_360 = { viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 /** a 360 x 800 phone, the width the top HUD must hold together at */
@@ -123,7 +128,11 @@ const SHOTS = [
   { name: 'stone-land', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&at=-19.5,-61.4,-1.5708&time=10:00', wait: 7 },
   { name: 'stone-run', device: PHONE, query: 'autospawn&touch=1&id=1&play=stone&stone=8,-60.6&at=3.5,-61.2,-1.5708&time=16:00', wait: 8 },
   { name: 'stone-dusk', device: DESKTOP, query: 'autospawn&id=1&at=-19.5,-61.4,-1.5708&time=18:40', wait: 7 },
-  // the rotunda's entrance from the courtyard (the reel's flare cut lands here): glass lobby by interior mapping, magenta canopy and columns
+  // the measured main block from the cameras it was surveyed with (`?survey=`, core/world/surveyCamera.ts), nothing over the picture
+  ...[['match', 'match2017', SURVEY_PHOTO], ['plan', 'plan', SURVEY_SQUARE], ['courtyard', 'courtyard', DESKTOP], ['porch', 'porch', DESKTOP], ['tower', 'tower', DESKTOP], ['stack', 'stack', DESKTOP], ['aend', 'aEnd', DESKTOP], ['rear', 'rear', DESKTOP], ['far', 'rear&lod=far', DESKTOP], ['mid', 'courtyard&lod=mid', DESKTOP]].map(
+    ([name, survey, device]) => ({ name: `block-${name}`, device, query: `autospawn&id=1&time=${name === 'plan' ? '12:00' : '15:00'}&survey=${survey}`, wait: 6, css: BARE })
+  ),
+  // the rotunda's entrance from the courtyard (the reel's flare cut lands here): glass lobby by interior mapping, maroon canopy and columns
   // every printed sign shares one mesh and one shader (materials.ts createSignMaterial): each sheet once, the gate and the canteen after dark too
   { name: 'signs-gate-day', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=11:00', wait: 7 },
   { name: 'signs-gate-night', device: DESKTOP, query: 'autospawn&id=1&view=first&at=10,20.5,0.05&time=21:00', wait: 7 },
