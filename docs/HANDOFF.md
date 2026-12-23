@@ -1,9 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-23 (the Main Block's polish pass, on Preview `feat-mainblock`; Production is still merge `7ebce8d`, deployment `0b40bd57`, Worker `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-23 (the Main Block SHIPPED: Production is merge `4915f3d`, deployment `f525b70d`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-23 (latest): the Main Block's polish pass, same branch `feat/main-block-v2`, commit `ae25970`. PREVIEW ONLY, not merged:** deploy `6c34e0ce`
+- **2026-12-23 (latest): the Main Block SHIPPED to Production on the user's word (they checked `feat-mainblock` on their phone).** `feat/main-block-v2` (tip `82a7381`, pushed)
+  merged into `main` as **`4915f3d`**, no conflicts; on `main` tsc clean, verify 684 PASS, 0 FAIL, build clean. **Production deployment `f525b70d`**
+  (https://f525b70d.mvit-world.pages.dev), serving `index-CrteICU1.js`. `workers/campus-room`, root `wrangler.jsonc` and `functions/` unchanged; no VOTES key written, changed or deleted by us.
+  - **Draw calls, worst case, everything counted: Fast outdoors is at 50 of its 50, NO call to spare** (Christmas with New Year switched on as well; an ordinary day 46, New Year 47,
+    Pongal 48). Anything new outdoors on Fast has to join an existing mesh or replace a call. Full outdoors 53 (49 / 50 / 52) and inside the lobby 52 Full, 49 Fast, of 55.
+  - **Checked before the merge:** `?survey=` is off on the live host (`isPreviewHost`; the same build opened under both addresses, every request answered locally: the gate as always on
+    Production, the lobby on Preview). The vote retry stops after three (5, 20, 60 s), then the usual 5 minutes; a success resets it.
+  - **Read-only checks on Production (no test votes):** `/` 200, its bundle byte for byte the build; the room socket opens in 259 ms; `/api/votes` 200 (KV, then HIT), 31 cards and 796 votes, none
+    lost against a snapshot taken just before, Main Block 169; `/api/daily` 200 HIT, `/api/config` 200 (the season switches answer now, all `auto`; no notice), `/api/visits` 200 (701).
+  - **Room Worker `mvit-campus-room`: NO redeploy needed before Dec 30.** The live version `86182bc1` was built from `7ebce8d` with New Year's acts 20 to 30 in it, and none of its 19
+    source files has changed since.
+  - **Characters:** the wrapped character is as it was; its material (and the avatars') only gained the lobby's lamp light (`lobbyLamps.ts`).
+  - **Branches:**
+    | Branch | State |
+    | --- | --- |
+    | `main` | Production |
+    | `preview` | brought up to `main` right after this entry, Preview-only deploy |
+    | `feat/main-block-v2`, `feat/pongal-and-emotes` | merged, pushed (Pongal is NOT waiting: it shipped in `7ebce8d`) |
+    | `feat/avatar-2-locomotion` `c245240` | NOT merged, untouched, Preview `feat-avatar`; cut before the Main Block: merge `main` into it first (conflicts today in `heroRig.ts`, `verify-world.checks.tsx` and the two docs) |
+    | `chore/mvit-beta-christmas-reels` `834cb5c` | NOT merged (promo reels) |
+    | every other branch | merged, nothing in it that `main` lacks |
+- **2026-12-23 (earlier): the Main Block's polish pass, same branch `feat/main-block-v2`, commit `ae25970`. PREVIEW ONLY, not merged:** deploy `6c34e0ce`
   (alias https://feat-mainblock.mvit-world.pages.dev). tsc clean, verify 684 PASS, 0 FAIL, build clean. `main`, `preview`, Production,
   `feat/avatar-2-locomotion`, `workers/`, `functions/api/votes.ts`, the VOTES KV and root `wrangler.jsonc` untouched.
   - **No "Coming soon" in the building:** A, B and C's corridors run on further and end in closed frosted-glass doors (cream panels, maroon rail, steel handles) under a small framed
