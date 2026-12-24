@@ -1,9 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-24 (the Main Block and Gazebo road frame-rate pass SHIPPED: Production is merge `a2d11db`, deployment `87def7cc`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-24 (Christmas week's three activities on PREVIEW ONLY: `feat/christmas-fun` `9652af8`, https://feat-xmas.mvit-world.pages.dev; Production is still merge `a2d11db`, deployment `87def7cc`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-24 (latest): the frame-rate pass SHIPPED to Production on the user's word (they checked `feat-perf` on their phone: good and smooth).** `feat/perf-mainblock-gazebo` (tip `f83121f`)
+- **2026-12-24 (latest): Three Santas, the Secret Santa Parcel, the Lift Carol and the Dec 29 to 30 changeover, on PREVIEW ONLY.** Branch `feat/christmas-fun` (off `main` `7822968`), commit
+  **`9652af8`**, deployment **`5f3d465d`** (https://feat-xmas.mvit-world.pages.dev), serving `index-CMQx4NXY.js`. Not merged; `main`, `preview` and Production are as they were (`index-nShXSDbc.js`).
+  Nothing touched in `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs`, the VOTES KV or `feat/avatar-2-locomotion`.
+  - **When:** Dec 24 00:00 to Dec 29 23:59:59 IST, off by themselves (`xmasFunOn` in `src/seasons/christmas/fun.ts`; AGENTS.md has the row). `?xmas=1` shows them on other days on Preview and local hosts.
+  - **Changeover:** `requestedSeason` no longer lets `?xmas=1` or `?sleigh=` bring Christmas back over New Year or Pongal: an old wish link shows `festive.friendLate` on that day's campus; an old
+    `?parcel=` opens where the player stands. `?xmas=1` without `from=` is no longer a friend's wish, only the season's preview, and on the live site it turns nothing on out of season.
+  - **Also fixed on the way:** a friend's link could be lost on a slow start (the move was sent before the player existed): `bringTo` sends it again until they land. The friend's banner on a phone on
+    its side had its button over the words. The standoff's shout was off the top of a sideways phone.
+  - **Test links:** `?xmas=1&emote=santa`, `?xmas=1&emote=point` (alone), `?xmas=1&parcel=laps`, `?xmas=1&at=3.3,-20.8,-0.86` (the desk, your own parcel), `?xmas=1&open=lift`,
+    `?xmas=1&from=Agi&dept=CSE&newyear=1` (the changeover), `?newyear=1&parcel=attendance` (a late parcel).
+  - **Worst-case calls, Fast / Full:** outdoors ordinary 46 / 49, New Year 47 / 50, Christmas alone or with New Year 50 / 53; the lobby in any season 48 / 52. The activities add none. Fast outdoors at
+    Christmas still has no call to spare.
+  - **Checked:** tsc clean, verify 710 PASS, 0 FAIL (22 new in `scripts/verify-xmasfun.checks.ts`), build clean, headless pictures at 844x390 and 390x844 looked at and deleted. Not tried on a real
+    phone: shaking the phone itself, the share sheet, the sound of the bells.
+  - **Next:** the user checks it on their phone; on their word merge into `main`, deploy Production, sync `preview`. It is for Dec 24 to 29, so it is worth little after that. On Preview a parcel's
+    link stays on the Preview host; on the live site it points there. The multiplayer roadmap stays paused; New Year's picks (World Countdown, Tomorrow's MVIT Daily, Chai Cheers, Arrear Clearance) are plans only.
+- **2026-12-24: the frame-rate pass SHIPPED to Production on the user's word (they checked `feat-perf` on their phone: good and smooth).** `feat/perf-mainblock-gazebo` (tip `f83121f`)
   merged into `main` as **`a2d11db`**, no conflicts; on `main` tsc clean, verify 688 PASS, 0 FAIL, build clean. **Production deployment `87def7cc`**
   (https://87def7cc.mvit-world.pages.dev), serving `index-nShXSDbc.js`. `main` is then merged into `preview` and deployed there. `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`,
   `daily-autopilot.mjs` and `feat/avatar-2-locomotion` untouched; no VOTES key written, changed or deleted by us.
