@@ -14,7 +14,7 @@ import { LEVELS, canopyRim } from './tower';
  * The block's three distances (spec, section 6: near under 60 m, mid to 150 m, far beyond), measured to its nearest wall. Smooth comes down
  * sooner. `GAP` keeps a camera that rests on a line from flickering between two of them.
  * - near: every triangle and every repeated part
- * - mid: the same mesh drawn without its last triangles (`fine`), and without rails and brackets (Smooth also without the pergola's slats)
+ * - mid: the same mesh drawn without its first triangles (`fine`), and without rails and brackets (Smooth also without the pergola's slats)
  * - far: a massing of a few hundred triangles in place of both, its storeys drawn by the shader
  */
 export type BlockLevel = 'near' | 'mid' | 'far';
@@ -22,19 +22,18 @@ export const BLOCK_REACH = {
   full: { near: units(60), far: units(150) },
   fast: { near: units(26), far: units(110) },
 } as const;
-const GAP = units(6);
+const GAP = units(10);
 /** A survey picture from far away wants the block itself, not its far massing (`?survey=`, with `&lod=mid|far|auto`) */
 export const blockLod: { force: BlockLevel | null } = { force: null };
 
 export interface MainBlockGeometry {
-  /** the lobby's shell (`shellCount` indices), then walls, glass, tower and roofs (`coreCount`), then the fine detail */
+  /** the fine detail (`fineCount` indices), then walls, glass, tower and roofs (`coreCount`), then the lobby's shell (`shellCount`) */
   near: THREE.BufferGeometry;
-  shellCount: number;
+  fineCount: number;
   coreCount: number;
+  shellCount: number;
   /** how much of the `lobby` chunk is the room itself; the rest only its mirror image shows */
   roomCount: number;
-  /** and where its slight things end, which come first */
-  slightCount: number;
   far: THREE.BufferGeometry;
   /** unit boxes, the parts that stay longest first */
   parts: readonly BlockPart[];
@@ -65,9 +64,9 @@ export const partCount = (parts: readonly BlockPart[], level: BlockLevel, high: 
   level === 'far' ? 0 : level === 'near' ? parts.length : parts.filter((p) => p.tier <= (high ? 1 : 0)).length;
 
 /** Which stretch of `near`'s index is drawn: the fine detail only close up, the lobby's shell unless the whole room is there in its place */
-export function blockRange(g: Pick<MainBlockGeometry, 'shellCount' | 'coreCount'>, level: BlockLevel, room: boolean): [start: number, count: number] {
-  const start = room ? g.shellCount : 0;
-  return [start, level === 'near' ? Infinity : g.shellCount + g.coreCount - start];
+export function blockRange(g: Pick<MainBlockGeometry, 'fineCount' | 'coreCount' | 'shellCount'>, level: BlockLevel, room: boolean): [start: number, count: number] {
+  const start = level === 'near' ? 0 : g.fineCount;
+  return [start, g.fineCount + g.coreCount + (room ? 0 : g.shellCount) - start];
 }
 
 /** The repeated parts as one instanced mesh: one draw call for every ledge, beam, slat, post, rail and leg of the block */

@@ -15,7 +15,7 @@ import { buildTower } from './tower';
  * The MVIT main block (A, B and C wings and the entrance tower), as measured: every dimension comes out of
  * `docs/main-block-spec/main_block_layout.json` through footprint.ts and lobbyPlan.ts. Static geometry goes into the `mainBlock` chunk (one draw
  * call), the repeated boxes come back as `parts` (one instanced draw call), and the close-up detail as `fine`, which joins the chunk's end.
- * The lobby is built twice: its light `shell` joins the same chunk, in front of everything else, and the whole room is the `lobby` chunk, with its
+ * The lobby is built twice: its light `shell` joins the same chunk, behind everything else, and the whole room is the `lobby` chunk, with its
  * polished floor apart (`lobbyFloor`) and `room`, the stretches the floor's mirror image shows or leaves out (`LobbyApart`)
  */
 export function buildMainBlock(ctx: CampusContext): { shell: GeoBuilder; room: LobbyApart; fine: GeoBuilder; parts: BlockPart[] } {
@@ -30,7 +30,7 @@ export function buildMainBlock(ctx: CampusContext): { shell: GeoBuilder; room: L
   k.close();
   const shell = new GeoBuilder();
   drawLobby(shell, false);
-  const room = { floor: ctx.chunks.lobbyFloor, outdoors: new GeoBuilder(), slight: new GeoBuilder() };
+  const room = { floor: ctx.chunks.lobbyFloor, outdoors: new GeoBuilder() };
   drawLobby(ctx.chunks.lobby, true, room);
   // Below level 3 the lobby is cut out of the walls that stop you (lobby.ts); over it the block is solid
   lobbySolids(k, ctx);
