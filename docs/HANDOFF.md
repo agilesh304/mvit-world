@@ -1,10 +1,20 @@
 # Handoff
 
-_Last updated: 2026-12-24 (phone frame rate at the Main Block and on the Gazebo road: branch `feat/perf-mainblock-gazebo`, commit `2e9637d`, PREVIEW ONLY, deployment `3dcaacbe`; Production still `f525b70d`). Update this file at the end of every session._
+_Last updated: 2026-12-24 (the Main Block and Gazebo road frame-rate pass SHIPPED: Production is merge `a2d11db`, deployment `87def7cc`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-24 (latest): phone frame rate at the Main Block and on the Gazebo road, PREVIEW ONLY.** Branch `feat/perf-mainblock-gazebo` (off `main` `e5892c8`), commit **`2e9637d`**,
-  deployment **`3dcaacbe`** (https://feat-perf.mvit-world.pages.dev). NOT merged; Production is unchanged. Nothing touched in `workers/`, `functions/`, `wrangler.jsonc`, `.github/workflows/` or `daily-autopilot.mjs`.
+- **2026-12-24 (latest): the frame-rate pass SHIPPED to Production on the user's word (they checked `feat-perf` on their phone: good and smooth).** `feat/perf-mainblock-gazebo` (tip `f83121f`)
+  merged into `main` as **`a2d11db`**, no conflicts; on `main` tsc clean, verify 688 PASS, 0 FAIL, build clean. **Production deployment `87def7cc`**
+  (https://87def7cc.mvit-world.pages.dev), serving `index-nShXSDbc.js`. `main` is then merged into `preview` and deployed there. `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`,
+  `daily-autopilot.mjs` and `feat/avatar-2-locomotion` untouched; no VOTES key written, changed or deleted by us.
+  - **New baseline, worst-case calls, everything counted:** outdoors Fast 46 ordinary / 47 New Year / 48 Pongal / 50 Christmas with New Year (of 50, NO call to spare), Full 49 / 50 / 52 / 53 (of 55);
+    inside the lobby Fast 48 (of 50), Full 52 (of 55). Worst triangles: Fast 97,397, Full 114,751.
+  - **Textures:** 27.1 MB Fast, 58.1 MB Full. **Shaders:** the surface shader is split into 5 cuts, so programs are 38 on Fast (was 35) and 40 on Full (was 36).
+  - **Read-only check on Production:** `/` and its bundle 200; `/api/daily`, `/api/config`, `/api/visits` 200 with valid JSON; `/api/votes` 31 cards, 799 votes, Main Block 171, the same before and after;
+    `/api/room` upgrades (101) with the page's Origin. It answers 403 without one, by design, so a bare Node `WebSocket` test fails.
+  - **Next:** nothing open from this pass.
+- **2026-12-24: phone frame rate at the Main Block and on the Gazebo road, on Preview first (shipped the same day, see above).** Branch `feat/perf-mainblock-gazebo` (off `main` `e5892c8`), commit **`2e9637d`**,
+  deployment **`3dcaacbe`** (https://feat-perf.mvit-world.pages.dev). Nothing touched in `workers/`, `functions/`, `wrangler.jsonc`, `.github/workflows/` or `daily-autopilot.mjs`.
   - **Cause, Gazebo road:** not the car. The road fills the screen, and every road pixel ran one surface shader that also held the whole lobby interior and the porch glow.
   - **Cause, Main Block:** the same shader; the room shaded before the walls that hide it; a second, mirrored copy of the room for the floor; the outdoors drawn even when facing inwards;
     and a one-off freeze (290-430 ms with the CPU slowed 5x) when the vote card was first laid out on the doorstep.
@@ -14,8 +24,7 @@ _Last updated: 2026-12-24 (phone frame rate at the Main Block and on the Gazebo 
   - **Measured, main against this branch, both open and alternated, 844x390 on an Intel HD 520 laptop, not a phone:** Fast porch 19:03 9.1 to 6.4 ms, porch 12:00 9.0 to 6.7, lobby 8.8 to 6.5,
     Gazebo road 9.0 to 7.6. Full 11.2 to 9.1, 10.4 to 8.8, 9.9 to 8.6, 13.3 to 11.0. Lobby calls in those views: Fast 32 to 16, Full 34 to 17. Cold start settles sooner: Fast 11.0 to 8.1 s, Full 12.8 to 9.3 s.
   - **Worst-case calls:** outdoors Fast 50 / Full 53 as before; inside the lobby Fast 48 (was 49), Full 52.
-  - **Checked:** tsc clean, verify 689 PASS, 0 FAIL, build clean; the alias serves `index-nShXSDbc.js`, Production still `index-CrteICU1.js`.
-  - **Next:** the user walks the porch, lobby and Gazebo road on their phone, on Fast and Full. Merge and Production only on their word.
+  - **Checked:** tsc clean, verify 688 PASS, 0 FAIL, build clean; the alias serves `index-nShXSDbc.js`, Production then `index-CrteICU1.js`.
 - **2026-12-23: the Main Block SHIPPED to Production on the user's word (they checked `feat-mainblock` on their phone).** `feat/main-block-v2` (tip `82a7381`, pushed)
   merged into `main` as **`4915f3d`**, no conflicts; on `main` tsc clean, verify 684 PASS, 0 FAIL, build clean. **Production deployment `f525b70d`**
   (https://f525b70d.mvit-world.pages.dev), serving `index-CrteICU1.js`. `workers/campus-room`, root `wrangler.jsonc` and `functions/` unchanged; no VOTES key written, changed or deleted by us.
