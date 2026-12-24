@@ -3,8 +3,8 @@ import { livePlayer } from '../controller/livePlayer';
 import { cornerOf } from './emoteHere';
 import { POINT, type EmoteState } from './emotes';
 import { crowd } from './campusNet';
-import { packPose, readCard, type PoseRow } from './crowd';
-import { emoteAgo, emoteNow, liveBody, playerEmote } from './flair';
+import { NY_CHEERS, NY_CHEER_ACT, packPose, readCard, type PoseRow } from './crowd';
+import { emoteAgo, emoteNow, liveBody, playerAct, playerEmote } from './flair';
 import { GREET } from './greet';
 
 /**
@@ -12,14 +12,15 @@ import { GREET } from './greet';
  * other, placed by the same messages the campus channel brings (a pose row ten times a second), so all of it is the real thing: who points,
  * the groups, the triangle, the callout, the postcard. Only the network is left out (App keeps this page off the channel).
  *
- * They point by themselves a moment after they arrive, and again whenever the player does
+ * They point by themselves a moment after they arrive, and again whenever the player does. With `cheers` (`?emote=cheers`, New Year's Chai
+ * Cheers) they raise a glass a moment after the player does, by the same acts
  */
 const FRIENDS = [
   { id: 'demo-1', side: -1.7, ahead: 1.5, answers: 0.35, card: readCard({ name: 'Karthik', dept: 'ECE', colour: '#c0392b', style: 'boy', skin: 0, wear: 0 }) },
   { id: 'demo-2', side: 1.6, ahead: 1.9, answers: 0.7, card: readCard({ name: 'Praveen', dept: 'MECH', colour: '#1f5fa8', style: 'boy', skin: 0, wear: 2 }) },
 ];
 
-export function standInFriends(count: number): () => void {
+export function standInFriends(count: number, cheers = false): () => void {
   /** ahead of the player, one to each side */
   const beside = (f: (typeof FRIENDS)[number]) => {
     const [fx, fz] = [Math.sin(liveBody.yaw), Math.cos(liveBody.yaw)];
@@ -27,6 +28,7 @@ export function standInFriends(count: number): () => void {
   };
   const friends = FRIENDS.slice(0, count).map((f) => ({ ...f, ...beside(f), home: beside(f), yaw: 0, turn: 0, until: 0, answered: -1 }));
   let last = performance.now();
+  let cheered = 0;
   const tick = () => {
     const now = performance.now();
     const dt = Math.min(0.25, (now - last) / 1000);
@@ -34,6 +36,10 @@ export function standInFriends(count: number): () => void {
     // a change of profile clears the crowd: they come straight back
     if (friends.some((f) => !crowd.people.has(f.id))) crowd.roster(friends.map(({ id, card }) => ({ id, card })));
     const pointing = emoteNow() === POINT;
+    if (cheers && playerAct.at !== cheered && playerAct.act >= NY_CHEER_ACT && playerAct.act < NY_CHEER_ACT + NY_CHEERS) {
+      cheered = playerAct.at;
+      friends.forEach((f, i) => window.setTimeout(() => crowd.act(f.id, NY_CHEER_ACT + (i % 2)), 700 + i * 600));
+    }
     for (const f of friends) {
       // the player walked on: they come along, and a trip by the map takes them with it
       const away = Math.hypot(f.home.x - livePlayer.x, f.home.z - livePlayer.z);

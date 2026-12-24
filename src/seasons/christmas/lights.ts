@@ -213,8 +213,8 @@ const VERTEX = /* glsl */ `
           at = S.xyz + dir * r - vec3(0.0, (0.75 + 0.9 * willow) * since * since, 0.0);
           glow = (1.0 - smoothstep(life * 0.45, life, since)) * (0.75 + 0.25 * sin(uTime * 28.0 + i * 1.7)) * (1.0 - 0.3 * uNY.w);
           vColour = mix(vec3(1.0, 0.97, 0.9), look.rgb, smoothstep(0.0, 0.3, since));
-          size = (1.0 + 0.5 * palm) * (1.0 - 0.45 * since / life);
-          least = 0.011;
+          size = (1.35 + 0.5 * palm) * (1.0 - 0.45 * since / life);
+          least = 0.014;
         }
       } else if (kind < 7.5) {
         // a chakkar: spins on the ground and throws its sparks out in arms

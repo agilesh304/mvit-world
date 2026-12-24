@@ -20,7 +20,7 @@ export interface PostcardCaption {
   site: string;
   /** a standoff's shout, in a comic's burst over their heads; none on any other card */
   shout?: string;
-  /** Christmas week's postage stamp (xmasStamp.ts); none at any other time */
+  /** Christmas week's postage stamp, or the midnight one of Jan 1 (xmasStamp.ts); none at any other time */
   stamp?: PostStamp;
 }
 

@@ -14,7 +14,7 @@ import { BOARD_SPOT, LIFT_SPOT } from './build/mainBlock/lobbyPlan';
  * Everything on campus that answers when you walk up to it. `sit` takes a seat (seats.ts), `horn` and `pattani` belong to Prof. Bora's
  * car in West Parking (pattani.ts), the others open a window (`league`: the Ground League desk on the Sports Ground's west rim)
  */
-export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal' | 'directory' | 'lift' | 'parcel';
+export type SpotAction = 'tomorrow' | 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal' | 'directory' | 'lift' | 'parcel';
 /**
  * `wear-id` is never a place: App offers it while a guard asks for the ID (guardWatch.ts). `feed` and `pat` follow Biscuit, the canteen
  * dog, wherever it is (world/dog.ts): App offers them next to it. `wish` (the day's first star) and `bell` are the Christmas tree's, offered
@@ -26,9 +26,10 @@ export type SpotAction = 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn'
  * photo spot (playables.ts): the camera, already lined up on the Buddha and the red tower. `pongal` is the clay pot's, offered while Pongal's
  * layer says the player is at it (seasons/pongal/bridge.ts): a shout, and it boils over. `directory` and `lift` are in the main block's lobby: the
  * board beside the inner column and the twin lifts, each with its window (ui/mainBlock). `parcel` is never in the list: App offers it at the lobby's
- * reception through Christmas week (seasons/christmas/fun.ts, lobbyPlan.ts DESK_SPOT)
+ * reception through Christmas week (seasons/christmas/fun.ts, lobbyPlan.ts DESK_SPOT), and `tomorrow` (Tomorrow's MVIT Daily) from Dec 30: never
+ * both (seasons/newYear/reception.ts)
  */
-export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal'>;
+export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal'> | 'nodues';
 
 export interface Spot {
   action: SpotAction;

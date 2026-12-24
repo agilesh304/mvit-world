@@ -8,6 +8,9 @@ import type { DayPart } from '../scenic/dayPart';
 import type { Landmark } from '../world/seats';
 import type { SpotAction } from '../world/spots';
 import type { ParcelId } from '../../seasons/christmas/fun';
+import type { ResolutionId } from '../../seasons/newYear/reception';
+import type { WorldPlaceId } from '../../seasons/newYear/world';
+import type { SlipId } from '../activities/arrears';
 import type { AvatarStyle } from '../characters/avatarMesh';
 import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
@@ -725,6 +728,90 @@ export interface Copy {
     lanterns(n: number): string;
   };
   /**
+   * The World Countdown (seasons/newYear/world.ts, ui/festive/NewYearCountdown.tsx): every half hour somewhere on Earth reaches the new year. The
+   * places, a line for some of them, the chip, the city's own card; a rehearsal asked of PT Sir; the midnight stamp; the lobby's 23:55 nudge
+   */
+  world: {
+    places: Record<WorldPlaceId, string>;
+    lines: Partial<Record<WorldPlaceId, string>>;
+    /** `echo`: nobody's clock turns at this half hour, the last place gets an encore */
+    chip(place: string, minutes: number, year: number, echo: boolean): string;
+    soon(place: string, seconds: number, year: number, echo: boolean): string;
+    /** under the big ten */
+    ten(place: string, echo: boolean): string;
+    title(place: string, echo: boolean): string;
+    home(left: string): string;
+    here: string;
+    ask: string;
+    rehearsal: { soon(seconds: number): string; ten: string; title: string; body: string };
+    sir: { yes: { title: string; body: string }; busy: { title: string; body: string }; chasing: { title: string; body: string } };
+    stampChip(left: string): string;
+    stamp: { top: string; mid: string; bottom(year: number): string };
+    lobby: { title(left: string): string; body: string; now: string; go: string; stay: string };
+    /** over a classroom or a match, where nothing may be in the way */
+    mini(left: string, year: number): string;
+  };
+  /** Chai Cheers (seasons/newYear/cheers.ts): three glasses, one great rocket, and the group postcard */
+  chaiCheers: {
+    shout: string;
+    waiting: { title: string; body: string };
+    three: { title: string; body: string };
+    /** the campus fills the empty places: a student by name, Biscuit, or both */
+    withStudent(name: string): { title: string; body: string };
+    withDog: { title: string; body: string };
+    withBoth(name: string): { title: string; body: string };
+    snap: string;
+  };
+  /** Tomorrow's MVIT Daily at the lobby's reception (seasons/newYear/reception.ts, ui/festive/TomorrowWindow.tsx): a 2027 resolution, printed */
+  tomorrow: {
+    title: string;
+    desk: string;
+    news: { title: string; body: string };
+    pick: string;
+    close: string;
+    again: string;
+    share: string;
+    saved: string;
+    shareText: string;
+    someone: string;
+    picks: Record<ResolutionId, { pick: string; head(name: string): string; body: string; caption: string }>;
+    page: { masthead: string; price: string; edition: string; exclusive: string; briefs: Array<{ head: string; body: string }>; dare: string };
+    arrears: { title: string; body: string; go: string };
+  };
+  /** Arrear Clearance (core/activities/arrears.ts, arrearRun.tsx) and its "No Dues 2026" certificate (ui/festive/NoDuesWindow.tsx) */
+  arrears: {
+    title: string;
+    pitch: string;
+    hunt: string;
+    shredIt: string;
+    found(n: number, of: number): string;
+    all: string;
+    slips: Record<SlipId, { name: string; line: string }>;
+    start: { title: string; body: string };
+    sir: { title: string; body: string };
+    caught(slip: string): { title: string; body: string };
+    advice(seconds: number): { title: string; body: string };
+    slow: { title: string; body: string };
+    certificate: {
+      office: string;
+      title(year: number): string;
+      certify: string;
+      student: string;
+      body: string;
+      time(clock: string): string;
+      best(clock: string): string;
+      cleared: string;
+      caught(times: number): string;
+      small: string;
+      dare: string;
+    };
+    share: string;
+    saved: string;
+    shareText: string;
+    again: string;
+    close: string;
+  };
+  /**
    * Pongal on campus (seasons/pongal), Jan 14 to 17: the name over the clay pot, the cheer over it as it boils over, what is on (told once a
    * day, by which of the four days it is), the pot's fortunes (PALAN_COUNT of them, the same ones in both voices) and the selfie's place line
    */
@@ -997,7 +1084,7 @@ export interface Copy {
     nightDuty(touch: boolean): { title: string; body: string };
     /** the HUD warning while the meter is below 50 (on patrol by day, Night Duty after hours) and while he chases */
     /** `hidden`: he chases, but a corner hides you from him */
-    warning: { patrol: string; night: string; chase(touch: boolean): string; hidden: string; label: string };
+    warning: { patrol: string; night: string; rounds: string; chase(touch: boolean): string; hidden: string; label: string };
     /** one short line over the picture as you slip out of his sight, or out of his hands */
     cue: Record<PtCallout, { title: string; body: string }>;
     escaped: Record<'gap' | 'time', { title: string; body: string }>;
@@ -1083,7 +1170,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { parcel: 'Open Secret Santa parcel', paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
+    spots: { parcel: 'Open Secret Santa parcel', tomorrow: 'Tomorrow’s paper', paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -2120,7 +2207,7 @@ const GENERAL: Copy = {
     rocket: '🚀 Rocket',
     sparkler: '✨ Sparkler',
     sparklerOff: '✨ Put it out',
-    cheer: '🎉 Cheer',
+    cheer: '☕ Chai Cheers',
     lanternPaid: (coins) => ({ title: `Your lantern is up! +${coins} Canteen Coins 🏮`, body: 'The day’s first lantern pays. Everyone near sees it rise.' }),
     lanternUp: { title: 'Your lantern is up 🏮', body: 'Everyone near sees it rise with your wish.' },
     wait: (seconds) => `Ready again in ${seconds} s`,
@@ -2133,6 +2220,156 @@ const GENERAL: Copy = {
     card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'From everyone at MVIT World. Light a lantern for the year ahead!', close: 'Close' },
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 ${n} ${n === 1 ? 'lantern' : 'lanterns'} tonight`,
+  },
+  world: {
+    places: {
+      kiritimati: 'Kiritimati', auckland: 'Auckland', suva: 'Fiji', sydney: 'Sydney', adelaide: 'Adelaide', brisbane: 'Brisbane', darwin: 'Darwin', tokyo: 'Tokyo & Seoul', singapore: 'Singapore', bangkok: 'Bangkok',
+      yangon: 'Yangon', dhaka: 'Dhaka', male: 'Malé', kabul: 'Kabul', dubai: 'Dubai', tehran: 'Tehran', doha: 'Doha', cairo: 'Cairo', paris: 'Paris', london: 'London', praia: 'Cape Verde', nuuk: 'Greenland',
+      rio: 'Rio de Janeiro', stjohns: 'St. John’s', halifax: 'Halifax', newyork: 'New York', chicago: 'Chicago', denver: 'Denver', losangeles: 'Los Angeles', anchorage: 'Alaska', marquesas: 'Marquesas', honolulu: 'Honolulu',
+      pagopago: 'Pago Pago', baker: 'Baker Island',
+    },
+    lines: {
+      kiritimati: 'First on Earth. They submit before the deadline is announced.',
+      auckland: 'Kiwis are already in tomorrow. Ask them if there is a surprise test.',
+      sydney: 'Harbour fireworks there, Red Tower fireworks here. We win on parking.',
+      tokyo: 'Trains there leave on time. So does the year.',
+      singapore: 'Somebody’s cousin just posted a story from there.',
+      bangkok: 'Same night, better street food. Do not tell the canteen.',
+      dhaka: 'Next door is ready. India is next!',
+      male: 'The other half of the seniors’ Goa plan.',
+      dubai: 'Everybody’s uncle is on the balcony filming it.',
+      doha: 'Two more chai breaks and Europe starts.',
+      cairo: 'The pyramids have seen this about 4,500 times.',
+      paris: 'Lit up like the lab on inspection day.',
+      london: 'Big Ben rings. Unlike our bell, it is on time.',
+      praia: 'An hour of ocean on every side, and still in on time.',
+      nuuk: 'Colder there than the seminar hall AC.',
+      rio: 'Everyone on the beach in white. Not lab coats.',
+      stjohns: 'Half an hour off everyone else. Every class has one.',
+      newyork: 'The ball drops. Nobody asks whose mistake it was.',
+      chicago: 'Windy there. Hold on to your record note.',
+      losangeles: 'Hollywood ending. No arrears in the credits.',
+      honolulu: 'Late, relaxed, still counted present.',
+      pagopago: 'The last people on Earth to change the calendar.',
+      baker: 'Nobody lives there. The last clock on Earth still finishes on time.',
+    },
+    chip: (place, minutes, year, echo) => (echo ? `🌍 Encore for ${place} in ${minutes} min` : `🌍 ${place} hits ${year} in ${minutes} min`),
+    soon: (place, seconds, year, echo) => (echo ? `🌍 Encore for ${place}’s latecomers in ${seconds} s` : `🌍 ${place} hits ${year} in ${seconds} s`),
+    ten: (place, echo) => (echo ? `${place}, once more!` : place),
+    title: (place, echo) => (echo ? `Once more for ${place}!` : `Happy New Year, ${place}!`),
+    home: (left) => `India’s turn in ${left}`,
+    here: 'India is already there. Welcome to the club.',
+    ask: '📣 Ask PT Sir',
+    rehearsal: {
+      soon: (seconds) => `📣 Rehearsal in ${seconds} s`,
+      ten: 'Rehearsal. Louder!',
+      title: 'Good. Now again, with feeling!',
+      body: 'PT Sir: “The real one is on Dec 31 at midnight. Nobody comes late.”',
+    },
+    sir: {
+      yes: { title: 'PT Sir: “Rehearsal! Line up!”', body: 'Ten to one, all together. Look at the sky.' },
+      busy: { title: 'PT Sir: “Wait, a real one is coming.”', body: 'There is a show on, or about to start. Ask him after it.' },
+      chasing: { title: 'He is not in a rehearsal mood', body: 'Lose him first, then ask.' },
+    },
+    stampChip: (left) => `📮 Midnight stamp on postcards: ${left} left`,
+    stamp: { top: 'I was here', mid: 'at midnight', bottom: (year) => `MVIT ${year}` },
+    lobby: {
+      title: (left) => `🎆 Midnight in ${left}, under a roof`,
+      body: 'The fireworks go up over the Red Tower. Step out to the courtyard.',
+      now: '🎆 It is midnight! The fireworks are outside',
+      go: 'Take me out',
+      stay: 'Stay in',
+    },
+    mini: (left, year) => `🎆 ${year} in ${left}`,
+  },
+  chaiCheers: {
+    shout: 'CHAI\nCHEERS!',
+    waiting: { title: 'Glass up! ☕', body: 'Two more cheers near you and a mega-rocket goes up.' },
+    three: { title: 'Three glasses, one rocket! 🚀', body: 'Look up, then take the group postcard.' },
+    withStudent: (name) => ({ title: `${name} clinks with you ☕`, body: 'Nobody cheers alone here. Look up!' }),
+    withDog: { title: 'Biscuit joins the clink ☕🐶', body: 'His is a saucer of milk. Look up!' },
+    withBoth: (name) => ({ title: `${name} and Biscuit join in ☕🐶`, body: 'Three glasses, one mega-rocket. Look up!' }),
+    snap: 'Cheers postcard',
+  },
+  tomorrow: {
+    title: 'Tomorrow’s MVIT Daily',
+    desk: '🗞 Tomorrow’s paper, today',
+    news: { title: 'Tomorrow’s MVIT Daily is at reception 🗞', body: 'Pick a 2027 resolution in the Main Block lobby and make the front page.' },
+    pick: 'Pick your 2027 resolution. The press will do the rest.',
+    close: 'Close',
+    again: 'Another resolution',
+    share: 'Share my front page',
+    saved: 'Front page saved',
+    shareText: 'I made the front page of tomorrow’s MVIT Daily. Pick your resolution:',
+    someone: 'One MVIT student',
+    picks: {
+      class855: { pick: 'Reach the 8:55 class at 8:55', head: (n) => `${n} seen in class at 8:55. On purpose.`, body: 'Faculty checked the clock twice. The bench was dusted for the occasion. “I just walked in,” the student told reporters, visibly awake.', caption: 'The door, before the bell. File photo unavailable.' },
+      arrears: { pick: 'Zero arrears', head: (n) => `${n} clears every arrear. Exam cell sends flowers.`, body: 'The result page loaded on the first try and was all green. Friends asked for a treat in under four seconds, a campus record.', caption: 'All pass. The page was refreshed nine times to be sure.' },
+      gym: { pick: 'Go to the gym after January 3', head: (n) => `${n} still going to the gym. It is February.`, body: 'Experts had given it three days. The treadmill has learned the student’s name. The canteen reports a mild drop in samosa sales.', caption: 'Lifted: one dumbbell, and expectations.' },
+      record: { pick: 'Finish record notes on time', head: (n) => `${n} submits record note before the deadline`, body: 'Lab staff asked for ID proof. The diagrams were drawn by hand, the student’s own. A signature was given on the first visit.', caption: 'Signed. Dated. Not photocopied.' },
+      attendance: { pick: 'Keep attendance over 75%', head: (n) => `${n} crosses 75%. No letter needed.`, body: 'No OD, no medical certificate, no cousin’s wedding. Simply present. The attendance register has asked for a day off.', caption: '75.2% and holding.' },
+      canteen: { pick: 'Pay my canteen dues myself', head: (n) => `${n} pays own canteen bill, friends shaken`, body: '“Put it on my tab,” said nobody. Anna counted the coins twice and offered a free tea out of shock.', caption: 'One samosa, paid in full.' },
+      sleep: { pick: 'Sleep before midnight', head: (n) => `${n} asleep by 11. Group chat fears the worst.`, body: 'Forty-one messages went unread until morning. The student woke before the alarm and was seen having breakfast.', caption: 'Last seen: yesterday, 10:58 PM.' },
+      code: { pick: 'Write code every day', head: (n) => `${n}’s code runs on the first try`, body: 'No errors, no warnings. The student stared at the screen for ten minutes, sure that something was wrong.', caption: '0 errors. Laptop is being examined.' },
+      bench: { pick: 'Sit on the first bench', head: (n) => `Last bench mourns as ${n} moves to the first`, body: 'A farewell was held between two periods. The student asked a doubt on day one, and a second one just to be sure.', caption: 'A raised hand, seen up close.' },
+      reels: { pick: 'No reels during class', head: (n) => `${n} watches entire lecture without a skip`, body: 'Fifty minutes, no ads, one speaker. “It has a plot,” the student said. The phone battery was still at 90% by lunch.', caption: 'Screen time: the blackboard.' },
+      placement: { pick: 'Be ready for placements', head: (n) => `${n} answers “Tell me about yourself” in one breath`, body: 'The formal shirt was ironed on both sides. The interviewer nodded three times, a sign studied widely in our placement cell.', caption: 'Shoes polished. Resume one page.' },
+      bus: { pick: 'Never miss the first bus', head: (n) => `${n} waits for the bus. The bus is surprised.`, body: 'For years it was the other way round. The driver saluted. A window seat has been named after the student.', caption: 'Stop reached at 7:40. Sun not yet up.' },
+    },
+    page: {
+      masthead: 'The MVIT Daily',
+      price: 'Price: one chai',
+      edition: 'Tomorrow’s edition, printed today',
+      exclusive: 'EXCLUSIVE',
+      briefs: [
+        { head: 'Weather', body: 'Sunny, with a chance of a surprise test.' },
+        { head: 'Canteen', body: 'Chai steady. Samosa up by one bite.' },
+        { head: 'Lost', body: 'One 2026. Nobody wants it back.' },
+      ],
+      dare: 'What is your headline?',
+    },
+    arrears: { title: 'Any arrears from 2026?', body: 'Five slips are lying around campus. Find them and shred them right here.', go: 'Clear them' },
+  },
+  arrears: {
+    title: 'Arrear Clearance 2026',
+    pitch: 'Find five arrear slips around campus and shred them at the Main Block reception before the year turns. PT Sir is on his rounds. Any order, best time counts.',
+    hunt: 'Find the arrear slips',
+    shredIt: 'All five! Shred them at the Main Block reception',
+    found: (n, of) => `Slip ${n} of ${of}`,
+    all: 'That is all of them. Run to the Main Block reception!',
+    slips: {
+      record: { name: 'Unsent record note', line: 'The record note you “will submit tomorrow”. Since August.' },
+      lab: { name: 'Skipped lab', line: 'A lab you skipped. The experiment went better without you.' },
+      sign: { name: 'Missing signature', line: 'One missing signature. You were there, Sir was not.' },
+      library: { name: 'Library fine', line: 'A library fine. The book is holding up your table.' },
+      assignment: { name: 'Late assignment', line: 'Assignment 3. Copied so late that even the mistakes had changed.' },
+      od: { name: 'OD letter', line: 'An OD letter for an event nobody remembers.' },
+      xerox: { name: 'Xerox bill', line: 'A xerox bill for notes you never opened.' },
+      viva: { name: 'Viva retake', line: 'A viva retake. The answer was on the board behind you.' },
+    },
+    start: { title: 'Five slips, five minutes 🧾', body: 'Follow the arrow to the nearest pink ring. PT Sir is prowling, so do not stroll.' },
+    sir: { title: 'PT Sir: “Whose slips are those?”', body: 'Run! If he catches you, one slip goes back.' },
+    caught: (slip) => ({ title: 'Caught! One slip goes back', body: `PT Sir: “${slip}? Put it back where you found it.”` }),
+    advice: (seconds) => ({ title: `Caught! ${seconds} seconds of advice`, body: 'PT Sir: “In my time we had no arrears.”' }),
+    slow: { title: 'Five minutes are up', body: 'The slips are carried over to next semester. As usual. Try again from the Campus Board or the reception.' },
+    certificate: {
+      office: 'MVIT World · Office of Unfinished Business',
+      title: (year) => `No Dues ${year}`,
+      certify: 'This is to certify that',
+      student: 'One very fast student',
+      body: 'has found, collected and shredded all five arrear slips of the year, and enters the new year owing nobody anything but a chai.',
+      time: (clock) => `Cleared in ${clock}`,
+      best: (clock) => `Best: ${clock}`,
+      cleared: 'CLEARED',
+      caught: (n) => (n === 0 ? 'Never caught by PT Sir' : n === 1 ? 'Caught by PT Sir once' : `Caught by PT Sir ${n} times`),
+      small: 'A certificate from a game. The real exam cell will not be impressed.',
+      dare: 'Beat my time:',
+    },
+    share: 'Share certificate',
+    saved: 'Certificate saved',
+    shareText: 'No dues! I cleared all my 2026 arrears on the MVIT campus. Beat my time:',
+    again: 'Run it again',
+    close: 'Close',
   },
   pongal: {
     pot: 'Pongal pot · about to boil over',
@@ -2517,6 +2754,7 @@ const GENERAL: Copy = {
     warning: {
       patrol: 'PT Sir on patrol · conduct under 50',
       night: 'Night Duty · PT Sir patrol is out',
+      rounds: 'PT Sir is about!',
       chase: (touch) => (touch ? 'PT Sir is chasing! Sprint' : 'PT Sir is chasing! Hold Shift'),
       hidden: 'He can\'t see you. Keep going',
       label: 'PT Sir warning',
@@ -2609,7 +2847,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { parcel: 'Rahasya Santa parcel', paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
+    spots: { parcel: 'Rahasya Santa parcel', tomorrow: 'Naalaikku paper', paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -3595,7 +3833,7 @@ const LOCAL: Copy = {
     rocket: '🚀 Rocket',
     sparkler: '✨ Kambi Matthaapu',
     sparklerOff: '✨ Anachidu',
-    cheer: '🎉 Cheer pannu',
+    cheer: '☕ Chai Cheers',
     lanternPaid: (coins) => ({ title: `Lantern mela poyiduchu! +${coins} Canteen Coins 🏮`, body: 'Inniku first lantern ku coins. Pakkathula ellarum paapanga.' }),
     lanternUp: { title: 'Lantern mela poyiduchu 🏮', body: 'Un wish oda ellarum paapanga.' },
     wait: (seconds) => `Innum ${seconds} s wait pannu`,
@@ -3608,6 +3846,156 @@ const LOCAL: Copy = {
     card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'MVIT World gang kitta irundhu. Pudhu varushathukku oru lantern vidu!', close: 'Close' },
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 Inniku ${n} ${n === 1 ? 'lantern' : 'lanterns'}`,
+  },
+  world: {
+    places: {
+      kiritimati: 'Kiritimati', auckland: 'Auckland', suva: 'Fiji', sydney: 'Sydney', adelaide: 'Adelaide', brisbane: 'Brisbane', darwin: 'Darwin', tokyo: 'Tokyo & Seoul', singapore: 'Singapore', bangkok: 'Bangkok',
+      yangon: 'Yangon', dhaka: 'Dhaka', male: 'Malé', kabul: 'Kabul', dubai: 'Dubai', tehran: 'Tehran', doha: 'Doha', cairo: 'Cairo', paris: 'Paris', london: 'London', praia: 'Cape Verde', nuuk: 'Greenland',
+      rio: 'Rio de Janeiro', stjohns: 'St. John’s', halifax: 'Halifax', newyork: 'New York', chicago: 'Chicago', denver: 'Denver', losangeles: 'Los Angeles', anchorage: 'Alaska', marquesas: 'Marquesas', honolulu: 'Honolulu',
+      pagopago: 'Pago Pago', baker: 'Baker Island',
+    },
+    lines: {
+      kiritimati: 'Ulagathulaye first. Deadline solradhukku munnaadiye submit pannuvaanga.',
+      auckland: 'Avanga already naalaikku la irukkaanga. Surprise test irukka nu kelu.',
+      sydney: 'Anga Harbour la vedi, inga Red Tower la vedi. Parking namakku thaan easy.',
+      tokyo: 'Anga train correct time. Varushamum correct time.',
+      singapore: 'Yaaroda cousin o ippo dhaan story potturukkaan.',
+      bangkok: 'Same night, street food semma. Canteen Anna kitta sollaadha.',
+      dhaka: 'Pakkathu veedu ready. Adutha turn namma dhaan!',
+      male: 'Seniors oda Goa plan maadhiri, idhuvum plan dhaan.',
+      dubai: 'Ellaaroda maama vum balcony la video eduthutu irukkaaru.',
+      doha: 'Innum rendu chai break, Europe start aagidum.',
+      cairo: 'Pyramid idha 4,500 thadava paathurukku.',
+      paris: 'Inspection annaikku lab maadhiri ore velicham.',
+      london: 'Big Ben adikkudhu. Namma bell maadhiri illa, correct time.',
+      praia: 'Suthi kadal, aanaalum on time.',
+      nuuk: 'Seminar hall AC vida anga kulir.',
+      rio: 'Ellaarum beach la vellai dress. Lab coat illa.',
+      stjohns: 'Ellaarukkum arai mani late. Ovvoru class layum oruthan irukkaan.',
+      newyork: 'Ball keezha vizhudhu. Yaar thappu nu yaarum kekkala.',
+      chicago: 'Anga kaathu jaasthi. Record note ah pidichikko.',
+      losangeles: 'Hollywood climax. Credits la arrear illa.',
+      honolulu: 'Late dhaan, aana attendance irukku.',
+      pagopago: 'Calendar ah kadaisi ah maathura aalunga.',
+      baker: 'Anga yaarume illa. Aanaalum kadaisi clock correct ah mudichiduchu.',
+    },
+    chip: (place, minutes, year, echo) => (echo ? `🌍 ${minutes} min la ${place} ku once more` : `🌍 ${minutes} min la ${place} ku ${year}`),
+    soon: (place, seconds, year, echo) => (echo ? `🌍 ${place} late comers ku once more · ${seconds} s` : `🌍 ${place} ku ${year} · innum ${seconds} s`),
+    ten: (place, echo) => (echo ? `${place}, once more!` : place),
+    title: (place, echo) => (echo ? `${place} ku once more!` : `Happy New Year, ${place}!`),
+    home: (left) => `Namma turn innum ${left} la`,
+    here: 'Namma already vandhaachu. Vaanga vaanga!',
+    ask: '📣 PT Sir ah kelu',
+    rehearsal: {
+      soon: (seconds) => `📣 Rehearsal innum ${seconds} s`,
+      ten: 'Rehearsal. Saththama!',
+      title: 'Nalla irukku. Innoru thadava, feel oda!',
+      body: 'PT Sir: “Nejam Dec 31 midnight la. Yaarum late ah varakoodaadhu.”',
+    },
+    sir: {
+      yes: { title: 'PT Sir: “Rehearsal! Line la nillunga!”', body: 'Pathu la irundhu onnu varaikkum, ellaarum serndhu. Vaanatha paaru.' },
+      busy: { title: 'PT Sir: “Iru, nejamaana show varudhu.”', body: 'Ippo oru show irukku, illa start aaga pogudhu. Adhukku apram kelu.' },
+      chasing: { title: 'Avar ippo rehearsal mood la illa', body: 'Modhalla thappichu po, apram kelu.' },
+    },
+    stampChip: (left) => `📮 Postcard la midnight stamp: innum ${left}`,
+    stamp: { top: 'Midnight la', mid: 'naan inga!', bottom: (year) => `MVIT ${year}` },
+    lobby: {
+      title: (left) => `🎆 Midnight ku ${left}. Mela roof!`,
+      body: 'Vedi Red Tower mela dhaan. Courtyard ku veliya vaa.',
+      now: '🎆 Midnight aayiduchu! Vedi ellaam veliya',
+      go: 'Veliya kootitu po',
+      stay: 'Ingaye iruken',
+    },
+    mini: (left, year) => `🎆 ${year} ku ${left}`,
+  },
+  chaiCheers: {
+    shout: 'ORU CHAI\nORU CHEERS!',
+    waiting: { title: 'Glass ah thookku! ☕', body: 'Pakkathula innum rendu cheers, oru mega rocket pogum.' },
+    three: { title: 'Moonu glass, orey rocket! 🚀', body: 'Mela paaru, apram group postcard edu.' },
+    withStudent: (name) => ({ title: `${name} un kooda cheers ☕`, body: 'Inga yaarum thaniya cheers panna maattaanga. Mela paaru!' }),
+    withDog: { title: 'Biscuit um cheers ku vandhaachu ☕🐶', body: 'Avanukku paal dhaan. Mela paaru!' },
+    withBoth: (name) => ({ title: `${name} um Biscuit um vandhaachu ☕🐶`, body: 'Moonu glass, orey mega rocket. Mela paaru!' }),
+    snap: 'Cheers postcard',
+  },
+  tomorrow: {
+    title: 'Naalaikku Paper, Innikke!',
+    desk: '🗞 Naalaikku paper, innikke',
+    news: { title: 'Naalaikku MVIT Daily reception la ready 🗞', body: 'Main Block lobby ku vaa, oru 2027 resolution edu, front page la nee dhaan.' },
+    pick: 'Un 2027 resolution ah edu. Meedhi ellaam press paathukkum.',
+    close: 'Close',
+    again: 'Vera resolution',
+    share: 'En front page ah share pannu',
+    saved: 'Front page save aayiduchu',
+    shareText: 'Naalaikku MVIT Daily front page la naan dhaan! Un resolution enna?',
+    someone: 'Oru MVIT student',
+    picks: {
+      class855: { pick: '8:55 class ku 8:55 kke poradhu', head: (n) => `${n} 8:55 ku class la! Theriyaama illa, therinje.`, body: 'Sir clock ah rendu thadava paathaaru. Bench ah thodachu vechaanga. “Summa dhaan vandhen,” nu sonnaanga. Kannu nalla thorandhu irundhuchu.', caption: 'Bell ku munnaadi door. Idhukku munnaadi photo illa.' },
+      arrears: { pick: 'Zero arrear', head: (n) => `${n} ku oru arrear kooda illa. Exam cell la poo kuduthaanga.`, body: 'Result page first time e load aachu, ellaam pachai. Naalu second la treat kettaanga friends. Campus record!', caption: 'All pass. Nambaama onbadhu thadava refresh pannaanga.' },
+      gym: { pick: 'Jan 3 ku apramum gym', head: (n) => `${n} innum gym poraanga. Ippo February!`, body: 'Moonu naal dhaan nu ellaarum sonnaanga. Treadmill ku pere therinjuduchu. Canteen la samosa sale konjam down.', caption: 'Thookinadhu: oru dumbbell, ellaaroda nambikkai.' },
+      record: { pick: 'Record note correct time la', head: (n) => `Deadline ku munnaadiye record note! ${n} saadhanai`, body: 'Lab la ID proof kettaanga. Diagram ellaam sondha kai la varanjadhu. Mudhal thadavaye sign kedachuduchu.', caption: 'Sign irukku. Date irukku. Xerox illa.' },
+      attendance: { pick: 'Attendance 75 ku mela', head: (n) => `${n} 75% thaandiyaachu. Letter venaam!`, body: 'OD illa, medical illa, cousin kalyaanam illa. Summa class ku vandhaanga. Attendance register leave kekkudhu.', caption: '75.2%. Innum nikkudhu.' },
+      canteen: { pick: 'Canteen kaasu naane kudukkuren', head: (n) => `Canteen kaasu ${n} e kuduthaanga! Friends shock`, body: '“En account la podunga” nu yaarum sollala. Anna kaasa rendu thadava ennitu, shock la oru free tea kuduthaaru.', caption: 'Oru samosa. Full payment.' },
+      sleep: { pick: '12 mani ku munnaadi thoongudhal', head: (n) => `11 ku ellaam ${n} thoongiyaachu. Group la orey bayam`, body: '41 message kaalai varaikkum padikkala. Alarm ku munnaadiye ezhundhu, tiffin saaptadha paathavanga solraanga.', caption: 'Last seen: nethu 10:58 PM.' },
+      code: { pick: 'Dhinam konjam code', head: (n) => `${n} code first time e run aayiduchu!`, body: 'Error illa, warning illa. Edho thappu irukku nu pathu nimisham screen ah e paathutu irundhaanga.', caption: '0 errors. Laptop ah check panraanga.' },
+      bench: { pick: 'First bench la ukkaaradhu', head: (n) => `${n} first bench ku maariyaachu. Last bench la sogam`, body: 'Rendu period ku naduvula farewell nadandhuchu. Mudhal naale oru doubt kettaanga. Sandhegam theera innonnum.', caption: 'Thookina kai, kitta irundhu.' },
+      reels: { pick: 'Class la reels illa', head: (n) => `Full class um skip pannaama paathaanga ${n}`, body: 'Ambadhu nimisham, ad illa, orey speaker. “Kadhai nalla irukku,” nu sonnaanga. Lunch la phone 90%.', caption: 'Screen time: blackboard.' },
+      placement: { pick: 'Placement ku ready', head: (n) => `“Tell me about yourself” ku ${n} orey moochula badhil!`, body: 'Formal shirt rendu pakkamum iron. Interviewer moonu thadava thalai aattinaaru. Placement cell la idhu dhaan pechu.', caption: 'Shoe pala pala. Resume orey page.' },
+      bus: { pick: 'First bus ah vidave maatten', head: (n) => `Bus ku ${n} wait panraanga. Bus kaaranukke shock`, body: 'Ivlo naal bus dhaan wait pannuchu. Driver oru salute adichaaru. Window seat ku avanga pere vechaachu.', caption: '7:40 ku stop la. Sooriyan innum varala.' },
+    },
+    page: {
+      masthead: 'The MVIT Daily',
+      price: 'Vilai: oru chai',
+      edition: 'Naalaikku paper, innikke print',
+      exclusive: 'EXCLUSIVE',
+      briefs: [
+        { head: 'Vaanilai', body: 'Veyil. Surprise test varalaam.' },
+        { head: 'Canteen', body: 'Chai steady. Samosa oru kadi increase.' },
+        { head: 'Kaanavillai', body: 'Oru 2026. Yaarum thirumba kekkala.' },
+      ],
+      dare: 'Un headline enna?',
+    },
+    arrears: { title: '2026 arrear edhavadhu irukka?', body: 'Anju slip campus la kedakku. Thedi eduthu inge ye kizhichu podu.', go: 'Clear pannu machi' },
+  },
+  arrears: {
+    title: 'Arrear Clear Pannu Machi',
+    pitch: 'Campus la anju arrear slip kedakku. Thedi eduthu Main Block reception la kizhichu podu. PT Sir round la irukkaaru, paathu! Endha order um OK, best time dhaan mukkiyam.',
+    hunt: 'Arrear slip ah thedu',
+    shredIt: 'Anjum kedachaachu! Main Block reception la kizhi',
+    found: (n, of) => `Slip ${n} / ${of}`,
+    all: 'Avlo dhaan, ellaam kedachaachu. Main Block reception ku odu!',
+    slips: {
+      record: { name: 'Submit pannaadha record note', line: '“Naalaikku submit panren” nu sonna record note. August la irundhu.' },
+      lab: { name: 'Skip panna lab', line: 'Nee varaadha lab. Nee illaama experiment nallaa vandhuchu.' },
+      sign: { name: 'Kedaikkaadha sign', line: 'Oru sign baakki. Nee irundha appo Sir illa.' },
+      library: { name: 'Library fine', line: 'Library fine. Book un table kaal ku keezha irukku.' },
+      assignment: { name: 'Late assignment', line: 'Assignment 3. Copy adikkavum late, thappu kooda maaripochu.' },
+      od: { name: 'OD letter', line: 'Endha event ku nu yaarukkum theriyaadha OD letter.' },
+      xerox: { name: 'Xerox kaasu', line: 'Thorakkave illaadha notes ku xerox bill.' },
+      viva: { name: 'Viva retake', line: 'Viva retake. Badhil un pinnaadi board laye irundhuchu.' },
+    },
+    start: { title: 'Anju slip, anju nimisham 🧾', body: 'Arrow vazhiya po, pink ring la slip irukku. PT Sir suthuraaru, nadakkaadha, odu!' },
+    sir: { title: 'PT Sir: “Yaarudhu andha slip?”', body: 'Odu machi! Maattina oru slip thirumba poidum.' },
+    caught: (slip) => ({ title: 'Maattikitta! Oru slip thirumba pochu', body: `PT Sir: “${slip}? Eduthaa edathulaye vai.”` }),
+    advice: (seconds) => ({ title: `Maattikitta! ${seconds} s advice`, body: 'PT Sir: “Enga kaalathula arrear e illa.”' }),
+    slow: { title: 'Anju nimisham mudinjuduchu', body: 'Slip ellaam adutha sem ku. Vazhakkam pola. Campus Board illa reception la irundhu thirumba try pannu.' },
+    certificate: {
+      office: 'MVIT World · Mudikkaadha Velai Office',
+      title: (year) => `No Dues ${year}`,
+      certify: 'Idhanaal therivippadhu ennavendraal',
+      student: 'Romba fast aana oru student',
+      body: 'andha varusha arrear slip anjaiyum thedi, eduthu, kizhichaachu. Pudhu varushathukku kadan illa, oru chai mattum baakki.',
+      time: (clock) => `${clock} la clear`,
+      best: (clock) => `Best: ${clock}`,
+      cleared: 'CLEARED',
+      caught: (n) => (n === 0 ? 'PT Sir kitta maattave illa' : `PT Sir kitta ${n} thadava maattiyaachu`),
+      small: 'Idhu game certificate. Nejamaana exam cell la kaattaadha.',
+      dare: 'En time ah beat pannu:',
+    },
+    share: 'Certificate share pannu',
+    saved: 'Certificate save aayiduchu',
+    shareText: 'No dues machi! 2026 arrear ellaam MVIT campus la clear. En time ah beat pannu:',
+    again: 'Innoru thadava',
+    close: 'Close',
   },
   pongal: {
     pot: 'Pongal paanai · ippo pongum paaru',
@@ -3992,6 +4380,7 @@ const LOCAL: Copy = {
     warning: {
       patrol: 'PT Sir round la · conduct 50 keezha',
       night: 'Night Duty · PT Sir patrol varraaru',
+      rounds: 'PT Sir suthuraaru!',
       chase: (touch) => (touch ? 'PT Sir thorathuraaru! Odu' : 'PT Sir thorathuraaru! Shift amukku'),
       hidden: 'Avar kannula padala. Odu',
       label: 'PT Sir warning',

@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef } from 'react';
+import type * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { StaticCollider } from 'bvhecctrl';
 import { livePlayer } from '../controller/livePlayer';
 import { updateDetailView } from '../perf/detailZones';
@@ -9,6 +10,7 @@ import { onShadowRefresh } from '../scene/shadowCasters';
 import type { SeasonPlugin } from '../../seasons/types';
 import { THIN_COLLIDER } from '../controller/viewModes';
 import { Lookdev } from '../scene/Lookdev';
+import { ProxyBlend, proxySky } from '../scene/proxySky';
 import { CAMPUS_ANCHORS } from './anchors';
 import { buildCampus } from './build';
 import { createCampusScene, type CampusShell } from './campusScene';
@@ -74,6 +76,28 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   useEffect(() => {
     scene.setHibernate(hibernate);
   }, [scene, hibernate]);
+
+  // The daytime sky dimmed for a World Countdown (scene/proxySky.ts), only over the campus itself: a scene of its own keeps its own light
+  const root = useThree((s) => s.scene);
+  const proxy = useMemo(() => new ProxyBlend(palette, season.palettePatch), [scene, palette, season]);
+  useEffect(
+    () => () => {
+      proxySky.live = null;
+    },
+    [proxy]
+  );
+  useFrame(() => {
+    const p = proxy.step(hibernate === null ? proxySky.want : 0);
+    if (!p) return;
+    scene.applyPalette(p);
+    const fog = root.fog as THREE.FogExp2 | null;
+    if (fog) {
+      fog.color.set(p.skyHorizon);
+      fog.density = p.fogDensity;
+    }
+    proxySky.live = proxy.on ? p : null;
+    proxySky.version++;
+  });
 
   const warming = useRef<{ scene: typeof scene | null; frame: number }>({ scene: null, frame: 0 });
   // Before every other frame callback (priority -1): the view every detail zone reads this frame

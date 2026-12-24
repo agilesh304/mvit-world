@@ -24,6 +24,8 @@ export const sharedUniforms = {
   uWindowGlow: { value: new THREE.Color('#000000') },
   /** 0..1, the evening switching the campus's windows on one by one (`WorldPalette.windowWake`) */
   uWindowWake: { value: 0 },
+  /** 1 the night's own stars; New Year turns them down while its fireworks are up, so a burst is never lost among them */
+  uStars: { value: 1 },
   /** the blue hour's warm band low over the sunset side, colour times strength */
   uAfterglow: { value: new THREE.Color('#000000') },
   uLampGlow: { value: new THREE.Color('#000000') },
@@ -941,6 +943,7 @@ export function createSkyMaterial(): THREE.ShaderMaterial {
       varying vec3 vDir;
       uniform vec3 uSunDisc;
       uniform float uCloud;
+      uniform float uStars;
       uniform vec3 uAfterglow;
       ${COMMON_GLSL}
       ${HAZE_GLSL}
@@ -973,7 +976,7 @@ export function createSkyMaterial(): THREE.ShaderMaterial {
           float sh = cHash(sc);
           float tw = 0.65 + 0.35 * sin(uTime * (1.0 + sh * 3.0) + sh * 40.0);
           float star = step(0.955, sh) * smoothstep(0.30, 0.0, length(fract(sp) - 0.5 - (vec2(cHash(sc + 3.0), cHash(sc + 7.0)) - 0.5) * 0.5));
-          col += star * tw * uNight * (1.0 - cover) * smoothstep(0.02, 0.3, d.y) * 0.8;
+          col += star * tw * uStars * uNight * (1.0 - cover) * smoothstep(0.02, 0.3, d.y) * 0.8;
         }
         // Layered palm and tree belts on the horizon
         float az = atan(d.z, d.x);

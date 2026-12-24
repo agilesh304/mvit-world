@@ -126,7 +126,7 @@ export function xmasFunChecks(check: Check, budget: FunBudget, blocked: (x: numb
     check('the parcel waits at the reception: free ground inside the lobby, facing the desk, out of reach of the directory and the lifts', inLobby(px, py, pz) && !hit && looks && spotNear(px, pz) === null && gap(DESK_SPOT, BOARD_SPOT) > 1.6 && gap(DESK_SPOT, LIFT_SPOT) > 3 && Math.hypot(tx - LOBBY_TAPS.directory.position[0], tz - LOBBY_TAPS.directory.position[2]) > 1.5,
       `${px.toFixed(1)}, ${pz.toFixed(1)}: ${hit ?? 'free'}, looks ${looks}, spot ${spotNear(px, pz)}, board ${gap(DESK_SPOT, BOARD_SPOT).toFixed(1)}`);
     check('it is offered only while Christmas week is on, a late one opens where you stand, and a link\'s own text is never shown or written',
-      app.includes("funOn && atDesk && indoors && !seat ? 'parcel'") && app.includes('parcel={funOn ?') && app.includes("if (!xmasFun.get()) return later(1200, () => show('late'));") && app.includes("if (!funOn && openWindow === 'parcel' && parcelView.kind !== 'late') setOpenWindow(null);") && !/searchParams|location\.search|dangerouslySetInnerHTML/.test(win));
+      app.includes("desk && atDesk && indoors && !seat ? (desk === 'daily' ? 'tomorrow' : 'parcel')") && app.includes('parcel={desk ?') && app.includes("if (!xmasFun.get()) return later(1200, () => show('late'));") && app.includes("if (!funOn && openWindow === 'parcel' && parcelView.kind !== 'late') setOpenWindow(null);") && !/searchParams|location\.search|dangerouslySetInnerHTML/.test(win));
   }
 
   // ---- the carol
@@ -247,7 +247,7 @@ export function xmasFunChecks(check: Check, budget: FunBudget, blocked: (x: numb
       if (shout && x1 > sh.x - sh.w / 2 && y1 > sh.y - sh.h / 2 && y0 < sh.y + sh.h / 2) faults.push(`${f}: on the shout`);
     }
     const app = read('src/App.tsx');
-    check('the Christmas stamp has a corner of its own on both shapes of the postcard, clear of the shout and the type, and only in Christmas week; the selfie\'s own stamp is untouched', faults.length === 0 && app.includes('...(xmasFun.get() ? { stamp:') && !/xmasStamp|xmasFun/.test(read('src/ui/selfie/selfieCard.ts')), faults.join('; '));
+    check('the Christmas stamp has a corner of its own on both shapes of the postcard, clear of the shout and the type, and only in Christmas week; the selfie\'s own stamp is untouched', faults.length === 0 && app.includes(': xmasFun.get() ? { stamp:') && !/xmasStamp|xmasFun/.test(read('src/ui/selfie/selfieCard.ts')), faults.join('; '));
     check('?emote=santa (two made-up friends, for one phone) is the Preview-only test page of the standoff, never answered on the live site', app.includes("emoteDemo !== 'spiderman' && emoteDemo !== 'santa'") && /isPreviewHost\(\) \? searchParams\.get\('emote'\) : null/.test(app));
   }
 

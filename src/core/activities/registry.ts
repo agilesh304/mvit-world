@@ -6,6 +6,8 @@ import { lostElephant } from './lostElephant';
 import { oruKal } from './oruKal';
 import { penFight } from './penFight';
 import { teaRun } from './teaRun';
+import { arrearRun } from './arrearRun';
+import { ARREARS_ID } from './arrears';
 import type { ActivityPlugin } from './types';
 import { DEV_FLAGS, type DevFlags } from '../devFlags';
 import { HALL_ID } from '../auditorium/hall';
@@ -20,6 +22,7 @@ const soon = (id: string, title: ActivityPlugin['title'], pitch: ActivityPlugin[
 
 const ACTIVITIES: ActivityPlugin[] = [
   penFight,
+  arrearRun,
   teaRun,
   lostElephant,
   oruKal,
@@ -48,8 +51,9 @@ export const listActivities = (): readonly ActivityPlugin[] => ACTIVITIES;
 
 /** Parked prototypes (core/devFlags.ts): registered, so a session and verify still find them, but on the board only behind their flag */
 const PARKED: Readonly<Record<string, keyof DevFlags>> = { [HALL_ID]: 'hall', [SUPER_OVER_ID]: 'cricket' };
-/** What the Campus Board shows: every activity but a parked prototype whose flag is off */
-export const boardActivities = (flags: DevFlags = DEV_FLAGS): readonly ActivityPlugin[] => ACTIVITIES.filter((a) => !(a.id in PARKED) || flags[PARKED[a.id]]);
+/** What the Campus Board shows: every activity but a parked prototype whose flag is off, and Arrear Clearance only while New Year is on */
+export const boardActivities = (flags: DevFlags = DEV_FLAGS, newYear = false): readonly ActivityPlugin[] =>
+  ACTIVITIES.filter((a) => (a.id === ARREARS_ID ? newYear : !(a.id in PARKED) || flags[PARKED[a.id]]));
 export const getActivity = (id: string): ActivityPlugin | undefined => ACTIVITIES.find((a) => a.id === id);
 
 export function registerActivity(plugin: ActivityPlugin): void {

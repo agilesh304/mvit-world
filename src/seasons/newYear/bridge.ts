@@ -2,7 +2,7 @@ import { createStore } from '../../core/activities/store';
 import { isPreviewHost } from '../../core/net/host';
 import { serverNow } from '../../core/net/serverClock';
 import { seasonModes } from '../calendar';
-import { NyClock, readNyFlags, type NyMoment, type NyPhase } from './schedule';
+import { NyClock, REHEARSAL, readNyFlags, type NyMoment, type NyPhase } from './schedule';
 import type { NyFire, NySpot } from './sky';
 
 /**
@@ -44,16 +44,26 @@ export const nyLocal = { sparkler: false, sparklerAt: 0 };
 /** The sparkler shown on the Celebrate bar */
 export const nySparkler = createStore(false);
 
-export type NyLaunch = NyFire;
-export type NyNews = { type: 'show'; grand: boolean } | { type: 'midnight' };
+/** `mega`: the great rocket over a Chai Cheers clink (cheers.ts), out of the rockets' own slots */
+export type NyLaunch = NyFire | 'mega';
+export type NyNews = { type: 'show'; grand: boolean; world: boolean } | { type: 'midnight' };
 
 /**
  * The layer fills these in. `launch` flies one from a place (a lantern from over the head, a cracker on the ground, a rocket up from its
  * foot), `own` when this screen's player lit it (the sky look, the sound up close); `sparkle` lights or puts out this player's sparkler.
- * App fills in `news`: a show begins, midnight
+ * App fills in `news`: a show begins, midnight; and `cheered`: somebody near raised a glass
  */
 export const newYear: {
   launch: (kind: NyLaunch, x: number, y: number, z: number, own: boolean) => void;
   sparkle: (on: boolean) => void;
   news: (n: NyNews) => void;
-} = { launch: () => {}, sparkle: () => {}, news: () => {} };
+  cheered: (id: string, x: number, z: number) => void;
+} = { launch: () => {}, sparkle: () => {}, news: () => {}, cheered: () => {} };
+
+/** PT Sir's rehearsal on this screen: its midnight in `REHEARSAL.lead` seconds. false when something real is on or too close */
+export function rehearse(): boolean {
+  const m = nyMoment();
+  if (!nyClock.canRehearse(m)) return false;
+  nyClock.rehearsal = m.now + REHEARSAL.lead * 1000;
+  return true;
+}

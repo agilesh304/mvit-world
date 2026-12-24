@@ -5,9 +5,9 @@ import { ptSightState } from '../../core/world/ptSight';
 
 /**
  * PT Sir's state for the HUD (App works it out from ptSir.ts): `patrol` while a meter below 50 has him on his rounds, `night` for the Night
- * Duty patrol after his hours, `chase` while he whistles or runs. null once the meter is back to 50, after an escape (his cooldown) or a lap
+ * Duty patrol after his hours, `rounds` all through Arrear Clearance, `chase` while he whistles or runs. null once the meter is back to 50, after an escape (his cooldown) or a lap
  */
-export type PtWarning = 'patrol' | 'night' | 'chase' | null;
+export type PtWarning = 'patrol' | 'night' | 'chase' | 'rounds' | null;
 
 /** The warning under the ID chip: a pulsing pill, red while he chases. Not a button: it only tells */
 export const PtWarningChip: React.FC<{ warning: PtWarning; isTouchDevice: boolean }> = ({ warning, isTouchDevice }) => {

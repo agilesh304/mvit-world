@@ -34,7 +34,7 @@ import { formatStandDate } from './core/data/pressDay';
 import { topNotice } from './core/net/siteConfig';
 import { setBoardSlip, setNewsFront } from './core/world/textures';
 import { paidRunsLeft, penInHand } from './core/data/progressRules';
-import { NUDGE, markNudge, nudgeSeen, playablesNow } from './core/world/playables';
+import { NUDGE, POSTCARD_SPOT, markNudge, nudgeSeen, playablesNow } from './core/world/playables';
 import { PlayableLayer } from './core/world/PlayableLayer';
 import { CANTEEN_STAND, spotNear, type SpotAction, type WindowId } from './core/world/spots';
 import { SEATS, VIP_SEAT_ID, freeSlot, seatNear, seatSlot, slotAt, standSpot, type Seat } from './core/world/seats';
@@ -176,15 +176,24 @@ import { openedParcel, parcelDay, readParcel, xmasFun, xmasFunOn, xmasYear } fro
 import { DESK_ARRIVAL, DESK_SPOT } from './core/world/build/mainBlock/lobbyPlan';
 import { CelebrateBar, type CelebratePick } from './ui/festive/CelebrateBar';
 import { NewYearCountdown } from './ui/festive/NewYearCountdown';
-import { newYear, nyHere, nyLocal, nyMoment, nyPhase, watchNyPhase } from './seasons/newYear/bridge';
-import { NY, nyLive as nyPartyOn } from './seasons/newYear/schedule';
+import { CheersMoment } from './ui/festive/CheersMoment';
+import { TomorrowWindow } from './ui/festive/TomorrowWindow';
+import { NoDuesWindow } from './ui/festive/NoDuesWindow';
+import type { NoDues } from './ui/festive/nyCards';
+import { CHAI, CHAI_ME, ChaiCheers, cheersShot, type Clink } from './seasons/newYear/cheers';
+import { RESOLUTION_IDS, receptionOf } from './seasons/newYear/reception';
+import { ARREARS, ARREARS_ID, SLIP_IDS, arrearsCaught } from './core/activities/arrears';
+import { arrearRun, arrearsOf } from './core/activities/arrearRun';
+import { proxySky } from './core/scene/proxySky';
+import { newYear, nyHere, nyLocal, nyMoment, nyPhase, rehearse, watchNyPhase } from './seasons/newYear/bridge';
+import { NY, REHEARSAL, nyLive as nyPartyOn } from './seasons/newYear/schedule';
 import { LANTERN, NyLimiter, crackerSpot } from './seasons/newYear/sky';
 import { pongal, pongalPlace } from './seasons/pongal/bridge';
 import { CHEER_SECONDS, palanAt, pongalDayAt, pongalYearAt } from './seasons/pongal/days';
 import { countLantern } from './core/data/lanterns';
 import { livePlayer } from './core/controller/livePlayer';
 import { PLAYER_REST_HEIGHT } from './core/characters/AvatarKit';
-import { syncServerClock } from './core/net/serverClock';
+import { serverNow, syncServerClock } from './core/net/serverClock';
 import { DUEL_JOIN_MS, DUEL_LEFT_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { duelSelf, duels } from './core/duel/duelLive';
 import { DuelBar } from './ui/DuelBar';
@@ -230,6 +239,8 @@ export function App() {
     () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : ''),
     []
   );
+  /** `?autospawn` (the shots and films arrive without the title screen): Preview and local hosts only, as `?seat=` and `?season=` are */
+  const autospawn = useMemo(() => isPreviewHost() && searchParams.has('autospawn'), [searchParams]);
   const debugEnabled = searchParams.has('debug');
   const showSatelliteOverlay = searchParams.get('debug') === 'map';
   // `?cine=1`: the trailer's timelapse moves the hour (`cineStage.hour`); everywhere else the hour is `?time=` or the IST clock
@@ -260,9 +271,9 @@ export function App() {
 
   const [profile, setProfile] = useState<PlayerProfile>(() => loadSavedProfile());
   const [spawnModalOpen, setSpawnModalOpen] = useState<boolean>(
-    () => !searchParams.has('autospawn')
+    () => !autospawn
   );
-  const [hasArrived, setHasArrived] = useState(() => searchParams.has('autospawn'));
+  const [hasArrived, setHasArrived] = useState(() => autospawn);
   const [district, setDistrict] = useState<DistrictZone>(() => detectDistrict(PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[2]));
   /** in the main block's lobby (mainBlock/lobbyPlan.ts): the HUD names the place, the minimap comes closer and shows its plan */
   const [indoors, setIndoors] = useState(false);
@@ -402,6 +413,11 @@ export function App() {
     setParcelView({ kind: 'mine' });
     open('parcel');
   }, [open]);
+  /** Tomorrow's MVIT Daily, at the same reception from Dec 30 (seasons/newYear/reception.ts) */
+  const openPress = useCallback(() => {
+    sfx.unlock();
+    open('tomorrow');
+  }, [open]);
   const answer = useCallback(
     (which: SpotAction) => {
       if (which === 'wear-id') return wearIdRef.current();
@@ -430,6 +446,7 @@ export function App() {
         return festive.light();
       }
       if (which === 'parcel') return openDesk();
+      if (which === 'tomorrow') return openPress();
       if (which !== 'sit') return open(which);
       const { x, z } = playerPosRef.current;
       const bench = seatNear(x, z);
@@ -452,7 +469,7 @@ export function App() {
       setSelectedNpc(null);
       setSeat(place);
     },
-    [open, openDesk, honkPattani, talkToPattani]
+    [open, openDesk, openPress, honkPattani, talkToPattani]
   );
   const openPaper = useCallback(() => open('paper'), [open]);
   // read: the NEW dot on the stands goes when the paper is closed
@@ -533,8 +550,11 @@ export function App() {
   }, [today, paperNew, announced, vibe]);
   /** PT Sir's lap books its own result (conduct, cooldown, his reaction): set up further down */
   const ptLapEnded = useRef<(result: ActivityResult) => void>(() => {});
+  /** Arrear Clearance: its certificate and PT Sir's way home, set up further down */
+  const arrearsEnded = useRef<(result: ActivityResult) => void>(() => {});
   const { session, start, finish } = useActivity((plugin, result) => {
     if (plugin.id === PT_LAP_ID) return ptLapEnded.current(result);
+    if (plugin.id === ARREARS_ID) return arrearsEnded.current(result);
     if (result.outcome === 'won' && plugin.id === lostElephant.id) {
       playReaction('quest/win', vibe);
       window.setTimeout(() => conduct(day, 'kutty'), 0);
@@ -603,7 +623,7 @@ export function App() {
   // puts it back after a scene rebuild re-applies the palette
   useEffect(() => {
     if (timeParam || worldPalette !== palette) return;
-    const tick = () => setWindowWake(windowWakeAt(parseTimeParam(null).hourFloat));
+    const tick = () => !proxySky.live && setWindowWake(windowWakeAt(parseTimeParam(null).hourFloat));
     tick();
     const id = window.setInterval(tick, 5000);
     return () => window.clearInterval(id);
@@ -647,12 +667,14 @@ export function App() {
   const snapping = hudHidden && !seat && roaming;
   const mode = (session?.memory.options as Partial<MatchSetup> | undefined)?.mode;
   const atBench = session?.plugin.id === penFight.id;
+  const startArrears = useRef<() => void>(() => {});
   /** From the board. An activity with choices to make shows its lobby first */
   const pickActivity = useCallback(
     (plugin: ActivityPlugin) => {
       if (plugin.id === GROUND_LEAGUE_ID) return league.current.enter();
       if (plugin.id === HALL_ID) return hallRef.current.enter();
       if (plugin.lobby) return setOpenWindow(plugin.lobby);
+      if (plugin.id === ARREARS_ID) return startArrears.current();
       standUp();
       start(plugin);
       setOpenWindow(null);
@@ -687,7 +709,7 @@ export function App() {
    * Once per device, a few seconds after arriving on campus: "New: Last Bench Dodge at the Main Block doors", one line. Not in shots or films
    * (`autospawn` without `news=1`, `?cine=1`), and never once the classroom has been found (enterClass marks it)
    */
-  const newsAllowed = !CINE && (!searchParams.has('autospawn') || searchParams.get('news') === '1');
+  const newsAllowed = !CINE && (!autospawn || searchParams.get('news') === '1');
   useEffect(() => {
     if (!newsAllowed || !hasArrived || titleOn || !roaming || classNewsSeen()) return;
     const timer = window.setTimeout(() => {
@@ -705,10 +727,10 @@ export function App() {
   const guideShot = searchParams.get('guide') === '1';
   const [nudging, setNudging] = useState(false);
   useEffect(() => {
-    if (CINE || !hasArrived || titleOn || (!guideShot && (searchParams.has('autospawn') || nudgeSeen()))) return;
+    if (CINE || !hasArrived || titleOn || (!guideShot && (autospawn || nudgeSeen()))) return;
     const timer = window.setTimeout(() => setNudging(true), NUDGE.after * 1000);
     return () => window.clearTimeout(timer);
-  }, [hasArrived, titleOn, guideShot, searchParams]);
+  }, [hasArrived, titleOn, guideShot, autospawn]);
   const nudgeDone = useCallback(() => {
     markNudge();
     setNudging(false);
@@ -973,12 +995,12 @@ export function App() {
   const endSnap = useCallback(() => setHudHidden(false), []);
 
   // ---- Christmas week (seasons/christmas/fun.ts): Three Santas, the Secret Santa Parcel and the Lift Carol, to the end of Dec 29 IST. Looked at
-  // every few seconds, so at midnight the reception is New Year's without a reload
+  // every second by the server's clock, as New Year is, so at midnight the reception is New Year's without a reload
   const funOn = useStore(xmasFun);
   useEffect(() => {
-    const look = () => xmasFun.set(xmasFunOn(activeSeason.id, new Date(), searchParams.toString(), isPreviewHost()));
+    const look = () => xmasFun.set(xmasFunOn(activeSeason.id, new Date(serverNow()), searchParams.toString(), isPreviewHost()));
     look();
-    const id = window.setInterval(look, 5000);
+    const id = window.setInterval(look, 1000);
     return () => window.clearInterval(id);
   }, [activeSeason.id, searchParams]);
   const [atDesk, setAtDesk] = useState(false);
@@ -1216,6 +1238,19 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!hasArrived || !emoteDemo) return;
+    // `?newyear=1&emote=cheers`: the same two friends raise a glass when the player does (Chai Cheers); the player's own goes up by itself once
+    if (emoteDemo === 'cheers') {
+      let leave = () => {};
+      const arrive = window.setTimeout(() => {
+        leave = standInFriends(searchParams.get('friends') === '1' ? 1 : 2, true);
+      }, 2200);
+      const raise = window.setTimeout(() => celebrateRef.current({ kind: 'cheer' }), 6500);
+      return () => {
+        window.clearTimeout(arrive);
+        window.clearTimeout(raise);
+        leave();
+      };
+    }
     if (emoteDemo !== 'spiderman' && emoteDemo !== 'santa') {
       const kind = EMOTE_KINDS.find((k) => k === emoteDemo);
       if (!kind) return;
@@ -1305,6 +1340,25 @@ export function App() {
     refreshSeason();
   }, [nyPh]);
   const nyOn = festiveSeason && nyPartyOn(nyPh);
+  /** Whose the Main Block's reception is (newYear/reception.ts): the parcel's or tomorrow's paper's, never both */
+  const desk = receptionOf(funOn, nyOn ? nyPh : 'off');
+  useEffect(() => {
+    if (desk !== 'daily') setOpenWindow((w) => (w === 'tomorrow' ? null : w));
+  }, [desk]);
+  // once a day: where tomorrow's paper is
+  useEffect(() => {
+    if (desk !== 'daily' || !newsAllowed || !hasArrived || titleOn || !roaming) return;
+    const timer = window.setTimeout(() => {
+      try {
+        if (window.localStorage.getItem('mvit-press-told') === String(day)) return;
+        window.localStorage.setItem('mvit-press-told', String(day));
+      } catch {
+        // private browsing: it may say it again
+      }
+      sayCopy((c) => c.tomorrow.news);
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [desk, newsAllowed, hasArrived, titleOn, roaming, day, sayCopy]);
   const nySpot = useStore(nyHere);
   const [celebrateOpen, setCelebrateOpen] = useState(false);
   const closeCelebrate = useCallback(() => setCelebrateOpen(false), []);
@@ -1318,6 +1372,85 @@ export function App() {
     setCelebrateOpen((v) => !v);
   };
   const nyLimiter = useMemo(() => new NyLimiter(), []);
+  // Chai Cheers (newYear/cheers.ts): three glasses near each other clink, one great rocket goes up over them, and there is a group postcard to take
+  const chai = useMemo(() => new ChaiCheers(), []);
+  const [cheered, setCheered] = useState<{ n: number; shout: boolean; group: { x: number; z: number; bearings: number[]; reach: number } } | null>(null);
+  const cheeredRef = useRef(cheered);
+  cheeredRef.current = cheered;
+  const waiting = useRef(0);
+  const clink = (c: Clink) => {
+    const soles = livePlayer.y - PLAYER_REST_HEIGHT;
+    const mine = c.glasses.some((g) => g.id === CHAI_ME);
+    newYear.launch('mega', c.x, soles, c.z, mine);
+    if (Math.hypot(c.x - livePlayer.x, c.z - livePlayer.z) < 25) sfx.clink();
+    if (!mine) return;
+    sfx.buzz(60);
+    startEmote('hype');
+    const spots: Array<{ x: number; z: number }> = c.glasses.map((g) => ({ x: g.x, z: g.z }));
+    // who clinked is told once the shout has gone, and "two more" is over
+    let told: (t: Copy) => { title: string; body: string } = (t) => t.chaiCheers.three;
+    window.clearTimeout(waiting.current);
+    for (const t of toasts) if (t.event.type === 'say' && t.event.title.general === COPY.general.chaiCheers.waiting.title) dropToast(t.key);
+    if (c.empty > 0) {
+      // the campus fills the empty places: the nearest student, and Biscuit
+      const gap = (p: { x: number; z: number }) => Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z);
+      const near = liveNpcPositionsRef.current.filter((p) => gap(p) < CHAI.student).sort((a, b) => gap(a) - gap(b))[0];
+      if (near) npcWavesBack(near.npc.id);
+      const biscuit = c.empty > 1 || !near;
+      if (biscuit && !dog.cheer() && dog.approachable && gap(dog.pose) < CHAI.student) dog.pat();
+      if (near && gap(near) < 4) spots.push({ x: near.x, z: near.z });
+      const name = near?.npc.name.split(' ')[0] ?? '';
+      told = ({ chaiCheers: t }) => (near ? (biscuit ? t.withBoth(name) : t.withStudent(name)) : t.withDog);
+    }
+    const n = Date.now();
+    setCheered({ n, shout: true, group: cheersShot(spots, liveBody.yaw) });
+    window.setTimeout(() => {
+      setCheered((w) => (w?.n === n ? { ...w, shout: false } : w));
+      sayCopy(told);
+    }, 2600);
+    window.setTimeout(() => setCheered((w) => (w?.n === n ? null : w)), CHAI.snap * 1000);
+  };
+  const clinkRef = useRef(clink);
+  clinkRef.current = clink;
+  newYear.cheered = (id, x, z) => {
+    if (asleepRef.current || Math.hypot(x - livePlayer.x, z - livePlayer.z) > 40) return;
+    const met = chai.raise(id, x, z, performance.now() / 1000);
+    if (met) clinkRef.current(met);
+  };
+  useEffect(() => {
+    if (!nyOn || asleep) return;
+    const id = window.setInterval(() => {
+      const met = chai.fill(performance.now() / 1000);
+      if (met) clinkRef.current(met);
+    }, 400);
+    return () => window.clearInterval(id);
+  }, [nyOn, asleep, chai]);
+  /** A countdown rehearsal asked of PT Sir: he comes out on the spot, blows, counts, and goes. This screen's own, sky and all */
+  const askSir = (): boolean => {
+    if (pt.chasing || (pt.phase !== 'off' && pt.phase !== 'leaving')) {
+      sayCopy((c) => c.world.sir.chasing);
+      return false;
+    }
+    if (!rehearse()) {
+      sayCopy((c) => c.world.sir.busy);
+      return false;
+    }
+    const others: Array<[number, number]> = [[livePlayer.x, livePlayer.z]];
+    for (const p of crowd.people.values()) if (p.placed && !p.away) others.push([p.x, p.z]);
+    const at = crackerSpot(livePlayer.x, livePlayer.z, liveBody.yaw, others);
+    if (at) pt.coach(at[0], livePlayer.y - PLAYER_REST_HEIGHT, at[1], Math.atan2(livePlayer.x - at[0], livePlayer.z - at[1]));
+    sfx.whistle(true);
+    ptMood('blow');
+    sayCopy((c) => c.world.sir.yes);
+    window.setTimeout(() => pt.phase === 'coach' && ptMood('cheer'), REHEARSAL.lead * 1000 + 400);
+    window.setTimeout(() => pt.phase === 'coach' && !ptInput.current.lapOn && pt.dismiss(), (REHEARSAL.lead + 14) * 1000);
+    return true;
+  };
+  /** 23:55 in the lobby: out to the courtyard, the Red Tower in front */
+  const goOutside = () => {
+    sfx.unlock();
+    movePlayer([POSTCARD_SPOT.x, 1.0, POSTCARD_SPOT.z - 0.7], 0, true);
+  };
   const cheers = useRef(0);
   const celebrate = (pick: CelebratePick): boolean => {
     if (onStage.current || !nyPartyOn(nyMoment().phase)) return false;
@@ -1331,8 +1464,17 @@ export function App() {
       if (!startSay(act)) return false;
       sfx.hello();
       sendActPacedRef.current('', act);
+      const met = chai.raise(CHAI_ME, livePlayer.x, livePlayer.z, performance.now() / 1000);
+      if (met) clink(met);
+      else {
+        // somebody about to clink with: what is still missing, unless it comes in a moment
+        const company = [...crowd.people.values()].some((p) => p.placed && !p.away && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < 12);
+        window.clearTimeout(waiting.current);
+        waiting.current = window.setTimeout(() => company && once('chai-waiting', 20) && sayCopy((c) => c.chaiCheers.waiting), 1500);
+      }
       return true;
     }
+    if (pick.kind === 'sir') return askSir();
     const t = performance.now() / 1000;
     const wait = nyLimiter.wait(pick.kind, t);
     if (wait > 0) {
@@ -1374,7 +1516,7 @@ export function App() {
   newYear.news = (n) => {
     if (n.type === 'show') {
       if (dog.following) dog.sendHome();
-      if (roaming && once('ny-show', 300)) sayCopy((c) => c.newYear.showNow);
+      if (roaming && !n.world && once('ny-show', 300)) sayCopy((c) => c.newYear.showNow);
     } else sfx.buzz(80);
   };
   // what is on, once a day, as you come onto the campus (not while the last hour's countdown is up)
@@ -1426,7 +1568,7 @@ export function App() {
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [announced, hasArrived, titleOn, roaming, sayCopy]);
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : pongalOn && potPlace === 'at' && !seat && (!spot || spot === 'postcard') ? 'pongal' : (spot ?? (funOn && atDesk && indoors && !seat ? 'parcel' : treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : pongalOn && potPlace === 'at' && !seat && (!spot || spot === 'postcard') ? 'pongal' : (spot ?? (desk && atDesk && indoors && !seat ? (desk === 'daily' ? 'tomorrow' : 'parcel') : treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1639,14 +1781,16 @@ export function App() {
   const ptSince = useRef(cooldownSince());
   const lappedToday = progress.conduct.day === day && (progress.conduct.counts.lap ?? 0) >= 1;
   // never during an errand, a match or a seat; a window only makes everything wait
-  ptInput.current.freedom = cutOn || session || seat || onSleigh ? 'busy' : busy ? 'paused' : 'free';
-  ptInput.current.eligible = ptEligible({ conduct: progress.conduct.score, hour, now: Date.now(), until: ptUntil.current, since: ptSince.current, lappedToday });
-  ptInput.current.alert = ptAlert(progress.conduct.score);
-  ptInput.current.night = ptNightDuty(progress.conduct.score, hour);
+  const arrearsOn = session?.plugin.id === ARREARS_ID;
+  // (but Arrear Clearance: he is on his rounds all through it)
+  ptInput.current.freedom = cutOn || (session && !arrearsOn) || seat || onSleigh ? 'busy' : busy ? 'paused' : 'free';
+  ptInput.current.eligible = arrearsOn || ptEligible({ conduct: progress.conduct.score, hour, now: Date.now(), until: ptUntil.current, since: ptSince.current, lappedToday });
+  ptInput.current.alert = !arrearsOn && ptAlert(progress.conduct.score);
+  ptInput.current.night = arrearsOn || ptNightDuty(progress.conduct.score, hour);
   /** He is out after you right now (whistle or run): the HUD's warning and the music's chase pulse follow it */
   const [ptChasing, setPtChasing] = useState(false);
   /** The HUD's PT Sir warning: chasing; on patrol for a meter below 50 (day or Night Duty); nothing once he is rested off or the meter is back */
-  const ptWarning: PtWarning = asleep ? null : ptChasing ? 'chase' : ptInput.current.eligible ? (ptInput.current.night ? 'night' : 'patrol') : null;
+  const ptWarning: PtWarning = asleep ? null : ptChasing ? 'chase' : arrearsOn ? 'rounds' : ptInput.current.eligible ? (ptInput.current.night ? 'night' : 'patrol') : null;
   // The music (audio/soundtrack.ts, musicManifest.ts): the title's theme, then the campus by the IST hour, PT Sir's pulse under his patrol
   // and his chase, the chase track low under Ground League's crowd, quiet in the cut-scene
   // Sheru Bhai's lounge: inside the gazebo the night track plays behind a warm low-pass (in at 3.8 m from its middle, out past 4.6)
@@ -1669,7 +1813,7 @@ export function App() {
         quiet: cutOn,
         league: leagueOn,
         chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID,
-        watch: ptWarning === 'patrol' || ptWarning === 'night',
+        watch: ptWarning === 'patrol' || ptWarning === 'night' || ptWarning === 'rounds',
         lounge: (inLounge && roaming) || hallOn,
         classroom: classOn ? classMood : undefined,
         hour,
@@ -1775,7 +1919,20 @@ export function App() {
     cardRig.reach = CARD_GROUP.reach;
     window.setTimeout(takeSelfie, 60);
   }, [startSelfie, takeSelfie, vibe]);
-  const openCamera = useCallback(() => (myStandoff.get() ? snapStandoff() : startSelfie()), [snapStandoff, startSelfie]);
+  /** The group postcard of a Chai Cheers clink: everybody round the middle of it */
+  const snapCheers = useCallback(() => {
+    const c = cheeredRef.current;
+    if (!c || !selfieAllowedRef.current) return;
+    snapMode.set('card');
+    cardRig.want = null;
+    startSelfie();
+    const { reach, ...group } = c.group;
+    cardRig.group = { ...group, shout: COPY[vibe].chaiCheers.shout };
+    cardRig.reach = reach;
+    setCheered(null);
+    window.setTimeout(takeSelfie, 60);
+  }, [startSelfie, takeSelfie, vibe]);
+  const openCamera = useCallback(() => (myStandoff.get() ? snapStandoff() : cheeredRef.current ? snapCheers() : startSelfie()), [snapStandoff, snapCheers, startSelfie]);
   /** What is printed on a postcard: the place where the player stands, in their voice, and their name if they typed one */
   const postcardHere = () => {
     if (!selfieAllowed) return;
@@ -1788,7 +1945,7 @@ export function App() {
     const at = cardPlace(playerPosRef.current.x, playerPosRef.current.z, cardRig.christmas);
     const t = COPY[vibe];
     const place = onSleigh ? t.sleigh.skySelfie : at === 'tower' || at === 'tree' ? t.postcard.places[at] : indoors ? t.lobby.place : placeLabel(t, detectDistrict(playerPosRef.current.x, playerPosRef.current.z));
-    return { brand: 'MVIT World Beta', place, name: profile.name.trim(), site: SITE_URL.replace(/^https?:\/\//, ''), ...(cardRig.group ? { shout: cardRig.group.shout } : {}), ...(xmasFun.get() ? { stamp: { top: t.postcard.xmas.top, bottom: t.postcard.xmas.bottom(xmasYear()) } } : {}) };
+    return { brand: 'MVIT World Beta', place, name: profile.name.trim(), site: SITE_URL.replace(/^https?:\/\//, ''), ...(cardRig.group ? { shout: cardRig.group.shout } : {}), ...(nyOn && nyMoment().stamp > 0 ? { stamp: { top: t.world.stamp.top, midnight: t.world.stamp.mid, bottom: t.world.stamp.bottom(nyMoment().year) } } : xmasFun.get() ? { stamp: { top: t.postcard.xmas.top, bottom: t.postcard.xmas.bottom(xmasYear()) } } : {}) };
   };
   const shoot = () => {
     const card = snapMode.get() === 'card';
@@ -2217,7 +2374,8 @@ export function App() {
           sfx.whistle(true);
           sfx.buzz(40);
           dogHears('whistle');
-          if (ptInput.current.night) sayCopy((c) => c.pt.nightDuty(touchHints));
+          if (sessionRef.current?.plugin.id === ARREARS_ID) sayCopy((c) => c.arrears.sir);
+          else if (ptInput.current.night) sayCopy((c) => c.pt.nightDuty(touchHints));
           else sayCopy((c) => c.pt.spotted(touchHints));
           break;
         case 'whistle': {
@@ -2229,11 +2387,22 @@ export function App() {
         }
         case 'caught':
           setPtChasing(false);
+          if (sessionRef.current?.plugin.id === ARREARS_ID) {
+            // no lap of the ground: the last slip goes back where it lay, and so does he
+            const run = arrearsOf(sessionRef.current);
+            const back = arrearsCaught(run);
+            sfx.whistle(true);
+            sfx.buzz(80);
+            ptMood('shake');
+            sayCopy(({ arrears: t }) => (back === null ? t.advice(ARREARS.advice) : t.caught(t.slips[run.slips[back].id].name)));
+            pt.dismiss();
+            break;
+          }
           beginCut();
           break;
         case 'escaped': {
           setPtChasing(false);
-          ptCooldown('escape');
+          if (sessionRef.current?.plugin.id !== ARREARS_ID) ptCooldown('escape');
           const why = e.why;
           if (why !== 'called-off') sayCopy((c) => c.pt.escaped[why]);
           break;
@@ -2308,6 +2477,31 @@ export function App() {
     }
   };
 
+  // ---- Arrear Clearance (core/activities/arrears.ts), from the reception or the Campus Board while New Year is on: five slips, PT Sir about, the
+  // shredder at the reception, and the certificate
+  const [dues, setDues] = useState<NoDues | null>(null);
+  startArrears.current = () => {
+    if (onStage.current) return;
+    sfx.unlock();
+    standUp();
+    start(arrearRun);
+    setOpenWindow(null);
+    sayCopy((c) => c.arrears.start);
+  };
+  arrearsEnded.current = (result) => {
+    const run = sessionRef.current ? arrearsOf(sessionRef.current) : null;
+    setPtChasing(false);
+    if (pt.shown) pt.dismiss();
+    if (result.outcome === 'won' && run) {
+      win(day, ARREARS_ID, result.seconds, arrearRun.reward!);
+      setDues({ name: profile.name.trim(), dept: profile.dept, seconds: result.seconds, slips: run.slips.map((s) => s.id), caught: run.caught, year: nyMoment().year - 1 });
+      window.setTimeout(() => open('nodues'), 900);
+    } else if (result.outcome === 'lost' && result.reason === 'time') {
+      sfx.result(false);
+      sayCopy((c) => c.arrears.slow);
+    }
+  };
+
   const liveNpcPositionsRef = useRef<Array<{ npc: CampusNPC; x: number; z: number }>>([]);
 
   // Android tab-resume recovery: re-bake lighting, or remount the Canvas if its WebGL context never returns
@@ -2343,7 +2537,7 @@ export function App() {
     staged.current = true;
     // `?at=` and `?open=` are for testing: Preview and local hosts only. A friend's `?parcel=` and `?from=` work everywhere
     const at = isPreviewHost() ? searchParams.get('at')?.split(',').map(Number) : undefined;
-    const seatAsked = SEATS.find((b) => b.id === searchParams.get('seat'));
+    const seatAsked = isPreviewHost() ? SEATS.find((b) => b.id === searchParams.get('seat')) : undefined;
     // `&slot=0|1|2`: the left, middle or right place on it
     const bench = seatAsked && searchParams.has('slot') ? seatSlot(seatAsked, Number(searchParams.get('slot'))) : seatAsked;
     // No cleanup: this runs once, and a later render (progress, StrictMode) must not cancel the sitting down or the match.
@@ -2409,6 +2603,13 @@ export function App() {
     const win = isPreviewHost() ? searchParams.get('open') : null;
     if (win === 'paper' || win === 'board' || win === 'canteen' || win === 'directory' || win === 'lift') later(1500, () => setOpenWindow(win));
     if (win === 'parcel') later(1500, () => xmasFun.get() && openDesk()); // the day's Secret Santa Parcel
+    // `?open=tomorrow` (`&pick=gym`: that front page) and `?open=nodues` (a made-up run): New Year's two cards
+    if (win === 'tomorrow') later(1500, () => nyPartyOn(nyMoment().phase) && openPress());
+    if (win === 'nodues')
+      later(1500, () => {
+        setDues({ name: profile.name.trim(), dept: profile.dept, seconds: 83, slips: SLIP_IDS.slice(0, ARREARS.slips), caught: 1, year: nyMoment().year - 1 });
+        setOpenWindow('nodues');
+      });
     if (win === 'profile') later(1500, () => setSpawnModalOpen(true));
     if (bench) {
       const [x, y, z] = standSpot(bench);
@@ -2417,6 +2618,22 @@ export function App() {
       later(1200, () => whenAt(x, z, () => later(600, () => setSeat(bench))));
     }
     if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
+    // `?play=arrears`: Arrear Clearance under way (`&slips=4`: that many already in hand); Preview and local only
+    if (isPreviewHost() && searchParams.get('play') === 'arrears')
+      later(1500, () => {
+        const go = () => {
+          startArrears.current();
+          const slips = Math.min(ARREARS.slips, Math.floor(Number(searchParams.get('slips')) || 0));
+          window.setTimeout(() => {
+            const run = sessionRef.current?.plugin.id === ARREARS_ID ? arrearsOf(sessionRef.current) : null;
+            if (!run || !slips) return;
+            run.held = Array.from({ length: slips }, (_, i) => i);
+            if (slips === ARREARS.slips) run.phase = 'shred';
+          }, 400);
+        };
+        if (at && at.length >= 2) whenAt(at[0], at[1], go);
+        else go();
+      });
     if (searchParams.get('play') === 'kutty') later(1500, () => pattani.current.talk());
     // `?play=stone`: a run of Oru Kal under way (with `&stone=x,z` to put the stone somewhere along the avenue)
     if (searchParams.get('play') === 'stone') {
@@ -2686,7 +2903,7 @@ export function App() {
           <>
 
           <NewsStandLayer onOpen={openPaper} />
-          <LobbyLayer onDirectory={openDirectory} onLift={openLift} onWing={askWing} parcel={funOn ? { label: indoors && !atDesk && roaming && !hudHidden && !selfieMode ? COPY[vibe].parcel.desk : null, open: openDesk } : null} />
+          <LobbyLayer onDirectory={openDirectory} onLift={openLift} onWing={askWing} parcel={desk ? { label: indoors && !atDesk && roaming && !hudHidden && !selfieMode && !session ? (desk === 'daily' ? COPY[vibe].tomorrow.desk : COPY[vibe].parcel.desk) : null, open: desk === 'daily' ? openPress : openDesk } : null} />
           <CanteenLayer steam={quality.highDetail} onCanteen={openCanteen} onBoard={openBoard} />
           {!atBench && <PenBenchLayer onOpen={openPens} />}
           <PattaniLayer session={session} onTalk={talkToPattani} onHorn={honkPattani} />
@@ -2887,7 +3104,7 @@ export function App() {
           <CelebrateBar isTouchDevice={quality.isTouchDevice || forceTouch} onPick={onCelebrate} onClose={closeCelebrate} />
         )}
       </OverlayBoundary>
-      <OverlayBoundary name="new-year">{nyOn && roaming && !titleOn && <NewYearCountdown hidden={hudHidden || selfieMode || asleep} />}</OverlayBoundary>
+      <OverlayBoundary name="new-year">{nyOn && !titleOn && <NewYearCountdown hidden={hudHidden || selfieMode} full={roaming && !asleep} indoors={indoors} onOutside={goOutside} />}</OverlayBoundary>
       <OverlayBoundary name="say-bar" onError={closeSayBar}>
         {sayOpen && roaming && !hudHidden && !asleep && !selfieMode && !seat && (
           <SayBar isTouchDevice={quality.isTouchDevice || forceTouch} coolUntil={phraseAt.current + SAY_COOLDOWN * 1000} onFoot={onFoot} onPick={sayPhrase} onEmote={react} onClose={closeSayBar} />
@@ -2895,6 +3112,7 @@ export function App() {
       </OverlayBoundary>
       <OverlayBoundary name="standoff" onError={() => {}}>
         {roaming && selfieAllowed && !hudHidden && !selfieMode && <StandoffSnap isTouchDevice={quality.isTouchDevice || forceTouch} onSnap={snapStandoff} />}
+        {cheered && nyOn && roaming && selfieAllowed && !hudHidden && !selfieMode && !asleep && <CheersMoment shout={cheered.shout} isTouchDevice={quality.isTouchDevice || forceTouch} onSnap={snapCheers} />}
       </OverlayBoundary>
 
       <OverlayBoundary name={`window-${openWindow ?? ''}`} onError={closeWindow}>
@@ -2916,6 +3134,8 @@ export function App() {
         {openWindow === 'directory' && <DirectoryWindow onClose={closeWindow} />}
         {openWindow === 'lift' && <LiftWindow onClass={liftToClass} onClose={closeWindow} carol={funOn ? { name: profile.name, isTouchDevice: touchHints } : null} />}
         {openWindow === 'parcel' && <ParcelWindow key={parcelView.kind} view={parcelView} name={profile.name} isTouchDevice={touchHints} onMine={funOn ? openDesk : undefined} onClose={closeWindow} />}
+        {openWindow === 'tomorrow' && <TomorrowWindow name={profile.name} isTouchDevice={touchHints} start={isPreviewHost() ? (RESOLUTION_IDS.find((r) => r === searchParams.get('pick')) ?? null) : null} onArrears={session ? undefined : () => startArrears.current()} onClose={closeWindow} />}
+        {openWindow === 'nodues' && dues && <NoDuesWindow dues={dues} best={progress.activities[ARREARS_ID]?.bestSeconds ?? undefined} isTouchDevice={touchHints} onAgain={nyOn && !session ? () => startArrears.current() : undefined} onClose={closeWindow} />}
       </OverlayBoundary>
       {lobbyOn && curtain === 'off' && (room.duel ? <DuelWait name={duelRival ?? ''} onLeave={onLeaveLeague} /> : <LeagueLobby onLeave={onLeaveLeague} onStart={startFromLobby} />)}
       {leagueOn && curtain === 'off' && hudEditOn && <HudEditor />}
@@ -2946,7 +3166,7 @@ export function App() {
         <SelfiePreview shot={selfieShot} caption={selfieCaption} isTouchDevice={quality.isTouchDevice || forceTouch} onRetake={retakeSelfie} onDone={endSelfie} />
       )}
       {hasArrived && !CINE && <WarmCards />}
-      {roaming && (indoors ? wingHere : atMainBlock) && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && (
+      {roaming && !arrearsOn && (indoors ? wingHere : atMainBlock) && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && (
         <MainBlockTease wing={indoors ? (wingHere ?? undefined) : undefined} onGo={indoors || shownSpot === 'classroom' ? undefined : goToClass} />
       )}
       {roaming && teaseSpot && !atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <CampusTease tease={teaseSpot.tease} />}
