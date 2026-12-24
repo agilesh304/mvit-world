@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { PLAYER_REST_HEIGHT } from '../characters/AvatarKit';
@@ -17,8 +17,9 @@ import { pillionLive } from './pillion';
 import { sleighLive } from '../../seasons/christmas/sleighRide';
 import { SELFIE, SELFIE_POSES, selfieOn, selfiePose, selfieReach, selfieRig } from '../selfie/selfie';
 import { dropGreeting, emoteAgo, emoteNow, emoteState, endEmote, greetMove, liveBody, liveSeat, playerAct, playerEmote, playerSay, santaHat } from './flair';
-import { EMOTE_KINDS, emoteKind } from './emotes';
-import { inStandoff, pointReply, standoffsHere, steerEmote } from './emoteHere';
+import { EMOTE_KINDS, POINT, emoteKind } from './emotes';
+import { inStandoff, pointReply, standoffsHere, steerEmote, type PointReply } from './emoteHere';
+import { xmasFun } from '../../seasons/christmas/fun';
 import { StandoffCallout } from '../../ui/StandoffCallout';
 import { cardRig } from '../selfie/postcard';
 import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
@@ -74,7 +75,21 @@ const EMOTE_BUBBLE = 2.8;
  * the General voice for everybody)
  */
 const Bubble: React.FC<{ text: string }> = ({ text }) => <span className="say-bubble">{text}</span>;
-const emoteWord = (t: Copy['person'], code: number): string => t.emotes[emoteKind(code) ?? EMOTE_KINDS[0]].say;
+const emoteWord = (t: Copy['person'], code: number, santa: boolean): string => (santa && code === POINT ? t.santa.ask : t.emotes[emoteKind(code) ?? EMOTE_KINDS[0]].say);
+
+/** What comes back to a lone point, in Christmas week to "Who's the real Santa?" */
+const pointAnswer = (t: Copy['person'], reply: PointReply, santa: boolean): string => {
+  if (reply.who === 'dog') return t.santa.dog;
+  const said = santa ? t.santa : t.pointed;
+  return reply.who === 'sir' ? said.sir : said.students[reply.line % said.students.length];
+};
+
+/** Html's own place for a point in the world, but never off the top: up close on a phone on its side the shout would be over the edge */
+const _over = new THREE.Vector3();
+const onScreen = (el: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }): [number, number] => {
+  _over.setFromMatrixPosition(el.matrixWorld).project(camera);
+  return [((_over.x + 1) * size.width) / 2, Math.max(((1 - _over.y) * size.height) / 2, size.height < 480 ? 56 : 72)];
+};
 
 const _mine: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
 /**
@@ -132,6 +147,8 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
   const standing = useStore(standoffsHere);
   const reply = useStore(pointReply);
   const framing = useStore(selfieOn);
+  /** Christmas week: the accused are Santas */
+  const santa = useStore(xmasFun);
   const t = useCopy().person;
   /** the player's own reaction while its bubble is up: its code and count */
   const [reaction, setReaction] = useState<{ code: number; turn: number } | null>(null);
@@ -208,7 +225,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
         >
           <Html center zIndexRange={[8, 0]} pointerEvents="none">
             <span className={`name-plate relative${isMuted(p.card) ? ' is-muted' : ''}`}>
-              {isMuted(p.card) ? null : reacts(p) ? <Bubble key={`${p.emote}${p.emoteTurn}`} text={emoteWord(t, p.emote)} /> : p.saidAgo < SAY_SECONDS && <Bubble text={actLine(t, p.said)} />}
+              {isMuted(p.card) ? null : reacts(p) ? <Bubble key={`${p.emote}${p.emoteTurn}`} text={emoteWord(t, p.emote, santa)} /> : p.saidAgo < SAY_SECONDS && <Bubble text={actLine(t, p.said)} />}
               {p.snapOn && <span key={p.snapAgo < SNAP_FLASH ? `flash${p.snapShots}` : 'up'} className={`name-plate-snap${p.snapAgo < SNAP_FLASH ? ' is-flash' : ''}`} aria-hidden>📸</span>}
               <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
               <span className="font-semibold">{p.card.name}</span>
@@ -220,15 +237,15 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
       {(mine || reaction) && !framing && (
         <group ref={own}>
           <Html zIndexRange={[9, 0]} pointerEvents="none">
-            {reaction ? <Bubble key={reaction.turn} text={emoteWord(t, reaction.code)} /> : mine && <Bubble text={actLine(t, mine.act)} />}
+            {reaction ? <Bubble key={reaction.turn} text={emoteWord(t, reaction.code, santa)} /> : mine && <Bubble text={actLine(t, mine.act)} />}
           </Html>
         </group>
       )}
       {/* a lone point's answer, over PT Sir or over whichever student it is at */}
       {reply && !framing && (
-        <group position={[reply.x, reply.y + 1.95, reply.z]}>
+        <group position={[reply.x, reply.y + (reply.who === 'dog' ? 1 : 1.95), reply.z]}>
           <Html zIndexRange={[9, 0]} pointerEvents="none">
-            <span className="say-bubble">{reply.who === 'sir' ? t.pointed.sir : t.pointed.students[reply.line % t.pointed.students.length]}</span>
+            <span className="say-bubble">{pointAnswer(t, reply, santa)}</span>
           </Html>
         </group>
       )}
@@ -236,8 +253,8 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
       {!framing &&
         standing.map((g) => (
           <group key={g.key} position={[g.plan.x, g.y + (g.mine ? 2.02 : 2.3), g.plan.z]}>
-            <Html center zIndexRange={[10, 9]} pointerEvents="none">
-              <StandoffCallout text={t.standoff.shout} />
+            <Html center zIndexRange={[10, 9]} pointerEvents="none" calculatePosition={onScreen}>
+              <StandoffCallout text={santa ? t.santa.shout : t.standoff.shout} />
             </Html>
           </group>
         ))}

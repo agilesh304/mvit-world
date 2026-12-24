@@ -417,6 +417,27 @@ class Sfx {
     [523, 784].forEach((f, i) => this.ping(f, 0.12, 0.08, i * 0.08, 'triangle'));
   }
 
+  /** One bell of the lift's carol (seasons/christmas/carol.ts) */
+  carolBell(hz: number): void {
+    duckMusic(MUSIC_DUCKS.bell.depth, 2.4);
+    this.ping(hz, 1.3, 0.12, 0, 'sine');
+    this.ping(hz * 2.76, 0.45, 0.026, 0, 'sine');
+    this.ping(hz * 2, 0.7, 0.03, 0, 'triangle');
+  }
+  /** The wrong bell: a dull tap, never a buzzer */
+  carolMiss(): void {
+    this.ping(150, 0.12, 0.1, 0, 'triangle', 110);
+  }
+  /** A parcel shaken: something knocks about in a cardboard box, harder each time (`n` 0, 1, 2) */
+  parcelShake(n: number): void {
+    for (let i = 0; i < 3 + n; i++) this.burst(300 + ((i * 137) % 260), 1.4, 0.06, 0.12 + n * 0.05, i * 0.07);
+  }
+  /** Paper torn open, and a bell */
+  parcelOpen(): void {
+    this.burst(3200, 0.8, 0.22, 0.12, 0, 'highpass');
+    this.chime(3);
+  }
+
   /** The three Spider-Men (presence/emotes.ts): three low brass hits going down, the last one held, as a comic's reveal */
   standoff(): void {
     ([[196, 0, 0.16], [185, 0.17, 0.16], [131, 0.36, 0.6]] as const).forEach(([f, at, long]) => {

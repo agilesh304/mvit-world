@@ -69,7 +69,8 @@ export function seasonOn(now: Date = new Date(), modes: SeasonModes = AUTO_MODES
 }
 
 /**
- * `?season=` first, then a friend's wish link (`?xmas=1`, festive.ts) or a sleigh preview (`?sleigh=`, christmas/sleighRide.ts), then a New Year
+ * `?season=` first, then a friend's wish link (`?xmas=1`, festive.ts: it only ever carries the greeting; it turns Christmas on out of season on
+ * Preview and local hosts alone, and never over New Year or Pongal) or a sleigh preview (`?sleigh=`, christmas/sleighRide.ts), then a New Year
  * preview (`?newyear=1`, `&nycountdown=1`, `&nyshow=N`: newYear/schedule.ts), then the switches and the calendar. New Year's previews, Pongal's
  * (`?pongal=1`) and `?season=` with either of them answer on Preview and local hosts only: on the live site they come by their date or by the switch
  */
@@ -78,9 +79,16 @@ export function requestedSeason(search?: string, now?: Date, modes: SeasonModes 
   const raw = params.get('season')?.toLowerCase() as SeasonId | undefined;
   if (raw && SEASON_IDS.includes(raw) && (preview || !PREVIEW_ONLY.includes(raw))) return raw;
   if (preview && params.get('pongal') === '1') return 'pongal';
-  if (params.get('xmas') === '1' || (params.has('sleigh') && params.get('sleigh') !== '0')) return 'christmas';
+  const today = seasonOn(now, modes);
+  const wish = params.get('xmas') === '1';
+  if (wish || (params.has('sleigh') && params.get('sleigh') !== '0')) {
+    // New Year's or Pongal's campus stays itself: an old link never brings Christmas back on top of it
+    if (nyPreview(readNyFlags(params.toString(), preview))) return 'newyear';
+    if (today !== 'default') return today;
+    if (preview || !wish) return 'christmas';
+  }
   if (nyPreview(readNyFlags(params.toString(), preview))) return 'newyear';
-  return seasonOn(now, modes);
+  return today;
 }
 
 /** The season on this screen: looked at again when the switches come in and as the date turns (App) */

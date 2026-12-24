@@ -7,6 +7,7 @@ import type { DistrictZone } from '../world/layout';
 import type { DayPart } from '../scenic/dayPart';
 import type { Landmark } from '../world/seats';
 import type { SpotAction } from '../world/spots';
+import type { ParcelId } from '../../seasons/christmas/fun';
 import type { AvatarStyle } from '../characters/avatarMesh';
 import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
@@ -141,6 +142,11 @@ export interface Copy {
      */
     emotes: Record<EmoteKind, { icon: string; label: string; say: string }>; reactHint: string; reactClose: string;
     pointed: { sir: string; students: string[] }; standoff: { shout: string; snap: string };
+    /**
+     * Three Santas (seasons/christmas/fun.ts): the same standoff in Christmas week, everyone in a Santa hat. `shout` is two lines (a comic's
+     * burst); `ask` over somebody who points alone; the answers of PT Sir, a student, Biscuit
+     */
+    santa: { shout: string; ask: string; sir: string; students: string[]; dog: string };
     /**
      * The moves made together (presence/greet.ts): the card's button, the bubble over an offer and over the yes, the note that pops up for
      * the one offered (`invite`), its accept button, and what the one who offered is told. `tooFar`: walk up first
@@ -447,6 +453,58 @@ export interface Copy {
       dodge: string;
     };
   };
+  /** The Lift Carol, in the lift's window through Christmas week (seasons/christmas/carol.ts, ui/festive/CarolCard.tsx). `words`: a syllable a note, a phrase a row */
+  carol: {
+    title: string;
+    note: string;
+    play: string;
+    stop: string;
+    hint: string;
+    muted: string;
+    words: ReadonlyArray<readonly string[]>;
+    progress(at: number, of: number): string;
+    /** the share of clean notes, and how long the carol took */
+    score(n: number, seconds: number): string;
+    /** by stars: 1, 2, 3 */
+    verdict: [string, string, string];
+    again: string;
+    share: string;
+    saved: string;
+    shareText: string;
+    card: { place: string; dare: string };
+  };
+  /** The Secret Santa Parcel at the lobby's reception (seasons/christmas/fun.ts, ui/festive/ParcelWindow.tsx) */
+  parcel: {
+    title: string;
+    /** the tag over the desk */
+    desk: string;
+    /** a toast, once a day */
+    news: { title: string; body: string };
+    close: string;
+    /** what the sealed one says: your own, a friend's, a friend's opened after Christmas */
+    sealed: Record<'mine' | 'friend' | 'late', string>;
+    /** the button, by how often it was shaken */
+    shake: [string, string, string];
+    rattle: [string, string, string];
+    from(who: string): string;
+    tomorrow: string;
+    late: string;
+    share: string;
+    saved: string;
+    shareText: string;
+    send: string;
+    pick: string;
+    back: string;
+    copied: string;
+    copyPrompt: string;
+    /** what goes with the link: never says what is inside */
+    sendText: string;
+    mine: string;
+    /** a link whose label is not one of ours */
+    lost: { title: string; body: string };
+    card: { head: string; dare: string };
+    gifts: Record<ParcelId, { from: string; gift: string; note: string }>;
+  };
   /** The campus postcard (core/selfie/postcard.ts, ui/selfie): the camera button's other mode, its frame, and the card before it is shared */
   postcard: {
     /** the HUD's camera button and its tooltip; the mode's own name; the way out of either mode */
@@ -471,6 +529,8 @@ export interface Copy {
     alt(place: string): string;
     /** the two places with a name of their own on the card; every other one is the campus's own (places) */
     places: Record<'tower' | 'tree', string>;
+    /** the stamp on every card through Christmas week */
+    xmas: { top: string; bottom(year: number): string };
   };
   /**
    * Sheru Bhai's VIP corner at the gazebo garden's steps (world/vipCorner.ts, SheruLayer.tsx): his name, the lines he says by turns while you
@@ -610,8 +670,9 @@ export interface Copy {
     lit(coins: number): { title: string; body: string };
     drop: Record<'star' | 'cake', { title: string; body: string }>;
     caught: Record<'star' | 'cake', (coins: number) => { title: string; body: string }>;
-    /** a friend's wish link was opened */
+    /** a friend's wish link was opened; `friendLate`: after Christmas has gone home */
     friend(name: string, dept: string): string;
+    friendLate(name: string, dept: string): string;
     waveBack: string;
     wavedBack(name: string): string;
   };
@@ -956,6 +1017,16 @@ export interface Copy {
   };
 }
 
+/** The end of the Jingle Bells chorus (1857), a syllable a note: the same in both voices (carol.ts CAROL_PHRASES) */
+const CAROL_WORDS: ReadonlyArray<readonly string[]> = [
+  ['Jin', 'gle', 'bells'],
+  ['jin', 'gle', 'bells'],
+  ['jin', 'gle', 'all', 'the', 'way'],
+  ['Oh', 'what', 'fun', 'it', 'is'],
+  ['to', 'ride', 'in', 'a'],
+  ['one', 'horse', 'o', 'pen', 'sleigh'],
+];
+
 const GENERAL: Copy = {
   vibe: { group: 'Language style', general: 'General', local: 'Local', localFull: 'Local (Tanglish)' },
   places: {
@@ -1012,7 +1083,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
+    spots: { parcel: 'Open Secret Santa parcel', paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -1104,6 +1175,13 @@ const GENERAL: Copy = {
     reactClose: 'Close the reactions',
     pointed: { sir: 'Me? Ground. Ten rounds.', students: ['Me? No way!', 'It was not me!', 'I was in the library!', 'Ask the other one!'] },
     standoff: { shout: 'IT WAS HIM!', snap: 'Snap Postcard' },
+    santa: {
+      shout: "WHO'S THE\nREAL SANTA?",
+      ask: "🎅 Who's the real Santa?",
+      sir: 'Santa? Santa also runs. Ten rounds.',
+      students: ['Me? I am on a gift budget of zero.', 'Not me! Check his beard.', 'Santa has attendance. I do not.', 'Real Santa is at the canteen!'],
+      dog: 'Woof! (He is wearing the hat. Case closed.)',
+    },
     greet: {
       shake: { button: '🤝 Handshake', offer: '🤝 Handshake?', yes: '🤝', invite: (name) => `${name} is holding out a hand`, accept: 'Shake hands 🤝', sent: (name) => `Hand held out to ${name}` },
       bump: { button: '🤜 Fist bump', offer: '🤜 Fist bump?', yes: '🤜💥🤛', invite: (name) => `${name} wants a fist bump`, accept: 'Bump it 🤛', sent: (name) => `Fist out for ${name}` },
@@ -1530,6 +1608,69 @@ const GENERAL: Copy = {
       dodge: 'Bench Dodge',
     },
   },
+  carol: {
+    title: 'Lift Carol',
+    note: 'Five floor buttons, five bells. Follow the lights and play Jingle Bells.',
+    play: 'Play Carol',
+    stop: 'Stop',
+    hint: 'Press the floor that glows',
+    muted: 'Sound is off. The lights still lead.',
+    words: CAROL_WORDS,
+    progress: (at, of) => `${at} / ${of}`,
+    score: (n, seconds) => `${n}% in ${seconds} s`,
+    verdict: ['The lift asked for headphones.', 'Good ear. The lift hummed along.', 'Superb! The lift wants an encore.'],
+    again: 'Play again',
+    share: 'Share score',
+    saved: 'Card saved!',
+    shareText: 'I played Jingle Bells on the Main Block lift at MVIT World. Beat my score:',
+    card: { place: 'Main Block Lift', dare: 'Beat my score on the lift' },
+  },
+  parcel: {
+    title: 'Secret Santa Parcel',
+    desk: '🎁 Secret Santa',
+    news: { title: 'Secret Santa is at reception 🎁', body: 'One parcel a day at the Main Block lobby desk, till Dec 29.' },
+    close: 'Close the parcel',
+    sealed: {
+      mine: 'Reception has a parcel with your name on it. The sender has "no comment".',
+      friend: 'A friend left this at reception for you. They ran before we could ask.',
+      late: 'Secret Santa has gone home, but your friend’s parcel still found you.',
+    },
+    shake: ['Shake it', 'Shake harder', 'One more!'],
+    rattle: ['No peeking.', 'Something moved in there...', 'It is trying to get out!'],
+    from: (who) => `From ${who}`,
+    tomorrow: 'Your next parcel comes tomorrow.',
+    late: 'Delivered late. Blame the hostel gate.',
+    share: 'Look what I got',
+    saved: 'Card saved, link copied!',
+    shareText: 'Look what Secret Santa gave me at MVIT World! Yours is waiting:',
+    send: 'Send one to a friend',
+    pick: 'Pick what goes in their parcel',
+    back: 'Back',
+    copied: 'Link copied!',
+    copyPrompt: 'Copy this link for your friend',
+    sendText: '🎁 A Secret Santa parcel is waiting for you at the Main Block reception. No returns!',
+    mine: 'Open my own parcel',
+    lost: { title: 'That parcel’s label got smudged', body: 'Reception could not read it. Ask your friend to send it again.' },
+    card: { head: 'Look what I got!', dare: 'Your parcel is at reception' },
+    gifts: {
+      laps: { from: 'PT Sir', gift: '5 extra laps', note: 'No exchange, no refund. Your time starts now.' },
+      samosa: { from: 'the canteen', gift: 'Half a samosa', note: 'The other half went for quality testing.' },
+      bunk: { from: 'the last bench', gift: 'One bunk coupon', note: 'Valid on Sundays and public holidays only.' },
+      chai: { from: 'your best friend', gift: 'A hot chai', note: 'Already added to your account at the canteen.' },
+      record: { from: 'the lab', gift: 'A blank record note', note: '100 pages. Submission was yesterday.' },
+      chalk: { from: 'the front of the class', gift: 'One chalk piece', note: 'Lightly used. You know how it reached you.' },
+      slipper: { from: 'Biscuit', gift: 'One chewed slipper', note: 'The left one. Yes, it is yours.' },
+      attendance: { from: 'the register', gift: '0.9% attendance', note: 'Congratulations! You are now at 74.9%.' },
+      charger: { from: 'your roommate', gift: 'Your own charger', note: 'Borrowed for five minutes. In August.' },
+      wifi: { from: 'the hostel', gift: 'The Wi-Fi password', note: 'It was changed this morning.' },
+      photo: { from: 'Sheru Bhai', gift: 'A signed photo', note: 'Signed by Sheru Bhai. To Sheru Bhai.' },
+      honk: { from: 'Prof. Bora', gift: 'One free honk', note: 'Please press gently. The car is sensitive.' },
+      seat: { from: 'the college bus', gift: 'A window seat', note: 'The window has not opened since 2014.' },
+      notes: { from: 'a legendary senior', gift: 'The final-year notes', note: 'Photocopied so often, only the margins are left.' },
+      cake: { from: 'the bakery', gift: 'Plum cake, no plum', note: 'The plum is on leave for Christmas.' },
+      lift: { from: 'the lift', gift: 'A free ride', note: 'Ground floor to ground floor.' },
+    },
+  },
   postcard: {
     camera: 'Camera',
     cameraHint: 'Camera: take a campus postcard or a selfie (P)',
@@ -1549,6 +1690,7 @@ const GENERAL: Copy = {
     longPress: 'Long-press to save for Story',
     alt: (place) => `Campus postcard: ${place}`,
     places: { tower: 'Red Tower', tree: 'Christmas Tree' },
+    xmas: { top: 'Merry Christmas', bottom: (year) => `MVIT ${year}` },
   },
   sheru: {
     name: 'Sheru Bhai',
@@ -1941,6 +2083,7 @@ const GENERAL: Copy = {
       cake: (coins) => ({ title: coins ? `Plum cake caught! +${coins} coins` : 'Plum cake caught!', body: 'Not a crumb dropped. The Santa hat is yours for a while.' }),
     },
     friend: (name, dept) => `${name} (${dept}) lit a star for you!`,
+    friendLate: (name, dept) => `${name} (${dept}) sent you Christmas wishes. Late, but full of love!`,
     waveBack: 'Wave Back',
     wavedBack: (name) => `You waved back at ${name}. Light a star at the tree and send one home!`,
   },
@@ -2466,7 +2609,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
+    spots: { parcel: 'Rahasya Santa parcel', paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2558,6 +2701,13 @@ const LOCAL: Copy = {
     reactClose: 'Reactions close pannu',
     pointed: { sir: 'Naana? Ground ku po. Pathu round!', students: ['Naan illa da!', 'Avan dhaan, naan illa!', 'Library la irundhen da!', 'Aiyo, enna vittudu!'] },
     standoff: { shout: 'NEE DHAAN DA!', snap: 'Postcard edu da' },
+    santa: {
+      shout: 'YAARU DA\nORIGINAL SANTA?',
+      ask: '🎅 Yaaru da original Santa?',
+      sir: 'Santa va? Santa vum odanum. Pathu round!',
+      students: ['Naana? En gift budget eh zero da!', 'Naan illa! Avan thaadi ah izhuthu paaru.', 'Santa ku attendance irukku. Enakku illa.', 'Original Santa canteen la irukkaaru!'],
+      dog: 'Lol lol! (Topi pottirukkaan. Case close.)',
+    },
     greet: {
       shake: { button: '🤝 Kai kudu', offer: '🤝 Kai kudu?', yes: '🤝', invite: (name) => `${name} kai neetraanga`, accept: 'Kai kudu 🤝', sent: (name) => `${name} ku kai neetitta` },
       bump: { button: '🤜 Fist bump', offer: '🤜 Fist bump?', yes: '🤜💥🤛', invite: (name) => `${name} fist bump kekuraanga`, accept: 'Bump pannu 🤛', sent: (name) => `${name} ku fist neetitta` },
@@ -2933,6 +3083,69 @@ const LOCAL: Copy = {
       dodge: 'Bench Dodge',
     },
   },
+  carol: {
+    title: 'Lift la Jingle Bells',
+    note: 'Anju floor button, anju mani. Light ah follow panni Jingle Bells vaasi.',
+    play: 'Vaasikkalaam',
+    stop: 'Podhum',
+    hint: 'Minnura floor ah amukku',
+    muted: 'Sound off la irukku. Light ah paathu vaasi.',
+    words: CAROL_WORDS,
+    progress: (at, of) => `${at} / ${of}`,
+    score: (n, seconds) => `${n}%, ${seconds} s la`,
+    verdict: ['Lift eh headphone kekkudhu da.', 'Nalla kaadhu! Lift um kooda paadichu.', 'Vera level! Lift once more kekkudhu.'],
+    again: 'Innoru round',
+    share: 'Score share pannu',
+    saved: 'Card save aachu!',
+    shareText: 'MVIT World Main Block lift la Jingle Bells vaasichitten. En score ah beat pannu paakalaam:',
+    card: { place: 'Main Block Lift', dare: 'En score ah beat pannu paakalaam' },
+  },
+  parcel: {
+    title: 'Rahasya Santa Parcel',
+    desk: '🎁 Rahasya Santa',
+    news: { title: 'Reception la Rahasya Santa 🎁', body: 'Main Block lobby la dhinam oru parcel. Dec 29 varaikkum thaan!' },
+    close: 'Parcel ah moodu',
+    sealed: {
+      mine: 'Reception la un perula oru parcel. Yaaru anuppinaanga? "No comment" aam.',
+      friend: 'Un friend idha reception la vechuttu odi poyittaanga. Enna nu nee thaan paakkanum.',
+      late: 'Santa veetukku poyittaaru. Aana un friend oda parcel unna thedi vandhuduchu.',
+    },
+    shake: ['Kulukku', 'Nalla kulukku', 'Innum oru thadava!'],
+    rattle: ['Etti paakkaadha!', 'Ulla edho asaiyudhu...', 'Veliya vara paakkudhu da!'],
+    from: (who) => `${who} kitta irundhu`,
+    tomorrow: 'Adutha parcel naalaikku.',
+    late: 'Late delivery. Hostel gate la maattikichu.',
+    share: 'Enakku enna kedachudhu paaru',
+    saved: 'Card save aachu, link copy aachu!',
+    shareText: 'MVIT World la Rahasya Santa enakku idha kuduthaaru! Unakkum onnu wait pannudhu:',
+    send: 'Friend ku onnu anuppu',
+    pick: 'Un friend ku enna anuppalaam?',
+    back: 'Back',
+    copied: 'Link copy aachu!',
+    copyPrompt: 'Indha link ah copy panni friend ku anuppu',
+    sendText: '🎁 Main Block reception la un perula oru Rahasya Santa parcel irukku. Return ellaam kidaiyaadhu!',
+    mine: 'En parcel ah open pannu',
+    lost: { title: 'Parcel label azhinjuduchu', body: 'Reception la padikka mudiyala. Friend kitta thirumba anuppa sollu.' },
+    card: { head: 'Enakku enna kedachudhu paaru!', dare: 'Un parcel reception la wait pannudhu' },
+    gifts: {
+      laps: { from: 'PT Sir', gift: '5 extra laps', note: 'Exchange illa, refund illa. Time start aachu, odu!' },
+      samosa: { from: 'Canteen', gift: 'Paadhi samosa', note: 'Meedhi paadhi quality testing ku poyiduchu.' },
+      bunk: { from: 'Last bench', gift: 'Oru bunk coupon', note: 'Sunday um leave naalum mattum thaan valid.' },
+      chai: { from: 'Un nanban', gift: 'Oru sooda tea', note: 'Kaasu? Adhu un account la already ezhudhiyaachu.' },
+      record: { from: 'Lab', gift: 'Oru blank record note', note: '100 pages. Submission nethe mudinjuduchu.' },
+      chalk: { from: 'Class munnaadi', gift: 'Oru chalk piece', note: 'Use pannadhu thaan. Epdi vandhudhu nu unakke theriyum.' },
+      slipper: { from: 'Biscuit', gift: 'Kadicha oru serupu', note: 'Left kaal serupu. Aamaa, unnodadhu thaan.' },
+      attendance: { from: 'Register', gift: '0.9% attendance', note: 'Vaazhthukkal! Ippo nee 74.9%.' },
+      charger: { from: 'Roommate', gift: 'Unnoda charger', note: 'Anju nimisham nu vaanginadhu. August la.' },
+      wifi: { from: 'Hostel', gift: 'Wi-Fi password', note: 'Kaalaila thaan maathittaanga.' },
+      photo: { from: 'Sheru Bhai', gift: 'Autograph potta photo', note: 'Sheru Bhai ku, anbudan Sheru Bhai.' },
+      honk: { from: 'Prof. Bora', gift: 'Oru free horn', note: 'Medhuva amukku. Car romba sensitive.' },
+      seat: { from: 'College bus', gift: 'Window seat', note: 'Andha window 2014 la irundhu open aagala.' },
+      notes: { from: 'Legend senior', gift: 'Final year notes', note: 'Xerox pottu pottu ippo margin mattum thaan theriyudhu.' },
+      cake: { from: 'Bakery', gift: 'Plum illaadha plum cake', note: 'Plum Christmas leave la poyiduchu.' },
+      lift: { from: 'Lift', gift: 'Oru free ride', note: 'Ground floor la irundhu ground floor ku.' },
+    },
+  },
   postcard: {
     camera: 'Camera',
     cameraHint: 'Camera: campus postcard illa selfie edu (P)',
@@ -2952,6 +3165,7 @@ const LOCAL: Copy = {
     longPress: 'Long-press panni Story ku save pannu',
     alt: (place) => `Campus postcard: ${place}`,
     places: { tower: 'Red Tower', tree: 'Christmas Tree' },
+    xmas: { top: 'Semma Christmas', bottom: (year) => `MVIT ${year}` },
   },
   sheru: {
     name: 'Sheru Bhai',
@@ -3344,6 +3558,7 @@ const LOCAL: Copy = {
       cake: (coins) => ({ title: coins ? `Cake pidichaachu! +${coins} coins` : 'Cake pidichaachu!', body: 'Oru thundu kooda keezha vizhala. Santa thoppi podu!' }),
     },
     friend: (name, dept) => `${name} (${dept}) unakkaga oru star eththirukkaanga!`,
+    friendLate: (name, dept) => `${name} (${dept}) Christmas wish anuppinaanga. Konjam late, aana paasam fresh!`,
     waveBack: 'Kai aattu',
     wavedBack: (name) => `${name} ku kai aatuna! Nee um maratha kitta oru star eththi anuppu.`,
   },

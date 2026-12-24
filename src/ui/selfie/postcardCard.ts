@@ -2,6 +2,7 @@ import { CANARY, CRIMSON, DISPLAY, PAPER, TEXT, fit, write, type Ctx } from '../
 import { CARD_SIZE, type CardFormat } from '../../core/selfie/postcard';
 import type { CardShot } from '../../core/selfie/selfie';
 import { burstPoints } from './burst';
+import { printStamp, stampBox, type PostStamp } from './xmasStamp';
 
 /**
  * The campus postcard's print: the photo edge to edge, no border, and one column of type low on the left, where the lens left room for it
@@ -19,6 +20,8 @@ export interface PostcardCaption {
   site: string;
   /** a standoff's shout, in a comic's burst over their heads; none on any other card */
   shout?: string;
+  /** Christmas week's postage stamp (xmasStamp.ts); none at any other time */
+  stamp?: PostStamp;
 }
 
 export interface CardLayout {
@@ -81,17 +84,19 @@ export function printShout(ctx: Ctx, format: CardFormat, text: string): void {
   star(1, 'rgba(12, 16, 19, 0.45)', 8, 12);
   star(1, CRIMSON);
   star(0.92, CANARY);
-  let size = h * 0.4;
+  const lines = text.split('\n');
+  let size = h * (lines.length > 1 ? 0.25 : 0.4);
   do ctx.font = `800 ${size}px ${DISPLAY}`;
-  while (ctx.measureText(text).width > w * 0.66 && (size -= 2) > 30);
+  while (Math.max(...lines.map((l) => ctx.measureText(l).width)) > w * 0.66 && (size -= 2) > 30);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = size * 0.16;
   ctx.strokeStyle = PAPER;
-  ctx.strokeText(text, 0, size * 0.04);
+  const at = (i: number) => size * 0.04 + (i - (lines.length - 1) / 2) * size * 1.06;
+  lines.forEach((l, i) => ctx.strokeText(l, 0, at(i)));
   ctx.fillStyle = '#1b1012';
-  ctx.fillText(text, 0, size * 0.04);
+  lines.forEach((l, i) => ctx.fillText(l, 0, at(i)));
   ctx.restore();
 }
 
@@ -151,6 +156,7 @@ export async function composePostcard(shot: CardShot, format: CardFormat, captio
   ctx.drawImage(shot[format], 0, 0, width, height);
   if (caption.shout) printShout(ctx, format, caption.shout);
   printCard(ctx, format, caption);
+  if (caption.stamp) printStamp(ctx, stampBox(format, !!caption.shout), caption.stamp); // over the wash, or it would dull
   const blob = await new Promise<Blob | null>((done) => out.toBlob(done, 'image/png'));
   // let iOS have the memory back now rather than at the next collection
   out.width = out.height = 0;

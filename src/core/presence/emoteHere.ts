@@ -8,7 +8,8 @@ import { sfx } from '../audio/sfx';
 import { crowd } from './campusNet';
 import { ME } from './crowd';
 import { POINT, STANDOFF, standoffBearings, standoffPlan, standoffs, type Pointer, type StandoffPlan } from './emotes';
-import { emoteAgo, emoteNow, greetMove, holdEmote, liveBody, npcWavesBack, playerEmote } from './flair';
+import { emoteAgo, emoteNow, greetMove, holdEmote, liveBody, npcWavesBack, playerEmote, standoffHat } from './flair';
+import { xmasFun } from '../../seasons/christmas/fun';
 
 /**
  * emotes.ts on this screen: the standoffs around the player (their middles, for the callout), the player's own corner in one (Player walks
@@ -27,17 +28,17 @@ export interface StandoffHere {
 export const standoffsHere = createStore<StandoffHere[]>([]);
 /** The player's own, while there is time left to take its picture */
 export const myStandoff = createStore<StandoffHere | null>(null);
-/** What a lone point got back: PT Sir himself, or a student of the campus (`line`: which of their answers) */
+/** What a lone point got back: PT Sir himself, a student of the campus (`line`: which of their answers), or in Christmas week Biscuit */
 export interface PointReply {
   x: number;
   y: number;
   z: number;
-  who: 'sir' | 'student';
+  who: 'sir' | 'student' | 'dog';
   line: number;
 }
 export const pointReply = createStore<PointReply | null>(null);
-/** Where PT Sir is, while he is about (App lends his brain's place) */
-export const emoteWorld: { sir: (() => { x: number; z: number } | null) | null } = { sir: null };
+/** Where PT Sir is, while he is about, and Biscuit (App lends their brains' places) */
+export const emoteWorld: { sir: (() => { x: number; z: number } | null) | null; dog: (() => { x: number; z: number } | null) | null } = { sir: null, dog: null };
 
 /** A lone point finds PT Sir this far off, another player or a student this far; past that it is at whoever holds the phone */
 export const POINT_AT = { sir: 16, person: 8, reply: { after: 0.75, lasts: 3 } } as const;
@@ -82,6 +83,12 @@ function face(code: number, npcs: ReadonlyArray<Student>, lens: { x: number; z: 
       own.reply = { x: near.x, y: livePlayer.y - PLAYER_REST_HEIGHT, z: near.z, who: 'student', line: Math.floor(Math.random() * 1000) };
       npcWavesBack(near.npc.id); // turned round, a hand going "no, no"
       return to(near);
+    }
+    // nobody else about: Biscuit has a Santa hat of his own
+    const dog = xmasFun.get() ? (emoteWorld.dog?.() ?? null) : null;
+    if (dog && gap(dog) < POINT_AT.person) {
+      own.reply = { x: dog.x, y: livePlayer.y - PLAYER_REST_HEIGHT, z: dog.z, who: 'dog', line: 0 };
+      return to(dog);
     }
   } else {
     const player = pick(TURNED_TO);
@@ -131,6 +138,8 @@ export function steerEmote(npcs: ReadonlyArray<Student>, lens: { x: number; z: n
   if (changed) standoffsHere.set([...held.values()]);
 
   const mine = code === POINT ? ([...held.values()].find((s) => s.mine) ?? null) : null;
+  // Three Santas: the hat stays on for as long as they accuse each other, or while somebody answers a lone point
+  standoffHat.set(xmasFun.get() && (mine !== null || (code === POINT && own.reply !== null)));
   if (mine && mine.key !== own.key) {
     const spot = mine.plan.spots[mine.ids.indexOf(ME)];
     own.key = mine.key;
@@ -185,6 +194,8 @@ export const inStandoff = (id: string): boolean => {
   for (const s of held.values()) if (s.ids.includes(id)) return true;
   return false;
 };
+/** Another player in a Christmas standoff on this screen: they wear the Santa hat too, whatever their own page says */
+export const accusedSanta = (id: string): boolean => xmasFun.get() && inStandoff(id);
 /** The corner of `id` (a made-up friend walks there: presence/emoteMates.ts), or null */
 export function cornerOf(id: string): { x: number; z: number; yaw: number } | null {
   for (const s of held.values()) {

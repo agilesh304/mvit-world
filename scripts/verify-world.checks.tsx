@@ -305,12 +305,15 @@ import { dailyChecks } from './verify-daily.checks';
 import { emoteChecks, pongalChecks } from './verify-pongal.checks';
 import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
+import { xmasFunChecks, type FunBudget } from './verify-xmasfun.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
 
 const MAX_CALLS = 60;
 /** The dearest frame there is (shadow redraw, seven other players near) keeps this many spare under the limit */
 const ROOMY_CALLS = 55;
+/** The worst frames, for Christmas week's own ceilings (verify-xmasfun.checks.ts) */
+const funBudget = { outdoors: {}, lobby: {} } as FunBudget;
 /** There is no triangle ceiling. Instead the Fast setting must really be lighter than Full detail */
 const FAST_SHARE = 0.9;
 /** Player body, its blob shadow, NPC bodies and their blob shadows */
@@ -586,6 +589,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   }
   heaviest[tier] = worst.tris;
   pongalTris[tier] = seasonal.pongalTris;
+  funBudget.outdoors[scene === full ? 'Full' : 'Fast'] = { ordinary: seasonal.plain, newYear: seasonal.newYear, christmasAndNewYear: refresh.calls + HERO_REMOTES };
   worstCalls[tier] = { view: worst.calls, frame: refresh.calls };
   console.log(`INFO  ${tier} profile: busiest view ${profile.calls} calls at ${profile.at}: ${tally(profile.view)}`);
   console.log(`INFO  ${tier} profile: busiest shadow pass ${profile.shadowCalls} calls at ${profile.shadowAt}: ${tally(profile.shadow)}`);
@@ -8341,7 +8345,7 @@ console.log('\n== The lobby of the main block ==');
   const face = (q: readonly [number, number]) => !hitAt(q[0], q[1], BODY, floorY);
   check('E, the button or a tap opens the Directory at the board and the lift\'s floors at the lifts, with words in both voices',
     spotNear(b.x, b.z) === 'directory' && spotNear(l.x, l.z) === 'lift' && spotNear(...here(0, 6)) === null && face([b.x, b.z]) && face([l.x, l.z]) &&
-    Math.hypot(LOBBY_TAPS.directory.position[0] - b.x, LOBBY_TAPS.directory.position[2] - b.z) < 1.2 && Math.hypot(LOBBY_TAPS.lift.position[0] - l.x, LOBBY_TAPS.lift.position[2] - l.z) < 1.8 && app.includes('<LobbyLayer onDirectory={openDirectory} onLift={openLift} onWing={askWing} />') &&
+    Math.hypot(LOBBY_TAPS.directory.position[0] - b.x, LOBBY_TAPS.directory.position[2] - b.z) < 1.2 && Math.hypot(LOBBY_TAPS.lift.position[0] - l.x, LOBBY_TAPS.lift.position[2] - l.z) < 1.8 && app.includes('<LobbyLayer onDirectory={openDirectory} onLift={openLift} onWing={askWing} parcel=') &&
     app.includes("openWindow === 'directory' && <DirectoryWindow") && app.includes("openWindow === 'lift' && <LiftWindow onClass={liftToClass}") && COPY.general.hud.spots.directory !== COPY.local.hud.spots.directory && COPY.general.hud.spots.lift !== COPY.local.hud.spots.lift);
   // ---- The corridors' closed doors: solid, with the Main Block's own card (and its one vote) in front of them, and no word of "coming soon" left
   const doorFaults = LOBBY.WING_SPOTS.flatMap(({ wing: w, x, z }) => {
@@ -8525,6 +8529,7 @@ console.log('\n== The lobby of the main block ==');
         worst.tris = Math.max(worst.tris, c.tris + x2.tris + shadow.tris);
       }
     }
+    funBudget.lobby[tier] = worst.calls;
     console.log(`INFO  ${tier} lobby profile: ${worst.calls} at ${worst.at}: ${tally(worst.names)}`);
     check(`${tier}: the dearest frame inside the lobby stays within ${ROOMY_CALLS} draw calls too, with a shadow redraw, a season's own and ${HERO_REMOTES} other players`, worst.calls <= ROOMY_CALLS && view.frames > 300,
       `${worst.calls} with the shadow redraw, ${view.calls} without, at ${worst.at}; ${num(worst.tris)} triangles over ${num(view.frames)} views`);
@@ -9937,6 +9942,8 @@ pending.push(dailyChecks(check));
 // Pongal 2027, the quick reactions and the three Spider-Men (scripts/verify-pongal.checks.ts)
 pongalChecks(check);
 emoteChecks(check);
+console.log('\n== Christmas week: Three Santas, the parcel, the carol ==');
+xmasFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet));
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
 pending.push(Promise.all([...pending]).then(() => launchChecks(check)));
 
