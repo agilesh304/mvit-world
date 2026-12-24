@@ -3,7 +3,7 @@
 _Last updated: 2026-12-24 (New Year 2027's activities on Preview `feat-newyear`; Production is still merge `05dcad1`, deployment `bfe9c043`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-24 (latest): New Year 2027's four activities and the last changeover fixes, PREVIEW ONLY.** Branch `feat/new-year-fun` (off `main` `98ec941`), commit `COMMIT`, deployed to
+- **2026-12-24 (latest): New Year 2027's four activities and the last changeover fixes, PREVIEW ONLY.** Branch `feat/new-year-fun` (off `main` `98ec941`), commit `4602fec`, deployment `210de2d6`, deployed to
   https://feat-newyear.mvit-world.pages.dev. Not merged, Production and `preview` untouched; `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs` untouched, no VOTES key written.
   - **New:** the World Countdown (daytime sky dimmed for it, PT Sir's rehearsal, the midnight stamp), Tomorrow's MVIT Daily at the lobby's reception, Chai Cheers, Arrear Clearance 2026. How they work and their
     test links: the "New Year's four activities" row of `AGENTS.md`.
