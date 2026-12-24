@@ -1,9 +1,19 @@
 # Handoff
 
-_Last updated: 2026-12-24 (Christmas week's three activities on PREVIEW ONLY: `feat/christmas-fun` `9652af8`, https://feat-xmas.mvit-world.pages.dev; Production is still merge `a2d11db`, deployment `87def7cc`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-24 (Christmas week's activities SHIPPED: Production is merge `05dcad1`, deployment `bfe9c043`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-24 (latest): Three Santas, the Secret Santa Parcel, the Lift Carol and the Dec 29 to 30 changeover, on PREVIEW ONLY.** Branch `feat/christmas-fun` (off `main` `7822968`), commit
+- **2026-12-24 (latest): Three Santas, the Secret Santa Parcel, the Lift Carol and the changeover SHIPPED to Production on the user's word (they checked `feat-xmas` on their phone).**
+  `feat/christmas-fun` (tip `dc98b1d`) merged into `main` as **`05dcad1`**, no conflicts; tsc clean, verify 712 PASS, 0 FAIL, build clean on both. **Production deployment `bfe9c043`**
+  (https://bfe9c043.mvit-world.pages.dev), serving `index-B8k6qGx8.js`. `main` is then merged into `preview` and deployed there. `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`,
+  `daily-autopilot.mjs` and `feat/avatar-2-locomotion` untouched; no VOTES key written, changed or deleted by us.
+  - **Test links are off on the live site:** `?at=` and `?open=` are now read on Preview and local hosts only (`isPreviewHost`), as `?emote=`, `?newyear=1` and a bare `?xmas=1` already were. For
+    pictures or films use a local copy or a Preview. A friend's `?parcel=<id>` and `?xmas=1&from=` work on every host. Older test parameters (`?autospawn`, `?seat=`, `?play=`, `?season=christmas`, `?sleigh=`) are as before.
+  - **Read-only check on Production:** `/`, the bundle, `/api/daily`, `/api/config`, `/api/visits` 200; `/api/room` 101 with the page's Origin; `/api/votes` 31 cards, 804 votes, Main Block 172, none lost.
+    In a headless page: the five test links do nothing, `?parcel=laps` opens at the reception, a made-up label is a smudged one, a wish link greets at the tree.
+  - **Worst-case calls, Fast / Full:** outdoors 46 / 49 ordinary, 47 / 50 New Year, 50 / 53 Christmas alone or with New Year; the lobby 48 / 52.
+  - **Next:** nothing to do for Dec 30, it changes over by itself. New Year's picks are plans only; the multiplayer roadmap stays paused.
+- **2026-12-24: Three Santas, the Secret Santa Parcel, the Lift Carol and the Dec 29 to 30 changeover, on Preview first (shipped the same day, see above).** Branch `feat/christmas-fun` (off `main` `7822968`), commit
   **`9652af8`**, deployment **`5f3d465d`** (https://feat-xmas.mvit-world.pages.dev), serving `index-CMQx4NXY.js`. Not merged; `main`, `preview` and Production are as they were (`index-nShXSDbc.js`).
   Nothing touched in `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs`, the VOTES KV or `feat/avatar-2-locomotion`.
   - **When:** Dec 24 00:00 to Dec 29 23:59:59 IST, off by themselves (`xmasFunOn` in `src/seasons/christmas/fun.ts`; AGENTS.md has the row). `?xmas=1` shows them on other days on Preview and local hosts.
