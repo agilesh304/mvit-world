@@ -8,13 +8,13 @@ export interface ChitCard {
   fortune: string;
 }
 
-const GOLD = '#f2c14e';
-const DARK_GOLD = '#b07a1e';
-const CREAM = '#fff6dc';
-const WINE = '#8f1232';
+export const GOLD = '#f2c14e';
+export const DARK_GOLD = '#b07a1e';
+export const CREAM = '#fff6dc';
+export const WINE = '#8f1232';
 
 /** A Pondy paper star: long and short points by turns, every facet half light, half shade */
-function star(ctx: Ctx, x: number, y: number, r: number, points = 8): void {
+export function star(ctx: Ctx, x: number, y: number, r: number, points = 8): void {
   const at = (i: number, k: number): [number, number] => {
     const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
     return [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k];
@@ -30,24 +30,17 @@ function star(ctx: Ctx, x: number, y: number, r: number, points = 8): void {
   }
 }
 
-/**
- * A Christmas postcard, 9:16 like the other share cards, so it fills a WhatsApp status: the crescent of APJ Space with its star, the fortune on
- * a paper slip, and where it came from. The top 220 and the bottom 250 pixels hold nothing important
- */
-export function drawChitCard(ctx: Ctx, card: ChitCard, copy: Copy): void {
+/** Christmas night behind a card: wine red, sparks by a fixed rule (the same on every card), a double gold frame */
+export function night(ctx: Ctx): void {
   const { width: W, height: H } = SHARE_SIZE;
-  const M = 84;
-  const inner = W - M * 2;
-  const t = copy.festive.card;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  const night = ctx.createLinearGradient(0, 0, 0, H);
-  night.addColorStop(0, '#2a0712');
-  night.addColorStop(0.45, '#6d0f2a');
-  night.addColorStop(1, '#31060f');
-  ctx.fillStyle = night;
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#2a0712');
+  sky.addColorStop(0.45, '#6d0f2a');
+  sky.addColorStop(1, '#31060f');
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
-  // sparks in the sky: scattered by a fixed rule, the same on every card
   for (let i = 0; i < 90; i++) {
     const r = 1.5 + ((i * 37) % 5) * 0.9;
     ctx.fillStyle = i % 3 ? 'rgba(242, 193, 78, 0.55)' : 'rgba(255, 246, 220, 0.6)';
@@ -61,6 +54,18 @@ export function drawChitCard(ctx: Ctx, card: ChitCard, copy: Copy): void {
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 3;
   ctx.strokeRect(54, 54, W - 108, H - 108);
+}
+
+/**
+ * A Christmas postcard, 9:16 like the other share cards, so it fills a WhatsApp status: the crescent of APJ Space with its star, the fortune on
+ * a paper slip, and where it came from. The top 220 and the bottom 250 pixels hold nothing important
+ */
+export function drawChitCard(ctx: Ctx, card: ChitCard, copy: Copy): void {
+  const { width: W } = SHARE_SIZE;
+  const M = 84;
+  const inner = W - M * 2;
+  const t = copy.festive.card;
+  night(ctx);
 
   write(ctx, fit(ctx, t.place, 800, DISPLAY, inner, 70, 58, 34, 1.1), M, 226, GOLD);
   write(ctx, fit(ctx, t.season, 800, DISPLAY, inner, 130, 112, 60, 1.05), M, 300, CREAM);

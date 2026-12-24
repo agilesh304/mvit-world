@@ -184,6 +184,8 @@ export const BOARD = ((): { a: P2; e: P2; h: number; thick: number } => {
 export const SLATS = line(E.slatScreen.line as unknown as Pair[]);
 /** The desk's front, from the board's end round to the glass, and its back */
 export const DESK_FRONT: P2[] = E.receptionDesk.front.map(at);
+/** Its top over the floor, metres */
+export const DESK_TOP = E.receptionDesk.height;
 export const DESK_BACK: P2[] = offsetLine(DESK_FRONT, -EST.deskDepth);
 export const BENCHES: P2[][] = [...E.benches.blocks.map((k, i) => [...k.visible.map(at), ...EST.benchBacks[i].map(at)]), EST.benchNear.map(at)];
 /** The raised step along the back of one of them */
@@ -270,6 +272,12 @@ export function inLobby(x: number, y: number, z: number, was = false): boolean {
 /** Where you stand to read the board (in front of its face) and to call a lift (between the two doors), with their reach in the game's units */
 const spot = (p: P2, reach: number) => { const [x, z] = toCampus(p); return { x, z, reach }; };
 export const BOARD_SPOT = spot(offWall(BOARD.a, BOARD.e, dist(BOARD.a, BOARD.e) / 2, 0.8), 1.5);
+/** In front of the reception's long side, and where a friend's parcel sets you down there, facing the desk (seasons/christmas/fun.ts) */
+export const DESK_SPOT = spot(offWall(DESK_FRONT[2], DESK_FRONT[3], dist(DESK_FRONT[2], DESK_FRONT[3]) / 2, 0.8), 2);
+export const DESK_ARRIVAL = ((): { position: [number, number, number]; yaw: number } => {
+  const [x, z] = toCampus([(DESK_FRONT[2][0] + DESK_FRONT[3][0]) / 2, (DESK_FRONT[2][1] + DESK_FRONT[3][1]) / 2]);
+  return { position: [DESK_SPOT.x, units(HEIGHTS.floor) + 1.2, DESK_SPOT.z], yaw: Math.atan2(DESK_SPOT.x - x, DESK_SPOT.z - z) };
+})();
 export const LIFT_SPOT = spot(B(liftU - 1.2, (EST.lifts.v[0] + EST.lifts.v[1]) / 2), 2.2);
 /** The closed doors at the ends of the corridors, and where you stand in front of them */
 export const WING_DOORS = Object.fromEntries(ROOM_WALLS.flatMap((w) => (w.end ? [[w.end, w]] : []))) as Record<'A' | 'B' | 'C', RoomWall>;

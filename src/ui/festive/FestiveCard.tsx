@@ -99,15 +99,15 @@ export const FestiveCard: React.FC<{
   );
 };
 
-/** A friend's wish link was opened: who lit the star, and a wave back */
-export const FriendWishBanner: React.FC<{ wish: FriendWish; waved: boolean; onWave: () => void; onClose: () => void }> = ({ wish, waved, onWave, onClose }) => {
+/** A friend's wish link was opened: who lit the star (`late`: Christmas has gone home, the greeting has not), and a wave back */
+export const FriendWishBanner: React.FC<{ wish: FriendWish; late?: boolean; waved: boolean; onWave: () => void; onClose: () => void }> = ({ wish, late = false, waved, onWave, onClose }) => {
   const t = useCopy().festive;
   return (
     <section data-ui-control="true" role="status" className="friend-wish toast-in pointer-events-auto">
       <span className="friend-wish-star" aria-hidden="true">
         ★
       </span>
-      <p className="font-display min-w-0 flex-1 text-[15px] leading-snug font-bold">{waved ? t.wavedBack(wish.from) : t.friend(wish.from, wish.dept)}</p>
+      <p className="font-display min-w-0 flex-1 text-[15px] leading-snug font-bold">{waved ? t.wavedBack(wish.from) : (late ? t.friendLate : t.friend)(wish.from, wish.dept)}</p>
       {!waved && (
         <button type="button" onClick={onWave} className="tac-cta shrink-0">
           👋 {t.waveBack}

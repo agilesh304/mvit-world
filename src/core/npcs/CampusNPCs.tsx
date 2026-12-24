@@ -13,6 +13,7 @@ import { crowd } from '../presence/campusNet';
 import { MAX_CROWD } from '../presence/crowd';
 import { npcWaveNow, waveAmount } from '../presence/flair';
 import { emoteKind } from '../presence/emotes';
+import { accusedSanta } from '../presence/emoteHere';
 import { newOldEmote, oldEmote } from '../characters/emotePose';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
 import { theirGreeting } from '../presence/greetHere';
@@ -154,12 +155,13 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       _ball.center.set(p.x, p.y + 0.9, p.z);
       const away = camera.position.distanceTo(_ball.center);
       if (away > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
-      const key = `${p.id}|${p.card.colour}|${p.card.style}|${p.hat}`;
+      const hat = p.hat || accusedSanta(p.id);
+      const key = `${p.id}|${p.card.colour}|${p.card.style}|${hat}`;
       if (slots[slot] !== -1 || dress[slot] !== key) {
         slots[slot] = -1;
         dress[slot] = key;
         liveIds[slot] = p.id;
-        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, p.hat), p.id.length + p.id.charCodeAt(0));
+        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, hat), p.id.length + p.id.charCodeAt(0));
       }
       // on a cycle (world/bicycle.ts) the old body sits up on the saddle as on a bench; the hero's own pose lifts it (heroRig.ts `ride`)
       // a quick reaction (presence/emotes.ts), as on their own screen
@@ -215,7 +217,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
         }
         // the department colour on the shirt, a look preset of their own: never twelve copies of one student
         // their phone in the hand (the whole selfie long: here it is not the lens), on the stick, flashing at each shutter press
-        const dress = { shirt: p.card.colour, tint: 1, id: true, hat: p.hat, wear: p.card.wear, look: heroLookOf(p.id), phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
+        const dress = { shirt: p.card.colour, tint: 1, id: true, hat, wear: p.card.wear, look: heroLookOf(p.id), phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
         const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, dress, away);
         if (rig) {
           rig.mesh.userData.liveId = p.id;

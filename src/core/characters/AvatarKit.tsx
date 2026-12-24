@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SEATED_LIFT, carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { useStore } from '../activities/store';
-import { emoteNow, greetMove, liveBody, playerEmote, playerWear, santaHat, waveNow } from '../presence/flair';
+import { emoteNow, greetMove, liveBody, playerEmote, playerWear, santaHat, standoffHat, waveNow } from '../presence/flair';
 import { emoteKind, stepEmoteShow } from '../presence/emotes';
 import { newOldEmote, oldEmote } from './emotePose';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
@@ -137,7 +137,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   }, []);
 
   // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
-  const hat = useStore(santaHat) || SHOT_HAT;
+  const caught = useStore(santaHat);
+  const accused = useStore(standoffHat);
+  const hat = caught || accused || SHOT_HAT;
   useEffect(() => {
     setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
   }, [body, accentColor, style, lanyard, hat]);

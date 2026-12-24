@@ -36,7 +36,7 @@ export function wishLink(base: string, name: string, dept: string): string {
 /** Whoever sent the link, cleaned up: a link can say anything */
 export function readWish(search: string): FriendWish | null {
   const q = new URLSearchParams(search);
-  if (q.get('xmas') !== '1') return null;
+  if (q.get('xmas') !== '1' || !q.has('from')) return null; // `?xmas=1` alone is only the season's preview
   return { from: cleanText(q.get('from'), 16) || 'A friend', dept: cleanText(q.get('dept'), 10) || 'MVIT' };
 }
 
