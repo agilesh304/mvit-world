@@ -2341,7 +2341,8 @@ export function App() {
   useEffect(() => {
     if (staged.current || !hasArrived) return;
     staged.current = true;
-    const at = searchParams.get('at')?.split(',').map(Number);
+    // `?at=` and `?open=` are for testing: Preview and local hosts only. A friend's `?parcel=` and `?from=` work everywhere
+    const at = isPreviewHost() ? searchParams.get('at')?.split(',').map(Number) : undefined;
     const seatAsked = SEATS.find((b) => b.id === searchParams.get('seat'));
     // `&slot=0|1|2`: the left, middle or right place on it
     const bench = seatAsked && searchParams.has('slot') ? seatSlot(seatAsked, Number(searchParams.get('slot'))) : seatAsked;
@@ -2405,7 +2406,7 @@ export function App() {
     const rain = Number(searchParams.get('rain'));
     if (searchParams.has('rain') && Number.isFinite(rain)) later(4000, () => holdRain(rain));
     // `?open=paper|board|canteen|directory|lift` opens that window (the V2 panels, for the shots); `profile` the profile card
-    const win = searchParams.get('open');
+    const win = isPreviewHost() ? searchParams.get('open') : null;
     if (win === 'paper' || win === 'board' || win === 'canteen' || win === 'directory' || win === 'lift') later(1500, () => setOpenWindow(win));
     if (win === 'parcel') later(1500, () => xmasFun.get() && openDesk()); // the day's Secret Santa Parcel
     if (win === 'profile') later(1500, () => setSpawnModalOpen(true));

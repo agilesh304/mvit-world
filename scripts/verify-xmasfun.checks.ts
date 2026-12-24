@@ -9,6 +9,8 @@ import { endEmote, greetMove, playerEmote, standoffHat } from '../src/core/prese
 import { spotNear } from '../src/core/world/spots';
 import { BOARD_SPOT, DESK_ARRIVAL, DESK_SPOT, LIFT_SPOT, inLobby } from '../src/core/world/build/mainBlock/lobbyPlan';
 import { DESK_TAP, LOBBY_TAPS } from '../src/core/world/LobbyLayer';
+import { isPreviewHost } from '../src/core/net/host';
+import { readNyFlags } from '../src/seasons/newYear/schedule';
 import { AUTO_MODES } from '../src/seasons/modes';
 import { requestedSeason } from '../src/seasons/calendar';
 import { readWish, wishLink } from '../src/seasons/festive';
@@ -60,6 +62,25 @@ export function xmasFunChecks(check: Check, budget: FunBudget, blocked: (x: numb
     const app = read('src/App.tsx');
     const said = (['general', 'local'] as const).map((v) => COPY[v].festive.friendLate('Agi', 'CSE'));
     check('and its greeting is still there, in words that fit the day, in both voices', said.every((s) => s.includes('Agi') && s.includes('CSE') && /Christmas/.test(s)) && said[0] !== said[1] && app.includes("late={activeSeason.id !== 'christmas'}"));
+  }
+
+  // ---- the live site: test links do nothing there, a friend's links do
+  {
+    const live = isPreviewHost('mvit-world.pages.dev');
+    const others = ['feat-xmas.mvit-world.pages.dev', 'preview.mvit-world.pages.dev', 'localhost', '192.168.1.5'].every((h) => isPreviewHost(h));
+    const app = read('src/App.tsx');
+    // every place these are read, each behind the gate
+    const reads = ['at', 'open', 'emote'].filter((k) => {
+      const all = app.match(new RegExp(`searchParams\\.(get|has)\\('${k}'\\)`, 'g')) ?? [];
+      const gated = app.match(new RegExp(`isPreviewHost\\(\\) \\? searchParams\\.get\\('${k}'\\)`, 'g')) ?? [];
+      return all.length !== 1 || gated.length !== 1;
+    });
+    const days: Array<[string, string]> = [['2026-07-01T10:00:00', 'default'], ['2026-12-25T10:00:00', 'christmas'], ['2026-12-31T10:00:00', 'newyear'], ['2027-01-15T10:00:00', 'pongal']];
+    const moved = days.flatMap(([t, own]) => ['?xmas=1', '?newyear=1', '?nycountdown=1', '?xmas=1&newyear=1'].filter((q) => requestedSeason(q, ist(t), AUTO_MODES, live) !== own).map((q) => `${q} on ${t}`));
+    const quiet = JSON.stringify(readNyFlags('?newyear=1&nycountdown=1&nyshow=2', live)) === JSON.stringify(readNyFlags('', live)) && readWish('?xmas=1') === null;
+    check('on the live site ?xmas=1, ?newyear=1, ?emote=, ?at= and ?open= do nothing on any day; on Preview and local hosts they work', !live && others && reads.length === 0 && moved.length === 0 && quiet, [...reads, ...moved].join(', '));
+    const line = (k: string) => app.split('\n').find((l) => l.includes(k)) ?? '';
+    check('a friend\'s ?parcel= and ?from= are read on every host, the live site too', !/isPreviewHost/.test(line('const friendParcel =') + line('const friendWish =') + line('if (friendParcel && !friendWish')) && readWish('?xmas=1&from=Agi&dept=CSE')?.from === 'Agi' && readParcel('?parcel=laps')?.id === 'laps' && readParcel('?parcel=nope')?.id === null);
   }
 
   // ---- parcels
