@@ -1,9 +1,33 @@
 # Handoff
 
-_Last updated: 2026-12-24 (New Year 2027's activities on Preview `feat-newyear`; Production is still merge `05dcad1`, deployment `bfe9c043`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-25 (New Year 2027 in Production: merge `b1fd15f`, deployment `14c4dd51`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-24 (latest): New Year 2027's four activities and the last changeover fixes, PREVIEW ONLY.** Branch `feat/new-year-fun` (off `main` `98ec941`), commit `4602fec`, deployment `210de2d6`, deployed to
+- **2026-12-25 (latest): New Year 2027 SHIPPED to Production on the user's word, ahead of Dec 30.** `feat/new-year-fun` (tip `ee73ac0`) merged into `main` as **`b1fd15f`**, no conflicts; tsc clean, verify 736 PASS,
+  0 FAIL, build clean on both. **Production deployment `14c4dd51`** (https://14c4dd51.mvit-world.pages.dev), serving `index-Ce5nC3Lh.js`. `main` is then merged into `preview` and deployed there. `workers/`, `functions/`,
+  root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs`, `feat/avatar-2-locomotion` and the wrapped character untouched; no VOTES key written, changed or deleted by us.
+  - **What comes on by itself (IST, all three switches on `auto`):**
+
+    | When | On the campus |
+    |---|---|
+    | Dec 24 00:00 to Dec 29 23:59:59 | Christmas, with Three Santas, the Secret Santa Parcel, the Lift Carol. The sleigh flies Dec 24 to 26, parked Dec 27 to 29 |
+    | Dec 30 00:00 to Jan 2 23:59:59 | New Year: Tomorrow's MVIT Daily, Chai Cheers, Arrear Clearance, lanterns and crackers, mini-shows every 15 min from 18:00 to 05:59 |
+    | Dec 31 15:30 to Jan 1 17:30 | World Countdown every half hour (34 real clocks, 18 encores) |
+    | Dec 31 23:00 to Jan 1 00:10 | "Pondicherry hits 2027" chip; 23:55 lobby nudge; 00:00 the ten, HAPPY NEW YEAR and the 3 minute show; postcard stamp for 10 minutes |
+    | Jan 3 to Jan 13 | Ordinary campus |
+    | Jan 14 00:00 to Jan 17 23:59:59 | Pongal |
+    | Jan 18 on | Ordinary campus |
+
+  - **World Countdown kept as it is** (the user's choice). India's own midnight now names Pondicherry and MVIT in the chip, under the ten (`newYear.home`) and on the card, in both voices. On an upright phone the chip
+    moved below the place's name, which it covered, and it is away during the ten.
+  - **More test links locked:** `?time=`, every `?play=` and `?sleigh=` / `?sleighat=` still answered on the live site until now. With `?autospawn`, `?seat=`, `?season=`, `?world=`, `?midnight=`, `?nycountdown=`, `?duel=`,
+    `?open=`, `?emote=` and `?at=` they now do nothing there. `?parcel=`, `?from=`, `?bus=` and a match invite's `?arena=1&room=` work everywhere. **Still answered on the live site** (never asked to be locked):
+    `?day=`, `?pt=`, `?hold=`, `?id=`, `?ride=`, `?dog=`, `?cricket=1`, `?view=`, `?debug` and the League's shot options.
+  - **Read-only check on Production:** `/` on the Christmas campus; `/api/daily`, `/api/config`, `/api/visits` 200; `/api/room` 101; `/api/votes` 31 cards, 816 votes, Main Block 175, none lost. In a headless page the test
+    links leave the title screen and the season alone, `?parcel=laps` opens at the reception, a wish link greets at the tree. Dec 31 at 23:20 and 23:59 were played on the built files with the page's clock moved.
+  - **Worst-case calls, Fast / Full:** outdoors ordinary 46 / 49, New Year 47 / 50, Christmas 50 / 53; lobby 48 / 52.
+  - **Next:** nothing to do for Dec 30, it changes over by itself. Not tried on a real phone since the Pondicherry label. The multiplayer roadmap stays paused.
+- **2026-12-24: New Year 2027's four activities and the last changeover fixes, on Preview first (shipped Dec 25, see above).** Branch `feat/new-year-fun` (off `main` `98ec941`), commit `4602fec`, deployment `210de2d6`, deployed to
   https://feat-newyear.mvit-world.pages.dev. Not merged, Production and `preview` untouched; `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs` untouched, no VOTES key written.
   - **New:** the World Countdown (daytime sky dimmed for it, PT Sir's rehearsal, the midnight stamp), Tomorrow's MVIT Daily at the lobby's reception, Chai Cheers, Arrear Clearance 2026. How they work and their
     test links: the "New Year's four activities" row of `AGENTS.md`.
