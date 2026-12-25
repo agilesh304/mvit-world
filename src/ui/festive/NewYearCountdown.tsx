@@ -112,7 +112,7 @@ export const NewYearCountdown: React.FC<{ hidden: boolean; full?: boolean; indoo
     );
 
   const nudge = indoors && onOutside && !staying && !hidden && lobbyNudge(m);
-  const chip = hidden || nudge ? null : chipFor(m);
+  const chip = hidden || nudge || ten > 0 ? null : chipFor(m);
   const world = m.world;
   const place = world?.place ? w.places[world.place] : '';
   const echo = world?.kind === 'echo';
@@ -130,9 +130,12 @@ export const NewYearCountdown: React.FC<{ hidden: boolean; full?: boolean; indoo
         </div>
       )}
       {ten > 0 && (
-        <div className="ny-ten" aria-live="assertive" key={ten}>
-          {ten}
-        </div>
+        <>
+          <div className="ny-ten ny-world-ten" aria-live="assertive" key={ten}>
+            {ten}
+          </div>
+          <div className="ny-world-place">{t.home}</div>
+        </>
       )}
       {worldTen > 0 && (
         <>

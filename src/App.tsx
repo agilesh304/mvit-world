@@ -243,9 +243,9 @@ export function App() {
   const autospawn = useMemo(() => isPreviewHost() && searchParams.has('autospawn'), [searchParams]);
   const debugEnabled = searchParams.has('debug');
   const showSatelliteOverlay = searchParams.get('debug') === 'map';
-  // `?cine=1`: the trailer's timelapse moves the hour (`cineStage.hour`); everywhere else the hour is `?time=` or the IST clock
+  // `?cine=1`: the trailer's timelapse moves the hour (`cineStage.hour`); everywhere else the hour is the IST clock, or `?time=` on Preview and local hosts
   const [cineTime, setCineTime] = useState<string | null>(null);
-  const timeParam = cineTime ?? searchParams.get('time');
+  const timeParam = cineTime ?? (isPreviewHost() ? searchParams.get('time') : null);
   const forceTouch = searchParams.get('touch') === '1';
 
   // The season by the calendar and Supabase's switches (seasons/calendar.ts): looked at again when the switches come in and as the date turns
@@ -2535,7 +2535,9 @@ export function App() {
   useEffect(() => {
     if (staged.current || !hasArrived) return;
     staged.current = true;
-    // `?at=` and `?open=` are for testing: Preview and local hosts only. A friend's `?parcel=` and `?from=` work everywhere
+    // `?at=`, `?open=` and `?play=` are for testing: Preview and local hosts only. A friend's `?parcel=` and `?from=`, a bus card's `?bus=` and a
+    // match invite's `?arena=1&room=` work everywhere
+    const play = isPreviewHost() ? searchParams.get('play') : null;
     const at = isPreviewHost() ? searchParams.get('at')?.split(',').map(Number) : undefined;
     const seatAsked = isPreviewHost() ? SEATS.find((b) => b.id === searchParams.get('seat')) : undefined;
     // `&slot=0|1|2`: the left, middle or right place on it
@@ -2617,9 +2619,9 @@ export function App() {
       // sat down only once the move has landed: a move still on its way clears the seat (Player's teleport effect)
       later(1200, () => whenAt(x, z, () => later(600, () => setSeat(bench))));
     }
-    if (searchParams.get('play') === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
-    // `?play=arrears`: Arrear Clearance under way (`&slips=4`: that many already in hand); Preview and local only
-    if (isPreviewHost() && searchParams.get('play') === 'arrears')
+    if (play === 'pens') later(1200, () => startPenFight({ mode: 'solo', tier: 'fresher', pen: penInHand(progress) }));
+    // `?play=arrears`: Arrear Clearance under way (`&slips=4`: that many already in hand)
+    if (play === 'arrears')
       later(1500, () => {
         const go = () => {
           startArrears.current();
@@ -2634,9 +2636,9 @@ export function App() {
         if (at && at.length >= 2) whenAt(at[0], at[1], go);
         else go();
       });
-    if (searchParams.get('play') === 'kutty') later(1500, () => pattani.current.talk());
+    if (play === 'kutty') later(1500, () => pattani.current.talk());
     // `?play=stone`: a run of Oru Kal under way (with `&stone=x,z` to put the stone somewhere along the avenue)
-    if (searchParams.get('play') === 'stone') {
+    if (play === 'stone') {
       const go = () => {
         start(oruKal);
         beginRun(3);
@@ -2648,7 +2650,7 @@ export function App() {
     // (with `at`, the player stands there on the ground instead of at Blue's spawn)
     // `?play=class` (with `&class=board|bench`): straight into the Main Block classroom, from its glass doors. For the pictures,
     // `&duel=throw|dodge`: a 1v1 Bench Dodge duel at the bench against a bot in this page (duelLoopback.ts: no network), throwing or dodging first
-    if (searchParams.get('play') === 'class') {
+    if (play === 'class') {
       const want = searchParams.get('class');
       // the bot duel is for Preview and local pictures only: never on the live site (it pays nothing and sends no score either way)
       const duelAs = window.location.hostname === 'mvit-world.pages.dev' ? null : searchParams.get('duel');
@@ -2662,7 +2664,7 @@ export function App() {
       later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => classroomRef.current.enter(view, botDuel)));
     }
     // `?play=hall`: straight into the MVIT Auditorium, from its middle doors
-    if (searchParams.get('play') === 'hall') {
+    if (play === 'hall') {
       const { x, z } = HALL_DOOR_SPOT;
       if (!at) later(1000, () => movePlayer([x, 1.1, z], 0, true));
       later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => hallRef.current.enter()));
@@ -2674,7 +2676,7 @@ export function App() {
         setCurtainScene(shut);
         setCurtain('held');
       });
-    if (searchParams.get('arena') === '1' || searchParams.get('play') === 'league')
+    if (searchParams.get('arena') === '1' || play === 'league')
       later(1200, () => league.current.enter(at && at.length >= 2 && at.every(Number.isFinite) ? { position: [at[0], at[3] ?? 1.2, at[1]], yaw: at[2] ?? 0 } : undefined));
     // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
     if (searchParams.get('id') === '1') later(600, () => putOnId(day));

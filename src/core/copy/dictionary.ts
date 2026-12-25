@@ -718,6 +718,8 @@ export interface Copy {
     noRoom: string;
     showNow: { title: string; body: string };
     chip(left: string, year: number): string;
+    /** under the big ten of our own midnight, where the world's countdowns name their city */
+    home: string;
     nextShow(minutes: number): string;
     /** once a day while New Year is on, before the last evening's countdown chip takes over */
     on(year: number): { title: string; body: string };
@@ -2213,11 +2215,12 @@ const GENERAL: Copy = {
     wait: (seconds) => `Ready again in ${seconds} s`,
     noRoom: 'Too crowded here. Step to open ground.',
     showNow: { title: 'Fireworks now 🎆', body: 'Look up! Over the Red Tower and the Main Block.' },
-    chip: (left, year) => `🎆 ${year} in ${left}`,
+    chip: (left, year) => `🎆 Pondicherry hits ${year} in ${left}`,
+    home: 'Pondicherry · MVIT',
     nextShow: (minutes) => (minutes <= 1 ? '🎆 Fireworks in a minute' : `🎆 Fireworks in ${minutes} min`),
     on: (year) => ({ title: `New Year ${year} is on 🎆`, body: 'Lanterns and crackers at the Celebrate spots, fireworks from 6 PM, and the countdown on Dec 31 at the Red Tower.' }),
     onAfter: (year) => ({ title: `Happy New Year ${year} 🎆`, body: 'Lanterns and crackers till Jan 2, fireworks from 6 PM.' }),
-    card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'From everyone at MVIT World. Light a lantern for the year ahead!', close: 'Close' },
+    card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'Pondicherry’s turn at last! From everyone at MVIT World: light a lantern for the year ahead.', close: 'Close' },
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 ${n} ${n === 1 ? 'lantern' : 'lanterns'} tonight`,
   },
@@ -3839,11 +3842,12 @@ const LOCAL: Copy = {
     wait: (seconds) => `Innum ${seconds} s wait pannu`,
     noRoom: 'Romba crowd-aa irukku. Konjam open place ku po.',
     showNow: { title: 'Fireworks aarambam 🎆', body: 'Mela paaru! Red Tower um Main Block um mela.' },
-    chip: (left, year) => `🎆 ${year} ku ${left}`,
+    chip: (left, year) => `🎆 Pondicherry ku ${year} · innum ${left}`,
+    home: 'Namma Pondicherry · MVIT',
     nextShow: (minutes) => (minutes <= 1 ? '🎆 Innum oru nimisham la fireworks' : `🎆 ${minutes} min la fireworks`),
     on: (year) => ({ title: `New Year ${year} aarambam 🎆`, body: 'Celebrate spot la lantern, pattaasu; saayangaalam 6 manikku fireworks; Dec 31 Red Tower la countdown.' }),
     onAfter: (year) => ({ title: `Happy New Year ${year} 🎆`, body: 'Jan 2 varaikkum lantern, pattaasu; saayangaalam 6 manikku fireworks.' }),
-    card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'MVIT World gang kitta irundhu. Pudhu varushathukku oru lantern vidu!', close: 'Close' },
+    card: { title: (year) => `HAPPY NEW YEAR ${year}`, body: 'Namma Pondicherry, namma MVIT turn vandhaachu! Pudhu varushathukku oru lantern vidu!', close: 'Close' },
     stamp: (year, place) => `New Year ${year} · ${place}`,
     lanterns: (n) => `🏮 Inniku ${n} ${n === 1 ? 'lantern' : 'lanterns'}`,
   },

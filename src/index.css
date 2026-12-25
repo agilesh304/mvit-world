@@ -7058,6 +7058,7 @@
   left: 50%;
   top: calc(28% + clamp(44px, 11vmin, 100px));
   translate: -50% 0;
+  width: max-content;
   max-width: calc(100vw - 2rem);
   padding: 3px 14px;
   border-radius: 999px;
@@ -7194,6 +7195,10 @@
   background: #c8102e;
 }
 @media (max-width: 480px) and (orientation: portrait) {
+  /* upright the row under the strip is the place's name and the minimap: the chip goes where a toast would (and gives way to one) */
+  .ny-chip {
+    top: calc(var(--strip-clear) + 8.6rem);
+  }
   .ny-world-ten {
     top: 34%;
   }

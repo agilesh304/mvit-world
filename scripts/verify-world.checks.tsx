@@ -8648,7 +8648,7 @@ console.log('\n== The MVIT Auditorium: Hype Stage ==');
   const appSrc = readFileSync('src/App.tsx', 'utf8');
   check('on foot the auditorium is as before the Hype Stage: no spot enters the hall, the middle and east doorways both take votes (reach 3 and 2.2), and only ?play=hall goes in',
     spotNear(hx, hz) === null && audDoors.length === 2 && middle?.reach === 3 && audDoors.some((d) => d !== middle && d.reach === 2.2) &&
-    !/which === 'auditorium'/.test(appSrc) && /searchParams\.get\('play'\) === 'hall'/.test(appSrc) &&
+    !/which === 'auditorium'/.test(appSrc) && /play === 'hall'/.test(appSrc) &&
     [COPY.general, COPY.local].every((c) => !/hype stage/i.test(c.teases.doors.auditorium.body)),
     `middle doorway (${hx.toFixed(1)}, ${hz.toFixed(1)})`);
 
@@ -9173,6 +9173,7 @@ console.log('\n== New Year 2027 ==');
   // ---- the copy, the day's first lantern, the HUD
   const voices = [COPY.general, COPY.local];
   const copyOk = voices.every((c) => c.person.ny.wishes.length === NY_WISHES && c.person.ny.cheers.length === NY_CHEERS && c.hud.spots.celebrate.length <= 18 && c.newYear.chip(countdownText(2520), 2027).includes('42:00') &&
+    /Pondicherry/.test(c.newYear.chip('42:00', 2027)) && c.newYear.chip('42:00', 2027).length <= 42 && /Pondicherry.*MVIT/.test(c.newYear.home) && /Pondicherry/.test(c.newYear.card.body) &&
     c.newYear.card.title(2027) === 'HAPPY NEW YEAR 2027' && c.newYear.stamp(2027, 'APJ Space').includes('2027') && c.newYear.lanterns(12).includes('12') && Object.values(c.newYear).every((v) => typeof v !== 'string' || v.trim().length > 0)) &&
     COPY.general.person.ny.wishes.join() !== COPY.local.person.ny.wishes.join();
   const app = readFileSync('src/App.tsx', 'utf8');
