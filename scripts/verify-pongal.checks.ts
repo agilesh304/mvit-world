@@ -394,7 +394,7 @@ export function emoteChecks(check: Check): void {
     const app = read('src/App.tsx');
     const layer = read('src/core/presence/LiveLayer.tsx');
     check('?emote=spiderman (the two made-up friends) answers on Preview and local pages only, and such a page never joins the campus channel',
-      /isPreviewHost\(\) \? searchParams\.get\('emote'\) : null/.test(app) && /const onCampus = hasArrived && !searchParams\.has\('solo'\) && !emoteDemo;/.test(app) && (app.match(/standInFriends\(/g) ?? []).length === 1);
+      /isPreviewHost\(\) \? searchParams\.get\('emote'\) : null/.test(app) && /const onCampus = hasArrived && !searchParams\.has\('solo'\) && !emoteDemo;/.test(app) && (app.match(/standInFriends\(/g) ?? []).length === 2 && app.split('if (!hasArrived || !emoteDemo) return;')[1].split('}, [hasArrived, emoteDemo, react, searchParams]);')[0].split('standInFriends(').length === 3);
     check('reactions and a standoff add no draw call: they are poses of bodies already drawn, and the shout, the bubbles and the buttons are HTML',
       [layer, read('src/core/presence/emoteHere.ts'), read('src/core/presence/emoteMates.ts'), read('src/ui/StandoffCallout.tsx'), read('src/ui/SayBar.tsx')].every((s) => !/new THREE\.(Mesh|InstancedMesh|Points|Sprite|Line)|<(mesh|instancedMesh|points|sprite|primitive)\b/.test(s)));
     check('the bubbles over heads are handed their words (drei\'s Html does not know the voice that was chosen)', !/const (Say|Emote)?Bubble[^;]*useCopy/s.test(layer.slice(layer.indexOf('const Bubble'), layer.indexOf('const Bubble') + 200)) && /<Bubble text=\{actLine\(t, mine\.act\)\} \/>/.test(layer));

@@ -11,7 +11,11 @@
  * - off from Jan 3 00:00
  *
  * The year shown is computed (the Jan 1 that follows), so this reads 2027 now and works next year too.
+ *
+ * Over it runs the World Countdown (world.ts): a show at every half hour from Dec 31 15:30 to Jan 1 17:30, by day too, with its own ten.
  */
+import { WORLD, WORLD_PLACES, nextWorldMark, worldMark, worldMarkAt, type WorldMark, type WorldPlaceId } from './world';
+
 export const NEW_YEAR_ON = true;
 
 export type NyPhase = 'off' | 'eve' | 'countdown' | 'midnight' | 'day1';
@@ -36,6 +40,10 @@ export const NY = {
   /** mini-shows: every 15 minutes, 40 seconds long */
   every: 15,
   show: 40,
+  /** the "I was here at midnight" postcard stamp is given from midnight for this long, seconds */
+  stamp: 600,
+  /** at this many seconds to midnight (23:55) whoever is in the main block's lobby is asked to step outside */
+  lobby: 300,
 } as const;
 
 /** Jan 1 00:00:00 IST of the New Year this moment belongs to: December's points at the coming one, January's at the one just begun */
@@ -71,12 +79,16 @@ export interface ShowSlot {
   grand: boolean;
 }
 
+/** The World Countdown's mark at this moment, if one begins now (never India's own midnight) */
+const worldBeginsAt = (start: number): WorldMark | null => worldMark((start - nyTarget(start)) / (30 * MIN), nyTarget(start));
+
 /** IST hour of a moment */
 const istHour = (ms: number): number => new Date(ms + IST).getUTCHours();
 
 /**
  * Whether a mini-show begins at this quarter hour (a whole multiple of 15 minutes): at night only (18:00 to 05:45), on every night New Year is
- * on, as fireworks look weak on a bright sky. The one at 23:45 on Dec 31 is skipped so midnight stays special.
+ * on, as fireworks look weak on a bright sky. The one at 23:45 on Dec 31 is skipped so midnight stays special. A World Countdown mark has
+ * its show at any hour: by day the sky dims for it (core/scene/proxySky.ts).
  * `preview`: any quarter hour of any day (`?newyear=1` outside the dates)
  */
 export function showBeginsAt(start: number, preview = false): boolean {
@@ -85,6 +97,7 @@ export function showBeginsAt(start: number, preview = false): boolean {
   const t = nyTarget(start);
   const d = start - t;
   if (d < -NY.before * DAY || d >= NY.after * DAY || d === 0 || d === -NY.every * MIN) return false;
+  if (worldBeginsAt(start)) return true;
   const h = istHour(start);
   return h >= 18 || h < 6;
 }
@@ -105,6 +118,9 @@ export function nextShow(ms: number, preview = false): number | null {
   for (let i = 0; i < 4 * 24; i++, start += NY.every * MIN) if (showBeginsAt(start, preview)) return start;
   return null;
 }
+
+/** The next clock on Earth to turn, for the chip: only by the calendar (a preview day has none) */
+export const nextWorld = (m: NyMoment): WorldMark | null => (m.live && !m.preview ? nextWorldMark(m.now, nyTarget(m.now)) : null);
 
 // ---------------------------------------------------------------- the shells of a show, the same on every screen
 
@@ -212,15 +228,21 @@ export const burstLife = (p: ShellPattern): number => (p === 2 ? 3.6 : 2.4);
 /**
  * `?newyear=1` live whatever the date (the New Year season, or inside Christmas with `&season=christmas`), `0` off. `&nycountdown=1`: the
  * clock starts at Dec 31 23:59:30 on load, so the halo ring, the 10-to-1, HAPPY NEW YEAR and the grand show play within half a minute (pair
- * with `?time=23:59` for a night sky). `&nyshow=N`: a mini-show plays from its second N on arrival and again every minute, to watch it;
+ * with `?time=23:59` for a night sky); `&nycountdown=300` starts it that many seconds before midnight instead. `&world=tokyo` (a place of
+ * world.ts, `echo` or `rehearsal`): that countdown is on 30 s after arrival and every 90 s; `&worldat=S` holds it S seconds from its
+ * midnight (shots). `&midnight=1`: the midnight postcard stamp at any hour. `&nyshow=N`: a mini-show plays from its second N on arrival and again every minute, to watch it;
  * `&nyfreeze=1` also holds it at that second (shots). Never kept on the device, and only on Preview and local hosts (`preview`): the live site
  * goes by the date and by Supabase's switch
  */
 export interface NyFlags {
   force: 'on' | 'off' | null;
-  countdown: boolean;
+  /** seconds before midnight the clock starts at, 0 for the real clock */
+  countdown: number;
   show: number | null;
   freeze: boolean;
+  world: WorldPlaceId | 'echo' | 'rehearsal' | null;
+  worldAt: number | null;
+  midnight: boolean;
 }
 export function readNyFlags(search: string, preview = true): NyFlags {
   const q = new URLSearchParams(preview ? search : '');
@@ -228,11 +250,36 @@ export function readNyFlags(search: string, preview = true): NyFlags {
   const force = raw === '0' ? 'off' : raw === '1' || q.get('season')?.toLowerCase() === 'newyear' ? 'on' : null;
   const n = Number(q.get('nyshow'));
   const show = q.has('nyshow') && Number.isFinite(n) ? Math.min(NY.show - 1, Math.max(0, n)) : null;
-  const on = force === 'on' || (force === null && (q.get('nycountdown') === '1' || show !== null));
-  return { force: on ? 'on' : force, countdown: on && q.get('nycountdown') === '1', show: on ? show : null, freeze: on && show !== null && q.get('nyfreeze') === '1' };
+  const left = Number(q.get('nycountdown'));
+  const countdown = !Number.isFinite(left) || left <= 0 ? 0 : left === 1 ? 30 : Math.min(3600, left);
+  const w = q.get('world')?.toLowerCase();
+  const world = w === 'echo' || w === 'rehearsal' ? w : (WORLD_PLACES.find((p) => p.id === w)?.id ?? null);
+  const hold = Number(q.get('worldat') || NaN);
+  const midnight = q.get('midnight') === '1';
+  const on = force === 'on' || (force === null && (countdown > 0 || show !== null || world !== null || midnight));
+  return {
+    force: on ? 'on' : force,
+    countdown: on ? countdown : 0,
+    show: on ? show : null,
+    freeze: on && show !== null && q.get('nyfreeze') === '1',
+    world: on ? world : null,
+    worldAt: on && world && Number.isFinite(hold) ? Math.max(-WORLD.dim, Math.min(WORLD.show + WORLD.back, hold)) : null,
+    midnight: on && midnight,
+  };
 }
 /** Whether the flags ask for the New Year season */
 export const nyPreview = (f: NyFlags): boolean => f.force === 'on';
+
+/** A World Countdown under way: `t` seconds from its midnight (negative before it). A `rehearsal` is this screen's own, asked of PT Sir */
+export interface WorldNow {
+  kind: WorldMark['kind'] | 'rehearsal';
+  /** null for a rehearsal */
+  place: WorldPlaceId | null;
+  zero: number;
+  t: number;
+}
+/** How far off a real show or countdown must be for PT Sir to have time for a rehearsal, seconds */
+export const REHEARSAL = { clear: 80, lead: 20 } as const;
 
 /** What a screen shows at a moment: the phase, the show, the seconds to midnight, the year */
 export interface NyMoment {
@@ -246,6 +293,10 @@ export interface NyMoment {
   secondsLeft: number;
   year: number;
   preview: boolean;
+  /** the World Countdown under way, if any */
+  world: WorldNow | null;
+  /** seconds the midnight stamp is still given for, 0 outside 00:00 to 00:10 on Jan 1 */
+  stamp: number;
 }
 
 /**
@@ -253,17 +304,41 @@ export interface NyMoment {
  * the page opened, so `&nycountdown=1` and `&nyshow=N` count from arrival
  */
 export class NyClock {
+  /** a rehearsal's midnight on this clock (`NyMoment.now`), asked for on this screen; null for none */
+  rehearsal: number | null = null;
+
   constructor(
     readonly flags: NyFlags,
     readonly loadMs: number
   ) {}
+
+  private worldNow(now: number, since: number, preview: boolean): WorldNow | null {
+    const f = this.flags;
+    const until = (WORLD.show + WORLD.back) * 1000;
+    if (this.rehearsal !== null && now < this.rehearsal + until) return now >= this.rehearsal - REHEARSAL.lead * 1000 ? { kind: 'rehearsal', place: null, zero: this.rehearsal, t: (now - this.rehearsal) / 1000 } : null;
+    if (f.world) {
+      const t = f.worldAt ?? (((since / 1000) % 90) - 30);
+      const kind = f.world === 'echo' || f.world === 'rehearsal' ? f.world : 'turn';
+      const zero = f.worldAt === null ? this.loadMs + 30e3 + Math.floor(since / 90e3) * 90e3 : this.loadMs;
+      return t < -WORLD.dim || t >= WORLD.show + WORLD.back ? null : { kind, place: kind === 'rehearsal' ? null : kind === 'echo' ? 'newyork' : (f.world as WorldPlaceId), zero, t };
+    }
+    const mark = preview ? null : worldMarkAt(now, nyTarget(now + WORLD.dim * 1000));
+    return mark && { ...mark, t: (now - mark.zero) / 1000 };
+  }
+
+  /** Whether a rehearsal fits before anything real: no show or countdown on, none within `REHEARSAL.clear` seconds */
+  canRehearse(m: NyMoment): boolean {
+    if (!m.live || m.show || m.world || m.phase === 'countdown' || m.phase === 'midnight') return false;
+    const next = Math.min(nextShow(m.now, m.preview) ?? Infinity, m.phase === 'eve' && !m.preview ? nyTarget(m.now) : Infinity);
+    return next - m.now > REHEARSAL.clear * 1000;
+  }
 
   /** `mode`: Supabase's switch (seasons/calendar.ts), `on` or `off` whatever the date; this page's own flags go first */
   at(realMs: number, mode: 'auto' | 'on' | 'off' = 'auto'): NyMoment {
     const f = this.flags;
     const force = f.force ?? (mode === 'auto' ? null : mode);
     const since = realMs - this.loadMs;
-    const now = f.countdown ? nyTarget(Date.UTC(new Date(this.loadMs + IST).getUTCFullYear(), 11, 15)) - 30e3 + since : realMs;
+    const now = f.countdown ? nyTarget(Date.UTC(new Date(this.loadMs + IST).getUTCFullYear(), 11, 15)) - f.countdown * 1000 + since : realMs;
     let phase = force === 'off' ? 'off' : nyPhaseAt(now);
     const preview = force === 'on' && !nyLive(phase);
     if (preview) phase = 'eve';
@@ -279,6 +354,13 @@ export class NyClock {
         showT = into;
       } else if (!show?.grand) show = null;
     }
-    return { phase, live, now, show, showT, secondsLeft: nySecondsLeft(now), year: nyYear(now), preview };
+    const world = live && phase !== 'countdown' && phase !== 'midnight' ? this.worldNow(now, since, preview) : null;
+    if (world && world.t >= 0 && world.t < NY.show) {
+      show = { start: world.zero, seconds: NY.show, grand: false };
+      showT = world.t;
+    }
+    const after = (now - nyTarget(now)) / 1000;
+    const stamp = !live ? 0 : f.midnight ? NY.stamp : !preview && after >= 0 && after < NY.stamp ? NY.stamp - after : 0;
+    return { phase, live, now, show, showT, secondsLeft: nySecondsLeft(now), year: nyYear(now), preview, world, stamp };
   }
 }

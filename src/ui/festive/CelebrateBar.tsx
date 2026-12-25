@@ -7,7 +7,7 @@ import { lanterns, loadLanterns } from '../../core/data/lanterns';
 /** An open bar nobody uses closes by itself after this long, seconds */
 const IDLE_CLOSE = 10;
 
-export type CelebratePick = { kind: 'lantern'; wish: number } | { kind: 'chakkar' | 'pot' | 'rocket' | 'sparkler' | 'cheer' };
+export type CelebratePick = { kind: 'lantern'; wish: number } | { kind: 'chakkar' | 'pot' | 'rocket' | 'sparkler' | 'cheer' | 'sir' };
 
 interface CelebrateBarProps {
   isTouchDevice: boolean;
@@ -16,12 +16,12 @@ interface CelebrateBarProps {
   onClose: () => void;
 }
 
-const MAIN = ['lantern', 'chakkar', 'pot', 'rocket', 'sparkler', 'cheer'] as const;
+const MAIN = ['lantern', 'chakkar', 'pot', 'rocket', 'sparkler', 'cheer', 'sir'] as const;
 
 /**
  * New Year's Celebrate bar (seasons/newYear), opened by 🎆 Celebrate in the action slot at a celebration spot: a wish lantern (then one of
- * six wishes), a chakkar, a flower pot, a rocket, a sparkler in hand, a cheer. One pick and it closes; nothing is typed, and everybody near
- * sees it lit by its number (crowd.ts acts). The same place and look as the reaction bar (ui/SayBar.tsx): 1 to 6 on a keyboard, Escape
+ * six wishes), a chakkar, a flower pot, a rocket, a sparkler in hand, a cheer (three near each other clink: seasons/newYear/cheers.ts), or a rehearsal asked of PT Sir. One pick and it closes; nothing is typed, and everybody near
+ * sees it lit by its number (crowd.ts acts). The same place and look as the reaction bar (ui/SayBar.tsx): 1 to 7 on a keyboard, Escape
  * closes (or goes back from the wishes)
  */
 export const CelebrateBar: React.FC<CelebrateBarProps> = ({ isTouchDevice, onPick, onClose }) => {
@@ -61,7 +61,7 @@ export const CelebrateBar: React.FC<CelebrateBarProps> = ({ isTouchDevice, onPic
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing) return;
-      const n = /^Digit([1-6])$/.exec(e.code);
+      const n = /^Digit([1-7])$/.exec(e.code);
       if (n) {
         e.preventDefault();
         chooseRef.current(Number(n[1]) - 1);
@@ -74,7 +74,7 @@ export const CelebrateBar: React.FC<CelebrateBarProps> = ({ isTouchDevice, onPic
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const label = (k: (typeof MAIN)[number]) => (k === 'sparkler' && sparkler ? t.sparklerOff : t[k]);
+  const label = (k: (typeof MAIN)[number]) => (k === 'sir' ? c.world.ask : k === 'sparkler' && sparkler ? t.sparklerOff : t[k]);
   const lines = picking ? wishes : MAIN.map(label);
   return (
     <section data-ui-control="true" aria-label={picking ? t.pickWish : t.bar} className="say-bar celebrate-bar pointer-events-auto">

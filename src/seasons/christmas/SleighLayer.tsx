@@ -6,6 +6,7 @@ import { Html } from '@react-three/drei';
 import { sfx } from '../../core/audio/sfx';
 import { livePlayer } from '../../core/controller/livePlayer';
 import { useCopy } from '../../core/copy/VibeContext';
+import { isPreviewHost } from '../../core/net/host';
 import { crowd } from '../../core/presence/campusNet';
 import { GIFT_ACT, type SleighSpot } from '../../core/presence/crowd';
 import { SEATED_LIFT } from '../../core/characters/avatarMesh';
@@ -73,7 +74,8 @@ function signPlace(el: THREE.Object3D, camera: THREE.Camera, size: { width: numb
  */
 const SleighLayer: React.FC<{ highDetail?: boolean }> = ({ highDetail = false }) => {
   const copy = useCopy().sleigh;
-  const search = typeof window !== 'undefined' ? window.location.search : '';
+  // `?sleigh=` and `?sleighat=`: Preview and local hosts only, the live site goes by the date
+  const search = typeof window !== 'undefined' && isPreviewHost() ? window.location.search : '';
   const [phase, setPhase] = useState<SleighPhase>(() => sleighPhase(Date.now(), search));
   const sleigh = useMemo(() => createSleighMesh(highDetail), [highDetail]);
   const pose = useMemo(() => newSleighPose(), []);

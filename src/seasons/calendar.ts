@@ -10,7 +10,7 @@ import { PONGAL } from './pongal/days';
  *
  * Christmas runs from December 1 to the end of December 29; New Year takes the campus over at 00:00 on December 30 and is gone when January 3
  * begins; Pongal has it from 00:00 on January 14 to the end of January 17 (its four days, seasons/pongal/days.ts). All by themselves, every
- * year. To look at the campus without a season, `?season=default`; to preview one, `?season=christmas`.
+ * year. On Preview and local pages `?season=default` looks at the campus without a season and `?season=christmas` previews one.
  *
  * Without a deploy: Supabase's `campus_seasons` (supabase/003_daily_autopilot.sql) can hold any of them on or off, whatever the date. The
  * switches come with `/api/config` (`takeSeasonModes`) and the last ones known are kept on the device, so the next visit starts right.
@@ -22,8 +22,6 @@ export const SEASON_CALENDAR: ReadonlyArray<{ id: SwitchedSeason; on: boolean; f
 ];
 
 const SEASON_IDS: SeasonId[] = ['default', 'christmas', 'newyear', 'pongal'];
-/** `?season=` shows these early on Preview and local pages only: on the live site they come by their date, or by the switch */
-const PREVIEW_ONLY: readonly SeasonId[] = ['newyear', 'pongal'];
 
 const MODES_KEY = 'mvit-seasons';
 const savedModes = (): SeasonModes => {
@@ -69,26 +67,22 @@ export function seasonOn(now: Date = new Date(), modes: SeasonModes = AUTO_MODES
 }
 
 /**
- * `?season=` first, then a friend's wish link (`?xmas=1`, festive.ts: it only ever carries the greeting; it turns Christmas on out of season on
- * Preview and local hosts alone, and never over New Year or Pongal) or a sleigh preview (`?sleigh=`, christmas/sleighRide.ts), then a New Year
- * preview (`?newyear=1`, `&nycountdown=1`, `&nyshow=N`: newYear/schedule.ts), then the switches and the calendar. New Year's previews, Pongal's
- * (`?pongal=1`) and `?season=` with either of them answer on Preview and local hosts only: on the live site they come by their date or by the switch
+ * On Preview and local hosts `?season=` first, then Pongal's preview (`?pongal=1`), a sleigh preview (`?sleigh=`, christmas/sleighRide.ts) or a
+ * friend's wish link (`?xmas=1`) out of season, and a New Year preview (`?newyear=1`, `&nycountdown=1`, `&nyshow=N`: newYear/schedule.ts); then
+ * the switches and the calendar. On the live site only those two count: no link can put a season on, or take one off, for anybody. A wish
+ * link still brings its greeting there (festive.ts), and never Christmas on top of New Year or Pongal
  */
 export function requestedSeason(search?: string, now?: Date, modes: SeasonModes = seasonModes.get(), preview: boolean = isPreviewHost()): SeasonId {
   const params = new URLSearchParams(search ?? (typeof window !== 'undefined' ? window.location.search : ''));
   const raw = params.get('season')?.toLowerCase() as SeasonId | undefined;
-  if (raw && SEASON_IDS.includes(raw) && (preview || !PREVIEW_ONLY.includes(raw))) return raw;
+  if (preview && raw && SEASON_IDS.includes(raw)) return raw;
   if (preview && params.get('pongal') === '1') return 'pongal';
   const today = seasonOn(now, modes);
-  const wish = params.get('xmas') === '1';
-  if (wish || (params.has('sleigh') && params.get('sleigh') !== '0')) {
-    // New Year's or Pongal's campus stays itself: an old link never brings Christmas back on top of it
-    if (nyPreview(readNyFlags(params.toString(), preview))) return 'newyear';
-    if (today !== 'default') return today;
-    if (preview || !wish) return 'christmas';
-  }
-  if (nyPreview(readNyFlags(params.toString(), preview))) return 'newyear';
-  return today;
+  if (!preview) return today;
+  // New Year's or Pongal's campus stays itself: an old link never brings Christmas back on top of it
+  if (nyPreview(readNyFlags(params.toString()))) return 'newyear';
+  const christmas = params.get('xmas') === '1' || (params.has('sleigh') && params.get('sleigh') !== '0');
+  return today === 'default' && christmas ? 'christmas' : today;
 }
 
 /** The season on this screen: looked at again when the switches come in and as the date turns (App) */

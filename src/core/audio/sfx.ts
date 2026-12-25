@@ -460,6 +460,27 @@ class Sfx {
     else if (kind === 'duel') [0, 0.13].forEach((at) => this.ping(1850, 0.2, v, at, 'triangle', 1500));
   }
 
+  /** Three tea glasses meet (New Year's Chai Cheers): thick glass, a short bright ring each */
+  clink(): void {
+    ([[2480, 0], [2790, 0.05], [2210, 0.11]] as const).forEach(([f, at]) => {
+      this.ping(f, 0.34, 0.09, at, 'sine');
+      this.ping(f * 1.52, 0.16, 0.035, at, 'triangle');
+      this.burst(6200, 1.4, 0.03, 0.05, at, 'highpass');
+    });
+  }
+
+  /** An arrear slip picked up: paper, and a note higher with each one in hand */
+  slipFound(n: number): void {
+    this.burst(2600, 0.9, 0.09, 0.09, 0, 'bandpass');
+    this.ping(523 * Math.pow(2, Math.min(12, n * 2) / 12), 0.22, 0.12, 0.05, 'triangle');
+  }
+
+  /** The shredder at the reception: its motor through five slips */
+  shred(): void {
+    for (let i = 0; i < 5; i++) this.burst(1500 - i * 90, 1.6, 0.17, 0.13, i * 0.15, 'bandpass');
+    this.ping(118, 0.85, 0.06, 0, 'sawtooth', 96);
+  }
+
   /** A hand raised hello: two warm notes going up; `back` for someone waving at you, a third lower */
   hello(back = false): void {
     (back ? [523, 659, 880] : [659, 880]).forEach((f, i) => this.ping(f, 0.22, 0.07, i * 0.09, 'triangle'));

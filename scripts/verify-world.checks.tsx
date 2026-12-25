@@ -305,6 +305,7 @@ import { dailyChecks } from './verify-daily.checks';
 import { emoteChecks, pongalChecks } from './verify-pongal.checks';
 import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
+import { newYearFunChecks } from './verify-newyearfun.checks';
 import { xmasFunChecks, type FunBudget } from './verify-xmasfun.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -8647,7 +8648,7 @@ console.log('\n== The MVIT Auditorium: Hype Stage ==');
   const appSrc = readFileSync('src/App.tsx', 'utf8');
   check('on foot the auditorium is as before the Hype Stage: no spot enters the hall, the middle and east doorways both take votes (reach 3 and 2.2), and only ?play=hall goes in',
     spotNear(hx, hz) === null && audDoors.length === 2 && middle?.reach === 3 && audDoors.some((d) => d !== middle && d.reach === 2.2) &&
-    !/which === 'auditorium'/.test(appSrc) && /searchParams\.get\('play'\) === 'hall'/.test(appSrc) &&
+    !/which === 'auditorium'/.test(appSrc) && /play === 'hall'/.test(appSrc) &&
     [COPY.general, COPY.local].every((c) => !/hype stage/i.test(c.teases.doors.auditorium.body)),
     `middle doorway (${hx.toFixed(1)}, ${hz.toFixed(1)})`);
 
@@ -8973,16 +8974,16 @@ console.log('\n== New Year 2027 ==');
   check('New Year runs by itself in IST: on at Dec 30 00:00 as Christmas goes, the ring the last minute, HAPPY NEW YEAR and the grand show for 3 minutes, then on to the end of Jan 2; nothing from Jan 3',
     wrong.length === 0 && years && sameEdges && nySecondsLeft(at(2026, 12, 31, 23, 59, 30)) === 30 && nyLive('eve') && nyLive('day1') && !nyLive('off'), wrong.join('; ') || '2027, then 2028 next December');
 
-  // ---- the shows: every quarter hour at night only (18:00 to 05:59), but 23:45 on the eve; the grand one at midnight
+  // ---- the shows: every quarter hour at night (18:00 to 05:59), but 23:45 on the eve; the grand one at midnight; the World Countdown's by day
   const quarter = (h: number, mi: number, d = 31, mo = 12, y = 2026) => showBeginsAt(at(y, mo, d, h, mi));
   const showFaults: string[] = [];
   for (const [h, mi, want] of [[18, 0, true], [18, 15, true], [21, 30, true], [23, 30, true], [23, 45, false], [17, 45, false]] as const) if (quarter(h, mi) !== want) showFaults.push(`eve ${h}:${mi}`);
-  for (const [h, mi, want] of [[0, 15, true], [3, 0, true], [5, 45, true], [6, 0, false], [12, 0, false], [17, 45, false], [18, 0, true], [23, 45, true]] as const) if (quarter(h, mi, 1, 1, 2027) !== want) showFaults.push(`Jan 1 ${h}:${mi}`);
+  for (const [h, mi, want] of [[0, 15, true], [3, 0, true], [5, 45, true], [6, 0, true], [6, 15, false], [12, 0, true], [12, 15, false], [17, 30, true], [17, 45, false], [18, 0, true], [23, 45, true]] as const) if (quarter(h, mi, 1, 1, 2027) !== want) showFaults.push(`Jan 1 ${h}:${mi}`);
   for (const [d, h, mi, want] of [[29, 21, 0, false], [30, 0, 15, true], [30, 12, 0, false], [30, 23, 45, true], [31, 3, 0, true]] as const) if (quarter(h, mi, d) !== want) showFaults.push(`Dec ${d} ${h}:${mi}`);
   if (!quarter(18, 0, 2, 1, 2027) || quarter(0, 15, 3, 1, 2027) || showBeginsAt(at(2026, 12, 31, 20, 7)) || !showBeginsAt(at(2026, 6, 1, 12, 15), true)) showFaults.push('off days, odd minutes or the preview');
   const grand = showAt(at(2027, 1, 1, 0, 0, 10));
   const mini = showAt(at(2026, 12, 31, 21, 0, 20));
-  if (!grand?.grand || grand.seconds !== NY.grand || !mini || mini.grand || mini.seconds !== NY.show || showAt(at(2026, 12, 31, 21, 0, 45)) !== null || showAt(at(2027, 1, 1, 12, 0, 5)) !== null) showFaults.push('showAt');
+  if (!grand?.grand || grand.seconds !== NY.grand || !mini || mini.grand || mini.seconds !== NY.show || showAt(at(2026, 12, 31, 21, 0, 45)) !== null || showAt(at(2027, 1, 1, 12, 15, 5)) !== null) showFaults.push('showAt');
   if (nextShow(at(2026, 12, 31, 23, 50)) !== at(2027, 1, 1) || nextShow(at(2026, 12, 31, 21, 1)) !== at(2026, 12, 31, 21, 15)) showFaults.push('nextShow');
   // ≤ 3 bursts begin in any second; shells stay over the campus core and high over the Red Tower's top; the same show on every screen
   let busiest = 0;
@@ -8995,7 +8996,7 @@ console.log('\n== New Year 2027 ==');
     if (shells.some((s) => s.y < SHOW_SKY.floor || s.y > 50 || s.rise !== SHELL_RISE || s.size >= 10 || Math.hypot(s.x - 4, s.z + 2) > 60)) showFaults.push('a shell out of the sky box');
     if (shells.length < (isGrand ? 150 : 20)) showFaults.push(`only ${shells.length} shells`);
   }
-  check('fireworks every 15 minutes on all four nights, never by day (nor at 23:45 on the eve: midnight stays special), the grand show at midnight; never more than three bursts a second, the same show on every screen',
+  check('fireworks every 15 minutes on all four nights, by day only for the World Countdown\'s half hours (never at 23:45 on the eve: midnight stays special), the grand show at midnight; never more than three bursts a second, the same show on every screen',
     showFaults.length === 0 && busiest <= SHOW_SKY.perSecond, showFaults.join('; ') || `${bursts} bursts in four shows, at most ${busiest} in a second`);
 
   // ---- the flags and the clock
@@ -9172,6 +9173,7 @@ console.log('\n== New Year 2027 ==');
   // ---- the copy, the day's first lantern, the HUD
   const voices = [COPY.general, COPY.local];
   const copyOk = voices.every((c) => c.person.ny.wishes.length === NY_WISHES && c.person.ny.cheers.length === NY_CHEERS && c.hud.spots.celebrate.length <= 18 && c.newYear.chip(countdownText(2520), 2027).includes('42:00') &&
+    /Pondicherry/.test(c.newYear.chip('42:00', 2027)) && c.newYear.chip('42:00', 2027).length <= 42 && /Pondicherry.*MVIT/.test(c.newYear.home) && /Pondicherry/.test(c.newYear.card.body) &&
     c.newYear.card.title(2027) === 'HAPPY NEW YEAR 2027' && c.newYear.stamp(2027, 'APJ Space').includes('2027') && c.newYear.lanterns(12).includes('12') && Object.values(c.newYear).every((v) => typeof v !== 'string' || v.trim().length > 0)) &&
     COPY.general.person.ny.wishes.join() !== COPY.local.person.ny.wishes.join();
   const app = readFileSync('src/App.tsx', 'utf8');
@@ -9944,6 +9946,8 @@ pongalChecks(check);
 emoteChecks(check);
 console.log('\n== Christmas week: Three Santas, the parcel, the carol ==');
 xmasFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet));
+console.log('\n== New Year 2027 activities: the World Countdown, Tomorrow\'s Daily, Chai Cheers, Arrear Clearance ==');
+newYearFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet), walkable);
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
 pending.push(Promise.all([...pending]).then(() => launchChecks(check)));
 

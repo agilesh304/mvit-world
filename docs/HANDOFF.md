@@ -1,9 +1,19 @@
 # Handoff
 
-_Last updated: 2026-12-24 (Christmas week's activities SHIPPED: Production is merge `05dcad1`, deployment `bfe9c043`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-24 (New Year 2027's activities on Preview `feat-newyear`; Production is still merge `05dcad1`, deployment `bfe9c043`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-24 (latest): Three Santas, the Secret Santa Parcel, the Lift Carol and the changeover SHIPPED to Production on the user's word (they checked `feat-xmas` on their phone).**
+- **2026-12-24 (latest): New Year 2027's four activities and the last changeover fixes, PREVIEW ONLY.** Branch `feat/new-year-fun` (off `main` `98ec941`), commit `4602fec`, deployment `210de2d6`, deployed to
+  https://feat-newyear.mvit-world.pages.dev. Not merged, Production and `preview` untouched; `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs` untouched, no VOTES key written.
+  - **New:** the World Countdown (daytime sky dimmed for it, PT Sir's rehearsal, the midnight stamp), Tomorrow's MVIT Daily at the lobby's reception, Chai Cheers, Arrear Clearance 2026. How they work and their
+    test links: the "New Year's four activities" row of `AGENTS.md`.
+  - **Changeover:** midnight is counted down in the classroom, Bench Dodge, the League and over windows too; from 23:55 the lobby offers the way out to the courtyard; the reception changes hands by the server's clock at Dec 30 00:00:00.
+  - **Test links off on Production once merged:** `?autospawn`, `?seat=`, every `?season=`, `?sleigh=`, `?pongal=1`. Film and picture scripts must run against a local copy or a Preview.
+  - **To know:** between Dec 31 15:30 and Jan 1 17:30 IST there are 52 half hours besides India's midnight, but only 34 of them have a clock somewhere turning to 2027. The other 18 are shown as encores of the last city, not as a made-up one.
+  - **Fixed on the way:** fireworks were lost among the stars (stars turned down, sparks a little larger, all shows); the small countdown sat on the duel's and the League's score.
+  - **Checks:** tsc clean, verify 736 PASS, 0 FAIL, build clean. Worst-case calls Fast / Full: New Year outdoors 47 / 50, lobby 48 / 52. Looked at headless in 844x390 and 390x844, not on a real phone.
+  - **Next:** the user checks it on their phone; on their word, before Dec 30, merge into `main`, deploy Production, sync `preview`. The multiplayer roadmap stays paused.
+- **2026-12-24: Three Santas, the Secret Santa Parcel, the Lift Carol and the changeover SHIPPED to Production on the user's word (they checked `feat-xmas` on their phone).**
   `feat/christmas-fun` (tip `dc98b1d`) merged into `main` as **`05dcad1`**, no conflicts; tsc clean, verify 712 PASS, 0 FAIL, build clean on both. **Production deployment `bfe9c043`**
   (https://bfe9c043.mvit-world.pages.dev), serving `index-B8k6qGx8.js`. `main` is then merged into `preview` and deployed there. `workers/`, `functions/`, root `wrangler.jsonc`, `.github/workflows/`,
   `daily-autopilot.mjs` and `feat/avatar-2-locomotion` untouched; no VOTES key written, changed or deleted by us.

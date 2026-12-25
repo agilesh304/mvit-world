@@ -46,7 +46,7 @@ const stubs = {
   '@react-three/postprocessing': `
     export const EffectComposer = () => null, N8AO = () => null, Bloom = () => null, Vignette = () => null, ToneMapping = () => null;`,
   postprocessing: `export const ToneMappingMode = {};`,
-  bvhecctrl: `export const StaticCollider = 'collider';`,
+  bvhecctrl: `export const StaticCollider = 'collider'; export const useEcctrlStore = { getState: () => ({ colliderMeshesArray: [] }) };`,
 };
 
 const result = await build({

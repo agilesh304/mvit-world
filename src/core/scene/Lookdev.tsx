@@ -5,6 +5,7 @@ import { EffectComposer, N8AO, Bloom, Vignette, ToneMapping } from '@react-three
 import { ToneMappingMode } from 'postprocessing';
 import type { WorldPalette } from '../world/palette';
 import type { QualitySettings } from '../perf/quality';
+import { proxySky } from './proxySky';
 import { refreshShadowCasters, takeShadowRequest } from './shadowCasters';
 import { SHADOW_STEP, SHADOW_STEP_SMOOTH, aimSun, configureSunShadow } from './sun';
 
@@ -22,6 +23,9 @@ interface LookdevProps {
 export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef, version, pin = null }) => {
   const sun = useMemo(() => new THREE.DirectionalLight(), []);
   const cell = useRef('');
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  /** the proxy sky last put on the two lights (proxySky.ts) */
+  const dimmed = useRef(proxySky.version);
 
   useEffect(() => {
     sun.color.set(palette.sunColor);
@@ -31,11 +35,21 @@ export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef
     sun.shadow.map = null; // a new size needs a new render target
     configureSunShadow(sun, quality.shadowMapSize, pin?.half);
     cell.current = '';
+    dimmed.current = proxySky.live ? -1 : proxySky.version;
   }, [sun, palette, quality.shadows, quality.shadowMapSize, quality.highDetail, quality.treeDensity, version, pin]);
 
   useEffect(() => () => sun.dispose(), [sun]);
 
   useFrame(() => {
+    if (dimmed.current !== proxySky.version && hemi.current) {
+      dimmed.current = proxySky.version;
+      const p = proxySky.live ?? palette;
+      sun.color.set(p.sunColor);
+      sun.intensity = p.sunIntensity;
+      hemi.current.color.set(p.hemiSky);
+      hemi.current.groundColor.set(p.hemiGround);
+      hemi.current.intensity = p.hemiIntensity;
+    }
     const { x, z } = pin ?? playerPosRef.current;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     // a pinned square (Ground League) never moves; Smooth redraws less often (sun.ts SHADOW_STEP_SMOOTH)
@@ -51,7 +65,7 @@ export const Lookdev: React.FC<LookdevProps> = ({ palette, quality, playerPosRef
 
   return (
     <>
-      <hemisphereLight args={[palette.hemiSky, palette.hemiGround, palette.hemiIntensity]} />
+      <hemisphereLight ref={hemi} args={[palette.hemiSky, palette.hemiGround, palette.hemiIntensity]} />
       <primitive object={sun} />
       <primitive object={sun.target} />
 

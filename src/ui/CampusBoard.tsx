@@ -4,6 +4,8 @@ import type { ActivityPlugin } from '../core/activities/types';
 import { voice } from '../core/copy/dictionary';
 import { useVibe } from '../core/copy/VibeContext';
 import { useStore } from '../core/activities/store';
+import { nyPhase } from '../seasons/newYear/bridge';
+import { nyLive } from '../seasons/newYear/schedule';
 import { daily } from '../core/data/dailyLive';
 import { paidRunsLeft } from '../core/data/progressRules';
 import type { PlayerProgress, PressDay } from '../core/data/types';
@@ -35,7 +37,7 @@ export const CampusBoard: React.FC<CampusBoardProps> = ({ progress, day, running
       <TodayOnCampus progress={progress} day={day} className="tac-card mb-2.5" />
       <HypeTotal />
       <ul className="tac-grid flex flex-col gap-2.5">
-        {boardActivities().map((a) => {
+        {boardActivities(undefined, nyLive(useStore(nyPhase))).map((a) => {
           const open = a.status === 'open' && a.Scene;
           const left = a.reward ? paidRunsLeft(progress, day, a.id, a.reward) : 0;
           const best = progress.activities[a.id]?.bestSeconds;

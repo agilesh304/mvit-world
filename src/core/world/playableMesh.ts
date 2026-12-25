@@ -96,7 +96,7 @@ export interface PlayableMesh {
   mesh: THREE.InstancedMesh;
   uniforms: { uTime: { value: number }; uPlayer: { value: THREE.Vector3 }; uEye: { value: THREE.Vector3 } };
   /** puts a mark on the ground at height `y` */
-  place(i: number, p: Playable, y: number): void;
+  place(i: number, p: Pick<Playable, 'x' | 'z' | 'ring' | 'colour'>, y: number): void;
   dispose(): void;
 }
 

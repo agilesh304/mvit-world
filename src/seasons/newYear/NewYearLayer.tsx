@@ -6,12 +6,14 @@ import { livePlayer } from '../../core/controller/livePlayer';
 import { lookUp, skyLook } from '../../core/controller/skyLook';
 import { PLAYER_REST_HEIGHT } from '../../core/characters/AvatarKit';
 import { crowd } from '../../core/presence/campusNet';
-import { NY_CRACKER_ACT, NY_LANTERN_ACT, NY_WISHES } from '../../core/presence/crowd';
+import { NY_CHEERS, NY_CHEER_ACT, NY_CRACKER_ACT, NY_LANTERN_ACT, NY_WISHES } from '../../core/presence/crowd';
 import { liveBody } from '../../core/presence/flair';
+import { proxySky } from '../../core/scene/proxySky';
 import { sharedUniforms } from '../../core/world/materials';
 import { NEW_YEAR_SPHERE } from '../christmas/lights';
 import { newYear, nyHere, nyLocal, nyMoment, nySparkler, type NyLaunch } from './bridge';
 import { NY, SHELL_RISE, showShells, type Shell } from './schedule';
+import { WORLD, proxyDim } from './world';
 import { CRACKER, LANTERN, NY_POOLS, SlotPool, crackerSpot, nySpotAt } from './sky';
 
 /** A burst this far off is no longer heard (world units) */
@@ -29,6 +31,17 @@ const ROCKET_RGB: Array<[number, number, number]> = [
   [1, 0.85, 0.4],
   [0.9, 0.55, 1],
 ];
+
+/** Chai Cheers' great rocket: gold, with a ring round it, and on Full a willow a breath later; as wide as a shell opens */
+const MEGA: ReadonlyArray<{ rgb: [number, number, number]; look: number; after: number; up: number }> = [
+  { rgb: [1, 0.8, 0.34], look: 0.99, after: 0, up: 0 },
+  { rgb: [1, 0.36, 0.42], look: 1.99, after: 0.12, up: 0 },
+  { rgb: [1, 0.9, 0.62], look: 2.99, after: 0.45, up: 2 },
+];
+
+const MEGA_AT = { beyond: 10, y: 17 } as const;
+/** The stars while the fireworks are up, of the night's own */
+const STARS_LOW = 0.12;
 
 /** The tip of a sparkler held out in the right hand, from the soles and the body's yaw (forward is (-sin, -cos), right (cos, -sin)) */
 export function sparklerTip(x: number, soles: number, z: number, yaw: number, out: [number, number, number] = [0, 0, 0]): [number, number, number] {
@@ -71,6 +84,7 @@ const NewYearLayer: React.FC<{ lights: THREE.InstancedMesh; fast: boolean; reduc
     lit: new Map<string, number>(),
     stopHiss: null as null | (() => void),
   });
+  const eye = useRef<THREE.Vector3 | null>(null);
   const tip: [number, number, number] = useMemo(() => [0, 0, 0], []);
 
   const launch = (kind: NyLaunch, x: number, y: number, z: number, own: boolean) => {
@@ -89,6 +103,20 @@ const NewYearLayer: React.FC<{ lights: THREE.InstancedMesh; fast: boolean; reduc
       const i = pools[kind].claim(now, life);
       ((kind === 'chakkar' ? u.uChakkar : u.uPot).value[i] as V4).set(x, y, z, now);
       if (g > 0.05) sfx.hiss(life, (kind === 'chakkar' ? 0.05 : 0.06) * g, kind === 'chakkar' ? 3600 : 2400);
+    } else if (kind === 'mega') {
+      // not straight overhead, where nobody looking up would see it: a little beyond the glasses, seen from this screen's own lens
+      const [dx, dz] = eye.current ? [x - eye.current.x, z - eye.current.z] : [0, 0];
+      const d = Math.hypot(dx, dz) || 1;
+      x += (dx / d) * MEGA_AT.beyond;
+      z += (dz / d) * MEGA_AT.beyond;
+      for (const b of MEGA.slice(0, pools.rocket.size)) {
+        const slot = NY_POOLS.shell.full + pools.rocket.claim(now + b.after, SHELL_RISE + 3.6);
+        (u.uShell.value[slot] as V4).set(x, y + MEGA_AT.y + b.up, z, now + b.after + SHELL_RISE);
+        (u.uShellLook.value[slot] as V4).set(b.rgb[0], b.rgb[1], b.rgb[2], b.look);
+      }
+      sfx.rocketUp(Math.max(0.2, g));
+      window.setTimeout(() => sfx.boom(Math.max(0, 1 - Math.hypot(near, CRACKER.rocketY) / HEARD), Math.hypot(near, CRACKER.rocketY) / SOUND_SPEED, true), SHELL_RISE * 1000);
+      if (near < 40) lookUp(8);
     } else {
       const i = pools.rocket.claim(now, SHELL_RISE + 2.4);
       const slot = NY_POOLS.shell.full + i;
@@ -122,12 +150,14 @@ const NewYearLayer: React.FC<{ lights: THREE.InstancedMesh; fast: boolean; reduc
       newYear.sparkle = () => {};
       if (nyLocal.sparkler) sparkleRef.current(false);
       skyLook.hold = false;
+      proxySky.want = 0;
       nyHere.set(null);
       lights.boundingSphere = (lights.userData.strungSphere as THREE.Sphere | undefined)?.clone() ?? lights.boundingSphere;
     };
   }, [lights]);
 
-  useFrame(() => {
+  useFrame(({ camera }, delta) => {
+    eye.current = camera.position;
     const s = state.current;
     const now = sharedUniforms.uTime.value;
     const m = nyMoment();
@@ -151,6 +181,11 @@ const NewYearLayer: React.FC<{ lights: THREE.InstancedMesh; fast: boolean; reduc
       s.phase = m.phase;
     }
     NYu.set(m.live ? 1 : 0, m.phase === 'countdown' ? Math.min(NY.ring, m.secondsLeft) : -1, Math.max(0, 1 - (now - s.flashAt) / FLASH), reducedMotion ? 1 : 0);
+    // by day the sky dims for the World Countdown (core/scene/proxySky.ts), and comes back after its show
+    proxySky.want = m.world ? proxyDim(m.world.t) : 0;
+    const up = m.live && (m.show !== null || (m.world !== null && m.world.t >= -WORLD.ten && m.world.t < WORLD.show) || (m.phase === 'countdown' && m.secondsLeft <= NY.ten) || (m.phase === 'midnight' && now - s.flashAt < 20));
+    const stars = sharedUniforms.uStars;
+    stars.value += ((up ? STARS_LOW : 1) - stars.value) * Math.min(1, delta * 1.6);
     if (!m.live) return;
     nyHere.set(livePlayer.y - PLAYER_REST_HEIGHT < 1.5 ? (nySpotAt(livePlayer.x, livePlayer.z)?.id ?? null) : null);
 
@@ -165,7 +200,7 @@ const NewYearLayer: React.FC<{ lights: THREE.InstancedMesh; fast: boolean; reduc
         // a show that is already well under way when the page opens is joined quietly
         const next = s.shells.findIndex((x) => x.launch + x.rise > m.showT);
         s.boomed = next < 0 ? s.shells.length - 1 : next - 1;
-        if (m.showT < 6) newYear.news({ type: 'show', grand: show.grand });
+        if (m.showT < 6) newYear.news({ type: 'show', grand: show.grand, world: m.world !== null });
       }
     }
     const shells = s.shells;
@@ -193,7 +228,7 @@ const NewYearLayer: React.FC<{ lights: THREE.InstancedMesh; fast: boolean; reduc
     // the sky look: the follow camera looks up while a show plays or the year runs out
     // (only near the campus core, where the shows burst: someone standing still at the far parking lot keeps their view)
     const core = Math.hypot(livePlayer.x - SKY_CORE.x, livePlayer.z - SKY_CORE.z) < SKY_CORE.r;
-    const hold = core && (!!show || m.phase === 'countdown' || (m.phase === 'midnight' && now - s.flashAt < 20));
+    const hold = core && (!!show || (m.world !== null && m.world.t >= -WORLD.ten && m.world.t < 0) || m.phase === 'countdown' || (m.phase === 'midnight' && now - s.flashAt < 20));
     if (hold && !s.hold) lookUp();
     s.hold = skyLook.hold = hold;
     if (!show && last < 0) for (let j = 0; j < showSlots; j++) (u.uShell.value[j] as V4).w = -1e4;
@@ -204,7 +239,8 @@ const NewYearLayer: React.FC<{ lights: THREE.InstancedMesh; fast: boolean; reduc
       s.heard.set(p.id, p.saidAgo);
       if (!p.placed || p.away || p.saidAgo >= 1 || (before !== undefined && p.saidAgo >= before)) continue;
       const act = p.said;
-      if (act >= NY_LANTERN_ACT && act < NY_LANTERN_ACT + NY_WISHES) launch('lantern', p.x, p.y + LANTERN.from, p.z, false);
+      if (act >= NY_CHEER_ACT && act < NY_CHEER_ACT + NY_CHEERS) newYear.cheered(p.id, p.x, p.z);
+      else if (act >= NY_LANTERN_ACT && act < NY_LANTERN_ACT + NY_WISHES) launch('lantern', p.x, p.y + LANTERN.from, p.z, false);
       else if (act === NY_CRACKER_ACT.chakkar || act === NY_CRACKER_ACT.pot || act === NY_CRACKER_ACT.rocket) {
         const at = crackerSpot(p.x, p.z, p.yaw, []) ?? [p.x - Math.sin(p.yaw) * CRACKER.ahead, p.z - Math.cos(p.yaw) * CRACKER.ahead];
         launch(act === NY_CRACKER_ACT.chakkar ? 'chakkar' : act === NY_CRACKER_ACT.pot ? 'pot' : 'rocket', at[0], p.y + 0.05, at[1], false);
