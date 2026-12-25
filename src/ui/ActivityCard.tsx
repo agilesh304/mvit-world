@@ -51,7 +51,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({ session, playerPosRe
             {target && ` · ${copy.activity.metres(Math.round(Math.hypot(dx, dz) * METRES_PER_UNIT))}`}
           </span>
         </p>
-        <p className="truncate text-[11px] [@media(max-height:480px)]:hidden">{voice(status.objective, vibe)}</p>
+        <p className="line-clamp-3 text-[11px] [@media(max-height:480px)]:hidden">{voice(status.objective, vibe)}</p>
         {session.plugin.sprintHint && <p className="text-canary truncate text-[10px] font-semibold">{copy.activity.sprint(isTouchDevice)}</p>}
       </div>
       <button type="button" onClick={onQuit} aria-label={copy.activity.quit} title={copy.activity.quit} className="text-steel-dim hover:bg-slate-line grid h-9 w-8 shrink-0 place-items-center rounded-lg text-[13px]">

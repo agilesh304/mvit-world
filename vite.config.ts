@@ -13,6 +13,8 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 900,
     rollupOptions: {
+      // the game, and the owner's page at /ops, which shares nothing with it but a few pure rules
+      input: { index: 'index.html', ops: 'ops.html' },
       output: {
         manualChunks: {
           'vendor-3d': ['three', '@react-three/fiber', '@react-three/drei', 'bvhecctrl'],

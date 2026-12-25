@@ -2,7 +2,8 @@
  * Pages Functions to Supabase (docs/SUPABASE_PLAN.md, Option A): PostgREST RPCs over plain `fetch`, no supabase-js. SERVER ONLY: imported
  * by `functions/api/*` and verify, never by the client, so the browser never talks to `*.supabase.co`.
  *
- * `SUPABASE_SECRET_KEY` (sb_secret_...) is a Pages secret. It is NOT a JWT: it goes in the `apikey` header, never `Authorization: Bearer`.
+ * `SUPABASE_SECRET_KEY` (sb_secret_...) is a Pages secret. It is NOT a JWT: it goes in the `apikey` header, never `Authorization: Bearer`. The
+ * older `service_role` key is one (`eyJ...`): Supabase wants that in both.
  * It is never logged, never put in a reply, never in an error: a failure is `null`, and the endpoint answers as if the feature were off.
  */
 export interface SupabaseEnv {
@@ -27,24 +28,34 @@ export function restRoot(env: SupabaseEnv): string | null {
   }
 }
 
+/** The key as its kind wants to be sent */
+export const keyHeaders = (key: string): Record<string, string> => (key.startsWith('eyJ') ? { apikey: key, authorization: `Bearer ${key}` } : { apikey: key });
+
+/** Why a call gave nothing: not set up here, no such function in the database (its .sql has not been run), or anything else */
+export type RpcMiss = 'off' | 'missing' | 'down';
+
 /** Calls `public.<name>(args)` as the service role: its JSON result, or null when not configured, slow, refused or broken */
 export async function rpc<T = unknown>(env: SupabaseEnv, name: string, args: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<T | null> {
+  return (await rpcTold<T>(env, name, args, fetcher)).data;
+}
+/** The same, and why there was no result */
+export async function rpcTold<T = unknown>(env: SupabaseEnv, name: string, args: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<{ data: T | null; miss: RpcMiss | null }> {
   const root = restRoot(env);
-  if (!root || !/^[a-z_][a-z0-9_]*$/.test(name)) return null;
+  if (!root || !/^[a-z_][a-z0-9_]*$/.test(name)) return { data: null, miss: 'off' };
   const key = env.SUPABASE_SECRET_KEY!.trim();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), RPC_TIMEOUT_MS);
   try {
     const res = await fetcher(`${root}/rpc/${name}`, {
       method: 'POST',
-      headers: { apikey: key, 'content-type': 'application/json', accept: 'application/json' },
+      headers: { ...keyHeaders(key), 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(args),
       signal: ctl.signal,
     });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
+    if (!res.ok) return { data: null, miss: res.status === 404 ? 'missing' : 'down' };
+    return { data: (await res.json()) as T, miss: null };
   } catch {
-    return null; // never the error itself: it could hold the URL and the key
+    return { data: null, miss: 'down' }; // never the error itself: it could hold the URL and the key
   } finally {
     clearTimeout(timer);
   }

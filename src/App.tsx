@@ -146,6 +146,8 @@ import { BootProbe } from './ui/title/BootProbe';
 import { startVoteSync } from './core/data/voteSync';
 import { hudEditing } from './core/league/hudLayout';
 import { useStore } from './core/activities/store';
+import { trackAction } from './core/telemetry/sessionTracker';
+import { useVisit } from './core/telemetry/useVisit';
 import { LiveLayer, type WaveTarget } from './core/presence/LiveLayer';
 import { campusEvents, campusNet, crowd, joinCampus, leaveCampus, pinChit, sendAct, sendWave, setCampusAway, setCampusBusy } from './core/presence/campusNet';
 import { BELL, BUMP, GIFT_ACT, HOP_ACT, NY_CHEERS, NY_CHEER_ACT, NY_CRACKER_ACT, NY_LANTERN_ACT, OFFER, PHRASE, SAY_SECONDS, YES } from './core/presence/crowd';
@@ -295,13 +297,15 @@ export function App() {
 
   // The MVIT Daily
   const { toasts, push: pushToasts, drop: dropToast } = useToasts();
-  const day = usePressDay(searchParams.get('day'));
+  /** `?day=YYYY-MM-DD`: that day's edition (and its once-a-day rewards again), Preview and local hosts only */
+  const dayParam = isPreviewHost() ? searchParams.get('day') : null;
+  const day = usePressDay(dayParam);
   const paper = useDailyPaper(day);
   // Today's edition, concept and announcements (core/data/dailyLive.ts, docs/DAILY_AUTOPILOT.md): on the stands' posters, the campus board's
   // slip, the Digital Board and in the paper
   useEffect(() => {
-    return watchDaily(searchParams.get('day'));
-  }, [searchParams]);
+    return watchDaily(dayParam);
+  }, [dayParam]);
   const today = useStore(daily);
   const paperNew = editionIsNew(today, useStore(seenEdition));
   const announced = useStore(topNotice);
@@ -416,6 +420,7 @@ export function App() {
   /** Tomorrow's MVIT Daily, at the same reception from Dec 30 (seasons/newYear/reception.ts) */
   const openPress = useCallback(() => {
     sfx.unlock();
+    trackAction('daily');
     open('tomorrow');
   }, [open]);
   const answer = useCallback(
@@ -1029,6 +1034,8 @@ export function App() {
   // `?emote=` (Preview and local only; presence/emoteMates.ts): `spiderman` (or `santa`: the same, for `?xmas=1&emote=santa`) brings two made-up friends for the pointing standoff (`&friends=1`: one),
   // any reaction's name plays it over and over. Either way the page keeps to itself: made-up friends are nobody else's business
   const [emoteDemo] = useState(() => (isPreviewHost() ? searchParams.get('emote') : null));
+  // what the owner's page at /ops counts of a visit (core/telemetry): places, activities and settings, no name and nothing typed
+  useVisit({ arrived: hasArrived, district: district.id, indoors, plugin: session?.plugin.id ?? null, fast: lowSpec, local: vibe === 'local', mobile: quality.isMobile });
   const onCampus = hasArrived && !searchParams.has('solo') && !emoteDemo;
   useEffect(() => {
     if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1, dodge: 1 });
@@ -1384,6 +1391,7 @@ export function App() {
     newYear.launch('mega', c.x, soles, c.z, mine);
     if (Math.hypot(c.x - livePlayer.x, c.z - livePlayer.z) < 25) sfx.clink();
     if (!mine) return;
+    trackAction('cheers');
     sfx.buzz(60);
     startEmote('hype');
     const spots: Array<{ x: number; z: number }> = c.glasses.map((g) => ({ x: g.x, z: g.z }));
@@ -1484,6 +1492,7 @@ export function App() {
     const soles = livePlayer.y - PLAYER_REST_HEIGHT;
     if (pick.kind === 'lantern') {
       nyLimiter.take('lantern', t);
+      trackAction('lantern');
       newYear.launch('lantern', livePlayer.x, soles + LANTERN.from, livePlayer.z, true);
       const act = NY_LANTERN_ACT + pick.wish;
       startSay(act, true);
@@ -1515,6 +1524,7 @@ export function App() {
   const onCelebrate = useCallback((pick: CelebratePick) => celebrateRef.current(pick), []);
   newYear.news = (n) => {
     if (n.type === 'show') {
+      if (n.world && roaming) trackAction('world');
       if (dog.following) dog.sendHome();
       if (roaming && !n.world && once('ny-show', 300)) sayCopy((c) => c.newYear.showNow);
     } else sfx.buzz(80);
@@ -1717,6 +1727,7 @@ export function App() {
     thumbStick.release();
     Object.assign(sleighLive, { on: true, seat: i, lap: v.lap });
     setOnSleigh(true);
+    trackAction('sleigh');
     setSelectedNpc(null);
     sfx.sleighBells();
     sayCopy((c) => c.sleigh.boarded(i + 1, v.left));
@@ -1954,6 +1965,7 @@ export function App() {
     const shot = card ? null : (selfieCamera.capture?.() ?? null);
     sfx.unlock();
     sfx.shutter();
+    trackAction('postcard');
     setFlash((n) => n + 1);
     selfieRig.shots++;
     window.setTimeout(() => {
@@ -2681,8 +2693,8 @@ export function App() {
     // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
     if (searchParams.get('id') === '1') later(600, () => putOnId(day));
     if (searchParams.get('id') === '0') later(600, () => takeOffId(day, 'outside'));
-    // `?hold=<snack>` arrives with it in hand; `?dog=follow` with Biscuit already a friend, just behind
-    const hold = snackById(searchParams.get('hold') ?? '');
+    // `?hold=<snack>` arrives with it in hand (as `?pt=` below: Preview and local hosts only); `?dog=follow` with Biscuit already a friend, just behind
+    const hold = snackById((isPreviewHost() && searchParams.get('hold')) || '');
     if (hold) later(1300, () => {
       takeSnack(hold.id);
       setHeld(hold.id);
@@ -2704,7 +2716,7 @@ export function App() {
     if (mateName && searchParams.has('solo')) stageMate(mateName.slice(0, 16), cineStage.cues);
     // `?pt=chase`: PT Sir running at you from behind, a live chase to test by hand (`&ptfreeze=1`, the shots: frozen there); `?pt=cut&beat=0..2`: the cut-scene held on a beat; `?pt=lap`: at the
     // start line with the lap running, `&gate=N` steps through the first N gates
-    const ptStage = searchParams.get('pt');
+    const ptStage = isPreviewHost() ? searchParams.get('pt') : null;
     const yawNow = at && at.length >= 3 && Number.isFinite(at[2]) ? at[2] : PLAYER_SPAWN.yaw;
     const whereNow = (f: (x: number, y: number, z: number) => void) => {
       const go = () => {

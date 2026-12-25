@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { detectTouchDevice } from '../perf/quality';
+import { detectTouchDevice, isHandheld } from '../perf/quality';
 import { SNACKS } from '../canteen/snacks';
 import { LOBBY_SHEET } from './build/mainBlock/lobbyAtlas';
 import { paintLobby } from './build/mainBlock/lobbyPaint';
@@ -314,7 +314,9 @@ export function getDiningSignTexture(): THREE.CanvasTexture {
  * half), white on orange-red. One texel in the corner is the plain grey of the boards' backs
  */
 export function getRoadSignTexture(): THREE.CanvasTexture {
+  const k = isHandheld() ? 0.5 : 1; // two boards a metre wide: a phone's screen has no more pixels for them than half the sheet
   const draw: DrawFn = (ctx) => {
+    ctx.scale(k, k);
     const face = '"Segoe UI", Roboto, Arial, sans-serif';
     const board = '#e04a28';
     ctx.textAlign = 'center';
@@ -375,10 +377,13 @@ export function getRoadSignTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#3b4146';
     ctx.fillRect(1000, 744, 24, 24);
   };
-  return proceduralTexture('road-signs', 1024, 768, draw);
+  return proceduralTexture('road-signs', 1024 * k, 768 * k, draw);
 }
 
-/** Everything printed in the main block's lobby, and its glass, on one sheet (mainBlock/lobbyAtlas.ts). Smooth's is smaller: a quarter of the memory */
+/**
+ * Everything printed in the main block's lobby, and its glass, on one sheet (mainBlock/lobbyAtlas.ts). `hi` is for a computer's screen on Full:
+ * 21 MB. Smooth's, and any phone's or tablet's, is a quarter of that: the directory board is still taller on it than such a screen is
+ */
 export function getLobbyTexture(hi: boolean): THREE.CanvasTexture {
   const size = hi ? LOBBY_SHEET : LOBBY_SHEET / 2;
   const t = proceduralTexture(hi ? 'lobby-hi' : 'lobby-lo', size, size, (ctx) => {

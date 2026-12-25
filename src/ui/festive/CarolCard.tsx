@@ -4,6 +4,7 @@ import { useStore } from '../../core/activities/store';
 import { useCopy } from '../../core/copy/VibeContext';
 import { FLOOR_IDS } from '../../core/data/mainBlockRooms';
 import { shareBase } from '../../core/siteUrl';
+import { trackAction } from '../../core/telemetry/sessionTracker';
 import { BELL_HZ, CAROL, CAROL_PHRASES, carolDone, carolNext, carolPlace, carolScore, carolStars, newCarol, pressBell, type CarolRun } from '../../seasons/christmas/carol';
 import { shareCarol } from './funCards';
 import { useShare } from './useShare';
@@ -27,6 +28,7 @@ export function useCarol(): Carol {
   const [clock, setClock] = useState({ from: 0, to: 0 });
   const start = useCallback(() => {
     sfx.unlock();
+    trackAction('carol');
     setRun(newCarol());
     setLast(null);
     setClock({ from: 0, to: 0 });

@@ -116,6 +116,15 @@
       font-size: 12px;
     }
   }
+  /* an upright phone: two rows rather than half a sentence */
+  @media (max-width: 480px) and (orientation: portrait) {
+    .sleigh-sign {
+      width: max-content;
+      max-width: 56vw;
+      white-space: normal;
+      text-align: center;
+    }
+  }
   /* Santa's lines to the sleigh's riders (App, seasons/christmas/sleighRide.ts): a caption at the top, out of the thumbs' way */
   .sleigh-caption {
     position: fixed;
@@ -4083,6 +4092,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* the campus's own: the hour, then the place's line whole or not at all. Where it does not fit it wraps to a second row nobody sees */
+.hud-loc-sub.is-place {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.35em;
+  line-height: 1.35;
+  white-space: pre;
+}
 @media (min-width: 640px) {
   .hud-loc-title {
     font-size: 20px;
@@ -4280,6 +4297,11 @@
 /* one line about where to go at a time: the sleigh's sign waits behind the nudge */
 #root:has(.first-nudge) .sleigh-sign {
   visibility: hidden;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #root:has(.toast-column .toast-in) .sleigh-sign {
+    visibility: hidden;
+  }
 }
 @keyframes first-nudge {
   0% {

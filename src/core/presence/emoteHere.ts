@@ -1,3 +1,4 @@
+import { trackAction } from '../telemetry/sessionTracker';
 import { createStore } from '../activities/store';
 import { isMuted } from '../chat/chatClient';
 import { livePlayer, liveView } from '../controller/livePlayer';
@@ -165,6 +166,7 @@ export function steerEmote(npcs: ReadonlyArray<Student>, lens: { x: number; z: n
   standView.on = mine !== null;
   const canSnap = mine && now - own.at > 0.55 && playerEmote.until - now > STANDOFF.snapLeft && !selfieOn.get() ? mine : null;
   myStandoff.set(canSnap);
+  if ((canSnap || own.reply) && xmasFun.get()) trackAction('santas');
 
   if (!code) {
     own.turn = -1;

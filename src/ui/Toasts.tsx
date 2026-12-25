@@ -89,6 +89,11 @@ function placeColumn(column: HTMLElement): boolean {
   const usual: Box = { left: at.left, right: at.right, top: at.top, bottom: at.top + Math.max(at.height, GUESS_PX) };
   const room: Box = { left: parseFloat(edge.scrollMarginLeft) || 0, right: w - (parseFloat(edge.scrollMarginRight) || 0), top: Math.min(usual.top, parseFloat(edge.scrollMarginTop) || 0), bottom: h - (parseFloat(edge.scrollMarginBottom) || 0) };
   const open = [...document.querySelectorAll(TOAST_KEEPS_OFF)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  // a standoff's or a toast of chai's shout, or a midnight's last ten seconds, right there: soon over, and nothing is laid across it
+  for (const e of document.querySelectorAll('.standoff-shout, .cheers-shout, .ny-ten, .ny-world-place')) {
+    const s = e.getBoundingClientRect();
+    if (s.width > 0 && s.left < usual.right && s.right > usual.left && s.top < usual.bottom && s.bottom > usual.top) return false;
+  }
   const spot = toastSpot(usual, room, open);
   if (spot && spot !== usual) {
     column.classList.add('is-moved');

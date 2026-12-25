@@ -25,7 +25,7 @@ const read = (f: string): string => readFileSync(f, 'utf8');
 
 /** The worst frame of each kind of day, outdoors and in the lobby, as verify-world counted them */
 export interface FunBudget {
-  outdoors: Record<'Fast' | 'Full', { ordinary: number; newYear: number; christmasAndNewYear: number }>;
+  outdoors: Record<'Fast' | 'Full', { ordinary: number; newYear: number; christmasAndNewYear: number; pongal: number }>;
   lobby: Record<'Fast' | 'Full', number>;
 }
 /** The user's ceilings for Christmas week: tighter than AGENTS.md's 60 */

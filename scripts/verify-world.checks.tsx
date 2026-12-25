@@ -306,6 +306,7 @@ import { emoteChecks, pongalChecks } from './verify-pongal.checks';
 import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
 import { newYearFunChecks } from './verify-newyearfun.checks';
+import { opsChecks } from './verify-ops.checks';
 import { xmasFunChecks, type FunBudget } from './verify-xmasfun.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -590,7 +591,7 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   }
   heaviest[tier] = worst.tris;
   pongalTris[tier] = seasonal.pongalTris;
-  funBudget.outdoors[scene === full ? 'Full' : 'Fast'] = { ordinary: seasonal.plain, newYear: seasonal.newYear, christmasAndNewYear: refresh.calls + HERO_REMOTES };
+  funBudget.outdoors[scene === full ? 'Full' : 'Fast'] = { ordinary: seasonal.plain, newYear: seasonal.newYear, christmasAndNewYear: refresh.calls + HERO_REMOTES, pongal: seasonal.pongal };
   worstCalls[tier] = { view: worst.calls, frame: refresh.calls };
   console.log(`INFO  ${tier} profile: busiest view ${profile.calls} calls at ${profile.at}: ${tally(profile.view)}`);
   console.log(`INFO  ${tier} profile: busiest shadow pass ${profile.shadowCalls} calls at ${profile.shadowAt}: ${tally(profile.shadow)}`);
@@ -4836,12 +4837,14 @@ for (let minute = 0; minute < 1440; minute++) {
   if (!p.sunPosition.every(Number.isFinite) || p.sunPosition[1] <= 5 || !(p.sunIntensity > 0) || !(p.hemiIntensity > 0) || !(p.nightFactor >= 0 && p.nightFactor <= 1)) badMinutes++;
 }
 check('all 1,440 minutes of the day give valid light', badMinutes === 0, `${badMinutes} bad`);
-const pools = meshesOf(full.group).find((m) => m.name === 'lamp-pools')!;
+const overlay = meshesOf(full.group).find((m) => m.name === 'contact-shade')!;
+/** The lamps' pools of light are the end of the contact shade's index: drawn when the draw range reaches it */
+const poolsLit = () => overlay.visible && overlay.geometry.drawRange.count > overlay.geometry.index!.count;
 const gateGlow = (meshesOf(full.group).find((m) => m.name === 'signs')!.userData.sheets.glow as THREE.Color[])[SIGN_SHEETS.indexOf('lettering')];
 full.applyPalette(buildWorldPalette('00:30'));
-const litAtNight = pools.visible && gateGlow.r > 0.5 && sharedUniforms.uNight.value === 1;
+const litAtNight = poolsLit() && gateGlow.r > 0.5 && sharedUniforms.uNight.value === 1;
 full.applyPalette(buildWorldPalette('12:00'));
-check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !pools.visible && gateGlow.r === 0);
+check('lamps and sign light up at 00:30 and are off at noon', litAtNight && !poolsLit() && overlay.geometry.drawRange.count > 1000 && gateGlow.r === 0);
 
 // ================================================================ Texture recovery
 console.log('\n== Pondicherry Christmas ==');
@@ -8542,7 +8545,7 @@ console.log('\n== The lobby of the main block ==');
     scene.updateDetail(new THREE.Vector3(0, 2.2, -1));
     const outside = [lobbyMesh.visible, shellDrawn()];
     const shellTris = campus.mainBlock.shellCount / 3;
-    const hiddenAgain = ['chunk-auditorium', 'trees-far-north', 'pond'].filter((k) => !scene.group.children.find((o) => o.name === k)!.visible);
+    const hiddenAgain = ['chunk-auditorium', 'trees-far', 'pond'].filter((k) => !scene.group.children.find((o) => o.name === k)!.visible);
     check(`${tier}: outside, only the peek-through shell is drawn, inside the block's own draw call; inside, the whole room in its place, never both, and the campus comes back on the way out`,
       faults.length === 0 && outside[0] === false && outside[1] === true && shellTris > 200 && shellTris < 9000 && hiddenAgain.length === 0, faults[0] ?? (hiddenAgain.join(', ') || `shell ${num(shellTris)} triangles, room ${num(trisOf(lobbyMesh))}`));
     scene.updateDetail(new THREE.Vector3(0, 2, 8));
@@ -9948,6 +9951,8 @@ console.log('\n== Christmas week: Three Santas, the parcel, the carol ==');
 xmasFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet));
 console.log('\n== New Year 2027 activities: the World Countdown, Tomorrow\'s Daily, Chai Cheers, Arrear Clearance ==');
 newYearFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet), walkable);
+console.log('\n== The owner\'s /ops page, its visit counter and the locked test links ==');
+pending.push(opsChecks(check, funBudget));
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment
 pending.push(Promise.all([...pending]).then(() => launchChecks(check)));
 

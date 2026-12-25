@@ -18,7 +18,6 @@ const CUTS: Record<string, (name: string) => boolean> = {
   buildings: (n) => n.startsWith('chunk-') && n !== 'chunk-ground',
   ground: (n) => n === 'chunk-ground',
   shade: (n) => n === 'contact-shade',
-  pools: (n) => n === 'lamp-pools',
   sky: (n) => n === 'sky',
   water: (n) => n === 'pond',
   rails: (n) => n === 'railings',

@@ -22,6 +22,12 @@ export function detectTouchDevice(): boolean {
   );
 }
 
+/** A phone or a tablet, also an iPad that calls itself a Mac; a laptop with a touch screen still points with a mouse, and is not one */
+export function isHandheld(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.matchMedia?.('(pointer: coarse)').matches === true;
+}
+
 export function detectAutoLowSpec(): boolean {
   if (typeof window === 'undefined') return false;
   const params = new URLSearchParams(window.location.search);
@@ -33,11 +39,8 @@ export function detectAutoLowSpec(): boolean {
   if (saved === 'true') return true;
   if (saved === 'false') return false;
 
-  // Phones and tablets start on Smooth, also an iPad that calls itself a Mac; a laptop with a touch screen still points with a mouse: High
-  const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-    navigator.userAgent
-  );
-  return isMobileUA || window.matchMedia?.('(pointer: coarse)').matches === true;
+  // Phones and tablets start on Smooth
+  return isHandheld();
 }
 
 export function persistLowSpecPreference(lowSpec: boolean): void {

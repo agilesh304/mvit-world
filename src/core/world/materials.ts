@@ -896,29 +896,48 @@ export function createGroundShadeMaterial(instanced = false): THREE.ShaderMateri
   });
 }
 
-/** Additive lamp pools, visible from dusk to dawn */
-export function createLampPoolMaterial(): THREE.ShaderMaterial {
+/**
+ * What lies flat on the campus's ground, in one call: the contact shade (`shade`, as `createGroundShadeMaterial`) and, from dusk to dawn, the lamps'
+ * pools of light (`pool`: a place in the round pool from -1 to 1, then 1; all 0 for shade). The colours come premultiplied: with its own
+ * alpha a texel darkens what is under it, with alpha 0 it is added to it. The pools are the last of the index, left out by the draw range
+ * by day, and lie a hair nearer the camera than the shade (along the line of sight, so nothing moves on screen)
+ */
+export function createGroundOverlayMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     uniforms: { uLampGlow: sharedUniforms.uLampGlow },
     vertexShader: /* glsl */ `
-      varying vec2 vP;
+      attribute float shade;
+      attribute vec3 pool;
+      varying float vShade;
+      varying vec3 vPool;
       void main() {
-        vP = position.xy;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vShade = shade;
+        vPool = pool;
+        vec4 eye = modelViewMatrix * vec4(position, 1.0);
+        eye.xyz *= 1.0 - 0.002 * pool.z;
+        gl_Position = projectionMatrix * eye;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uLampGlow;
-      varying vec2 vP;
+      varying float vShade;
+      varying vec3 vPool;
       void main() {
-        float d = clamp(1.0 - length(vP), 0.0, 1.0);
-        gl_FragColor = vec4(uLampGlow * vec3(1.0, 0.72, 0.42) * d * d * 0.16, 1.0);
-        #include <colorspace_fragment>
+        if (vPool.z > 0.5) {
+          float d = clamp(1.0 - length(vPool.xy), 0.0, 1.0);
+          gl_FragColor = vec4(uLampGlow * vec3(1.0, 0.72, 0.42) * d * d * 0.16, 0.0);
+          #include <colorspace_fragment>
+        } else {
+          float a = vShade * vShade;
+          gl_FragColor = vec4(vec3(0.05, 0.045, 0.06) * a, a);
+        }
       }`,
   });
 }
