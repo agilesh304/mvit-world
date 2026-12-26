@@ -1,9 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-26 (`/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-26 (surroundings phase 1 on Preview `feat-surroundings`, commit `bb2a458`, NOT for Production before Jan 3; live is still `/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-26 (latest): `/ops`, the visit counter, the test-link lock and the polish pass SHIPPED to Production on the user's word (they checked `feat-ops` on their phone and ran `004_ops_analytics.sql`).**
+- **2026-12-26 (latest): the surroundings, phase 1, on Preview only. Branch `feat/surroundings-phase1` (off `main` `2ffb587`), commits `1f3adfd` and `bb2a458`, deployment `cdf0f4ca`, https://feat-surroundings.mvit-world.pages.dev.**
+  The user's two boundaries: stay on this Preview, and leave `main`, Production and the live votes alone until after New Year (**nothing of this ships before Jan 3, 2027, and then only on their word**). `main`, `preview`, `workers/`,
+  `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs` and the wrapped character are as they were.
+  - **What is new:** from the junction by the Black Steps you walk down a tree-lined concrete avenue to the Arch Gate and stop at the police barricades on the main road. On the way: the SMVMCH Hospital Block's front (two flights of
+    granite steps you can climb, a deck under the dark canopy, columns, ambulance, pylon, lawn with palms), the medical college's front (plaza, fountain, a white portico you can stand in, Nandhni Canteen), the gate with its name in
+    English and Tamil, RUSI across the road. Behind it all, the hospitals, the college ring, the main road and the village as simple blocks on OpenStreetMap's roads, with its credit on the title, in the credits and under the map.
+  - **How it is built:** `docs/surroundings-spec/SURROUNDINGS_SPEC.md` and the "South of the junction" row of `AGENTS.md`. Past `z 97` MVIT becomes a skyline and its courtyard, hall, canteen, parking and pond are not drawn; back at `z 87`.
+  - **Worst-case calls, Fast / Full:** MVIT 44 / 47, Christmas 48 / 51, New Year 45 / 48, Pongal 46 / 50 (as on the live site). Avenue 40 / 42, 44 / 46, 41 / 43, 42 / 44. Lobby 46 / 50.
+    **Textures on a phone:** Fast **25.5 MB**, Full **40.5 MB** (one new sheet with the names, 1.4 MB). Smooth at 844x390 on this laptop's Intel HD 520: 61 fps, 7.5 ms of GPU a frame, half way down the avenue.
+  - **Checks:** tsc clean, verify 784 PASS, 0 FAIL (new ones in `scripts/verify-south.checks.ts`: steps, deck, plaza and portico walked, the names), build clean. Headless pictures by day, by night, in the Christmas and New Year looks and of the
+    map looked at and deleted. **Not on a real phone.** The raw photos and video stay in the gitignored `tmp_infra/`.
+  - **To ask the user:** RUSI's roof letters are ருசி ஐஸ் பார்லர் as they confirmed, but in the drive-through they look like ருசி பாலகம். One string in `getSouthSignTexture` (textures.ts).
+  - **Next:** the user walks it on their phone. Then what is left in the spec's "Still to build". Merge only after Jan 3, on their word.
+- **2026-12-26: `/ops`, the visit counter, the test-link lock and the polish pass SHIPPED to Production on the user's word (they checked `feat-ops` on their phone and ran `004_ops_analytics.sql`).**
   `feat/overnight-ops-polish` (tip `d34dc9b`) merged into `main` as **`ccd847a`**, no conflicts; tsc clean, verify 766 PASS, 0 FAIL, build clean on both. **Production deployment `0407ca52`**
   (https://0407ca52.mvit-world.pages.dev), serving `index-BP--N9-k.js`. `main` is then merged into `preview` and deployed there. `workers/`, root `wrangler.jsonc`, `functions/api/votes.ts`, `.github/workflows/`,
   `daily-autopilot.mjs`, `feat/avatar-2-locomotion` and the wrapped character untouched; no VOTES key written, changed or deleted by us.
