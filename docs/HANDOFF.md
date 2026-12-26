@@ -1,12 +1,26 @@
 # Handoff
 
-_Last updated: 2026-12-26 (`/ops`, the visit counter, four more locked test links and a polish pass on Preview `feat-ops`; Production unchanged: merge `b1fd15f`, deployment `14c4dd51`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-26 (`/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-26 (latest): `/ops`, the visit counter, the test-link lock and a polish pass, on Preview only.** Branch `feat/overnight-ops-polish` (off `main` `db260e7`), commit **`1fa2be1`**, deployment **`e29c03a0`**,
+- **2026-12-26 (latest): `/ops`, the visit counter, the test-link lock and the polish pass SHIPPED to Production on the user's word (they checked `feat-ops` on their phone and ran `004_ops_analytics.sql`).**
+  `feat/overnight-ops-polish` (tip `d34dc9b`) merged into `main` as **`ccd847a`**, no conflicts; tsc clean, verify 766 PASS, 0 FAIL, build clean on both. **Production deployment `0407ca52`**
+  (https://0407ca52.mvit-world.pages.dev), serving `index-BP--N9-k.js`. `main` is then merged into `preview` and deployed there. `workers/`, root `wrangler.jsonc`, `functions/api/votes.ts`, `.github/workflows/`,
+  `daily-autopilot.mjs`, `feat/avatar-2-locomotion` and the wrapped character untouched; no VOTES key written, changed or deleted by us.
+  - **`/ops` is live:** https://mvit-world.pages.dev/ops, on real Supabase data (`why: ok`, no demo banner). Production has `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; that second one is the name our code reads, there is no
+    `SUPABASE_SERVICE_ROLE_KEY` and none is needed. The live count starts from zero at this deployment. Preview visits are under the Preview button.
+  - **Passcode:** still the temporary `DEFAULT_PASSCODE` in `functions/api/ops-stats.ts`. To replace it, set the Pages secret `ADMIN_STATS_KEY` (Production and Preview separately) and deploy again.
+  - **The last old test links are off on the live site:** `?view=`, `?debug`, `?ride=`, `?dog=`, and `?id=` (only ever put the ID card on or off for pictures; no share link or profile uses it). App.tsx reads them from
+    `TEST_PARAMS`, empty there. **Still answered there**, not asked to be locked: `?fps=1` and the League's and pictures' framing options (`&clock=`, `&gear=`, `&orbit=`, `&look=`...).
+    `?parcel=`, `?from=`, `?bus=` and a match invite's `?arena=1&room=` work everywhere.
+  - **Baselines, worst-case calls Fast / Full:** ordinary **44 / 47**, New Year **45 / 48**, Christmas **48 / 51**, Pongal **46 / 50**, lobby **46 / 50**. **Textures on a phone:** Full **39.1 MB**, Fast **24.1 MB**.
+  - **Read-only check on Production:** `/` on the Christmas campus; `/api/daily`, `/api/config`, `/api/visits` 200; `/api/room` 101; `/api/votes` 31 cards, 816 votes, Main Block 175, none lost; `/ops` 200 and noindex, 401 without the
+    passcode. Headless, the nine test links (`?ride=` by itself, the rest together) leave the page exactly as the plain one, `?parcel=laps` opens at the reception, no errors, no other hosts.
+  - **Next:** nothing to do for Dec 30, New Year comes on by itself. After a week of figures, pick the Campus Bell's hour from "Peak hours". The multiplayer roadmap stays paused.
+- **2026-12-26: `/ops`, the visit counter, the test-link lock and a polish pass, on Preview first (shipped the same day, see above).** Branch `feat/overnight-ops-polish` (off `main` `db260e7`), commit **`1fa2be1`**, deployment **`e29c03a0`**,
   https://feat-ops.mvit-world.pages.dev and https://feat-ops.mvit-world.pages.dev/ops. Not merged; `main`, `preview` and Production are as they were. `workers/`, `functions/api/votes.ts`, root `wrangler.jsonc`,
   `.github/workflows/`, `daily-autopilot.mjs`, the wrapped character and the VOTES KV untouched.
-  - **The owner has one thing to do:** paste `supabase/004_ops_analytics.sql` into Supabase's SQL Editor and Run. Until then `/ops` shows made-up figures under a yellow "Demo data" banner and the game's reports are
+  - **The owner has one thing to do (done Dec 26):** paste `supabase/004_ops_analytics.sql` into Supabase's SQL Editor and Run. Until then `/ops` shows made-up figures under a yellow "Demo data" banner and the game's reports are
     dropped in silence (204). It was run twice on an in-memory Postgres, never on the real one. `004_lanterns.sql` is another file, for another feature.
   - **Passcode:** `DEFAULT_PASSCODE` in `functions/api/ops-stats.ts`, until `ADMIN_STATS_KEY` is set on the Pages project (Production and Preview each have their own variables).
   - **What is counted, and how to add to it:** the two telemetry rows of `AGENTS.md`. The live site counts nobody until this branch is merged and 004 is run; Preview visits are kept apart (`is_preview`, the Preview button on `/ops`).
