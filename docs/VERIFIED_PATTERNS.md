@@ -33,11 +33,13 @@ Visual recipes checked against the photos and walkthroughs in `reference/` and t
   lettering and croton bushes at its foot. The lettering is backlit at night.
 
 ## Pattern 5: Auditorium (`build/auditorium.ts`, constant `AUD`)
-Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDITORIUM_SPEC.scale 1.11`.
+Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDITORIUM_SPEC.scale 1.11`. The roof's fall and its back are from the user's balcony photo of December 2026.
 - Trusses stand close to the wall and lean **outward 24.5 degrees as they rise**. The round shoulder overhangs the hedges and is the widest
   point. Never splay the legs outward at the ground; never model a tent or a plain barrel.
-- Outline: leg line from `(z 5.95, y 1.0)`, circular shoulder `R 1.85` at `y 7.1`, then an almost flat crown.
-- 10 blue fins `#34629f`, 4.6 apart, with recessed corrugated cream bays, lattice trusses on ochre pedestals, one tie-beam per side.
+- Outline: leg line from `(z 5.95, y 1.0)`, circular shoulder `R 1.85` at `y 7.1` on the **avenue side only**, then **one straight slope down to the back** (`AUD.slope` 8.5 degrees; the photo allows 5 to 10)
+  to a low square-ended eave. Never a second shoulder at the back, never a flat crown. Anything that has to meet the roof asks `slopeY(z, inset)`.
+- Behind: upright lattice columns under the eave. The canteen end's gable: cream over blue sheet, two air conditioners and a duct.
+- 10 fins, blue in 2014 (`#34629f`), faded to a violet grey by December 2026 (`#8f919f`), 4.6 apart, with recessed corrugated cream bays, lattice trusses on ochre pedestals, a tie-beam along the avenue side.
 - Ochre-tan wall with darker ochre pilasters on the truss lines and louvred vents under the cream panels.
 - The space between wall and trusses on the avenue side is a **real veranda** (`AUD.veranda`): raised floor, steps in bays 1, 4 and 7, hanging
   lamps, dining hall across the far end (`DINING`) with its door sign and "No food waste" banner.

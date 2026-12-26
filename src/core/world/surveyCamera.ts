@@ -8,6 +8,8 @@ import type { P2 } from './geo';
  * `isPreviewHost`). Every one stands at measured metres and goes through the block's own parent transform, so a mistake in that would show too
  */
 interface Survey {
+  /** the numbers are campus units already, not the main block's metres: south of the junction */
+  campus?: true;
   /** world metres, y up */
   from: [number, number, number];
   look: [number, number, number];
@@ -56,6 +58,25 @@ export const SURVEYS = {
   lobbyC: { from: inside(-2, 21.6, 1.6), look: inside(7, 20.6, 1.5), fov: 60 },
   /** the glass from outside, up on the porch */
   lobbyGlass: { from: inside(-1.6, -7.5, 1.9), look: inside(1, 12, 2.2), fov: 50 },
+  /** south of the junction, where the user's photos were taken from: the drone before the college's front, over its plaza, the hospital's front */
+  college: { campus: true, from: [-29, 13.5, 84.5], look: [0, 6.6, 84.5], fov: 62 },
+  plaza: { campus: true, from: [-33, 33, 97.5], look: [-8, 2, 86.5], fov: 62 },
+  hospital: { campus: true, from: [-6, 9, 86], look: [-42, 7, 101], fov: 58 },
+  /** over the gate, up the forecourt: the temple, the garden, the hospital's corner, the avenue going in under its trees */
+  forecourt: { campus: true, from: [-39, 26, 186], look: [-37, 0, 146], fov: 62 },
+  /** from the main block's balcony along the auditorium's roof */
+  hall: { campus: true, from: [-3, 15, -63], look: [40, 3.5, -72], fov: 70 },
+  /** where the user's balcony photo was taken, on B's round balcony: the auditorium's slope, the rear of C, the red tower of the back gate */
+  balcony: { campus: true, from: [-8.4, 15.8, -55.8], look: [24, 0.5, -56.5], fov: 80 },
+  /** the back gate from over the lawn */
+  backGate: { campus: true, from: [18.6, 9, -52], look: [26.4, 7.2, -36.6], fov: 62 },
+  /** where two of the user's photos of November 2014 were taken: the globe with the rose tower behind it, and the palm lawn with the terracotta frame */
+  globe: { campus: true, from: [7.7, 2.2, 36.4], look: [6.2, 3.7, 46], fov: 66 },
+  palms: { campus: true, from: [12.6, 2.2, 46.2], look: [28, 4.9, 57.6], fov: 72 },
+  /** over the globe towards Nandhini Canteen, straight across from it */
+  canteen: { campus: true, from: [9.4, 9, 36], look: [9.4, 1.6, 60], fov: 58 },
+  /** the avenue, the gate and what stands either side, from straight above (+z down the picture) */
+  south: { campus: true, from: [-30, 200, 118], look: [-30, 0, 117.9], fov: 40 },
 } as const satisfies Record<string, Survey>;
 export type SurveyId = keyof typeof SURVEYS;
 
@@ -63,6 +84,7 @@ export function surveyShot(name: string | null): CameraShot | null {
   if (!name || !Object.keys(SURVEYS).includes(name)) return null;
   const s: Survey = SURVEYS[name as SurveyId];
   const at = ([x, y, z]: readonly number[]): THREE.Vector3 => {
+    if (s.campus) return new THREE.Vector3(x, y, z);
     const [cx, cz] = toCampus([x, z]);
     return new THREE.Vector3(cx, units(y), cz);
   };

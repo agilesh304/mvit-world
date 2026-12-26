@@ -1,9 +1,71 @@
 # Handoff
 
-_Last updated: 2026-12-26 (`/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-26 ("Building in progress" notices in the surroundings, on Preview `feat-surroundings`, commit `1f28c62`. **The user wants this branch in Production before New Year, not after Jan 3: they look at the notices first, then say go**; live is still `/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-26 (latest): `/ops`, the visit counter, the test-link lock and the polish pass SHIPPED to Production on the user's word (they checked `feat-ops` on their phone and ran `004_ops_analytics.sql`).**
+- **2026-12-26 (latest): "Building in progress · Coming soon" at everything in the surroundings that is not open yet. On Preview only. Branch `feat/surroundings-phase1`, commit `1f28c62`, deployment `75944e27`, https://feat-surroundings.mvit-world.pages.dev.**
+  The user walked the surroundings, liked them, and asked in one message for two things: ship to Production now instead of after Jan 3, and **first** these notices on Preview for a quick look. So `main`, Production, `preview`, the votes, `/ops` and the
+  New Year switch are as they were.
+  - **What:** `SOON_SPOTS` in `south/soonSpots.ts`, `ui/SoonNotice.tsx`: 12 places, 11 notices (barricades, both booms, hospital, college, temple's shrine, sunken garden's wall, Nandhini Canteen, the court, the two wings, the Main Block's back gate).
+    The teases' card in hazard stripes, General and Local, with a hype line that takes turns (none at the temple). It takes no touches, goes after 9 seconds, comes back when you come back. HTML and CSS: no draw call, no timer.
+  - **No vote button, on purpose:** the root `wrangler.jsonc` binds one `VOTES` store for Preview and the live site, so a new card's votes from Preview would land among the live ones. Could be offered once it is live.
+  - **Checks:** tsc clean, verify 792 PASS, 0 FAIL (two new ones), build clean, draw calls unchanged (MVIT 48 / 51 at worst). Headless pictures of all 12 places, both voices, upright and sideways. **Not on a real phone.**
+  - **Next, on the user's go:** merge into `main`, deploy Production, sync `preview`. Their guardrails: Preview-only test links stay off on the live site (`?survey=`, `?at=`, `?time=`, `?autospawn` are behind `isPreviewHost`, verify holds it), `?parcel=` and
+    `?from=` keep working; votes, `/ops`, the room Worker, Christmas and the switch to New Year on Dec 30 untouched, and looked at after the deploy. `origin/main` has one commit of the user's own (`cb9a0f3`, a README): merge, never overwrite.
+- **2026-12-26: Nandhini Canteen is straight across from the globe, with the whole yard round it; the temple is an open hall; the gate has its road side. On Preview only. Branch `feat/surroundings-phase1`, commit `f491dbe`, deployment `4d1aea81`, https://feat-surroundings.mvit-world.pages.dev.**
+  The user sent eight more photos and one correction: the canteen was in the wrong spot. It was: we had it in the college's front by the plaza, where Google's pin is. `main`, Production, the votes and the paths they listed are as they were.
+  - **Nandhini Canteen** (`YARD` in `south/yard.ts`, `build/globeYard.ts`): in the foot of the block across from the globe, between the rose tower with the blue glass and the white stairs, open to the yard under a white slab. A brick walk goes straight to its
+    counter. `YARD_ANNEX` in `layout.ts` moves the invisible edge at `z 64` back to the wall. The old one is gone from `southCollege.ts` (that wing has plain doors). Board: their spelling, NANDHINI. **A guess:** its inside.
+  - **The yard:** tan bricks, the globe on a round island with a white kerb (radius 3.3, so the New Year crackers' ring round it is as it was), more rings, brown steel plates and a black foot, crotons and round-headed trees; the terracotta frame you walk
+    through into the court; the palm lawn with yellow flowers; the east wing's blue pilasters, round end and pergolas; the north wing's bowed end with balconies. Blocks can have a `base` colour for their two lower floors.
+  - **Temple:** open pillars, the shrine under a golden tower, a hall you walk through, two benches. **Gate:** paler terracotta, a cream wall with pierced stars and a red coping on each side, a blue cash machine, motorbikes, the crests on the road side of
+    the blue board, slimmer pines.
+  - **RUSI stays** where the drive-through shows it. Google's own pin is on the roof next to it.
+  - **Trees:** three shade trees and two palms in the way of the bricks and the north wing's end are gone, eight palms are new. No other tree moved; the bushes round the pond got slightly other sizes.
+  - **Worst-case calls, Fast / Full:** unchanged: MVIT 44 / 47, New Year 45 / 48, Christmas 48 / 51, Pongal 46 / 50; avenue 40 / 42, 41 / 43, 44 / 46, 42 / 44; lobby 46 / 49. Triangles, worst view: Full 150,908, Fast 133,410 (before: 143,410 and 125,958). Textures on a phone: Fast 25.5 MB, Full 40.5 MB.
+  - **Checks:** tsc clean, verify 790 PASS, 0 FAIL (two new ones: the canteen is straight across from the globe, in plain sight and reachable; the temple's hall is open and its shrine shut; 21 places held on the satellite), build clean. Headless pictures by
+    day, by night, on Fast, at Christmas and of the map; the deployed page looked at too (six places, no errors, `&time=11:00` for daylight). **Not on a real phone.** `?survey=globe` and `?survey=palms` stand where two of the user's photos were taken, `?survey=canteen` looks over the globe at the canteen.
+  - **Next:** the user walks it on their phone. Then "Still to build" in the spec. Merge only after Jan 3, on their word.
+- **2026-12-26: the auditorium's roof slopes to the back, the Main Block has its red back gate, RUSI has both names. On Preview only. Branch `feat/surroundings-phase1`, commit `9ef4d26`, deployment `02ecbb4a`, https://feat-surroundings.mvit-world.pages.dev.**
+  The user's word: MVIT's buildings **stay where they are** so no activity breaks, their looks may follow the photos. Nothing was moved; `main`, Production, the votes and the paths they listed are as they were.
+  - **Auditorium** (`build/auditorium.ts`): the round shoulder is on the avenue side only, then one straight slope of 8.5 degrees to a low eave at the back (their balcony photo allows 5 to 10). Upright lattice columns behind, cream gables, blue
+    sheet and air conditioners at the canteen end. `slopeY(z, inset)` is the roof's height for anything that has to meet it. Same footprint, veranda, doors and solids on the ground. The far skyline has the same roof.
+  - **Back gate** (`build/mainBlock/backGate.ts`, `EYE.backGate`, `BACK_GATE` in `layout.ts`): a red tower of four open balconies on C's rear at `(25.6, -35.0)`, where the user circled it, opposite the auditorium; a brick path from the avenue, steps and a
+    porch you can stand on, doors that stay shut. C's rear has its white piers and the blind shaft with slits. On the map too. **A guess:** its ground floor (trees hide it in every picture).
+  - **RUSI's roof:** ருசி பாலகம் and ஐஸ் பார்லர்.
+  - **Trees:** two are gone, `(23.3, -56.7)` on the path and `(22.2, -39.4)` before the tower. No other tree moved.
+  - **Worst-case calls, Fast / Full:** unchanged: MVIT 44 / 47, New Year 45 / 48, Christmas 48 / 51, Pongal 46 / 50; avenue 40 / 42, 41 / 43, 44 / 46, 42 / 44; lobby 46 / 49. Triangles, worst view: Full 143,410, Fast 125,958. Textures on a phone: Fast 25.5 MB, Full 40.5 MB.
+  - **Checks:** tsc clean, verify 788 PASS, 0 FAIL (two new ones: the roof falls to the back, the back gate is where it belongs and can be walked up to), build clean. Headless pictures by day, by night, on Fast, at Christmas and of the map.
+    **Not on a real phone.** `?survey=balcony` stands where the user's photo was taken, `?survey=backGate` over the lawn.
+  - **Next:** the user walks it on their phone. A photo of the back gate from the ground would replace the guess. Could be offered: the back gate as a way through to the lobby. Merge only after Jan 3, on their word.
+- **2026-12-26: the surroundings set out again on the user's four satellite pictures, on Preview only. Branch `feat/surroundings-phase1`, commit `98623ea`, deployment `d37b9dee`, https://feat-surroundings.mvit-world.pages.dev.**
+  The user saw that the road and the layout were off. They were. `main`, Production, the votes and the paths they listed are as they were.
+  - **What was wrong, now moved:** the avenue bent through the place where the hospital's canopy stands (it runs straight along `x -26` and bends only at the forecourt); the canopy and the Arch Gate were about 10 units out; the
+    college's ring 15; the main road 4; the college's front and plaza 1.5; the hospital was a slab (it is a comb with light wells and wings).
+  - **What was missing, now there:** the hospital's two yards, the wide forecourt inside the gate with the **Vinayagar Temple**, the sunken garden, the college's round garden, the long island with the pines outside the gate.
+  - **From the new photos and video:** the college's front, the still pond with lotus ponds round it, Nandhni Canteen in the foot of the north wing, magenta light on the front after dark, the hospital's blue bands and tall window, the
+    MEDICAL COLLEGE BLOCK board, the auditorium's fins faded to grey violet.
+  - **How it holds:** every position in `south/avenue.ts` and `south/shell.ts` is read off the pictures (good to a unit or so). verify keeps 17 places there, 0.9 units off at most. OpenStreetMap's roads are pulled onto the same pictures
+    (`DRIFT`). Method and table: `docs/surroundings-spec/SURROUNDINGS_SPEC.md`. `west-road` in `layout.ts` now follows the avenue past `z 47`; `FORMER_ROAD` keeps the old strip for the planting, and no tree of the campus moved.
+  - **Worst-case calls, Fast / Full:** as before: MVIT 44 / 47, Christmas 48 / 51, New Year 45 / 48, Pongal 46 / 50; avenue 40 / 42, 44 / 46, 41 / 43, 42 / 44; lobby 46 / 49. Triangles, worst view: Full 140,482, Fast 123,036.
+    **Textures on a phone:** Fast 25.5 MB, Full 40.5 MB (the names' sheet kept its size).
+  - **Checks:** tsc clean, verify 786 PASS, 0 FAIL, build clean. Headless pictures by day, by night, in both festive looks, on Fast and of the map. **Not on a real phone.**
+  - **Left alone on purpose:** on the same pictures MVIT's own auditorium is about 8 units off, and the clay court, bus yard, north hostels, pond and park corner a little. That ground is live and activities stand on it.
+  - **Next:** the user walks it on their phone. Then "Still to build" in the spec. Merge only after Jan 3, on their word.
+- **2026-12-26: the surroundings, phase 1, first version (its positions are superseded by the entry above). Branch `feat/surroundings-phase1` (off `main` `2ffb587`), commits `1f3adfd` and `bb2a458`, deployment `cdf0f4ca`, https://feat-surroundings.mvit-world.pages.dev.**
+  The user's two boundaries: stay on this Preview, and leave `main`, Production and the live votes alone until after New Year (**nothing of this ships before Jan 3, 2027, and then only on their word**). `main`, `preview`, `workers/`,
+  `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs` and the wrapped character are as they were.
+  - **What is new:** from the junction by the Black Steps you walk down a tree-lined concrete avenue to the Arch Gate and stop at the police barricades on the main road. On the way: the SMVMCH Hospital Block's front (two flights of
+    granite steps you can climb, a deck under the dark canopy, columns, ambulance, pylon, lawn with palms), the medical college's front (plaza, fountain, a white portico you can stand in, Nandhni Canteen), the gate with its name in
+    English and Tamil, RUSI across the road. Behind it all, the hospitals, the college ring, the main road and the village as simple blocks on OpenStreetMap's roads, with its credit on the title, in the credits and under the map.
+  - **How it is built:** `docs/surroundings-spec/SURROUNDINGS_SPEC.md` and the "South of the junction" row of `AGENTS.md`. Past `z 97` MVIT becomes a skyline and its courtyard, hall, canteen, parking and pond are not drawn; back at `z 87`.
+  - **Worst-case calls, Fast / Full:** MVIT 44 / 47, Christmas 48 / 51, New Year 45 / 48, Pongal 46 / 50 (as on the live site). Avenue 40 / 42, 44 / 46, 41 / 43, 42 / 44. Lobby 46 / 50.
+    **Textures on a phone:** Fast **25.5 MB**, Full **40.5 MB** (one new sheet with the names, 1.4 MB). Smooth at 844x390 on this laptop's Intel HD 520: 61 fps, 7.5 ms of GPU a frame, half way down the avenue.
+  - **Checks:** tsc clean, verify 784 PASS, 0 FAIL (new ones in `scripts/verify-south.checks.ts`: steps, deck, plaza and portico walked, the names), build clean. Headless pictures by day, by night, in the Christmas and New Year looks and of the
+    map looked at and deleted. **Not on a real phone.** The raw photos and video stay in the gitignored `tmp_infra/`.
+  - **To ask the user:** RUSI's roof letters are ருசி ஐஸ் பார்லர் as they confirmed, but in the drive-through they look like ருசி பாலகம். One string in `getSouthSignTexture` (textures.ts).
+  - **Next:** the user walks it on their phone. Then what is left in the spec's "Still to build". Merge only after Jan 3, on their word.
+- **2026-12-26: `/ops`, the visit counter, the test-link lock and the polish pass SHIPPED to Production on the user's word (they checked `feat-ops` on their phone and ran `004_ops_analytics.sql`).**
   `feat/overnight-ops-polish` (tip `d34dc9b`) merged into `main` as **`ccd847a`**, no conflicts; tsc clean, verify 766 PASS, 0 FAIL, build clean on both. **Production deployment `0407ca52`**
   (https://0407ca52.mvit-world.pages.dev), serving `index-BP--N9-k.js`. `main` is then merged into `preview` and deployed there. `workers/`, root `wrangler.jsonc`, `functions/api/votes.ts`, `.github/workflows/`,
   `daily-autopilot.mjs`, `feat/avatar-2-locomotion` and the wrapped character untouched; no VOTES key written, changed or deleted by us.

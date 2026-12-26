@@ -91,6 +91,18 @@ export const EYE = {
   /** A's turret: its openings look 60 degrees off the wing's line (radians: half their width, and the porthole's distance), the top one is taller, and a
    *  last band closes it under the roof */
   turretA: { off: 60, half: 0.66, porthole: 0.42, top: 3.4, crown: [23.0, 24.1] as P2 },
+  /**
+   * The back gate, on C's long rear wall to the avenue: a red tower of open balconies over it. Where it stands and how big it is come off the satellite
+   * picture (8.2 pixels to the metre), its bands and openings off the photo taken from B's round balcony (December 2026). `s` along the wall from the
+   * corner with the wing that reaches out to the avenue; `foot` and `top` of the red part, `corner` its two outer posts, and in every storey the opening
+   * runs from `sill` to `head` over the floor. Trees hide its lowest storey in every picture: the posts going down to the ground, the raised porch, the
+   * steps and the doors are plain guesses. TODO: verify with a photo from the ground
+   */
+  backGate: { s: 7.3, width: 3.4, depth: 5.0, corner: 0.75, foot: 4.2, top: 21.1, sill: 0.85, head: 3.1, door: { half: 1.15, head: 2.5, light: 0.55 }, tread: 0.62 },
+  /** The blind white shaft on the same wall, with one narrow slit to a floor */
+  shaft: { s: 13.7, width: 2.6, proud: 1.3, slit: [0.3, 1.0] as P2 },
+  /** C's rear has broad white piers from the ground to the parapet: how wide, how far out, and how far apart on each of its walls (footprint.ts C_REAR) */
+  rearPier: { width: 1.4, proud: 0.55, pitch: { long: 5.3, side: 3.4, end: 3.6, north: 3.7 } },
   /** The stair's head on A's roof, beside the turret and as tall ([u, v]; its door looks inwards) */
   roofRoomA: { uv: [[46.8, 13.65], [43.6, 13.65], [43.6, 10.05], [46.8, 10.05]] as readonly P2[], h: 5.45 },
 } as const;

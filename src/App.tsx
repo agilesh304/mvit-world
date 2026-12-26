@@ -131,6 +131,8 @@ import { WarmCards } from './ui/WarmCards';
 import { DirectoryWindow } from './ui/mainBlock/DirectoryWindow';
 import { LiftWindow } from './ui/mainBlock/LiftWindow';
 import { CampusTease } from './ui/CampusTease';
+import { SoonNotice } from './ui/SoonNotice';
+import { soonNear, type SoonSpot } from './core/world/south/soonSpots';
 import { HALL_DOOR_SPOT, busArrival, classNewsSeen, markClassNews, readBus, teaseNear, type TeaseSpot } from './core/world/teases';
 import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
 import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
@@ -1037,8 +1039,9 @@ export function App() {
   // `?emote=` (Preview and local only; presence/emoteMates.ts): `spiderman` (or `santa`: the same, for `?xmas=1&emote=santa`) brings two made-up friends for the pointing standoff (`&friends=1`: one),
   // any reaction's name plays it over and over. Either way the page keeps to itself: made-up friends are nobody else's business
   const [emoteDemo] = useState(() => (isPreviewHost() ? searchParams.get('emote') : null));
-  // what the owner's page at /ops counts of a visit (core/telemetry): places, activities and settings, no name and nothing typed
-  useVisit({ arrived: hasArrived, district: district.id, indoors, plugin: session?.plugin.id ?? null, fast: lowSpec, local: vibe === 'local', mobile: quality.isMobile });
+  // what the owner's page at /ops counts of a visit (core/telemetry): places, activities and settings, no name and nothing typed.
+  // The avenue outside is no place of its own there (telemetry/shape.ts ZONES is what the live page and its server know): it counts as the gate
+  useVisit({ arrived: hasArrived, district: district.id === 'avenue' ? 'entrance' : district.id, indoors, plugin: session?.plugin.id ?? null, fast: lowSpec, local: vibe === 'local', mobile: quality.isMobile });
   const onCampus = hasArrived && !searchParams.has('solo') && !emoteDemo;
   useEffect(() => {
     if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1, dodge: 1 });
@@ -2363,6 +2366,8 @@ export function App() {
   }, [askedWing]);
   /** At a closed door or a bus in the yard: its "Opening soon" or trip card (world/teases.ts). The same object while it stays, so no re-render */
   const [teaseSpot, setTeaseSpot] = useState<TeaseSpot | null>(null);
+  /** At a shut door, a boom or the barricades of the surroundings: "Building in progress" (world/south/soonSpots.ts) */
+  const [soonSpot, setSoonSpot] = useState<SoonSpot | null>(null);
   const onLeaveLeague = useCallback(() => league.current.leave(), []);
   const startFromLobby = useCallback(() => {
     sfx.unlock();
@@ -2560,7 +2565,7 @@ export function App() {
     // No cleanup: this runs once, and a later render (progress, StrictMode) must not cancel the sitting down or the match.
     // The player's controller mounts only once the colliders are built: a move sent before that is lost, so everything waits a moment
     const later = (ms: number, f: () => void) => window.setTimeout(f, ms);
-    if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => movePlayer([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, true));
+    if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => bringTo([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, () => {}));
     // `?xmas=1&from=Name&dept=CSE` (a friend's wish link): straight to the tree, their star lit and waiting
     if (friendWish && !at && !bench && searchParams.get('arena') !== '1')
       later(1000, () => {
@@ -2789,6 +2794,7 @@ export function App() {
       setAtDesk(!asleepRef.current && !sleighLive.on && Math.hypot(x - DESK_SPOT.x, z - DESK_SPOT.z) < DESK_SPOT.reach);
       setAtWing(asleepRef.current || sleighLive.on ? null : wingAt(x, z));
       setTeaseSpot(asleepRef.current || sleighLive.on ? null : teaseNear(x, z));
+      setSoonSpot((was) => (asleepRef.current || sleighLive.on ? null : soonNear(x, z, was)));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -3187,6 +3193,7 @@ export function App() {
         <MainBlockTease wing={indoors ? (wingHere ?? undefined) : undefined} onGo={indoors || shownSpot === 'classroom' ? undefined : goToClass} />
       )}
       {roaming && teaseSpot && !atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <CampusTease tease={teaseSpot.tease} />}
+      {roaming && soonSpot && !teaseSpot && !atMainBlock && !indoors && !asleep && !seat && !hudHidden && !cutOn && !selfieMode && !selectedNpc && !livePeer && !titleOn && <SoonNotice key={soonSpot.id} id={soonSpot.id} />}
       {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} late={activeSeason.id !== 'christmas'} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />

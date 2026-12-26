@@ -325,6 +325,21 @@ const SHOTS = [
   { name: 'tps-hud-portrait', device: PHONE, query: 'autospawn&touch=1&arena=1&autostart=1', wait: 14, overlap: true },
   // UI V2 (2026-12-15): the live title screen at the gate both ways up; the open-world HUD V2 and the tactical panels; the Ground League
   // Custom HUD editor; the arm, legs and gear in hand mid-match (the squeeze bottle and Double Balloon, raised while splashing)
+  // the avenue outside (core/world/south): from the junction and from the Main Gate down it, half way to the Arch Gate, at the gate and its mouth on
+  // the main road, back at the campus from half way and from the barricades, the same by night with the season's lights up, and the big map there
+  ...[
+    ['junction', '-32.4,50,2.85'], ['gate', '0,15.4,3.1416'], ['half', '-26.4,108,3.05'], ['arch', '-37.6,146,3.2'], ['mouth', '-38,164.6,3.05'],
+    ['hospital', '-24,116,0.75'], ['steps', '-26.2,112,0.5'], ['entry', '-43.6,165,0.25'], ['temple', '-38.4,166.4,-0.9'], ['plaza', '-27.4,87.9,-1.5'], ['portico', '-11.4,84.5,-1.57'], ['pond', '-17.4,87.5,-2.2'], ['canteen', '-8.4,76,-1.57'], ['palms', '-31.4,137,0.25'], ['yard', '-35.4,57,3.1'], ['rusi', '-43.4,181,2.95'],
+    ['back', '-29.6,131,0.25'], ['back-end', '-38,181.6,0.05'], ['swap', '-26.2,99,0'],
+  ].map(([name, at]) => ({ name: `south-${name}`, device: LANDSCAPE, query: `autospawn&touch=1&id=1&season=default&time=16:00&at=${at}`, wait: 7 })),
+  // from where the user's own drone pictures were taken (surveyCamera.ts), and the college's front in its light after dark
+  ...['college', 'plaza', 'hospital', 'forecourt', 'south', 'balcony', 'backGate'].map((s) => ({ name: `south-survey-${s}`, device: DESKTOP, query: `autospawn&id=1&season=default&time=${s === 'hospital' ? '10:00' : '14:30'}&survey=${s}`, wait: 7, css: BARE })),
+  { name: 'south-college-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&season=default&time=20:30&at=-28.6,85.5,-1.57', wait: 7 },
+  { name: 'south-xmas', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&xmas=1&time=19:30&at=-29.6,131,0.25', wait: 7 },
+  { name: 'south-gate-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&season=default&time=20:30&at=-38,181.6,0.05', wait: 7 },
+  { name: 'south-newyear', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&nyshow=2&time=19:30&at=-26.3,101,-0.1', wait: 7 },
+  { name: 'south-smooth', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&lowspec=1&fps=1&season=default&time=16:00&at=-26.4,108,3.05', wait: 9 },
+  { name: 'south-map', device: DESKTOP, query: 'autospawn&id=1&season=default&time=16:00&at=-26.4,108,3.05', wait: 8, hold: ['KeyM'], holdFor: 1.5 },
   { name: 'title-portrait', device: PHONE, query: 'touch=1&time=20:40', wait: 9 },
   { name: 'title-landscape', device: DESKTOP, query: 'time=20:40', wait: 9 },
   { name: 'title-phone-landscape', device: LANDSCAPE, query: 'touch=1&time=20:40', wait: 9 },

@@ -1,6 +1,6 @@
 import { SURF, type P2 } from '../../geo';
 import {
-  A_WALLS, C_WALLS, FLOORS, LAYOUT, PLAIN_WALLS, STACK_S, WALL_TOP, Y8, YELLOW_S, curveAt, dist, floorY, lerp2, type Wall,
+  A_WALLS, C_REAR, C_WALLS, FLOORS, LAYOUT, PLAIN_WALLS, STACK_S, WALL_TOP, Y8, YELLOW_S, curveAt, dist, floorY, lerp2, type Wall,
 } from './footprint';
 import { PAINT, WEATHER, type BlockKit } from './kit';
 import { EYE } from './mainBlockOverrides';
@@ -224,7 +224,7 @@ function buildA(k: BlockKit): void {
 }
 
 /**
- * TODO: verify B facade. Nobody has photographed B from the ground, nor the back of C and A: these are neutral placeholders, the plain white
+ * TODO: verify B facade. Nobody has photographed B from the ground, nor the back of A: these are neutral placeholders, the plain white
  * window module between piers about 4.5 m apart (Section 8 of the spec: nothing invented here)
  */
 function buildPlainWalls(k: BlockKit): void {
@@ -247,8 +247,64 @@ function buildPlainWalls(k: BlockKit): void {
   }));
 }
 
+/** C's rear in stretches between the back gate, the shaft and the corners: a pier at both ends of each and `n` even bays between; too short for that, one window */
+const REAR_STRETCHES = (() => {
+  const { width, pitch } = EYE.rearPier;
+  const { backGate: gate, shaft } = EYE;
+  const stretch = (wall: Wall, from: number, to: number, step: number, seed: number) => ({ wall, from, to, seed, n: Math.round((to - from - width) / step) });
+  const whole = (wall: Wall, step: number, seed: number) => stretch(wall, 0, dist(wall.a, wall.e), step, seed);
+  const { long, side, end, north } = C_REAR;
+  return [
+    stretch(long, 0, gate.s, pitch.long, 341), stretch(long, gate.s + gate.width, shaft.s, pitch.long, 353),
+    stretch(long, shaft.s + shaft.width, dist(long.a, long.e), pitch.long, 367), whole(side, pitch.side, 379), whole(end, pitch.end, 391), whole(north, pitch.north, 401),
+  ];
+})();
+
+/**
+ * C's rear, from the balcony photo: broad white piers from the ground to the parapet, windows set back between them under their ledges, an air
+ * conditioner here and there. The long wall is broken by the back gate (backGate.ts) and by the blind shaft beside it
+ */
+function buildRear(k: BlockKit): void {
+  const { width: pier, proud } = EYE.rearPier;
+  const { shaft } = EYE;
+  for (const { wall, from, to, n, seed } of REAR_STRETCHES) on(k, wall, () => {
+    if (n < 1) {
+      solidBay(k, from, from + 0.3, PAINT.white);
+      windowBay(k, from + 0.3, to - 0.3, { panes: 2, seed });
+      solidBay(k, to - 0.3, to, PAINT.white);
+      return;
+    }
+    const bay = (to - from - pier) / n;
+    for (let j = 0; j <= n; j++) {
+      const x = from + j * bay;
+      solidBay(k, x, x + pier, PAINT.white, proud);
+      if (j === n) break;
+      windowBay(k, x + pier, x + bay, { panes: bay - pier > 2.6 ? 4 : 2, seed: seed + j * 5.3 });
+      const f = (j * 3 + Math.floor(seed)) % 7;
+      if (f > 0 && f < FLOORS) k.box(2, '#d5d8da', x + pier + 0.75, floorY(f) + 0.12, 0.24, 0.85, 0.62, 0.36);
+    }
+  });
+  on(k, C_REAR.long, () => {
+    solidBay(k, shaft.s, shaft.s + shaft.width, PAINT.white, shaft.proud);
+    const [w, h] = shaft.slit;
+    const c = shaft.s + shaft.width * 0.6;
+    for (const f of ALL) k.core.mat(SURF.PAINT, '#2f343a').quad([c - w / 2, floorY(f) + 1.2, shaft.proud + 0.012], [c + w / 2, floorY(f) + 1.2, shaft.proud + 0.012], [c + w / 2, floorY(f) + 1.2 + h, shaft.proud + 0.012], [c - w / 2, floorY(f) + 1.2 + h, shaft.proud + 0.012]);
+  });
+}
+
+/** The piers and the shaft stop you too (index.ts builds these `later`: no tree moves for them) */
+export function rearSolids(k: BlockKit): void {
+  const { width: pier, proud } = EYE.rearPier;
+  for (const { wall, from, to, n } of REAR_STRETCHES) if (n > 0) on(k, wall, () => {
+    for (let j = 0; j <= n; j++) k.solidBox('prop', from + (j * (to - from - pier)) / n + pier / 2, proud / 2 - 0.1, pier, proud + 0.2, 0, WALL_TOP);
+  });
+  const { s, width, proud: out } = EYE.shaft;
+  on(k, C_REAR.long, () => k.solidBox('prop', s + width / 2, out / 2 - 0.1, width, out + 0.2, 0, WALL_TOP));
+}
+
 export function buildFacades(k: BlockKit): void {
   buildC(k);
+  buildRear(k);
   buildA(k);
   buildPlainWalls(k);
 }

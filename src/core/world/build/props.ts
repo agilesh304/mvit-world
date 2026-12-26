@@ -2,6 +2,7 @@ import { SURF, type GeoBuilder, type P2, type P3 } from '../geo';
 import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT, SPORTS_GROUND_SPEC } from '../layout';
 import { LEAGUE_DESK } from '../../league/arenaLayout';
 import { PATTANI, PATTANI_CAR, PATTANI_CONES } from '../pattani';
+import { AVENUE_LAMPS } from '../south/avenue';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -31,7 +32,7 @@ export function wheel(b: GeoBuilder, x: number, z: number, r: number, w: number,
 }
 
 /** Small Indian hatchback, nose towards +Z */
-function car(b: GeoBuilder, colour: string): void {
+export function car(b: GeoBuilder, colour: string): void {
   const W = 0.72;
   const body: Array<[number, number]> = [[-1.6, 0.3], [-1.66, 0.62], [-1.52, 0.84], [0.72, 0.84], [1.5, 0.68], [1.62, 0.5], [1.58, 0.3]];
   b.mat(SURF.GLOSS, colour);
@@ -204,7 +205,7 @@ export function bus(b: GeoBuilder, detailed: boolean): void {
   b.pop();
 }
 
-function motorbike(b: GeoBuilder, colour: string): void {
+export function motorbike(b: GeoBuilder, colour: string): void {
   for (const z of [-0.5, 0.52]) {
     b.mat(SURF.PAINT, '#1b1c1e');
     for (const s of [1, -1]) {
@@ -259,6 +260,7 @@ export function buildProps(ctx: CampusContext): void {
     ctx.pave(circle(x, z, 0.8, 6));
   };
   for (const p of LAMP_POST_POSITIONS) if (!ground(G.lamps, p)) lamp(p[0], p[2]);
+  ctx.later(() => { for (const p of AVENUE_LAMPS) lamp(p[0], p[1]); });
 
   const teakBench = (x: number, z: number, rot: number) => {
     b.push(x, 0.06, z, rot);

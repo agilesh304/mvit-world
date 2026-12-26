@@ -7,6 +7,9 @@ import type { CampusContext } from './context';
  * Cross-section measured from reference/1000129016.jpg (perspective-rectified) and frames/1000129008_0012.png, in metres
  * before AUDITORIUM_SPEC.scale. Each truss leans OUTWARD as it rises, so the round shoulder overhangs the walkway and is
  * the widest point of the building. See docs/VERIFIED_PATTERNS.md, Pattern 5.
+ *
+ * The shoulder is on the avenue side only (the user's balcony photo, December 2026): behind it the roof runs down to the back in one straight slope and
+ * ends in a low eave. The photo's own camera, worked out from the fins, gives 7.6 degrees (5 to 10 fit it); on the satellite picture it is as wide as here.
  */
 export const AUD = {
   finThickness: 0.42,
@@ -20,19 +23,25 @@ export const AUD = {
   sheetBottomY: 4.65,
   shoulderR: 1.85,
   shoulderY: 7.1,
+  /** how the roof falls from the shoulder to the back, and where it ends */
+  slope: THREE.MathUtils.degToRad(8.5),
+  rearZ: -8.55,
+  /** the lattice columns that carry each fin at the back: their two chords */
+  rearLeg: [-6.45, -7.15],
   wallZ: 5.0,
   wallTopY: 6.05,
   hedgeOuterZ: 9.1,
   /**
    * Avenue side (+Z), from the job-fair still and the July 2026 clip: the hall wall stands well back and runs up to the
-   * roof, which leaves a paved corridor between the wall and the truss feet. The campus board (build/canteen.ts) hangs in
+   * sloping roof, which leaves a paved corridor between the wall and the truss feet. The campus board (build/canteen.ts) hangs in
    * `boardBay`, and steps at the west end lead down to the Small Canteen.
    */
-  veranda: { wallZ: 2.2, wallTopY: 8.32, floorY: 0.45, floorZ: 5.25, steps: 3, tread: 0.4, stepBays: [1, 4, 7], stepWidth: 2.9, boardBay: 0, endSteps: { z: 3.6, width: 2.7 } },
+  veranda: { wallZ: 2.2, wallTopY: 7.66, floorY: 0.45, floorZ: 5.25, steps: 3, tread: 0.4, stepBays: [1, 4, 7], stepWidth: 2.9, boardBay: 0, endSteps: { z: 3.6, width: 2.7 } },
 };
 /** Half the length of the hall walls, in the same metres. The roof reaches 0.55 further */
 export const HALL_HALF = ((AUDITORIUM_SPEC.fins - 1) * AUDITORIUM_SPEC.finPitch) / AUDITORIUM_SPEC.scale / 2 - 0.55;
-const FIN_BLUE = '#34629f';
+/** Deep blue in 2014, sun and rain have washed it out to a violet grey (the user's balcony picture, December 2026) */
+const FIN_BLUE = '#8f919f';
 /** Walls of the corridor: warm tan below, cream panels above, ochre pilasters */
 const TAN = '#d3a064';
 /** Boys hostel dining hall: the tan block that closes the corridor at its east end */
@@ -50,31 +59,34 @@ export interface ProfilePoint {
   s: number;
 }
 
-/** Roof outline from the +Z lower edge, over the round shoulder and flat crown, to -Z, inset along its true normals */
+/** Roof outline from the +Z lower edge, over the round shoulder and down the long slope to the eave at the back (-Z), inset along its true normals */
 export function auditoriumProfile(bottomY: number, inset: number, arcSegs = 7): ProfilePoint[] {
   const R = AUD.shoulderR;
   const tangentY = AUD.shoulderY - R * Math.sin(AUD.lean);
   const centerZ = audLegZ(tangentY) - R * Math.cos(AUD.lean);
-  const half: Array<[number, number, number, number]> = [[audLegZ(bottomY), bottomY, Math.cos(AUD.lean), -Math.sin(AUD.lean)]];
-  const arcEnd = THREE.MathUtils.degToRad(87.5);
+  const all: Array<[number, number, number, number]> = [[audLegZ(bottomY), bottomY, Math.cos(AUD.lean), -Math.sin(AUD.lean)]];
+  // the arc turns on past its top until it lies along the slope, so that the roof leaves it without a kink
+  const arcEnd = Math.PI / 2 + AUD.slope;
   for (let i = 0; i <= arcSegs; i++) {
     const a = -AUD.lean + (arcEnd + AUD.lean) * (i / arcSegs);
-    half.push([centerZ + R * Math.cos(a), AUD.shoulderY + R * Math.sin(a), Math.cos(a), Math.sin(a)]);
+    all.push([centerZ + R * Math.cos(a), AUD.shoulderY + R * Math.sin(a), Math.cos(a), Math.sin(a)]);
   }
-  // Nearly flat crown: a shallow parabola that leaves the shoulder arc without a kink
-  const [endZ, endY] = half[half.length - 1];
-  const k = 1 / Math.tan(arcEnd) / (2 * endZ);
-  const mid = endZ * 0.5;
-  const ml = Math.hypot(2 * k * mid, 1);
-  half.push([mid, endY + k * (endZ * endZ - mid * mid), (2 * k * mid) / ml, 1 / ml]);
-  const crown: [number, number, number, number] = [0, endY + k * endZ * endZ, 0, 1];
-  const all = [...half, crown, ...half.slice().reverse().map(([z, y, nz, ny]): [number, number, number, number] => [-z, y, -nz, ny])];
+  const [topZ, topY, nz, ny] = all[all.length - 1];
+  for (const t of [1 / 3, 2 / 3, 1]) all.push([topZ + (AUD.rearZ - topZ) * t, topY - (topZ - AUD.rearZ) * t * Math.tan(AUD.slope), nz, ny]);
   let s = 0;
   return all.map(([z, y, nz, ny], i) => {
     if (i > 0) s += Math.hypot(z - all[i - 1][0], y - all[i - 1][1]);
     return { z: z - nz * inset, y: y - ny * inset, nz, ny, s };
   });
 }
+
+/** Height of the roof over its long slope at z, `inset` below its outer face */
+export const slopeY = (z: number, inset = 0): number => {
+  const R = AUD.shoulderR;
+  const tangentY = AUD.shoulderY - R * Math.sin(AUD.lean);
+  const centerZ = audLegZ(tangentY) - R * Math.cos(AUD.lean);
+  return AUD.shoulderY + (R - inset) / Math.cos(AUD.slope) - (centerZ - z) * Math.tan(AUD.slope);
+};
 
 /** Strip following the profile between x0 and x1; facing 1 = outside, -1 = seen from below */
 function skin(b: GeoBuilder, p: ProfilePoint[], x0: number, x1: number, facing: 1 | -1): void {
@@ -104,14 +116,19 @@ export function buildAuditorium(ctx: CampusContext): void {
   const midZ = (V.wallZ - wallZ) / 2;
   b.mat(SURF.PLASTER, '#dcbb85').box(0, 0, midZ, hall * 2, wallTopY, depth, { top: false, front: false });
   b.mat(SURF.CONCRETE, '#b9ada0').box(0, 0, midZ - 0.05, hall * 2 + 0.1, 0.9, depth, { front: false });
-  b.mat(SURF.PAINT, '#3c3d3b').box(0, wallTopY, midZ - 0.1, hall * 2 - 0.8, 2.2, depth - 0.3, { top: false, front: false });
+  // up under the slope: a dark strip along the back, cream panels in both gables
+  const under = (z: number) => slopeY(z, AUD.soffitInset + 0.02);
+  b.mat(SURF.PAINT, '#3c3d3b').quad([hall, wallTopY, 0.05 - wallZ], [-hall, wallTopY, 0.05 - wallZ], [-hall, under(-wallZ), 0.05 - wallZ], [hall, under(-wallZ), 0.05 - wallZ]);
+  b.mat(SURF.PLASTER, '#ddd8c6');
+  b.quad([hall, wallTopY, V.wallZ], [hall, wallTopY, -wallZ], [hall, under(-wallZ), -wallZ], [hall, under(V.wallZ), V.wallZ]);
+  b.quad([-hall, wallTopY, -wallZ], [-hall, wallTopY, V.wallZ], [-hall, under(V.wallZ), V.wallZ], [-hall, under(-wallZ), -wallZ]);
 
   // ---- Rear (-Z): pilasters on the truss lines, low windows, vents
   b.push(0, 0, 0, Math.PI);
   for (const x of finXs) {
     const cx = THREE.MathUtils.clamp(x, 0.25 - hall, hall - 0.25);
     b.mat(SURF.PLASTER, OCHRE).box(cx, 0, wallZ + 0.1, 0.5, wallTopY, 0.24, { back: false, top: false });
-    b.mat(SURF.PLASTER, TAN).box(x, 0, 5.62, 0.62, AUD.baseY, 1.0);
+    b.mat(SURF.PLASTER, TAN).box(x, 0, -(AUD.rearLeg[0] + AUD.rearLeg[1]) / 2, 0.62, AUD.baseY, 1.1);
   }
   b.mat(SURF.PLASTER, '#cbb083').box(0, 2.6, wallZ + 0.28, hall * 2, 0.12, 0.6, { back: false, bottom: true });
   bays.forEach((x, i) => {
@@ -154,7 +171,7 @@ export function buildAuditorium(ctx: CampusContext): void {
     }
     // Round lamp hanging from the purlins
     b.mat(SURF.LAMP, '#efe6cf').lathe(x, 3.9, [[0, 6.6], [0.2, 6.75], [0.2, 6.95], [0.06, 7.1]], 6);
-    b.mat(SURF.PAINT, '#4a4f54').bar([x, 7.1, 3.9], [x, 8.35, 3.9], 0.05, 3);
+    b.mat(SURF.PAINT, '#4a4f54').bar([x, 7.1, 3.9], [x, slopeY(3.9, AUD.soffitInset), 3.9], 0.05, 3);
   });
 
   // Steps at the open west end, down to the canteen
@@ -169,13 +186,26 @@ export function buildAuditorium(ctx: CampusContext): void {
 
   for (const end of [1, -1] as const) {
     b.push(end * hall, 0, midZ, end * (Math.PI / 2));
+    // brown pilasters right up to the roof (the balcony photo). In this frame +x is the back at the east end and the front at the west one
+    const zOf = (x: number) => midZ - end * x;
     b.mat(SURF.PLASTER, OCHRE);
-    for (const z of [-3.3, 0, 3.3]) b.box(z, 0, 0.1, 0.5, wallTopY, 0.22, { back: false, top: false });
+    for (const x of [-3.3, 0, 3.3]) b.box(x, 0, 0.1, 0.5, Math.min(under(zOf(x - 0.25)), under(zOf(x + 0.25))), 0.22, { back: false, top: false });
     b.mat(SURF.PAINT, '#3b3029').quad([-2.6, 0.1, 0.07], [-0.6, 0.1, 0.07], [-0.6, 2.7, 0.07], [-2.6, 2.7, 0.07]);
+    if (end < 0) {
+      // the canteen's end: blue sheet over the back third, air conditioners and their duct box high on the cream wall
+      const [s0, s1] = [-depth / 2, -1.55];
+      b.mat(SURF.RIBBED, '#2f7fbf').quad([s0, 3.4, 0.24], [s1, 3.4, 0.24], [s1, under(zOf(s1)), 0.24], [s0, under(zOf(s0)), 0.24], [[s0, 0], [s1, 0], [s1, 3], [s0, 3]]);
+      b.mat(SURF.PAINT, '#255f90').quad([s1, 3.4, 0.24], [s1, 3.4, 0], [s1, under(zOf(s1)), 0], [s1, under(zOf(s1)), 0.24]);
+      for (const x of [-0.95, 0.75]) {
+        b.mat(SURF.PAINT, '#dfe2e1').box(x, 5.0, 0.3, 0.95, 0.72, 0.42, { back: false, bottom: true });
+        b.mat(SURF.PAINT, '#3a4046').quad([x - 0.34, 5.08, 0.515], [x + 0.2, 5.08, 0.515], [x + 0.2, 5.62, 0.515], [x - 0.34, 5.62, 0.515]);
+      }
+      b.mat(SURF.PAINT, '#d3dbdc').box(2.25, 4.7, 0.42, 1.25, 1.35, 0.7, { back: false, bottom: true });
+    }
     b.pop();
   }
 
-  // Deep blue arched fins with a pale bracket at the shoulder
+  // Arched fins, their blue long faded, with a pale bracket at the shoulder; at the back they end square, over their lattice columns
   const outer = auditoriumProfile(AUD.finBottomY, 0);
   const inner = auditoriumProfile(AUD.finBottomY, AUD.finDepth);
   const t = AUD.finThickness / 2;
@@ -193,12 +223,9 @@ export function buildAuditorium(ctx: CampusContext): void {
       const n = inner[side > 0 ? 0 : inner.length - 1];
       if (side > 0) b.quad([x - t, n.y, n.z], [x + t, n.y, n.z], [x + t, o.y, o.z], [x - t, o.y, o.z]);
       else b.quad([x + t, n.y, n.z], [x - t, n.y, n.z], [x - t, o.y, o.z], [x + t, o.y, o.z]);
-      const by = outer[1].y - 0.06;
-      b.push(x, 0, 0, side > 0 ? 0 : Math.PI);
-      b.mat(SURF.PAINT, '#d5dade').box(0, by, audLegZ(by) - 0.28, AUD.finThickness + 0.1, 0.14, 0.74, { bottom: true, back: false });
-      b.pop();
-      b.mat(SURF.PAINT, FIN_BLUE);
     }
+    const by = outer[1].y - 0.06;
+    b.mat(SURF.PAINT, '#d5dade').box(x, by, audLegZ(by) - 0.28, AUD.finThickness + 0.1, 0.14, 0.74, { bottom: true, back: false });
   }
 
   // Recessed corrugated bays, one run per bay so the weathering seed varies, and the dark rafter soffit
@@ -206,18 +233,21 @@ export function buildAuditorium(ctx: CampusContext): void {
   bays.forEach((x, i) => {
     b.mat(SURF.RIBBED, ['#eae6d6', '#e4dfc8', '#eeeadd'][i % 3], i);
     skin(b, sheet, x - pitch / 2 + t, x + pitch / 2 - t, 1);
+    // the eave: a gutter along the end of the sheets
+    const e = sheet[sheet.length - 1];
+    b.mat(SURF.PAINT, '#8b9094').box(x, e.y - 0.2, e.z + 0.02, pitch - 2 * t, 0.24, 0.2, { bottom: true, left: false, right: false });
   });
   // Seen from the corridor: bare metal sheet on long purlins
   const soffit = auditoriumProfile(AUD.sheetBottomY, AUD.soffitInset);
   b.mat(SURF.RIBBED, '#9a958a');
   skin(b, soffit, -roofHalf, roofHalf, -1);
   b.mat(SURF.PAINT, '#5d636a');
-  for (const k of [2, 4, 6, 8]) {
-    const { z, y, nz, ny } = soffit[k];
-    b.bar([-roofHalf, y - ny * 0.05, z - nz * 0.05], [roofHalf, y - ny * 0.05, z - nz * 0.05], 0.11, 3);
+  for (const p of [soffit[2], soffit[4], soffit[6], ...[3.4, -0.4, -4.2, -6.9].map((z) => ({ z, y: slopeY(z, AUD.soffitInset), nz: -Math.sin(AUD.slope), ny: Math.cos(AUD.slope) }))]) {
+    const [y, z] = [p.y - p.ny * 0.05, p.z - p.nz * 0.05];
+    b.bar([-roofHalf, y, z], [roofHalf, y, z], 0.11, 3);
   }
 
-  // Four-chord lattice trusses on tan plinths
+  // Four-chord lattice trusses on tan plinths, leaning out along the avenue; plain upright lattice columns under the slope at the back
   const panels = 6;
   const hw = t - 0.05;
   const at = (x: number, side: number, u: number, depth: number): P3 => {
@@ -225,22 +255,24 @@ export function buildAuditorium(ctx: CampusContext): void {
     return [x, y + depth * Math.sin(AUD.lean), side * (audLegZ(y) - depth * Math.cos(AUD.lean))];
   };
   const [dOut, dIn] = [0.07, AUD.finDepth - 0.07];
-  for (const x of finXs) for (const side of [1, -1]) {
+  for (const x of finXs) {
     b.mat(SURF.GLOSS, '#5c656e');
-    for (const w of side > 0 ? [-hw, hw] : [0]) {
-      b.bar(at(x + w, side, -0.03, dOut), at(x + w, side, 1, dOut), 0.13, 4);
-      b.bar(at(x + w, side, -0.1, dIn), at(x + w, side, 1, dIn), 0.13, 4);
+    for (const w of [-hw, hw]) {
+      b.bar(at(x + w, 1, -0.03, dOut), at(x + w, 1, 1, dOut), 0.13, 4);
+      b.bar(at(x + w, 1, -0.1, dIn), at(x + w, 1, 1, dIn), 0.13, 4);
       for (let k = 0; k < panels; k++) {
         const [d0, d1] = k % 2 === 0 ? [dOut, dIn] : [dIn, dOut];
-        b.bar(at(x + w, side, k / panels, d0), at(x + w, side, (k + 1) / panels, d1), 0.07, 3);
+        b.bar(at(x + w, 1, k / panels, d0), at(x + w, 1, (k + 1) / panels, d1), 0.07, 3);
       }
     }
+    const legTop = AUD.rearLeg.map((z) => slopeY(z, AUD.finDepth - 0.05));
+    const up = (i: number, u: number): P3 => [x, AUD.baseY + (legTop[i] - AUD.baseY) * u, AUD.rearLeg[i]];
+    for (const i of [0, 1]) b.bar(up(i, -0.05), up(i, 1), 0.13, 4);
+    for (let k = 0; k < panels; k++) b.bar(up(k % 2, k / panels), up((k + 1) % 2, (k + 1) / panels), 0.07, 3);
   }
   b.mat(SURF.GLOSS, '#a2a8ad');
-  for (const side of [1, -1]) {
-    const y = AUD.finBottomY - 0.16;
-    b.bar([-roofHalf - 0.15, y, side * (audLegZ(y) + 0.04)], [roofHalf + 0.15, y, side * (audLegZ(y) + 0.04)], 0.14, 4);
-  }
+  const tieY = AUD.finBottomY - 0.16;
+  b.bar([-roofHalf - 0.15, tieY, audLegZ(tieY) + 0.04], [roofHalf + 0.15, tieY, audLegZ(tieY) + 0.04], 0.14, 4);
 
   // Clipped hedges behind the hall
   bays.forEach((x, i) => b.mat(SURF.LEAF, i % 2 ? '#4f7a2e' : '#587f33').box(x, 0, 0.62 - AUD.hedgeOuterZ, 2.9, 0.85, 1.2));
@@ -251,7 +283,9 @@ export function buildAuditorium(ctx: CampusContext): void {
   /** collider box given in the cross-section's own metres */
   const solid = (set: typeof C, tag: 'auditorium' | 'low' | 'prop', x: number, z: number, w: number, d: number, y0: number, y1: number) =>
     set.box(tag, ax + x * s, az + z * s, w * s, d * s, y0 * s, y1 * s);
-  solid(C, 'auditorium', 0, midZ, hall * 2, depth, 0, 9.2);
+  // the hall itself, under its roof: high at the front, lower where it slopes away
+  solid(C, 'auditorium', 0, V.wallZ / 2, hall * 2, V.wallZ, 0, 8.4);
+  solid(C, 'auditorium', 0, -wallZ / 2, hall * 2, wallZ, 0, 7.9);
   solid(C, 'low', 0, (wz + V.floorZ) / 2, hall * 2, V.floorZ - wz, 0, V.floorY);
   for (const i of V.stepBays) for (let k = 1; k < V.steps; k++) solid(C, 'low', bays[i], V.floorZ + V.tread * (k - 0.5), V.stepWidth, V.tread, 0, (V.floorY * (V.steps - k)) / V.steps);
   for (let k = 1; k < V.steps; k++) solid(C, 'low', -hall - V.tread * (k - 0.5), V.endSteps.z, V.tread, V.endSteps.width, 0, (V.floorY * (V.steps - k)) / V.steps);
@@ -266,6 +300,7 @@ export function buildAuditorium(ctx: CampusContext): void {
     if (!V.stepBays.includes(i)) solid(C, 'auditorium', x, 7.25, 2.9, 1.15, 0, 0.9);
   });
   // The roof overhang stops the follow camera from clipping into the shoulder
-  C.box('auditorium', ax, az, roofHalf * 2 * s + 0.5, 8.6 * 2 * s, 5.2 * s, 9 * s);
+  C.box('auditorium', ax, az + 4.3 * s, roofHalf * 2 * s + 0.5, 8.6 * s, 5.2 * s, 9 * s);
+  C.box('auditorium', ax, az - 4.3 * s, roofHalf * 2 * s + 0.5, 8.6 * s, 5.2 * s, 7.9 * s);
   ctx.shade.skirt([[ax - hall * s, az - 8.2 * s], [ax - hall * s, az + 5.3 * s], [ax + hall * s, az + 5.3 * s], [ax + hall * s, az - 8.2 * s]], 3.0, 0.6, 0.06);
 }

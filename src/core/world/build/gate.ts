@@ -180,7 +180,7 @@ function apjGateway(ctx: CampusContext): void {
 
 /** Low white classical balustrade (real-gazebo.jpg): a plinth, vase balusters cut out of the railing texture, a hand rail and square piers */
 function balustrade(ctx: CampusContext, path: readonly P2[]): void {
-  const b = ctx.chunks.courtyard;
+  const b = ctx.chunks.props;
   b.mat(SURF.PLASTER, STUCCO).wallAlong(path, 0.34, 0, 0.3);
   b.wallAlong(path, 0.22, 0.92, 0.1);
   ctx.rails.mat(0, STUCCO);
@@ -210,7 +210,7 @@ function balustrade(ctx: CampusContext, path: readonly P2[]): void {
  * to a threshold terrace 0.3 high; inside, one step down to the lawn and a straight walk to the gazebo
  */
 function gazeboFront(ctx: CampusContext): void {
-  const b = ctx.chunks.courtyard;
+  const b = ctx.chunks.props;
   const left = COMPOUND_WALL_PATHS.left;
   const E = GAZEBO_ENTRANCE;
   balustrade(ctx, [...left.slice(GAZEBO_RAILING[0], 5), E.p1]);
@@ -343,8 +343,9 @@ function ribbonOutline2(a: P2, e: P2, w: number): P2[] {
   return [[a[0] + nx, a[1] + nz], [e[0] + nx, e[1] + nz], [e[0] - nx, e[1] - nz], [a[0] - nx, a[1] - nz]];
 }
 
+/** All of it in the props chunk, not the courtyard's: the white dome closes the view up the avenue, from where the courtyard is not drawn (south/avenue.ts SOUTH_SWAP) */
 export function buildGazebo(ctx: CampusContext): void {
-  const b = ctx.chunks.courtyard;
+  const b = ctx.chunks.props;
   const Z = GAZEBO_SPEC;
   const [gx, , gz] = Z.position;
   // the open side of the ring of columns faces the entrance in the balustrade

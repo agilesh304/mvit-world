@@ -1,6 +1,7 @@
 import { GeoBuilder } from '../../geo';
 import type { CampusContext } from '../context';
-import { buildFacades } from './facade';
+import { backGateSolids, buildBackGate } from './backGate';
+import { buildFacades, rearSolids } from './facade';
 import { OUTLINE, WALL_TOP, toCampus, units } from './footprint';
 import { BlockKit, type BlockPart } from './kit';
 import { drawLobby, lobbySolids, type LobbyApart } from './lobby';
@@ -26,6 +27,7 @@ export function buildMainBlock(ctx: CampusContext): { shell: GeoBuilder; room: L
   buildPergola(k);
   buildProw(k);
   buildStairTurrets(k);
+  buildBackGate(k);
   buildRoof(k);
   k.close();
   const shell = new GeoBuilder();
@@ -34,6 +36,10 @@ export function buildMainBlock(ctx: CampusContext): { shell: GeoBuilder; room: L
   drawLobby(ctx.chunks.lobby, true, room);
   // Below level 3 the lobby is cut out of the walls that stop you (lobby.ts); over it the block is solid
   lobbySolids(k, ctx);
+  ctx.later(() => {
+    rearSolids(k);
+    backGateSolids(k, ctx);
+  });
   ctx.colliders.prism('building', OUTLINE.map(toCampus), units(HEIGHTS.floor + HEIGHTS.top), units(WALL_TOP));
   ctx.shade.skirt(OUTLINE.map(toCampus), 2.4, 0.62, 0.085);
   return { shell, room, fine: k.fine, parts: k.parts.sort((a, b) => a.tier - b.tier) };

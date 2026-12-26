@@ -13,6 +13,8 @@ import { buildMassing, type MainBlockGeometry } from './mainBlock/mainBlockLOD';
 import { buildNeighbours } from './neighbours';
 import { buildNewsStands } from './newsStands';
 import { buildProps } from './props';
+import { buildSkyline } from './skyline';
+import { buildSouth } from './south';
 import { buildSurroundings } from './surroundings';
 import { buildTerrain, offsetPolygon } from './terrain';
 import { buildVipCorner } from './vipCorner';
@@ -83,6 +85,8 @@ export function buildCampus(): CampusGeometry {
   buildCanteen(ctx);
   // the distant fields, treeline and far blocks (no paving, no colliders: they move no tree)
   buildSurroundings(ctx);
+  // the avenue, the big blocks round it and the village over the main road (all `later`: they move no tree)
+  buildSouth(ctx);
   // the main block's mesh in three stretches, so that its draw range can leave out either end: the close-up detail first, the lobby's shell last
   // (the whole room takes its place once you walk in). In that order the walls are there before the shell they hide: no pixel lights it for nothing
   const [fineCount, coreCount, shellCount] = [block.fine, ctx.chunks.mainBlock, block.shell].map((b) => b.triangleCount * 3);
@@ -93,7 +97,9 @@ export function buildCampus(): CampusGeometry {
   const chunks = Object.fromEntries(Object.entries(ctx.chunks).map(([id, b]) => [id, b.build()])) as Record<ChunkId, THREE.BufferGeometry>;
   const rails = ctx.rails.build();
   rails.deleteAttribute('surf');
-  const mainBlock: MainBlockGeometry = { near: chunks.mainBlock, fineCount, coreCount, shellCount, roomCount, far: buildMassing(), parts: block.parts };
+  const massing = buildMassing();
+  const farCount = massing.triangleCount * 3;
+  const mainBlock: MainBlockGeometry = { near: chunks.mainBlock, fineCount, coreCount, shellCount, roomCount, far: massing.append(buildSkyline()).build(), farCount, parts: block.parts };
   cache = { chunks, mainBlock, rails, shade: ctx.shade.build(), water: buildWater(), collider: ctx.colliders.build(), thinCollider: ctx.thin.build(), solids: ctx.solids, context: ctx };
   return cache;
 }

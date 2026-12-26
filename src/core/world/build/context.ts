@@ -96,6 +96,11 @@ export class CampusContext {
    * not there, then the finished plan is filtered against them: adding a place no longer moves every tree on campus (foliage.ts)
    */
   readonly late = { paved: new Set<readonly P2[]>(), solids: new Set<Solid>() };
+  /**
+   * The other way round: blocks that are no longer there, but were when those trees were first rolled (south/shell.ts FORMER_BLOCKS). Only the early
+   * site test still sees them, so taking a stand-in away moves no tree either
+   */
+  readonly gone: { paved: Array<readonly P2[]>; solids: Solid[] } = { paved: [], solids: [] };
 
   get solids(): Solid[] {
     return [...this.colliders.solids, ...this.thin.solids];
@@ -121,7 +126,8 @@ export class CampusContext {
     const probes: P2[] = margin
       ? [[x, z], [x + margin, z], [x - margin, z], [x, z + margin], [x, z - margin], [x + t, z + t], [x - t, z + t], [x + t, z - t], [x - t, z - t]]
       : [[x, z]];
-    return this.paved.some((area) => !(early && this.late.paved.has(area)) && probes.some(([px, pz]) => pointInPolygon(px, pz, area)));
+    const covers = (area: readonly P2[]) => probes.some(([px, pz]) => pointInPolygon(px, pz, area));
+    return this.paved.some((area) => !(early && this.late.paved.has(area)) && covers(area)) || (early && this.gone.paved.some(covers));
   }
 
   /** A cut-out band along a path: 8 iron pickets per tile of `pitch`, or 8 white balusters (pitch about 2.2 for one every 0.27) */

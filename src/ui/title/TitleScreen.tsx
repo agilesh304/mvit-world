@@ -8,6 +8,7 @@ import { SoundButton } from '../SoundButton';
 import { ScreenButton } from '../ScreenButton';
 import { MusicSlider } from '../MusicSlider';
 import { soundtrack } from '../../core/audio/soundtrack';
+import { OSM_CREDIT, OSM_LINK } from '../../core/world/south/osmRoads';
 import { VisitPill } from '../VisitPill';
 import { InAppHint } from './InAppHint';
 
@@ -165,6 +166,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
           <div className="title-foot-end">
             <VisitPill />
             <span className="title-version">{t.version}</span>
+            <span className="title-osm">{OSM_CREDIT}</span>
           </div>
         </div>
       </div>
@@ -217,7 +219,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
               {panel === 'credits' && (
                 <ul className="flex flex-col gap-2.5">
                   {t.credits.lines.map((l) => (
-                    <li key={l} className="tac-card text-[13px] leading-snug">{l}</li>
+                    <li key={l} className="tac-card text-[13px] leading-snug">
+                      {l.split(OSM_CREDIT).map((part, i) => (
+                        <React.Fragment key={part}>
+                          {i > 0 && <a href={OSM_LINK} target="_blank" rel="noopener noreferrer" className="underline">{OSM_CREDIT}</a>}
+                          {part}
+                        </React.Fragment>
+                      ))}
+                    </li>
                   ))}
                 </ul>
               )}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, BLUE_SHEDS, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
+  APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, BACK_GATE, BLUE_SHEDS, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
   MAIN_BLOCK_OUTLINE, MAIN_BLOCK_PROW, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, STAIR_TOWERS, SPORTS_GROUND,
   SPORTS_GROUND_SPEC, splinePoints, type DistrictZone,
 } from '../core/world/layout';
@@ -10,6 +10,10 @@ import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
 import { PEN_BENCH } from '../core/world/penBench';
 import { nearestPlayable, travelTo, type Playable } from '../core/world/playables';
 import type { P2 } from '../core/world/geo';
+import { ARCH_GATE, AVENUE_PATH, AVENUE_WIDTH, FLOORS, GATE_HALF, GATE_PLANTERS, HOSPITAL, PLAZA, ROAD_END, SECTION, TEMPLE, WEST_ROAD_END, atHospital, avenueSide, avenueTrees } from '../core/world/south/avenue';
+import { OSM_CREDIT, OSM_ROADS } from '../core/world/south/osmRoads';
+import { EAST_POND, SHELL_LANES, SOUTH_BLOCKS, shellFootprints } from '../core/world/south/shell';
+import { YARD, YARD_PAVING } from '../core/world/south/yard';
 import { toCampus } from '../core/world/build/mainBlock/footprint';
 import { BENCHES, BOARD, CORRIDORS, DESK_BACK, DESK_FRONT, GLASS_LINES, INNER_COLUMNS, LIFT_HALL, LIFT_WALL, NAME_WALL, RING, ROOM } from '../core/world/build/mainBlock/lobbyPlan';
 import { WING_COLOURS } from '../core/data/mainBlockRooms';
@@ -18,15 +22,49 @@ type LivePosition = React.MutableRefObject<{ x: number; y: number; z: number }>;
 
 const pts = (p: readonly P2[]) => p.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ');
 
+/** The roads outside and the village, each kind as one path: they never change, and there are many of them */
+const line = (p: readonly P2[], close = '') => `M${p.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join('L')}${close}`;
+const OUTSIDE = {
+  lanes: [...OSM_ROADS.filter((r) => r.rank === 0).map((r) => r.path), ...SHELL_LANES.map((l) => l.path)].map((p) => line(p)).join(''),
+  roads: OSM_ROADS.filter((r) => r.rank > 0).map((r) => line(r.path)).join(''),
+  avenue: line(AVENUE_PATH),
+  brick: line(avenueSide((SECTION.kerb + SECTION.wall) / 2, PLAZA.z1, ROAD_END, 8)),
+  /** the junction's concrete, the hospital's south yard, the forecourt, the gate's mouth */
+  floors: [FLOORS.junction, FLOORS.yard, FLOORS.forecourt, [...GATE_PLANTERS.west, ...[...GATE_PLANTERS.east].reverse()]].map((p) => line(p, 'Z')).join(''),
+  houses: shellFootprints().filter((f) => f.id.startsWith('house') || f.id === 'rusi' || f.id === 'melting-mouth').map((f) => line(f.pts, 'Z')).join(''),
+};
+const AVENUE_TREETOPS = avenueTrees(1);
+/** The college's plaza, and the hospital's canopy over its deck */
+const COLLEGE_PLAZA = pts([...avenueSide(SECTION.kerb, PLAZA.z0, PLAZA.z1, 10), [0, PLAZA.z1], [0, PLAZA.z0]]);
+const PONDS = [...PLAZA.ponds.map((p) => p.edge), ...PLAZA.beds.filter((b) => b.kind === 'lotus').map((b) => Array.from({ length: 8 }, (_, i): P2 => [b.x + b.r * Math.cos(((i + 0.5) * Math.PI) / 4), b.z + b.r * Math.sin(((i + 0.5) * Math.PI) / 4)]))].map((p) => line(p, 'Z')).join('');
+/** The brick yard round the globe; before the college's wall the rose tower, the white stairs and the east wing's round end, then the terracotta frame */
+const YARD_BRICKS = Object.values(YARD_PAVING).map((p) => line(p, 'Z')).join('');
+const YARD_BLOCKS = [YARD.tower, YARD.stairs, YARD.round].map((q) => { const z1 = 'z1' in q ? q.z1 : YARD.wall; return `M${q.x0},${q.z0}H${q.x1}V${z1}H${q.x0}Z`; }).join('');
+const YARD_FRAME = line([[YARD.frame.east, YARD.frame.z], [YARD.frame.x, YARD.frame.z], [YARD.frame.x, YARD.frame.south]]);
+const CANOPY = pts([atHospital(-HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, 1.6), atHospital(-HOSPITAL.half, 1.6)]);
+
 /** The plan itself, drawn from the same measurements as the 3D campus (the film's map in the corner draws it too: teaser/FilmCompositor.ts) */
 export const CampusPlan: React.FC = React.memo(() => {
-  const roads = useMemo(() => ROAD_SPLINES.map((r) => ({ id: r.id, d: pts(splinePoints(r.points, 40)), w: r.width })), []);
+  const roads = useMemo(() => ROAD_SPLINES.map((r) => ({ id: r.id, d: pts(splinePoints(r.points, 40).filter((p) => r.id !== 'west-road' || p[1] < WEST_ROAD_END)), w: r.width })), []);
   const [ax, , az] = AUDITORIUM_SPEC.position;
   const [aw, ad] = AUDITORIUM_SPEC.colliderSize;
   return (
     <g strokeLinejoin="round">
-      <rect x={-160} y={-260} width={340} height={420} fill="#7d8f5c" />
+      <rect x={-260} y={-300} width={520} height={600} fill="#7d8f5c" />
+      <g fill="none" stroke="#59605f">
+        <path d={OUTSIDE.lanes} strokeWidth={3.4} stroke="#6d716c" />
+        <path d={OUTSIDE.roads} strokeWidth={6.4} />
+        <path d={OUTSIDE.floors} fill="#6d716c" stroke="none" />
+        <path d={OUTSIDE.brick} strokeWidth={SECTION.wall - SECTION.kerb} stroke="#a9705e" />
+        <path d={OUTSIDE.avenue} strokeWidth={AVENUE_WIDTH} />
+      </g>
+      <path d={OUTSIDE.houses} fill="#c5b99f" />
+      <polygon points={COLLEGE_PLAZA} fill="#dbc7a0" />
+      <polygon points={pts(EAST_POND)} fill="#4d8a8c" />
       <polygon points={pts(PARK_SPEC.outline)} fill="#8fa566" />
+      <path d={YARD_BRICKS} fill="#dbc7a0" />
+      <circle cx={PARK_SPEC.statue[0]} cy={PARK_SPEC.statue[2]} r={PARK_SPEC.plazaRadius} fill="#dbc7a0" />
+      <circle cx={PARK_SPEC.statue[0]} cy={PARK_SPEC.statue[2]} r={YARD.island} fill="#8fa566" stroke="#f6f3ec" strokeWidth={0.5} />
       <polygon points={pts(GAZEBO_GARDEN)} fill="#8fa566" />
       <polygon points={pts(BUS_YARD_LOT)} fill="#d8c19a" />
       <polygon points={pts(SPORTS_GROUND)} fill="#b8754c" stroke="#9aa35e" strokeWidth={2.4} />
@@ -48,14 +86,26 @@ export const CampusPlan: React.FC = React.memo(() => {
       <circle r={COURTYARD_SPEC.outerRadius} fill="#dbb796" />
       <circle r={COURTYARD_SPEC.curbRadius} fill="#8fa566" />
       <circle r={1.8} fill="#6c7377" />
-      {[...HOSTEL_BLOCKS, ...NORTH_HOSTEL_BLOCKS, ...OTHER_BLOCKS].map((b) => (
+      {[...HOSTEL_BLOCKS, ...NORTH_HOSTEL_BLOCKS, ...OTHER_BLOCKS, ...SOUTH_BLOCKS].map((b) => (
         <polygon key={b.id} points={pts(b.pts)} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
       ))}
+      <path d={YARD_BLOCKS} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
+      <path d={YARD_FRAME} fill="none" stroke="#b4573a" strokeWidth={1.2} />
+      <rect x={YARD.canteen.x0} y={YARD.canteen.z0} width={YARD.canteen.x1 - YARD.canteen.x0} height={YARD.wall - YARD.canteen.z0} fill="#1f7a45" stroke="#f6f3ec" strokeWidth={0.5} />
+      <polygon points={CANOPY} fill="#6b7073" />
+      <rect x={TEMPLE.x0} y={TEMPLE.z0} width={TEMPLE.x1 - TEMPLE.x0} height={TEMPLE.z1 - TEMPLE.z0} fill="#e2b04a" stroke="#f6f3ec" strokeWidth={0.6} />
+      <path d={PONDS} fill="#5f8f5a" stroke="#3a4046" strokeWidth={0.5} />
+      <circle cx={PLAZA.fountain.x} cy={PLAZA.fountain.z} r={PLAZA.fountain.r} fill="#5f8f5a" stroke="#3a4046" strokeWidth={0.5} />
+      {AVENUE_TREETOPS.map((t) => (
+        <circle key={`${t.x},${t.z}`} cx={t.x} cy={t.z} r={1.9} fill="#5f7f3c" />
+      ))}
+      <rect x={-GATE_HALF} y={-ARCH_GATE.depth / 2 - 0.4} width={GATE_HALF * 2} height={ARCH_GATE.depth + 0.8} fill="#b4573a" transform={`translate(${ARCH_GATE.x} ${ARCH_GATE.z}) rotate(${(-ARCH_GATE.rot * 180) / Math.PI})`} />
       <polygon points={pts(MAIN_BLOCK_OUTLINE)} fill="#f6f3ec" stroke="#8e9794" strokeWidth={0.8} />
       {STAIR_TOWERS.map((t) => (
         <circle key={`${t.x}`} cx={t.x} cy={t.z} r={t.r} fill="#f6f3ec" stroke="#8e9794" strokeWidth={0.8} />
       ))}
       <polygon points={pts(MAIN_BLOCK_PROW)} fill="#8a1f33" />
+      <polygon points={pts(BACK_GATE.outline)} fill="#8a1f33" />
       <circle cx={ROTUNDA_SPEC.position[0]} cy={ROTUNDA_SPEC.position[2]} r={ROTUNDA_SPEC.discRadius} fill="#8a1f33" />
       <rect x={ax - aw / 2} y={az - ad / 2} width={aw} height={ad} fill="#31566e" />
       <circle cx={GAZEBO_SPEC.position[0]} cy={GAZEBO_SPEC.position[2]} r={3.6} fill="#f2e8cf" stroke="#b5634a" strokeWidth={0.8} />
@@ -233,7 +283,10 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
 const LABEL: Record<DistrictZone['id'], [number, number, 'start' | 'middle' | 'end']> = {
   courtyard: [0, 7, 'middle'], main_block: [2, 8, 'start'], auditorium: [0, 1.6, 'middle'], open_ground: [0, 0, 'middle'], bus_yard: [0, 1.6, 'middle'], entrance: [8, 7.5, 'start'],
   pond: [0, 1.6, 'middle'], central_park: [4, 4, 'middle'], gazebo: [-3, 12, 'end'], parking: [-6, 1.6, 'end'], canteen: [-5, 1.6, 'end'],
+  avenue: [7, 4, 'start'],
 };
+/** What the big map shows: the campus, or from the avenue the avenue with the campus's near half */
+const PANEL_VIEW = { campus: '-78 -194 208 266', avenue: '-140 -66 208 266' } as const;
 
 interface MapPanelProps {
   playerPosRef: LivePosition;
@@ -261,7 +314,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
         onClick={(e) => e.stopPropagation()}
         className="map-panel panel flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-b-none sm:max-h-[86vh] sm:w-auto sm:max-w-[860px] sm:flex-row sm:rounded-b-[14px]"
       >
-        <svg viewBox="-78 -194 208 266" className="block h-[42dvh] min-h-0 w-full bg-[#7d8f5c] sm:h-[min(78vh,680px)] sm:w-auto" aria-hidden="true">
+        <svg viewBox={currentId === 'avenue' ? PANEL_VIEW.avenue : PANEL_VIEW.campus} className="block h-[42dvh] min-h-0 w-full bg-[#7d8f5c] sm:h-[min(78vh,680px)] sm:w-auto" aria-hidden="true">
           <CampusPlan />
           {DISTRICTS.map((d) => {
             const [dx, dy, anchor] = LABEL[d.id];
@@ -328,6 +381,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({ playerPosRef, headingDeg, cu
             ))}
           </ul>
           </div>
+          <p className="text-steel-dim mt-2 text-[11px]">{OSM_CREDIT}</p>
         </div>
       </div>
     </div>

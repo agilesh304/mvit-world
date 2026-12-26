@@ -1,9 +1,11 @@
 import { SURF, polygonArea, type P2 } from '../geo';
 import {
-  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_SPEC, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT_SEGMENTS,
+  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_ANNEX, AVENUE_SPEC, BACK_GATE, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT_SEGMENTS,
   PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT_SEGMENTS, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT,
   splinePoints, walkableEdges,
 } from '../layout';
+import { WEST_ROAD_END } from '../south/avenue';
+import { BRICKS } from '../south/yard';
 import type { CampusContext } from './context';
 
 export const circle = (cx: number, cz: number, r: number, seg = 24, a0 = 0, a1 = Math.PI * 2): P2[] =>
@@ -73,14 +75,19 @@ export function buildTerrain(ctx: CampusContext): void {
   ctx.pave(offsetPolygon(shore, 0.8));
 
   // Dusty shoulders first, then kerbs and carriageways, each road a hair above the previous one
-  const roads = ROAD_SPLINES.map((r) => ({ ...r, path: splinePoints(r.points, r.samples) }));
-  roads.forEach((r, i) => b.mat(SURF.EARTH, EARTH).ribbon(r.path, r.width + 3.6, 0.012 + i * 0.002));
-  roads.forEach((r, i) => b.mat(SURF.CONCRETE, KERB).ribbon(r.path, r.width + 0.7, 0.03 + i * 0.002));
+  const roads = ROAD_SPLINES.map((r) => {
+    const path = splinePoints(r.points, r.samples);
+    // south of the junction the avenue has the way, where the satellite has it (south/avenue.ts): the west road is drawn as far as that, the park road up to it
+    const drawn = r.id === 'west-road' ? path.filter((p) => p[1] < WEST_ROAD_END) : r.id === 'park-east-road' ? path.filter((p) => p[0] > -25) : path;
+    return { ...r, path, drawn };
+  });
+  roads.forEach((r, i) => b.mat(SURF.EARTH, EARTH).ribbon(r.drawn, r.width + 3.6, 0.012 + i * 0.002));
+  roads.forEach((r, i) => b.mat(SURF.CONCRETE, KERB).ribbon(r.drawn, r.width + 0.7, 0.03 + i * 0.002));
   b.mat(SURF.CONCRETE, '#b9b2a4').poly(JUNCTION_PLAZA, 0.046);
   roads.forEach((r, i) =>
-    b.mat(r.surface === 'asphalt' ? SURF.ASPHALT : SURF.CONCRETE, r.surface === 'asphalt' ? '#6b6964' : '#b4ac9c').ribbon(r.path, r.width, 0.05 + i * 0.004)
+    b.mat(r.surface === 'asphalt' ? SURF.ASPHALT : SURF.CONCRETE, r.surface === 'asphalt' ? '#6b6964' : '#b4ac9c').ribbon(r.drawn, r.width, 0.05 + i * 0.004)
   );
-  roads.forEach((r) => ctx.pave(ribbonOutline(r.path, r.width + 0.8)));
+  roads.forEach((r) => ctx.pave(ribbonOutline(r.id === 'west-road' ? r.drawn : r.path, r.width + 0.8)));
   ctx.pave(JUNCTION_PLAZA);
 
   // Forecourt: grey pavers from the wings to the gate, with kerbed lawns by the rotunda
@@ -149,6 +156,13 @@ export function buildTerrain(ctx: CampusContext): void {
   const strip: P2[] = [[kx - kw / 2, kz - kd / 2], [kx + kw / 2, kz - kd / 2], [kx + kw / 2, kz + kd / 2], [kx - kw / 2, kz + kd / 2]];
   b.mat(SURF.PAVER, '#c9a878').poly(strip, 0.034);
   ctx.pave(strip);
+  // The brick path from the avenue to the Main Block's back gate
+  ctx.later(() => {
+    const path = splinePoints(BACK_GATE.path, 16);
+    b.mat(SURF.PAVER, '#b98f74').ribbon(path, BACK_GATE.pathWidth, 0.042);
+    b.mat(SURF.PAVER, '#b98f74').poly(BACK_GATE.apron, 0.046);
+    ctx.pave(ribbonOutline(path, BACK_GATE.pathWidth), BACK_GATE.apron);
+  });
 
   // Central park: lawns, sandy plaza, paths, flower beds
   b.mat(SURF.GRASS, LAWN).poly(PARK_SPEC.outline, 0.018);
@@ -159,8 +173,8 @@ export function buildTerrain(ctx: CampusContext): void {
     if (!p.old) b.ribbon(path, p.width, 0.034); // replaced by PARK_WALKS (frontCampus.ts), kept as a no-tree zone
     ctx.pave(ribbonOutline(path, p.width));
   }
-  b.mat(SURF.CONCRETE, '#cfc8ba').ring(sx, sz, PARK_SPEC.plazaRadius, PARK_SPEC.plazaRadius + 0.45, 0.05, 32);
-  b.mat(SURF.EARTH, '#cdb48c').ring(sx, sz, 0, PARK_SPEC.plazaRadius, 0.044, 32);
+  // brick round the globe's island: the yard before the college goes on from it (globeYard.ts)
+  b.mat(SURF.PAVER, BRICKS).ring(sx, sz, 0, PARK_SPEC.plazaRadius + 0.45, 0.044, 32);
   ctx.pave(circle(sx, sz, PARK_SPEC.plazaRadius + 0.4, 20));
 
   // Walkable ground and the invisible edge of the explorable area: the campus and the annex round the sports ground
@@ -169,7 +183,8 @@ export function buildTerrain(ctx: CampusContext): void {
   for (const [x0, z0, x1, z1, ox, oz] of walkableEdges()) {
     // one unit thick, outside the edge, and one unit longer at each end so that corners close
     const [cx, cz] = [(x0 + x1) / 2 + ox * 0.5, (z0 + z1) / 2 + oz * 0.5];
-    ctx.colliders.box('bounds', cx, cz, ox ? 1 : x1 - x0 + 1, oz ? 1 : z1 - z0 + 1, -1, 12);
+    // down at the main road the camera may look over the edge (it has a stop of its own there: south.ts)
+    (z0 === z1 && z0 === AVENUE_ANNEX.maxZ ? ctx.thin : ctx.colliders).box('bounds', cx, cz, ox ? 1 : x1 - x0 + 1, oz ? 1 : z1 - z0 + 1, -1, 12);
   }
 }
 

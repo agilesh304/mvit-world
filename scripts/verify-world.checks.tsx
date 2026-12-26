@@ -29,6 +29,7 @@ import { DIRECTORY, FLOOR_IDS, LOBBY_BOARD, WING_COLOURS, WING_IDS, roomLabel, w
 import { LOBBY_TAPS, WING_TAPS } from '../src/core/world/LobbyLayer';
 import { MainBlockTease } from '../src/ui/classroom/MainBlockTease';
 import { TUNED } from '../src/core/world/build/mainBlock/mainBlockOverrides';
+import { RED as GATE_RED } from '../src/core/world/build/mainBlock/backGate';
 import { LAMP_EDGE, LOBBY_LAMPS_GLSL, insideLamps } from '../src/core/world/lobbyLamps';
 import { DirectoryWindow } from '../src/ui/mainBlock/DirectoryWindow';
 import { LiftWindow } from '../src/ui/mainBlock/LiftWindow';
@@ -37,7 +38,7 @@ import * as BLOCK_LOD from '../src/core/world/build/mainBlock/mainBlockLOD';
 import { PORCH, PORCH_SHRUBS } from '../src/core/world/build/mainBlock/tower';
 import { surveyShot } from '../src/core/world/surveyCamera';
 import { BENCH_POST_Z } from '../src/core/world/build/props';
-import { AUD, DINING, HALL_HALF } from '../src/core/world/build/auditorium';
+import { AUD, DINING, HALL_HALF, slopeY } from '../src/core/world/build/auditorium';
 import { CampusWorld } from '../src/core/world/CampusWorld';
 import { createCampusScene } from '../src/core/world/campusScene';
 import {
@@ -307,6 +308,9 @@ import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
 import { newYearFunChecks } from './verify-newyearfun.checks';
 import { opsChecks } from './verify-ops.checks';
+import { southChecks, type AreaCalls } from './verify-south.checks';
+import { AVENUE_ANNEX, BACK_GATE } from '../src/core/world/layout';
+import { FORECOURT_PALMS, avenueAt, avenueTrees } from '../src/core/world/south/avenue';
 import { xmasFunChecks, type FunBudget } from './verify-xmasfun.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -508,6 +512,10 @@ configureSunShadow(sun, 2048);
 const stops: Array<{ name: string; p: readonly [number, number, number] }> = [{ name: 'spawn', p: PLAYER_SPAWN.position }, ...DISTRICTS.map((d) => ({ name: d.label, p: d.teleportPos }))];
 // and a grid over the whole map, because the dearest view is not always at a destination
 for (let x = WALKABLE_EXTENT.minX + 6; x < WALKABLE_EXTENT.maxX; x += 10) for (let z = WALKABLE_EXTENT.minZ + 6; z < WALKABLE_EXTENT.maxZ; z += 10) if (inWalkable(x, z)) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
+// down the middle of the avenue as well, to the barricades: the grid only touches its verges
+for (let z = 72; z < AVENUE_ANNEX.maxZ; z += 12) stops.push({ name: `avenue ${z}`, p: [avenueAt(z).x, 0.9, z] });
+/** The same worst frames by part of the map: MVIT, and the avenue from the park road to the main road (verify-south.checks.ts) */
+const areaCalls = { Full: {}, Fast: {} } as AreaCalls;
 const heaviest: Record<string, number> = {};
 /** each tier's busiest view and busiest frame with the shadow redraw, avatars included (the 50-player room check reads them) */
 const worstCalls: Record<string, { view: number; frame: number }> = {};
@@ -539,7 +547,9 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   sleighTiers.fast.visible = scene === low;
   nyTiers.full.visible = scene === full;
   nyTiers.fast.visible = scene === low;
+  const areas = (areaCalls[scene === full ? 'Full' : 'Fast'] = { mvit: { ordinary: 0, christmas: 0, newYear: 0, pongal: 0 }, avenue: { ordinary: 0, christmas: 0, newYear: 0, pongal: 0 } });
   for (const { name, p: [x, , z] } of stops) {
+    const area = areas[z > 66 && x < AVENUE_ANNEX.maxX ? 'avenue' : 'mvit'];
     stoneAtWorst(x);
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
@@ -579,10 +589,12 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       if (!yaw && shadow.calls > profile.shadowCalls) Object.assign(profile, { shadowCalls: shadow.calls, shadowAt: name, shadow: shadow.names });
       refresh.calls = Math.max(refresh.calls, calls + shadow.calls);
       const names = [...x2.names, ...(shadow.names ?? [])];
-      seasonal.newYear = Math.max(seasonal.newYear, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh']) + HERO_REMOTES);
-      seasonal.plain = Math.max(seasonal.plain, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + HERO_REMOTES);
+      const [onNewYear, onPlain] = [calls + shadow.calls - less(names, ['christmas-decor', 'sleigh']) + HERO_REMOTES, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + HERO_REMOTES];
+      seasonal.newYear = Math.max(seasonal.newYear, onNewYear);
+      seasonal.plain = Math.max(seasonal.plain, onPlain);
       const harvest = cost(pongalGroup, cam);
       const onPongal = calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + harvest.calls + pongalShadow + HERO_REMOTES;
+      Object.assign(area, { ordinary: Math.max(area.ordinary, onPlain), christmas: Math.max(area.christmas, calls + shadow.calls + HERO_REMOTES), newYear: Math.max(area.newYear, onNewYear), pongal: Math.max(area.pongal, onPongal) });
       if (onPongal > seasonal.pongal) Object.assign(seasonal, { pongal: onPongal, pongalAt: `${name}, ${dist} back` });
       seasonal.pongalParts = Math.max(seasonal.pongalParts, harvest.calls + pongalShadow);
       seasonal.pongalTris = Math.max(seasonal.pongalTris, tris + harvest.tris); // over the Christmas campus's own: more than the day has
@@ -737,6 +749,24 @@ check('every destination can be walked to from the gate', unreachable.length ===
   const gap: string[] = [];
   for (let x = -13; x <= 13; x += 1) if (!standAt(ax + x * s, az + ((v.wallZ + v.floorZ) / 2) * s, v.floorY * s, 0.6)) gap.push((ax + x * s).toFixed(0));
   check('auditorium: the shaded veranda can be walked from end to end', gap.length === 0, gap.length ? `blocked at x ${gap.join(', ')}` : '');
+  // The balcony photo: the roof is highest over the avenue and falls to the back in one straight slope. Read off the drawn triangles, along the middle of the hall
+  const [roof, cover] = [campus.chunks.auditorium.attributes.position, campus.chunks.auditorium.index!];
+  const line = Array.from({ length: 24 }, (_, i): [number, number] => [1.5 - (i * 10) / 23, 0]);
+  for (let i = 0; i < cover.count; i += 3) {
+    const [[x0, y0, z0], [x1, y1, z1], [x2, y2, z2]] = [0, 1, 2].map((k) => { const v = cover.getX(i + k); return [(roof.getX(v) - ax) / s, roof.getY(v) / s, (roof.getZ(v) - az) / s]; });
+    const area = (x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0);
+    if (Math.abs(area) < 1e-6 || Math.min(x0, x1, x2) > 9 || Math.max(x0, x1, x2) < -9) continue;
+    for (const p of line) for (const x of [-8.3, -4.1, 0.1, 4.3, 8.5]) {
+      const u = ((x - x0) * (z2 - z0) - (x2 - x0) * (p[0] - z0)) / area;
+      const w = ((x1 - x0) * (p[0] - z0) - (x - x0) * (z1 - z0)) / area;
+      if (u >= 0 && w >= 0 && u + w <= 1) p[1] = Math.max(p[1], y0 + (y1 - y0) * u + (y2 - y0) * w);
+    }
+  }
+  const rises = line.filter(([, y], i) => i > 0 && y > line[i - 1][1] - 0.005).map(([z]) => z.toFixed(1));
+  const [peak, eave] = [line[0][1], line[line.length - 1]];
+  check('auditorium: the roof falls from its shoulder over the avenue to a low eave at the back, one straight slope of 5 to 10 degrees (the balcony photo)',
+    rises.length === 0 && peak - eave[1] > 1 && eave[1] > AUD.wallTopY && AUD.slope > (5 * Math.PI) / 180 && AUD.slope < (10 * Math.PI) / 180 && Math.abs(slopeY(0) - slopeY(-4) - 4 * Math.tan(AUD.slope)) < 1e-6,
+    rises.length ? `rises again at z ${rises.join(', ')}` : `${(peak * s).toFixed(1)} high over the avenue, ${(eave[1] * s).toFixed(1)} at the back`);
 }
 {
   const dist = (p: readonly [number, number, number], q: readonly [number, number, number]) => Math.hypot(p[0] - q[0], p[2] - q[1]);
@@ -973,9 +1003,10 @@ const buildings = solids.filter((s) => s.tag === 'building' || s.tag === 'audito
 for (const density of [1, 0.78, 0.65]) {
   const plan = buildFoliagePlan(context, density);
   const bad = { paving: 0, road: 0, building: 0, sightline: 0, pond: 0 };
+  const inBeds = [...avenueTrees(1).map((a) => [a.x, a.z] as const), ...FORECOURT_PALMS];
   const trees = [...plan.near, ...plan.far].map((p) => ({ ...p, crown: 1.9 * p.s })).concat(plan.palms.map((p) => ({ ...p, crown: 0.9 * p.s })));
   for (const t of trees) {
-    if (context.isPaved(t.x, t.z, 0.28)) bad.paving++;
+    if (context.isPaved(t.x, t.z, 0.28) && !inBeds.some(([x, z]) => x === t.x && z === t.z)) bad.paving++; // the avenue's stand in pits in its brick, the forecourt's palms in its beds
     if (roadClearance(t.x, t.z) < 0.2) bad.road++;
     if (buildings.some((s) => distToSolid(t.x, t.z, s) < t.crown)) bad.building++;
     if (inGateSightline(t.x, t.z)) bad.sightline++;
@@ -8052,7 +8083,7 @@ console.log('\n== The measured main block ==');
   interface Tri { pts: Array<[number, number, number]>; n: [number, number, number]; c: [number, number, number]; y0: number; y1: number; wide: number; hue: string; surf: number }
   const near = campus.mainBlock.near;
   const [P, C, SF, I] = [near.attributes.position, near.attributes.color, near.attributes.surf, near.index!];
-  const HUES = Object.fromEntries((['yellow', 'maroon', 'grey', 'white'] as const).map((k) => [k, new THREE.Color(BLOCK_PAINT[k])]));
+  const HUES: Record<string, THREE.Color> = { ...Object.fromEntries((['yellow', 'maroon', 'grey', 'white'] as const).map((k) => [k, new THREE.Color(BLOCK_PAINT[k])])), gate: new THREE.Color(GATE_RED) };
   const SLOT_INK = new THREE.Color('#2e2917');
   const hueOf = (v: number): string => {
     const [r, g, b] = [C.getX(v), C.getY(v), C.getZ(v)];
@@ -8199,6 +8230,22 @@ console.log('\n== The measured main block ==');
   check('the porch steps, the glass doorway, the canopy zone and the doorway under the stack can all be walked',
     climbed && !!doorAt && Math.abs(doorAt[2] - J.levels.plinthY * T) < 0.08 && under.every((u) => !!reachable(u)) && !!reachable(stackIn),
     [climbed ? '' : 'steps', doorAt ? '' : 'doorway', under.every((u) => !!reachable(u)) ? '' : 'canopy', reachable(stackIn) ? '' : 'stack doorway'].filter(Boolean).join(', ') || `lobby floor at ${doorAt![2].toFixed(2)}`);
+  // ---- The back gate, opposite the auditorium: up the brick path from the avenue, up its steps, to the doors under the red tower, and nothing grown in the way
+  const [gx, gz] = BACK_GATE.door;
+  const [px, pz] = BACK_GATE.foot;
+  const [hallX, , hallZ] = AUDITORIUM_SPEC.position;
+  const onPath = BACK_GATE.path.slice(0, -1).flatMap((a, i) => { const b = BACK_GATE.path[i + 1]; return [0, 0.25, 0.5, 0.75].map((t): J2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); });
+  const shut = [...onPath, BACK_GATE.foot].filter((q) => !reachable(q));
+  const step = Math.hypot(gx - px, gz - pz);
+  const porch = [0.6, 1.2, 2].map((d): J2 => [gx + ((px - gx) * d) / step, gz + ((pz - gz) * d) / step]);
+  const high = porch.every((q) => { const w = reachable(q); return w && Math.abs(w[2] - J.levels.plinthY * T) < 0.08; });
+  const ring = BACK_GATE.outline.map(([x, z]) => metres(x, z));
+  const [rx0, rx1] = [Math.min(...ring.map((q) => q[0])) - 0.1, Math.max(...ring.map((q) => q[0])) + 0.1];
+  const [rz0, rz1] = [Math.min(...ring.map((q) => q[1])) - 0.1, Math.max(...ring.map((q) => q[1])) + 0.1];
+  const red = tris.filter((t) => t.hue === 'gate' && t.y0 > 4 && t.c[0] > rx0 && t.c[0] < rx1 && t.c[2] > rz0 && t.c[2] < rz1);
+  check('the red tower of the back gate stands on the block\'s rear opposite the auditorium, four balconies up to the roof, and its porch is walked up to from the avenue',
+    Math.abs(gx - hallX) < HALL_HALF * AUDITORIUM_SPEC.scale && gz > hallZ && pz < gz && red.length > 40 && Math.max(...red.map((t) => t.y1)) > BLOCK.WALL_TOP - 1 && shut.length === 0 && high,
+    shut.length ? `blocked at ${shut.map((q) => q.map((v) => v.toFixed(1)).join(', ')).join('; ')}` : high ? `${red.length} triangles of red, doors at (${gx.toFixed(1)}, ${gz.toFixed(1)})` : 'no way up to the porch');
   const own = solids.filter((s) => s.tag === 'building' && s.pts.some(([x, z]) => { const [mx, mz] = metres(x, z); return Math.hypot(mx, mz) < 75 && mx < 30; }));
   check('its collisions are simple prisms, never the drawn mesh', own.length > 10 && own.length < 80 && own.reduce((n, s) => n + s.pts.length, 0) < 900, `${own.length} prisms, ${num(own.reduce((n, s) => n + s.pts.length, 0))} corners`);
 
@@ -9951,6 +9998,8 @@ console.log('\n== Christmas week: Three Santas, the parcel, the carol ==');
 xmasFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet));
 console.log('\n== New Year 2027 activities: the World Countdown, Tomorrow\'s Daily, Chai Cheers, Arrear Clearance ==');
 newYearFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet), walkable);
+console.log('\n== South of the junction: the avenue, the public roads, the swap ==');
+southChecks(check, { full, low, walkable, solids, trunks: trunks.length, areas: areaCalls, lobby: funBudget.lobby, zoned: [steam, restingPens, pattaniMesh, ...guardMeshes, stoneBudget, stoneMarks, rainBudget, sheruTiers.full], season: [christmas.decor, christmas.lights] });
 console.log('\n== The owner\'s /ops page, its visit counter and the locked test links ==');
 pending.push(opsChecks(check, funBudget));
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment

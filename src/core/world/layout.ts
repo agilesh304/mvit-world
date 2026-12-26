@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { P2 } from './geo';
+import { EYE } from './build/mainBlock/mainBlockOverrides';
 import {
-  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, canopyAt, curveAt, fromTower, offWall, toCampus, units,
+  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, backGate, canopyAt, curveAt, fromTower, offWall, toCampus, units,
 } from './build/mainBlock/footprint';
 
 /**
@@ -12,7 +13,7 @@ import {
 export interface DistrictZone {
   id:
     | 'courtyard' | 'main_block' | 'auditorium' | 'open_ground' | 'entrance'
-    | 'pond' | 'central_park' | 'gazebo' | 'parking' | 'canteen' | 'bus_yard';
+    | 'pond' | 'central_park' | 'gazebo' | 'parking' | 'canteen' | 'bus_yard' | 'avenue';
   label: string;
   center: [number, number, number];
   radius: number;
@@ -33,7 +34,14 @@ export const WORLD_BOUNDS: Area = { minX: -52, maxX: 60, minZ: -152, maxZ: 64 };
  * joined to the first where they overlap (x 56..60, z -152..-126); the footpath crosses the road shoulder into it between the two red-roofed blocks
  */
 export const EAST_ANNEX: Area = { minX: 56, maxX: 128, minZ: -190, maxZ: -126 };
-export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX];
+/**
+ * The tree avenue south of the junction, down to the Arch Gate and the main road's shoulder (south/avenue.ts): a third rectangle, joined to the first
+ * at the park road (z 60..64), wide enough for the college's plaza. Inside it walls, hedges, planters and the barricades are what stops you, not its edge
+ */
+export const AVENUE_ANNEX: Area = { minX: -52, maxX: -0.6, minZ: 60, maxZ: 185 };
+/** The last strip of Central Park, up to the college's north wall: Nandhini Canteen and the court behind the terracotta frame (south/yard.ts) */
+export const YARD_ANNEX: Area = { minX: -0.6, maxX: 29.4, minZ: 60, maxZ: 67.6 };
+export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX, AVENUE_ANNEX, YARD_ANNEX];
 /** Box round everything walkable */
 export const WALKABLE_EXTENT: Area = {
   minX: Math.min(...WALKABLE_AREAS.map((a) => a.minX)),
@@ -172,6 +180,25 @@ export const STACK_DOORWAY = ((): { at: P2; out: P2 } => {
 export const MAIN_BLOCK_OUTLINE: P2[] = OUTLINE.map(toCampus);
 /** The one-storey maroon prow round A's outer corner */
 export const MAIN_BLOCK_PROW: P2[] = PROW.map(toCampus);
+
+/**
+ * The back gate on the block's rear, across the avenue from the auditorium (mainBlock/backGate.ts): the red tower's footprint, the middle of its doors, the
+ * foot of its steps, the brick path to it from the avenue (between two palms, past the end of the scooters, round the trees of the rear court) and the
+ * brick apron it ends on, which keeps the view of the tower open
+ */
+export const BACK_GATE = ((): { outline: P2[]; door: P2; foot: P2; path: Array<[number, number]>; pathWidth: number; apron: P2[] } => {
+  const { width, depth, tread } = EYE.backGate;
+  const at = (x: number, z: number) => toCampus(backGate(x, z));
+  const [fx, fz] = at(width / 2, depth + tread * 2);
+  return {
+    outline: [at(0, 0), at(0, depth), at(width, depth), at(width, 0)],
+    door: at(width / 2, 0),
+    foot: [fx, fz],
+    path: [[23.1, -59.2], [23.1, -53.2], [23.5, -49.6], [fx - 0.2, fz - 3.6], [fx, fz - 2]],
+    pathWidth: 1.9,
+    apron: [at(-1.9, depth - 0.4), at(-1.9, depth + 5.2), at(width + 3.4, depth + 5.2), at(width + 3.4, depth - 0.4)],
+  };
+})();
 
 export const STAIR_TOWERS: Array<{ x: number; z: number; r: number; h: number }> = TURRETS.map((t) => {
   const [x, z] = toCampus(t.p);
@@ -345,8 +372,9 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
     surface: 'concrete',
   },
   {
+    // past z 47 it is the avenue to the Arch Gate, drawn and paved by build/south.ts (south/avenue.ts keeps its measured line)
     id: 'west-road',
-    points: [[-31, 100], [-32, 66], [-34.2, 44], [-38.4, 30.5], [-42.6, 17], [-45.4, 2], [-46.4, -20], [-47, -61], [-47.2, -95], [-44.6, -125], [-40.6, -156], [-40, -200]],
+    points: [[-26.2, 99.1], [-26.2, 82], [-26.6, 74], [-28.7, 65.5], [-31.9, 56], [-34.2, 44], [-38.4, 30.5], [-42.6, 17], [-45.4, 2], [-46.4, -20], [-47, -61], [-47.2, -95], [-44.6, -125], [-40.6, -156], [-40, -200]],
     width: 5.6,
     samples: 64,
     surface: 'asphalt',
@@ -360,7 +388,7 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
   },
   {
     id: 'park-east-road',
-    points: [[-32.6, 62], [-20, 63.5], [-4, 62.8]],
+    points: [[-29.1, 62.2], [-20, 63.5], [-4, 62.8]],
     width: 4.0,
     samples: 10,
     surface: 'concrete',
@@ -569,12 +597,12 @@ export const PARK_SPEC = {
   plazaRadius: 7.2,
   outline: [[-21.4, 37.6], [-15.4, 31.4], [-7.6, 25.0], [1.4, 21.9], [13.0, 20.6], [23.0, 20.6], [23.4, 58.0], [-28.4, 58.6], [-28.0, 46.4]] as P2[],
   /**
-   * `old` paths are no longer drawn (a sweeping walk in `PARK_WALKS` replaces them) but still keep trees off their line, so the groves stay as
+   * `old` paths are no longer drawn (a sweeping walk in `PARK_WALKS` or the brick yard replaces them) but still keep trees off their line, so the groves stay as
    * they were rolled
    */
   paths: [
     { points: [[1.6, 20.6], [3.4, 27], [5.4, 33], [6.6, 39]], width: 4.0, old: true },
-    { points: [[13, 47.6], [18, 52], [23.2, 54.6]], width: 2.4 },
+    { points: [[13, 47.6], [18, 52], [23.2, 54.6]], width: 2.4, old: true },
     { points: [[1, 49.8], [-6, 54], [-16, 57.6], [-28.4, 57.6]], width: 2.4 },
     { points: [[-0.4, 43], [-9, 41.2], [-17.6, 40.2], [-24.4, 41.8]], width: 1.8, old: true },
   ] as Array<{ points: [number, number][]; width: number; old?: boolean }>,
@@ -597,6 +625,8 @@ export interface BuildingSpec {
   pts: P2[];
   floors: number;
   wall: string;
+  /** the colour of its two lower floors, where that is not the wall's: a white ledge runs between the two */
+  base?: string;
   accent: string;
   /** square light well [cx, cz, size] */
   well?: [number, number, number];
@@ -607,7 +637,7 @@ export interface BuildingSpec {
   /** hipped corner turrets */
   turrets?: boolean;
   /** extra geometry on the west front, which closes the view down the avenue */
-  landmark?: 'twinTower' | 'archedGlass' | 'roseGlass';
+  landmark?: 'twinTower' | 'archedGlass';
 }
 const rect = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const TILE = '#b87262';
@@ -623,13 +653,12 @@ export const NORTH_HOSTEL_BLOCKS: BuildingSpec[] = [
 ];
 export const OTHER_BLOCKS: BuildingSpec[] = [
   // SMVEC academic block south of the gate road: L-shape with white roof pergolas
-  { id: 'smvec-north', pts: [[25.2, 24], [52, 22.6], [52, 34], [36, 34], [28, 33.4], [25.6, 29.6]], floors: 4, wall: '#f3ebe6', accent: '#e3c8bd', roof: TILE, pergola: true },
-  { id: 'smvec-south', pts: rect(36, 34, 53, 88), floors: 5, wall: '#f3ebe6', accent: '#3f93a8', roof: TILE, pergola: true },
-  // Faces Central Park: cream and dusty rose, a tall strip of dark blue glass and a white portico (real-globe-park.jpg)
-  { id: 'smvec-canteen', pts: rect(0, 66, 28, 100), floors: 4, wall: '#efe2d2', accent: '#c98d85', roof: TILE, landmark: 'roseGlass' },
-  // SMVMCH medical college beyond the west road: curved white front, muted teal roofs
-  { id: 'smvmch-front', pts: [[-58, 47], [-55.4, 54], [-54.6, 63], [-55.4, 72], [-58, 80], [-76, 80], [-76, 47]], floors: 5, wall: '#e9e6de', accent: '#b9c3c9', roof: '#4f8f98', teal: true },
-  { id: 'smvmch-rear', pts: rect(-100, 44, -76, 88), floors: 6, wall: '#e4dccb', accent: '#b9c3c9', roof: '#4f8f98', teal: true },
+  { id: 'smvec-north', pts: [[25.2, 24], [52, 22.6], [52, 34], [36, 34], [28, 33.4], [25.6, 29.6]], floors: 4, wall: '#f4eeea', base: '#d6c0b7', accent: '#d9bfb5', roof: TILE, pergola: true },
+  // it ends at the college's ring (south/shell.ts), where the satellite pictures have it
+  { id: 'smvec-south', pts: rect(36, 34, 53, 73.6), floors: 5, wall: '#f4eeea', base: '#d6c0b7', accent: '#d9bfb5', roof: TILE },
+  // Faces Central Park across the globe's yard: the rose tower, Nandhini Canteen, the white stairs and the terracotta frame before it are in build/globeYard.ts
+  { id: 'smvec-canteen', pts: rect(0, 67.5, 28, 101.5), floors: 4, wall: '#f6f2ec', base: '#dabfb5', accent: '#c98d85', roof: TILE },
+  // The hospitals beyond the west road, the college's ring and south wing: south/shell.ts, at their real places
   // East of the road, north of the hostels: the yellow block with the arched blue glass, then a white one
   { id: 'yellow-arch', pts: rect(64, -138, 79, -92), floors: 3, wall: '#f0e4c4', accent: '#d8b98a', roof: TILE, landmark: 'archedGlass' },
   { id: 'north-east', pts: rect(62, -172, 78, -146), floors: 3, wall: '#f0ece4', accent: '#c98a4e', roof: '#a8564a', turrets: true },
@@ -692,6 +721,7 @@ export const DISTRICTS: DistrictZone[] = [
   { id: 'pond', label: 'Campus Pond', center: [-17.5, 0, -98], radius: 19, teleportPos: [-3.4, 0.8, -90.6], teleportYaw: 1.1 },
   { id: 'central_park', label: 'Central Park', center: [0, 0, 42], radius: 23, teleportPos: [4.6, 0.8, 30.0], teleportYaw: Math.PI },
   { id: 'parking', label: 'West Parking', center: [-36, 0, -32], radius: 15, teleportPos: [-41.2, 0.8, -30.0], teleportYaw: -1.3 },
+  { id: 'avenue', label: 'Arch Gate Avenue', center: [-32, 0, 122], radius: 34, teleportPos: [-26.3, 0.9, 110], teleportYaw: 3.05 },
 ];
 
 export function detectDistrict(x: number, z: number): DistrictZone {
