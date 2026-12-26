@@ -325,6 +325,16 @@ const SHOTS = [
   { name: 'tps-hud-portrait', device: PHONE, query: 'autospawn&touch=1&arena=1&autostart=1', wait: 14, overlap: true },
   // UI V2 (2026-12-15): the live title screen at the gate both ways up; the open-world HUD V2 and the tactical panels; the Ground League
   // Custom HUD editor; the arm, legs and gear in hand mid-match (the squeeze bottle and Double Balloon, raised while splashing)
+  // the avenue outside (core/world/south): from the junction and from the Main Gate down it, half way to the Arch Gate, at the gate and its mouth on
+  // the main road, back at the campus from half way and from the barricades, the same by night with the season's lights up, and the big map there
+  ...[
+    ['junction', '-32,58,3.1416'], ['gate', '0,15.4,3.1416'], ['half', '-32.4,112,2.97'], ['arch', '-37.6,142,2.97'], ['mouth', '-42.4,171,2.97'],
+    ['back', '-36,135,-0.2'], ['back-end', '-43,181,-0.1'], ['swap', '-31.4,99,0'],
+  ].map(([name, at]) => ({ name: `south-${name}`, device: LANDSCAPE, query: `autospawn&touch=1&id=1&season=default&time=16:00&at=${at}`, wait: 7 })),
+  { name: 'south-xmas', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&xmas=1&time=19:30&at=-36,135,-0.2', wait: 7 },
+  { name: 'south-newyear', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&nyshow=2&time=19:30&at=-32,101,-0.25', wait: 7 },
+  { name: 'south-smooth', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&lowspec=1&fps=1&season=default&time=16:00&at=-32.4,112,2.97', wait: 9 },
+  { name: 'south-map', device: DESKTOP, query: 'autospawn&id=1&season=default&time=16:00&at=-32.4,112,2.97', wait: 8, hold: ['KeyM'], holdFor: 1.5 },
   { name: 'title-portrait', device: PHONE, query: 'touch=1&time=20:40', wait: 9 },
   { name: 'title-landscape', device: DESKTOP, query: 'time=20:40', wait: 9 },
   { name: 'title-phone-landscape', device: LANDSCAPE, query: 'touch=1&time=20:40', wait: 9 },

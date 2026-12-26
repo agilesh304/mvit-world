@@ -34,7 +34,9 @@ export interface MainBlockGeometry {
   shellCount: number;
   /** how much of the `lobby` chunk is the room itself; the rest only its mirror image shows */
   roomCount: number;
+  /** the far massing (`farCount` indices), then the rest of the campus as plain boxes, for the views from down the avenue (build/skyline.ts) */
   far: THREE.BufferGeometry;
+  farCount: number;
   /** unit boxes, the parts that stay longest first */
   parts: readonly BlockPart[];
 }
@@ -107,7 +109,7 @@ export function partsCaster(parts: readonly BlockPart[]): THREE.BufferGeometry {
 }
 
 /** The far massing: the same plan and heights from the same JSON, its windows drawn by the neighbours' façade shader */
-export function buildMassing(): THREE.BufferGeometry {
+export function buildMassing(): GeoBuilder {
   const b = new GeoBuilder();
   pushSite(b);
   // the shader's storey is 2.75 units high: v is stretched a hair so that ours fall on it
@@ -213,5 +215,5 @@ export function buildMassing(): THREE.BufferGeometry {
   b.poly([...rim, [9, -0.3], [-6.6, 0.8]], T.canopy.topY);
   b.pop();
   b.pop();
-  return b.build();
+  return b;
 }

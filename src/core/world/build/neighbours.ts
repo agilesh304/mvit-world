@@ -126,7 +126,8 @@ function roseGlassFront(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): voi
   b.mat(SURF.PAINT, '#1f2426').quad([px - 1.4, 0.12, z0 + 0.02], [px + 1.4, 0.12, z0 + 0.02], [px + 1.4, 2.5, z0 + 0.02], [px - 1.4, 2.5, z0 + 0.02]);
 }
 
-function block(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
+/** A plain block from its footprint: windows drawn by the shader, a parapet, a roof with its stair head, its collider and its shade */
+export function buildBlock(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): void {
   const h = s.floors * FLOOR_H;
   const seed = packColor(s.accent);
   b.mat(SURF.FACADE, s.wall, seed).walls(s.pts, 0, h);
@@ -194,7 +195,7 @@ export function buildNeighbours(ctx: CampusContext): void {
     if (cz > 21) return 'neighboursSouth';
     return cx > 40 ? 'neighboursEast' : 'neighboursNorth';
   };
-  for (const s of [...HOSTEL_BLOCKS, ...NORTH_HOSTEL_BLOCKS, ...OTHER_BLOCKS]) block(ctx.chunks[chunkOf(s.pts)], ctx, s);
+  for (const s of [...HOSTEL_BLOCKS, ...NORTH_HOSTEL_BLOCKS, ...OTHER_BLOCKS]) buildBlock(ctx.chunks[chunkOf(s.pts)], ctx, s);
 
   for (const [x, z, w, d, h] of BLUE_SHEDS) {
     const pts: P2[] = [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]];

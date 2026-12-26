@@ -17,6 +17,7 @@ import {
 } from './foliage';
 import { GeoBuilder, SURF } from './geo';
 import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
+import { AVENUE_LAMPS, isSouth } from './south/avenue';
 import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
   applyPaletteToUniforms, createFoliageMaterials, createGroundOverlayMaterial, createRailingMaterial,
@@ -91,6 +92,11 @@ export const UNSEEN_FROM_LOBBY: readonly string[] = ['chunk-auditorium', 'chunk-
 export const OUTDOORS: readonly string[] = [
   ...UNSEEN_FROM_LOBBY, 'chunk-ground', 'chunk-courtyard', 'chunk-props', 'railings', 'trees-near', 'trees-far', 'palms-near', 'palms-far', 'shrubs', 'contact-shade', 'sky',
 ];
+/**
+ * From down the avenue (`isSouth`, south/avenue.ts), the campus behind you: the main block is its far massing, with plain silhouettes of the tall ones
+ * among these in the same mesh (build/skyline.ts). The gazebo, the Black Steps and the globe are in `chunk-props` and stay: they close the view
+ */
+export const UNSEEN_FROM_SOUTH: readonly string[] = ['chunk-courtyard', 'chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'pond', 'signs'];
 /** The lobby's glass, a box round each of its stretches (it turns back along both sides), a little fat: the camera turns after this frame's view is taken */
 const GLASS_BOXES: readonly THREE.Box3[] = [GLASS_LINES.left, GLASS_LINES.right].flatMap((line) => {
   const pts = line.map(toCampus);
@@ -211,6 +217,15 @@ function viewOf(g: THREE.BufferGeometry, count: number, start = 0): THREE.Buffer
   v.boundingSphere = g.boundingSphere;
   v.setDrawRange(start, count);
   return v;
+}
+
+/** Round the first `count` indices only: a view must not be drawn for what it leaves out */
+function sphereOf(g: THREE.BufferGeometry, count: number): THREE.Sphere {
+  const box = new THREE.Box3();
+  const at = [...new Set(Array.from(g.index!.array.slice(0, count) as Uint16Array))].map((i) => _p.fromBufferAttribute(g.attributes.position, i).clone());
+  const s = new THREE.Sphere(box.setFromPoints(at).getCenter(new THREE.Vector3()));
+  for (const p of at) s.radius = Math.max(s.radius, s.center.distanceTo(p));
+  return s;
 }
 
 /** Several geometries as one, with the attributes named (every part must have them) and, for the signs, each part's number in `aSheet` */
@@ -414,6 +429,10 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const block = campus.mainBlock;
   const blockNear = viewOf(block.near, Infinity);
   blockNear.setDrawRange(...blockRange(block, 'mid', true));
+  /** From far off its massing alone; from down the avenue the rest of the campus's silhouettes as well */
+  const blockFar = viewOf(block.far, block.farCount);
+  blockFar.boundingSphere = sphereOf(block.far, block.farCount);
+  const blockSkyline = viewOf(block.far, Infinity);
   chunks.mainBlock = blockNear;
   // The lobby in three (`updateLobby` shows them together): the room; under its floor its mirror image upside down, only where the room leaves the
   // floor in sight; the polished floor blended over that. All three before the ground and the block, which the floor hides from above
@@ -513,7 +532,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const blobs = [...plan.near, ...plan.far].map((p) => ({ ...p, y: 0.028, s: 2.5 * p.s })).concat(plan.palms.map((p) => ({ ...p, y: 0.028, s: 1.4 * p.s })));
   _q.setFromAxisAngle(_p.set(1, 0, 0), -Math.PI / 2);
   const pool = (x: number, y: number, z: number, w: number, l: number) => new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(w, l, 1));
-  const pools = LAMP_POST_POSITIONS.map(([x, , z]) => pool(x, 0.11, z, 5.6, 5.6));
+  const pools = [...LAMP_POST_POSITIONS.map(([x, , z]) => [x, z]), ...AVENUE_LAMPS].map(([x, z]) => pool(x, 0.11, z, 5.6, 5.6));
   // Warm light from the canteen bulbs on the corridor, narrow enough to stop at the veranda steps. Its long side runs along the counter (Z)
   const [cx, cz] = atCanteen(0, 1.35);
   pools.push(pool(cx, 0.11, cz, 1.4, 3.4));
@@ -578,10 +597,14 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const blockReach = highDetail ? BLOCK_REACH.full : BLOCK_REACH.fast;
   const blockAt = new THREE.Vector3(Infinity, 0, 0);
   let blockIs: BlockLevel | null = null;
+  /** The player is down the avenue (`isSouth`: a band keeps it from flickering), and whether the block's mesh is dressed for that */
+  let south = false;
+  let blockSouth = false;
   /** Near, mid or far: the same mesh object throughout, so there is never a moment with two blocks or none */
   const room = inside.map(([name]) => part(name));
   for (const m of room) m.visible = false;
   const unseen = UNSEEN_FROM_LOBBY.map(part);
+  const behind = UNSEEN_FROM_SOUTH.map(part);
   let roomIs = false;
   let cameraIn = false;
   let playerIn = false;
@@ -629,15 +652,18 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     showFar();
     const f = detailView.frustum;
     const shut = cameraIn ? f !== null && !GLASS_BOXES.some((b) => f.intersectsBox(b)) : roomIs && seesOnlyIn(camera, f);
-    hideOnly(shut ? outdoors : cameraIn ? unseen : []);
+    hideOnly(shut ? outdoors : cameraIn ? unseen : south ? behind : []);
   };
   const updateBlock = (camera: THREE.Vector3) => {
-    if (!Number.isFinite(camera.x + camera.y + camera.z) || (blockIs && !blockLod.force && blockAt.distanceToSquared(camera) < 1)) return;
+    if (!Number.isFinite(camera.x + camera.y + camera.z)) return;
+    south = isSouth(camera.z, detailView.focus.z, south);
+    if (blockIs && !blockLod.force && south === blockSouth && blockAt.distanceToSquared(camera) < 1) return;
     blockAt.copy(camera);
-    const level = blockLod.force ?? blockLevel(blockDistance(camera.x, camera.y, camera.z), blockIs ?? 'mid', blockReach);
-    if (level === blockIs) return;
+    const level = blockLod.force ?? (south ? 'far' : blockLevel(blockDistance(camera.x, camera.y, camera.z), blockIs ?? 'mid', blockReach));
+    if (level === blockIs && south === blockSouth) return;
     blockIs = level;
-    blockMesh.geometry = level === 'far' ? block.far : blockNear;
+    blockSouth = south;
+    blockMesh.geometry = level !== 'far' ? blockNear : south ? blockSkyline : blockFar;
     blockNear.setDrawRange(...blockRange(block, level, roomIs));
     blockParts.count = partCount(block.parts, level, highDetail);
     blockParts.visible = !keep && level !== 'far';

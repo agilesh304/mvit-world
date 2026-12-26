@@ -28,8 +28,9 @@ const BLACK_TREAD = '#363d44';
 const PAVING = '#b3654c';
 const SEG = 20;
 
+/** (in the props chunk, like the globe: both are seen from the avenue, where the courtyard's chunk is not drawn) */
 function buildBlackSteps(ctx: CampusContext): void {
-  const b = ctx.chunks.courtyard;
+  const b = ctx.chunks.props;
   const S = BLACK_STEPS;
   const [cx, cz] = S.centre;
   const tiers = [...S.tiers, [S.back[0], S.back[1], S.back[2]] as [number, number, number]];
@@ -132,7 +133,7 @@ function globe(b: GeoBuilder, x: number, z: number): void {
 
 function buildGlobe(ctx: CampusContext): void {
   const [gx, , gz] = PARK_SPEC.statue;
-  globe(ctx.chunks.courtyard, gx, gz);
+  globe(ctx.chunks.props, gx, gz);
   ctx.colliders.cyl('low', gx, gz, 2.6, 0, 0.5, 14);
   ctx.colliders.cyl('prop', gx, gz, 1.0, 0, 4.0, 8);
   ctx.shade.blob(gx, gz, 3.6, 0.45, 0.08, 14);

@@ -307,6 +307,9 @@ import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
 import { newYearFunChecks } from './verify-newyearfun.checks';
 import { opsChecks } from './verify-ops.checks';
+import { southChecks, type AreaCalls } from './verify-south.checks';
+import { AVENUE_ANNEX } from '../src/core/world/layout';
+import { avenueAt } from '../src/core/world/south/avenue';
 import { xmasFunChecks, type FunBudget } from './verify-xmasfun.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -508,6 +511,10 @@ configureSunShadow(sun, 2048);
 const stops: Array<{ name: string; p: readonly [number, number, number] }> = [{ name: 'spawn', p: PLAYER_SPAWN.position }, ...DISTRICTS.map((d) => ({ name: d.label, p: d.teleportPos }))];
 // and a grid over the whole map, because the dearest view is not always at a destination
 for (let x = WALKABLE_EXTENT.minX + 6; x < WALKABLE_EXTENT.maxX; x += 10) for (let z = WALKABLE_EXTENT.minZ + 6; z < WALKABLE_EXTENT.maxZ; z += 10) if (inWalkable(x, z)) stops.push({ name: `(${x}, ${z})`, p: [x, 0.9, z] });
+// down the middle of the avenue as well, to the barricades: the grid only touches its verges
+for (let z = 72; z < AVENUE_ANNEX.maxZ; z += 12) stops.push({ name: `avenue ${z}`, p: [avenueAt(z).x, 0.9, z] });
+/** The same worst frames by part of the map: MVIT, and the avenue from the park road to the main road (verify-south.checks.ts) */
+const areaCalls = { Full: {}, Fast: {} } as AreaCalls;
 const heaviest: Record<string, number> = {};
 /** each tier's busiest view and busiest frame with the shadow redraw, avatars included (the 50-player room check reads them) */
 const worstCalls: Record<string, { view: number; frame: number }> = {};
@@ -539,7 +546,9 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   sleighTiers.fast.visible = scene === low;
   nyTiers.full.visible = scene === full;
   nyTiers.fast.visible = scene === low;
+  const areas = (areaCalls[scene === full ? 'Full' : 'Fast'] = { mvit: { ordinary: 0, christmas: 0, newYear: 0, pongal: 0 }, avenue: { ordinary: 0, christmas: 0, newYear: 0, pongal: 0 } });
   for (const { name, p: [x, , z] } of stops) {
+    const area = areas[z > 66 && x < AVENUE_ANNEX.maxX ? 'avenue' : 'mvit'];
     stoneAtWorst(x);
     aimSun(sun, day, x, z);
     sun.shadow.updateMatrices(sun);
@@ -579,10 +588,12 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
       if (!yaw && shadow.calls > profile.shadowCalls) Object.assign(profile, { shadowCalls: shadow.calls, shadowAt: name, shadow: shadow.names });
       refresh.calls = Math.max(refresh.calls, calls + shadow.calls);
       const names = [...x2.names, ...(shadow.names ?? [])];
-      seasonal.newYear = Math.max(seasonal.newYear, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh']) + HERO_REMOTES);
-      seasonal.plain = Math.max(seasonal.plain, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + HERO_REMOTES);
+      const [onNewYear, onPlain] = [calls + shadow.calls - less(names, ['christmas-decor', 'sleigh']) + HERO_REMOTES, calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + HERO_REMOTES];
+      seasonal.newYear = Math.max(seasonal.newYear, onNewYear);
+      seasonal.plain = Math.max(seasonal.plain, onPlain);
       const harvest = cost(pongalGroup, cam);
       const onPongal = calls + shadow.calls - less(names, ['christmas-decor', 'sleigh', 'fairy-lights']) + harvest.calls + pongalShadow + HERO_REMOTES;
+      Object.assign(area, { ordinary: Math.max(area.ordinary, onPlain), christmas: Math.max(area.christmas, calls + shadow.calls + HERO_REMOTES), newYear: Math.max(area.newYear, onNewYear), pongal: Math.max(area.pongal, onPongal) });
       if (onPongal > seasonal.pongal) Object.assign(seasonal, { pongal: onPongal, pongalAt: `${name}, ${dist} back` });
       seasonal.pongalParts = Math.max(seasonal.pongalParts, harvest.calls + pongalShadow);
       seasonal.pongalTris = Math.max(seasonal.pongalTris, tris + harvest.tris); // over the Christmas campus's own: more than the day has
@@ -9951,6 +9962,8 @@ console.log('\n== Christmas week: Three Santas, the parcel, the carol ==');
 xmasFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet));
 console.log('\n== New Year 2027 activities: the World Countdown, Tomorrow\'s Daily, Chai Cheers, Arrear Clearance ==');
 newYearFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet), walkable);
+console.log('\n== South of the junction: the avenue, the public roads, the swap ==');
+southChecks(check, { full, low, walkable, solids, trunks: trunks.length, areas: areaCalls, lobby: funBudget.lobby, zoned: [steam, restingPens, pattaniMesh, ...guardMeshes, stoneBudget, stoneMarks, rainBudget, sheruTiers.full], season: [christmas.decor, christmas.lights] });
 console.log('\n== The owner\'s /ops page, its visit counter and the locked test links ==');
 pending.push(opsChecks(check, funBudget));
 // The Beta launch polish (scripts/verify-launch.checks.ts); last, on its own: it swaps the page's canvas and share sheet for its own for a moment

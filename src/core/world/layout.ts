@@ -12,7 +12,7 @@ import {
 export interface DistrictZone {
   id:
     | 'courtyard' | 'main_block' | 'auditorium' | 'open_ground' | 'entrance'
-    | 'pond' | 'central_park' | 'gazebo' | 'parking' | 'canteen' | 'bus_yard';
+    | 'pond' | 'central_park' | 'gazebo' | 'parking' | 'canteen' | 'bus_yard' | 'avenue';
   label: string;
   center: [number, number, number];
   radius: number;
@@ -33,7 +33,12 @@ export const WORLD_BOUNDS: Area = { minX: -52, maxX: 60, minZ: -152, maxZ: 64 };
  * joined to the first where they overlap (x 56..60, z -152..-126); the footpath crosses the road shoulder into it between the two red-roofed blocks
  */
 export const EAST_ANNEX: Area = { minX: 56, maxX: 128, minZ: -190, maxZ: -126 };
-export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX];
+/**
+ * The tree avenue south of the junction, down to the Arch Gate and the main road's shoulder (south/avenue.ts): a third rectangle, joined to the first
+ * at the park road (z 60..64). Inside it the avenue's walls, the gate's planters and the barricades are what stops you, not its edge
+ */
+export const AVENUE_ANNEX: Area = { minX: -52, maxX: -20, minZ: 60, maxZ: 185 };
+export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX, AVENUE_ANNEX];
 /** Box round everything walkable */
 export const WALKABLE_EXTENT: Area = {
   minX: Math.min(...WALKABLE_AREAS.map((a) => a.minX)),
@@ -360,7 +365,7 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
   },
   {
     id: 'park-east-road',
-    points: [[-32.6, 62], [-20, 63.5], [-4, 62.8]],
+    points: [[-29.1, 62.2], [-20, 63.5], [-4, 62.8]],
     width: 4.0,
     samples: 10,
     surface: 'concrete',
@@ -627,9 +632,7 @@ export const OTHER_BLOCKS: BuildingSpec[] = [
   { id: 'smvec-south', pts: rect(36, 34, 53, 88), floors: 5, wall: '#f3ebe6', accent: '#3f93a8', roof: TILE, pergola: true },
   // Faces Central Park: cream and dusty rose, a tall strip of dark blue glass and a white portico (real-globe-park.jpg)
   { id: 'smvec-canteen', pts: rect(0, 66, 28, 100), floors: 4, wall: '#efe2d2', accent: '#c98d85', roof: TILE, landmark: 'roseGlass' },
-  // SMVMCH medical college beyond the west road: curved white front, muted teal roofs
-  { id: 'smvmch-front', pts: [[-58, 47], [-55.4, 54], [-54.6, 63], [-55.4, 72], [-58, 80], [-76, 80], [-76, 47]], floors: 5, wall: '#e9e6de', accent: '#b9c3c9', roof: '#4f8f98', teal: true },
-  { id: 'smvmch-rear', pts: rect(-100, 44, -76, 88), floors: 6, wall: '#e4dccb', accent: '#b9c3c9', roof: '#4f8f98', teal: true },
+  // The hospitals beyond the west road, the college's ring and south wing: south/shell.ts, at their real places
   // East of the road, north of the hostels: the yellow block with the arched blue glass, then a white one
   { id: 'yellow-arch', pts: rect(64, -138, 79, -92), floors: 3, wall: '#f0e4c4', accent: '#d8b98a', roof: TILE, landmark: 'archedGlass' },
   { id: 'north-east', pts: rect(62, -172, 78, -146), floors: 3, wall: '#f0ece4', accent: '#c98a4e', roof: '#a8564a', turrets: true },
@@ -692,6 +695,7 @@ export const DISTRICTS: DistrictZone[] = [
   { id: 'pond', label: 'Campus Pond', center: [-17.5, 0, -98], radius: 19, teleportPos: [-3.4, 0.8, -90.6], teleportYaw: 1.1 },
   { id: 'central_park', label: 'Central Park', center: [0, 0, 42], radius: 23, teleportPos: [4.6, 0.8, 30.0], teleportYaw: Math.PI },
   { id: 'parking', label: 'West Parking', center: [-36, 0, -32], radius: 15, teleportPos: [-41.2, 0.8, -30.0], teleportYaw: -1.3 },
+  { id: 'avenue', label: 'Arch Gate Avenue', center: [-36, 0, 122], radius: 34, teleportPos: [-32.0, 0.9, 110], teleportYaw: 2.97 },
 ];
 
 export function detectDistrict(x: number, z: number): DistrictZone {

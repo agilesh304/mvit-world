@@ -3,6 +3,7 @@ import { ColliderSet, pointInPolygon, type P2, type P3, type Solid } from './geo
 import { toBench } from './penBench';
 import { SEATS, seatShot, standSpot } from './seats';
 import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint, NUMBERED_TREES } from './layout';
+import { BACKDROP_TREES, FORECOURT_PALMS, avenueTrees } from './south/avenue';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
 import { PORCH_SHRUBS } from './build/mainBlock/tower';
@@ -305,7 +306,7 @@ const onSeatCamera = (p: PlantPlacement): boolean =>
  * `early` leaves out what was added late (CampusContext.late), as the original groves were rolled without it
  */
 export function createSiteTest(ctx: CampusContext, early = false): (x: number, z: number, crownR: number, trunkGap?: number) => boolean {
-  const solids = ctx.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds' && !(early && ctx.late.solids.has(s)));
+  const solids = ctx.solids.filter((s) => s.tag !== 'ground' && s.tag !== 'bounds' && !(early && ctx.late.solids.has(s))).concat(early ? ctx.gone.solids : []);
   return (x, z, crownR, trunkGap = 0.75) => {
     if (inGateSightline(x, z) || ctx.isPaved(x, z, trunkGap, early)) return false;
     if (Math.hypot(x, z) < COURTYARD_SPEC.outerRadius + 0.8) return false;
@@ -503,6 +504,16 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
       list.splice(0, list.length, ...kept);
     }
   }
+
+  // The avenue down to the Arch Gate: a row on each verge, set out on purpose (south/avenue.ts); what had rolled itself into its way makes room
+  const row = avenueTrees(density);
+  for (const list of [near, far, palms]) {
+    const kept = list.filter((p) => row.every((t) => Math.hypot(p.x - t.x, p.z - t.z) > 5));
+    list.splice(0, list.length, ...kept);
+  }
+  row.forEach((t, i) => { if (canPlantNow(t.x, t.z, 1, 0.5)) near.push({ ...t, rot: i * 2.4, color: LEAF_TINTS[i % LEAF_TINTS.length] }); });
+  BACKDROP_TREES.forEach((t, i) => far.push({ ...t, rot: i * 1.7, color: LEAF_TINTS[(i * 2) % LEAF_TINTS.length] }));
+  FORECOURT_PALMS.forEach(([x, z], i) => { if (density > 0.7 || i % 2) palms.push({ x, z, s: 0.92 + 0.08 * (i % 3), rot: i * 1.9, color: PALM_TINTS[i % 3] }); });
 
   // Trees the player can never get close to use the light model; those the walk to the sports ground now passes get the full one
   for (let i = near.length - 1; i >= 0; i--) {

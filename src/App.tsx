@@ -1037,8 +1037,9 @@ export function App() {
   // `?emote=` (Preview and local only; presence/emoteMates.ts): `spiderman` (or `santa`: the same, for `?xmas=1&emote=santa`) brings two made-up friends for the pointing standoff (`&friends=1`: one),
   // any reaction's name plays it over and over. Either way the page keeps to itself: made-up friends are nobody else's business
   const [emoteDemo] = useState(() => (isPreviewHost() ? searchParams.get('emote') : null));
-  // what the owner's page at /ops counts of a visit (core/telemetry): places, activities and settings, no name and nothing typed
-  useVisit({ arrived: hasArrived, district: district.id, indoors, plugin: session?.plugin.id ?? null, fast: lowSpec, local: vibe === 'local', mobile: quality.isMobile });
+  // what the owner's page at /ops counts of a visit (core/telemetry): places, activities and settings, no name and nothing typed.
+  // The avenue outside is no place of its own there (telemetry/shape.ts ZONES is what the live page and its server know): it counts as the gate
+  useVisit({ arrived: hasArrived, district: district.id === 'avenue' ? 'entrance' : district.id, indoors, plugin: session?.plugin.id ?? null, fast: lowSpec, local: vibe === 'local', mobile: quality.isMobile });
   const onCampus = hasArrived && !searchParams.has('solo') && !emoteDemo;
   useEffect(() => {
     if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1, dodge: 1 });
@@ -2560,7 +2561,7 @@ export function App() {
     // No cleanup: this runs once, and a later render (progress, StrictMode) must not cancel the sitting down or the match.
     // The player's controller mounts only once the colliders are built: a move sent before that is lost, so everything waits a moment
     const later = (ms: number, f: () => void) => window.setTimeout(f, ms);
-    if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => movePlayer([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, true));
+    if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => bringTo([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, () => {}));
     // `?xmas=1&from=Name&dept=CSE` (a friend's wish link): straight to the tree, their star lit and waiting
     if (friendWish && !at && !bench && searchParams.get('arena') !== '1')
       later(1000, () => {

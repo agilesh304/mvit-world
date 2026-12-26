@@ -9,7 +9,7 @@ import { nyMeshYear } from './bridge';
 import NewYearLayer from './NewYearLayer';
 
 /** The roof's lights, the year on the Red Tower and the sky over the campus core: Christmas's reach (christmas/index.tsx CHRISTMAS_ZONE) */
-const NEW_YEAR_ZONE: ZoneSpec = { x: 12, y: 6, z: -4, radius: 45, reach: [150, 105], skyline: true };
+const NEW_YEAR_ZONE: ZoneSpec = { x: 12, y: 6, z: -4, radius: 45, reach: 165, skyline: true };
 
 /**
  * The one mesh of the New Year campus (Dec 30 to Jan 2): the string of lights along the Main Block's roof, and in the same draw call the

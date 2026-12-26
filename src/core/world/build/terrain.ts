@@ -1,6 +1,6 @@
 import { SURF, polygonArea, type P2 } from '../geo';
 import {
-  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_SPEC, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT_SEGMENTS,
+  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_ANNEX, AVENUE_SPEC, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT_SEGMENTS,
   PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT_SEGMENTS, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT,
   splinePoints, walkableEdges,
 } from '../layout';
@@ -169,7 +169,8 @@ export function buildTerrain(ctx: CampusContext): void {
   for (const [x0, z0, x1, z1, ox, oz] of walkableEdges()) {
     // one unit thick, outside the edge, and one unit longer at each end so that corners close
     const [cx, cz] = [(x0 + x1) / 2 + ox * 0.5, (z0 + z1) / 2 + oz * 0.5];
-    ctx.colliders.box('bounds', cx, cz, ox ? 1 : x1 - x0 + 1, oz ? 1 : z1 - z0 + 1, -1, 12);
+    // down at the main road the camera may look over the edge (it has a stop of its own there: south.ts)
+    (z0 === z1 && z0 === AVENUE_ANNEX.maxZ ? ctx.thin : ctx.colliders).box('bounds', cx, cz, ox ? 1 : x1 - x0 + 1, oz ? 1 : z1 - z0 + 1, -1, 12);
   }
 }
 

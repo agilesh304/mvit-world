@@ -346,7 +346,7 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     vec3 c = h < 0.36 ? vec3(0.17, 0.30, 0.07) : h < 0.56 ? vec3(0.33, 0.26, 0.15) : h < 0.74 ? vec3(0.39, 0.34, 0.19) : vec3(0.12, 0.20, 0.06);
     float furrow = 0.94 + 0.06 * sin(q.y * 3.0) * (1.0 - smoothstep(0.2, 1.0, fwidth(q.y)));
     float bund = smoothstep(0.0, 0.03, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
-    float out1 = smoothstep(0.0, 26.0, max(max(-96.0 - w.x, w.x - 122.0), max(-206.0 - w.y, w.y - 118.0)));
+    float out1 = smoothstep(0.0, 26.0, max(max(-96.0 - w.x, w.x - 122.0), max(-206.0 - w.y, w.y - 212.0))); // south of the campus it begins behind the village
     return mix(grass, mix(grass * 0.7, c * furrow, bund), out1 * 0.85);
   }
 

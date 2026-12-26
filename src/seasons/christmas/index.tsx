@@ -25,9 +25,10 @@ import { nyMeshYear, nyPhase } from '../newYear/bridge';
 
 /**
  * Decor and lights are campus-wide, so they are drawn whenever the campus core is in reach, and always from the drone: the festive
- * glow is the point of an aerial picture (perf/detailZones.ts). Two draw calls in view, one in the shadow pass (the tree)
+ * glow is the point of an aerial picture (perf/detailZones.ts). The reach covers the whole avenue down to the main road on both tiers, so the lit
+ * roof and the star never go out behind you on the way. Two draw calls in view, one in the shadow pass (the tree)
  */
-export const CHRISTMAS_ZONE: ZoneSpec = { x: 12, y: 6, z: -4, radius: 45, reach: [150, 105], skyline: true };
+export const CHRISTMAS_ZONE: ZoneSpec = { x: 12, y: 6, z: -4, radius: 45, reach: 165, skyline: true };
 /** Around the tree: its name, the passing chime and the tap */
 const TREE_ZONE: ZoneSpec = { x: TREE.x, y: 3, z: TREE.z, radius: 2, reach: 14 };
 /** A tap keeps every bulb on for this long, by day too */

@@ -1,0 +1,257 @@
+/**
+ * South of the junction (core/world/south, build/south.ts, build/skyline.ts), played by `npm run verify` (scripts/verify-world.checks.tsx calls it and
+ * counts the avenue's draw calls in its own sweep of the map): the avenue walked end to end and stopped at the barricades, the swap between the two
+ * halves of the world and its band, OpenStreetMap's credit, and that nothing of the surroundings costs a draw call or asks a server for anything.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import * as THREE from 'three';
+import { COPY } from '../src/core/copy/dictionary';
+import OSM from '../src/core/data/osm/surroundings-roads.json';
+import { detailView, zoneDrawn, type ZoneSpec } from '../src/core/perf/detailZones';
+import { avenueRoute, footpathRoute } from '../src/core/world/build/south';
+import { UNSEEN_FROM_SOUTH, createCampusScene } from '../src/core/world/campusScene';
+import { pointInPolygon, type P2, type Solid } from '../src/core/world/geo';
+import { AVENUE_ANNEX, ROAD_SPLINES, splinePoints } from '../src/core/world/layout';
+import { ARCH_GATE, AVENUE_LINE, AVENUE_WALLS, BARRICADES, SOUTH_SWAP, atGate, avenueAt, avenueTrees, isSouth } from '../src/core/world/south/avenue';
+import { AVENUE_WAY, OSM_CREDIT, OSM_LINK, OSM_ROADS, OSM_WAYS, mainRoadZ, osmLine } from '../src/core/world/south/osmRoads';
+import { SHELL_LANES, shellFootprints, streetAt } from '../src/core/world/south/shell';
+import { MapPanel } from '../src/ui/CampusMap';
+
+type Check = (name: string, ok: boolean, detail?: string) => void;
+type Season = 'ordinary' | 'christmas' | 'newYear' | 'pongal';
+/** The dearest frame in each part of the map: a shadow redraw, PT Sir, Biscuit, the rings and seven other players counted */
+export type AreaCalls = Record<'Fast' | 'Full', Record<'mvit' | 'avenue', Record<Season, number>>>;
+type Scene = ReturnType<typeof createCampusScene>;
+
+/** The user's ceilings, everywhere you can walk and in every season */
+const CEILING = { Fast: 50, Full: 55 } as const;
+/** Meshes in the static campus, each tier: as many as before there was anything south of the junction */
+const CAMPUS_MESHES = { Full: 28, Fast: 27 } as const;
+
+const off = (x: number, z: number, line: readonly P2[]): number => {
+  let d = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    d = Math.min(d, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+  }
+  return d;
+};
+/** Round a footprint, a point every 0.8 */
+const rim = (pts: readonly P2[]): P2[] =>
+  pts.flatMap((a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.8));
+    return Array.from({ length: n }, (_, k): P2 => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  });
+const filesIn = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name)) : [path.join(dir, e.name).replace(/\\/g, '/')]));
+/** Every text a tree of elements would show (plain components only; hooks are the stub's) */
+const textsOf = (node: unknown): string[] => {
+  if (typeof node === 'string' || typeof node === 'number') return [String(node)];
+  if (Array.isArray(node)) return node.flatMap(textsOf);
+  const el = node as { type?: unknown; props?: { children?: unknown } } | null;
+  return el && typeof el === 'object' && el.props ? textsOf(el.props.children) : [];
+};
+
+export function southChecks(
+  check: Check,
+  w: {
+    full: Scene;
+    low: Scene;
+    walkable: ReadonlyArray<readonly [number, number, number]>;
+    solids: readonly Solid[];
+    trunks: number;
+    areas: AreaCalls;
+    lobby: Record<'Fast' | 'Full', number>;
+    zoned: readonly THREE.Object3D[];
+    season: readonly THREE.Object3D[];
+  }
+): void {
+  const { from, to } = BARRICADES;
+  /** How far past the line of the barricades (negative: on the avenue's side) */
+  const past = (x: number, z: number): number => {
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    return ((z - from[1]) * (to[0] - from[0]) - (x - from[0]) * (to[1] - from[1])) / l;
+  };
+
+  // ---- walking
+  const south = w.walkable.filter(([, z]) => z > 67);
+  {
+    const stand = (x: number, z: number) => south.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45) || (z <= 67 && w.walkable.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45));
+    // the road's middle is the gate's middle pier at z 159: round it on both sides
+    const route = avenueRoute().filter(([, z]) => Math.abs(z - ARCH_GATE.z) > 3);
+    const shut = [...route, ...footpathRoute(1), ...footpathRoute(-1)].filter(([x, z]) => !stand(x, z));
+    const G = ARCH_GATE;
+    const ways = [-1, 1].flatMap((s) => [G.pier / 2 + G.bay / 2, G.pier / 2 + G.bay + G.side + G.walk / 2].map((x) => atGate(s * x, 0)));
+    const closed = ways.filter(([x, z]) => !stand(x, z));
+    const mouth = Array.from({ length: 9 }, (_, i): P2 => [from[0] + 3 + ((to[0] - from[0] - 6) * i) / 8, from[1] + ((to[1] - from[1]) * (3 + ((to[0] - from[0] - 6) * i) / 8)) / (to[0] - from[0]) - 1.2]).filter(([x, z]) => !stand(x, z));
+    check('the avenue can be walked from the junction to the barricades: the road, both brick footpaths, both ways for traffic and both for people through the Arch Gate, and the whole mouth behind the barricades',
+      shut.length === 0 && closed.length === 0 && mouth.length === 0,
+      [...shut, ...closed, ...mouth].slice(0, 6).map(([x, z]) => `(${x.toFixed(1)}, ${z.toFixed(1)})`).join(' ') || `${route.length} points of the road and ${footpathRoute(1).length} of each footpath, ${Math.round(south.length * 0.16)} square units in all`);
+
+    const yard: P2[] = [...AVENUE_WALLS.west.slice(1), [-52.2, 164], [-52.6, 184], [-20.4, 179], [-22, 172], ...[...AVENUE_WALLS.east].reverse()];
+    const out = south.filter(([x, z]) => (z > 73 && !pointInPolygon(x, z, yard)) || past(x, z) > -0.4);
+    const low = w.solids.filter((s) => s.tag === 'fence' && s.pts.some(([x, z]) => z > 70 && x < AVENUE_ANNEX.maxX + 1) && s.y1 < 3.9);
+    const furthest = Math.max(...south.map(([, z]) => z));
+    check('and nobody gets out of it: no spot behind the walls, past the planters or beyond the barricades can be stood on, and every one of those stops is too high to jump',
+      out.length === 0 && low.length === 0 && furthest < AVENUE_ANNEX.maxZ - 1,
+      out.length || low.length ? `${out.length} spots outside (${out.slice(0, 3).map(([x, z]) => `${x.toFixed(0)}, ${z.toFixed(0)}`).join('; ')}), ${low.length} low stops` : `the furthest spot is z ${furthest.toFixed(1)}, the main road's middle z ${mainRoadZ(-43.4).toFixed(1)}`);
+  }
+
+  // ---- the trees: leaf cards are what a phone's GPU pays for
+  {
+    const rows = [1, 0.65].map((d) => avenueTrees(d));
+    const gap = Math.min(...rows.flatMap((r) => r.flatMap((a, i) => r.slice(i + 1).filter((b) => Math.sign(b.x - avenueAt(b.z).x) === Math.sign(a.x - avenueAt(a.z).x)).map((b) => Math.hypot(a.x - b.x, a.z - b.z)))));
+    const planted = [w.full, w.low].map((s, i) => rows[i].filter((t) => [...s.plan.near, ...s.plan.far].some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 0.01)).length);
+    const all = [w.full, w.low].map((s) => [...s.plan.near, ...s.plan.far].filter((p) => p.z > 66).length);
+    check('its trees line both sides and stay few: at most 14 on Full and 9 on Fast, 10 units apart or more, every one planted, and Fast has fewer in the whole south',
+      planted[0] === rows[0].length && planted[1] === rows[1].length && rows[0].length >= 12 && rows[0].length <= 14 && rows[1].length >= 7 && rows[1].length <= 9 && gap >= 10 && all[1] < all[0],
+      `${planted[0]} of ${rows[0].length} on Full, ${planted[1]} of ${rows[1].length} on Fast, ${gap.toFixed(1)} apart at least; ${all[0]} and ${all[1]} south of the park road`);
+  }
+
+  // ---- the swap
+  {
+    // up and down on foot, turning at each end: the camera is behind you, so it swings from one side of you to the other
+    const jog = (at: number, reach: number, boom: number, laps: number): number => {
+      let was = isSouth(at - boom, at, false);
+      let changes = 0;
+      for (let l = 0; l < laps * 2; l++) for (let i = 0; i <= 40; i++) {
+        const down = l % 2 === 0;
+        const z = at + reach * (down ? i / 40 : 1 - i / 40);
+        const is = isSouth(z + (down ? -boom : boom), z, was);
+        if (is !== was) changes++;
+        was = is;
+      }
+      return changes;
+    };
+    let most = 0;
+    for (let at = 40; at < 176; at += 0.5) for (const reach of [2, 5, 8]) for (const boom of [0, 5.2, 12.5]) most = Math.max(most, jog(at, reach, boom, 5));
+    let near = 0;
+    for (let z = 15; z <= 78; z += 0.5) for (const boom of [-12.5, 0, 12.5]) if (isSouth(z + boom, z, false) || (z < SOUTH_SWAP.leave - 1 && isSouth(z + boom, z, true))) near++;
+    const walk = (zs: number[]) => {
+      let was = false;
+      const at: number[] = [];
+      for (const [i, z] of zs.entries()) {
+        const is = isSouth(z - 5.2 * Math.sign((zs[i + 1] ?? z) - z || 1), z, was);
+        if (is !== was) at.push(z);
+        was = is;
+      }
+      return at;
+    };
+    const there = Array.from({ length: 260 }, (_, i) => 50 + i * 0.5);
+    const trip = walk([...there, ...[...there].reverse()]);
+    check('the two halves of the world swap once on the way down and once on the way back, 10 units apart, and jogging up to 8 units to and fro anywhere (turning round, any zoom) swaps at most once',
+      SOUTH_SWAP.enter - SOUTH_SWAP.leave >= 8 && SOUTH_SWAP.enter - SOUTH_SWAP.leave <= 12 && trip.length === 2 && trip[0] - trip[1] >= 9 && most <= 1,
+      `down at z ${trip[0]}, back at z ${trip[1]}; ${most} change at most in 5 laps`);
+    check('nothing swaps near the inner gate, the Black Steps or the junction, and a drone over the campus keeps the campus whole however far down the avenue its player stands',
+      near === 0 && !isSouth(40, 150, false) && !isSouth(60, 170, true) && isSouth(150, 160, false), `${near} spots up to z 78`);
+  }
+  for (const [tier, scene] of [['Full', w.full], ['Fast', w.low]] as const) {
+    /** What is put away in the south and never by its own distance (the canteen's stall and the parked cars also have reaches of their own) */
+    const whole = UNSEEN_FROM_SOUTH.filter((n) => n !== 'chunk-vehicles' && n !== 'chunk-canteen');
+    const block = scene.group.children.find((o) => o.name === 'chunk-mainBlock') as THREE.Mesh;
+    const look = (cameraZ: number, z: number) => {
+      const { x } = avenueAt(Math.max(60, z));
+      Object.assign(detailView, { drone: false, fast: tier === 'Fast', frustum: null });
+      detailView.focus.set(x, 0.9, z);
+      scene.updateDetail(new THREE.Vector3(x, 3, cameraZ));
+      const on = new Set(scene.group.children.filter((o) => o.visible).map((o) => o.name));
+      return { on, all: whole.every((n) => on.has(n)), none: UNSEEN_FROM_SOUTH.every((n) => !on.has(n)), block: block.geometry };
+    };
+    // [camera z, your z, down the avenue?]: down, turned round in the band, back; the one before each decides inside the band
+    const trip: Array<[number, number, boolean]> = [[20, 24, false], [70, 74, false], [91, 96, false], [93, 98, true], [130, 135, true], [174, 179, true], [130, 125, true], [96, 91, true], [83, 88, true], [92, 86, false], [82, 78, false], [91, 96, false]];
+    const seen = trip.map(([c, z, away]) => ({ z, away, ...look(c, z) }));
+    const wrong = seen.filter((q) => (q.away ? !q.none : !q.all)).map((q) => `z ${q.z}`);
+    const kept = ['chunk-ground', 'chunk-props', 'chunk-mainBlock', 'railings', 'trees-far', 'palms-far', 'sky', 'contact-shade'];
+    const gone = seen.flatMap((q) => kept.filter((n) => !q.on.has(n)).map((n) => `${n} at z ${q.z}`));
+    // the skyline: one geometry all the way down, which is no other view's, light, and taller than the massing's own part of it alone
+    const skylines = new Set(seen.filter((q) => q.away).map((q) => q.block));
+    const others = new Set(seen.filter((q) => !q.away).map((q) => q.block));
+    const [skyline] = skylines;
+    const tris = Math.min(skyline.index!.count, skyline.drawRange.count) / 3;
+    look(20, 24);
+    check(`${tier}: down the avenue MVIT's courtyard, auditorium, canteen, parking, east blocks, pond and signs are not drawn, the Main Block is its far massing with the skyline of the rest, and all of it is back on the way home`,
+      wrong.length === 0 && gone.length === 0 && skylines.size === 1 && !others.has(skyline) && tris > 1000 && tris < 2600,
+      `${UNSEEN_FROM_SOUTH.length} meshes put away, ${Math.round(tris)} triangles of skyline${wrong.length ? `; wrong at ${wrong.join(', ')}` : ''}${gone.length ? `; gone: ${gone.slice(0, 4).join()}` : ''}`);
+  }
+  {
+    const cams = avenueRoute().flatMap(([x, z]) => [-12.5, 0, 12.5].map((b) => new THREE.Vector3(x, 3, z + b)));
+    const drawn = (o: THREE.Object3D, camera: THREE.Vector3, fast: boolean) => zoneDrawn(o.userData.zone as ZoneSpec, { camera, focus: camera, drone: false, fast });
+    const far = cams.filter((c) => c.z > SOUTH_SWAP.enter + SOUTH_SWAP.follow);
+    const busy = w.zoned.filter((o) => o.userData.zone && far.some((c) => drawn(o, c, false) || drawn(o, c, true))).map((o) => o.name);
+    check('nobody at MVIT is drawn from down the avenue: guards, Sheru Bhai and his lounge, West Parking, the canteen\'s steam and the pen bench all sleep', busy.length === 0 && w.zoned.filter((o) => o.userData.zone).length >= 6, busy.join(', ') || `${w.zoned.length} meshes`);
+    const dark = w.season.flatMap((o) => cams.filter((c) => !drawn(o, c, true) || !drawn(o, c, false)));
+    check('the season\'s lights, the star and New Year\'s sky stay up over the whole avenue on both tiers: they never go out behind you, nor pop back on the way home', dark.length === 0 && w.season.length === 2, dark.length ? `dark from z ${Math.min(...dark.map((c) => c.z)).toFixed(0)}` : `${cams.length} cameras down to z ${Math.max(...cams.map((c) => c.z)).toFixed(0)}`);
+  }
+
+  // ---- OpenStreetMap
+  {
+    const main = AVENUE_LINE.map(([x, z]) => off(x, z, osmLine(AVENUE_WAY)));
+    const street = Array.from({ length: 31 }, (_, i) => -150 + i * 10).map((x) => Math.abs(mainRoadZ(x) - streetAt(x).z));
+    check('the baked roads lie where the campus has them: the avenue set by hand runs along OpenStreetMap\'s, and so does the main road the village stands on',
+      Math.max(...main) < 5 && Math.max(...street) < 3.5 && OSM_WAYS.length === 15 && OSM_WAYS.every((q) => q.nodes.length > 1 && q.nodes.every(([lon, lat]) => Math.abs(lon - 79.627) < 0.05 && Math.abs(lat - 11.9223) < 0.05)),
+      `${Math.max(...main).toFixed(1)} and ${Math.max(...street).toFixed(1)} units apart at most, ${OSM_WAYS.length} ways, ${OSM_WAYS.reduce((n, q) => n + q.nodes.length, 0)} points`);
+
+    const title = readFileSync('src/ui/title/TitleScreen.tsx', 'utf8');
+    const onTitle = title.indexOf('<span className="title-osm">{OSM_CREDIT}</span>');
+    const nothing = () => undefined;
+    const map = textsOf(MapPanel({ playerPosRef: { current: { x: 0, y: 1, z: 20 } }, headingDeg: 0, currentId: 'entrance', session: null, plays: [], onTravel: nothing, onClose: nothing }));
+    const lines = [COPY.general, COPY.local].map((t) => t.title.credits.lines.filter((l) => l.includes(OSM_CREDIT)).length);
+    check(`"${OSM_CREDIT}" is on the title screen itself, in the credits in both voices with its link, and under the campus map`,
+      OSM_CREDIT === '© OpenStreetMap contributors' && OSM_LINK === 'https://www.openstreetmap.org/copyright' && onTitle > 0 && onTitle < title.indexOf('{panel && panel') && lines.join() === '1,1' && /href=\{OSM_LINK\}/.test(title) && map.includes(OSM_CREDIT),
+      `credits ${lines.join('/')}, map ${map.includes(OSM_CREDIT)}`);
+
+    const own = [...filesIn('src'), ...filesIn('functions'), 'index.html'].filter((f) => /\.(tsx?|jsx?|json|html|css|mjs)$/.test(f));
+    const naming = own.filter((f) => /openstreetmap\.org|overpass|osm\.org|nominatim|mapbox|maptiler|tiles?\.[a-z]+\.(org|com)/i.test(readFileSync(f, 'utf8')));
+    const reader = readFileSync('src/core/world/south/osmRoads.ts', 'utf8');
+    const south = ['src/core/world/south/shell.ts', 'src/core/world/south/avenue.ts'].map((f) => readFileSync(f, 'utf8'));
+    check('no page asks a map server for anything: the roads are a file in the repo, its only addresses are the credit and the licence, and what was placed by hand is kept in files of its own, with no OpenStreetMap data in them',
+      naming.join() === 'src/core/data/osm/surroundings-roads.json' && !/fetch\(|XMLHttp|import\(/.test(reader) && OSM.licence.includes('ODbL') && south.every((s) => !/^import .*(osmRoads|data\/osm)/m.test(s)) && !/^import .*(shell|avenue)'/m.test(reader),
+      naming.join(', '));
+  }
+
+  // ---- what stands round the avenue
+  {
+    const feet = shellFootprints();
+    const roads = [...OSM_ROADS.map((r) => ({ path: r.path, half: r.width / 2 })), ...SHELL_LANES.map((l) => ({ path: l.path, half: l.width / 2 })), ...ROAD_SPLINES.map((r) => ({ path: splinePoints(r.points, 60) as P2[], half: r.width / 2 }))];
+    const faults: string[] = [];
+    for (const f of feet) {
+      const edge = rim(f.pts);
+      if (roads.some((r) => edge.some(([x, z]) => off(x, z, r.path) < r.half + 0.2))) faults.push(`${f.id} stands on a road`);
+      if (south.some(([x, z]) => pointInPolygon(x, z, f.pts))) faults.push(`${f.id} can be walked into`);
+      if (/^(house|rusi|melting)/.test(f.id)) for (const g of feet) if (g.id > f.id && rim(g.pts).some(([x, z]) => pointInPolygon(x, z, f.pts))) faults.push(`${f.id} in ${g.id}`);
+    }
+    check('no house, shop or hospital block stands on a road, in another house or where anybody can walk', faults.length === 0, faults.slice(0, 5).join('; ') || `${feet.length} footprints, ${roads.length} roads and lanes`);
+
+    const bad: string[] = [];
+    for (const [tier, scene] of [['Full', w.full], ['Fast', w.low]] as const) {
+      const meshes: THREE.Mesh[] = [];
+      scene.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+      if (meshes.length !== CAMPUS_MESHES[tier]) bad.push(`${tier}: ${meshes.length} meshes`);
+      const reaches = (name: string, z: number) => {
+        const p = meshes.find((m) => m.name === name)!.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) if (p.getZ(i) > z && p.getY(i) > 2) return true;
+        return false;
+      };
+      if (!reaches('chunk-ground', 200)) bad.push(`${tier}: no village in the ground's mesh`);
+      if (!reaches('chunk-props', 155)) bad.push(`${tier}: no Arch Gate in the props' mesh`);
+    }
+    const code = ['south/avenue.ts', 'south/shell.ts', 'south/osmRoads.ts', 'build/south.ts', 'build/skyline.ts'].map((f) => readFileSync(`src/core/world/${f}`, 'utf8')).join('\n');
+    check('the surroundings add no draw call, no texture and no material: the village is part of the ground\'s mesh, the blocks and the Arch Gate of the props\', and the campus has as many meshes as before',
+      bad.length === 0 && !/new THREE\.(Mesh|InstancedMesh)|Texture\(|Material\(/.test(code), bad.join('; ') || `${CAMPUS_MESHES.Full} meshes on Full, ${CAMPUS_MESHES.Fast} on Fast, ${w.trunks} trunks in the world`);
+  }
+
+  // ---- the ceilings, place by place
+  {
+    const seasons: Season[] = ['ordinary', 'christmas', 'newYear', 'pongal'];
+    const over = (['Fast', 'Full'] as const).flatMap((t) => [
+      ...(['mvit', 'avenue'] as const).flatMap((a) => seasons.filter((s) => !(w.areas[t][a][s] > 0 && w.areas[t][a][s] <= CEILING[t])).map((s) => `${t} ${a} ${s} ${w.areas[t][a][s]}`)),
+      ...(w.lobby[t] > 0 && w.lobby[t] <= CEILING[t] ? [] : [`${t} lobby ${w.lobby[t]}`]),
+    ]);
+    const both = (a: 'mvit' | 'avenue') => seasons.map((s) => `${s} ${w.areas.Fast[a][s]}/${w.areas.Full[a][s]}`).join(', ');
+    check(`every frame stays within ${CEILING.Fast} draw calls on Fast and ${CEILING.Full} on Full in all three places and every season, a shadow redraw and seven other players counted`,
+      over.length === 0, over.join('; ') || `Fast/Full. MVIT: ${both('mvit')}. Avenue: ${both('avenue')}. Lobby, any season: ${w.lobby.Fast}/${w.lobby.Full}`);
+  }
+}

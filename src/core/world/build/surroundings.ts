@@ -6,7 +6,7 @@ import type { CampusContext } from './context';
  * The distant surroundings (the campus drone clip): what lies past the walkable map, seen over the walls and from the Drone view. Open green
  * and khaki fields in a patchwork, a dark treeline of mango and coconut all round the horizon with palms standing proud of it, the long white
  * pitched-roof hall and an oval green pond beyond the north hostels, and a red-roofed rear block. The three square courtyard hostels across
- * the east road are already in `NEIGHBOURS`.
+ * the east road are already in `NEIGHBOURS`, and everything south of the campus (the avenue's big blocks, the village) is in south.ts.
  *
  * Everything goes into the ground chunk, which every view draws anyway (and Ground League's skyline shell keeps): **0 draw calls**, about a
  * thousand triangles, no colliders (nothing here can be reached). Pure numbers, so verify can check every piece stays outside the walkable map
@@ -17,9 +17,9 @@ const CENTRE: P2 = [0, -45];
 export const FIELDS: Array<{ x: number; z: number; w: number; d: number; rot: number; colour: string }> = [
   { x: -150, z: -30, w: 38, d: 60, rot: 0.12, colour: '#6f9a3c' },
   { x: -150, z: -130, w: 42, d: 36, rot: -0.2, colour: '#8aa64a' },
-  { x: -120, z: 110, w: 46, d: 30, rot: 0.3, colour: '#7d9440' },
-  { x: 20, z: 150, w: 60, d: 26, rot: -0.08, colour: '#93a957' },
-  { x: 150, z: 80, w: 34, d: 52, rot: 0.25, colour: '#6c943a' },
+  { x: -206, z: 140, w: 34, d: 34, rot: 0.1, colour: '#7d9440' },
+  { x: 18, z: 272, w: 34, d: 24, rot: -0.08, colour: '#93a957' },
+  { x: 160, z: 94, w: 28, d: 40, rot: 0.12, colour: '#6c943a' },
   { x: 175, z: -60, w: 40, d: 44, rot: -0.1, colour: '#a7a35b' },
   { x: 175, z: -200, w: 44, d: 34, rot: 0.18, colour: '#7aa043' },
   { x: 40, z: -260, w: 64, d: 30, rot: 0.05, colour: '#9d7a52' },

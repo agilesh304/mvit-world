@@ -3978,9 +3978,22 @@
   font-size: 12px;
   color: rgb(210 214 226 / 0.55);
 }
+/* the surroundings' roads: their credit, always in sight here (core/world/south/osmRoads.ts) */
+.title-osm {
+  font-size: 11px;
+  line-height: 1.2;
+  color: rgb(210 214 226 / 0.7);
+  white-space: nowrap;
+}
 @media (max-height: 480px) {
   .title-intro {
     display: none;
+  }
+  /* no room for a third line under the bar: pill, version and credit side by side */
+  .title-foot-end {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
   }
   .title-logo {
     transform: scale(0.42);

@@ -2,6 +2,7 @@ import { SURF, type GeoBuilder, type P2, type P3 } from '../geo';
 import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT, SPORTS_GROUND_SPEC } from '../layout';
 import { LEAGUE_DESK } from '../../league/arenaLayout';
 import { PATTANI, PATTANI_CAR, PATTANI_CONES } from '../pattani';
+import { AVENUE_LAMPS } from '../south/avenue';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -259,6 +260,7 @@ export function buildProps(ctx: CampusContext): void {
     ctx.pave(circle(x, z, 0.8, 6));
   };
   for (const p of LAMP_POST_POSITIONS) if (!ground(G.lamps, p)) lamp(p[0], p[2]);
+  ctx.later(() => { for (const p of AVENUE_LAMPS) lamp(p[0], p[1]); });
 
   const teakBench = (x: number, z: number, rot: number) => {
     b.push(x, 0.06, z, rot);
