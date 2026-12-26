@@ -2,13 +2,14 @@ import { APJ_SPACE_SPEC, COURTYARD_SPEC, detectDistrict, type DistrictZone } fro
 import { PEN_BENCH } from './penBench';
 import { LEAGUE_RETURN, LEAGUE_SPOT } from '../league/arenaLayout';
 import { CLASS_DOOR_SPOT } from '../classroom/classroomLayout';
+import { RIDE_ARRIVAL, RIDE_STAND } from '../ride/stand';
 
 /**
  * What can be played on campus right now, in one list: the rings on the ground (PlayableLayer.tsx), the dots on the maps (ui/CampusMap.tsx), the
  * Play now list and the first visit's nudge (ui/FirstNudge.tsx) all read it, so none of them can point at something the others do not.
  * Every one of them answers at a spot of its own (spots.ts, or the Christmas tree's layer); nothing here is a promise of things to come
  */
-export type PlayableId = 'pens' | 'league' | 'dodge' | 'tree' | 'postcard';
+export type PlayableId = 'pens' | 'league' | 'dodge' | 'tree' | 'postcard' | 'rush';
 
 export interface Playable {
   id: PlayableId;
@@ -39,6 +40,7 @@ const PLAYABLES: readonly Playable[] = [
   at({ id: 'pens', x: PEN_BENCH.x, z: PEN_BENCH.z, y: PEN_BENCH.ground, ring: 1.35, colour: '#3d8bff', reach: 3, arrive: [PEN_BENCH.x + (TX - PEN_BENCH.x) * 0.2, PEN_BENCH.ground + 0.95, PEN_BENCH.z + (TZ - PEN_BENCH.z) * 0.2] }),
   at({ id: 'league', x: LEAGUE_SPOT.x, z: LEAGUE_SPOT.z, y: null, ring: 1.15, colour: '#ff5436', reach: LEAGUE_SPOT.reach + 0.6, arrive: LEAGUE_RETURN.position, yaw: LEAGUE_RETURN.yaw }),
   at({ id: 'dodge', x: CLASS_DOOR_SPOT.x, z: CLASS_DOOR_SPOT.z, y: null, ring: 1.05, colour: '#f0c51c', reach: CLASS_DOOR_SPOT.reach + 0.6, arrive: [1.6, 1.0, -9.4] }),
+  at({ id: 'rush', x: RIDE_STAND.x, z: RIDE_STAND.z, y: null, ring: 1.1, colour: '#ff8a1f', reach: RIDE_STAND.reach + 0.6, arrive: RIDE_ARRIVAL }),
   at({ id: 'postcard', x: POSTCARD_SPOT.x, z: POSTCARD_SPOT.z, y: null, ring: 0.95, colour: '#ff5fb0', reach: POSTCARD_SPOT.reach + 0.6, arrive: [0, 0.95, POSTCARD_SPOT.z + 2.1] }),
 ];
 const TREE_PLAY: Playable = at({ id: 'tree', x: TX, z: TZ, y: TY + 0.06, ring: 2.5, colour: '#2fc27a', reach: 4, arrive: [24.6, 0.9, -4.6] });

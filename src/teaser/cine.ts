@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cameraShot } from '../core/controller/cameraShot';
 import { livePlayer } from '../core/controller/livePlayer';
+import { stoneGame } from '../core/activities/oruKal/live';
 import { classKnock } from '../core/classroom/classroomState';
 import { liveBody } from '../core/presence/flair';
 
@@ -13,12 +14,30 @@ import { liveBody } from '../core/presence/flair';
 export const CINE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('cine') === '1';
 
 /** What App hands the recorder: the hour setter (rebuilds the palette) and named staging cues (`?cue=1` shots fire them by time) */
-export const cineStage: { hour: ((h: number) => void) | null; cues: Record<string, () => void>; gl: THREE.WebGLRenderer | null; camera: THREE.Camera | null } = {
+export const cineStage: {
+  hour: ((h: number) => void) | null;
+  cues: Record<string, () => void>;
+  gl: THREE.WebGLRenderer | null;
+  camera: THREE.Camera | null;
+  /** Last Bench Dodge as it stands this frame (DodgeLayer), and `caught`: the bot sits still from here on, so the next piece finds it */
+  dodge: CineDodge | null;
+  caught: boolean;
+} = {
   hour: null,
   cues: {},
   gl: null,
   camera: null,
+  dodge: null,
+  caught: false,
 };
+/** The run's clock, score and phase, the head's place, and the pieces on their way: what, where now (null before it leaves the hand), when it lands */
+export interface CineDodge {
+  time: number;
+  score: number;
+  phase: string;
+  head: [number, number, number];
+  throws: Array<{ id: number; kind: string; lane: string; release: number; impact: number; state: string; at: [number, number, number] | null }>;
+}
 
 /** The game's exposure (App's Canvas), what `__cine.exposure` returns to */
 export const BASE_EXPOSURE = 1.05;
@@ -42,6 +61,10 @@ export interface CineHooks {
    * Last Bench Dodge's knockout has the screen (the film slows down there)
    */
   view(): [number, number, number, number, number, number];
+  /** the way home's stone (Oru Kal): its place and its speed */
+  stone(): [number, number, number, number];
+  /** Last Bench Dodge this frame, null outside a run */
+  dodge(): CineDodge | null;
 }
 
 const _m = new THREE.Matrix4();
@@ -56,8 +79,10 @@ export function installCine(): void {
       _m.lookAt(position, new THREE.Vector3(...at), _up);
       const quaternion = new THREE.Quaternion().setFromRotationMatrix(_m);
       cameraShot.current = { position, quaternion, fov, showsPlayer: !!player, cut: true, snap: true };
+      cameraShot.film = cameraShot.current;
     },
     release() {
+      cameraShot.film = null;
       cameraShot.current = null;
     },
     player: () => [livePlayer.x, livePlayer.y, livePlayer.z],
@@ -78,6 +103,14 @@ export function installCine(): void {
       const r = (n: number) => Math.round(n * 1000) / 1000;
       return [r(livePlayer.x), r(livePlayer.z), r(d.x), r(d.z), r(liveBody.yaw), classKnock.get() ? 1 : 0];
     },
+    stone() {
+      const s = stoneGame.stone;
+      return [s.x, s.y, s.z, Math.hypot(s.vx, s.vz)];
+    },
+    dodge: () => cineStage.dodge,
+  };
+  cineStage.cues.caught = () => {
+    cineStage.caught = true;
   };
   (window as unknown as { __cine?: CineHooks }).__cine = hooks;
 }

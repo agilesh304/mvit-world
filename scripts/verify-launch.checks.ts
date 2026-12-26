@@ -575,8 +575,8 @@ export async function launchChecks(check: Check): Promise<void> {
   {
     const faults: string[] = [];
     const now = playablesNow(true);
-    const answers: Record<PlayableId, SpotAction | null> = { pens: 'pens', league: 'league', dodge: 'classroom', postcard: 'postcard', tree: null };
-    if (now.map((p) => p.id).sort().join() !== 'dodge,league,pens,postcard,tree' || playablesNow(false).some((p) => p.id === 'tree') || playablesNow(false).length !== 4) faults.push('the list');
+    const answers: Record<PlayableId, SpotAction | null> = { pens: 'pens', league: 'league', dodge: 'classroom', postcard: 'postcard', rush: 'rush', tree: null };
+    if (now.map((p) => p.id).sort().join() !== 'dodge,league,pens,postcard,rush,tree' || playablesNow(false).some((p) => p.id === 'tree') || playablesNow(false).length !== 5) faults.push('the list');
     if (new Set(now.map((p) => p.colour)).size !== now.length) faults.push('two of one colour');
     for (const p of now) {
       if (answers[p.id] && spotNear(p.x, p.z) !== answers[p.id]) faults.push(`${p.id} answers with ${spotNear(p.x, p.z)}`);
@@ -599,7 +599,7 @@ export async function launchChecks(check: Check): Promise<void> {
     });
     const tris = (rings.mesh.geometry.index!.count / 3) * now.length;
     const mat = rings.mesh.material as THREE.ShaderMaterial;
-    if (rings.mesh.count !== now.length || Array.isArray(rings.mesh.material) || !mat.forceSinglePass || mat.depthWrite || rings.mesh.castShadow || tris > 1600) faults.push(`mesh: ${tris} triangles`);
+    if (rings.mesh.count !== now.length || Array.isArray(rings.mesh.material) || !mat.forceSinglePass || mat.depthWrite || rings.mesh.castShadow || tris > 1700) faults.push(`mesh: ${tris} triangles`);
     rings.dispose();
     // the maps: a dot each, in the ring's own colour and place; none on the minimap while a game has the player
     const ref = { current: { x: 0, y: 1, z: 20 } };
@@ -617,7 +617,7 @@ export async function launchChecks(check: Check): Promise<void> {
     if (mini.circles.join() !== wanted) faults.push(`minimap: ${mini.circles.length} dots`);
     if (busy.circles.length) faults.push('minimap dots during a game');
     if (panel.circles.join() !== wanted || panel.buttons !== now.length) faults.push(`map: ${panel.circles.length} dots, ${panel.buttons} rows`);
-    check(`beacons: Pen Fight, 1v1 League, Bench Dodge, the postcard spot and (at Christmas) the tree each have a ring, a minimap dot, a map dot and a Play now row in one colour, at the very spot that answers; all rings are one draw call (${tris} triangles)`,
+    check(`beacons: Pen Fight, 1v1 League, Bench Dodge, the Campus Ride, the postcard spot and (at Christmas) the tree each have a ring, a minimap dot, a map dot and a Play now row in one colour, at the very spot that answers; all rings are one draw call (${tris} triangles)`,
       faults.length === 0, faults.slice(0, 6).join('; '));
   }
 

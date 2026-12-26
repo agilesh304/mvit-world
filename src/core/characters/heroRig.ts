@@ -583,6 +583,13 @@ export interface HeroUniforms {
   uSkinTone: { value: THREE.Color };
   uTrouser: { value: THREE.Color };
   uTrouserMix: { value: number };
+  /** the player's own look (data/look.ts, heroLook.ts): the shirt's pattern (WEAVES, 0 plain) and its second colour, the hair's colour and how
+   *  much of it, the hair's cut (CUTS, 0 as the picture has it). All 0: the picture as it is */
+  uWeave: { value: number };
+  uTrim: { value: THREE.Color };
+  uHair: { value: THREE.Color };
+  uHairMix: { value: number };
+  uCut: { value: number };
   /** a lamp's warmth after dark on top of the night's (the local hero under the gazebo's lamp, vipCorner.ts `loungeWarmth`); 0 elsewhere */
   uWarm: { value: number };
   /** Selfie Mode's phone in the hand (1) or folded away (0), on the stick (1), and the shutter's flash (0..1, fading) */
@@ -611,6 +618,11 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     uSkinTone: { value: new THREE.Color(1, 1, 1) },
     uTrouser: { value: new THREE.Color('#1d2330') },
     uTrouserMix: { value: 0 },
+    uWeave: { value: 0 },
+    uTrim: { value: new THREE.Color('#f1efe8') },
+    uHair: { value: new THREE.Color('#24211f') },
+    uHairMix: { value: 0 },
+    uCut: { value: 0 },
     uWarm: { value: 0 },
     uPhone: { value: 0 },
     uStick: { value: 0 },
@@ -623,12 +635,22 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sharedUniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nuniform float uPhone;\nuniform float uStick;\nuniform vec3 uStickReach;\nvarying float vShirtPart;\nvarying float vPartKind;`)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nuniform float uPhone;\nuniform float uStick;\nuniform vec3 uStickReach;\nuniform float uCut;\nvarying float vShirtPart;\nvarying float vPartKind;\nvarying vec3 vRest;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;\nvRest = position;`)
       // the hat and each piece of the wardrobe, unless worn, fold to one point inside the head: no triangle is drawn
       .replace(
         '#include <begin_vertex>',
         `vec3 transformed = vec3(position);
+        // the hair's cut: the head's own rings above the ears drawn out or in, no triangle added
+        if (uCut > 0.5 && partKind < 0.5 && position.y > 1.3) {
+          vec3 fromHead = position - vec3(0.0, 1.375, 0.01);
+          float crown = smoothstep(1.4, 1.45, position.y);
+          float back = smoothstep(0.05, -0.02, position.z) * smoothstep(1.32, 1.37, position.y);
+          float hairy = max(crown, back);
+          if (uCut < 1.5) transformed += normalize(fromHead) * 0.034 * hairy;
+          else if (uCut < 2.5) transformed += vec3(0.0, 0.05, 0.022) * crown * smoothstep(-0.09, 0.07, position.z);
+          else transformed -= normalize(fromHead) * 0.011 * hairy;
+        }
         float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : partKind < 6.5 ? uWear.z : partKind < 7.5 ? uWear.w
           : partKind < 8.5 ? uGoldOn * (1.0 - uNoId) : partKind > 10.5 && partKind < 11.5 ? uPhone * uStick : uPhone;
         if (partKind > 2.5 && wornPiece < 0.5) transformed = vec3(0.0, 1.32, 0.0);
@@ -638,7 +660,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;\nuniform float uShutter;\n${LOBBY_LAMPS_GLSL}`
+        `#include <common>\nvarying float vShirtPart;\nvarying float vPartKind;\nvarying vec3 vRest;\nuniform float uWeave;\nuniform vec3 uTrim;\nuniform vec3 uHair;\nuniform float uHairMix;\nuniform float uFade;\nuniform vec3 uShirt;\nuniform float uTint;\nuniform vec3 uSkinTone;\nuniform vec3 uTrouser;\nuniform float uTrouserMix;\nuniform vec3 uCap;\nuniform vec3 uPack;\nuniform vec3 uBadge;\nuniform vec3 uGold;\nuniform vec3 uSkyLight;\nuniform float uNight;\nuniform float uWarm;\nuniform float uShutter;\n${LOBBY_LAMPS_GLSL}`
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -655,15 +677,50 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           float worn = step(vPartKind, 2.5);
           // the shirt is the cyan of the picture: recoloured to the jersey, its folds and shadows kept
           float shirt = smoothstep(0.02, 0.07, min(c.g, c.b) - c.r) * vShirtPart;
-          vec3 jersey = uShirt * clamp(luma / 0.36, 0.0, 1.7);
+          vec3 cloth = uShirt;
+          if (uWeave > 0.5 && vShirtPart > 0.01) {
+            // the pattern, in the bind pose's own height and round the body with the picture's strip; it melts into its average far off
+            float up = vRest.y;
+            float round = vMapUv.x;
+            float trim = 0.0;
+            if (uWeave < 1.5) {
+              float w = fwidth(up) * 14.0;
+              trim = mix(smoothstep(-0.12 - w, 0.12 + w, sin(up * 88.0)), 0.5, smoothstep(0.4, 1.4, w));
+            } else if (uWeave < 2.5) {
+              float w = fwidth(round) * 96.0;
+              float s = abs(fract(round * 96.0) - 0.5);
+              trim = mix(smoothstep(0.36 - w, 0.36 + w, s), 0.28, smoothstep(0.35, 1.0, w));
+            } else if (uWeave < 3.5) {
+              float w = max(fwidth(up) * 22.0, fwidth(round) * 24.0);
+              float a = step(0.5, fract(up * 11.0)) + step(0.5, fract(round * 24.0));
+              trim = mix(a * 0.42, 0.42, smoothstep(0.5, 1.4, w));
+            } else if (uWeave < 4.5) {
+              trim = smoothstep(1.052, 1.058, up) * smoothstep(1.142, 1.136, up);
+            } else if (uWeave < 5.5) {
+              trim = smoothstep(-0.003, 0.003, vRest.x);
+            } else {
+              // a jersey: the sleeves (their strips are the picture's middle row) and the shoulders in the second colour, a line round the chest
+              trim = max(smoothstep(1.166, 1.172, up), max(step(vMapUv.y, 0.64), smoothstep(1.03, 1.034, up) * smoothstep(1.05, 1.046, up)));
+            }
+            cloth = mix(uShirt, uTrim, trim);
+          }
+          vec3 jersey = cloth * clamp(luma / 0.36, 0.0, 1.7);
           // the trousers' dark denim, recoloured for a look preset
           float denim = clamp(vPartKind * 0.5, 0.0, 1.0) * worn * (1.0 - shirt) * smoothstep(0.16, 0.05, luma);
+          // (between the hem and the belt too: the torso's strip is the picture's top row, vMapUv.y over 0.65)
+          if (uTrouserMix > 0.0 && worn > 0.5) denim = max(denim, step(0.65, vMapUv.y) * step(0.5, vRest.y) * smoothstep(${(HERO_HIP_Y + 0.125).toFixed(3)}, ${(HERO_HIP_Y + 0.105).toFixed(3)}, vRest.y) * (1.0 - smoothstep(0.02, 0.07, min(c.g, c.b) - c.r)) * smoothstep(0.16, 0.05, luma));
           vec3 trouser = uTrouser * clamp(luma / 0.05, 0.0, 2.2);
           // skin: warm, red over blue, off the shirt and the trousers
           float skin = smoothstep(0.015, 0.06, c.r - c.b) * (1.0 - shirt) * (1.0 - denim) * worn;
           c = mix(c, jersey, shirt * uTint);
           c = mix(c, trouser, denim * uTrouserMix);
           c *= mix(vec3(1.0), uSkinTone, skin);
+          if (uHairMix > 0.0 && vRest.y > 1.27 && worn > 0.5) {
+            // the hair: what is not skin on the head, but for the face's own (the brows, the eyes, the beard)
+            float face = smoothstep(0.03, 0.06, vRest.z) * smoothstep(1.405, 1.394, vRest.y) * smoothstep(0.086, 0.07, abs(vRest.x));
+            float hair = (1.0 - smoothstep(0.004, 0.03, c.r - c.b)) * (1.0 - face) * smoothstep(1.29, 1.31, vRest.y);
+            c = mix(c, uHair * clamp(pow(luma / 0.05, 0.65), 0.25, 2.4), hair * uHairMix);
+          }
           // the wardrobe: one colour each, shaded by the piece's own value (the cap's peak, the straps); the glasses' frames are near black
           if (vPartKind > 3.5) c = vPartKind < 4.5 ? uCap * vShirtPart : vPartKind < 5.5 ? uPack * vShirtPart : vPartKind < 6.5 ? vec3(0.045, 0.04, 0.04) : vPartKind < 7.5 ? uBadge * vShirtPart : vPartKind < 8.5 ? uGold * vShirtPart
             // the phone: graphite body, a dark blue screen (lit below), the stick's brushed grey, the flash's white

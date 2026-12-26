@@ -41,7 +41,7 @@ export interface ActivityPlugin {
   /**
    * A scene of its own: while it runs the campus sleeps. Its people, guards, dog and seasonal decor unmount, its chunks hide but for the
    * shell named (`skyline`: Ground League, the terrain, trees and sky round the Sports Ground; `indoor`: a room, nothing of the campus at
-   * all), and App swaps the two worlds behind a curtain
+   * all; `campus`, the Campus Ride: all of it, only its people and extras away), and App swaps the two worlds behind a curtain
    */
   hibernate?: CampusShell;
 }
