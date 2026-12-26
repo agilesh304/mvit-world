@@ -317,7 +317,8 @@ function parlour(g: GeoBuilder): void {
   // the board's back and posts on the roof
   g.mat(SURF.PAINT, '#2a7fa8').box(0.6, s.h + 0.66, f - 0.8, 5, 1.38, 0.2);
   g.mat(SURF.PAINT, '#5a6266');
-  for (const x of [-1.6, 0.6, 2.8]) g.bar([x, s.h - 0.1, f - 0.9], [x, s.h + 2.3, f - 0.9], 0.09, 4);
+  for (const x of [-2.2, 0.6, 3.4]) g.bar([x, s.h - 0.1, f - 0.9], [x, s.h + 2.5, f - 0.9], 0.09, 4);
+  g.bar([-2.7, s.h + 2.3, f - 0.88], [3.9, s.h + 2.3, f - 0.88], 0.07, 4);
   g.pop();
   const wall = [-40.4, -36, -30, -23.4].map((x): P2 => [x, streetAt(x).z + 5.9]);
   g.mat(SURF.PLASTER, '#e9dfc4').wallAlong(wall, 0.3, 0, 2.5);

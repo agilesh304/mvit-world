@@ -51,7 +51,7 @@ export function southSigns(): THREE.BufferGeometry {
     at(p.x, p.z, p.rot, () => {
       if (s.id === 'rusi') {
         face('rusi', 0.6, s.h + 0.7, 4.9, 1.3, f - 0.68);
-        face('rusiRoof', 0.6, s.h + 2.04, 4.6, 0.67, f - 0.7);
+        face('rusiRoof', 0.6, s.h + 2.06, 6.4, 0.93, f - 0.7);
       } else face('melting', 0, 3.14, 4.2, 1.4, f + 0.24);
     });
   }

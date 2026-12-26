@@ -1,6 +1,6 @@
 import { SURF, polygonArea, type P2 } from '../geo';
 import {
-  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_ANNEX, AVENUE_SPEC, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT_SEGMENTS,
+  APJ_TERRACE, AUDITORIUM_SPEC, AVENUE_ANNEX, AVENUE_SPEC, BACK_GATE, BUS_YARD, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, GATE_APRON, GAZEBO_GARDEN, JUNCTION_PLAZA, LEFT_FRONT_SEGMENTS,
   PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT_SEGMENTS, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT,
   splinePoints, walkableEdges,
 } from '../layout';
@@ -155,6 +155,13 @@ export function buildTerrain(ctx: CampusContext): void {
   const strip: P2[] = [[kx - kw / 2, kz - kd / 2], [kx + kw / 2, kz - kd / 2], [kx + kw / 2, kz + kd / 2], [kx - kw / 2, kz + kd / 2]];
   b.mat(SURF.PAVER, '#c9a878').poly(strip, 0.034);
   ctx.pave(strip);
+  // The brick path from the avenue to the Main Block's back gate
+  ctx.later(() => {
+    const path = splinePoints(BACK_GATE.path, 16);
+    b.mat(SURF.PAVER, '#b98f74').ribbon(path, BACK_GATE.pathWidth, 0.042);
+    b.mat(SURF.PAVER, '#b98f74').poly(BACK_GATE.apron, 0.046);
+    ctx.pave(ribbonOutline(path, BACK_GATE.pathWidth), BACK_GATE.apron);
+  });
 
   // Central park: lawns, sandy plaza, paths, flower beds
   b.mat(SURF.GRASS, LAWN).poly(PARK_SPEC.outline, 0.018);

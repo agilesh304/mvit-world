@@ -8,7 +8,9 @@ picture or video here.**
 - **Globe:** keep the one at `(6.6, 45)` and improve it in phase 4. No second globe.
 - **Arch Gate:** terracotta side piers, as in the recent drive-through. Not the bright orange of the 2014 photo.
 - **Hospitals:** the SMVMCH Hospital Block and the SMV Super Speciality Hospital are **two different buildings**. The one with the great canopy on the avenue is the SMVMCH Hospital Block: the satellite picture has its name on that very spot.
-- **RUSI's rooftop board:** ருசி ஐஸ் பார்லர்.
+- **RUSI's rooftop board:** both names, ருசி பாலகம் and ஐஸ் பார்லர்.
+- **MVIT's own buildings stay where they are**, so no activity breaks. Their looks may follow the photos (the auditorium's sloping roof and the Main Block's red back gate, done).
+- **The temple's front** stays our plain one until the user has a photo.
 - **Release:** every phase stays on Preview. Nothing of this goes to Production before Jan 3, 2027, after New Year.
 
 ## Two kinds of thing
@@ -29,8 +31,8 @@ canopy), then the edges were read off. Good to about a unit (1.29 m). What thing
 - The first plan of phase 1 was set out from the drive-through and OpenStreetMap. It had the avenue bending through the place of the canopy, the hospital and the gate about 10 units out, the college's ring 15 and the main road 4.
 - verify holds 17 places to the measurements ("everything outside stands where the user's satellite pictures have it"). Change a number there only with a new picture.
 - The game's `+z` points to the compass's **east**, more or less, `+x` to its **north**. "South" in the code and in these notes means `+z`: down the avenue, away from MVIT.
-- MVIT's own ground, live since long before, was left alone. On the same pictures the auditorium is about 8 units off, and the clay court, bus yard, north hostels, pond and park corner a little. Moving them is a job of its own: players know
-  them, and activities stand on them.
+- MVIT's own ground, live since long before, was left alone. On the same pictures the auditorium is about 8 units off, and the clay court, bus yard, north hostels, pond and park corner a little. The user has decided: they stay where
+  they are, because players know them and activities stand on them.
 
 **OpenStreetMap's roads** go from metres east and north of `79.627, 11.9223` to campus units by one turn and one scale (**0.773 units a metre**), least squares over five places known in both. Left over: 1 to 4 units. By the main road they
 lie 7 to 12 units further out than on the satellite pictures, more towards the west: `DRIFT` in `osmRoads.ts` takes that off, from nothing at `z 110` to all of it at `z 195`. After that the main road is within 2 units of ours and the avenue

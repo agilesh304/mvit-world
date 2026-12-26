@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { GeoBuilder, SURF, pointInPolygon, type P2, type P3 } from '../../geo';
 import {
-  A_WALLS, COLUMNS, C_WALLS, HALO_METRES, LAYOUT, OUTLINE, PROW, ROOF_ROOM_OUTLINES, ROOF_Y, STACK_S, TOWER_FRONT, TOWER_TURN, TURRETS, WALL_LINE, WALL_TOP, Y8, YELLOW_S,
+  A_WALLS, COLUMNS, C_REAR, C_WALLS, HALO_METRES, LAYOUT, OUTLINE, PROW, ROOF_ROOM_OUTLINES, ROOF_Y, STACK_S, TOWER_FRONT, TOWER_TURN, TURRETS, WALL_LINE, WALL_TOP, Y8, YELLOW_S,
   curveAt, dist, floorY, frontBay, offWall, toCampus, units,
 } from './footprint';
+import { RED } from './backGate';
 import { RAISED_TOP } from './facade';
 import { PAINT, pushSite, sheet, type BlockPart } from './kit';
 import { solarPanel, solarRows } from './roof';
@@ -140,6 +141,10 @@ export function buildMassing(): GeoBuilder {
   strip(offWall(Y8, curveAt(YELLOW_S[6]), 0.6, 0), Y8, 0, 1.2, -F.pilasterProjection, PAINT.yellow);
   strip(C_WALLS.greyReturn.a, C_WALLS.greyReturn.e, 0, dist(C_WALLS.greyReturn.a, C_WALLS.greyReturn.e), 0.05, PAINT.grey);
   strip(curveAt(STACK_S - 1.7), curveAt(STACK_S + 1.7), 0, 3.4, LAYOUT.maroonStack.projectionAtTop, PAINT.maroon, LAYOUT.maroonStack.bottomY, LAYOUT.maroonStack.topY);
+  // round the back: the red tower over the back gate, and the shaft beside it
+  const R = EYE.backGate;
+  strip(C_REAR.long.a, C_REAR.long.e, R.s, R.s + R.width, R.depth, RED, R.foot, R.top);
+  strip(C_REAR.long.a, C_REAR.long.e, EYE.shaft.s, EYE.shaft.s + EYE.shaft.width, EYE.shaft.proud, PAINT.white);
   for (const [w, seq] of [[A_WALLS.outer, LAYOUT.facades.A_courtyard_outer.sequence], [A_WALLS.end, LAYOUT.facades.A_end_southeast.sequence]] as const) {
     let s = 0;
     for (const [kind, width] of seq as Array<[string, number]>) {

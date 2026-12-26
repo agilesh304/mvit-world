@@ -213,13 +213,22 @@ export const GROUND_REAR: P2[] = [
 /** Where C's recess meets the tower: the dark panel beside the lobby's glass ends here */
 export const HUB_CORNER: P2 = HUB[2];
 
-/** The plain edges nobody has photographed: B's three sides, the back and the ends of C, the back of A as far as the stair turret. Left to right from outside */
+/**
+ * C's rear as the user's balcony photo shows it, left to right from outside: the long wall to the avenue (the back gate stands on it), then the wing that
+ * reaches out from it: its side over the gate, its end by the avenue, its north side
+ */
+export const C_REAR = { long: { a: C[1], e: C[0] }, side: { a: C[2], e: C[1] }, end: { a: C[3], e: C[2] }, north: { a: C[4], e: C[3] } } as const satisfies Record<string, Wall>;
+/** A point of the back gate: `x` along the wall from its left edge as you face it, `z` out towards the avenue */
+export const backGate = (x: number, z: number): P2 => offWall(C_REAR.long.a, C_REAR.long.e, EYE.backGate.s + x, z);
+
+/** The plain edges nobody has photographed: B's three sides, C's stub to the hub and its far corner, the back of A as far as the stair turret. Left to right from outside */
 export const PLAIN_WALLS: Array<Wall & { wing: WingId }> = (() => {
   const run = (id: WingId, pts: P2[]) => pts.slice(1).map((e, i) => ({ a: e, e: pts[i], wing: id }));
   return [
     ...run('A', [...A.slice(1, corner - 2).reverse(), AB_CORNER]),
     ...run('B', [AB_CORNER, B[1], B[2], B[3], B[4], HUB[0]]),
-    ...run('C', [HUB[0], C[0], C[1], C[2], C[3], C[4], C[5], C[6], C[cArc - 2]]),
+    ...run('C', [HUB[0], C[0]]),
+    ...run('C', [C[4], C[5], C[6], C[cArc - 2]]),
   ];
 })();
 

@@ -318,7 +318,7 @@ export function southChecks(
       return art.find(([, [x, y, aw, ah]]) => u * SOUTH_SHEET > x && u * SOUTH_SHEET < x + aw && (1 - v) * SOUTH_SHEET > y && (1 - v) * SOUTH_SHEET < y + ah)?.[0];
     }));
     const print = readFileSync('src/core/world/textures.ts', 'utf8');
-    const names = ['MANAKULA', 'VINAYAGAR', 'விநாயகர்', 'SMVMCH  HOSPITAL BLOCK', 'SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 'MEDICAL COLLEGE', 'மருத்துவக் கல்லூரி', 'NANDHNI CANTEEN', 'RUSI', 'ருசி ஐஸ் பார்லர்'].filter((n) => !print.includes(n));
+    const names = ['MANAKULA', 'VINAYAGAR', 'விநாயகர்', 'SMVMCH  HOSPITAL BLOCK', 'SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 'MEDICAL COLLEGE', 'மருத்துவக் கல்லூரி', 'NANDHNI CANTEEN', 'RUSI', 'ருசி பாலகம்', 'ஐஸ் பார்லர்'].filter((n) => !print.includes(n));
     check('the Arch Gate, the hospital, the college, RUSI and the rest carry their real names, all on one sheet, half its size on a phone',
       clash.length === 0 && used.size === art.length && !used.has(undefined) && names.length === 0 && /getSouthSignTexture\(\)[^]{0,80}isHandheld\(\) \? 0\.5 : 1/.test(print), [...clash, ...names].join(', ') || `${art.length} pictures, ${uv.count / 4} boards`);
   }

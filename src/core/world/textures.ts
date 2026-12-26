@@ -495,9 +495,11 @@ export function getSouthSignTexture(): THREE.CanvasTexture {
     swash(15, '#6d2430');
     // the steel letters on the roof: pale faces with their dark sides showing, which is also what holds them against a bright sky
     const [lx, ly] = [A.rusiRoof[0] + 316, A.rusiRoof[1] + 46];
-    const roof = 'ருசி ஐஸ் பார்லர்';
-    outlined(roof, lx - 4, ly + 4, 66, 590, tamil, '#3d4247', 9, '#3d4247');
-    outlined(roof, lx + 1, ly, 66, 590, tamil, '#f4f3ee', 2.5, '#f4f3ee');
+    // both of its names (the user, December 26): ருசி பாலகம் first and larger, ஐஸ் பார்லர் after it
+    for (const [t, x, size, max] of [['ருசி பாலகம்', lx - 142, 60, 318], ['ஐஸ் பார்லர்', lx + 168, 52, 262]] as const) {
+      outlined(t, x - 3, ly + 3, size, max, tamil, '#3d4247', 8, '#3d4247');
+      outlined(t, x + 1, ly, size, max, tamil, '#f4f3ee', 2, '#f4f3ee');
+    }
 
     // ---- Melting Mouth, Nandhni Canteen
     const [mx, my] = A.melting;

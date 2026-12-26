@@ -333,7 +333,7 @@ const SHOTS = [
     ['back', '-29.6,131,0.25'], ['back-end', '-38,181.6,0.05'], ['swap', '-26.2,99,0'],
   ].map(([name, at]) => ({ name: `south-${name}`, device: LANDSCAPE, query: `autospawn&touch=1&id=1&season=default&time=16:00&at=${at}`, wait: 7 })),
   // from where the user's own drone pictures were taken (surveyCamera.ts), and the college's front in its light after dark
-  ...['college', 'plaza', 'hospital', 'forecourt', 'south'].map((s) => ({ name: `south-survey-${s}`, device: DESKTOP, query: `autospawn&id=1&season=default&time=${s === 'hospital' ? '10:00' : '14:30'}&survey=${s}`, wait: 7, css: BARE })),
+  ...['college', 'plaza', 'hospital', 'forecourt', 'south', 'balcony', 'backGate'].map((s) => ({ name: `south-survey-${s}`, device: DESKTOP, query: `autospawn&id=1&season=default&time=${s === 'hospital' ? '10:00' : '14:30'}&survey=${s}`, wait: 7, css: BARE })),
   { name: 'south-college-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&season=default&time=20:30&at=-28.6,85.5,-1.57', wait: 7 },
   { name: 'south-xmas', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&xmas=1&time=19:30&at=-29.6,131,0.25', wait: 7 },
   { name: 'south-gate-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&season=default&time=20:30&at=-38,181.6,0.05', wait: 7 },

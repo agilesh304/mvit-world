@@ -368,7 +368,8 @@ Done when: counts are right (C has 8 yellow pilasters and 5 window rows, A end f
 
 ## 8. Open questions: do not invent answers
 
-- **B wing façades and the back of C wing.** The 48-minute video does not show them from the ground. A few phone photos from the car park would settle it.
+- **B wing façades.** The 48-minute video does not show them from the ground. A few phone photos from the car park would settle it.
+- **The back of C wing** is known from the first floor up (a balcony photo of December 2026: white piers, a blind shaft with slits, the red tower of balconies over the back gate; `EYE.backGate`, `EYE.shaft`, `EYE.rearPier` in `mainBlockOverrides.ts`). Trees hide its ground floor in every picture: the porch, steps, doors and the path are our guess until there is a photo taken from the ground.
 - **Four wing signs:** A first, B first, B second, A fourth. 12 of 100 rooms have no name yet.
 - **G14** appears with two names. See the note in the rooms file.
 - Which side of the corridor each room is on, and room sizes.

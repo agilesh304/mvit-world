@@ -66,6 +66,10 @@ export const SURVEYS = {
   forecourt: { campus: true, from: [-39, 26, 186], look: [-37, 0, 146], fov: 62 },
   /** from the main block's balcony along the auditorium's roof */
   hall: { campus: true, from: [-3, 15, -63], look: [40, 3.5, -72], fov: 70 },
+  /** where the user's balcony photo was taken, on B's round balcony: the auditorium's slope, the rear of C, the red tower of the back gate */
+  balcony: { campus: true, from: [-8.4, 15.8, -55.8], look: [24, 0.5, -56.5], fov: 80 },
+  /** the back gate from over the lawn */
+  backGate: { campus: true, from: [18.6, 9, -52], look: [26.4, 7.2, -36.6], fov: 62 },
   /** the avenue, the gate and what stands either side, from straight above (+z down the picture) */
   south: { campus: true, from: [-30, 200, 118], look: [-30, 0, 117.9], fov: 40 },
 } as const satisfies Record<string, Survey>;

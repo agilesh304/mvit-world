@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { P2 } from './geo';
+import { EYE } from './build/mainBlock/mainBlockOverrides';
 import {
-  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, canopyAt, curveAt, fromTower, offWall, toCampus, units,
+  A_WALLS, C_WALLS, HALO_METRES, LAYOUT as MAIN_BLOCK, OUTLINE, PROW, ROOF_Y, SITE, STACK_S, TURRETS, WALL_TOP, Y8, YELLOW_S, backGate, canopyAt, curveAt, fromTower, offWall, toCampus, units,
 } from './build/mainBlock/footprint';
 
 /**
@@ -177,6 +178,25 @@ export const STACK_DOORWAY = ((): { at: P2; out: P2 } => {
 export const MAIN_BLOCK_OUTLINE: P2[] = OUTLINE.map(toCampus);
 /** The one-storey maroon prow round A's outer corner */
 export const MAIN_BLOCK_PROW: P2[] = PROW.map(toCampus);
+
+/**
+ * The back gate on the block's rear, across the avenue from the auditorium (mainBlock/backGate.ts): the red tower's footprint, the middle of its doors, the
+ * foot of its steps, the brick path to it from the avenue (between two palms, past the end of the scooters, round the trees of the rear court) and the
+ * brick apron it ends on, which keeps the view of the tower open
+ */
+export const BACK_GATE = ((): { outline: P2[]; door: P2; foot: P2; path: Array<[number, number]>; pathWidth: number; apron: P2[] } => {
+  const { width, depth, tread } = EYE.backGate;
+  const at = (x: number, z: number) => toCampus(backGate(x, z));
+  const [fx, fz] = at(width / 2, depth + tread * 2);
+  return {
+    outline: [at(0, 0), at(0, depth), at(width, depth), at(width, 0)],
+    door: at(width / 2, 0),
+    foot: [fx, fz],
+    path: [[23.1, -59.2], [23.1, -53.2], [23.5, -49.6], [fx - 0.2, fz - 3.6], [fx, fz - 2]],
+    pathWidth: 1.9,
+    apron: [at(-1.9, depth - 0.4), at(-1.9, depth + 5.2), at(width + 3.4, depth + 5.2), at(width + 3.4, depth - 0.4)],
+  };
+})();
 
 export const STAIR_TOWERS: Array<{ x: number; z: number; r: number; h: number }> = TURRETS.map((t) => {
   const [x, z] = toCampus(t.p);

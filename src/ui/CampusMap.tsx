@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, BLUE_SHEDS, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
+  APJ_SPACE_SPEC, APJ_TERRACE, STRIPED_LAWN, apjSector, AUDITORIUM_SPEC, BACK_GATE, BLUE_SHEDS, BUS_YARD_LOT, CLAY_COURT, COURTYARD_SPEC, DISTRICTS, GAZEBO_GARDEN, GAZEBO_SPEC, HOSTEL_BLOCKS, JUNCTION_PLAZA,
   MAIN_BLOCK_OUTLINE, MAIN_BLOCK_PROW, NORTH_HOSTEL_BLOCKS, OTHER_BLOCKS, PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_SPEC, STAIR_TOWERS, SPORTS_GROUND,
   SPORTS_GROUND_SPEC, splinePoints, type DistrictZone,
 } from '../core/world/layout';
@@ -94,6 +94,7 @@ export const CampusPlan: React.FC = React.memo(() => {
         <circle key={`${t.x}`} cx={t.x} cy={t.z} r={t.r} fill="#f6f3ec" stroke="#8e9794" strokeWidth={0.8} />
       ))}
       <polygon points={pts(MAIN_BLOCK_PROW)} fill="#8a1f33" />
+      <polygon points={pts(BACK_GATE.outline)} fill="#8a1f33" />
       <circle cx={ROTUNDA_SPEC.position[0]} cy={ROTUNDA_SPEC.position[2]} r={ROTUNDA_SPEC.discRadius} fill="#8a1f33" />
       <rect x={ax - aw / 2} y={az - ad / 2} width={aw} height={ad} fill="#31566e" />
       <circle cx={GAZEBO_SPEC.position[0]} cy={GAZEBO_SPEC.position[2]} r={3.6} fill="#f2e8cf" stroke="#b5634a" strokeWidth={0.8} />

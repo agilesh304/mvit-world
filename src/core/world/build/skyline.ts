@@ -1,4 +1,5 @@
-import { GeoBuilder, SURF, type P2 } from '../geo';
+import { GeoBuilder, SURF, type P2, type P3 } from '../geo';
+import { AUD, slopeY } from './auditorium';
 import { AUDITORIUM_SPEC, BLUE_SHEDS, ENTRANCE_ARCH_SPEC, FLOOR_H, HOSTEL_BLOCKS, OTHER_BLOCKS, POND_SPEC } from '../layout';
 import { packColor } from './neighbours';
 
@@ -23,7 +24,11 @@ export function buildSkyline(): GeoBuilder {
   const [aw, ad] = AUDITORIUM_SPEC.colliderSize;
   const ah = AUDITORIUM_SPEC.wallHeight * AUDITORIUM_SPEC.scale;
   b.mat(SURF.PLASTER, '#e9e3d6').box(ax, 0, az, aw, ah, ad, { top: false });
-  b.mat(SURF.RIBBED, '#6f8ea3').hipRoof(ax, ah, az, aw + 1.4, ad + 1.4, 2.6);
+  // its roof falls from the avenue side to the back (build/auditorium.ts)
+  const [rx, z0, z1, y0, y1] = [aw / 2 + 0.7, az - ad / 2 + 0.6, az + ad / 2 - 0.7, slopeY(AUD.rearZ) * AUDITORIUM_SPEC.scale, slopeY(6.4) * AUDITORIUM_SPEC.scale];
+  b.mat(SURF.RIBBED, '#cfcdc6').quad([ax - rx, y1, z1], [ax + rx, y1, z1], [ax + rx, y0, z0], [ax - rx, y0, z0]);
+  b.mat(SURF.PLASTER, '#c3c2c6').quad([ax - rx, ah, z1], [ax + rx, ah, z1], [ax + rx, y1, z1], [ax - rx, y1, z1]);
+  for (const s of [-1, 1]) b.quad(...([[ax + s * rx, ah, s > 0 ? z1 : z0], [ax + s * rx, ah, s > 0 ? z0 : z1], [ax + s * rx, s > 0 ? y0 : y1, s > 0 ? z0 : z1], [ax + s * rx, s > 0 ? y1 : y0, s > 0 ? z1 : z0]] as [P3, P3, P3, P3]));
   // the Main Gate: its two piers and the lintel, grey round a crimson frame
   const G = ENTRANCE_ARCH_SPEC;
   const post = (G.width - G.opening) / 2;
