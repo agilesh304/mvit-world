@@ -1,9 +1,24 @@
 # Handoff
 
-_Last updated: 2026-12-26 (surroundings phase 1 on Preview `feat-surroundings`, commit `bb2a458`, NOT for Production before Jan 3; live is still `/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-26 (surroundings phase 1 re-measured on the user's satellite pictures, on Preview `feat-surroundings`, commit `98623ea`, NOT for Production before Jan 3; live is still `/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-26 (latest): the surroundings, phase 1, on Preview only. Branch `feat/surroundings-phase1` (off `main` `2ffb587`), commits `1f3adfd` and `bb2a458`, deployment `cdf0f4ca`, https://feat-surroundings.mvit-world.pages.dev.**
+- **2026-12-26 (latest): the surroundings set out again on the user's four satellite pictures, on Preview only. Branch `feat/surroundings-phase1`, commit `98623ea`, deployment `d37b9dee`, https://feat-surroundings.mvit-world.pages.dev.**
+  The user saw that the road and the layout were off. They were. `main`, Production, the votes and the paths they listed are as they were.
+  - **What was wrong, now moved:** the avenue bent through the place where the hospital's canopy stands (it runs straight along `x -26` and bends only at the forecourt); the canopy and the Arch Gate were about 10 units out; the
+    college's ring 15; the main road 4; the college's front and plaza 1.5; the hospital was a slab (it is a comb with light wells and wings).
+  - **What was missing, now there:** the hospital's two yards, the wide forecourt inside the gate with the **Vinayagar Temple**, the sunken garden, the college's round garden, the long island with the pines outside the gate.
+  - **From the new photos and video:** the college's front, the still pond with lotus ponds round it, Nandhni Canteen in the foot of the north wing, magenta light on the front after dark, the hospital's blue bands and tall window, the
+    MEDICAL COLLEGE BLOCK board, the auditorium's fins faded to grey violet.
+  - **How it holds:** every position in `south/avenue.ts` and `south/shell.ts` is read off the pictures (good to a unit or so). verify keeps 17 places there, 0.9 units off at most. OpenStreetMap's roads are pulled onto the same pictures
+    (`DRIFT`). Method and table: `docs/surroundings-spec/SURROUNDINGS_SPEC.md`. `west-road` in `layout.ts` now follows the avenue past `z 47`; `FORMER_ROAD` keeps the old strip for the planting, and no tree of the campus moved.
+  - **Worst-case calls, Fast / Full:** as before: MVIT 44 / 47, Christmas 48 / 51, New Year 45 / 48, Pongal 46 / 50; avenue 40 / 42, 44 / 46, 41 / 43, 42 / 44; lobby 46 / 49. Triangles, worst view: Full 140,482, Fast 123,036.
+    **Textures on a phone:** Fast 25.5 MB, Full 40.5 MB (the names' sheet kept its size).
+  - **Checks:** tsc clean, verify 786 PASS, 0 FAIL, build clean. Headless pictures by day, by night, in both festive looks, on Fast and of the map. **Not on a real phone.**
+  - **To ask the user:** a photo of the temple's front (it is a plain guess). RUSI's roof letters: ருசி ஐஸ் பார்லர் as confirmed, but the drive-through looks like ருசி பாலகம் (one string in `getSouthSignTexture`).
+  - **Left alone on purpose:** on the same pictures MVIT's own auditorium is about 8 units off, and the clay court, bus yard, north hostels, pond and park corner a little. That ground is live and activities stand on it.
+  - **Next:** the user walks it on their phone. Then "Still to build" in the spec. Merge only after Jan 3, on their word.
+- **2026-12-26: the surroundings, phase 1, first version (its positions are superseded by the entry above). Branch `feat/surroundings-phase1` (off `main` `2ffb587`), commits `1f3adfd` and `bb2a458`, deployment `cdf0f4ca`, https://feat-surroundings.mvit-world.pages.dev.**
   The user's two boundaries: stay on this Preview, and leave `main`, Production and the live votes alone until after New Year (**nothing of this ships before Jan 3, 2027, and then only on their word**). `main`, `preview`, `workers/`,
   `functions/`, root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs` and the wrapped character are as they were.
   - **What is new:** from the junction by the Black Steps you walk down a tree-lined concrete avenue to the Arch Gate and stop at the police barricades on the main road. On the way: the SMVMCH Hospital Block's front (two flights of
