@@ -7,15 +7,17 @@ picture or video here.**
 - **Main Block:** keep the one we have (measured, `docs/main-block-spec/`). Only missing outside details come later, such as the red-and-white pylon.
 - **Globe:** keep the one at `(6.6, 45)` and improve it in phase 4. No second globe.
 - **Arch Gate:** terracotta side piers, as in the recent drive-through. Not the bright orange of the 2014 photo.
-- **Hospitals:** the SMVMCH Hospital Block and the SMV Super Speciality Hospital are **two different buildings**.
+- **Hospitals:** the SMVMCH Hospital Block and the SMV Super Speciality Hospital are **two different buildings**. The one with the great canopy on the avenue is the SMVMCH Hospital Block: the satellite picture has its name on that very spot.
 - **RUSI's rooftop board:** ருசி ஐஸ் பார்லர்.
 - **Release:** every phase stays on Preview. Nothing of this goes to Production before Jan 3, 2027, after New Year.
 
 ## Two kinds of thing
 | | Where | Rule |
 |---|---|---|
-| Tier 1, faithful | Phases 2 to 4, from the user's own photos and video | Real details, colours and lettering |
-| Tier 2, simple | Phase 1 | Roads from OpenStreetMap, everything else low blocks set by hand. **No draw call, no texture, no material of its own** |
+| Tier 1, faithful | What you walk past: the Arch Gate, the hospital's front, the college's front and plaza, RUSI | From the user's own photos and video: real details, colours and lettering |
+| Tier 2, simple | Everything behind and beyond | Roads from OpenStreetMap, the rest low blocks set by hand |
+
+Neither has a mesh or a material of its own: solid things go into `chunk-props`, flat and far ones into the ground, names on the one signs' mesh.
 
 **OpenStreetMap's data is kept apart from ours.** Baked file: `src/core/data/osm/surroundings-roads.json` (15 ways, 207 points, longitude and latitude as mapped, ODbL). Only `src/core/world/south/osmRoads.ts` reads it. What we
 placed by hand is in `south/avenue.ts` and `south/shell.ts` and holds no OSM data. The game asks no map server for anything. To bake again: `node scripts/osm-roads.mjs path/to/overpass.json`.
@@ -32,30 +34,32 @@ The credit "© OpenStreetMap contributors" is on the title screen, in the credit
 | What | Where `(x, z)` | Notes |
 |---|---|---|
 | Avenue | from the west road's end `(-31, 100)` to `(-43.4, 184.8)`, 5.6 wide | Kerb at 3.15 from the middle, trees at 4.15, brick footpath 5.2 to 7.6, wall at 8.4 |
-| Arch Gate | `(-41, 159)`, 8.8 high | Stand-in: right place, size and colours. Two ways for traffic (5.2 each) round a middle pier (2.6) with a blue X, 6.4 clear, a way for people at each end. Blank header |
-| Mouth | `z 160..183` | White planters with a hedge, then 14 yellow police barricades from `(-51.3, 183.2)` to `(-21, 178.4)`. **This is where the walk ends** |
+| Arch Gate | `(-41, 159)`, 7.6 high, 4.5 clear, 19.4 wide | `build/southGate.ts`. Two ways for traffic (4.4 each) round a middle pier (2.8) of blue glass behind a steel ladder of X's, its ends sloping out to 4.6; white portals, a strip of glass, terracotta blocks with a door for people, the olive roof that slopes on both sides. English over the way in, Tamil over the other. A third larger than the real one (7.5 m, 4.2 m clear), so that the camera passes under it |
+| Mouth | `z 160..183` | White planters with a hedge, two araucaria pines and the blue THANK YOU board on the west one, a tin shed on the east; then 14 yellow police barricades from `(-51.3, 183.2)` to `(-21, 178.4)`. **This is where the walk ends** |
 | Main road | middle at `z 187` in front of the gate, `176` at `x 19`, `152` at `x 162` | 6.4 wide, OSM way 340086975 |
 | SMVMCH Hospital Block | front `x -76..-46, z 70..122`; rear `x -112..-82`; link, north and south wings | 5 storeys, cream with violet-blue ends, tiled roofs |
 | SMV Super Speciality Hospital | `x -155..-129, z 60..150` | 4 storeys, long red roof, west of the lane behind the hospital |
+| Its front | `(-40.9, 106.3)`, 32 long, 9 deep | `build/southHospital.ts`. Granite deck at 0.96 with two flights of steps, both walkable; eight columns wider at the head, the dark canopy 3.5 over the deck and up to 7 at its south corner; cream panels, bands of blue glass, the tall window with its round head; ambulance, scooters. South of it the lawn with palms, the red and white pylon, the stair tower, WAY TO |
 | Medical college | ring at `(41, 98)`, south wing `z 105..134` | Joins the two college blocks the campus already had |
+| Its front and plaza | `x 0, z 66..100`, facing the avenue | `build/southCollege.ts`. Taupe wall with the arched blue window, white portico (walkable, 0.32) with columns in threes; the fountain at `(-17.4, 83)`, octagon planters, crotons in pots, Nandhni Canteen at `(-4, 101)` |
 | Village | both sides of the lanes past the main road | About 60 low houses and shops, light poles, clumps of plain trees |
-| RUSI, Melting Mouth | `x -33.4` and `x 18.6`, far side of the main road | Plain fronts, blank boards |
+| RUSI, Melting Mouth | `x -47.6` and `x 18.6`, far side of the main road | RUSI is to the right as you leave by the gate, with its blue board, the Tamil letters on the roof, freezers and motorbikes. Melting Mouth: a plain front with its board |
 | Pond | `x 115..178, z -11..32` | East of the hostels |
 
-**Two halves of the world.** Past `z 97` MVIT is a skyline: the Main Block's far massing plus plain silhouettes of the tall neighbours in the same mesh, and the courtyard, auditorium, canteen, parking, east blocks, pond and signs
-are not drawn. Back at `z 87` it all returns. The player decides; a drone still over the campus keeps the campus (`SOUTH_SWAP`, `isSouth` in `south/avenue.ts`). The gazebo, the Black Steps and the globe are in the mesh that is
+**Two halves of the world.** Past `z 97` MVIT is a skyline: the Main Block's far massing plus plain silhouettes of the tall neighbours in the same mesh, and the courtyard, auditorium, canteen, parking, east blocks and pond
+are not drawn (the signs' mesh is: the avenue's own names are on it). Back at `z 87` it all returns. The player decides; a drone still over the campus keeps the campus (`SOUTH_SWAP`, `isSouth` in `south/avenue.ts`). The gazebo, the Black Steps and the globe are in the mesh that is
 always drawn, because they close the view back up the avenue. Christmas's and New Year's lights reach the barricades (`reach 165`).
 
-**Trees.** 13 on the avenue on Full, 8 on Fast, 11 to 16 units apart: leaf cards are the dearest thing on a phone. The far clumps are solid low shapes in the ground's mesh, with nothing to blend.
+**Trees.** 13 on the avenue on Full, 7 on Fast, 10 units apart or more, none under the canopy or before the fountain: leaf cards are the dearest thing on a phone. The far clumps are solid low shapes in the ground's mesh, with nothing to blend.
+
+**Names.** One sheet, `getSouthSignTexture` (1024 x 1024, 512 on a phone), laid out in `south/signArt.ts`, put on the boards by `build/southSigns.ts`. RUSI's roof letters are cut out of it; everything else is a solid board.
 
 ## Still to build
-- **Phase 2, the Arch Gate and the hospitals.** The gate's lettering (Tamil and English) and slanted header. The hospital's front: canopy, tapered silver columns, black granite steps, planters with scooters, blue glass bands, the
-  curved arched window, the orange and white pylon. **Ask first which building has that front.** The satellite picture labels the long building at `x -155..-129` "SMV Super Speciality Hospital", while the block on the avenue
-  is the SMVMCH Hospital.
-- **Phase 3, the college:** SMVMCH's front, the fountain at `(-14.8, 82)`, Nandhni Canteen, the round garden at `(-5, 121)`. Flat stand-ins mark both places now.
-- **Phase 4, the rest:** RUSI Ice Parlour with its board, Melting Mouth, the Main Block's pylon, the better globe.
-- Every phase keeps the ceilings below. New lettering goes into the one sign mesh, new solid things into a chunk that is already drawn.
+- **The hospitals:** the SMV Super Speciality Hospital's own front (blocks only now; we have no picture from close by).
+- **The college:** the round garden at `(-5, 121)` is a flat stand-in.
+- **The rest:** the yellow-banded block, Melting Mouth's shop front, the Main Block's red-and-white pylon, the better globe at `(6.6, 45)`.
+- Every phase keeps the ceilings below. New lettering goes on the south sheet, new solid things into a chunk that is already drawn.
 
 ## Ceilings
-50 draw calls on Fast and 55 on Full, at worst, in every season: MVIT, the lobby and the avenue (a shadow redraw, PT Sir, Biscuit, the rings and seven other players counted). Phone textures near 25 MB on Fast and 42 MB on Full.
+50 draw calls on Fast and 55 on Full, at worst, in every season: MVIT, the lobby and the avenue (a shadow redraw, PT Sir, Biscuit, the rings and seven other players counted). Phone textures: 25.5 MB on Fast and 40.5 MB on Full.
 `scripts/verify-south.checks.ts` holds all of this.

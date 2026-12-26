@@ -32,7 +32,7 @@ export function wheel(b: GeoBuilder, x: number, z: number, r: number, w: number,
 }
 
 /** Small Indian hatchback, nose towards +Z */
-function car(b: GeoBuilder, colour: string): void {
+export function car(b: GeoBuilder, colour: string): void {
   const W = 0.72;
   const body: Array<[number, number]> = [[-1.6, 0.3], [-1.66, 0.62], [-1.52, 0.84], [0.72, 0.84], [1.5, 0.68], [1.62, 0.5], [1.58, 0.3]];
   b.mat(SURF.GLOSS, colour);
@@ -205,7 +205,7 @@ export function bus(b: GeoBuilder, detailed: boolean): void {
   b.pop();
 }
 
-function motorbike(b: GeoBuilder, colour: string): void {
+export function motorbike(b: GeoBuilder, colour: string): void {
   for (const z of [-0.5, 0.52]) {
     b.mat(SURF.PAINT, '#1b1c1e');
     for (const s of [1, -1]) {

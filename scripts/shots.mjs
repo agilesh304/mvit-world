@@ -329,9 +329,11 @@ const SHOTS = [
   // the main road, back at the campus from half way and from the barricades, the same by night with the season's lights up, and the big map there
   ...[
     ['junction', '-32,58,3.1416'], ['gate', '0,15.4,3.1416'], ['half', '-32.4,112,2.97'], ['arch', '-37.6,142,2.97'], ['mouth', '-42.4,171,2.97'],
+    ['hospital', '-29.6,119,0.75'], ['steps', '-34.6,112.6,1.45'], ['entry', '-38.6,153.4,-0.02'], ['plaza', '-27.4,86.4,-1.5'], ['portico', '-11.4,83,-1.57'], ['fountain', '-8.4,80,1.7'], ['rusi', '-43.4,180,2.95'],
     ['back', '-36,135,-0.2'], ['back-end', '-43,181,-0.1'], ['swap', '-31.4,99,0'],
   ].map(([name, at]) => ({ name: `south-${name}`, device: LANDSCAPE, query: `autospawn&touch=1&id=1&season=default&time=16:00&at=${at}`, wait: 7 })),
   { name: 'south-xmas', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&xmas=1&time=19:30&at=-36,135,-0.2', wait: 7 },
+  { name: 'south-gate-night', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&season=default&time=20:30&at=-42,173,-0.1', wait: 7 },
   { name: 'south-newyear', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&newyear=1&nyshow=2&time=19:30&at=-32,101,-0.25', wait: 7 },
   { name: 'south-smooth', device: LANDSCAPE, query: 'autospawn&touch=1&id=1&lowspec=1&fps=1&season=default&time=16:00&at=-32.4,112,2.97', wait: 9 },
   { name: 'south-map', device: DESKTOP, query: 'autospawn&id=1&season=default&time=16:00&at=-32.4,112,2.97', wait: 8, hold: ['KeyM'], holdFor: 1.5 },

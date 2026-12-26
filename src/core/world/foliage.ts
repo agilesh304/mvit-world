@@ -511,7 +511,7 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
     const kept = list.filter((p) => row.every((t) => Math.hypot(p.x - t.x, p.z - t.z) > 5));
     list.splice(0, list.length, ...kept);
   }
-  row.forEach((t, i) => { if (canPlantNow(t.x, t.z, 1, 0.5)) near.push({ ...t, rot: i * 2.4, color: LEAF_TINTS[i % LEAF_TINTS.length] }); });
+  row.forEach(({ bed, ...t }, i) => { if (bed || canPlantNow(t.x, t.z, 1, 0.5)) near.push({ ...t, rot: i * 2.4, color: LEAF_TINTS[i % LEAF_TINTS.length] }); });
   BACKDROP_TREES.forEach((t, i) => far.push({ ...t, rot: i * 1.7, color: LEAF_TINTS[(i * 2) % LEAF_TINTS.length] }));
   FORECOURT_PALMS.forEach(([x, z], i) => { if (density > 0.7 || i % 2) palms.push({ x, z, s: 0.92 + 0.08 * (i % 3), rot: i * 1.9, color: PALM_TINTS[i % 3] }); });
 

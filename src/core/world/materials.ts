@@ -799,11 +799,11 @@ export function createFoliageMaterials(high = true): { material: THREE.Material;
 // ---------------------------------------------------------------- Signs
 
 /**
- * Every printed sign of the campus with one material and one draw call: up to five textures, chosen per vertex by `aSheet` (campusScene.ts
- * `SIGN_SHEETS`). `glow` is each sheet's own light (its picture times this colour), `shown` 0 folds a sheet away. The first sheet is cut-out
- * lettering and keeps its alpha; the others are solid boards.
+ * Every printed sign of the campus with one material and one draw call: a texture for each sheet, chosen per vertex by `aSheet` (campusScene.ts
+ * `SIGN_SHEETS`). `glow` is each sheet's own light (its picture times this colour), `shown` 0 folds a sheet away. The sheets before `solid` have
+ * cut-out lettering and keep their alpha; the others are solid boards.
  */
-export function createSignMaterial(sheets: readonly THREE.Texture[], indoors = sheets.length): { material: THREE.Material; glow: THREE.Color[]; shown: number[] } {
+export function createSignMaterial(sheets: readonly THREE.Texture[], indoors = sheets.length, solid = 1): { material: THREE.Material; glow: THREE.Color[]; shown: number[] } {
   const glow = sheets.map(() => new THREE.Color(0, 0, 0));
   const shown = sheets.map(() => 1);
   const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -852,14 +852,14 @@ export function createSignMaterial(sheets: readonly THREE.Texture[], indoors = s
         vec2 sdy = dFdy(vSheetUv);
         vec4 printed = vec4(0.0);
         ${sheets.map((_, i) => `${i ? 'else ' : ''}${i < n - 1 ? `if (vSheet < ${i}.5) ` : ''}printed = textureGrad(uSheet${i}, vSheetUv, sdx, sdy);`).join('\n')}
-        if (vSheet > 0.5 && vSheet < ${(indoors - 0.5).toFixed(1)}) printed.a = 1.0;
+        if (vSheet > ${(solid - 0.5).toFixed(1)} && vSheet < ${(indoors - 0.5).toFixed(1)}) printed.a = 1.0;
         diffuseColor *= printed;
         if (vSheet > ${(indoors - 0.5).toFixed(1)} && vSheet < ${(indoors + 0.5).toFixed(1)}) diffuseColor.rgb = vec3(0.0); // indoors: its glow is all its light
         diffuseColor.a *= vLeft; // a wing sign the camera is passing through`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += printed.rgb * vSheetGlow;');
   };
-  material.customProgramCacheKey = () => `campus-signs-${n}-${indoors}`;
+  material.customProgramCacheKey = () => `campus-signs-${n}-${indoors}-${solid}`;
   return { material, glow, shown };
 }
 

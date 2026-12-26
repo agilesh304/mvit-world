@@ -10,7 +10,7 @@ import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
 import { PEN_BENCH } from '../core/world/penBench';
 import { nearestPlayable, travelTo, type Playable } from '../core/world/playables';
 import type { P2 } from '../core/world/geo';
-import { ARCH_GATE, AVENUE_PATH, AVENUE_WIDTH, GATE_HALF, avenueTrees } from '../core/world/south/avenue';
+import { ARCH_GATE, AVENUE_PATH, AVENUE_WIDTH, GATE_HALF, HOSPITAL, PLAZA, SECTION, atHospital, avenueSide, avenueTrees } from '../core/world/south/avenue';
 import { OSM_CREDIT, OSM_ROADS } from '../core/world/south/osmRoads';
 import { EAST_POND, SHELL_LANES, SOUTH_BLOCKS, shellFootprints } from '../core/world/south/shell';
 import { toCampus } from '../core/world/build/mainBlock/footprint';
@@ -30,6 +30,9 @@ const OUTSIDE = {
   houses: shellFootprints().filter((f) => f.id.startsWith('house') || f.id === 'rusi' || f.id === 'melting-mouth').map((f) => line(f.pts, 'Z')).join(''),
 };
 const AVENUE_TREETOPS = avenueTrees(1);
+/** The college's plaza, and the hospital's canopy over its deck */
+const COLLEGE_PLAZA = pts([...avenueSide(SECTION.path[1], PLAZA.z0, PLAZA.z1, 10), [0, PLAZA.z1], [0, PLAZA.z0]]);
+const CANOPY = pts([atHospital(-HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, 0), atHospital(-HOSPITAL.half, 0)]);
 
 /** The plan itself, drawn from the same measurements as the 3D campus (the film's map in the corner draws it too: teaser/FilmCompositor.ts) */
 export const CampusPlan: React.FC = React.memo(() => {
@@ -45,6 +48,7 @@ export const CampusPlan: React.FC = React.memo(() => {
         <path d={OUTSIDE.avenue} strokeWidth={AVENUE_WIDTH} />
       </g>
       <path d={OUTSIDE.houses} fill="#c5b99f" />
+      <polygon points={COLLEGE_PLAZA} fill="#dbc7a0" />
       <polygon points={pts(EAST_POND)} fill="#4d8a8c" />
       <polygon points={pts(PARK_SPEC.outline)} fill="#8fa566" />
       <polygon points={pts(GAZEBO_GARDEN)} fill="#8fa566" />
@@ -71,6 +75,8 @@ export const CampusPlan: React.FC = React.memo(() => {
       {[...HOSTEL_BLOCKS, ...NORTH_HOSTEL_BLOCKS, ...OTHER_BLOCKS, ...SOUTH_BLOCKS].map((b) => (
         <polygon key={b.id} points={pts(b.pts)} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
       ))}
+      <polygon points={CANOPY} fill="#6b7073" />
+      <circle cx={PLAZA.fountain.x} cy={PLAZA.fountain.z} r={PLAZA.fountain.r} fill="#7fc1d6" stroke="#f2efe6" strokeWidth={0.8} />
       {AVENUE_TREETOPS.map((t) => (
         <circle key={`${t.x},${t.z}`} cx={t.x} cy={t.z} r={1.9} fill="#5f7f3c" />
       ))}

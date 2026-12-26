@@ -8,7 +8,7 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 - Positions were measured on `public/debug/satellite-mvit.jpg` at **0.34 units per pixel** (`SATELLITE_CALIBRATION`), with roof lean
   removed, then checked against the drone footage and the photos in `reference/`. `?debug=map` lays the photo over the model.
 - Walkable area: the campus `x -52..60`, `z -152..64` (`WORLD_BOUNDS`) plus the east annex round the sports ground `x 56..128`, `z -190..-126`
-  (`EAST_ANNEX`; they join across the east road at `z -152..-126`) plus the avenue to the Arch Gate `x -52..-20`, `z 60..185` (`AVENUE_ANNEX`). Use `inWalkable()` / `clampWalkable()` / `walkableEdges()`, never one rectangle.
+  (`EAST_ANNEX`; they join across the east road at `z -152..-126`) plus the avenue to the Arch Gate `x -52..-0.6`, `z 60..185` (`AVENUE_ANNEX`). Use `inWalkable()` / `clampWalkable()` / `walkableEdges()`, never one rectangle.
   Everything outside is backdrop.
 
 ## 2. Zones
@@ -29,7 +29,7 @@ The plan below lives in `src/core/world/layout.ts`, which is the source of truth
 | Campus Pond | `(-17.5, -98)` | Traced shoreline, shrubs, benches |
 | Bus Yard | around `(22, -124)` | Packed beige lot behind the auditorium: 9 buses in painted bays at `z -142.5`, one more on the sand, clay court beside the auditorium |
 | Sports Ground | `(102.8, -158.2)`, about 35 x 50 | The real ground (drone photo): red-brown earth east of the yellow arched block, beside the two blue-roofed sheds. Faint pitch lines, goals, cricket strip with stumps; shade trees by the sheds, palms on the far edges, a bus on the rim under the red-roofed block, 2 benches. Footpath from the east road at `z -142`, between the yellow arched block and the north-east block (`SPORTS_GROUND_SPEC`) |
-| Arch Gate Avenue | from the junction `(-32, 60)` to the barricades at `z 183` | Tree-lined road, brick footpaths and compound walls; Arch Gate at `(-41, 159)`; the hospitals to the west, the medical college to the east, the main road and the village beyond. Measurements and phases: `docs/surroundings-spec/` |
+| Arch Gate Avenue | from the junction `(-32, 60)` to the barricades at `z 183` | Tree-lined concrete road, brick footpaths; the SMVMCH Hospital Block's steps and canopy at `(-41, 106)` to the west, the medical college's plaza with its fountain at `(-17, 83)` to the east; Arch Gate at `(-41, 159)`; the main road and the village beyond. Measurements and phases: `docs/surroundings-spec/` |
 | Central Park | `(6.6, 45)` | Statue plaza, paths, flower beds, between the gate road and SMVMCH |
 
 The main block is built from its survey, `docs/main-block-spec/` (metres, origin under the tower): `footprint.ts` in `build/mainBlock/` reads

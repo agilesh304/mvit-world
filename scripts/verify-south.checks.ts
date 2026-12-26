@@ -1,7 +1,8 @@
 /**
  * South of the junction (core/world/south, build/south.ts, build/skyline.ts), played by `npm run verify` (scripts/verify-world.checks.tsx calls it and
- * counts the avenue's draw calls in its own sweep of the map): the avenue walked end to end and stopped at the barricades, the swap between the two
- * halves of the world and its band, OpenStreetMap's credit, and that nothing of the surroundings costs a draw call or asks a server for anything.
+ * counts the avenue's draw calls in its own sweep of the map): the avenue walked end to end and stopped at the barricades, the hospital's steps and
+ * deck and the college's plaza and portico with it, the swap between the two halves of the world and its band, OpenStreetMap's credit, and that
+ * nothing of the surroundings costs a draw call or asks a server for anything.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -10,12 +11,14 @@ import { COPY } from '../src/core/copy/dictionary';
 import OSM from '../src/core/data/osm/surroundings-roads.json';
 import { detailView, zoneDrawn, type ZoneSpec } from '../src/core/perf/detailZones';
 import { avenueRoute, footpathRoute } from '../src/core/world/build/south';
+import { southSigns } from '../src/core/world/build/southSigns';
 import { UNSEEN_FROM_SOUTH, createCampusScene } from '../src/core/world/campusScene';
 import { pointInPolygon, type P2, type Solid } from '../src/core/world/geo';
 import { AVENUE_ANNEX, ROAD_SPLINES, splinePoints } from '../src/core/world/layout';
-import { ARCH_GATE, AVENUE_LINE, AVENUE_WALLS, BARRICADES, SOUTH_SWAP, atGate, avenueAt, avenueTrees, isSouth } from '../src/core/world/south/avenue';
+import { ARCH_GATE, AVENUE_LINE, AVENUE_YARD, BARRICADES, COLLEGE, GATE_DOOR, HOSPITAL, PLAZA, SOUTH_SWAP, atCollege, atGate, atHospital, avenueAt, avenueTrees, isSouth } from '../src/core/world/south/avenue';
 import { AVENUE_WAY, OSM_CREDIT, OSM_LINK, OSM_ROADS, OSM_WAYS, mainRoadZ, osmLine } from '../src/core/world/south/osmRoads';
 import { SHELL_LANES, shellFootprints, streetAt } from '../src/core/world/south/shell';
+import { SOUTH_ART, SOUTH_SHEET } from '../src/core/world/south/signArt';
 import { MapPanel } from '../src/ui/CampusMap';
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
@@ -81,23 +84,41 @@ export function southChecks(
   {
     const stand = (x: number, z: number) => south.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45) || (z <= 67 && w.walkable.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45));
     // the road's middle is the gate's middle pier at z 159: round it on both sides
-    const route = avenueRoute().filter(([, z]) => Math.abs(z - ARCH_GATE.z) > 3);
+    const route = avenueRoute().filter(([, z]) => Math.abs(z - ARCH_GATE.z) > ARCH_GATE.foot + 0.6);
     const shut = [...route, ...footpathRoute(1), ...footpathRoute(-1)].filter(([x, z]) => !stand(x, z));
     const G = ARCH_GATE;
-    const ways = [-1, 1].flatMap((s) => [G.pier / 2 + G.bay / 2, G.pier / 2 + G.bay + G.side + G.walk / 2].map((x) => atGate(s * x, 0)));
+    const ways = [-1, 1].flatMap((s) => [G.pier / 2 + G.bay / 2, GATE_DOOR.x].map((x) => atGate(s * x, 0)));
     const closed = ways.filter(([x, z]) => !stand(x, z));
     const mouth = Array.from({ length: 9 }, (_, i): P2 => [from[0] + 3 + ((to[0] - from[0] - 6) * i) / 8, from[1] + ((to[1] - from[1]) * (3 + ((to[0] - from[0] - 6) * i) / 8)) / (to[0] - from[0]) - 1.2]).filter(([x, z]) => !stand(x, z));
     check('the avenue can be walked from the junction to the barricades: the road, both brick footpaths, both ways for traffic and both for people through the Arch Gate, and the whole mouth behind the barricades',
       shut.length === 0 && closed.length === 0 && mouth.length === 0,
       [...shut, ...closed, ...mouth].slice(0, 6).map(([x, z]) => `(${x.toFixed(1)}, ${z.toFixed(1)})`).join(' ') || `${route.length} points of the road and ${footpathRoute(1).length} of each footpath, ${Math.round(south.length * 0.16)} square units in all`);
 
-    const yard: P2[] = [...AVENUE_WALLS.west.slice(1), [-52.2, 164], [-52.6, 184], [-20.4, 179], [-22, 172], ...[...AVENUE_WALLS.east].reverse()];
-    const out = south.filter(([x, z]) => (z > 73 && !pointInPolygon(x, z, yard)) || past(x, z) > -0.4);
+    const out = south.filter(([x, z]) => (z > 73 && !pointInPolygon(x, z, AVENUE_YARD)) || past(x, z) > -0.4);
     const low = w.solids.filter((s) => s.tag === 'fence' && s.pts.some(([x, z]) => z > 70 && x < AVENUE_ANNEX.maxX + 1) && s.y1 < 3.9);
     const furthest = Math.max(...south.map(([, z]) => z));
     check('and nobody gets out of it: no spot behind the walls, past the planters or beyond the barricades can be stood on, and every one of those stops is too high to jump',
       out.length === 0 && low.length === 0 && furthest < AVENUE_ANNEX.maxZ - 1,
       out.length || low.length ? `${out.length} spots outside (${out.slice(0, 3).map(([x, z]) => `${x.toFixed(0)}, ${z.toFixed(0)}`).join('; ')}), ${low.length} low stops` : `the furthest spot is z ${furthest.toFixed(1)}, the main road's middle z ${mainRoadZ(-43.4).toFixed(1)}`);
+  }
+  {
+    const H = HOSPITAL;
+    const stand = ([x, z]: P2, y: number) => south.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45 && Math.abs(p[2] - y) < 0.06);
+    // up the middle of each flight, tread by tread, then the deck between the columns to the doors
+    const flight = Math.round(H.floor / H.rise) - 1;
+    const climb = H.steps.flatMap(([a, e]) => Array.from({ length: flight }, (_, k) => ({ p: atHospital((a + e) / 2, -(k + 0.5) * H.run), y: (k + 1) * H.rise })));
+    const missed = climb.filter((c) => !south.some((p) => Math.hypot(p[0] - c.p[0], p[1] - c.p[1]) < 0.6 && Math.abs(p[2] - c.y) < H.rise + 0.01));
+    const deck = [-14, 1, 5.6, 12].map((x) => atHospital(x, -4)).filter((p) => !stand(p, H.floor));
+    const under = w.solids.filter((s) => s.y0 > H.floor && s.y0 < H.floor + 3 && s.pts.some(([x, z]) => pointInPolygon(x, z, [atHospital(-H.half, -H.deep), atHospital(H.half, -H.deep), atHospital(H.half, 0), atHospital(-H.half, 0)])));
+    check('both flights of granite steps go up to the hospital\'s deck, and you can stand among the columns before its doors, with the canopy 3.5 over you',
+      missed.length === 0 && deck.length === 0 && under.length === 0, `${climb.length - missed.length} of ${climb.length} treads, ${4 - deck.length} of 4 places on the deck at ${H.floor}`);
+
+    const F = PLAZA.fountain;
+    const round = Array.from({ length: 12 }, (_, i): P2 => [F.x + (F.r + 1) * Math.cos((i * Math.PI) / 6), F.z + (F.r + 1) * Math.sin((i * Math.PI) / 6)]).filter((p) => !stand(p, 0));
+    const wet = south.filter(([x, z]) => Math.hypot(x - F.x, z - F.z) < F.r - 0.2).length;
+    const porch = [-6, 0, 6].map((x) => atCollege(x, COLLEGE.porch / 2)).filter((p) => !south.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.7 && q[2] > 0.25));
+    check('the college\'s plaza is open from the avenue: all the way round its fountain and never into it, and up under the white portico to the doors',
+      round.length === 0 && wet === 0 && porch.length === 0, `${12 - round.length} of 12 round the fountain, ${wet} in it, ${3 - porch.length} of 3 under the portico`);
   }
 
   // ---- the trees: leaf cards are what a phone's GPU pays for
@@ -106,8 +127,10 @@ export function southChecks(
     const gap = Math.min(...rows.flatMap((r) => r.flatMap((a, i) => r.slice(i + 1).filter((b) => Math.sign(b.x - avenueAt(b.z).x) === Math.sign(a.x - avenueAt(a.z).x)).map((b) => Math.hypot(a.x - b.x, a.z - b.z)))));
     const planted = [w.full, w.low].map((s, i) => rows[i].filter((t) => [...s.plan.near, ...s.plan.far].some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 0.01)).length);
     const all = [w.full, w.low].map((s) => [...s.plan.near, ...s.plan.far].filter((p) => p.z > 66).length);
-    check('its trees line both sides and stay few: at most 14 on Full and 9 on Fast, 10 units apart or more, every one planted, and Fast has fewer in the whole south',
-      planted[0] === rows[0].length && planted[1] === rows[1].length && rows[0].length >= 12 && rows[0].length <= 14 && rows[1].length >= 7 && rows[1].length <= 9 && gap >= 10 && all[1] < all[0],
+    check('its trees stay few, and none stands under the hospital\'s canopy or before the fountain: at most 14 on Full and 8 on Fast, 10 units apart or more, every one planted, and Fast has fewer in the whole south',
+      planted[0] === rows[0].length && planted[1] === rows[1].length && rows[0].length >= 12 && rows[0].length <= 14 && rows[1].length >= 7 && rows[1].length <= 8 && gap >= 10 && all[1] < all[0]
+      && rows[0].every((t) => { const [a, b] = [Math.cos(HOSPITAL.rot), Math.sin(HOSPITAL.rot)]; const [dx, dz] = [t.x - HOSPITAL.x, t.z - HOSPITAL.z]; return Math.abs(dx * a - dz * b) > HOSPITAL.half || dx * b + dz * a > 6; })
+      && rows[0].every((t) => Math.hypot(t.x - PLAZA.fountain.x, t.z - PLAZA.fountain.z) > 6 && !(t.x < PLAZA.fountain.x && t.x > avenueAt(t.z).x && Math.abs(t.z - PLAZA.fountain.z) < 6)),
       `${planted[0]} of ${rows[0].length} on Full, ${planted[1]} of ${rows[1].length} on Fast, ${gap.toFixed(1)} apart at least; ${all[0]} and ${all[1]} south of the park road`);
   }
 
@@ -164,7 +187,7 @@ export function southChecks(
     const trip: Array<[number, number, boolean]> = [[20, 24, false], [70, 74, false], [91, 96, false], [93, 98, true], [130, 135, true], [174, 179, true], [130, 125, true], [96, 91, true], [83, 88, true], [92, 86, false], [82, 78, false], [91, 96, false]];
     const seen = trip.map(([c, z, away]) => ({ z, away, ...look(c, z) }));
     const wrong = seen.filter((q) => (q.away ? !q.none : !q.all)).map((q) => `z ${q.z}`);
-    const kept = ['chunk-ground', 'chunk-props', 'chunk-mainBlock', 'railings', 'trees-far', 'palms-far', 'sky', 'contact-shade'];
+    const kept = ['chunk-ground', 'chunk-props', 'chunk-mainBlock', 'signs', 'railings', 'trees-far', 'palms-far', 'sky', 'contact-shade'];
     const gone = seen.flatMap((q) => kept.filter((n) => !q.on.has(n)).map((n) => `${n} at z ${q.z}`));
     // the skyline: one geometry all the way down, which is no other view's, light, and taller than the massing's own part of it alone
     const skylines = new Set(seen.filter((q) => q.away).map((q) => q.block));
@@ -172,7 +195,7 @@ export function southChecks(
     const [skyline] = skylines;
     const tris = Math.min(skyline.index!.count, skyline.drawRange.count) / 3;
     look(20, 24);
-    check(`${tier}: down the avenue MVIT's courtyard, auditorium, canteen, parking, east blocks, pond and signs are not drawn, the Main Block is its far massing with the skyline of the rest, and all of it is back on the way home`,
+    check(`${tier}: down the avenue MVIT's courtyard, auditorium, canteen, parking, east blocks and pond are not drawn, the Main Block is its far massing with the skyline of the rest, and all of it is back on the way home`,
       wrong.length === 0 && gone.length === 0 && skylines.size === 1 && !others.has(skyline) && tris > 1000 && tris < 2600,
       `${UNSEEN_FROM_SOUTH.length} meshes put away, ${Math.round(tris)} triangles of skyline${wrong.length ? `; wrong at ${wrong.join(', ')}` : ''}${gone.length ? `; gone: ${gone.slice(0, 4).join()}` : ''}`);
   }
@@ -238,9 +261,22 @@ export function southChecks(
       if (!reaches('chunk-ground', 200)) bad.push(`${tier}: no village in the ground's mesh`);
       if (!reaches('chunk-props', 155)) bad.push(`${tier}: no Arch Gate in the props' mesh`);
     }
-    const code = ['south/avenue.ts', 'south/shell.ts', 'south/osmRoads.ts', 'build/south.ts', 'build/skyline.ts'].map((f) => readFileSync(`src/core/world/${f}`, 'utf8')).join('\n');
-    check('the surroundings add no draw call, no texture and no material: the village is part of the ground\'s mesh, the blocks and the Arch Gate of the props\', and the campus has as many meshes as before',
+    const code = ['south/avenue.ts', 'south/shell.ts', 'south/osmRoads.ts', 'south/signArt.ts', 'build/south.ts', 'build/southKit.ts', 'build/southGate.ts', 'build/southHospital.ts', 'build/southCollege.ts', 'build/southSigns.ts', 'build/skyline.ts'].map((f) => readFileSync(`src/core/world/${f}`, 'utf8')).join('\n');
+    check('the surroundings add no mesh and no material: the village is part of the ground\'s mesh, the blocks and the Arch Gate of the props\', their names of the signs\', and the campus has as many meshes as before',
       bad.length === 0 && !/new THREE\.(Mesh|InstancedMesh)|Texture\(|Material\(/.test(code), bad.join('; ') || `${CAMPUS_MESHES.Full} meshes on Full, ${CAMPUS_MESHES.Fast} on Fast, ${w.trunks} trunks in the world`);
+
+    // the names: one sheet, its pictures apart from each other, every one of them on a board
+    const art = Object.entries(SOUTH_ART);
+    const clash = art.flatMap(([a, [x, y, aw, ah]], i) => [...(x < 0 || y < 0 || x + aw > SOUTH_SHEET || y + ah > SOUTH_SHEET ? [a] : []), ...art.slice(i + 1).filter(([, [u, v, bw, bh]]) => x < u + bw && u < x + aw && y < v + bh && v < y + ah).map(([b]) => `${a} over ${b}`)]);
+    const uv = southSigns().attributes.uv;
+    const used = new Set(Array.from({ length: uv.count / 4 }, (_, q) => {
+      const [u, v] = [0, 1, 2, 3].reduce(([a, b], k) => [a + uv.getX(q * 4 + k) / 4, b + uv.getY(q * 4 + k) / 4], [0, 0]);
+      return art.find(([, [x, y, aw, ah]]) => u * SOUTH_SHEET > x && u * SOUTH_SHEET < x + aw && (1 - v) * SOUTH_SHEET > y && (1 - v) * SOUTH_SHEET < y + ah)?.[0];
+    }));
+    const print = readFileSync('src/core/world/textures.ts', 'utf8');
+    const names = ['MANAKULA', 'VINAYAGAR', 'விநாயகர்', 'SMVMCH  HOSPITAL BLOCK', 'SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 'RUSI', 'ருசி ஐஸ் பார்லர்'].filter((n) => !print.includes(n));
+    check('the Arch Gate, the hospital, the college, RUSI and the rest carry their real names, all on one sheet, half its size on a phone',
+      clash.length === 0 && used.size === art.length && !used.has(undefined) && names.length === 0 && /getSouthSignTexture\(\)[^]{0,80}isHandheld\(\) \? 0\.5 : 1/.test(print), [...clash, ...names].join(', ') || `${art.length} pictures, ${uv.count / 4} boards`);
   }
 
   // ---- the ceilings, place by place

@@ -1,10 +1,12 @@
 import type { P2 } from '../geo';
 import type { BuildingSpec } from '../layout';
+import { HOSPITAL, atHospital } from './avenue';
 
 /**
  * The rest of the surroundings, placed by hand (docs/surroundings-spec): **no OpenStreetMap data in here** (that is osmRoads.ts). Positions were
  * read off the satellite picture the campus was measured on; sizes are the picture's, heights are by eye. Two kinds:
- * - `SOUTH_BLOCKS`: plain stand-ins for the big buildings phases 2 to 4 build properly, each at its real place and size
+ * - `SOUTH_BLOCKS`: the big buildings as plain blocks, each at its real place and size. The hospital's front on the avenue is built on two of them
+ *   (build/southHospital.ts), the college's on a block the campus already had (build/southCollege.ts)
  * - the simple country around them: village houses and shops over the main road, walls, lanes, the eastern pond, trees
  */
 const rect = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -16,11 +18,13 @@ const VIOLET = '#aab4d8';
 
 /**
  * The SMVMCH hospital block (west of the avenue) and the SMV Super Speciality Hospital (its own long building, further west, behind the lane) are two
- * different buildings (the user, 26 Dec 2026). Then the medical college's ring and south wing, whose north and west wings the campus already had
+ * different buildings (the user, 26 Dec 2026); the great canopy of the drive-through is the first one's (the satellite picture). Then the medical college's ring and south wing, whose north and west wings the campus already had
  * (`OTHER_BLOCKS`), and the staff blocks east of it
  */
 export const SOUTH_BLOCKS: BuildingSpec[] = [
-  { id: 'hospital-front', pts: rect(-76, 70, -46, 122), floors: 5, wall: CREAM, accent: VIOLET, well: [-61, 95.5, 11], roof: TILE },
+  { id: 'hospital-front', pts: [[-76, 70], [-46.5, 70], [-46.5, 87.5], atHospital(HOSPITAL.half, -HOSPITAL.deep), atHospital(-HOSPITAL.half, -HOSPITAL.deep), [-76, 123]], floors: 5, wall: CREAM, accent: VIOLET, well: [-62.5, 95.5, 11], roof: TILE },
+  // white with blue strips and a cream stair tower: what you see first on your left as you come in by the Arch Gate
+  { id: 'hospital-wing', pts: rect(-67, 127, -53.4, 141), floors: 5, wall: '#f3f2ee', accent: '#5f7fd0', roof: TILE, pergola: true },
   { id: 'hospital-rear', pts: rect(-112, 68, -82, 118), floors: 5, wall: CREAM, accent: VIOLET, well: [-97, 93, 11], roof: TILE },
   { id: 'hospital-link', pts: rect(-82.4, 80, -75.6, 108), floors: 4, wall: '#f1eee6', accent: VIOLET, roof: '#cfc9bc' },
   { id: 'hospital-north', pts: rect(-80, 47.5, -64, 70), floors: 4, wall: CREAM, accent: VIOLET, roof: TILE },
@@ -67,7 +71,7 @@ const house = (i: number, x: number, z: number, rot: number, w: number, d: numbe
 /** Shops and houses along the far side of the main road, west to east: [x, width, depth, storeys, kind]. The gaps are the mouths of the lanes */
 const FAR_SIDE: Array<[number, number, number, House['floors'], House['kind']]> = [
   [-172, 11, 9, 1, 'tiled'], [-143, 10, 9, 2, 'house'], [-131, 9, 9, 1, 'shop'], [-109, 10, 9, 2, 'house'], [-98.5, 9, 9, 1, 'tiled'],
-  [-77, 10, 9, 2, 'shop'], [-66, 9, 9, 1, 'tiled'], [-56, 8.6, 9, 2, 'house'], [-46.4, 8.4, 9, 1, 'shop'],
+  [-77, 10, 9, 2, 'shop'], [-66, 9, 9, 1, 'tiled'], [-31.6, 13, 8, 2, 'house'],
   [-12.6, 8, 9, 2, 'shop'], [6, 9, 9, 1, 'tiled'], [30.4, 8.4, 9, 2, 'house'], [39.2, 6.6, 9, 1, 'shop'],
   [55, 9.6, 9, 1, 'tiled'], [66, 9.6, 9, 2, 'house'], [78, 10, 9, 1, 'shop'], [88, 7, 9, 1, 'tiled'], [106, 10, 9, 2, 'house'], [118, 10, 9, 1, 'tiled'], [131, 10, 9, 2, 'house'], [146, 10, 9, 1, 'tiled'],
 ];
@@ -76,9 +80,8 @@ export const SHELL_LANES: Array<{ path: P2[]; width: number; surface: 'lane' | '
   { path: [[-20.4, 184], [-19.6, 214], [-17.6, 246]], width: 3.2, surface: 'lane' },
   { path: [[-4.6, 181.4], [-3.4, 206], [-1, 240]], width: 3, surface: 'lane' },
   { path: [[-122.3, 43], [-118.4, 37.4], [-109, 35]], width: 4, surface: 'lane' },
-  // from the college's drive round the south of it to the avenue's wall, and the loop past the fountain
+  // from the college's drive round the south of it to the avenue's wall
   { path: [[57.6, 130.4], [40, 139.4], [10, 141.4], [-14, 139], [-26.2, 136.6]], width: 2.6, surface: 'path' },
-  { path: [[-3.6, 66.6], [-2.6, 78], [-3.6, 92], [-11.6, 103], [-22.8, 110]], width: 3.6, surface: 'path' },
   // the lane south of the hospital
   { path: [[-50.4, 152.6], [-74, 153.2], [-104, 151.8], [-125, 149]], width: 3.4, surface: 'lane' },
 ];
@@ -118,9 +121,9 @@ export const VILLAGE: House[] = (() => {
   return out;
 })();
 
-/** Stand-ins for the two shop fronts of phase 2, no lettering: the ice-cream parlour opposite the gate (grey awning, blue board) and the café to its east */
+/** The two shops everybody knows: RUSI's ice-cream parlour opposite the gate, on your right as you leave (the drive-through), and the café to its east */
 export const SHOP_FRONTS: Array<{ id: 'rusi' | 'melting-mouth'; x: number; w: number; d: number; h: number; wall: string; board: string; awning: string }> = [
-  { id: 'rusi', x: -33.4, w: 11, d: 9, h: 4.2, wall: '#e9e5da', board: '#1f62b4', awning: '#7d848a' },
+  { id: 'rusi', x: -47.6, w: 13.4, d: 9, h: 3.6, wall: '#ece4cf', board: '#1f93c4', awning: '#93a8a8' },
   { id: 'melting-mouth', x: 18.6, w: 10.4, d: 9, h: 4.4, wall: '#e8c9c0', board: '#7c2f3c', awning: '#c98d5f' },
 ];
 /** Their middle, set back from the road */
@@ -134,12 +137,11 @@ export function shopAt(s: { x: number; d: number }): { x: number; z: number; rot
 const along = (x0: number, x1: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const x = x0 + ((x1 - x0) * i) / n; return [x, streetAt(x).z - 5.4]; });
 export const ROAD_WALLS: P2[][] = [[[-51.9, 183.2], ...along(-55, -122, 6)], [[-20.4, 178], ...along(-17, 92, 8)]];
 /** Light poles along the far side: x */
-export const POLES = [-140, -112, -84, -58, -24, 2, 26, 50, 74, 100, 126];
+export const POLES = [-140, -112, -84, -58.4, -23.6, 2, 26, 50, 74, 100, 126];
 
 /** The pond east of the hostels, and its bank */
 export const EAST_POND: P2[] = [[114.8, 6], [118, -5], [130, -9.6], [149, -11.2], [166, -10], [176, -3], [178.4, 9], [175, 23], [163, 30], [146, 31.4], [128, 31.6], [117.4, 26]];
-/** The fountain plaza and the round garden between the avenue and the college: flat stand-ins */
-export const FOUNTAIN = { x: -14.8, z: 82, r: 7.4 };
+/** The round garden between the avenue and the college */
 export const ROUND_GARDEN = { x: -5, z: 121, r: 8.6 };
 
 /** Plain clumps of trees [x, z, size], solid low shapes in the ground's own mesh: no leaf cards, so nothing to blend on a phone */
@@ -149,7 +151,7 @@ export const CLUMPS: Array<[number, number, number]> = [
   // and between it and the college
   [0, 162, 1.7], [11, 152, 1.6], [22, 158, 1.8], [33, 150, 1.6], [45, 154, 1.7], [56, 146, 1.6], [68, 150, 1.8], [80, 142, 1.6], [92, 146, 1.5], [18, 167, 1.4],
   // the college's garden, seen over the avenue's wall
-  [10, 108, 1.4], [14, 118, 1.5], [6, 131, 1.5], [16, 128, 1.3], [67, 89, 1.3], [74, 128, 1.4], [122, 118, 1.6], [128, 104, 1.7], [130, 88, 1.6], [132, 70, 1.7], [122, 52, 1.6], [134, 46, 1.8],
+  [10, 108, 1.4], [-13, 108.6, 1.2], [-19.4, 113, 1.3], [14, 118, 1.5], [6, 131, 1.5], [16, 128, 1.3], [67, 89, 1.3], [74, 128, 1.4], [122, 118, 1.6], [128, 104, 1.7], [130, 88, 1.6], [132, 70, 1.7], [122, 52, 1.6], [134, 46, 1.8],
   // round the pond
   [108, 16, 1.5], [109, -8, 1.6], [150, 40, 1.8], [166, 39, 1.6], [124, -20, 1.6], [142, -22, 1.8],
   // west of the hospitals

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { detectTouchDevice, isHandheld } from '../perf/quality';
 import { SNACKS } from '../canteen/snacks';
+import { SOUTH_ART, SOUTH_SHEET } from './south/signArt';
 import { LOBBY_SHEET } from './build/mainBlock/lobbyAtlas';
 import { paintLobby } from './build/mainBlock/lobbyPaint';
 import { BACK_ROW, BENCH, FALLEN_SOFT, OWN_FALLEN, OWN_FLOOR, PODIUM, ROOM } from '../classroom/classroomLayout';
@@ -378,6 +379,186 @@ export function getRoadSignTexture(): THREE.CanvasTexture {
     ctx.fillRect(1000, 744, 24, 24);
   };
   return proceduralTexture('road-signs', 1024 * k, 768 * k, draw);
+}
+
+/** The red lotus of the Manakula Vinayagar institutions in its white disc, simplified */
+function vinayagarEmblem(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  const disc = (k: number, colour: string) => { ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, r * k, 0, Math.PI * 2); ctx.fill(); };
+  disc(1, '#ffffff');
+  disc(0.93, '#c9ccd0');
+  disc(0.88, '#ffffff');
+  disc(0.66, '#d9dcdf');
+  disc(0.62, '#ffffff');
+  ctx.fillStyle = '#d2232f';
+  for (const [turn, w, h] of [[-0.95, 0.15, 0.36], [0.95, 0.15, 0.36], [-0.48, 0.16, 0.42], [0.48, 0.16, 0.42], [0, 0.17, 0.46]]) {
+    ctx.save();
+    ctx.translate(x, y + r * 0.36);
+    ctx.rotate(turn);
+    ctx.beginPath();
+    ctx.ellipse(0, -r * h, r * w, r * h, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#ffffff';
+  for (const dx of [-0.2, 0, 0.2]) { ctx.beginPath(); ctx.arc(x + dx * r, y - r * (dx ? 0.12 : 0.24), r * 0.06, 0, Math.PI * 2); ctx.fill(); }
+}
+
+/**
+ * Every name south of the junction on one sheet (south/signArt.ts): the Arch Gate in English and Tamil, the hospital, the college, RUSI and its rooftop
+ * letters, Melting Mouth, Nandhni Canteen and the three tall boards. From the drive-through and the photos. Half its size on a phone
+ */
+export function getSouthSignTexture(): THREE.CanvasTexture {
+  const k = isHandheld() ? 0.5 : 1;
+  const draw: DrawFn = (ctx) => {
+    ctx.scale(k, k);
+    const latin = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    const tamil = '"Nirmala UI", "Noto Sans Tamil", "Tamil Sangam MN", Latha, sans-serif';
+    const A = SOUTH_ART;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const box = ([x, y, w, h]: readonly number[], colour: string) => { ctx.fillStyle = colour; ctx.fillRect(x, y, w, h); };
+    const words = (t: string, x: number, y: number, size: number, max: number, face = latin, colour = '#ffffff', weight = 700) => { ctx.fillStyle = colour; ctx.font = `${weight} ${size}px ${face}`; ctx.fillText(t, x, y, max); };
+
+    // ---- The gate's two bands of glass: dark where the trees stand in it, bright where the sky does
+    for (const [[x, y, w, h], tree] of [[A.gateEnglish, 0.24], [A.gateTamil, 0.82]] as const) {
+      const sky = ctx.createLinearGradient(x, y, x + w, y);
+      const dark = '#0f3b45';
+      sky.addColorStop(0, tree < 0.5 ? dark : '#2ba3c6');
+      sky.addColorStop(tree, dark);
+      sky.addColorStop(tree < 0.5 ? 0.62 : 0.4, '#177f9f');
+      sky.addColorStop(1, tree < 0.5 ? '#2ba3c6' : dark);
+      ctx.fillStyle = sky;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(8, 40, 48, 0.55)';
+      for (let i = 1; i < 6; i++) ctx.fillRect(x + (w * i) / 6 - 1.5, y, 3, h);
+    }
+    const [ex, ey] = A.gateEnglish;
+    words('Sri', ex + 66, ey + 38, 40, 90);
+    words('MANAKULA', ex + 218, ey + 104, 82, 372);
+    words('VINAYAGAR', ex + 792, ey + 104, 82, 412);
+    vinayagarEmblem(ctx, ex + 496, ey + 94, 78);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(ex + 34, ey + 162, 372, 6);
+    ctx.fillRect(ex + 590, ey + 162, 404, 6);
+    words('Medical College and Hospital', ex + 512, ey + 196, 42, 620, latin, '#ffffff', 600);
+    const [tx, ty] = A.gateTamil;
+    words('ஸ்ரீ மணக்குள', tx + 214, ty + 92, 66, 380, tamil);
+    words('விநாயகர்', tx + 790, ty + 92, 74, 400, tamil);
+    vinayagarEmblem(ctx, tx + 496, ty + 90, 78);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(tx + 34, ty + 158, 372, 6);
+    ctx.fillRect(tx + 590, ty + 158, 404, 6);
+    words('மருத்துவக் கல்லூரி மற்றும் மருத்துவமனை', tx + 512, ty + 194, 36, 940, tamil, '#ffffff', 600);
+
+    // ---- Over the doors
+    box(A.hospital, '#1d3f73');
+    words('SMVMCH  HOSPITAL BLOCK', 512, A.hospital[1] + 38, 52, 960);
+    box(A.college, '#23262b');
+    words('SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 512, A.college[1] + 38, 42, 980, latin, '#f0dfae');
+
+    // ---- RUSI: a sky-blue board, its name in maroon edged with white over a swash, ice cream on one side and milk on the other
+    const [rx, ry, rw, rh] = A.rusi;
+    const ice = ctx.createLinearGradient(rx, ry, rx + rw, ry + rh);
+    ice.addColorStop(0, '#1a7fc0');
+    ice.addColorStop(0.5, '#2fb3cf');
+    ice.addColorStop(1, '#1f74b4');
+    ctx.fillStyle = ice;
+    ctx.fillRect(rx, ry, rw, rh);
+    const blob = (x: number, y: number, w: number, h: number, colour: string) => { ctx.fillStyle = colour; ctx.beginPath(); ctx.ellipse(rx + x, ry + y, w, h, 0, 0, Math.PI * 2); ctx.fill(); };
+    for (const [x, y, w, h] of [[104, 30, 40, 13], [196, 40, 24, 11], [486, 34, 34, 12]]) blob(x, y, w, h, 'rgba(255, 255, 255, 0.35)');
+    // the cow, two scoops in a glass, a cone
+    blob(44, 104, 27, 44, '#f4f2ea');
+    blob(32, 84, 10, 14, '#3a3533');
+    blob(54, 126, 11, 13, '#3a3533');
+    for (const [x, y, r, c] of [[92, 116, 24, '#f08fb4'], [146, 92, 26, '#f4a9c4'], [146, 66, 17, '#fbd3e0']] as const) blob(x, y, r, r, c);
+    ctx.fillStyle = '#d9954a';
+    ctx.beginPath();
+    ctx.moveTo(rx + 122, ry + 108);
+    ctx.lineTo(rx + 170, ry + 108);
+    ctx.lineTo(rx + 146, ry + 164);
+    ctx.closePath();
+    ctx.fill();
+    // a carton, a green-capped bottle, a white packet
+    for (const [x, y, w, h, c] of [[466, 84, 54, 72, '#f6f3ea'], [472, 104, 42, 16, '#8fb5cf'], [530, 62, 30, 96, '#e9f3ea'], [534, 44, 22, 22, '#2f9a55'], [530, 98, 30, 30, '#c8472f'], [570, 58, 46, 100, '#f8f7f2'], [578, 82, 30, 22, '#d9a45c']] as const) box([rx + x, ry + y, w, h], c);
+    const outlined = (t: string, x: number, y: number, size: number, max: number, face: string, edge: string, w: number, colour: string) => {
+      ctx.font = `900 ${size}px ${face}`;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = w;
+      ctx.strokeStyle = edge;
+      ctx.strokeText(t, x, y, max);
+      ctx.fillStyle = colour;
+      ctx.fillText(t, x, y, max);
+    };
+    const swash = (w: number, colour: string) => { ctx.strokeStyle = colour; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(rx + 226, ry + 122); ctx.quadraticCurveTo(rx + 300, ry + 152, rx + 400, ry + 138); ctx.stroke(); };
+    swash(30, '#ffffff');
+    outlined('RUSi', rx + 318, ry + 72, 122, 262, latin, '#ffffff', 22, '#6d2430');
+    swash(15, '#6d2430');
+    // the steel letters on the roof: pale faces with their dark sides showing, which is also what holds them against a bright sky
+    const [lx, ly] = [A.rusiRoof[0] + 316, A.rusiRoof[1] + 46];
+    const roof = 'ருசி ஐஸ் பார்லர்';
+    outlined(roof, lx - 4, ly + 4, 66, 590, tamil, '#3d4247', 9, '#3d4247');
+    outlined(roof, lx + 1, ly, 66, 590, tamil, '#f4f3ee', 2.5, '#f4f3ee');
+
+    // ---- Melting Mouth, Nandhni Canteen
+    const [mx, my] = A.melting;
+    box(A.melting, '#6f2433');
+    words('Melting Mouth', mx + 196, my + 72, 58, 360, latin, '#ffe3b8', 800);
+    words('CAFE', mx + 196, my + 132, 34, 200, latin, '#f2b98a');
+    const [nx, ny] = A.nandhni;
+    box(A.nandhni, '#1f7a45');
+    words('NANDHNI', nx + 120, ny + 64, 50, 216, latin, '#ffe9a0', 800);
+    words('CANTEEN', nx + 120, ny + 118, 40, 200);
+
+    // ---- The tall boards: the way in blue and white, the hospital's red and white one, and the goodbye
+    const lines = (x: number, y: number, n: number, gap: number, colour: string, w = 84) => { ctx.fillStyle = colour; for (let i = 0; i < n; i++) ctx.fillRect(x, y + i * gap, w - ((i * 29) % 34), 5); };
+    const [ax, ay, aw, ah] = A.wayTo;
+    box(A.wayTo, '#eef2f7');
+    ctx.fillStyle = '#2f62ab';
+    ctx.fillRect(ax, ay, aw, 96);
+    words('WAY TO', ax + 64, ay + 36, 30, 112);
+    words('வழி', ax + 64, ay + 72, 26, 100, tamil);
+    ['Hospital', 'Emergency', 'Pharmacy', 'College', 'MVIT', 'Canteen', 'Hostels'].forEach((t, i) => {
+      words(t, ax + 72, ay + 130 + i * 42, 20, 92, latin, '#27476f', 700);
+      ctx.beginPath();
+      ctx.moveTo(ax + 8, ay + 124 + i * 42);
+      ctx.lineTo(ax + 20, ay + 130 + i * 42);
+      ctx.lineTo(ax + 8, ay + 136 + i * 42);
+      ctx.closePath();
+      ctx.fill();
+    });
+    const [ox, oy, ow, oh] = A.pylon;
+    box(A.pylon, '#d9502f');
+    ctx.fillStyle = '#f4f2ee';
+    ctx.fillRect(ox, oy + 142, ow, 170);
+    words('SMVMCH', ox + 64, oy + 36, 26, 112);
+    lines(ox + 20, oy + 66, 4, 16, '#f6cabd');
+    lines(ox + 20, oy + 162, 8, 18, '#8a9097');
+    words('24 x 7', ox + 64, oy + oh - 76, 32, 108);
+    words('EMERGENCY', ox + 64, oy + oh - 40, 19, 112);
+    const [hx, hy] = A.thanks;
+    const blue = ctx.createLinearGradient(hx, hy, hx, hy + ah);
+    blue.addColorStop(0, '#5d86cf');
+    blue.addColorStop(1, '#2d57a4');
+    ctx.fillStyle = blue;
+    ctx.fillRect(hx, hy, 128, ah);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 6;
+    for (const s of [-1, 1]) {
+      // two hands held together
+      ctx.beginPath();
+      ctx.moveTo(hx + 64, hy + 92);
+      ctx.bezierCurveTo(hx + 64 + s * 10, hy + 112, hx + 64 + s * 26, hy + 142, hx + 64 + s * 26, hy + 172);
+      ctx.lineTo(hx + 64 + s * 40, hy + 194);
+      ctx.moveTo(hx + 64, hy + 92);
+      ctx.lineTo(hx + 64, hy + 178);
+      ctx.lineTo(hx + 64 + s * 22, hy + 206);
+      ctx.stroke();
+    }
+    words('THANK YOU', hx + 64, hy + 252, 26, 112);
+    words('நன்றி', hx + 64, hy + 292, 36, 112, tamil);
+    words('VISIT AGAIN', hx + 64, hy + 336, 18, 104, latin, '#dbe6fa');
+  };
+  return proceduralTexture('south-signs', SOUTH_SHEET * k, SOUTH_SHEET * k, draw);
 }
 
 /**

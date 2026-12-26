@@ -35,9 +35,9 @@ export const WORLD_BOUNDS: Area = { minX: -52, maxX: 60, minZ: -152, maxZ: 64 };
 export const EAST_ANNEX: Area = { minX: 56, maxX: 128, minZ: -190, maxZ: -126 };
 /**
  * The tree avenue south of the junction, down to the Arch Gate and the main road's shoulder (south/avenue.ts): a third rectangle, joined to the first
- * at the park road (z 60..64). Inside it the avenue's walls, the gate's planters and the barricades are what stops you, not its edge
+ * at the park road (z 60..64), wide enough for the college's plaza. Inside it walls, hedges, planters and the barricades are what stops you, not its edge
  */
-export const AVENUE_ANNEX: Area = { minX: -52, maxX: -20, minZ: 60, maxZ: 185 };
+export const AVENUE_ANNEX: Area = { minX: -52, maxX: -0.6, minZ: 60, maxZ: 185 };
 export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX, AVENUE_ANNEX];
 /** Box round everything walkable */
 export const WALKABLE_EXTENT: Area = {

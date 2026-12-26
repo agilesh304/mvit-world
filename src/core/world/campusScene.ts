@@ -9,6 +9,7 @@ import { SIGN_WALL } from './build/gate';
 import { BLOCK_REACH, blockDistance, blockLevel, blockLod, blockRange, createParts, partCount, partsCaster, type BlockLevel } from './build/mainBlock/mainBlockLOD';
 import { toCampus, units } from './build/mainBlock/footprint';
 import { LOBBY_FLOOR } from './build/mainBlock/lobby';
+import { southSigns } from './build/southSigns';
 import { GLASS_LINES, LOBBY_LIGHT, inLobby } from './build/mainBlock/lobbyPlan';
 import { lobbyGlass, lobbySigns } from './build/mainBlock/lobbySigns';
 import {
@@ -27,7 +28,7 @@ import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_POSTER, STAND_SIZE, atCanteen } from './newsStands';
 import { CAMPUS_BOARD } from './spots';
 import { isHandheld } from '../perf/quality';
-import { NEWS_SHEET, getCanteenTexture, getDiningSignTexture, getLobbyTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture } from './textures';
+import { NEWS_SHEET, getCanteenTexture, getDiningSignTexture, getLobbyTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture, getSouthSignTexture } from './textures';
 
 export interface CampusSceneOptions {
   /** Bump detail, the larger texture array, and full models further out (DETAIL_REACH) */
@@ -77,11 +78,12 @@ const UP = new THREE.Vector3(0, 1, 0);
  * - shrub: knee-high, so past this a pixel or two against the grass
  * - vehicle: parked cars and scooters are dropped when the nearest of them is further away
  * - lobby: what is printed in the main block's lobby, from the edge of the room: from there it is a few pixels behind glass
+ * - south: the names south of the junction (the Arch Gate, the hospital, the college, the shops), from the edge of the sphere round them all
  * - stall: the same for the canteen and the campus board, a few pixels under the veranda roof from there
  */
 const DETAIL_REACH = {
-  full: { tree: 36, shrub: 62, vehicle: 48, stall: 70, sign: 60, lobby: 26 },
-  fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45, sign: 40, lobby: 18 },
+  full: { tree: 36, shrub: 62, vehicle: 48, stall: 70, sign: 60, lobby: 26, south: 40 },
+  fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45, sign: 40, lobby: 18, south: 25 },
 };
 /**
  * With the camera in the lobby, these far corners of the campus are not drawn (nor the trees past the service road): none of them can be seen
@@ -96,7 +98,7 @@ export const OUTDOORS: readonly string[] = [
  * From down the avenue (`isSouth`, south/avenue.ts), the campus behind you: the main block is its far massing, with plain silhouettes of the tall ones
  * among these in the same mesh (build/skyline.ts). The gazebo, the Black Steps and the globe are in `chunk-props` and stay: they close the view
  */
-export const UNSEEN_FROM_SOUTH: readonly string[] = ['chunk-courtyard', 'chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'pond', 'signs'];
+export const UNSEEN_FROM_SOUTH: readonly string[] = ['chunk-courtyard', 'chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'pond'];
 /** The lobby's glass, a box round each of its stretches (it turns back along both sides), a little fat: the camera turns after this frame's view is taken */
 const GLASS_BOXES: readonly THREE.Box3[] = [GLASS_LINES.left, GLASS_LINES.right].flatMap((line) => {
   const pts = line.map(toCampus);
@@ -138,10 +140,10 @@ const LOD_BAND = 5;
 const JOINED_CHUNKS: readonly string[] = ['props', 'apj', 'neighboursNorth', 'neighboursSouth'];
 
 /**
- * The printed signs, one mesh and one draw call (`createSignMaterial`): the order of their textures, glows and `aSheet` numbers. The lobby's glass
- * is in it too, and last, so that it is laid over everything printed behind it
+ * The printed signs, one mesh and one draw call (`createSignMaterial`): the order of their textures, glows and `aSheet` numbers. The first two have
+ * cut-out letters. The lobby's glass is in it too, and last, so that it is laid over everything printed behind it
  */
-export const SIGN_SHEETS = ['lettering', 'dining', 'news', 'canteen', 'road', 'lobby', 'glass'] as const;
+export const SIGN_SHEETS = ['lettering', 'south', 'dining', 'news', 'canteen', 'road', 'lobby', 'glass'] as const;
 export type SignSheet = (typeof SIGN_SHEETS)[number];
 
 type Plant = PlantPlacement & { y?: number; sy?: number };
@@ -550,11 +552,11 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
 
   // Every printed sign in one mesh. First of the blended things (their order is above the solid ones'), so steam and lights pass in front
   const sheets: Record<SignSheet, THREE.BufferGeometry> = {
-    lettering: gateLettering(), dining: diningSigns(), news: standSigns(), canteen: canteenSigns(), road: roadSigns(), lobby: lobbySigns(), glass: lobbyGlass(),
+    lettering: gateLettering(), south: southSigns(), dining: diningSigns(), news: standSigns(), canteen: canteenSigns(), road: roadSigns(), lobby: lobbySigns(), glass: lobbyGlass(),
   };
   const { material: signMaterial, glow: signGlow, shown: signShown } = createSignMaterial([
-    getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture(), getRoadSignTexture(), getLobbyTexture(highDetail && !isHandheld()), getLobbyTexture(highDetail && !isHandheld()),
-  ], SIGN_SHEETS.indexOf('lobby'));
+    getSignLetteringTexture(), getSouthSignTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture(), getRoadSignTexture(), getLobbyTexture(highDetail && !isHandheld()), getLobbyTexture(highDetail && !isHandheld()),
+  ], SIGN_SHEETS.indexOf('lobby'), SIGN_SHEETS.indexOf('dining'));
   own(signMaterial);
   const signs = add(new THREE.Mesh(own(join(SIGN_SHEETS.map((k) => sheets[k]), ['position', 'normal', 'uv'], true)), signMaterial), -1);
   signs.name = 'signs';
@@ -575,7 +577,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   // The signs share a mesh, so each sheet comes and goes on its own (`shown`); the news stands' always show. The gate's lettering is a
   // landmark from the drone
   const sheetZones: Partial<Record<SignSheet, ZoneSpec>> = {
-    lettering: zoneOf(sheets.lettering, reach.sign, true), dining: zoneOf(sheets.dining, reach.sign), canteen: stall, road: zoneOf(sheets.road, reach.sign),
+    lettering: zoneOf(sheets.lettering, reach.sign, true), south: zoneOf(sheets.south, reach.south), dining: zoneOf(sheets.dining, reach.sign), canteen: stall, road: zoneOf(sheets.road, reach.sign),
     lobby: zoneOf(sheets.lobby, reach.lobby), glass: zoneOf(sheets.glass, reach.sign),
   };
   signs.userData.sheets = { zones: sheetZones, glow: signGlow, shown: signShown };
@@ -814,7 +816,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       const n = palette.nightFactor;
       // in SIGN_SHEETS order: the letters are backlit steel after dark (warm), the road boards reflective sheeting catching a lamp, the lobby's
       // prints are seen by its own lamps at any hour
-      [n * 0.85, 0.12 + n * 0.35, 0.1 + n * 0.5, 0.12 + n * 0.6, 0.08 + n * 0.2, 0.92 - n * 0.1, 0].forEach((k, i) => signGlow[i].set(i ? '#ffffff' : '#ffe9c8').multiplyScalar(k));
+      [n * 0.85, 0.04 + n * 0.6, 0.12 + n * 0.35, 0.1 + n * 0.5, 0.12 + n * 0.6, 0.08 + n * 0.2, 0.92 - n * 0.1, 0].forEach((k, i) => signGlow[i].set(i ? '#ffffff' : '#ffe9c8').multiplyScalar(k));
       lampsOn = palette.lampBulbIntensity > 0.2;
       dark = n > 0.01;
       showPools();
