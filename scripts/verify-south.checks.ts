@@ -22,7 +22,11 @@ import {
 import { AVENUE_WAY, OSM_CREDIT, OSM_LINK, OSM_ROADS, OSM_WAYS, mainRoadZ, osmLine } from '../src/core/world/south/osmRoads';
 import { ROUND_GARDEN, SHELL_LANES, SOUTH_BLOCKS, shellFootprints, streetAt } from '../src/core/world/south/shell';
 import { SOUTH_ART, SOUTH_SHEET } from '../src/core/world/south/signArt';
+import { SOON_HOLD, SOON_IDS, SOON_SPOTS, soonDistance, soonNear } from '../src/core/world/south/soonSpots';
 import { YARD, YARD_WALKS } from '../src/core/world/south/yard';
+import { CLASS_DOOR_SPOT } from '../src/core/classroom/classroomLayout';
+import { SPOTS } from '../src/core/world/spots';
+import { TEASE_SPOTS } from '../src/core/world/teases';
 import { MapPanel } from '../src/ui/CampusMap';
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
@@ -172,6 +176,45 @@ export function southChecks(
     const kerbs = KERBS.filter(({ side, z0, z1 }) => ![0.3, 0.4, 0.5, 0.6, 0.7].some((t) => { const z = z0 + (z1 - z0) * t; return near(besideAvenue(z, side * KERB_AT), KERB_H, 0.5); }));
     check('the two side roads open off the forecourt where the map has them, each shut by its booms, and the kerb along the avenue is a step anybody takes',
       mouths.every((m) => m.open && m.shut) && kerbs.length === 0, mouths.map((m, i) => `${i ? 'west' : 'east'} ${m.open ? 'open' : 'closed'} to the boom and ${m.shut ? 'shut' : 'open'} past it`).join(', ') + `, ${KERBS.length - kerbs.length} of ${KERBS.length} kerbs stepped on`);
+  }
+
+  // ---- "Building in progress": what is not finished says so (south/soonSpots.ts, ui/SoonNotice.tsx)
+  {
+    const faults: string[] = [];
+    for (const [i, s] of SOON_SPOTS.entries()) {
+      const name = `${s.id}${SOON_SPOTS.findIndex((o) => o.id === s.id) === i ? '' : ' (2)'}`;
+      const here = w.walkable.filter(([x, z]) => soonNear(x, z) === s);
+      if (here.length < 20) faults.push(`${name} shows on ${here.length} spots only`);
+      const nearest = Math.min(...here.map(([x, z]) => soonDistance(s, x, z)));
+      if (nearest > s.reach - 1) faults.push(`${name} can only be come ${nearest.toFixed(1)} near`);
+      // whatever else answers there has the place to itself
+      for (const [x, z] of here) {
+        const other = SPOTS.find((q) => Math.hypot(q.x - x, q.z - z) < q.reach)?.action ?? TEASE_SPOTS.find((q) => Math.hypot(q.x - x, q.z - z) < q.reach)?.tease.card ?? (Math.hypot(CLASS_DOOR_SPOT.x - x, CLASS_DOOR_SPOT.z - z) < 4.5 ? 'the Main Block' : null);
+        if (other) faults.push(`${name} covers ${other}`);
+      }
+      // pacing at its edge
+      const edge = w.walkable.find(([x, z]) => Math.abs(soonDistance(s, x, z) - s.reach) < 0.3 && soonNear(x, z) !== null);
+      if (edge && soonNear(edge[0], edge[1], s) !== s) faults.push(`${name} blinks at its edge`);
+    }
+    for (const id of SOON_IDS) if (!SOON_SPOTS.some((s) => s.id === id)) faults.push(`${id} is nowhere`);
+    for (const a of SOON_SPOTS) for (const b of SOON_SPOTS) if (a !== b && w.walkable.some(([x, z]) => soonDistance(a, x, z) < a.reach + SOON_HOLD && soonDistance(b, x, z) < b.reach)) faults.push(`${a.id} holds on into ${b.id}`);
+    const quiet = avenueRoute().filter(([x, z]) => z < 176 && soonNear(x, z));
+    if (quiet.length) faults.push(`one shows in the middle of the avenue at z ${quiet[0][1].toFixed(0)}`);
+    check('every shut door, boom, wall and barricade of the surroundings says "Building in progress" as you come near, clear of everything else that answers, without blinking at its edge, and none shows on the open road',
+      faults.length === 0, [...new Set(faults)].slice(0, 6).join('; ') || `${SOON_SPOTS.length} places, ${SOON_IDS.length} notices`);
+
+    const words: string[] = [];
+    for (const [voice, c] of Object.entries(COPY)) {
+      for (const id of SOON_IDS) { const { title, body } = c.soon.places[id]; if (!title.trim() || title.length > 28 || !body.trim() || body.length > 100) words.push(`${voice}: ${id}`); }
+      if (!c.soon.tag.trim() || c.soon.tag.length > 36 || c.soon.hype.length !== COPY.general.soon.hype.length || c.soon.hype.some((l) => !l.trim() || l.length > 44)) words.push(`${voice}: the tag or the hype lines`);
+      if (SOON_IDS.some((id) => c.soon.places[id].body === COPY[voice === 'general' ? 'local' : 'general'].soon.places[id].body)) words.push(`${voice}: a line is the same in both voices`);
+    }
+    const [ui, app, css] = ['src/ui/SoonNotice.tsx', 'src/App.tsx', 'src/index.css'].map((f) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n'));
+    const parts = [ui, readFileSync('src/core/world/south/soonSpots.ts', 'utf8')];
+    check('the notices speak in both voices, fit a phone, take no touches, leave by themselves, and have no vote or request in them',
+      words.length === 0 && parts.every((f) => !/castHype|HypeVote|VOTE|fetch\(|setTimeout|setInterval|onClick/.test(f)) && /\.soon-notice \{\n  pointer-events: none;\n  animation: [^;]*soon-out 420ms ease-in 9s forwards;/.test(css) &&
+      (app.match(/<SoonNotice /g) ?? []).length === 1 && /\{roaming && soonSpot && !teaseSpot && !atMainBlock && !indoors && [^\n]*!hudHidden && !cutOn && !selfieMode && [^\n]*<SoonNotice /.test(app),
+      words.join('; ') || `${SOON_IDS.length} places and ${COPY.general.soon.hype.length} hype lines in each voice`);
   }
 
   // ---- the trees: leaf cards are what a phone's GPU pays for

@@ -131,6 +131,8 @@ import { WarmCards } from './ui/WarmCards';
 import { DirectoryWindow } from './ui/mainBlock/DirectoryWindow';
 import { LiftWindow } from './ui/mainBlock/LiftWindow';
 import { CampusTease } from './ui/CampusTease';
+import { SoonNotice } from './ui/SoonNotice';
+import { soonNear, type SoonSpot } from './core/world/south/soonSpots';
 import { HALL_DOOR_SPOT, busArrival, classNewsSeen, markClassNews, readBus, teaseNear, type TeaseSpot } from './core/world/teases';
 import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from './core/league/arenaLayout';
 import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
@@ -2364,6 +2366,8 @@ export function App() {
   }, [askedWing]);
   /** At a closed door or a bus in the yard: its "Opening soon" or trip card (world/teases.ts). The same object while it stays, so no re-render */
   const [teaseSpot, setTeaseSpot] = useState<TeaseSpot | null>(null);
+  /** At a shut door, a boom or the barricades of the surroundings: "Building in progress" (world/south/soonSpots.ts) */
+  const [soonSpot, setSoonSpot] = useState<SoonSpot | null>(null);
   const onLeaveLeague = useCallback(() => league.current.leave(), []);
   const startFromLobby = useCallback(() => {
     sfx.unlock();
@@ -2790,6 +2794,7 @@ export function App() {
       setAtDesk(!asleepRef.current && !sleighLive.on && Math.hypot(x - DESK_SPOT.x, z - DESK_SPOT.z) < DESK_SPOT.reach);
       setAtWing(asleepRef.current || sleighLive.on ? null : wingAt(x, z));
       setTeaseSpot(asleepRef.current || sleighLive.on ? null : teaseNear(x, z));
+      setSoonSpot((was) => (asleepRef.current || sleighLive.on ? null : soonNear(x, z, was)));
       const nextDistrict = detectDistrict(x, z);
       setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
@@ -3188,6 +3193,7 @@ export function App() {
         <MainBlockTease wing={indoors ? (wingHere ?? undefined) : undefined} onGo={indoors || shownSpot === 'classroom' ? undefined : goToClass} />
       )}
       {roaming && teaseSpot && !atMainBlock && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer && !titleOn && <CampusTease tease={teaseSpot.tease} />}
+      {roaming && soonSpot && !teaseSpot && !atMainBlock && !indoors && !asleep && !seat && !hudHidden && !cutOn && !selfieMode && !selectedNpc && !livePeer && !titleOn && <SoonNotice key={soonSpot.id} id={soonSpot.id} />}
       {roaming && !asleep && !seat && !hudHidden && !selfieMode && !selectedNpc && !livePeer &&
         (friendWish && friendBanner !== 'off' ? (
           <FriendWishBanner wish={friendWish} late={activeSeason.id !== 'christmas'} waved={friendBanner === 'waved'} onWave={waveBack} onClose={() => setFriendBanner('off')} />

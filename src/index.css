@@ -708,6 +708,38 @@
 .mb-tease-go:active {
   transform: scale(0.97);
 }
+/*
+ * "Building in progress" (ui/SoonNotice.tsx): the same card under hazard stripes. It takes no touches, and lifts away by itself so that nobody has to
+ * look round it. Opacity and transform only: nothing is laid out or painted again while it moves
+ */
+.soon-notice {
+  pointer-events: none;
+  animation: toast-in 220ms ease-out, soon-out 420ms ease-in 9s forwards;
+}
+/* its seconds start once index.html's loading screen has gone (a test link can begin right beside one) */
+#boot ~ #root .soon-notice {
+  animation: none;
+}
+.soon-card {
+  position: relative;
+  padding-top: 0.85rem;
+  border-left-color: #e9b949;
+}
+.soon-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: repeating-linear-gradient(-45deg, #e9b949 0 9px, #1c2328 9px 18px);
+}
+@keyframes soon-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 @media (pointer: coarse) {
   .mb-tease {
     bottom: 14rem;

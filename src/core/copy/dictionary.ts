@@ -15,6 +15,7 @@ import type { AvatarStyle } from '../characters/avatarMesh';
 import type { ConductReason, ConductTier } from '../data/conduct';
 import type { GuardId } from '../world/guards';
 import type { DoorId, RideId, TripId } from '../data/hypeBook';
+import type { SoonId } from '../world/south/soonSpots';
 import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
@@ -189,6 +190,11 @@ export interface Copy {
     /** the Rock Beach tourist bus across the west road from the Black Steps (world/teases.ts BEACH_SPOT): its card and the hype lines it turns through */
     beach: { tag: string; title: string; body: string; board: string; lines: string[] };
   };
+  /**
+   * "Building in progress" where the surroundings stop for now (world/south/soonSpots.ts, ui/SoonNotice.tsx): shut doors, booms, the barricades.
+   * `hype`: the gold line under it, one after the other, the same count in both voices
+   */
+  soon: { tag: string; places: Record<SoonId, { title: string; body: string }>; hype: string[] };
   /** The West Parking cycles (world/bicycle.ts): the first ride's hint, by keys and by touch, the bell's chip, parked for a scene, back on the stand */
   cycle: { on: { title: string; body: string }; touchOn: { title: string; body: string }; bell: string; parked: string; back: string;
     /** riding doubles (presence/pillion.ts): on the back seat, someone hopped on yours, and stepped off because the rider stopped or left */
@@ -1353,6 +1359,23 @@ const GENERAL: Copy = {
       board: 'ROCK BEACH · COMING SOON',
       lines: ['Window seat by the sea, anyone?', 'Sunset on the promenade, the whole gang on one bus.', 'The driver says: enough votes and we leave.'],
     },
+  },
+  soon: {
+    tag: 'Building in progress · Coming soon',
+    places: {
+      gate: { title: 'Main Road & RUSI', body: 'RUSI, the main road and the village come next. For now the walk ends at these barricades.' },
+      eastRoad: { title: 'Road Behind the College', body: 'The boom stays down while we build the road round the medical college.' },
+      westRoad: { title: 'Super Speciality Road', body: 'This road goes to the SMV Super Speciality Hospital. We are still building the way there.' },
+      hospital: { title: 'SMVMCH Hospital Block', body: 'The front is ready. The inside is still being built, and these doors open soon.' },
+      college: { title: 'SMVMCH Medical College', body: 'The plaza and the portico are yours to explore. The inside is still being built.' },
+      temple: { title: 'Vinayagar Temple', body: 'The hall is open to walk through. The shrine opens in a coming update.' },
+      garden: { title: 'Sunken Garden', body: 'Brick paths, white walls and a small pond, just over this wall. Soon you can walk in.' },
+      canteen: { title: 'Nandhini Canteen', body: 'The counter is up and the menu is on its way. Soon you can grab a bite right here.' },
+      court: { title: 'College Court', body: 'Walk in under the big frame today. The corridors and classrooms behind it come next.' },
+      wing: { title: 'College Wing', body: 'Walls, balconies and blue pillars are up. The rooms inside are still being built.' },
+      backGate: { title: 'Main Block Back Gate', body: 'The red tower and its balconies are up. The doors stay shut until the inside is ready.' },
+    },
+    hype: ['The campus keeps growing. Come back soon!', 'Bring your gang. More opens soon!', 'Be the first one in when it opens!', 'This is only the trailer. Stay tuned!'],
   },
   cycle: {
     on: { title: 'Cycle out!', body: 'W to pedal, Shift to sprint, H for the bell, E to get off.' },
@@ -3033,6 +3056,23 @@ const LOCAL: Copy = {
       board: 'ROCK BEACH · SEEKIRAM',
       lines: ['Kadal pakkam window seat, yaaru ready?', 'Promenade la sunset, full gang oru bus la!', 'Driver anna sollitaaru: votes vandha udane kelambalaam.'],
     },
+  },
+  soon: {
+    tag: 'Velai nadakkudhu · Seekiram varudhu',
+    places: {
+      gate: { title: 'Main Road & RUSI', body: 'RUSI, main road, village ellaam adutha target. Ippo walk indha barricade varaikkum dhaan!' },
+      eastRoad: { title: 'College Pinnaadi Road', body: 'Medical college ah suthi road podurom. Ready aagura varaikkum boom keezha dhaan!' },
+      westRoad: { title: 'Super Speciality Road', body: 'SMV Super Speciality Hospital ku pora road idhu. Velai nadakkudhu, konjam wait pannu!' },
+      hospital: { title: 'SMVMCH Hospital Block', body: 'Front ready! Ulla innum velai nadakkudhu. Indha door seekiram open aagum.' },
+      college: { title: 'SMVMCH Medical College', body: 'Plaza la jolly ah suthalaam. Ulla innum velai nadakkudhu, seekiram polaam!' },
+      temple: { title: 'Vinayagar Kovil', body: 'Mandapam la nadandhu polaam. Sannidhi seekiram thirakkum.' },
+      garden: { title: 'Sunken Garden', body: 'Indha suvaru ku andha pakkam brick path, kutti pond ellaam irukku. Seekiram ulla polaam!' },
+      canteen: { title: 'Nandhini Canteen', body: 'Counter ready, menu varudhu. Seekiram ingaye tea, snacks saapidalaam!' },
+      court: { title: 'College Court', body: 'Periya frame keezha ippove nadakkalaam. Corridor, classroom ellaam adutha velai!' },
+      wing: { title: 'College Wing', body: 'Suvaru, balcony, blue pillar ellaam ready. Ulla room velai innum nadakkudhu.' },
+      backGate: { title: 'Main Block Back Gate', body: 'Red tower, balcony ellaam ready. Ulla velai mudiyura varaikkum door close dhaan!' },
+    },
+    hype: ['Campus valarndhukitte irukku. Thirumbi vaa!', 'Gang ah kootitu vaa, innum neraya varudhu!', 'Open aagum bodhu first entry unakku dhaan!', 'Idhu trailer dhaan, main picture varudhu!'],
   },
   cycle: {
     on: { title: 'Cycle ready, machi!', body: 'W adichu pedal pannu, Shift la speed, H bell, E la irangu.' },

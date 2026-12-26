@@ -12,7 +12,7 @@ picture or video here.**
 - **RUSI's rooftop board:** both names, ருசி பாலகம் and ஐஸ் பார்லர்.
 - **MVIT's own buildings stay where they are**, so no activity breaks. Their looks may follow the photos (the auditorium's sloping roof and the Main Block's red back gate, done).
 - **The temple's front:** their photo from across the forecourt has it: an open pillared hall beside the shrine (done).
-- **Release:** every phase stays on Preview. Nothing of this goes to Production before Jan 3, 2027, after New Year.
+- **Release:** first planned for after New Year. On 26 Dec, after walking it, the user asked to ship it before New Year instead: into `main`, Production, `preview` synced. First they look at the "Building in progress" notices on this Preview, then they say go.
 
 ## Two kinds of thing
 | | Where | Rule |
@@ -79,6 +79,10 @@ The campus's own trees are still rolled round what stood here before (`FORMER_BL
 - **The rest:** Melting Mouth's shop front, the Main Block's red-and-white pylon.
 - Not to build: the "yellow-banded block" of the walk-through is MVIT's own Main Block, and what the drone picture of the auditorium shows (its vault, the palm avenue, the yellow arched block, the white one with turrets) stands there already.
 - Every phase keeps the ceilings below. New lettering goes on the south sheet, new solid things into a chunk that is already drawn.
+
+## What is not finished says so
+`SOON_SPOTS` (`south/soonSpots.ts`), 12 places with 11 notices: the barricades, the two booms, the hospital's face, the college's doors, the temple's shrine, the low wall before the sunken garden, Nandhini Canteen's counter, the court behind the
+terracotta frame, the college's two wings, the Main Block's back gate. Whoever opens one of them takes its line and its words out.
 
 ## Ceilings
 50 draw calls on Fast and 55 on Full, at worst, in every season: MVIT, the lobby and the avenue (a shadow redraw, PT Sir, Biscuit, the rings and seven other players counted). Phone textures: 25.5 MB on Fast and 40.5 MB on Full.
