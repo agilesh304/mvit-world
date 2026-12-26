@@ -11,6 +11,7 @@ import {
 import type { CampusContext } from './context';
 import { buildBlock } from './neighbours';
 import { bus, car, motorbike } from './props';
+import { globeYard } from './globeYard';
 import { collegeFront } from './southCollege';
 import { SLAB, forecourt } from './southForecourt';
 import { archGate } from './southGate';
@@ -22,7 +23,7 @@ import { offsetPolygon, ribbonOutline } from './terrain';
 /**
  * South of the junction (docs/surroundings-spec, phase 1): the avenue down to the forecourt with its temple (southForecourt.ts) and the Arch Gate
  * (southGate.ts), the hospital's front with its canopy on one side (southHospital.ts), the college's front with its fountain on the other
- * (southCollege.ts), the main road, RUSI and the village beyond. **No draw
+ * (southCollege.ts) and its north side round the globe's yard with Nandhini Canteen (globeYard.ts), the main road, RUSI and the village beyond. **No draw
  * call of its own.** What you walk past and the big blocks go into the `neighboursSouth` chunk, which is drawn as part of `chunk-props` and throws
  * shadows; the flat things and the far, simple country go into the ground's mesh, whose shader knows only `GROUND_SURFACES`. What is printed is one
  * sheet of the campus's signs' mesh (southSigns.ts). All of it is built `later`, so no tree of the campus moves
@@ -43,6 +44,7 @@ export function buildSouth(ctx: CampusContext): void {
     archGate(ctx);
     hospitalFront(ctx);
     collegeFront(ctx);
+    globeYard(ctx);
     mouth(ctx);
     roads(ctx);
     country(ctx.chunks.ground);
@@ -112,6 +114,45 @@ function avenueWalls(ctx: CampusContext): void {
     b.box(last[0], 0, last[1], 0.34, 1.95, 0.34);
     ctx.shade.skirt(path, 0.7, 0.35, 0.075, false);
   }
+  for (const [a, e] of AVENUE_WALLS.cream) creamWall(ctx, a, e);
+}
+
+/**
+ * The wall on each side of the gate, alike from the road and from inside (the user's photos of 2014 and May 2025): cream between pilasters, a terracotta
+ * panel under a pierced star in every bay, a red ribbed coping
+ */
+function creamWall(ctx: CampusContext, a: P2, e: P2): void {
+  const b = ctx.chunks.neighboursSouth;
+  const len = Math.hypot(e[0] - a[0], e[1] - a[1]);
+  const [n, H, T] = [Math.round(len / 1.7), 2, 0.26];
+  const bay = len / n;
+  const CREAM = '#f0e7d3';
+  b.push((a[0] + e[0]) / 2, 0, (a[1] + e[1]) / 2, Math.atan2(-(e[1] - a[1]), e[0] - a[0]));
+  b.mat(SURF.PLASTER, CREAM).box(0, 0, 0, len, H, T, { top: false });
+  for (const f of [0, Math.PI]) {
+    b.push(0, 0, 0, f);
+    b.mat(SURF.RIBBED, '#c23c33').quad([-len / 2, H - 0.04, T / 2 + 0.2], [len / 2, H - 0.04, T / 2 + 0.2], [len / 2, H + 0.26, 0], [-len / 2, H + 0.26, 0]);
+    b.mat(SURF.PLASTER, '#e2d6bd').box(0, H - 0.2, T / 2 + 0.05, len, 0.09, 0.1, { back: false, bottom: true });
+    for (let i = 0; i < n; i++) {
+      const x = -len / 2 + bay * (i + 0.5);
+      b.mat(SURF.PLASTER, '#d99f82');
+      pane(b, x, 0.08, bay * 0.52, 1, T / 2 + 0.012);
+      b.mat(SURF.PAINT, '#4a443e');
+      pane(b, x, 1.18, 0.54, 0.54, T / 2 + 0.012);
+      b.mat(SURF.PLASTER, '#f7f1e2');
+      for (let k = 0; k < 4; k++) {
+        const [c, s] = [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)];
+        const [r, h] = [k % 2 ? 0.34 : 0.27, 0.028];
+        const at = (u: number, v: number): [number, number, number] => [x + c * u - s * v, 1.45 + s * u + c * v, T / 2 + 0.02 + k * 0.002];
+        b.quad(at(-r, -h), at(r, -h), at(r, h), at(-r, h));
+      }
+      b.mat(SURF.PLASTER, CREAM).box(x - bay / 2, 0, T / 2 + 0.03, 0.3, H - 0.1, 0.06, { back: false, top: false });
+    }
+    b.pop();
+  }
+  b.pop();
+  ctx.colliders.path('fence', [a, e], 0.3, 0, 4);
+  ctx.shade.skirt([a, e], 0.7, 0.35, 0.075, false);
 }
 
 /** Along the footpaths: the raised kerbs, the trees' pits, notice boards on the lamp posts, the medical college's own board, buses in the hospital's yard */
@@ -190,7 +231,41 @@ function mouth(ctx: CampusContext): void {
   b.push(T.x, 0, T.z, T.rot);
   b.mat(SURF.GLOSS, '#3f6bb8').box(0, T.y0, 0, T.w, T.h, 0.18, { bottom: true });
   b.mat(SURF.CONCRETE, '#b9b6ae').box(0, 0.6, 0, T.w + 0.3, T.y0 - 0.6, 0.6);
+  // its other side, to whoever comes: the group's red emblem on white, lines of small print, the crests of its colleges one under the other
+  b.push(0, 0, 0, Math.PI);
+  const head = T.y0 + T.h - 0.66;
+  for (const [c, r0, r1, z] of [['#f3efe6', 0, 0.5, 0.094], ['#c2412f', 0.12, 0.33, 0.097], ['#f3efe6', 0.4, 0.43, 0.097]] as const) { b.mat(SURF.PAINT, c); disc(b, 0, head, r0, r1, z, 14); }
+  b.mat(SURF.PAINT, '#f3efe6');
+  for (let i = 0; i < 6; i++) { const t = (i * Math.PI) / 3; b.quad(...([[-0.02, 0.1], [0.02, 0.1], [0.02, 0.34], [-0.02, 0.34]] as const).map(([u, v]): [number, number, number] => [u * Math.cos(t) - v * Math.sin(t), head + u * Math.sin(t) + v * Math.cos(t), 0.1]) as [[number, number, number], [number, number, number], [number, number, number], [number, number, number]]); }
+  b.mat(SURF.PAINT, '#c9d8ee');
+  for (let i = 0; i < 4; i++) pane(b, 0, head - 0.72 - i * 0.13, 1.06 - (i % 2) * 0.2, 0.055, 0.094);
+  (['#c2412f', '#2b2e33', '#2f8a78', '#c2412f', '#d9a32c'] as const).forEach((c, i) => {
+    const y = head - 1.5 - i * 0.5;
+    b.mat(SURF.PAINT, '#f3efe6');
+    disc(b, -0.43, y, 0, 0.17, 0.094, 10);
+    b.mat(SURF.PAINT, c);
+    disc(b, -0.43, y, 0.05, 0.12, 0.098, 8);
+    b.mat(SURF.PAINT, '#c9d8ee');
+    for (let k = 0; k < 3; k++) pane(b, 0.18 - (k % 2) * 0.05, y + 0.08 - k * 0.1, 0.78 - (k % 2) * 0.1, 0.045, 0.094);
+  });
   b.pop();
+  b.pop();
+  // against the cream wall on the college's side: the bank's blue cash machine, motorbikes one beside the other
+  ctx.chunks.ground.mat(SURF.CONCRETE, '#b3a894').poly([[-32.2, 169.2], [-23.6, 166.9], [-22.8, 171.6], [-33, 173.6]], 0.036);
+  b.push(-26.4, 0, 169, 0.26);
+  b.mat(SURF.PLASTER, '#dfe3e6').box(0, 0, -0.1, 3.3, 2.9, 2.2, { front: false });
+  b.mat(SURF.GLOSS, '#1f3f94').box(0, 2.05, 0.15, 3.5, 1, 2.1, { back: false, bottom: true }).box(-1.55, 0, 1, 0.3, 2.05, 0.3, { top: false }).box(1.55, 0, 1, 0.3, 2.05, 0.3, { top: false });
+  b.mat(SURF.PAINT, '#e8c64a').box(0, 2.05, 0.18, 3.52, 0.2, 2.1, { back: false, top: false });
+  b.mat(SURF.CURTAIN, '#5d7480', 71);
+  pane(b, 0, 0.05, 2.8, 2, 0.95);
+  b.mat(SURF.PAINT, '#f0b42e');
+  disc(b, -0.9, 2.65, 0.08, 0.2, 1.22, 8);
+  b.mat(SURF.PAINT, '#f4f2ea');
+  for (const [y, w] of [[2.66, 1.3], [2.46, 1.0]] as const) pane(b, 0.45, y, w, 0.11, 1.215);
+  b.pop();
+  ctx.colliders.box('prop', -26.4, 169, 3.6, 2.6, 0, 3.05, 0.26);
+  (['#8e1b1b', '#1d1f22', '#2d5fa8', '#3b3f44'] as const).forEach((c, i) => { b.push(-31.4 + i * 0.78, 0.05, 170.05 - i * 0.2, 0.26 + (i % 2) * 0.12); motorbike(b, c); b.pop(); });
+  ctx.colliders.box('prop', -30.2, 169.75, 3.2, 1.9, 0, 1, 0.26);
   // the shed with the blue tin roof, on the road itself
   const S = GATE_SHED;
   b.push(S.x, 0, S.z, S.rot);

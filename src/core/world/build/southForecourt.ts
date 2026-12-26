@@ -23,6 +23,8 @@ export function forecourt(ctx: CampusContext): void {
 }
 
 export const SLAB = '#a19c92';
+/** the seed that gives GLOSS the texture array's granite */
+const GRANITE = 1;
 const GREY = '#a9aaa6';
 const COPING = '#c4c2bb';
 const WHITE = '#efece2';
@@ -83,62 +85,110 @@ function yardBeds(ctx: CampusContext): void {
 }
 
 /**
- * The Vinayagar Temple. What the satellite shows is as it is: a flat brown roof inside a white parapet, a small pale tower over the inner end, brick paving
- * before the door, a bed of bushes along the forecourt. Its front is not on any picture yet: cream walls and a plain pillared porch before a wooden door
+ * The Vinayagar Temple, off the user's photo from across the forecourt: a flat roof with a deep pale ledge on slim square pillars, open all round. In its
+ * north half the dark shrine under the golden tower, in the other a hall you walk through, a low wall to sit on before it. The doors are shut and nobody is
+ * shown behind them. The tower's steps, its round head and the little pots along the roof are from the photo taken at the gate
  */
 function temple(ctx: CampusContext): void {
   const b = ctx.chunks.neighboursSouth;
   const T = TEMPLE;
-  const [w, l, y] = [T.x1 - T.x0, T.z1 - T.z0, T.floor];
-  const [cx, back] = [(T.x0 + T.x1) / 2, -l + T.porch]; // the hall's length, to the porch
-  const H = 3.5;
+  const [w, l, y, H] = [T.x1 - T.x0, T.z1 - T.z0, T.floor, 3.15];
+  const [cx, cz] = [(T.x0 + T.x1) / 2, (T.z0 + T.z1) / 2];
+  const GRANITE_GREY = '#c3c0b8';
   ctx.chunks.ground.mat(SURF.PAVER, '#a5654f').poly([[T.x0 - 0.1, T.z1 + 0.2], [T.x1, T.z1 + 0.2], [-23, 166.2], [-31.6, 168.2], [-33.6, 165.2]], 0.061);
-  b.push(cx, 0, T.z1, 0);
-  b.mat(SURF.STONE, '#a9a49a').box(0, 0, -l / 2, w, y, l);
-  const hall = -T.porch + back / 2;
-  b.mat(SURF.PLASTER, '#efe5cd').box(0, y, hall, w - 0.5, H - y, -back, { top: false });
-  b.mat(SURF.PLASTER, '#a8513c').box(0, y, hall, w - 0.42, 0.42, -back + 0.08, { top: false });
-  // the porch: four round pillars under the one flat roof
-  for (const x of [-4, -1.45, 1.45, 4]) {
-    b.mat(SURF.PLASTER, '#a8513c').box(x, y, -0.5, 0.62, 0.42, 0.62);
-    b.mat(SURF.PLASTER, '#f3ead6').cyl(x, y + 0.42, -0.5, 0.21, 0.19, H - y - 0.72, 8, { top: false }).box(x, H - 0.3, -0.5, 0.6, 0.3, 0.6, { top: false, bottom: true });
+  // the floor, and half a step before it where you come in
+  b.mat(SURF.GLOSS, '#a8a39a', GRANITE).box(cx, 0, cz, w, y, l);
+  b.mat(SURF.GLOSS, '#8b8780', GRANITE).box(T.x0 - 0.19, 0, 158.3, 0.38, y / 2, 2.4, { right: false }).box(cx, 0, T.z1 + 0.19, w, y / 2, 0.38, { back: false });
+  ctx.colliders.box('low', cx, cz, w, l, 0, y);
+  ctx.colliders.box('low', T.x0 - 0.19, 158.3, 0.38, 2.4, 0, y / 2);
+  ctx.colliders.box('low', cx, T.z1 + 0.19, w, 0.38, 0, y / 2);
+
+  // ---- the pillars: eight along each side, two at the end, two inside the hall
+  const rows = Array.from({ length: 8 }, (_, i) => T.z0 + 0.42 + (i * (l - 0.84)) / 7);
+  const inner = [cx - 1.35, cx + 1.35];
+  const pillars: P2[] = [...[T.x0 + 0.42, T.x1 - 0.42].flatMap((x) => rows.map((z): P2 => [x, z])), ...inner.map((x): P2 => [x, rows[7]]), ...inner.map((x): P2 => [x, 159])];
+  for (const [x, z] of pillars) {
+    b.mat(SURF.PLASTER, GRANITE_GREY).box(x, y, z, 0.27, H - y, 0.27, { top: false }).box(x, y, z, 0.42, 0.24, 0.42);
+    b.box(x, H - 0.2, z, 0.52, 0.2, 0.36, { top: false, bottom: true });
+    ctx.colliders.box('prop', x, z, 0.4, 0.4, 0, H);
   }
-  b.mat(SURF.PLASTER, '#f4f0e6').box(0, H, -l / 2, w + 0.5, 0.22, l + 0.5, { top: false, bottom: true });
-  const r = (w + 0.3) / 2;
-  b.wallAlong([[-r, 0.15], [r, 0.15], [r, -l - 0.15], [-r, -l - 0.15]], 0.22, H + 0.22, 0.5, true);
-  b.mat(SURF.ROOF, '#7a5847').poly([[-r, 0.15], [r, 0.15], [r, -l - 0.15], [-r, -l - 0.15]], H + 0.26);
-  // the door in its frame, a lamp each side, a garland over it
-  const d = -T.porch;
-  b.mat(SURF.STONE, '#8f8a80').box(0, y, d + 0.06, 2.5, 2.75, 0.2, { back: false });
-  b.mat(SURF.GLOSS, '#4f2c1d');
-  for (const s of [-1, 1]) pane(b, s * 0.44, y + 0.12, 0.84, 2.3, d + 0.17);
-  b.mat(SURF.PAINT, '#c99a3a');
-  for (const s of [-1, 1]) for (const k of [0.5, 1.2, 1.9]) disc(b, s * 0.44, y + k, 0, 0.09, d + 0.18, 6);
-  b.mat(SURF.PAINT, '#e08a22');
-  for (let i = 0; i < 7; i++) pane(b, -0.96 + i * 0.32, y + 2.5 - (i % 2 ? 0.04 : 0.14), 0.24, i % 2 ? 0.14 : 0.26, d + 0.19);
-  b.mat(SURF.LAMP, '#ffdf9a');
-  for (const s of [-1, 1]) b.box(s * 1.75, 2.15, d + 0.1, 0.2, 0.3, 0.2, { back: false, bottom: true });
-  // the little tower over the shrine: pale steps, a round cap, its pot of brass
-  const [tx, tz] = [T.tower[0] - cx, T.tower[1] - T.z1];
-  let ty = H + 0.26;
-  for (const [i, [s, h]] of ([[3.3, 0.95], [2.6, 0.75], [1.95, 0.62]] as const).entries()) {
-    b.mat(SURF.PLASTER, i % 2 ? '#e2c98f' : '#ecd9a8').box(tx, ty, tz, s, h, s, { top: false });
-    b.mat(SURF.PLASTER, '#f3e8c8').box(tx, ty + h, tz, s + 0.24, 0.12, s + 0.24, { bottom: true });
-    ty += h + 0.12;
+
+  // ---- the roof: a pale ledge that stands far out, the parapet behind it, brown inside, a little golden pot over every second pillar
+  b.mat(SURF.PLASTER, '#dedbd2').box(cx, H, cz, w + 1.3, 0.16, l + 1.3, { bottom: true });
+  const [rx, rz] = [w / 2 + 0.12, l / 2 + 0.12];
+  const edge: P2[] = [[cx - rx, cz + rz], [cx + rx, cz + rz], [cx + rx, cz - rz], [cx - rx, cz - rz]];
+  b.mat(SURF.PLASTER, '#aeaba2').wallAlong(edge, 0.24, H + 0.16, 0.42, true);
+  b.mat(SURF.PLASTER, '#d2b88a').wallAlong(edge, 0.32, H + 0.58, 0.08, true);
+  b.mat(SURF.ROOF, '#7a5847').poly(edge, H + 0.3);
+  ctx.colliders.box('building', cx, cz, w + 1.3, l + 1.3, H, H + 0.66);
+  const pots: P2[] = [...rows.filter((_, i) => i % 2 === 0).flatMap((z): P2[] => [[cx - rx, z], [cx + rx, z]]), ...inner.flatMap((x): P2[] => [[x, cz + rz], [x, cz - rz]])];
+  for (const [x, z] of pots) b.mat(SURF.GLOSS, '#cf9f42').lathe(x, z, [[0.05, H + 0.66], [0.13, H + 0.78], [0.04, H + 0.9], [0, H + 1.04]], 5);
+
+  // ---- the shrine: dark stone, pale strips at its corners, its doors towards the hall
+  const S = T.shrine;
+  const [sx, sz, sw, sl] = [(S.x0 + S.x1) / 2, (S.z0 + S.z1) / 2, S.x1 - S.x0, S.z1 - S.z0];
+  b.mat(SURF.GLOSS, '#5d534c', GRANITE).box(sx, y, sz, sw, H - y, sl, { top: false });
+  b.mat(SURF.GLOSS, '#857b71', GRANITE).box(sx, y, sz, sw + 0.14, 0.4, sl + 0.14);
+  for (const x of [S.x0, S.x1]) for (const z of [S.z0, S.z1]) b.box(x, y, z, 0.3, H - y, 0.3, { top: false });
+  ctx.colliders.box('building', sx, sz, sw + 0.14, sl + 0.14, 0, H);
+  // two dark lattices on the side the forecourt sees
+  b.push(S.x0, 0, sz, -Math.PI / 2);
+  for (const x of [-1.35, 1.35]) {
+    b.mat(SURF.GLOSS, '#2b2320');
+    pane(b, x, y + 0.75, 1.5, 1.35, 0.02);
+    b.mat(SURF.PAINT, '#857b71');
+    for (const d of [-0.45, -0.15, 0.15, 0.45]) pane(b, x + d, y + 0.75, 0.07, 1.35, 0.035);
+    for (const d of [0.4, 0.85]) pane(b, x, y + 0.75 + d, 1.5, 0.07, 0.04);
   }
-  b.mat(SURF.PLASTER, '#ecd9a8').lathe(tx, tz, [[0.62, ty], [0.8, ty + 0.3], [0.62, ty + 0.66], [0.16, ty + 0.86]], 8);
-  b.mat(SURF.GLOSS, '#c99a3a').lathe(tx, tz, [[0.08, ty + 0.84], [0.2, ty + 1.04], [0.05, ty + 1.22], [0, ty + 1.46]], 6);
   b.pop();
-  ctx.colliders.box('low', cx, (T.z0 + T.z1) / 2, w, l, 0, y);
-  ctx.colliders.box('building', cx, T.z1 + hall, w - 0.4, -back, 0, H + 0.7);
-  ctx.colliders.box('building', cx, (T.z0 + T.z1) / 2, w + 0.5, l + 0.5, H, H + 0.7);
-  for (const x of [-4, -1.45, 1.45, 4]) ctx.colliders.box('prop', cx + x, T.z1 - 0.5, 0.62, 0.62, 0, H);
+  // the doors in their frame, a lamp each side, a garland over them
+  b.push(sx, 0, S.z1, 0);
+  b.mat(SURF.GLOSS, '#948a80', GRANITE).box(0, y, 0.12, 2.3, 2.55, 0.2, { back: false });
+  b.mat(SURF.GLOSS, '#5b3322');
+  for (const s of [-1, 1]) pane(b, s * 0.42, y + 0.1, 0.8, 2.15, 0.23);
+  b.mat(SURF.PAINT, '#c99a3a');
+  for (const s of [-1, 1]) for (const k of [0.45, 1.1, 1.75]) disc(b, s * 0.42, y + k, 0, 0.09, 0.24, 6);
+  b.mat(SURF.PAINT, '#e08a22');
+  for (let i = 0; i < 7; i++) pane(b, -0.96 + i * 0.32, y + 2.34 - (i % 2 ? 0.04 : 0.14), 0.24, i % 2 ? 0.14 : 0.26, 0.25);
+  b.mat(SURF.LAMP, '#ffdf9a');
+  for (const s of [-1, 1]) b.box(s * 1.62, 2.05, 0.1, 0.2, 0.3, 0.2, { back: false, bottom: true });
+  b.pop();
+
+  // ---- the golden tower over it: four steps with a round knob on every corner and face, a ribbed head, its pot
+  const [tx, tz] = T.tower;
+  const GOLD = ['#e0b45c', '#d0a049'];
+  let ty = H + 0.3;
+  for (const [i, [s, h]] of ([[3.1, 0.62], [2.5, 0.52], [1.95, 0.46], [1.5, 0.36]] as const).entries()) {
+    b.mat(SURF.PLASTER, GOLD[i % 2]).box(tx, ty, tz, s, h, s, { top: false });
+    b.mat(SURF.PLASTER, '#efcf86').box(tx, ty + h, tz, s + 0.2, 0.1, s + 0.2, { bottom: true });
+    if (i < 3) {
+      b.mat(SURF.PLASTER, '#e8c272');
+      for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) if (u || v) b.cyl(tx + (u * s) / 2, ty + h + 0.1, tz + (v * s) / 2, 0.17, 0.05, 0.26, 5, { top: false });
+    }
+    ty += h + 0.1;
+  }
+  b.mat(SURF.PLASTER, '#dcae56').lathe(tx, tz, [[0.6, ty], [0.84, ty + 0.26], [0.72, ty + 0.62], [0.3, ty + 0.86], [0.12, ty + 0.9]], 10);
+  b.mat(SURF.GLOSS, '#c99a3a').lathe(tx, tz, [[0.08, ty + 0.88], [0.2, ty + 1.06], [0.05, ty + 1.24], [0, ty + 1.46]], 6);
+
+  // ---- the low wall one sits on before the hall, two stone benches; the compound's edge behind it, which the camera sees over
+  b.mat(SURF.PLASTER, '#d8d3c6').box(T.x0 + 0.1, y, 160.5, 0.34, 0.46, 1.9).box(T.x1 - 0.12, y, 159, 0.24, 0.46, 4.6);
+  ctx.colliders.box('low', T.x0 + 0.1, 160.5, 0.34, 1.9, 0, y + 0.46);
+  ctx.colliders.box('low', T.x1 - 0.12, 159, 0.24, 4.6, 0, y + 0.46);
+  ctx.thin.box('fence', T.x1 + 0.1, cz, 0.3, l + 0.4, 0, 4);
+  for (const z of [158, 160.6]) {
+    b.mat(SURF.GLOSS, '#b3aea4', GRANITE).box(-33.9, 0.36, z, 0.5, 0.12, 1.7, { bottom: true });
+    for (const s of [-0.6, 0.6]) b.box(-33.9, 0, z + s, 0.36, 0.36, 0.2, { top: false });
+    ctx.colliders.box('low', -33.9, z, 0.5, 1.7, 0, 0.48);
+  }
   ctx.shade.skirt([[T.x0, T.z0], [T.x1, T.z0], [T.x1, T.z1], [T.x0, T.z1]], 1.2, 0.45, 0.075);
 
+  // ---- the bed before the shrine: a clipped hedge round shrubs
   const bed = TEMPLE_BED;
+  const [bx0, bz0, bx1, bz1] = [bed[0][0], bed[0][1], bed[2][0], bed[2][1]];
   b.mat(SURF.PLASTER, EDGE).wallAlong(bed, 0.24, 0, 0.3, true);
   ctx.chunks.ground.mat(SURF.EARTH, '#6f5a41').poly(bed, 0.24);
-  for (let i = 0; i < 12; i++) bush(b, -34.2 + (i % 2) * 1.35, 0.22, 151.7 + i * 0.74, 0.62 + (i % 3) * 0.08, 0.95 + ((i * 5) % 4) * 0.12, ['#5c8236', '#6f9a3a', '#4f7a33', '#7d9a3c'][i % 4]);
+  b.mat(SURF.LEAF, '#4f7a33').box((bx0 + bx1) / 2, 0.24, bz0 + 0.32, bx1 - bx0 - 0.3, 0.7, 0.4).box((bx0 + bx1) / 2, 0.24, bz1 - 0.32, bx1 - bx0 - 0.3, 0.7, 0.4).box(bx0 + 0.32, 0.24, (bz0 + bz1) / 2, 0.4, 0.7, bz1 - bz0 - 1.1);
+  for (let i = 0; i < 7; i++) bush(b, -33.4 + (i % 2) * 0.45, 0.22, bz0 + 1 + i * 0.76, 0.5, 1 + ((i * 5) % 4) * 0.14, ['#5c8236', '#6f9a3a', '#3f6b2f', '#7d9a3c'][i % 4]);
   ctx.colliders.prism('low', convex(bed), 0, 1.35);
 }
 

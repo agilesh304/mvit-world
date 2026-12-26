@@ -3,6 +3,8 @@ import { SURF, type GeoBuilder } from '../geo';
 import { BLACK_STEPS, BOOM_BARRIER, NUMBERED_TREES, ROCK_BEACH_BUS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, splinePoints, stepsApron, stepsPoint, stepsSector } from '../layout';
 import { strokeText } from './strokeText';
 import type { CampusContext } from './context';
+import { YARD, YARD_TOPIARY } from '../south/yard';
+import { globeFoot, globeIsland } from './globeYard';
 import { circle, ribbonOutline } from './terrain';
 
 /**
@@ -66,9 +68,9 @@ function buildBlackSteps(ctx: CampusContext): void {
 }
 
 // ---------------------------------------------------------------- Wire globe
-const SILVER = '#b4bcc3';
-const LAND = '#4f9c86';
-const SOIL = ['#c24a3a', '#e0b13a', '#d56a8a', '#4f7c30'];
+const SILVER = '#aab0b3';
+/** plates of the same steel, gone brown and bronze in the weather (the user's photo) */
+const LAND = ['#9b8d79', '#a89a86', '#8c8172'];
 /** Rough outlines of the land, in [longitude, latitude] degrees: enough for a recognisable silhouette at 9 degrees a cell */
 const CONTINENTS: Array<Array<[number, number]>> = [
   [[-168, 65], [-125, 70], [-85, 72], [-60, 60], [-52, 48], [-70, 43], [-80, 25], [-97, 18], [-85, 10], [-78, 8], [-105, 20], [-118, 32], [-124, 48], [-140, 60]],
@@ -88,17 +90,12 @@ const inOutline = (lon: number, lat: number, poly: Array<[number, number]>) => {
   return inside;
 };
 
-/** An open globe of latitude and longitude rings with the continents as patches, on a low round flowerbed (real-globe-park.jpg) */
+/** An open globe of latitude and longitude rings with the continents as steel plates, on a black foot in its round island (the user's photo; globeYard.ts) */
 function globe(b: GeoBuilder, x: number, z: number): void {
   const R = 1.2;
   const GY = 2.6;
-  // low round flowerbed pedestal
-  b.mat(SURF.CONCRETE, '#cfc8b8').cyl(x, 0, z, 2.6, 2.6, 0.34, 28, { top: false });
-  b.ring(x, z, 2.25, 2.6, 0.34, 28);
-  b.mat(SURF.LEAF, SOIL[0]).lathe(x, z, [[2.25, 0.3], [1.9, 0.44], [1.55, 0.5]], 20);
-  b.mat(SURF.LEAF, SOIL[1]).lathe(x, z, [[1.55, 0.5], [1.2, 0.6], [0.95, 0.64]], 20);
-  b.mat(SURF.LEAF, SOIL[3]).lathe(x, z, [[0.95, 0.64], [0.78, 0.7], [0, 0.72]], 14);
-  b.mat(SURF.CONCRETE, '#8e9396').lathe(x, z, [[0.82, 0.62], [0.82, 0.8], [0.66, 0.92], [0.6, 1.06], [0, 1.06]], 14);
+  globeIsland(b, x, z);
+  globeFoot(b, x, z, GY - R - 0.02);
 
   // the globe, tipped over like a school one
   const spin = 0.9;
@@ -107,17 +104,16 @@ function globe(b: GeoBuilder, x: number, z: number): void {
     for (let i = 0; i < n; i++) b.bar(point((i / n) * Math.PI * 2), point(((i + 1) / n) * Math.PI * 2), size);
   };
   b.mat(SURF.GLOSS, SILVER);
-  for (let k = 0; k < 3; k++) {
-    const phi = (k * Math.PI) / 3;
-    ring((t) => [R * Math.cos(t) * Math.cos(phi), R * Math.sin(t), R * Math.cos(t) * Math.sin(phi)], 20, 0.05);
+  for (let k = 0; k < 6; k++) {
+    const phi = (k * Math.PI) / 6;
+    ring((t) => [R * Math.cos(t) * Math.cos(phi), R * Math.sin(t), R * Math.cos(t) * Math.sin(phi)], 20, 0.045);
   }
-  for (const lat of [-60, -30, 0, 30, 60]) {
+  for (const lat of [-67.5, -45, -22.5, 0, 22.5, 45, 67.5]) {
     const a = (lat * Math.PI) / 180;
-    ring((t) => [R * Math.cos(a) * Math.cos(t), R * Math.sin(a), R * Math.cos(a) * Math.sin(t)], 20, 0.05);
+    ring((t) => [R * Math.cos(a) * Math.cos(t), R * Math.sin(a), R * Math.cos(a) * Math.sin(t)], 20, 0.045);
   }
   b.mat(SURF.GLOSS, '#5b6268').bar([0, -R - 0.42, 0], [0, R + 0.32, 0], 0.07);
   // continents: every 9 degree cell whose centre is on land, drawn as a patch just proud of the rings, both sides
-  b.mat(SURF.GLOSS, LAND);
   const step = 9;
   const at = (lon: number, lat: number): [number, number, number] => {
     const [lo, la] = [(lon * Math.PI) / 180, (lat * Math.PI) / 180];
@@ -126,7 +122,7 @@ function globe(b: GeoBuilder, x: number, z: number): void {
   for (let lat = -81; lat < 81; lat += step) for (let lon = -180; lon < 180; lon += step) {
     if (!CONTINENTS.some((poly) => inOutline(lon + step / 2, lat + step / 2, poly))) continue;
     const [p0, p1, p2, p3] = [at(lon, lat), at(lon + step, lat), at(lon + step, lat + step), at(lon, lat + step)];
-    b.quad(p0, p1, p2, p3).quad(p3, p2, p1, p0);
+    b.mat(SURF.GLOSS, LAND[Math.abs(Math.floor(lon / 27) + Math.floor(lat / 18)) % 3]).quad(p0, p1, p2, p3).quad(p3, p2, p1, p0);
   }
   b.pop();
 }
@@ -134,9 +130,12 @@ function globe(b: GeoBuilder, x: number, z: number): void {
 function buildGlobe(ctx: CampusContext): void {
   const [gx, , gz] = PARK_SPEC.statue;
   globe(ctx.chunks.props, gx, gz);
-  ctx.colliders.cyl('low', gx, gz, 2.6, 0, 0.5, 14);
+  ctx.colliders.cyl('low', gx, gz, YARD.island, 0, 0.5, 24); // close to the round: the crackers' ring starts right outside it (NY_SPOTS)
+  const bed = circle(gx, gz, YARD.island - 0.7, 14);
+  ctx.colliders.path('low', [...bed, bed[0]], 0.8, 0, 1.15); // the crotons and the hedge round it
   ctx.colliders.cyl('prop', gx, gz, 1.0, 0, 4.0, 8);
-  ctx.shade.blob(gx, gz, 3.6, 0.45, 0.08, 14);
+  for (const [x, z, h] of YARD_TOPIARY.slice(0, 4)) ctx.colliders.cyl('prop', x, z, h * 0.3, 0, 0.4 + h, 6);
+  ctx.shade.blob(gx, gz, YARD.island + 0.9, 0.45, 0.08, 14);
 }
 
 // ---------------------------------------------------------------- Sweeping walks

@@ -25,7 +25,7 @@ type Solid = (tag: ColliderTag, x0: number, x1: number, z0: number, z1: number, 
 
 /**
  * The front of SMVMCH, the medical college, over its plaza. You come in from the avenue, go round the pond, up the granite steps to the terrace and in under
- * the portico; the doors are shut. Its name over them and Nandhni Canteen's board are in the signs' mesh (southSigns.ts). In the front's own frame: +x
+ * the portico; the doors are shut. Its name over them is in the signs' mesh (southSigns.ts); Nandhini Canteen is round on its north side, across from the globe (globeYard.ts). In the front's own frame: +x
  * south along it, +z out to the avenue
  */
 export function collegeFront(ctx: CampusContext): void {
@@ -116,7 +116,7 @@ function wings(b: GeoBuilder, solid: Solid): void {
     for (const y of [7.15, 4.55]) for (const k of [-2.1, 0, 2.1]) windowIn(b, m + k, y, 1.25, 0.95, out + 0.04, 720 + y + m + k);
     b.mat(SURF.PLASTER, '#e2dbd4');
     for (const y of [8.25, 5.65]) b.box(m, y, out + 0.2, 1.95, 0.45, 0.4, { back: false, bottom: true });
-    if (s > 0) for (const k of [-2.1, 0, 2.1]) { b.mat(SURF.GLOSS, DARK); pane(b, m + k, F, 1.25, 2.2, out + 0.04); }
+    for (const k of [-2.1, 0, 2.1]) { b.mat(SURF.GLOSS, DARK); pane(b, m + k, F, 1.25, 2.2, out + 0.04); }
     solid('building', m - w / 2, m + w / 2, 0, out, 0, 12);
 
     const [e0, e1] = [R + w, L];
@@ -130,22 +130,6 @@ function wings(b: GeoBuilder, solid: Solid): void {
     roof(Math.min(s * (e0 - 0.1), s * (L + 0.7)), Math.max(s * (e0 - 0.1), s * (L + 0.7)), fall, set + 0.75, 5);
     roof(Math.min(s * (R - 0.55), s * (e0 + 0.35)), Math.max(s * (R - 0.55), s * (e0 + 0.35)), rise, out + 0.9, 7);
   }
-
-  // ---- Nandhni Canteen in the foot of the north wing (the user's map has it here): a dark open front, a counter, shelves, an awning. Its board: southSigns.ts
-  const c = -(R + w / 2);
-  b.mat(SURF.GLOSS, '#2b2622');
-  pane(b, c, F, 5.2, 2.35, out + 0.03);
-  b.mat(SURF.PAINT, '#ffe9b8');
-  pane(b, c, F + 2.12, 4.6, 0.1, out + 0.05);
-  (['#c0392b', '#e0b030', '#2f7fb5', '#5a9a4a', '#d9772b', '#b7c4cc'] as const).forEach((colour, i) => { b.mat(SURF.PAINT, colour); pane(b, c - 2 + i * 0.8, F + 1.3 + (i % 2) * 0.36, 0.62, 0.3, out + 0.05); });
-  b.mat(SURF.PLASTER, '#e9e2d2').box(c, F, out + 0.34, 4.8, 0.92, 0.42, { back: false });
-  b.mat(SURF.GLOSS, '#8f9599').box(c, F + 0.92, out + 0.36, 5, 0.06, 0.56, { back: false, bottom: true });
-  for (let i = 0; i < 8; i++) {
-    const [x0, x1, y0, y1, z1] = [c - 2.8 + i * 0.7, c - 2.1 + i * 0.7, F + 2.15, F + 2.62, out + 1.35];
-    b.mat(SURF.PAINT, i % 2 ? '#f1ecdd' : '#2f8a4e').quad([x0, y0, z1], [x1, y0, z1], [x1, y1, out], [x0, y1, out]);
-    b.quad([x1, y0 - 0.03, z1], [x0, y0 - 0.03, z1], [x0, y1 - 0.03, out], [x1, y1 - 0.03, out]);
-  }
-  solid('prop', c - 2.5, c + 2.5, out, out + 0.62, 0, F + 1.1);
 }
 
 /** The terrace along the front, a drive of yellow pavers on black granite, with a flight of steps on each side of the portico and hedges past them */

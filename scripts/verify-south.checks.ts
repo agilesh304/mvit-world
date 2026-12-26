@@ -14,7 +14,7 @@ import { WALKS, avenueRoute } from '../src/core/world/build/south';
 import { southSigns } from '../src/core/world/build/southSigns';
 import { UNSEEN_FROM_SOUTH, createCampusScene } from '../src/core/world/campusScene';
 import { pointInPolygon, type P2, type Solid } from '../src/core/world/geo';
-import { AVENUE_ANNEX, ROAD_SPLINES, splinePoints } from '../src/core/world/layout';
+import { AVENUE_ANNEX, PARK_SPEC, ROAD_SPLINES, splinePoints } from '../src/core/world/layout';
 import {
   ARCH_GATE, AVENUE_LINE, AVENUE_YARD, BARRICADES, COLLEGE, GATE_BAY, GATE_DOOR, GATE_HALF, GATE_ISLAND, HOSPITAL, KERBS, KERB_AT, KERB_H, PLAZA, SIDE_MOUTHS, SOUTH_SWAP, SUNKEN_GARDEN, TEMPLE, atCollege, atGate, atHospital, avenueAt,
   avenueTrees, besideAvenue, isSouth,
@@ -22,6 +22,7 @@ import {
 import { AVENUE_WAY, OSM_CREDIT, OSM_LINK, OSM_ROADS, OSM_WAYS, mainRoadZ, osmLine } from '../src/core/world/south/osmRoads';
 import { ROUND_GARDEN, SHELL_LANES, SOUTH_BLOCKS, shellFootprints, streetAt } from '../src/core/world/south/shell';
 import { SOUTH_ART, SOUTH_SHEET } from '../src/core/world/south/signArt';
+import { YARD, YARD_WALKS } from '../src/core/world/south/yard';
 import { MapPanel } from '../src/ui/CampusMap';
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
@@ -129,9 +130,38 @@ export function southChecks(
     const C = COLLEGE;
     const near = (p: P2, y: number, d = 0.6) => south.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < d && Math.abs(q[2] - y) < 0.09);
     const up = [-1, 1].flatMap((s) => [0.16, 0.32, 0.48].map((y, j) => ({ p: atCollege((s * (C.steps[0] + C.steps[1])) / 2, C.porch + (2.5 - j) * C.run), y }))).filter((t) => !near(t.p, t.y));
-    const terrace = ([[-6.4, C.porch - 0.7], [0, C.porch - 0.7], [6.4, C.porch - 0.7], [-10.8, 3.4], [13, 3]] as const).map(([x, z]) => atCollege(x, z)).filter((p) => !near(p, C.floor));
-    check('the college\'s plaza is open from the avenue: all the way round its pond on the raised floor and into none of its five waters, then up both flights of granite to the terrace, under the white portico and to Nandhni Canteen\'s counter',
+    const terrace = ([[-6.4, C.porch - 0.7], [0, C.porch - 0.7], [6.4, C.porch - 0.7], [-10.8, 3], [13, 3]] as const).map(([x, z]) => atCollege(x, z)).filter((p) => !near(p, C.floor));
+    check('the college\'s plaza is open from the avenue: all the way round its pond on the raised floor and into none of its five waters, then up both flights of granite to the terrace, under the white portico and past both wings\' doors',
       round.length === 0 && wet === 0 && up.length === 0 && terrace.length === 0, `${12 - round.length} of 12 round the pond, ${wet} spots in the water, ${6 - up.length} of 6 treads, ${5 - terrace.length} of 5 places on the terrace`);
+
+    // ---- the globe's yard (south/yard.ts): where the user has Nandhini Canteen, straight across from the globe
+    {
+      const Y = YARD;
+      const [gx, , gz] = PARK_SPEC.statue;
+      const any = (x: number, z: number) => w.walkable.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45);
+      const ways = Object.entries(YARD_WALKS).flatMap(([name, path]) => path.flatMap((a, i) => {
+        const e = path[i + 1] ?? a;
+        const n = Math.max(1, Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 1.2));
+        return Array.from({ length: n }, (_, k): P2 => [a[0] + ((e[0] - a[0]) * k) / n, a[1] + ((e[1] - a[1]) * k) / n]);
+      }).filter(([x, z]) => !any(x, z)).map(([x, z]) => `${name} (${x.toFixed(1)}, ${z.toFixed(1)})`));
+      const C = Y.canteen;
+      // from beside the globe to the counter nothing stands in the way of your eyes
+      const from: P2 = [gx + 2, gz + 5.2];
+      const inWay = [C.x0 + 2, (C.x0 + C.x1) / 2].flatMap((x) => {
+        const to: P2 = [x, C.counter[0] - 0.2];
+        return Array.from({ length: 60 }, (_, i): P2 => [from[0] + ((to[0] - from[0]) * i) / 60, from[1] + ((to[1] - from[1]) * i) / 60])
+          .filter(([px, pz]) => w.solids.some((s) => s.y0 < 1.5 && s.y1 > 1.5 && pointInPolygon(px, pz, s.pts)));
+      });
+      const behind = w.walkable.filter(([x, z]) => x > 0 && x < 36 && z > Y.wall - 0.1);
+      check('Nandhini Canteen is straight across from the globe, open towards it: you walk from the globe over the bricks to its counter with nothing in the way, in from the park road, and round into the court behind the terracotta frame, no further',
+        ways.length === 0 && inWay.length === 0 && behind.length === 0 && gx > C.x0 - 1.5 && gx < C.x1 && C.z0 > gz && Y.wall - gz < 24,
+        [...ways, ...inWay.map(([x, z]) => `in the way at (${x.toFixed(1)}, ${z.toFixed(1)})`), ...behind.slice(0, 3).map(([x, z]) => `behind the wall at (${x.toFixed(1)}, ${z.toFixed(1)})`)].slice(0, 5).join('; ') || `${(C.z0 - gz).toFixed(1)} units from the middle of the globe to its floor`);
+
+      const T = TEMPLE;
+      const hall = ([[T.x0 + 1.2, 158.3], [-28, 158.2], [-25, 160.2], [-27.4, 160.2], [T.x0 + 0.9, 154]] as const).filter(([x, z]) => !stand([x, z], T.floor));
+      const shrine = south.filter(([x, z]) => x > T.shrine.x0 && x < T.shrine.x1 && z > T.shrine.z0 && z < T.shrine.z1);
+      check('the temple is open: you step up between its pillars into the hall and round the shrine, whose doors stay shut', hall.length === 0 && shrine.length === 0, hall.map(([x, z]) => `(${x}, ${z})`).join(' ') || `the hall's floor is at ${T.floor}`);
+    }
 
     // the two roads that leave the forecourt: open to the boom, shut there
     const mouths = ([[1, SIDE_MOUTHS.east], [-1, SIDE_MOUTHS.west]] as const).map(([s, [a, e]]) => {
@@ -244,11 +274,12 @@ export function southChecks(
       ['its south end', atHospital(H.ends[0], -H.deep), [-41.6, 127.6], 1.5], ['the avenue where it opens', road(136), [-32.5, 136], 1.6], ['the temple', [(TEMPLE.x0 + TEMPLE.x1) / 2, (TEMPLE.z0 + TEMPLE.z1) / 2], [-27.5, 155.7], 1.2],
       ['the Arch Gate', [ARCH_GATE.x, ARCH_GATE.z], [-40.6, 168.8], 1], ['the planter before it', [GATE_ISLAND.x, GATE_ISLAND.z], [-41.1, 163.1], 1.2], ['the sunken garden', [SUNKEN_GARDEN.x, SUNKEN_GARDEN.z], [-55.4, 142.8], 1.5],
       ['the plaza\'s pond', [PLAZA.fountain.x, PLAZA.fountain.z], [-14.3, 84.4], 1], ['the college\'s portico', atCollege(0, COLLEGE.porch), [-4.5, 84.7], 1.2], ['the garden\'s round bed', [ROUND_GARDEN.x, ROUND_GARDEN.z], [6.6, 122.5], 1.5], ['the college\'s ring', block('college-ring'), [40.3, 82.9], 1.5],
-      ['the Super Speciality Hospital', block('super-speciality'), [-144.4, 107.4], 3], ['the main road at the gate', [-43, streetAt(-43).z], [-43, 190.9], 1], ['the main road by the college', [36, streetAt(36).z], [36, 175.3], 1.5], ['the main road far west', [-116, streetAt(-116).z], [-116, 198.1], 2.5],
+      ['the Super Speciality Hospital', block('super-speciality'), [-144.4, 107.4], 3], ['the globe', [PARK_SPEC.statue[0], PARK_SPEC.statue[2]], [6.4, 47.7], 3],
+      ['the rose tower', [(YARD.tower.x0 + YARD.tower.x1) / 2, YARD.tower.z0], [4, 63.4], 1], ['Nandhini Canteen', [(YARD.canteen.x0 + YARD.canteen.x1) / 2, YARD.wall], [10.8, 67.5], 1], ['the terracotta frame\'s corner', [YARD.frame.x, YARD.frame.z], [21.2, 59.9], 1], ['the main road at the gate', [-43, streetAt(-43).z], [-43, 190.9], 1], ['the main road by the college', [36, streetAt(36).z], [36, 175.3], 1.5], ['the main road far west', [-116, streetAt(-116).z], [-116, 198.1], 2.5],
     ];
     const far = places.map(([name, a, b, most]) => ({ name, d: Math.hypot(a[0] - b[0], a[1] - b[1]), most })).filter((p) => p.d > p.most);
     const width = GATE_HALF * 2;
-    check('everything outside stands where the user\'s satellite pictures have it: the avenue, the canopy, both ends of the hospital, the temple, the gate, the gardens, the college\'s portico, plaza and ring, the main road',
+    check('everything outside stands where the user\'s satellite pictures have it: the avenue, the canopy, both ends of the hospital, the temple, the gate, the gardens, the college\'s portico, plaza and ring, the globe, Nandhini Canteen and the frame, the main road',
       far.length === 0 && width > 14 && width < 18 && GATE_BAY > 5, far.map((p) => `${p.name} ${p.d.toFixed(1)} off`).join('; ') || `${places.length} places, ${Math.max(...places.map(([, a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]))).toFixed(1)} units off at most`);
   }
 
@@ -318,7 +349,7 @@ export function southChecks(
       return art.find(([, [x, y, aw, ah]]) => u * SOUTH_SHEET > x && u * SOUTH_SHEET < x + aw && (1 - v) * SOUTH_SHEET > y && (1 - v) * SOUTH_SHEET < y + ah)?.[0];
     }));
     const print = readFileSync('src/core/world/textures.ts', 'utf8');
-    const names = ['MANAKULA', 'VINAYAGAR', 'விநாயகர்', 'SMVMCH  HOSPITAL BLOCK', 'SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 'MEDICAL COLLEGE', 'மருத்துவக் கல்லூரி', 'NANDHNI CANTEEN', 'RUSI', 'ருசி பாலகம்', 'ஐஸ் பார்லர்'].filter((n) => !print.includes(n));
+    const names = ['MANAKULA', 'VINAYAGAR', 'விநாயகர்', 'SMVMCH  HOSPITAL BLOCK', 'SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 'MEDICAL COLLEGE', 'மருத்துவக் கல்லூரி', 'NANDHINI CANTEEN', 'RUSI', 'ருசி பாலகம்', 'ஐஸ் பார்லர்'].filter((n) => !print.includes(n));
     check('the Arch Gate, the hospital, the college, RUSI and the rest carry their real names, all on one sheet, half its size on a phone',
       clash.length === 0 && used.size === art.length && !used.has(undefined) && names.length === 0 && /getSouthSignTexture\(\)[^]{0,80}isHandheld\(\) \? 0\.5 : 1/.test(print), [...clash, ...names].join(', ') || `${art.length} pictures, ${uv.count / 4} boards`);
   }

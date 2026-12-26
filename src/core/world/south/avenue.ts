@@ -157,12 +157,12 @@ export const PLAZA = {
  */
 export const SIDE_MOUTHS = { east: [[-22.4, 137], [-23.2, 143.2]], west: [[-51.3, 156.8], [-51.3, 166.2]] } as const satisfies Record<string, readonly [P2, P2]>;
 /**
- * The Vinayagar Temple beside it (the user's map; the satellite picture: a flat brown roof in a white parapet, the small pale tower over its inner end, brick
- * paving before its door at the other). Nobody has sent a photo of its front: build/southForecourt.ts keeps that plain. `porch`: how much of its length is open
+ * The Vinayagar Temple beside it (the user's map and the satellite; what it looks like is from their photo across the forecourt and the one from the road): a flat
+ * roof on slim square pillars, open all round; `shrine`, the dark room under the golden tower, fills the north half, the rest is a hall you walk through
  */
-export const TEMPLE = { x0: -31.9, x1: -23, z0: 149.6, z1: 161.6, porch: 3, floor: 0.28, tower: [-27.5, 152.4] as P2 } as const;
+export const TEMPLE = { x0: -31.9, x1: -23, z0: 149.6, z1: 161.6, floor: 0.28, shrine: { x0: -30, x1: -24.6, z0: 151, z1: 156.6 }, tower: [-27.3, 153.2] as P2 } as const;
 /** Its bed of bushes on the forecourt's side */
-export const TEMPLE_BED: P2[] = [[-35, 151], [-32.1, 151], [-32.1, 160.6], [-35, 160.6]];
+export const TEMPLE_BED: P2[] = [[-35, 150.4], [-32.5, 150.4], [-32.5, 157], [-35, 157]];
 /** The white planter with the tall palm before the gate's middle pier (the drive-through) */
 export const GATE_ISLAND = { x: -41, z: 162.4, r: 1 } as const;
 /** The sunken garden behind the forecourt's low wall: a round brick floor among white curved walls, a small pond */
@@ -170,23 +170,24 @@ export const SUNKEN_GARDEN = { x: -55.6, z: 143, r: 7.8, pond: [-61, 138.8, 2.1]
 
 /**
  * What edges all this, every piece of it too tall to hop over:
- * - `rails`: the compound wall, a grey plinth with posts and railings: beside the hospital, past the plaza to the forecourt, round the temple to the gate,
+ * - `rails`: the compound wall, a grey plinth with posts and railings: beside the hospital, past the plaza to the forecourt, from the temple towards the gate,
  *   along the park road
- * - `low`: the forecourt's low grey wall from the hospital's corner past the garden, and the last piece to the gate
+ * - `cream`: the last piece on each side up to the gate's ends: cream and terracotta panels with a pierced star in each, a red coping (the photos from the road)
+ * - `low`: the forecourt's low grey wall from the hospital's corner past the garden
  * - `hedges`: white planters with a clipped hedge, the two ends of the college's plaza (the north one inside the wall along the park road)
  */
-export const AVENUE_WALLS: { rails: P2[][]; low: P2[][]; hedges: P2[][] } = {
+export const AVENUE_WALLS: { rails: P2[][]; cream: P2[][]; low: P2[][]; hedges: P2[][] } = {
   rails: [
     [[AVENUE_ANNEX.minX - 0.4, 66.4], [FACE - 0.4, 66.4], [FACE - 0.4, 68]],
     [besideAvenue(PLAZA.z1, SECTION.wall), ...avenueSide(SECTION.wall, 108, 131, 6), SIDE_MOUTHS.east[0]],
     [SIDE_MOUTHS.east[1], [TEMPLE.x1, TEMPLE.z0]],
-    [[TEMPLE.x1 + 0.1, TEMPLE.z1 - TEMPLE.porch - 0.1], [-22.8, 166.4], atGate(GATE_HALF - 0.2, 0)],
+    [[TEMPLE.x1 + 0.1, TEMPLE.z1 - 0.3], [-22.8, 166.4]],
     [[-21.9, 66.6], [-12, 66.7], [0.2, 66.4], [0.2, 67.7]],
   ],
   low: [
     [[FACE, 128], [-40.3, 131.8], [-42.4, 136.6], [-46.3, 142], [-46.2, 149], [-49.3, 152.6], SIDE_MOUTHS.west[0]],
-    [SIDE_MOUTHS.west[1], atGate(-GATE_HALF + 0.2, 0)],
   ],
+  cream: [[[-22.8, 166.4], atGate(GATE_HALF - 0.2, 0)], [atGate(-GATE_HALF + 0.2, 0), SIDE_MOUTHS.west[1]]],
   hedges: [[[-21.9, PLAZA.z0], [-5.6, PLAZA.z0]], [besideAvenue(PLAZA.z1, SECTION.wall), [0.2, PLAZA.z1]]],
 };
 /** The two beds with a low grey wall between the avenue and the hospital's own yards, from where to where along it: a hedge towards the junction, the palms' lawn towards the gate */
@@ -214,7 +215,7 @@ export const GATE_PLANTERS: { west: P2[]; east: P2[]; island: P2[] } = {
 export const BARRICADES = { from: [-47.8, 184.2] as P2, to: [-35.8, 183] as P2, gaps: [[0.05, 0.36], [0.67, 0.98]] as ReadonlyArray<readonly [number, number]>, each: 2 } as const;
 /** Everywhere one can stand south of the park road, all round: the avenue, the hospital's deck and yards, the plaza, the forecourt, the gate's mouth (verify) */
 export const AVENUE_YARD: P2[] = [
-  [FACE, 66.4], ...AVENUE_WALLS.low[0], ...AVENUE_WALLS.low[1], ...GATE_PLANTERS.west, ...[...GATE_PLANTERS.east].reverse(), ...[...AVENUE_WALLS.rails[3]].reverse(),
+  [FACE, 66.4], ...AVENUE_WALLS.low[0], ...[...AVENUE_WALLS.cream[1]].reverse(), ...GATE_PLANTERS.west, ...[...GATE_PLANTERS.east].reverse(), ...[...AVENUE_WALLS.cream[0]].reverse(), AVENUE_WALLS.rails[3][0],
   ...[...AVENUE_WALLS.rails[2]].reverse(), ...[...AVENUE_WALLS.rails[1]].reverse(), [0, PLAZA.z1], [0, 66.4], [-12, 66.7], [-21.9, 66.6],
 ];
 

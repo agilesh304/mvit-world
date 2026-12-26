@@ -501,14 +501,14 @@ export function getSouthSignTexture(): THREE.CanvasTexture {
       outlined(t, x + 1, ly, size, max, tamil, '#f4f3ee', 2, '#f4f3ee');
     }
 
-    // ---- Melting Mouth, Nandhni Canteen
+    // ---- Melting Mouth, Nandhini Canteen (the user's own spelling)
     const [mx, my] = A.melting;
     box(A.melting, '#6f2433');
     words('Melting Mouth', mx + 130, my + 34, 36, 244, latin, '#ffe3b8', 800);
     words('CAFE', mx + 130, my + 68, 20, 120, latin, '#f2b98a');
-    const [nx, ny] = A.nandhni;
-    box(A.nandhni, '#1f7a45');
-    words('NANDHNI CANTEEN', nx + 186, ny + 42, 42, 352, latin, '#ffe9a0', 800);
+    const [nx, ny] = A.nandhini;
+    box(A.nandhini, '#1f7a45');
+    words('NANDHINI CANTEEN', nx + 186, ny + 42, 42, 352, latin, '#ffe9a0', 800);
     const [cx, cy] = A.medical;
     box(A.medical, '#dc5430');
     words('MEDICAL COLLEGE', cx + 93, cy + 20, 24, 176);

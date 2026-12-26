@@ -3,6 +3,7 @@ import { GeoBuilder, type P2 } from '../geo';
 import { ARCH_GATE, COLLEGE, GATE_SIDE, HOSPITAL, atHospital, besideAvenue } from '../south/avenue';
 import { SHOP_FRONTS, shopAt } from '../south/shell';
 import { SOUTH_ART, SOUTH_SHEET } from '../south/signArt';
+import { YARD } from '../south/yard';
 
 /** The blue pylon on the island between the gate's two ways out: THANK YOU to whoever leaves. Its board is drawn in south.ts */
 export const THANKS_BOARD = { x: -41.6, z: 180.2, rot: Math.PI - 0.3, w: 1.36, y0: 0.9, h: 4.6 } as const;
@@ -32,10 +33,10 @@ export function southSigns(): THREE.BufferGeometry {
     face('gateTamil', (g0 + g1) / 2, y0, g1 - g0, y1 - y0, G.depth / 2 - 0.08);
   });
   at(HOSPITAL.x, HOSPITAL.z, HOSPITAL.rot, () => face('hospital', HOSPITAL.axis, HOSPITAL.floor + 2.68, 6.4, 0.45, -HOSPITAL.deep + HOSPITAL.face + 0.1));
-  at(COLLEGE.x, COLLEGE.z, COLLEGE.rot, () => {
-    face('college', 0, 3.44, 4.2, 0.36, 0.39);
-    face('nandhni', -(COLLEGE.recess + 3.1), 3.6, 3.2, 0.7, 1.78);
-  });
+  at(COLLEGE.x, COLLEGE.z, COLLEGE.rot, () => face('college', 0, 3.44, 4.2, 0.36, 0.39));
+  // over the canteen's open front, towards the globe
+  const C = YARD.canteen;
+  at(C.board.x, C.z0, Math.PI, () => face('nandhini', 0, C.board.y, C.board.w, C.board.h, 0.11));
   const M = MEDICAL_BOARD;
   for (const turn of [0, Math.PI]) at(M.x, M.z, M.rot + turn, () => face('medical', 0, 3.42, M.w - 0.04, 0.54, 0.11));
 

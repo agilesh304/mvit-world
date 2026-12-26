@@ -40,14 +40,14 @@ export function potted(b: GeoBuilder, x: number, z: number, i: number, y = 0, po
 /** The corners of a piece without a hollow one, in the order a collider wants them */
 export const convex = (pts: readonly P2[]): readonly P2[] => (polygonArea(pts) > 0 ? pts : [...pts].reverse());
 
-/** The tall dark pine by the gate (an araucaria): whorls of flat branches, smaller and smaller, in solid tiers. Its foot is at `y` */
+/** The tall dark pine by the gate (an araucaria): a slim dense cone of drooping whorls, one into the other, widest a quarter of the way up. Its foot is at `y` */
 export function araucaria(b: GeoBuilder, x: number, z: number, h: number, y = 0): void {
   b.mat(SURF.PAINT, '#5c4a3a').bar([x, y, z], [x, h * 0.9, z], 0.3, 4);
-  const n = 9;
+  const n = 15;
   for (let i = 0; i < n; i++) {
     const t = i / n;
-    const r = (1 - t) * h * 0.2 + 0.25;
-    b.mat(SURF.LEAF, i % 2 ? '#2f4a2f' : '#38563a').cyl(x, y + h * (0.18 + 0.8 * t), z, r, r * 0.22, h * 0.085, 7, { top: false, bottom: true, phase: i * 0.45 });
+    const r = (t < 0.18 ? 0.72 + t * 1.55 : (1 - t) / 0.82) * h * (i % 2 ? 0.155 : 0.135) + 0.14;
+    b.mat(SURF.LEAF, i % 3 ? '#2c4a2e' : '#3a5c3a').cyl(x + Math.sin(i * 2.4) * 0.07, y + h * (0.17 + 0.76 * t), z + Math.cos(i * 2.4) * 0.07, r, r * 0.3, h * 0.13, 7, { top: false, bottom: true, phase: i * 0.7 });
   }
 }
 
@@ -112,6 +112,12 @@ export function bush(b: GeoBuilder, x: number, y: number, z: number, r: number, 
   const face = (c: ReadonlyArray<ReturnType<typeof at>>) => b.quad(c[0].p, c[1].p, c[2].p, c[3].p, [c[0].u, c[1].u, c[2].u, c[3].u], [c[0].n, c[1].n, c[2].n, c[3].n]);
   for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) face([at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)]);
   for (let i = 0; i < n; i += 2) face([at(i + 1, 3), at(i + 2, 2), at(i + 1, 2), at(i, 2)]); // its top, two slices to a quad
+}
+
+/** A small round-headed tree, clipped, on a slim pale trunk */
+export function topiary(b: GeoBuilder, x: number, y: number, z: number, h: number, colour = '#6a9437'): void {
+  b.mat(SURF.PAINT, '#c4b79c').bar([x, y, z], [x + 0.04, y + h * 0.62, z], 0.08, 4);
+  bush(b, x + 0.04, y + h * 0.48, z, h * 0.3, h * 0.55, colour);
 }
 
 /** The plaza's garden lantern: a slim black post, its lamp under a pointed hat */

@@ -11,7 +11,7 @@ export const SOUTH_ART = {
   rusi: [0, 592, 632, 168],
   rusiRoof: [0, 760, 632, 92],
   melting: [0, 852, 260, 87],
-  nandhni: [260, 852, 372, 80],
+  nandhini: [260, 852, 372, 80],
   medical: [260, 932, 186, 92],
   wayTo: [640, 592, 128, 432],
   pylon: [768, 592, 128, 432],

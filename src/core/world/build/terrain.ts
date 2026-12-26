@@ -5,6 +5,7 @@ import {
   splinePoints, walkableEdges,
 } from '../layout';
 import { WEST_ROAD_END } from '../south/avenue';
+import { BRICKS } from '../south/yard';
 import type { CampusContext } from './context';
 
 export const circle = (cx: number, cz: number, r: number, seg = 24, a0 = 0, a1 = Math.PI * 2): P2[] =>
@@ -172,8 +173,8 @@ export function buildTerrain(ctx: CampusContext): void {
     if (!p.old) b.ribbon(path, p.width, 0.034); // replaced by PARK_WALKS (frontCampus.ts), kept as a no-tree zone
     ctx.pave(ribbonOutline(path, p.width));
   }
-  b.mat(SURF.CONCRETE, '#cfc8ba').ring(sx, sz, PARK_SPEC.plazaRadius, PARK_SPEC.plazaRadius + 0.45, 0.05, 32);
-  b.mat(SURF.EARTH, '#cdb48c').ring(sx, sz, 0, PARK_SPEC.plazaRadius, 0.044, 32);
+  // brick round the globe's island: the yard before the college goes on from it (globeYard.ts)
+  b.mat(SURF.PAVER, BRICKS).ring(sx, sz, 0, PARK_SPEC.plazaRadius + 0.45, 0.044, 32);
   ctx.pave(circle(sx, sz, PARK_SPEC.plazaRadius + 0.4, 20));
 
   // Walkable ground and the invisible edge of the explorable area: the campus and the annex round the sports ground

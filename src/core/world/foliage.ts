@@ -4,6 +4,7 @@ import { toBench } from './penBench';
 import { SEATS, seatShot, standSpot } from './seats';
 import { GAZEBO_SPEC, PARK_SPEC, POND_SPEC, ROAD_SPLINES, WORLD_BOUNDS, inArea, inWalkable, splinePoints, APJ_FACADE_BEDS, APJ_SOUTH_BED, APJ_SPACE_SPEC, APJ_WEDGE_SHRUBS, AVENUE_SPEC, COURTYARD_SPEC, apjPoint, NUMBERED_TREES } from './layout';
 import { BACKDROP_TREES, FORECOURT_PALMS, avenueTrees } from './south/avenue';
+import { YARD_PALMS } from './south/yard';
 import { SIGN_WALL } from './build/gate';
 import type { CampusContext } from './build/context';
 import { PORCH_SHRUBS } from './build/mainBlock/tower';
@@ -513,6 +514,7 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
   }
   row.forEach(({ bed, ...t }, i) => { if (bed || canPlantNow(t.x, t.z, 1, 0.5)) near.push({ color: LEAF_TINTS[i % LEAF_TINTS.length], ...t, rot: i * 2.4 }); });
   BACKDROP_TREES.forEach((t, i) => far.push({ ...t, rot: i * 1.7, color: LEAF_TINTS[(i * 2) % LEAF_TINTS.length] }));
+  YARD_PALMS.forEach(([x, z], i) => { if (density > 0.7 || i % 2 === 0) palms.push({ x, z, s: 0.86 + 0.09 * (i % 3), rot: i * 2.3, color: PALM_TINTS[(i + 1) % 3] }); });
   FORECOURT_PALMS.forEach(([x, z], i) => { if (density > 0.7 || i % 2) palms.push({ x, z, s: 0.92 + 0.08 * (i % 3), rot: i * 1.9, color: PALM_TINTS[i % 3] }); });
 
   // Trees the player can never get close to use the light model; those the walk to the sports ground now passes get the full one

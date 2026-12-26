@@ -39,7 +39,9 @@ export const EAST_ANNEX: Area = { minX: 56, maxX: 128, minZ: -190, maxZ: -126 };
  * at the park road (z 60..64), wide enough for the college's plaza. Inside it walls, hedges, planters and the barricades are what stops you, not its edge
  */
 export const AVENUE_ANNEX: Area = { minX: -52, maxX: -0.6, minZ: 60, maxZ: 185 };
-export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX, AVENUE_ANNEX];
+/** The last strip of Central Park, up to the college's north wall: Nandhini Canteen and the court behind the terracotta frame (south/yard.ts) */
+export const YARD_ANNEX: Area = { minX: -0.6, maxX: 29.4, minZ: 60, maxZ: 67.6 };
+export const WALKABLE_AREAS: readonly Area[] = [WORLD_BOUNDS, EAST_ANNEX, AVENUE_ANNEX, YARD_ANNEX];
 /** Box round everything walkable */
 export const WALKABLE_EXTENT: Area = {
   minX: Math.min(...WALKABLE_AREAS.map((a) => a.minX)),
@@ -595,12 +597,12 @@ export const PARK_SPEC = {
   plazaRadius: 7.2,
   outline: [[-21.4, 37.6], [-15.4, 31.4], [-7.6, 25.0], [1.4, 21.9], [13.0, 20.6], [23.0, 20.6], [23.4, 58.0], [-28.4, 58.6], [-28.0, 46.4]] as P2[],
   /**
-   * `old` paths are no longer drawn (a sweeping walk in `PARK_WALKS` replaces them) but still keep trees off their line, so the groves stay as
+   * `old` paths are no longer drawn (a sweeping walk in `PARK_WALKS` or the brick yard replaces them) but still keep trees off their line, so the groves stay as
    * they were rolled
    */
   paths: [
     { points: [[1.6, 20.6], [3.4, 27], [5.4, 33], [6.6, 39]], width: 4.0, old: true },
-    { points: [[13, 47.6], [18, 52], [23.2, 54.6]], width: 2.4 },
+    { points: [[13, 47.6], [18, 52], [23.2, 54.6]], width: 2.4, old: true },
     { points: [[1, 49.8], [-6, 54], [-16, 57.6], [-28.4, 57.6]], width: 2.4 },
     { points: [[-0.4, 43], [-9, 41.2], [-17.6, 40.2], [-24.4, 41.8]], width: 1.8, old: true },
   ] as Array<{ points: [number, number][]; width: number; old?: boolean }>,
@@ -623,6 +625,8 @@ export interface BuildingSpec {
   pts: P2[];
   floors: number;
   wall: string;
+  /** the colour of its two lower floors, where that is not the wall's: a white ledge runs between the two */
+  base?: string;
   accent: string;
   /** square light well [cx, cz, size] */
   well?: [number, number, number];
@@ -633,7 +637,7 @@ export interface BuildingSpec {
   /** hipped corner turrets */
   turrets?: boolean;
   /** extra geometry on the west front, which closes the view down the avenue */
-  landmark?: 'twinTower' | 'archedGlass' | 'roseGlass';
+  landmark?: 'twinTower' | 'archedGlass';
 }
 const rect = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const TILE = '#b87262';
@@ -649,11 +653,11 @@ export const NORTH_HOSTEL_BLOCKS: BuildingSpec[] = [
 ];
 export const OTHER_BLOCKS: BuildingSpec[] = [
   // SMVEC academic block south of the gate road: L-shape with white roof pergolas
-  { id: 'smvec-north', pts: [[25.2, 24], [52, 22.6], [52, 34], [36, 34], [28, 33.4], [25.6, 29.6]], floors: 4, wall: '#f3ebe6', accent: '#e3c8bd', roof: TILE, pergola: true },
+  { id: 'smvec-north', pts: [[25.2, 24], [52, 22.6], [52, 34], [36, 34], [28, 33.4], [25.6, 29.6]], floors: 4, wall: '#f4eeea', base: '#d6c0b7', accent: '#d9bfb5', roof: TILE, pergola: true },
   // it ends at the college's ring (south/shell.ts), where the satellite pictures have it
-  { id: 'smvec-south', pts: rect(36, 34, 53, 73.6), floors: 5, wall: '#f3ebe6', accent: '#3f93a8', roof: TILE, pergola: true },
-  // Faces Central Park: cream and dusty rose, a tall strip of dark blue glass and a white portico (real-globe-park.jpg)
-  { id: 'smvec-canteen', pts: rect(0, 67.5, 28, 101.5), floors: 4, wall: '#efe2d2', accent: '#c98d85', roof: TILE, landmark: 'roseGlass' },
+  { id: 'smvec-south', pts: rect(36, 34, 53, 73.6), floors: 5, wall: '#f4eeea', base: '#d6c0b7', accent: '#d9bfb5', roof: TILE },
+  // Faces Central Park across the globe's yard: the rose tower, Nandhini Canteen, the white stairs and the terracotta frame before it are in build/globeYard.ts
+  { id: 'smvec-canteen', pts: rect(0, 67.5, 28, 101.5), floors: 4, wall: '#f6f2ec', base: '#dabfb5', accent: '#c98d85', roof: TILE },
   // The hospitals beyond the west road, the college's ring and south wing: south/shell.ts, at their real places
   // East of the road, north of the hostels: the yellow block with the arched blue glass, then a white one
   { id: 'yellow-arch', pts: rect(64, -138, 79, -92), floors: 3, wall: '#f0e4c4', accent: '#d8b98a', roof: TILE, landmark: 'archedGlass' },

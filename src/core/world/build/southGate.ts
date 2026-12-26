@@ -2,11 +2,11 @@ import { SURF, type P2 } from '../geo';
 import { ARCH_GATE, GATE_BAY, GATE_DOOR, GATE_HALF, GATE_SIDE, atGate } from '../south/avenue';
 import type { CampusContext } from './context';
 
-/** Its colours, from the drive-through: grey and white composite panels, an olive-grey roof, terracotta (not the orange of 2014), glass full of sky */
+/** Its colours, from the drive-through: grey and white composite panels, an olive-grey roof, a pale terracotta (their photo of May 2025), glass full of sky */
 const GREY = '#a3a69f';
 const SILVER = '#dcdedb';
 const ROOF = '#8d8777';
-const CLAY = '#b4623f';
+const CLAY = '#c98d72';
 const GLASS = '#3fb3cf';
 const STEEL = '#c3c8ca';
 

@@ -13,6 +13,7 @@ import type { P2 } from '../core/world/geo';
 import { ARCH_GATE, AVENUE_PATH, AVENUE_WIDTH, FLOORS, GATE_HALF, GATE_PLANTERS, HOSPITAL, PLAZA, ROAD_END, SECTION, TEMPLE, WEST_ROAD_END, atHospital, avenueSide, avenueTrees } from '../core/world/south/avenue';
 import { OSM_CREDIT, OSM_ROADS } from '../core/world/south/osmRoads';
 import { EAST_POND, SHELL_LANES, SOUTH_BLOCKS, shellFootprints } from '../core/world/south/shell';
+import { YARD, YARD_PAVING } from '../core/world/south/yard';
 import { toCampus } from '../core/world/build/mainBlock/footprint';
 import { BENCHES, BOARD, CORRIDORS, DESK_BACK, DESK_FRONT, GLASS_LINES, INNER_COLUMNS, LIFT_HALL, LIFT_WALL, NAME_WALL, RING, ROOM } from '../core/world/build/mainBlock/lobbyPlan';
 import { WING_COLOURS } from '../core/data/mainBlockRooms';
@@ -36,6 +37,10 @@ const AVENUE_TREETOPS = avenueTrees(1);
 /** The college's plaza, and the hospital's canopy over its deck */
 const COLLEGE_PLAZA = pts([...avenueSide(SECTION.kerb, PLAZA.z0, PLAZA.z1, 10), [0, PLAZA.z1], [0, PLAZA.z0]]);
 const PONDS = [...PLAZA.ponds.map((p) => p.edge), ...PLAZA.beds.filter((b) => b.kind === 'lotus').map((b) => Array.from({ length: 8 }, (_, i): P2 => [b.x + b.r * Math.cos(((i + 0.5) * Math.PI) / 4), b.z + b.r * Math.sin(((i + 0.5) * Math.PI) / 4)]))].map((p) => line(p, 'Z')).join('');
+/** The brick yard round the globe; before the college's wall the rose tower, the white stairs and the east wing's round end, then the terracotta frame */
+const YARD_BRICKS = Object.values(YARD_PAVING).map((p) => line(p, 'Z')).join('');
+const YARD_BLOCKS = [YARD.tower, YARD.stairs, YARD.round].map((q) => { const z1 = 'z1' in q ? q.z1 : YARD.wall; return `M${q.x0},${q.z0}H${q.x1}V${z1}H${q.x0}Z`; }).join('');
+const YARD_FRAME = line([[YARD.frame.east, YARD.frame.z], [YARD.frame.x, YARD.frame.z], [YARD.frame.x, YARD.frame.south]]);
 const CANOPY = pts([atHospital(-HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, 1.6), atHospital(-HOSPITAL.half, 1.6)]);
 
 /** The plan itself, drawn from the same measurements as the 3D campus (the film's map in the corner draws it too: teaser/FilmCompositor.ts) */
@@ -57,6 +62,9 @@ export const CampusPlan: React.FC = React.memo(() => {
       <polygon points={COLLEGE_PLAZA} fill="#dbc7a0" />
       <polygon points={pts(EAST_POND)} fill="#4d8a8c" />
       <polygon points={pts(PARK_SPEC.outline)} fill="#8fa566" />
+      <path d={YARD_BRICKS} fill="#dbc7a0" />
+      <circle cx={PARK_SPEC.statue[0]} cy={PARK_SPEC.statue[2]} r={PARK_SPEC.plazaRadius} fill="#dbc7a0" />
+      <circle cx={PARK_SPEC.statue[0]} cy={PARK_SPEC.statue[2]} r={YARD.island} fill="#8fa566" stroke="#f6f3ec" strokeWidth={0.5} />
       <polygon points={pts(GAZEBO_GARDEN)} fill="#8fa566" />
       <polygon points={pts(BUS_YARD_LOT)} fill="#d8c19a" />
       <polygon points={pts(SPORTS_GROUND)} fill="#b8754c" stroke="#9aa35e" strokeWidth={2.4} />
@@ -81,6 +89,9 @@ export const CampusPlan: React.FC = React.memo(() => {
       {[...HOSTEL_BLOCKS, ...NORTH_HOSTEL_BLOCKS, ...OTHER_BLOCKS, ...SOUTH_BLOCKS].map((b) => (
         <polygon key={b.id} points={pts(b.pts)} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
       ))}
+      <path d={YARD_BLOCKS} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
+      <path d={YARD_FRAME} fill="none" stroke="#b4573a" strokeWidth={1.2} />
+      <rect x={YARD.canteen.x0} y={YARD.canteen.z0} width={YARD.canteen.x1 - YARD.canteen.x0} height={YARD.wall - YARD.canteen.z0} fill="#1f7a45" stroke="#f6f3ec" strokeWidth={0.5} />
       <polygon points={CANOPY} fill="#6b7073" />
       <rect x={TEMPLE.x0} y={TEMPLE.z0} width={TEMPLE.x1 - TEMPLE.x0} height={TEMPLE.z1 - TEMPLE.z0} fill="#e2b04a" stroke="#f6f3ec" strokeWidth={0.6} />
       <path d={PONDS} fill="#5f8f5a" stroke="#3a4046" strokeWidth={0.5} />

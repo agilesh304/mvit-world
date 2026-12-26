@@ -70,6 +70,11 @@ export const SURVEYS = {
   balcony: { campus: true, from: [-8.4, 15.8, -55.8], look: [24, 0.5, -56.5], fov: 80 },
   /** the back gate from over the lawn */
   backGate: { campus: true, from: [18.6, 9, -52], look: [26.4, 7.2, -36.6], fov: 62 },
+  /** where two of the user's photos of November 2014 were taken: the globe with the rose tower behind it, and the palm lawn with the terracotta frame */
+  globe: { campus: true, from: [7.7, 2.2, 36.4], look: [6.2, 3.7, 46], fov: 66 },
+  palms: { campus: true, from: [12.6, 2.2, 46.2], look: [28, 4.9, 57.6], fov: 72 },
+  /** over the globe towards Nandhini Canteen, straight across from it */
+  canteen: { campus: true, from: [9.4, 9, 36], look: [9.4, 1.6, 60], fov: 58 },
   /** the avenue, the gate and what stands either side, from straight above (+z down the picture) */
   south: { campus: true, from: [-30, 200, 118], look: [-30, 0, 117.9], fov: 40 },
 } as const satisfies Record<string, Survey>;
