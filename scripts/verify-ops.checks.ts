@@ -176,6 +176,11 @@ export async function opsChecks(check: Check, budget: FunBudget): Promise<void> 
     if (devFlagsOf('?cricket=1', live).cricket || !devFlagsOf('?cricket=1', true).cricket || !read('src/core/devFlags.ts').includes('location.search, isPreviewHost())')) gates.push('cricket');
     const elsewhere = files('src').filter((f) => /\.tsx?$/.test(f) && f !== 'src/App.tsx' && f !== 'src/core/devFlags.ts' && /\.(get|has)\('(day|pt|hold|cricket)'\)/.test(read(f)));
     check('on the live site ?day=, ?pt=, ?hold= and ?cricket=1 do nothing; on Preview and this computer they work', !live && isPreviewHost('feat-ops.mvit-world.pages.dev') && isPreviewHost('localhost') && gates.length === 0 && elsewhere.length === 0, [...gates, ...elsewhere].join(', '));
+    // the last five: read from TEST_PARAMS alone, which is empty on the live site
+    const old = ['view', 'debug', 'ride', 'id', 'dog'];
+    const loose = old.filter((k) => uses(k) !== 0 || !new RegExp(`TEST_PARAMS\\.(get|has)\\('${k}'\\)`).test(app));
+    const empty = app.includes("const TEST_PARAMS = new URLSearchParams(typeof window !== 'undefined' && isPreviewHost() ? window.location.search : '');");
+    check('nor do ?view=, ?debug, ?ride=, ?id= and ?dog=', !live && empty && loose.length === 0, loose.join(', '));
   }
 
   // ---- what the overnight look at the phone screens put right

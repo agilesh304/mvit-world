@@ -236,6 +236,9 @@ function leagueShotOptions(): Partial<LeagueOptions> {
 /** The title screen's hour at the gate (IST): the blocks lit, the stars out */
 const TITLE_HOUR = '20:40';
 
+/** The page's link as the test links below read it: `?view=`, `?debug`, `?ride=`, `?id=` and `?dog=`. Empty on the live site, where they do nothing */
+const TEST_PARAMS = new URLSearchParams(typeof window !== 'undefined' && isPreviewHost() ? window.location.search : '');
+
 export function App() {
   const searchParams = useMemo(
     () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : ''),
@@ -243,8 +246,8 @@ export function App() {
   );
   /** `?autospawn` (the shots and films arrive without the title screen): Preview and local hosts only, as `?seat=` and `?season=` are */
   const autospawn = useMemo(() => isPreviewHost() && searchParams.has('autospawn'), [searchParams]);
-  const debugEnabled = searchParams.has('debug');
-  const showSatelliteOverlay = searchParams.get('debug') === 'map';
+  const debugEnabled = TEST_PARAMS.has('debug');
+  const showSatelliteOverlay = TEST_PARAMS.get('debug') === 'map';
   // `?cine=1`: the trailer's timelapse moves the hour (`cineStage.hour`); everywhere else the hour is the IST clock, or `?time=` on Preview and local hosts
   const [cineTime, setCineTime] = useState<string | null>(null);
   const timeParam = cineTime ?? (isPreviewHost() ? searchParams.get('time') : null);
@@ -282,7 +285,7 @@ export function App() {
   const [headingDeg, setHeadingDeg] = useState<number>(0);
   const [nearestNpc, setNearestNpc] = useState<CampusNPC | null>(null);
   const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
-  const [cameraMode, setCameraMode] = useState<CameraMode>(() => parseCameraMode(searchParams.get('view')));
+  const [cameraMode, setCameraMode] = useState<CameraMode>(() => parseCameraMode(TEST_PARAMS.get('view')));
   /** In a Ground League match only Shoulder and Eyes: the view key and button toggle the two */
   const cycleCameraMode = useCallback(() => setCameraMode((m) => (leagueRef.current ? nextLeagueCameraMode(m) : nextCameraMode(m))), []);
   const [teleportCmd, setTeleportCmd] = useState<TeleportCommand | null>(null);
@@ -2119,7 +2122,7 @@ export function App() {
       setSpot(null);
       const options: LeagueOptions = { highDetail: quality.highDetail, shadows: quality.shadows, team: 'blue', slot: 0, ...leagueShotOptions() };
       // the match is a shooter: Shoulder or Eyes only (a drone kept only when the URL asks for the overview, for the shots)
-      setCameraMode((m) => (m === 'first' || (m === 'drone' && searchParams.get('view') === 'drone') ? m : 'third'));
+      setCameraMode((m) => (m === 'first' || (m === 'drone' && TEST_PARAMS.get('view') === 'drone') ? m : 'third'));
       const pitch = Number(searchParams.get('pitch'));
       leagueAim.startPitch = searchParams.has('pitch') && Number.isFinite(pitch) ? pitch : 0.06;
       start(groundLeague, options);
@@ -2584,7 +2587,7 @@ export function App() {
         bringTo(DESK_ARRIVAL.position, DESK_ARRIVAL.yaw, () => later(900, () => show(xmasFun.get() ? 'friend' : 'late')));
       });
     // `?ride=0|1|2`: on that West Parking stand cycle; with `?at=x,z,yaw` it is ridden from there instead (shots of a ride round the campus)
-    const rideAsked = searchParams.has('ride') ? Math.max(0, Math.min(2, Math.floor(Number(searchParams.get('ride')) || 0))) : -1;
+    const rideAsked = TEST_PARAMS.has('ride') ? Math.max(0, Math.min(2, Math.floor(Number(TEST_PARAMS.get('ride')) || 0))) : -1;
     if (rideAsked >= 0 && !bench)
       later(1100, () => {
         if (asleepRef.current) return;
@@ -2691,15 +2694,15 @@ export function App() {
     if (searchParams.get('arena') === '1' || play === 'league')
       later(1200, () => league.current.enter(at && at.length >= 2 && at.every(Number.isFinite) ? { position: [at[0], at[3] ?? 1.2, at[1]], yaw: at[2] ?? 0 } : undefined));
     // `?id=1` arrives with the ID already on (for the lanyard close-up); `?id=0` takes it off
-    if (searchParams.get('id') === '1') later(600, () => putOnId(day));
-    if (searchParams.get('id') === '0') later(600, () => takeOffId(day, 'outside'));
+    if (TEST_PARAMS.get('id') === '1') later(600, () => putOnId(day));
+    if (TEST_PARAMS.get('id') === '0') later(600, () => takeOffId(day, 'outside'));
     // `?hold=<snack>` arrives with it in hand (as `?pt=` below: Preview and local hosts only); `?dog=follow` with Biscuit already a friend, just behind
     const hold = snackById((isPreviewHost() && searchParams.get('hold')) || '');
     if (hold) later(1300, () => {
       takeSnack(hold.id);
       setHeld(hold.id);
     });
-    if (searchParams.get('dog') === 'follow') {
+    if (TEST_PARAMS.get('dog') === 'follow') {
       const yaw = at && at.length >= 3 && Number.isFinite(at[2]) ? at[2] : PLAYER_SPAWN.yaw;
       // only once the staged move has landed: the controller may take many seconds to mount on a busy machine, and a dog adopted at the
       // gate would be sent home by the move (it cannot follow a jump across the map)
