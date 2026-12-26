@@ -1,3 +1,4 @@
+import { trackAction } from '../telemetry/sessionTracker';
 import { createStore } from '../activities/store';
 import { STORY_CARD, UPVOTE, VOTER, cardOf, legacyStory, mergeHype, withUpvote, type HypeBook } from './hypeBook';
 
@@ -77,6 +78,7 @@ export function castHype(card: string): boolean {
   const { me } = hype.get();
   const added = learnHype(cardOf(card) === UPVOTE ? { [card]: [me] } : { [card]: [me], [UPVOTE]: [me] });
   if (added) {
+    trackAction('vote');
     hypeLink.send(added);
     hypeLink.keep();
   }

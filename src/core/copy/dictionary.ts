@@ -1119,7 +1119,7 @@ const CAROL_WORDS: ReadonlyArray<readonly string[]> = [
 const GENERAL: Copy = {
   vibe: { group: 'Language style', general: 'General', local: 'Local', localFull: 'Local (Tanglish)' },
   places: {
-    courtyard: { tagline: 'A seated Buddha at the heart of campus' },
+    courtyard: { tagline: 'A seated Buddha, heart of campus' },
     main_block: { tagline: 'Open-air steps, deck and lawn' },
     entrance: { tagline: 'Walk in, the campus is open' },
     gazebo: { tagline: 'A domed pavilion among croton beds' },

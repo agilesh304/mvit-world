@@ -79,7 +79,7 @@ node scripts/daily-autopilot.mjs --dry-run
 node scripts/daily-autopilot.mjs --dry-run --offline --day=2026-12-31
 ```
 
-On the site, `?day=2026-12-31` shows the bank's page for a date (never asks `/api/daily`).
+On a Preview or this computer (not the live site), `?day=2026-12-31` shows the bank's page for a date (never asks `/api/daily`).
 
 ## Seasons
 

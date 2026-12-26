@@ -19,12 +19,13 @@ import { GeoBuilder, SURF } from './geo';
 import { AUDITORIUM_SPEC, LAMP_POST_POSITIONS, ROAD_SIGNS } from './layout';
 import { LOUNGE_FLOOR, VIP_LAMP, VIP_ON, loungeAt } from './vipCorner';
 import {
-  applyPaletteToUniforms, createFoliageMaterials, createGroundShadeMaterial, createLampPoolMaterial, createRailingMaterial,
+  applyPaletteToUniforms, createFoliageMaterials, createGroundOverlayMaterial, createRailingMaterial,
   LOBBY_REACH, createLobbyMaterial, createPartsMaterial, createSignMaterial, createSkyMaterial, createSurfaceMaterial, createWaterMaterial,
 } from './materials';
 import type { WorldPalette } from './palette';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE, STAND_POSTER, STAND_SIZE, atCanteen } from './newsStands';
 import { CAMPUS_BOARD } from './spots';
+import { isHandheld } from '../perf/quality';
 import { NEWS_SHEET, getCanteenTexture, getDiningSignTexture, getLobbyTexture, getNewsTexture, getRoadSignTexture, getSignLetteringTexture } from './textures';
 
 export interface CampusSceneOptions {
@@ -57,7 +58,7 @@ export interface CampusScene {
 }
 
 /** What the campus keeps drawn while Ground League has the screen: the shell of MVIT round the arena */
-export const SKYLINE_SHELL: ReadonlySet<string> = new Set(['chunk-ground', 'chunk-neighboursEast', 'trees-near', 'trees-far-south', 'trees-far-north', 'palms-near', 'palms-far', 'shadow-trees', 'shadow-palms', 'contact-shade', 'sky']);
+export const SKYLINE_SHELL: ReadonlySet<string> = new Set(['chunk-ground', 'chunk-neighboursEast', 'trees-near', 'trees-far', 'palms-near', 'palms-far', 'shadow-trees', 'shadow-palms', 'contact-shade', 'sky']);
 /** How much of the campus a sleeping scene keeps: `skyline` round an outdoor arena, `indoor` none at all (a closed room, no sky) */
 export type CampusShell = 'skyline' | 'indoor';
 export const CAMPUS_SHELLS: Readonly<Record<CampusShell, ReadonlySet<string>>> = { skyline: SKYLINE_SHELL, indoor: new Set() };
@@ -82,13 +83,13 @@ const DETAIL_REACH = {
   fast: { tree: 22, shrub: 40, vehicle: 32, stall: 45, sign: 40, lobby: 18 },
 };
 /**
- * With the camera in the lobby, these far corners of the campus are not drawn: none of them can be seen through its glass. The courtyard, the
- * trees, the seasons' props and whoever is out there stay
+ * With the camera in the lobby, these far corners of the campus are not drawn (nor the trees past the service road): none of them can be seen
+ * through its glass. The courtyard, the trees before it, the seasons' props and whoever is out there stay
  */
-export const UNSEEN_FROM_LOBBY: readonly string[] = ['chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'trees-far-north', 'pond'];
+export const UNSEEN_FROM_LOBBY: readonly string[] = ['chunk-auditorium', 'chunk-canteen', 'chunk-vehicles', 'chunk-neighboursEast', 'pond'];
 /** And with the glass front out of the picture too (`GLASS_BOXES`), nothing of the outdoors at all: the closed corridors have no window to look out of */
 export const OUTDOORS: readonly string[] = [
-  ...UNSEEN_FROM_LOBBY, 'chunk-ground', 'chunk-courtyard', 'chunk-props', 'railings', 'trees-near', 'trees-far-south', 'palms-near', 'palms-far', 'shrubs', 'contact-shade', 'lamp-pools', 'sky',
+  ...UNSEEN_FROM_LOBBY, 'chunk-ground', 'chunk-courtyard', 'chunk-props', 'railings', 'trees-near', 'trees-far', 'palms-near', 'palms-far', 'shrubs', 'contact-shade', 'sky',
 ];
 /** The lobby's glass, a box round each of its stretches (it turns back along both sides), a little fat: the camera turns after this frame's view is taken */
 const GLASS_BOXES: readonly THREE.Box3[] = [GLASS_LINES.left, GLASS_LINES.right].flatMap((line) => {
@@ -240,8 +241,11 @@ function join(parts: readonly THREE.BufferGeometry[], names: readonly string[], 
   return g;
 }
 
-/** Building skirts and every tree's ground blob in one mesh (the blobs were a second, instanced draw call) */
-function contactShade(skirts: THREE.BufferGeometry, blobs: Plant[]): THREE.BufferGeometry {
+/**
+ * Building skirts, every tree's ground blob and, last in the index, the lamps' pools of light, in one mesh (the blobs and the pools were an
+ * instanced draw call each). `shadeCount`: how much of the index is shade, all there is to draw by day
+ */
+function groundOverlay(skirts: THREE.BufferGeometry, blobs: Plant[], pools: readonly THREE.Matrix4[]): { geometry: THREE.BufferGeometry; shadeCount: number } {
   const SEG = 6;
   const P = skirts.attributes.position;
   const pos = Array.from(P.array as Float32Array);
@@ -258,12 +262,27 @@ function contactShade(skirts: THREE.BufferGeometry, blobs: Plant[]): THREE.Buffe
     }
     for (let i = 0; i < SEG; i++) idx.push(c, c + 1 + i, c + 1 + ((i + 1) % SEG));
   }
+  const shadeCount = idx.length;
+  const pool = new Array<number>(pos.length).fill(0);
+  const disc = new THREE.CircleGeometry(1, 10);
+  const D = disc.attributes.position;
+  for (const m of pools) {
+    const c = pos.length / 3;
+    for (let i = 0; i < D.count; i++) {
+      pos.push(..._p.fromBufferAttribute(D, i).applyMatrix4(m).toArray());
+      pool.push(D.getX(i), D.getY(i), 1);
+      shade.push(0);
+    }
+    for (const i of disc.index!.array) idx.push(c + i);
+  }
+  disc.dispose();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('shade', new THREE.Float32BufferAttribute(shade, 1));
+  g.setAttribute('pool', new THREE.Float32BufferAttribute(pool, 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  return g;
+  return { geometry: g, shadeCount };
 }
 
 /** The steel letters on the gate's sign wall */
@@ -447,9 +466,8 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   own(leaf.material);
   own(leaf.depth);
   const plan = buildFoliagePlan(campus.context, treeDensity);
-  // The light trees are split north/south of the service road so half of them can be culled
+  // The light trees past the service road come last in their list: from the lobby only those before it are drawn (`showFar`)
   const north = (p: PlantPlacement) => p.z < -50;
-  const south = (p: PlantPlacement) => !north(p);
   const shrubs: Plant[] = plan.shrubs;
   const farTree = createFarTreeGeometry();
   const nearTree = createNearTreeGeometry();
@@ -458,8 +476,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const trees = [...plan.near, ...plan.far];
   const plants: Array<[string, THREE.BufferGeometry, PlantPlacement[]]> = [
     ['trees-near', nearTree, plan.near],
-    ['trees-far-south', farTree, trees.filter(south)],
-    ['trees-far-north', farTree, trees.filter(north)],
+    ['trees-far', farTree, trees],
     ['palms-near', palm, plan.palms],
     ['palms-far', farPalm, plan.palms],
     ['shrubs', createShrubGeometry(), shrubs],
@@ -493,11 +510,21 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   liveShrubs.push(...shrubPosts(plan));
 
   // ---- Contact shade, water, sign, sky
-  const shadeMaterial = own(createGroundShadeMaterial());
-  const shade = add(new THREE.Mesh(campus.shade, shadeMaterial), 4); // geometry replaced below, with the tree blobs
-  shade.name = 'contact-shade';
   const blobs = [...plan.near, ...plan.far].map((p) => ({ ...p, y: 0.028, s: 2.5 * p.s })).concat(plan.palms.map((p) => ({ ...p, y: 0.028, s: 1.4 * p.s })));
-  shade.geometry = own(contactShade(campus.shade, blobs));
+  _q.setFromAxisAngle(_p.set(1, 0, 0), -Math.PI / 2);
+  const pool = (x: number, y: number, z: number, w: number, l: number) => new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(w, l, 1));
+  const pools = LAMP_POST_POSITIONS.map(([x, , z]) => pool(x, 0.11, z, 5.6, 5.6));
+  // Warm light from the canteen bulbs on the corridor, narrow enough to stop at the veranda steps. Its long side runs along the counter (Z)
+  const [cx, cz] = atCanteen(0, 1.35);
+  pools.push(pool(cx, 0.11, cz, 1.4, 3.4));
+  // The lamp under the gazebo's dome (Sheru Bhai's lounge): a warm pool on its floor, the sofa and the carpet's end inside it
+  if (VIP_ON) {
+    const [px, pz] = loungeAt(VIP_LAMP.x, VIP_LAMP.z);
+    pools.push(pool(px, LOUNGE_FLOOR + 0.012, pz, 2.5, 2.5));
+  }
+  const flat = groundOverlay(campus.shade, blobs, pools);
+  const shade = add(new THREE.Mesh(own(flat.geometry), own(createGroundOverlayMaterial())), 4);
+  shade.name = 'contact-shade';
 
   const water = add(new THREE.Mesh(campus.water, own(createWaterMaterial())), 3);
   water.name = 'pond';
@@ -507,7 +534,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     lettering: gateLettering(), dining: diningSigns(), news: standSigns(), canteen: canteenSigns(), road: roadSigns(), lobby: lobbySigns(), glass: lobbyGlass(),
   };
   const { material: signMaterial, glow: signGlow, shown: signShown } = createSignMaterial([
-    getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture(), getRoadSignTexture(), getLobbyTexture(highDetail), getLobbyTexture(highDetail),
+    getSignLetteringTexture(), getDiningSignTexture(), getNewsTexture(), getCanteenTexture(), getRoadSignTexture(), getLobbyTexture(highDetail && !isHandheld()), getLobbyTexture(highDetail && !isHandheld()),
   ], SIGN_SHEETS.indexOf('lobby'));
   own(signMaterial);
   const signs = add(new THREE.Mesh(own(join(SIGN_SHEETS.map((k) => sheets[k]), ['position', 'normal', 'uv'], true)), signMaterial), -1);
@@ -516,25 +543,6 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   const sky = add(new THREE.Mesh(own(new THREE.SphereGeometry(1, 12, 8)), own(createSkyMaterial())), 10);
   sky.name = 'sky';
   sky.frustumCulled = false;
-
-  const pools = own(new THREE.InstancedMesh(own(new THREE.CircleGeometry(1, 10)), own(createLampPoolMaterial()), LAMP_POST_POSITIONS.length + (VIP_ON ? 2 : 1)));
-  LAMP_POST_POSITIONS.forEach(([x, , z], i) => {
-    _m.compose(_p.set(x, 0.11, z), _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _s.set(5.6, 5.6, 1));
-    pools.setMatrixAt(i, _m);
-  });
-  // Warm light from the canteen bulbs on the corridor, narrow enough to stop at the veranda steps. Its long side runs along the counter (Z)
-  const [cx, cz] = atCanteen(0, 1.35);
-  _m.compose(_p.set(cx, 0.11, cz), _q, _s.set(1.4, 3.4, 1));
-  pools.setMatrixAt(LAMP_POST_POSITIONS.length, _m);
-  // The lamp under the gazebo's dome (Sheru Bhai's lounge): a warm pool on its floor, the sofa and the carpet's end inside it
-  if (VIP_ON) {
-    const [px, pz] = loungeAt(VIP_LAMP.x, VIP_LAMP.z);
-    _m.compose(_p.set(px, LOUNGE_FLOOR + 0.012, pz), _q, _s.set(2.5, 2.5, 1));
-    pools.setMatrixAt(LAMP_POST_POSITIONS.length + 1, _m);
-  }
-  pools.computeBoundingSphere();
-  pools.name = 'lamp-pools';
-  add(pools, 6);
 
   // ---- Level of detail
   const reach = highDetail ? DETAIL_REACH.full : DETAIL_REACH.fast;
@@ -557,6 +565,8 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   /** The shell kept while asleep; null when awake */
   let keep: ReadonlySet<string> | null = null;
   let lampsOn = false;
+  /** The lamps' pools of light only while the lamps are on, and never round a sleeping campus's arena */
+  const showPools = () => shade.geometry.setDrawRange(0, lampsOn && !keep ? Infinity : flat.shadeCount);
   let dark = false;
   const awake = new Map<THREE.Object3D, boolean>();
   const isNear = new Array<boolean>(plan.near.length).fill(true);
@@ -600,14 +610,23 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     if (blockIs) blockNear.setDrawRange(...blockRange(block, blockIs, roomIs));
   };
   const outdoors = OUTDOORS.map(part);
+  const far = planted['trees-far'];
+  /** The far trees before the service road, first in the mesh, and the sphere round them; then all of them */
+  const farOf = { south: 0, all: 0, southSphere: new THREE.Sphere(), allSphere: new THREE.Sphere() };
+  const showFar = () => {
+    const near = cameraIn && !keep;
+    far.count = near ? farOf.south : farOf.all;
+    far.boundingSphere = near ? farOf.southSphere : farOf.allSphere;
+  };
   let hiding: readonly THREE.Mesh[] = [];
   const hideOnly = (next: readonly THREE.Mesh[]) => {
-    for (const m of hiding) if (!next.includes(m) && !zoned.some(([z]) => z === m)) m.visible = m === pools ? lampsOn : !(m instanceof THREE.InstancedMesh) || m.count > 0;
+    for (const m of hiding) if (!next.includes(m) && !zoned.some(([z]) => z === m)) m.visible = !(m instanceof THREE.InstancedMesh) || m.count > 0;
     for (const m of next) m.visible = false;
     hiding = next;
   };
   const hideUnseen = (camera: THREE.Vector3) => {
     if (keep) return;
+    showFar();
     const f = detailView.frustum;
     const shut = cameraIn ? f !== null && !GLASS_BOXES.some((b) => f.intersectsBox(b)) : roomIs && seesOnlyIn(camera, f);
     hideOnly(shut ? outdoors : cameraIn ? unseen : []);
@@ -658,10 +677,13 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
     }
     if (!changed && !firstDetail) return; // nothing crossed its line: no buffer is touched
     firstDetail = false;
-    const lists: Record<string, Plant[]> = { 'trees-near': [], 'trees-far-south': [], 'trees-far-north': [], 'palms-near': [], 'palms-far': [], shrubs: shrubs.filter((_, i) => shrubNear[i]) };
+    const beyond: Plant[] = [];
+    const lists: Record<string, Plant[]> = { 'trees-near': [], 'trees-far': [], 'palms-near': [], 'palms-far': [], shrubs: shrubs.filter((_, i) => shrubNear[i]) };
     plan.palms.forEach((p, i) => lists[palmNear[i] ? 'palms-near' : 'palms-far'].push(p));
-    plan.near.forEach((p, i) => lists[isNear[i] ? 'trees-near' : north(p) ? 'trees-far-north' : 'trees-far-south'].push(p));
-    for (const p of plan.far) lists[north(p) ? 'trees-far-north' : 'trees-far-south'].push(p);
+    plan.near.forEach((p, i) => (isNear[i] ? lists['trees-near'] : north(p) ? beyond : lists['trees-far']).push(p));
+    for (const p of plan.far) (north(p) ? beyond : lists['trees-far']).push(p);
+    farOf.south = lists['trees-far'].length;
+    lists['trees-far'].push(...beyond);
     for (const [name, list] of Object.entries(lists)) {
       const mesh = planted[name];
       list.forEach((p, i) => placePlant(mesh, i, p));
@@ -670,6 +692,13 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
       mesh.computeBoundingSphere();
+      if (mesh !== far) continue;
+      farOf.all = list.length;
+      farOf.allSphere.copy(mesh.boundingSphere!);
+      mesh.count = farOf.south;
+      mesh.boundingSphere = farOf.southSphere;
+      mesh.computeBoundingSphere();
+      showFar();
     }
   };
 
@@ -710,12 +739,14 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       }
       keep = next;
       for (const [o, v] of awake) o.visible = v && next.has(o.name);
+      showPools();
+      showFar();
       return;
     }
     keep = null;
     for (const [o, v] of awake) o.visible = v;
     awake.clear();
-    pools.visible = lampsOn;
+    showPools();
     // plants and zones look again from wherever the camera is now
     firstDetail = true;
     lodAt.set(Infinity, 0, 0);
@@ -760,7 +791,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
       [n * 0.85, 0.12 + n * 0.35, 0.1 + n * 0.5, 0.12 + n * 0.6, 0.08 + n * 0.2, 0.92 - n * 0.1, 0].forEach((k, i) => signGlow[i].set(i ? '#ffffff' : '#ffe9c8').multiplyScalar(k));
       lampsOn = palette.lampBulbIntensity > 0.2;
       dark = n > 0.01;
-      pools.visible = lampsOn && !keep;
+      showPools();
     },
     dispose() {
       owned.forEach((o) => o.dispose());

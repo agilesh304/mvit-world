@@ -1,9 +1,27 @@
 # Handoff
 
-_Last updated: 2026-12-25 (New Year 2027 in Production: merge `b1fd15f`, deployment `14c4dd51`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-26 (`/ops`, the visit counter, four more locked test links and a polish pass on Preview `feat-ops`; Production unchanged: merge `b1fd15f`, deployment `14c4dd51`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-25 (latest): New Year 2027 SHIPPED to Production on the user's word, ahead of Dec 30.** `feat/new-year-fun` (tip `ee73ac0`) merged into `main` as **`b1fd15f`**, no conflicts; tsc clean, verify 736 PASS,
+- **2026-12-26 (latest): `/ops`, the visit counter, the test-link lock and a polish pass, on Preview only.** Branch `feat/overnight-ops-polish` (off `main` `db260e7`), commit **`1fa2be1`**, deployment **`e29c03a0`**,
+  https://feat-ops.mvit-world.pages.dev and https://feat-ops.mvit-world.pages.dev/ops. Not merged; `main`, `preview` and Production are as they were. `workers/`, `functions/api/votes.ts`, root `wrangler.jsonc`,
+  `.github/workflows/`, `daily-autopilot.mjs`, the wrapped character and the VOTES KV untouched.
+  - **The owner has one thing to do:** paste `supabase/004_ops_analytics.sql` into Supabase's SQL Editor and Run. Until then `/ops` shows made-up figures under a yellow "Demo data" banner and the game's reports are
+    dropped in silence (204). It was run twice on an in-memory Postgres, never on the real one. `004_lanterns.sql` is another file, for another feature.
+  - **Passcode:** `DEFAULT_PASSCODE` in `functions/api/ops-stats.ts`, until `ADMIN_STATS_KEY` is set on the Pages project (Production and Preview each have their own variables).
+  - **What is counted, and how to add to it:** the two telemetry rows of `AGENTS.md`. The live site counts nobody until this branch is merged and 004 is run; Preview visits are kept apart (`is_preview`, the Preview button on `/ops`).
+  - **Test links off on the live site now too (once merged):** `?day=`, `?pt=`, `?hold=`, `?cricket=1`. `?parcel=` and `?from=` played on the live address with this build: both work. **Still answered there**, never asked to be
+    locked: `?id=`, `?ride=`, `?dog=`, `?view=`, `?debug`, `?fps=1`, the League's shot options.
+  - **Draw calls, worst case, Fast / Full:** the lamp pools ride in the contact shade's mesh and the far trees are one mesh. Ordinary 46 / 49 to **44 / 47**, New Year 47 / 50 to **45 / 48**, Christmas 50 / 53 to
+    **48 / 51**, Pongal 48 / 52 to **46 / 50**, lobby 48 / 52 to **46 / 50**. Triangles and pictures as before.
+  - **Textures on a phone:** Full 58.1 to **39.1 MB**, Fast 27.1 to **24.1 MB** (the lobby's print sheet and the road signs at half size on handhelds only; a computer keeps the large ones). The ground and wall
+    surfaces stay at 512: at half size the ground near the feet goes soft.
+  - **Put right on the way:** a reward toast covered "Who's the real Santa?", Cheers and the big digits of midnight's last ten seconds (it waits now); the place's line was cut off with dots on phones (whole or not at all now, and the courtyard's line is shorter);
+    the arrears card lost the end of "Shred them at the Main Block reception"; the sleigh's sign was cut on an upright phone and lay under toasts on a sideways one.
+  - **Checks:** tsc clean, verify 765 PASS, 0 FAIL (new: `scripts/verify-ops.checks.ts`), build clean. Headless pictures at 844x390 and 390x844 of Christmas, New Year, Pongal, the lobby and `/ops` looked at and deleted.
+    Not on a real phone.
+  - **Next:** the user looks at `feat-ops` on their phone and runs 004; on their word merge into `main`, deploy Production, sync `preview`. After a week of figures, pick the Campus Bell's hour from "Peak hours". The multiplayer roadmap stays paused.
+- **2026-12-25: New Year 2027 SHIPPED to Production on the user's word, ahead of Dec 30.** `feat/new-year-fun` (tip `ee73ac0`) merged into `main` as **`b1fd15f`**, no conflicts; tsc clean, verify 736 PASS,
   0 FAIL, build clean on both. **Production deployment `14c4dd51`** (https://14c4dd51.mvit-world.pages.dev), serving `index-Ce5nC3Lh.js`. `main` is then merged into `preview` and deployed there. `workers/`, `functions/`,
   root `wrangler.jsonc`, `.github/workflows/`, `daily-autopilot.mjs`, `feat/avatar-2-locomotion` and the wrapped character untouched; no VOTES key written, changed or deleted by us.
   - **What comes on by itself (IST, all three switches on `auto`):**

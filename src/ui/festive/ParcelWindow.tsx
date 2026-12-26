@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { sfx } from '../../core/audio/sfx';
 import { useCopy } from '../../core/copy/VibeContext';
 import { isPreviewHost } from '../../core/net/host';
+import { trackAction } from '../../core/telemetry/sessionTracker';
 import { shareBase } from '../../core/siteUrl';
 import { PARCEL_ICON, PARCEL_IDS, PARCEL_SHAKES, openParcel, openedParcel, parcelDay, parcelLink, type ParcelId } from '../../seasons/christmas/fun';
 import { ScrollArea } from '../ScrollArea';
@@ -61,6 +62,7 @@ export const ParcelWindow: React.FC<{ view: ParcelView; name: string; isTouchDev
     }
     sfx.parcelOpen();
     sfx.buzz(60);
+    trackAction('parcel');
     setGift(view.kind === 'mine' ? openParcel(parcelDay()) : view.id);
   }, [view]);
   // shaking the phone itself, where the browser gives it without asking (iOS asks: there it is taps)

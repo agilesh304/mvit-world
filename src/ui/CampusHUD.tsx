@@ -244,8 +244,9 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
             </svg>
             <div className="min-w-0 leading-tight">
               <div className="hud-loc-title">{indoors ? copy.lobby.place : placeLabel(copy, district)}</div>
-              <div className="hud-loc-sub">
-                {timeLabel} · {indoors ? copy.lobby.tagline : copy.places[district.id].tagline}
+              <div className="hud-loc-sub is-place">
+                <span>{timeLabel}</span>
+                <span> · {indoors ? copy.lobby.tagline : copy.places[district.id].tagline}</span>
               </div>
             </div>
           </div>
