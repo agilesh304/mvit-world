@@ -12,7 +12,7 @@ picture or video here.**
 - **RUSI's rooftop board:** both names, ருசி பாலகம் and ஐஸ் பார்லர்.
 - **MVIT's own buildings stay where they are**, so no activity breaks. Their looks may follow the photos (the auditorium's sloping roof and the Main Block's red back gate, done).
 - **The temple's front:** their photo from across the forecourt has it: an open pillared hall beside the shrine (done).
-- **Release:** first planned for after New Year. On 26 Dec, after walking it, the user asked to ship it before New Year instead: into `main`, Production, `preview` synced. First they look at the "Building in progress" notices on this Preview, then they say go.
+- **Release:** first planned for after New Year; the user walked it on their phone and shipped it on 26 Dec 2026 (merge `d826209`, Production `cd3bc4b4`). New phases start on Preview again, as ever.
 
 ## Two kinds of thing
 | | Where | Rule |

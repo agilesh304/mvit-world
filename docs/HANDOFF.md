@@ -1,9 +1,18 @@
 # Handoff
 
-_Last updated: 2026-12-26 ("Building in progress" notices in the surroundings, on Preview `feat-surroundings`, commit `1f28c62`. **The user wants this branch in Production before New Year, not after Jan 3: they look at the notices first, then say go**; live is still `/ops`, the visit counter, the last old test links off and the polish pass SHIPPED: merge `ccd847a`, Production deployment `0407ca52`; room Worker still `86182bc1`). Update this file at the end of every session._
+_Last updated: 2026-12-26 (**the surroundings are SHIPPED**: merge `d826209`, Production deployment `cd3bc4b4`, serving `index-BHVu5qZb.js`; `preview` synced, deployment `726c3805`; room Worker still `86182bc1`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-26 (latest): "Building in progress · Coming soon" at everything in the surroundings that is not open yet. On Preview only. Branch `feat/surroundings-phase1`, commit `1f28c62`, deployment `75944e27`, https://feat-surroundings.mvit-world.pages.dev.**
+- **2026-12-26 (latest): the surroundings SHIPPED to Production on the user's word, before New Year (they walked `feat-surroundings` on their phone).**
+  `feat/surroundings-phase1` (tip `585b919`) merged into `main` as **`d826209`**, no conflicts, the user's own README commit `cb9a0f3` kept; tsc clean, verify 792 PASS, 0 FAIL, build clean on `main`. **Production deployment `cd3bc4b4`**
+  (https://cd3bc4b4.mvit-world.pages.dev), serving `index-BHVu5qZb.js`, the very file the user tested. `preview` fast-forwarded to the same commit and deployed (`726c3805`). To go back: roll back to `0407ca52` in the Cloudflare dashboard.
+  - **Live now:** the avenue to the Arch Gate, the hospital's and the college's fronts, the temple, RUSI, the globe's yard with Nandhini Canteen, the auditorium's sloping roof, the red back gate, and the "Building in progress" notices.
+  - **Unchanged against the live commit before it:** `functions/`, `workers/`, `wrangler.jsonc`, `supabase/`, `.github/`, `daily-autopilot.mjs`, `src/ops`, telemetry, votes, room, presence, the season calendar, `package.json`. No VOTES key written by us.
+  - **Read-only check on Production** (headless, every POST stopped on this computer, `?solo=1`): votes 820 from 250 voters, Main Block 176, the same before and after, none lost, no new card; `/ops` 200 and noindex, 401 without the passcode; `/api/room` bound, socket 101;
+    `/api/config` with all three seasons on `auto`; `/api/daily`, `/api/visits` 200. Christmas is up; with the browser's clock moved, the stars give way to "2027" at midnight (IST) going into Dec 30 without a reload, and that is gone at midnight going into Jan 3.
+    A link with `?autospawn&survey=&at=&time=&season=&day=&debug&open=&view=&play=&hold=` opens like the plain one; `?parcel=laps` opens at reception, `?xmas=1&from=` brings the star. From the map to the avenue and on foot to the temple: its notice shows. No errors, no other hosts.
+  - **Next:** nothing to do for Dec 30. Then "Still to build" in the spec. Offered, not asked for: a vote on the notices (a new card in `hypeBook.ts`, additive), the back gate as a way into the lobby.
+- **2026-12-26: "Building in progress · Coming soon" at everything in the surroundings that is not open yet. On Preview first (shipped the same day, see above). Branch `feat/surroundings-phase1`, commit `1f28c62`, deployment `75944e27`, https://feat-surroundings.mvit-world.pages.dev.**
   The user walked the surroundings, liked them, and asked in one message for two things: ship to Production now instead of after Jan 3, and **first** these notices on Preview for a quick look. So `main`, Production, `preview`, the votes, `/ops` and the
   New Year switch are as they were.
   - **What:** `SOON_SPOTS` in `south/soonSpots.ts`, `ui/SoonNotice.tsx`: 12 places, 11 notices (barricades, both booms, hospital, college, temple's shrine, sunken garden's wall, Nandhini Canteen, the court, the two wings, the Main Block's back gate).
