@@ -23,25 +23,38 @@ Neither has a mesh or a material of its own: solid things go into `chunk-props`,
 placed by hand is in `south/avenue.ts` and `south/shell.ts` and holds no OSM data. The game asks no map server for anything. To bake again: `node scripts/osm-roads.mjs path/to/overpass.json`.
 The credit "© OpenStreetMap contributors" is on the title screen, in the credits (with its link) and under the campus map. Keep it there.
 
-## Lining the two up
-- Metres east and north of `79.627, 11.9223` go to campus units by one turn and one scale (**0.773 units a metre**), least squares over five places known in both: two corners of the service road, two of the gate road, the Main
-  Gate. Left over: 1 to 4 units.
-- The game's `+z` points to the compass's **east**, more or less. "South" in the code and in these notes means `+z`: down the avenue, away from MVIT.
-- Past `z 40` the roads as mapped drift from the satellite picture the campus was measured on, 11 units by the main road. They are drawn back evenly (7% of the distance past `z 40`), `DRIFT` in `osmRoads.ts`.
-- Result: the avenue by hand and OSM's avenue are at most 3.3 units apart, the two main roads 0.4. verify holds them together.
+## Where things stand: the satellite pictures
+**Every position is measured on the user's four satellite pictures of 26 Dec 2026.** Each was laid over the campus plan by places both have (the courtyard, APJ Space, the plaza's pond, the corners of the hospital's
+canopy), then the edges were read off. Good to about a unit (1.29 m). What things look like comes from the drive-through and the photos; where they stand never does.
+- The first plan of phase 1 was set out from the drive-through and OpenStreetMap. It had the avenue bending through the place of the canopy, the hospital and the gate about 10 units out, the college's ring 15 and the main road 4.
+- verify holds 17 places to the measurements ("everything outside stands where the user's satellite pictures have it"). Change a number there only with a new picture.
+- The game's `+z` points to the compass's **east**, more or less, `+x` to its **north**. "South" in the code and in these notes means `+z`: down the avenue, away from MVIT.
+- MVIT's own ground, live since long before, was left alone. On the same pictures the auditorium is about 8 units off, and the clay court, bus yard, north hostels, pond and park corner a little. Moving them is a job of its own: players know
+  them, and activities stand on them.
+
+**OpenStreetMap's roads** go from metres east and north of `79.627, 11.9223` to campus units by one turn and one scale (**0.773 units a metre**), least squares over five places known in both. Left over: 1 to 4 units. By the main road they
+lie 7 to 12 units further out than on the satellite pictures, more towards the west: `DRIFT` in `osmRoads.ts` takes that off, from nothing at `z 110` to all of it at `z 195`. After that the main road is within 2 units of ours and the avenue
+within 6. **Where the two differ, the satellite picture wins.**
 
 ## Phase 1, built
 | What | Where `(x, z)` | Notes |
 |---|---|---|
-| Avenue | from the west road's end `(-31, 100)` to `(-43.4, 184.8)`, 5.6 wide | Kerb at 3.15 from the middle, trees at 4.15, brick footpath 5.2 to 7.6, wall at 8.4 |
-| Arch Gate | `(-41, 159)`, 7.6 high, 4.5 clear, 19.4 wide | `build/southGate.ts`. Two ways for traffic (4.4 each) round a middle pier (2.8) of blue glass behind a steel ladder of X's, its ends sloping out to 4.6; white portals, a strip of glass, terracotta blocks with a door for people, the olive roof that slopes on both sides. English over the way in, Tamil over the other. A third larger than the real one (7.5 m, 4.2 m clear), so that the camera passes under it |
-| Mouth | `z 160..183` | White planters with a hedge, two araucaria pines and the blue THANK YOU board on the west one, a tin shed on the east; then 14 yellow police barricades from `(-51.3, 183.2)` to `(-21, 178.4)`. **This is where the walk ends** |
-| Main road | middle at `z 187` in front of the gate, `176` at `x 19`, `152` at `x 162` | 6.4 wide, OSM way 340086975 |
-| SMVMCH Hospital Block | front `x -76..-46, z 70..122`; rear `x -112..-82`; link, north and south wings | 5 storeys, cream with violet-blue ends, tiled roofs |
-| SMV Super Speciality Hospital | `x -155..-129, z 60..150` | 4 storeys, long red roof, west of the lane behind the hospital |
-| Its front | `(-40.9, 106.3)`, 32 long, 9 deep | `build/southHospital.ts`. Granite deck at 0.96 with two flights of steps, both walkable; eight columns wider at the head, the dark canopy 3.5 over the deck and up to 7 at its south corner; cream panels, bands of blue glass, the tall window with its round head; ambulance, scooters. South of it the lawn with palms, the red and white pylon, the stair tower, WAY TO |
-| Medical college | ring at `(41, 98)`, south wing `z 105..134` | Joins the two college blocks the campus already had |
-| Its front and plaza | `x 0, z 66..100`, facing the avenue | `build/southCollege.ts`. Taupe wall with the arched blue window, white portico (walkable, 0.32) with columns in threes; the fountain at `(-17.4, 83)`, octagon planters, crotons in pots, Nandhni Canteen at `(-4, 101)` |
+| Junction | round `(-33, 55)` | Wide concrete before the hospital's corner. The campus's west road ends in it at `z 47`, and the avenue takes over |
+| Avenue | `(-28.7, 65.5)`, straight along `x -26.2` from `z 74` to `110`, then bending over to the gate; 5.6 wide between its kerbs to `z 133` | `AVENUE_LINE`. College side: raised kerb (0.1) at 3.12 from the middle, black and yellow beside the plaza, dark red brick with big trees in square pits, wall at 8.2. Hospital side: a narrow brick walk, then a hedge in a low bed (`z 65..81`), the canopy, palms on a lawn (`z 119..132`) (`SECTION`, `KERBS`, `YARD_BEDS`) |
+| Hospital's yards | `x -40.8..-30.4`, north `z 66..84` and south `z 116..132` of the canopy | Concrete, both walkable: two college buses in the north one, the ambulance under the canopy. The stair tower stands at the south corner, `(-49, 130)` |
+| SMVMCH Hospital Block | front `x -49.4..-40.8, z 67.6..128`; behind it three arms with light wells, a cross building with two pale round tents, three more arms, and a wing out of each end, to `x -107` | 5 storeys, cream with violet-blue ends, tiled roofs |
+| Its front | `(-31, 100.2)`, deck 32 long, 9.8 deep | `build/southHospital.ts`. Granite deck at 0.96 with two flights of steps, both walkable, its edge just behind the kerb. Eight columns wider at the head under the dark canopy with a pale rim. Behind: a middle part round `HOSPITAL.axis` with one tall vivid blue window under a steel hood, grey louvres, pale pink boards, two round windows and white studs, between two grey portal fins; to each side a wing of five blue bands, each further out than the one below, with a trellis of fins on top |
+| SMV Super Speciality Hospital | `x -158..-131, z 61..153` | 4 storeys, long red roof, west of the lane behind the hospital |
+| Forecourt | `z 133..169`, about 25 wide | `build/southForecourt.ts`. One open floor of concrete inside the gate. Low grey wall on the hospital's side, the WAY TO board, a guard's cabin, two cars, posters, one tall palm in a round white planter before the gate at `(-41, 162.4)` |
+| Two side roads | east mouth `(-23, 140)`, west mouth `(-51, 161.5)` (`SIDE_MOUTHS`) | Round the south of the college, and south of the hospital. Red and white booms are down across both: this phase stops there |
+| Vinayagar Temple | `x -31.9..-23, z 149.6..161.6` | Its size, flat brown roof in a white parapet, small pale tower over the inner end and brick paving towards the gate are the satellite's. **Its front is a plain guess: nobody has sent a photo of it** |
+| Sunken garden | round `(-55.6, 143)`, radius 7.8 | Round brick floor among white curved walls, a small pond; seen over the low wall |
+| College's round garden | `(6.6, 122.5)` | Brick rings and lawns in a fan; seen over the wall |
+| Arch Gate | `(-40.6, 168.9)`, square to the way, 7.6 high, 4.5 clear, 18.5 wide | `build/southGate.ts`. Two ways for traffic (4 each) round a middle pier (2.4) of blue glass behind a steel ladder of X's, its ends sloping out to 4.4; white portals, a strip of glass, terracotta blocks with a door for people, the olive roof that slopes on both sides. English over the way in, Tamil over the other. A little larger than the real one, so that the camera passes under it |
+| Mouth | `z 170..184` | White low walls leading out from the gate's ends; between the two ways a long island with two araucaria pines and the blue THANK YOU board; a tin shed; yellow police barricades from `(-47.8, 184.2)` to `(-35.8, 183)`. **This is where the walk ends** |
+| Main road | middle at `z 191` in front of the gate, `186` at `x -20`, `173.5` at `x 46`, `153` at `x 164` | 6.4 wide, OSM way 340086975 |
+| Medical college | ring round `(40.3, 82.9)`, radius 18; south wings `z 97..137` | Joins the two college blocks the campus already had. In `layout.ts` `smvec-south` was shortened to `z 73.6` (it ran on through the ring) and `smvec-canteen`, the block behind the college's front, moved 1.5 along |
+| Its front and plaza | front `x 0, z 67.5..101.5` round `z 84.5`, plaza `z 67.6..102.3`, facing the avenue | `build/southCollege.ts`. Off two drone pictures of 2024 and the night film. Taupe panels with pale blue ones between the windows, the tall blue window in a pale round-headed reveal, a white gable under an olive barrel roof, a wing each side under a golden roof that rises outwards; the white portico with its fan and emblem, on a terrace (0.64) with black granite steps to each side of it. The plaza (`PLAZA`): a floor two steps up (0.32) round a **still** round pond at `(-14.1, 84.5)`, no jets, four lotus ponds round it, dark steps between them at the four corners with crotons and garden lanterns, a palm in a planter at each end, a lawn with an agave. **Nandhni Canteen is in the foot of the north wing**, `(-1.7, 73.7)`: the pin on the user's map. After dark the front stands in magenta light, bright on the portico and the wings' eaves, violet higher up, with a thin line of it along the ponds (a few lines of the surface shader, `materials.ts`) |
 | Village | both sides of the lanes past the main road | About 60 low houses and shops, light poles, clumps of plain trees |
 | RUSI, Melting Mouth | `x -47.6` and `x 18.6`, far side of the main road | RUSI is to the right as you leave by the gate, with its blue board, the Tamil letters on the roof, freezers and motorbikes. Melting Mouth: a plain front with its board |
 | Pond | `x 115..178, z -11..32` | East of the hostels |
@@ -50,16 +63,24 @@ The credit "© OpenStreetMap contributors" is on the title screen, in the credit
 are not drawn (the signs' mesh is: the avenue's own names are on it). Back at `z 87` it all returns. The player decides; a drone still over the campus keeps the campus (`SOUTH_SWAP`, `isSouth` in `south/avenue.ts`). The gazebo, the Black Steps and the globe are in the mesh that is
 always drawn, because they close the view back up the avenue. Christmas's and New Year's lights reach the barricades (`reach 165`).
 
-**Trees.** 13 on the avenue on Full, 7 on Fast, 10 units apart or more, none under the canopy or before the fountain: leaf cards are the dearest thing on a phone. The far clumps are solid low shapes in the ground's mesh, with nothing to blend.
+**Trees.** 11 on Full, 6 on Fast (one of them in the plaza), 10 units apart or more, where the satellite has the big crowns: down the college's side past the plaza, at both ends of the hospital's hedge, before the temple, by the gate, one in red
+flower over the garden's wall. None under the canopy or before the pond: leaf cards are the dearest thing on a phone. Five palms and the tall one before the gate (`FORECOURT_PALMS`). The far clumps are solid low shapes in the ground's mesh, with nothing to blend.
+The campus's own trees are still rolled round what stood here before (`FORMER_BLOCKS`, `FORMER_ROAD`), so not one of them moved.
 
 **Names.** One sheet, `getSouthSignTexture` (1024 x 1024, 512 on a phone), laid out in `south/signArt.ts`, put on the boards by `build/southSigns.ts`. RUSI's roof letters are cut out of it; everything else is a solid board.
 
 ## Still to build
 - **The hospitals:** the SMV Super Speciality Hospital's own front (blocks only now; we have no picture from close by).
-- **The college:** the round garden at `(-5, 121)` is a flat stand-in.
-- **The rest:** the yellow-banded block, Melting Mouth's shop front, the Main Block's red-and-white pylon, the better globe at `(6.6, 45)`.
+- **The Vinayagar Temple's front**, as soon as there is a photo of it.
+- **The two gardens** (the sunken one and the college's fan) are simple, read off the satellite pictures and seen only over a wall.
+- **The rest:** Melting Mouth's shop front, the Main Block's red-and-white pylon, the better globe at `(6.6, 45)`.
+- Not to build: the "yellow-banded block" of the walk-through is MVIT's own Main Block, and what the drone picture of the auditorium shows (its vault, the palm avenue, the yellow arched block, the white one with turrets) stands there already.
 - Every phase keeps the ceilings below. New lettering goes on the south sheet, new solid things into a chunk that is already drawn.
 
 ## Ceilings
 50 draw calls on Fast and 55 on Full, at worst, in every season: MVIT, the lobby and the avenue (a shadow redraw, PT Sir, Biscuit, the rings and seven other players counted). Phone textures: 25.5 MB on Fast and 40.5 MB on Full.
 `scripts/verify-south.checks.ts` holds all of this.
+
+## Comparing with the pictures
+On Preview and the local server `?autospawn&survey=college|plaza|hospital|forecourt|south` puts the camera where the user's drone and satellite pictures were taken (`south`: straight above, `+z` down; `forecourt`: over the gate). The pictures themselves stay in the
+gitignored `tmp_infra/`. `npm run shots -- south-` takes the lot.

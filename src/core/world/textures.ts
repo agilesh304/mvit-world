@@ -502,12 +502,16 @@ export function getSouthSignTexture(): THREE.CanvasTexture {
     // ---- Melting Mouth, Nandhni Canteen
     const [mx, my] = A.melting;
     box(A.melting, '#6f2433');
-    words('Melting Mouth', mx + 196, my + 72, 58, 360, latin, '#ffe3b8', 800);
-    words('CAFE', mx + 196, my + 132, 34, 200, latin, '#f2b98a');
+    words('Melting Mouth', mx + 130, my + 34, 36, 244, latin, '#ffe3b8', 800);
+    words('CAFE', mx + 130, my + 68, 20, 120, latin, '#f2b98a');
     const [nx, ny] = A.nandhni;
     box(A.nandhni, '#1f7a45');
-    words('NANDHNI', nx + 120, ny + 64, 50, 216, latin, '#ffe9a0', 800);
-    words('CANTEEN', nx + 120, ny + 118, 40, 200);
+    words('NANDHNI CANTEEN', nx + 186, ny + 42, 42, 352, latin, '#ffe9a0', 800);
+    const [cx, cy] = A.medical;
+    box(A.medical, '#dc5430');
+    words('MEDICAL COLLEGE', cx + 93, cy + 20, 24, 176);
+    words('BLOCK', cx + 93, cy + 46, 24, 176);
+    words('மருத்துவக் கல்லூரி', cx + 93, cy + 74, 18, 176, tamil, '#ffffff', 600);
 
     // ---- The tall boards: the way in blue and white, the hospital's red and white one, and the goodbye
     const lines = (x: number, y: number, n: number, gap: number, colour: string, w = 84) => { ctx.fillStyle = colour; for (let i = 0; i < n; i++) ctx.fillRect(x, y + i * gap, w - ((i * 29) % 34), 5); };

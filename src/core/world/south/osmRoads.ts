@@ -19,16 +19,23 @@ const PER_DEG = { lon: 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180), lat: 110
  */
 const FIT = { a: 0.13874, b: 0.76017, x: -28.528, z: -9.607 };
 /**
- * South of the junction the survey pictures OSM was traced from drift away from the satellite picture the campus was measured on, 11 units by the
- * time they reach the main road: the roads there are drawn back evenly to where that picture has them
+ * South of the college the survey pictures OSM was traced from drift away from the satellite pictures the campus is measured on: by the main road they lie
+ * 7 to 12 units too far out, more towards the west. `by`: how much at each x, read off the user's pictures of 26 Dec 2026. It grows from nothing at
+ * `from` to the whole of it at `to` (the main road) and stays that much beyond, so the lanes still start on the road they leave
  */
-const DRIFT = { from: 40, back: 0.07 };
+const DRIFT = { from: 110, to: 195, by: [[-160, 12.6], [-130, 11.8], [-104, 11.1], [-78, 8.6], [-43, 7.1], [-20, 7.6], [3, 9.2], [46, 9.7], [95, 10.6], [160, 12]] as const };
+const driftAt = (x: number): number => {
+  const { by } = DRIFT;
+  const i = Math.min(by.length - 1, Math.max(1, by.findIndex((q) => q[0] >= x)));
+  const [a, b] = [by[i - 1], by[i]];
+  return a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])));
+};
 export function osmToCampus(lon: number, lat: number): P2 {
   const e = (lon - ORIGIN.lon) * PER_DEG.lon;
   const n = (lat - ORIGIN.lat) * PER_DEG.lat;
   const x = FIT.a * e + FIT.b * n + FIT.x;
   const z = FIT.b * e - FIT.a * n + FIT.z;
-  return [x, z - DRIFT.back * Math.max(0, z - DRIFT.from)];
+  return [x, z - driftAt(x) * Math.min(1, Math.max(0, (z - DRIFT.from) / (DRIFT.to - DRIFT.from)))];
 }
 
 /** Where the world's roads stop: under the treeline that closes the horizon (build/surroundings.ts) */
@@ -81,8 +88,8 @@ const WIDTHS: Readonly<Record<string, readonly [number, OsmRoad['rank']]>> = { s
 const TRIM: Readonly<Record<number, (line: P2[]) => P2[]>> = {
   // the lane behind the hospital: its last leg is the campus's `medical-road`
   1335364453: (l) => l.slice(0, -1),
-  // the college's drive: past its fork it is the end of the `gate-road`
-  1335364455: (l) => l.slice(0, 4),
+  // the college's drive: past its fork it is the end of the `gate-road`; its first leg, round the college's south, is measured closer in shell.ts
+  1335364455: (l) => l.slice(1, 4),
 };
 
 export const osmLine = (id: number): P2[] => OSM_WAYS.find((w) => w.id === id)!.nodes.map(([lon, lat]) => osmToCampus(lon, lat));

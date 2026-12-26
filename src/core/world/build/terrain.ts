@@ -4,6 +4,7 @@ import {
   PARKING_LOT, PARK_SPEC, POND_SPEC, ROAD_SPLINES, ROTUNDA_LAWN_LEFT, ROTUNDA_LAWN_RIGHT, RIGHT_FRONT_SEGMENTS, SPORTS_GROUND, SPORTS_GROUND_SPEC, WALKABLE_EXTENT,
   splinePoints, walkableEdges,
 } from '../layout';
+import { WEST_ROAD_END } from '../south/avenue';
 import type { CampusContext } from './context';
 
 export const circle = (cx: number, cz: number, r: number, seg = 24, a0 = 0, a1 = Math.PI * 2): P2[] =>
@@ -73,14 +74,19 @@ export function buildTerrain(ctx: CampusContext): void {
   ctx.pave(offsetPolygon(shore, 0.8));
 
   // Dusty shoulders first, then kerbs and carriageways, each road a hair above the previous one
-  const roads = ROAD_SPLINES.map((r) => ({ ...r, path: splinePoints(r.points, r.samples) }));
-  roads.forEach((r, i) => b.mat(SURF.EARTH, EARTH).ribbon(r.path, r.width + 3.6, 0.012 + i * 0.002));
-  roads.forEach((r, i) => b.mat(SURF.CONCRETE, KERB).ribbon(r.path, r.width + 0.7, 0.03 + i * 0.002));
+  const roads = ROAD_SPLINES.map((r) => {
+    const path = splinePoints(r.points, r.samples);
+    // south of the junction the avenue has the way, where the satellite has it (south/avenue.ts): the west road is drawn as far as that, the park road up to it
+    const drawn = r.id === 'west-road' ? path.filter((p) => p[1] < WEST_ROAD_END) : r.id === 'park-east-road' ? path.filter((p) => p[0] > -25) : path;
+    return { ...r, path, drawn };
+  });
+  roads.forEach((r, i) => b.mat(SURF.EARTH, EARTH).ribbon(r.drawn, r.width + 3.6, 0.012 + i * 0.002));
+  roads.forEach((r, i) => b.mat(SURF.CONCRETE, KERB).ribbon(r.drawn, r.width + 0.7, 0.03 + i * 0.002));
   b.mat(SURF.CONCRETE, '#b9b2a4').poly(JUNCTION_PLAZA, 0.046);
   roads.forEach((r, i) =>
-    b.mat(r.surface === 'asphalt' ? SURF.ASPHALT : SURF.CONCRETE, r.surface === 'asphalt' ? '#6b6964' : '#b4ac9c').ribbon(r.path, r.width, 0.05 + i * 0.004)
+    b.mat(r.surface === 'asphalt' ? SURF.ASPHALT : SURF.CONCRETE, r.surface === 'asphalt' ? '#6b6964' : '#b4ac9c').ribbon(r.drawn, r.width, 0.05 + i * 0.004)
   );
-  roads.forEach((r) => ctx.pave(ribbonOutline(r.path, r.width + 0.8)));
+  roads.forEach((r) => ctx.pave(ribbonOutline(r.id === 'west-road' ? r.drawn : r.path, r.width + 0.8)));
   ctx.pave(JUNCTION_PLAZA);
 
   // Forecourt: grey pavers from the wings to the gate, with kerbed lawns by the rotunda

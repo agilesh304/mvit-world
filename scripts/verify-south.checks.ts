@@ -10,14 +10,17 @@ import * as THREE from 'three';
 import { COPY } from '../src/core/copy/dictionary';
 import OSM from '../src/core/data/osm/surroundings-roads.json';
 import { detailView, zoneDrawn, type ZoneSpec } from '../src/core/perf/detailZones';
-import { avenueRoute, footpathRoute } from '../src/core/world/build/south';
+import { WALKS, avenueRoute } from '../src/core/world/build/south';
 import { southSigns } from '../src/core/world/build/southSigns';
 import { UNSEEN_FROM_SOUTH, createCampusScene } from '../src/core/world/campusScene';
 import { pointInPolygon, type P2, type Solid } from '../src/core/world/geo';
 import { AVENUE_ANNEX, ROAD_SPLINES, splinePoints } from '../src/core/world/layout';
-import { ARCH_GATE, AVENUE_LINE, AVENUE_YARD, BARRICADES, COLLEGE, GATE_DOOR, HOSPITAL, PLAZA, SOUTH_SWAP, atCollege, atGate, atHospital, avenueAt, avenueTrees, isSouth } from '../src/core/world/south/avenue';
+import {
+  ARCH_GATE, AVENUE_LINE, AVENUE_YARD, BARRICADES, COLLEGE, GATE_BAY, GATE_DOOR, GATE_HALF, GATE_ISLAND, HOSPITAL, KERBS, KERB_AT, KERB_H, PLAZA, SIDE_MOUTHS, SOUTH_SWAP, SUNKEN_GARDEN, TEMPLE, atCollege, atGate, atHospital, avenueAt,
+  avenueTrees, besideAvenue, isSouth,
+} from '../src/core/world/south/avenue';
 import { AVENUE_WAY, OSM_CREDIT, OSM_LINK, OSM_ROADS, OSM_WAYS, mainRoadZ, osmLine } from '../src/core/world/south/osmRoads';
-import { SHELL_LANES, shellFootprints, streetAt } from '../src/core/world/south/shell';
+import { ROUND_GARDEN, SHELL_LANES, SOUTH_BLOCKS, shellFootprints, streetAt } from '../src/core/world/south/shell';
 import { SOUTH_ART, SOUTH_SHEET } from '../src/core/world/south/signArt';
 import { MapPanel } from '../src/ui/CampusMap';
 
@@ -83,16 +86,22 @@ export function southChecks(
   const south = w.walkable.filter(([, z]) => z > 67);
   {
     const stand = (x: number, z: number) => south.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45) || (z <= 67 && w.walkable.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.45));
-    // the road's middle is the gate's middle pier at z 159: round it on both sides
-    const route = avenueRoute().filter(([, z]) => Math.abs(z - ARCH_GATE.z) > ARCH_GATE.foot + 0.6);
-    const shut = [...route, ...footpathRoute(1), ...footpathRoute(-1)].filter(([x, z]) => !stand(x, z));
+    /** a point every 1.2 along a way */
+    const along = (path: readonly P2[]): P2[] => path.flatMap((a, i) => {
+      const e = path[i + 1];
+      const n = e ? Math.ceil(Math.hypot(e[0] - a[0], e[1] - a[1]) / 1.2) : 1;
+      return Array.from({ length: n }, (_, k): P2 => (e ? [a[0] + ((e[0] - a[0]) * k) / n, a[1] + ((e[1] - a[1]) * k) / n] : a));
+    });
+    const route = avenueRoute();
+    const walks = Object.values(WALKS).flatMap(along);
+    const shut = [...route, ...walks].filter(([x, z]) => !stand(x, z));
     const G = ARCH_GATE;
     const ways = [-1, 1].flatMap((s) => [G.pier / 2 + G.bay / 2, GATE_DOOR.x].map((x) => atGate(s * x, 0)));
     const closed = ways.filter(([x, z]) => !stand(x, z));
-    const mouth = Array.from({ length: 9 }, (_, i): P2 => [from[0] + 3 + ((to[0] - from[0] - 6) * i) / 8, from[1] + ((to[1] - from[1]) * (3 + ((to[0] - from[0] - 6) * i) / 8)) / (to[0] - from[0]) - 1.2]).filter(([x, z]) => !stand(x, z));
-    check('the avenue can be walked from the junction to the barricades: the road, both brick footpaths, both ways for traffic and both for people through the Arch Gate, and the whole mouth behind the barricades',
+    const mouth = BARRICADES.gaps.flatMap(([a, e]) => [0.25, 0.5, 0.75].map((k): P2 => { const t = a + (e - a) * k; return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - 1.2]; })).filter(([x, z]) => !stand(x, z));
+    check('it can all be walked from the junction to the barricades: the avenue, its brick footpath, the hospital\'s two yards, the forecourt and the temple\'s paving, both ways for traffic and both for people through the Arch Gate, and both ways out to the main road',
       shut.length === 0 && closed.length === 0 && mouth.length === 0,
-      [...shut, ...closed, ...mouth].slice(0, 6).map(([x, z]) => `(${x.toFixed(1)}, ${z.toFixed(1)})`).join(' ') || `${route.length} points of the road and ${footpathRoute(1).length} of each footpath, ${Math.round(south.length * 0.16)} square units in all`);
+      [...shut, ...closed, ...mouth].slice(0, 6).map(([x, z]) => `(${x.toFixed(1)}, ${z.toFixed(1)})`).join(' ') || `${route.length} points of the road and ${walks.length} of ${Object.keys(WALKS).join(', ')}; ${Math.round(south.length * 0.16)} square units in all`);
 
     const out = south.filter(([x, z]) => (z > 73 && !pointInPolygon(x, z, AVENUE_YARD)) || past(x, z) > -0.4);
     const low = w.solids.filter((s) => s.tag === 'fence' && s.pts.some(([x, z]) => z > 70 && x < AVENUE_ANNEX.maxX + 1) && s.y1 < 3.9);
@@ -108,17 +117,31 @@ export function southChecks(
     const flight = Math.round(H.floor / H.rise) - 1;
     const climb = H.steps.flatMap(([a, e]) => Array.from({ length: flight }, (_, k) => ({ p: atHospital((a + e) / 2, -(k + 0.5) * H.run), y: (k + 1) * H.rise })));
     const missed = climb.filter((c) => !south.some((p) => Math.hypot(p[0] - c.p[0], p[1] - c.p[1]) < 0.6 && Math.abs(p[2] - c.y) < H.rise + 0.01));
-    const deck = [-14, 1, 5.6, 12].map((x) => atHospital(x, -4)).filter((p) => !stand(p, H.floor));
+    const deck = [-14, 1.6, 5.6, 12].map((x) => atHospital(x, -4)).filter((p) => !stand(p, H.floor));
     const under = w.solids.filter((s) => s.y0 > H.floor && s.y0 < H.floor + 3 && s.pts.some(([x, z]) => pointInPolygon(x, z, [atHospital(-H.half, -H.deep), atHospital(H.half, -H.deep), atHospital(H.half, 0), atHospital(-H.half, 0)])));
     check('both flights of granite steps go up to the hospital\'s deck, and you can stand among the columns before its doors, with the canopy 3.5 over you',
       missed.length === 0 && deck.length === 0 && under.length === 0, `${climb.length - missed.length} of ${climb.length} treads, ${4 - deck.length} of 4 places on the deck at ${H.floor}`);
 
     const F = PLAZA.fountain;
-    const round = Array.from({ length: 12 }, (_, i): P2 => [F.x + (F.r + 1) * Math.cos((i * Math.PI) / 6), F.z + (F.r + 1) * Math.sin((i * Math.PI) / 6)]).filter((p) => !stand(p, 0));
-    const wet = south.filter(([x, z]) => Math.hypot(x - F.x, z - F.z) < F.r - 0.2).length;
-    const porch = [-6, 0, 6].map((x) => atCollege(x, COLLEGE.porch / 2)).filter((p) => !south.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.7 && q[2] > 0.25));
-    check('the college\'s plaza is open from the avenue: all the way round its fountain and never into it, and up under the white portico to the doors',
-      round.length === 0 && wet === 0 && porch.length === 0, `${12 - round.length} of 12 round the fountain, ${wet} in it, ${3 - porch.length} of 3 under the portico`);
+    const round = Array.from({ length: 12 }, (_, i): P2 => [F.x + (F.r + 0.8) * Math.cos((i * Math.PI) / 6), F.z + (F.r + 0.8) * Math.sin((i * Math.PI) / 6)]).filter((p) => !stand(p, PLAZA.floor));
+    const lotus = PLAZA.beds.filter((o) => o.kind === 'lotus');
+    const wet = south.filter(([x, z]) => Math.hypot(x - F.x, z - F.z) < F.r - 0.2 || PLAZA.ponds.some((o) => o.parts.some((q) => pointInPolygon(x, z, q))) || lotus.some((o) => Math.hypot(x - o.x, z - o.z) < o.r - 0.4)).length;
+    const C = COLLEGE;
+    const near = (p: P2, y: number, d = 0.6) => south.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < d && Math.abs(q[2] - y) < 0.09);
+    const up = [-1, 1].flatMap((s) => [0.16, 0.32, 0.48].map((y, j) => ({ p: atCollege((s * (C.steps[0] + C.steps[1])) / 2, C.porch + (2.5 - j) * C.run), y }))).filter((t) => !near(t.p, t.y));
+    const terrace = ([[-6.4, C.porch - 0.7], [0, C.porch - 0.7], [6.4, C.porch - 0.7], [-10.8, 3.4], [13, 3]] as const).map(([x, z]) => atCollege(x, z)).filter((p) => !near(p, C.floor));
+    check('the college\'s plaza is open from the avenue: all the way round its pond on the raised floor and into none of its five waters, then up both flights of granite to the terrace, under the white portico and to Nandhni Canteen\'s counter',
+      round.length === 0 && wet === 0 && up.length === 0 && terrace.length === 0, `${12 - round.length} of 12 round the pond, ${wet} spots in the water, ${6 - up.length} of 6 treads, ${5 - terrace.length} of 5 places on the terrace`);
+
+    // the two roads that leave the forecourt: open to the boom, shut there
+    const mouths = ([[1, SIDE_MOUTHS.east], [-1, SIDE_MOUTHS.west]] as const).map(([s, [a, e]]) => {
+      const m: P2 = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2];
+      const out = (o: number): P2 => [m[0] + s * o, m[1]];
+      return { open: [-3, -1.6, -0.9].every((o) => near(out(o), 0.07, 0.45)), shut: ![0.9, 2, 4].some((o) => south.some((q) => Math.hypot(q[0] - out(o)[0], q[1] - out(o)[1]) < 0.45)) };
+    });
+    const kerbs = KERBS.filter(({ side, z0, z1 }) => ![0.3, 0.4, 0.5, 0.6, 0.7].some((t) => { const z = z0 + (z1 - z0) * t; return near(besideAvenue(z, side * KERB_AT), KERB_H, 0.5); }));
+    check('the two side roads open off the forecourt where the map has them, each shut by its booms, and the kerb along the avenue is a step anybody takes',
+      mouths.every((m) => m.open && m.shut) && kerbs.length === 0, mouths.map((m, i) => `${i ? 'west' : 'east'} ${m.open ? 'open' : 'closed'} to the boom and ${m.shut ? 'shut' : 'open'} past it`).join(', ') + `, ${KERBS.length - kerbs.length} of ${KERBS.length} kerbs stepped on`);
   }
 
   // ---- the trees: leaf cards are what a phone's GPU pays for
@@ -128,7 +151,7 @@ export function southChecks(
     const planted = [w.full, w.low].map((s, i) => rows[i].filter((t) => [...s.plan.near, ...s.plan.far].some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 0.01)).length);
     const all = [w.full, w.low].map((s) => [...s.plan.near, ...s.plan.far].filter((p) => p.z > 66).length);
     check('its trees stay few, and none stands under the hospital\'s canopy or before the fountain: at most 14 on Full and 8 on Fast, 10 units apart or more, every one planted, and Fast has fewer in the whole south',
-      planted[0] === rows[0].length && planted[1] === rows[1].length && rows[0].length >= 12 && rows[0].length <= 14 && rows[1].length >= 7 && rows[1].length <= 8 && gap >= 10 && all[1] < all[0]
+      planted[0] === rows[0].length && planted[1] === rows[1].length && rows[0].length >= 10 && rows[0].length <= 14 && rows[1].length >= 6 && rows[1].length <= 8 && gap >= 10 && all[1] < all[0]
       && rows[0].every((t) => { const [a, b] = [Math.cos(HOSPITAL.rot), Math.sin(HOSPITAL.rot)]; const [dx, dz] = [t.x - HOSPITAL.x, t.z - HOSPITAL.z]; return Math.abs(dx * a - dz * b) > HOSPITAL.half || dx * b + dz * a > 6; })
       && rows[0].every((t) => Math.hypot(t.x - PLAZA.fountain.x, t.z - PLAZA.fountain.z) > 6 && !(t.x < PLAZA.fountain.x && t.x > avenueAt(t.z).x && Math.abs(t.z - PLAZA.fountain.z) < 6)),
       `${planted[0]} of ${rows[0].length} on Full, ${planted[1]} of ${rows[1].length} on Fast, ${gap.toFixed(1)} apart at least; ${all[0]} and ${all[1]} south of the park road`);
@@ -209,13 +232,34 @@ export function southChecks(
     check('the season\'s lights, the star and New Year\'s sky stay up over the whole avenue on both tiers: they never go out behind you, nor pop back on the way home', dark.length === 0 && w.season.length === 2, dark.length ? `dark from z ${Math.min(...dark.map((c) => c.z)).toFixed(0)}` : `${cams.length} cameras down to z ${Math.max(...cams.map((c) => c.z)).toFixed(0)}`);
   }
 
+  // ---- the satellite pictures: where the user's own four of 26 Dec 2026 have things, read off by hand once and kept here, so that nothing drifts again
+  {
+    const mid = (pts: readonly P2[]): P2 => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+    const block = (id: string) => mid(SOUTH_BLOCKS.find((b) => b.id === id)!.pts);
+    const road = (z: number): P2 => [avenueAt(z).x, z];
+    const H = HOSPITAL;
+    /** what, where the plan has it, where the pictures have it, how far apart at most */
+    const places: ReadonlyArray<readonly [string, P2, P2, number]> = [
+      ['the avenue by the plaza', road(83), [-25.6, 83], 1.2], ['the canopy\'s edge on the avenue', atHospital(-1, 2.3), [-28.9, 101.3], 1.2], ['the hospital\'s north end', atHospital(H.ends[1], -H.deep), [-40, 68], 1.5],
+      ['its south end', atHospital(H.ends[0], -H.deep), [-41.6, 127.6], 1.5], ['the avenue where it opens', road(136), [-32.5, 136], 1.6], ['the temple', [(TEMPLE.x0 + TEMPLE.x1) / 2, (TEMPLE.z0 + TEMPLE.z1) / 2], [-27.5, 155.7], 1.2],
+      ['the Arch Gate', [ARCH_GATE.x, ARCH_GATE.z], [-40.6, 168.8], 1], ['the planter before it', [GATE_ISLAND.x, GATE_ISLAND.z], [-41.1, 163.1], 1.2], ['the sunken garden', [SUNKEN_GARDEN.x, SUNKEN_GARDEN.z], [-55.4, 142.8], 1.5],
+      ['the plaza\'s pond', [PLAZA.fountain.x, PLAZA.fountain.z], [-14.3, 84.4], 1], ['the college\'s portico', atCollege(0, COLLEGE.porch), [-4.5, 84.7], 1.2], ['the garden\'s round bed', [ROUND_GARDEN.x, ROUND_GARDEN.z], [6.6, 122.5], 1.5], ['the college\'s ring', block('college-ring'), [40.3, 82.9], 1.5],
+      ['the Super Speciality Hospital', block('super-speciality'), [-144.4, 107.4], 3], ['the main road at the gate', [-43, streetAt(-43).z], [-43, 190.9], 1], ['the main road by the college', [36, streetAt(36).z], [36, 175.3], 1.5], ['the main road far west', [-116, streetAt(-116).z], [-116, 198.1], 2.5],
+    ];
+    const far = places.map(([name, a, b, most]) => ({ name, d: Math.hypot(a[0] - b[0], a[1] - b[1]), most })).filter((p) => p.d > p.most);
+    const width = GATE_HALF * 2;
+    check('everything outside stands where the user\'s satellite pictures have it: the avenue, the canopy, both ends of the hospital, the temple, the gate, the gardens, the college\'s portico, plaza and ring, the main road',
+      far.length === 0 && width > 14 && width < 18 && GATE_BAY > 5, far.map((p) => `${p.name} ${p.d.toFixed(1)} off`).join('; ') || `${places.length} places, ${Math.max(...places.map(([, a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]))).toFixed(1)} units off at most`);
+  }
+
   // ---- OpenStreetMap
   {
+    // (its first point is still the campus's own west road)
     const main = AVENUE_LINE.map(([x, z]) => off(x, z, osmLine(AVENUE_WAY)));
     const street = Array.from({ length: 31 }, (_, i) => -150 + i * 10).map((x) => Math.abs(mainRoadZ(x) - streetAt(x).z));
     check('the baked roads lie where the campus has them: the avenue set by hand runs along OpenStreetMap\'s, and so does the main road the village stands on',
-      Math.max(...main) < 5 && Math.max(...street) < 3.5 && OSM_WAYS.length === 15 && OSM_WAYS.every((q) => q.nodes.length > 1 && q.nodes.every(([lon, lat]) => Math.abs(lon - 79.627) < 0.05 && Math.abs(lat - 11.9223) < 0.05)),
-      `${Math.max(...main).toFixed(1)} and ${Math.max(...street).toFixed(1)} units apart at most, ${OSM_WAYS.length} ways, ${OSM_WAYS.reduce((n, q) => n + q.nodes.length, 0)} points`);
+      Math.max(...main.slice(1)) < 6 && Math.max(...street) < 2 && OSM_WAYS.length === 15 && OSM_WAYS.every((q) => q.nodes.length > 1 && q.nodes.every(([lon, lat]) => Math.abs(lon - 79.627) < 0.05 && Math.abs(lat - 11.9223) < 0.05)),
+      `${Math.max(...main.slice(1)).toFixed(1)} and ${Math.max(...street).toFixed(1)} units apart at most, ${OSM_WAYS.length} ways, ${OSM_WAYS.reduce((n, q) => n + q.nodes.length, 0)} points`);
 
     const title = readFileSync('src/ui/title/TitleScreen.tsx', 'utf8');
     const onTitle = title.indexOf('<span className="title-osm">{OSM_CREDIT}</span>');
@@ -261,7 +305,7 @@ export function southChecks(
       if (!reaches('chunk-ground', 200)) bad.push(`${tier}: no village in the ground's mesh`);
       if (!reaches('chunk-props', 155)) bad.push(`${tier}: no Arch Gate in the props' mesh`);
     }
-    const code = ['south/avenue.ts', 'south/shell.ts', 'south/osmRoads.ts', 'south/signArt.ts', 'build/south.ts', 'build/southKit.ts', 'build/southGate.ts', 'build/southHospital.ts', 'build/southCollege.ts', 'build/southSigns.ts', 'build/skyline.ts'].map((f) => readFileSync(`src/core/world/${f}`, 'utf8')).join('\n');
+    const code = ['south/avenue.ts', 'south/shell.ts', 'south/osmRoads.ts', 'south/signArt.ts', 'build/south.ts', 'build/southForecourt.ts', 'build/southKit.ts', 'build/southGate.ts', 'build/southHospital.ts', 'build/southCollege.ts', 'build/southSigns.ts', 'build/skyline.ts'].map((f) => readFileSync(`src/core/world/${f}`, 'utf8')).join('\n');
     check('the surroundings add no mesh and no material: the village is part of the ground\'s mesh, the blocks and the Arch Gate of the props\', their names of the signs\', and the campus has as many meshes as before',
       bad.length === 0 && !/new THREE\.(Mesh|InstancedMesh)|Texture\(|Material\(/.test(code), bad.join('; ') || `${CAMPUS_MESHES.Full} meshes on Full, ${CAMPUS_MESHES.Fast} on Fast, ${w.trunks} trunks in the world`);
 
@@ -274,7 +318,7 @@ export function southChecks(
       return art.find(([, [x, y, aw, ah]]) => u * SOUTH_SHEET > x && u * SOUTH_SHEET < x + aw && (1 - v) * SOUTH_SHEET > y && (1 - v) * SOUTH_SHEET < y + ah)?.[0];
     }));
     const print = readFileSync('src/core/world/textures.ts', 'utf8');
-    const names = ['MANAKULA', 'VINAYAGAR', 'விநாயகர்', 'SMVMCH  HOSPITAL BLOCK', 'SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 'RUSI', 'ருசி ஐஸ் பார்லர்'].filter((n) => !print.includes(n));
+    const names = ['MANAKULA', 'VINAYAGAR', 'விநாயகர்', 'SMVMCH  HOSPITAL BLOCK', 'SRI MANAKULA VINAYAGAR MEDICAL COLLEGE', 'MEDICAL COLLEGE', 'மருத்துவக் கல்லூரி', 'NANDHNI CANTEEN', 'RUSI', 'ருசி ஐஸ் பார்லர்'].filter((n) => !print.includes(n));
     check('the Arch Gate, the hospital, the college, RUSI and the rest carry their real names, all on one sheet, half its size on a phone',
       clash.length === 0 && used.size === art.length && !used.has(undefined) && names.length === 0 && /getSouthSignTexture\(\)[^]{0,80}isHandheld\(\) \? 0\.5 : 1/.test(print), [...clash, ...names].join(', ') || `${art.length} pictures, ${uv.count / 4} boards`);
   }

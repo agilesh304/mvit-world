@@ -1,25 +1,28 @@
 import { SURF, type GeoBuilder, type P2 } from '../geo';
-import { AVENUE_ANNEX } from '../layout';
+import { FLOOR_H } from '../layout';
 import {
-  AVENUE_PATH, AVENUE_SLAB, AVENUE_WALLS, AVENUE_WIDTH, BARRICADES, GATE_BAY, GATE_HALF, GATE_PLANTERS, SECTION, atGate, avenueAt, avenueSide, besideAvenue,
+  AVENUE_LAMPS, AVENUE_PATH, AVENUE_WALLS, AVENUE_WIDTH, BARRICADES, FLOORS, GATE_HALF, GATE_PLANTERS, KERBS, KERB_AT, KERB_H, PLAZA, ROAD_END, SECTION, atGate, avenueAt,
+  avenueSide, avenueTrees, besideAvenue,
 } from '../south/avenue';
 import { OSM_ROADS } from '../south/osmRoads';
 import {
-  CLUMPS, EAST_POND, FORMER_BLOCKS, POLES, ROAD_WALLS, ROUND_GARDEN, SHELL_LANES, SHOP_FRONTS, SOUTH_BLOCKS, VILLAGE, shopAt, streetAt, type House,
+  CLUMPS, EAST_POND, FORMER_BLOCKS, FORMER_ROAD, GATE_SHED, HOSPITAL_HIPS, HOSPITAL_TENTS, POLES, ROAD_WALLS, SHELL_LANES, SHOP_FRONTS, SOUTH_BLOCKS, VILLAGE, shopAt, streetAt, type House,
 } from '../south/shell';
 import type { CampusContext } from './context';
 import { buildBlock } from './neighbours';
-import { motorbike } from './props';
+import { bus, car, motorbike } from './props';
 import { collegeFront } from './southCollege';
+import { SLAB, forecourt } from './southForecourt';
 import { archGate } from './southGate';
 import { hospitalFront } from './southHospital';
-import { araucaria, pane } from './southKit';
-import { THANKS_BOARD } from './southSigns';
+import { araucaria, bush, convex, disc, pane } from './southKit';
+import { MEDICAL_BOARD, THANKS_BOARD } from './southSigns';
 import { offsetPolygon, ribbonOutline } from './terrain';
 
 /**
- * South of the junction (docs/surroundings-spec, phase 1): the avenue down to the Arch Gate (southGate.ts), the hospital's front with its canopy on one
- * side (southHospital.ts), the college's front with its fountain on the other (southCollege.ts), the main road, RUSI and the village beyond. **No draw
+ * South of the junction (docs/surroundings-spec, phase 1): the avenue down to the forecourt with its temple (southForecourt.ts) and the Arch Gate
+ * (southGate.ts), the hospital's front with its canopy on one side (southHospital.ts), the college's front with its fountain on the other
+ * (southCollege.ts), the main road, RUSI and the village beyond. **No draw
  * call of its own.** What you walk past and the big blocks go into the `neighboursSouth` chunk, which is drawn as part of `chunk-props` and throws
  * shadows; the flat things and the far, simple country go into the ground's mesh, whose shader knows only `GROUND_SURFACES`. What is printed is one
  * sheet of the campus's signs' mesh (southSigns.ts). All of it is built `later`, so no tree of the campus moves
@@ -29,10 +32,14 @@ export function buildSouth(ctx: CampusContext): void {
     ctx.gone.paved.push(pts);
     ctx.gone.solids.push({ tag: 'building', pts, y0: 0, y1: 14 });
   }
+  ctx.gone.paved.push(ribbonOutline(FORMER_ROAD, 6.4));
   ctx.later(() => {
     for (const s of SOUTH_BLOCKS) buildBlock(ctx.chunks.neighboursSouth, ctx, s);
+    hospitalRoofs(ctx.chunks.neighboursSouth);
     avenueGround(ctx);
     avenueWalls(ctx);
+    avenueThings(ctx);
+    forecourt(ctx);
     archGate(ctx);
     hospitalFront(ctx);
     collegeFront(ctx);
@@ -45,60 +52,48 @@ export function buildSouth(ctx: CampusContext): void {
 const EARTH = '#b3936a';
 const KERB = '#c9c5bb';
 const TAR = '#6b6964';
-/** the avenue is a road of pale concrete, cast in slabs (the drive-through) */
-const SLAB = '#a19c92';
 const WALL_GREY = '#bcbfbd';
 const POST_GREY = '#8f9599';
 const WHITE = '#efece2';
-/** the terracotta pavers of the walk past the Black Steps carry on down the avenue */
-const PAVING = '#b3654c';
+/** dark red-brown brick from the kerb to the wall (the avenue in the rain, and by night) */
+const PAVING = '#8f5c4f';
 
 // ---------------------------------------------------------------- The avenue
 function avenueGround(ctx: CampusContext): void {
   const g = ctx.chunks.ground;
-  // a hair under the west road's own layers (terrain.ts), whose last step it covers
-  g.mat(SURF.EARTH, EARTH).ribbon(AVENUE_PATH, AVENUE_WIDTH + 3.6, 0.017);
-  g.mat(SURF.CONCRETE, KERB).ribbon(AVENUE_PATH, AVENUE_WIDTH + 0.7, 0.035);
-  // the concrete begins at the park road's mouth, over the tar of the west road's last stretch
-  g.mat(SURF.CONCRETE, SLAB).ribbon(AVENUE_SLAB, AVENUE_WIDTH + 0.06, 0.064);
+  // the junction's wide concrete with the yard before the hospital's north wing, and the pavers of the yard before its south wing
+  g.mat(SURF.CONCRETE, SLAB).poly(FLOORS.junction, 0.0515).poly([[-29, 59.4], [-24.2, 60.8], [-24.2, 64.8], [-25, 66.4], [-29, 66.4]], 0.0505);
+  g.mat(SURF.PAVER, '#b7afa2').poly(FLOORS.yard, 0.0515);
+  ctx.pave(FLOORS.junction, FLOORS.yard);
+  // the road between its kerbs (a hair over the west road's own layers, terrain.ts, whose last step it covers), then the forecourt has it
+  g.mat(SURF.CONCRETE, KERB).ribbon(AVENUE_PATH, AVENUE_WIDTH + 1.1, 0.048);
+  g.mat(SURF.CONCRETE, SLAB).ribbon(AVENUE_PATH, AVENUE_WIDTH + 0.06, 0.064);
   g.mat(SURF.CONCRETE, '#77736b');
-  for (let z = 74; z < 150; z += 7.4) {
-    const i = AVENUE_SLAB.findIndex((p) => p[1] >= z);
-    const [a, e] = [AVENUE_SLAB[i - 1], AVENUE_SLAB[i]];
-    const [x, half] = [a[0] + ((e[0] - a[0]) * (z - a[1])) / (e[1] - a[1]), AVENUE_WIDTH / 2];
-    const { heading } = avenueAt(z);
-    g.ribbon([[x - Math.cos(heading) * half, z + Math.sin(heading) * half], [x + Math.cos(heading) * half, z - Math.sin(heading) * half]], 0.07, 0.068);
-  }
+  for (let z = 52; z < ROAD_END - 2; z += 7.4) g.ribbon([besideAvenue(z, -AVENUE_WIDTH / 2), besideAvenue(z, AVENUE_WIDTH / 2)], 0.07, 0.068);
   ctx.pave(ribbonOutline(AVENUE_PATH, AVENUE_WIDTH + 0.8));
 
-  // brick footpaths on both sides, on a pale edging: the west one from the kerb by the bus, the east one from the park road
-  const mid = (SECTION.path[0] + SECTION.path[1]) / 2;
-  const wide = SECTION.path[1] - SECTION.path[0];
-  for (const [side, z0] of [[-1, 59], [1, 66.9]] as const) {
-    const path = avenueSide(side * mid, z0, 156, 6);
-    g.mat(SURF.CONCRETE, KERB).ribbon(path, wide + 0.3, 0.038);
-    g.mat(SURF.PAVER, PAVING).ribbon(path, wide, 0.047);
-    ctx.pave(ribbonOutline(path, wide + 0.2));
+  // brick from the kerb to the wall past the plaza, and to the hedge, the deck and the palms' lawn on the hospital's side
+  for (const [side, far, z0, z1] of [[1, SECTION.wall - 0.1, 66, PLAZA.z0], [1, SECTION.wall - 0.1, PLAZA.z1, ROAD_END], [-1, SECTION.walk + 0.02, 65, ROAD_END]] as const) {
+    const path = avenueSide((side * (SECTION.kerb + far)) / 2, z0, z1, 5);
+    g.mat(SURF.CONCRETE, KERB).ribbon(avenueSide(side * 2.9, z0, z1, 4), 0.8, 0.0495); // the gutter
+    g.mat(SURF.PAVER, PAVING).ribbon(path, far - SECTION.kerb, 0.058);
+    ctx.pave(ribbonOutline(path, far - SECTION.kerb));
   }
+  g.mat(SURF.CONCRETE, KERB).ribbon(avenueSide(2.9, PLAZA.z0, PLAZA.z1, 5), 0.8, 0.0495);
 
-  // the hospital's yard behind the wall north of the canopy
-  const court: P2[] = [...avenueSide(-SECTION.wall - 0.2, 69, 89, 10), [-46.6, 89], [-46.6, 69]];
-  g.mat(SURF.PAVER, '#b7afa2').poly(court, 0.03);
-
-  // the gate's own ground: the road widens to both its ways through, then the paved mouth between the planters
+  // pavers from the gate out to the main road, between the white walls
   const { west, east } = GATE_PLANTERS;
-  const floor: P2[] = [atGate(-GATE_HALF + 0.3, -5), atGate(-GATE_HALF + 0.3, 1), ...west.slice(1), [-51.4, 184.6], [-20.8, 179.6], ...[...east].reverse().slice(0, -1), atGate(GATE_HALF - 0.3, 1), atGate(GATE_HALF - 0.3, -5)];
-  g.mat(SURF.PAVER, '#b9ad98').poly(floor, 0.05);
+  const floor: P2[] = [atGate(-GATE_HALF + 0.3, 0), ...west, ...[...east].reverse(), atGate(GATE_HALF - 0.3, 0)];
+  g.mat(SURF.PAVER, '#a39a8a').poly(floor, 0.056);
   ctx.pave(floor);
-  // the concrete widens to both ways through and stops at the gate: pavers from there out to the main road
-  const slab = ([[-2.83, -14], [-4.4, -9], [-GATE_BAY, -5.4], [-GATE_BAY, 1.6]] as const);
-  g.mat(SURF.CONCRETE, SLAB).poly([...slab.map(([x, z]) => atGate(x, z)), ...[...slab].reverse().map(([x, z]) => atGate(-x, z))], 0.066);
+  // the earth road's own surface comes up to it: the shoulder of the main road (roads)
 }
 
 /** The compound walls: grey plinth, square posts, dark railings, with a collider too tall to hop over */
 function avenueWalls(ctx: CampusContext): void {
   const b = ctx.chunks.neighboursSouth;
-  const wall = (path: readonly P2[]) => {
+  for (const path of AVENUE_WALLS.rails) {
+    ctx.colliders.path('fence', path, 0.3, 0, 4);
     b.mat(SURF.PLASTER, WALL_GREY).wallAlong(path, 0.3, 0, 0.62);
     ctx.rails.mat(0, '#363c40');
     ctx.railing(path, 0.62, 1.15);
@@ -113,44 +108,103 @@ function avenueWalls(ctx: CampusContext): void {
         b.pop();
       }
     }
-    ctx.colliders.path('fence', path, 0.3, 0, 4);
-    ctx.shade.skirt(path, 0.7, 0.35, 0.065, false);
-  };
-  AVENUE_WALLS.rails.forEach(wall); // the lawn's wall and the plaza's hedges: southHospital.ts, southCollege.ts
+    const last = path[path.length - 1];
+    b.box(last[0], 0, last[1], 0.34, 1.95, 0.34);
+    ctx.shade.skirt(path, 0.7, 0.35, 0.075, false);
+  }
 }
 
-/** The mouth on the main road: a white planter with a clipped hedge down each side, and the yellow police barricades the drive-through passes */
+/** Along the footpaths: the raised kerbs, the trees' pits, notice boards on the lamp posts, the medical college's own board, buses in the hospital's yard */
+function avenueThings(ctx: CampusContext): void {
+  const b = ctx.chunks.neighboursSouth;
+  for (const { side, z0, z1, painted } of KERBS) {
+    const line = (a: number, e: number, step: number) => avenueSide(side * KERB_AT, a, e, step);
+    if (painted) {
+      const n = Math.round((z1 - z0) / 0.96);
+      for (let i = 0; i < n; i++) b.mat(SURF.PAINT, i % 2 ? '#26282b' : '#e2b42a').wallAlong(line(z0 + ((z1 - z0) * i) / n, z0 + ((z1 - z0) * (i + 1)) / n, 2), 0.32, 0, KERB_H);
+    } else b.mat(SURF.CONCRETE, '#c3bfb4').wallAlong(line(z0, z1, 4), 0.32, 0, KERB_H);
+    ctx.colliders.path('low', line(z0, z1, 4), 0.3, 0, KERB_H);
+  }
+  // square pits in the brick, edged in concrete, with ground cover round the trunk. The one tree that stands in a bed of the plaza has its own
+  avenueTrees(1).filter((t) => t.pit).forEach((t, i) => {
+    b.push(t.x, 0, t.z, t.x < -20 ? avenueAt(t.z).heading : 0.2);
+    b.mat(SURF.CONCRETE, '#bdb8ac').wallAlong([[-0.66, -0.66], [0.66, -0.66], [0.66, 0.66], [-0.66, 0.66]], 0.13, 0, 0.13, true);
+    b.mat(SURF.EARTH, '#6f5a41').poly([[-0.62, -0.62], [0.62, -0.62], [0.62, 0.62], [-0.62, 0.62]], 0.075);
+    for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.8 + i; bush(b, Math.cos(a) * 0.4, 0.07, Math.sin(a) * 0.4, 0.27, 0.26 + (k % 2) * 0.08, k % 2 ? '#7fae3c' : '#5f9133'); }
+    b.pop();
+    ctx.shade.blob(t.x, t.z, 1.5, 0.5, 0.085, 8);
+  });
+  // green and white notices on the avenue's three posts
+  for (const [x, z] of AVENUE_LAMPS.slice(0, 3)) {
+    b.push(x, 0, z, avenueAt(z).heading);
+    b.mat(SURF.PAINT, '#eef1ea').box(0, 2.25, 0, 0.66, 1, 0.12, { bottom: true });
+    b.mat(SURF.PAINT, '#2f8a55').box(0, 3.02, 0, 0.6, 0.16, 0.14, { top: false, left: false, right: false });
+    b.mat(SURF.PAINT, '#8fb37a').box(0, 2.62, 0, 0.36, 0.28, 0.14, { top: false, left: false, right: false });
+    b.mat(SURF.PAINT, '#7d8a86').box(0, 2.38, 0, 0.5, 0.05, 0.14, { top: false, left: false, right: false });
+    b.pop();
+  }
+  // MEDICAL COLLEGE BLOCK: orange over a pale list over orange, a pale lotus at its foot (the avenue in the rain)
+  const M = MEDICAL_BOARD;
+  b.push(M.x, 0, M.z, M.rot);
+  b.mat(SURF.CONCRETE, '#8b8c8a').box(0, 0, 0, M.w + 0.2, 0.3, 0.5);
+  b.mat(SURF.GLOSS, '#dc5430').box(0, 0.3, 0, M.w, 1.05, 0.2).box(0, 3.15, 0, M.w, 1.05, 0.2);
+  b.mat(SURF.GLOSS, '#d9dcda').box(0, 1.35, 0, M.w, 1.8, 0.2, { top: false });
+  for (const turn of [0, Math.PI]) {
+    b.push(0, 0, 0, turn);
+    b.mat(SURF.PAINT, '#6a7378');
+    for (let i = 0; i < 7; i++) pane(b, -0.08 - ((i * 7) % 3) * 0.05, 1.53 + i * 0.22, 0.72 - ((i * 7) % 3) * 0.1, 0.06, 0.106);
+    b.mat(SURF.PAINT, '#f0a58c');
+    for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) disc(b, Math.sin(a) * 0.2, 0.72 + Math.cos(a) * 0.2, 0, 0.1, 0.106, 6);
+    b.pop();
+  }
+  b.pop();
+  ctx.colliders.box('prop', M.x, M.z, M.w + 0.2, 0.5, 0, 4.2, M.rot);
+  // in the hospital's north yard: a college bus along the wing, a white car behind it
+  for (const [z, long, draw] of [[72.6, 7.8, () => bus(b, false)], [80.4, 3.4, () => car(b, '#eceef0')]] as const) {
+    const x = -38.6;
+    b.push(x, 0.05, z, long > 4 ? Math.PI / 2 : 0);
+    draw();
+    b.pop();
+    ctx.colliders.box('car', x, z, long > 4 ? 2.1 : 1.5, long, 0, long > 4 ? 2.6 : 1.4);
+    ctx.shade.blob(x, z, long > 4 ? 3.6 : 1.8, 0.5, 0.07, 10);
+  }
+}
+
+/** The mouth on the main road: a low white wall with a hedge down each side, the island with the pines and the blue board between its two ways, the police barricades */
 function mouth(ctx: CampusContext): void {
   const b = ctx.chunks.neighboursSouth;
   for (const path of [GATE_PLANTERS.west, GATE_PLANTERS.east]) {
-    b.mat(SURF.PLASTER, WHITE).wallAlong(path, 0.6, 0, 0.72);
-    b.mat(SURF.LEAF, '#4f7a33').wallAlong(path, 0.44, 0.72, 0.5);
-    ctx.colliders.path('fence', path, 0.6, 0, 4);
+    b.mat(SURF.PLASTER, WHITE).wallAlong(path, 0.5, 0, 0.78);
+    b.mat(SURF.LEAF, '#4f7a33').wallAlong(path, 0.36, 0.78, 0.4);
+    ctx.colliders.path('fence', path, 0.5, 0, 4);
     ctx.shade.skirt(path, 0.8, 0.35, 0.065, false);
   }
-  // the pines and the blue THANK YOU board behind the west planter, a blue tin-roofed shed behind the east one (the drive-through)
-  for (const [x, z, h] of [[-53.8, 167.6, 11.5], [-54.6, 173.4, 9.4]]) {
-    araucaria(b, x, z, h);
-    ctx.colliders.cyl('prop', x, z, 0.4, 0, 6, 6);
-  }
+  const { island } = GATE_PLANTERS;
+  b.mat(SURF.PLASTER, WHITE).wallAlong(island, 0.4, 0, 0.72, true);
+  b.mat(SURF.GRASS, '#5f7f38').poly(island, 0.62);
+  ctx.colliders.prism('fence', convex(island), 0, 4);
+  ctx.shade.skirt(island, 0.8, 0.35, 0.065);
+  for (const [x, z, h] of [[-42.1, 177.6, 11.5], [-42, 182.5, 9.4]]) araucaria(b, x, z, h, 0.6);
+  for (const [x, z, c] of [[-41.2, 175.6, '#6f9a3a'], [-41, 178.6, '#c9b83a'], [-42.9, 180.2, '#5c8236'], [-40.9, 183.2, '#8a4a35'], [-42.6, 184, '#6f9a3a']] as const) bush(b, x, 0.62, z, 0.46, 0.66, c);
   const T = THANKS_BOARD;
-  b.push(T.x, 0, T.z, Math.PI - 0.35);
+  b.push(T.x, 0, T.z, T.rot);
   b.mat(SURF.GLOSS, '#3f6bb8').box(0, T.y0, 0, T.w, T.h, 0.18, { bottom: true });
-  b.mat(SURF.CONCRETE, '#b9b6ae').box(0, 0, 0, T.w + 0.3, T.y0, 0.6);
+  b.mat(SURF.CONCRETE, '#b9b6ae').box(0, 0.6, 0, T.w + 0.3, T.y0 - 0.6, 0.6);
   b.pop();
-  b.push(-19.6, 0, 168.4, 0.5);
-  b.mat(SURF.PAINT, '#4c4640').box(0, 0, 0, 5.4, 2.1, 3.6, { top: false });
-  b.mat(SURF.RIBBED, '#4e93bd').quad([-3.1, 2.1, 2.3], [3.1, 2.1, 2.3], [3.1, 2.9, -2.1], [-3.1, 2.9, -2.1]);
+  // the shed with the blue tin roof, on the road itself
+  const S = GATE_SHED;
+  b.push(S.x, 0, S.z, S.rot);
+  b.mat(SURF.PAINT, '#4c4640').box(0, 0, 0, S.w - 0.8, 2.1, S.d - 0.6, { top: false });
+  b.mat(SURF.RIBBED, '#4e93bd').quad([-S.w / 2, 2.1, S.d / 2 + 0.3], [S.w / 2, 2.1, S.d / 2 + 0.3], [S.w / 2, 2.9, -S.d / 2 - 0.2], [-S.w / 2, 2.9, -S.d / 2 - 0.2]);
   b.pop();
 
-  const { from, to, count } = BARRICADES;
+  const { from, to, gaps, each } = BARRICADES;
   const [dx, dz] = [to[0] - from[0], to[1] - from[1]];
-  const len = Math.hypot(dx, dz);
-  const pitch = len / count;
   const rot = Math.atan2(-dz, dx);
-  for (let i = 0; i < count; i++) {
-    const t = (i + 0.5) / count;
-    b.push(from[0] + dx * t, 0, from[1] + dz * t, rot + (i % 3 - 1) * 0.03);
+  for (const [t0, t1] of gaps) for (let i = 0; i < each; i++) {
+    const pitch = (Math.hypot(dx, dz) * (t1 - t0)) / each;
+    const t = t0 + ((t1 - t0) * (i + 0.5)) / each;
+    b.push(from[0] + dx * t, 0, from[1] + dz * t, rot + (i ? 0.03 : -0.02));
     b.mat(SURF.PAINT, '#efbf1f').box(0, 0.42, 0, pitch - 0.16, 0.62, 0.06, { bottom: true });
     b.mat(SURF.PAINT, '#22262a').box(0, 0.66, 0, pitch - 0.5, 0.14, 0.08, { left: false, right: false, top: false });
     b.mat(SURF.GLOSS, '#d9d9d2');
@@ -167,6 +221,18 @@ function mouth(ctx: CampusContext): void {
   ctx.colliders.path('low', [from, to], 0.5, 0, 1.1);
   ctx.thin.path('fence', [from, to], 0.5, 0, 4);
   ctx.colliders.path('bounds', [-56, -44, -30, -16].map((x): P2 => [x, streetAt(x).z + 5.3]), 0.4, -1, 12);
+}
+
+/** Over the hospital's roofs (the satellite): two pale round tents, a white vault between them, violet hips over the ends of its wings */
+function hospitalRoofs(b: GeoBuilder): void {
+  const H = 5 * FLOOR_H;
+  for (const [x, z, r] of HOSPITAL_TENTS) b.mat(SURF.PLASTER, '#d3d3cf').cyl(x, H, z, r, r, 1.2, 9, { top: false }).lathe(x, z, [[r + 0.5, H + 1.2], [r * 0.5, H + 2.1], [0, H + 3]], 9);
+  b.mat(SURF.RIBBED, '#dcdedb').quad([-84, H + 0.9, 88], [-84, H + 0.9, 106.4], [-76.6, H + 2.4, 106.4], [-76.6, H + 2.4, 88]).quad([-76.6, H + 2.4, 88], [-76.6, H + 2.4, 106.4], [-69.4, H + 0.9, 106.4], [-69.4, H + 0.9, 88]);
+  for (const [x, z, w, d] of HOSPITAL_HIPS) {
+    const y = (w > d ? 4 : 5) * FLOOR_H;
+    b.mat(SURF.PLASTER, '#ece6da').box(x, y, z, w - 1.2, 1.5, d - 1.2, { top: false });
+    b.mat(SURF.PLASTER, '#b6b9e0').hipRoof(x, y + 1.5, z, w, d, 1.1);
+  }
 }
 
 // ---------------------------------------------------------------- Roads
@@ -192,11 +258,6 @@ function country(g: GeoBuilder): void {
   // the pond east of the hostels: still green water inside an earth bank
   g.mat(SURF.EARTH, '#9c8a63').poly(offsetPolygon(EAST_POND, 2.6), 0.012);
   g.mat(SURF.GLOSS, '#44705f').poly(EAST_POND, 0.034);
-
-  // the college's round garden, over the wall
-  const R = ROUND_GARDEN;
-  g.mat(SURF.GRASS, '#72893f').ring(R.x, R.z, 0, R.r, 0.02, 20);
-  g.mat(SURF.PAVER, '#c9a878').ring(R.x, R.z, R.r - 2, R.r - 0.6, 0.034, 20).ring(R.x, R.z, 0, 1.8, 0.034, 10);
 
   for (const path of ROAD_WALLS) g.mat(SURF.PLASTER, '#e6dbbf').wallAlong(path, 0.3, 0, 1.9);
   for (const h of VILLAGE) villageHouse(g, h);
@@ -290,7 +351,15 @@ function villageHouse(g: GeoBuilder, h: House): void {
   g.pop();
 }
 
-/** For verify: how far the footpaths and the road run clear of the avenue's walls and trees */
-export const avenueRoute = (): P2[] => Array.from({ length: Math.floor((AVENUE_ANNEX.maxZ - 5 - 62) / 2) }, (_, i) => [avenueAt(62 + i * 2).x, 62 + i * 2] as const);
-/** The west footpath, from the junction to the gate */
-export const footpathRoute = (side: number): P2[] => Array.from({ length: 44 }, (_, i) => besideAvenue(68 + i * 2, side * ((SECTION.path[0] + SECTION.path[1]) / 2)));
+/** For verify: the ways one walks here, from one point to the next. The road down its middle to the planter before the gate */
+export const avenueRoute = (): P2[] => Array.from({ length: 56 }, (_, i) => [avenueAt(50 + i * 2).x, 50 + i * 2] as const);
+/** The brick footpath past the plaza, the hospital's two yards, round the forecourt, the temple's brick paving, and both ways out of the gate */
+export const WALKS: Readonly<Record<'footpath' | 'north yard' | 'south yard' | 'forecourt' | 'temple' | 'way out north' | 'way out south', readonly P2[]>> = {
+  footpath: avenueSide((SECTION.path[0] + SECTION.path[1]) / 2, 102, 131, 4),
+  'north yard': [[-35.4, 57], [-36.6, 66], [-36.4, 72], [-35.6, 83.2]],
+  'south yard': [[-37.6, 118], [-37.8, 131], [-38.4, 136]],
+  forecourt: [[-26, 137], [-26, 144.4], [-34.6, 148.6], [-41.4, 141], [-43, 150.6], [-49.6, 158], [-49.6, 164], [-43.6, 163.6]],
+  temple: [[-36.2, 162.6], [-31, 163.4], [-24.4, 163.4]],
+  'way out north': [[-37.4, 166], [-37.4, 176], [-38, 182.2]],
+  'way out south': [[-43.8, 166], [-43.8, 172], [-45.6, 176], [-45.6, 183]],
+};

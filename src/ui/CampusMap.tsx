@@ -10,7 +10,7 @@ import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
 import { PEN_BENCH } from '../core/world/penBench';
 import { nearestPlayable, travelTo, type Playable } from '../core/world/playables';
 import type { P2 } from '../core/world/geo';
-import { ARCH_GATE, AVENUE_PATH, AVENUE_WIDTH, GATE_HALF, HOSPITAL, PLAZA, SECTION, atHospital, avenueSide, avenueTrees } from '../core/world/south/avenue';
+import { ARCH_GATE, AVENUE_PATH, AVENUE_WIDTH, FLOORS, GATE_HALF, GATE_PLANTERS, HOSPITAL, PLAZA, ROAD_END, SECTION, TEMPLE, WEST_ROAD_END, atHospital, avenueSide, avenueTrees } from '../core/world/south/avenue';
 import { OSM_CREDIT, OSM_ROADS } from '../core/world/south/osmRoads';
 import { EAST_POND, SHELL_LANES, SOUTH_BLOCKS, shellFootprints } from '../core/world/south/shell';
 import { toCampus } from '../core/world/build/mainBlock/footprint';
@@ -27,16 +27,20 @@ const OUTSIDE = {
   lanes: [...OSM_ROADS.filter((r) => r.rank === 0).map((r) => r.path), ...SHELL_LANES.map((l) => l.path)].map((p) => line(p)).join(''),
   roads: OSM_ROADS.filter((r) => r.rank > 0).map((r) => line(r.path)).join(''),
   avenue: line(AVENUE_PATH),
+  brick: line(avenueSide((SECTION.kerb + SECTION.wall) / 2, PLAZA.z1, ROAD_END, 8)),
+  /** the junction's concrete, the hospital's south yard, the forecourt, the gate's mouth */
+  floors: [FLOORS.junction, FLOORS.yard, FLOORS.forecourt, [...GATE_PLANTERS.west, ...[...GATE_PLANTERS.east].reverse()]].map((p) => line(p, 'Z')).join(''),
   houses: shellFootprints().filter((f) => f.id.startsWith('house') || f.id === 'rusi' || f.id === 'melting-mouth').map((f) => line(f.pts, 'Z')).join(''),
 };
 const AVENUE_TREETOPS = avenueTrees(1);
 /** The college's plaza, and the hospital's canopy over its deck */
-const COLLEGE_PLAZA = pts([...avenueSide(SECTION.path[1], PLAZA.z0, PLAZA.z1, 10), [0, PLAZA.z1], [0, PLAZA.z0]]);
-const CANOPY = pts([atHospital(-HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, 0), atHospital(-HOSPITAL.half, 0)]);
+const COLLEGE_PLAZA = pts([...avenueSide(SECTION.kerb, PLAZA.z0, PLAZA.z1, 10), [0, PLAZA.z1], [0, PLAZA.z0]]);
+const PONDS = [...PLAZA.ponds.map((p) => p.edge), ...PLAZA.beds.filter((b) => b.kind === 'lotus').map((b) => Array.from({ length: 8 }, (_, i): P2 => [b.x + b.r * Math.cos(((i + 0.5) * Math.PI) / 4), b.z + b.r * Math.sin(((i + 0.5) * Math.PI) / 4)]))].map((p) => line(p, 'Z')).join('');
+const CANOPY = pts([atHospital(-HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, -HOSPITAL.deep), atHospital(HOSPITAL.half, 1.6), atHospital(-HOSPITAL.half, 1.6)]);
 
 /** The plan itself, drawn from the same measurements as the 3D campus (the film's map in the corner draws it too: teaser/FilmCompositor.ts) */
 export const CampusPlan: React.FC = React.memo(() => {
-  const roads = useMemo(() => ROAD_SPLINES.map((r) => ({ id: r.id, d: pts(splinePoints(r.points, 40)), w: r.width })), []);
+  const roads = useMemo(() => ROAD_SPLINES.map((r) => ({ id: r.id, d: pts(splinePoints(r.points, 40).filter((p) => r.id !== 'west-road' || p[1] < WEST_ROAD_END)), w: r.width })), []);
   const [ax, , az] = AUDITORIUM_SPEC.position;
   const [aw, ad] = AUDITORIUM_SPEC.colliderSize;
   return (
@@ -45,6 +49,8 @@ export const CampusPlan: React.FC = React.memo(() => {
       <g fill="none" stroke="#59605f">
         <path d={OUTSIDE.lanes} strokeWidth={3.4} stroke="#6d716c" />
         <path d={OUTSIDE.roads} strokeWidth={6.4} />
+        <path d={OUTSIDE.floors} fill="#6d716c" stroke="none" />
+        <path d={OUTSIDE.brick} strokeWidth={SECTION.wall - SECTION.kerb} stroke="#a9705e" />
         <path d={OUTSIDE.avenue} strokeWidth={AVENUE_WIDTH} />
       </g>
       <path d={OUTSIDE.houses} fill="#c5b99f" />
@@ -76,7 +82,9 @@ export const CampusPlan: React.FC = React.memo(() => {
         <polygon key={b.id} points={pts(b.pts)} fill="#c9cdca" stroke="#8e9794" strokeWidth={0.6} />
       ))}
       <polygon points={CANOPY} fill="#6b7073" />
-      <circle cx={PLAZA.fountain.x} cy={PLAZA.fountain.z} r={PLAZA.fountain.r} fill="#7fc1d6" stroke="#f2efe6" strokeWidth={0.8} />
+      <rect x={TEMPLE.x0} y={TEMPLE.z0} width={TEMPLE.x1 - TEMPLE.x0} height={TEMPLE.z1 - TEMPLE.z0} fill="#e2b04a" stroke="#f6f3ec" strokeWidth={0.6} />
+      <path d={PONDS} fill="#5f8f5a" stroke="#3a4046" strokeWidth={0.5} />
+      <circle cx={PLAZA.fountain.x} cy={PLAZA.fountain.z} r={PLAZA.fountain.r} fill="#5f8f5a" stroke="#3a4046" strokeWidth={0.5} />
       {AVENUE_TREETOPS.map((t) => (
         <circle key={`${t.x},${t.z}`} cx={t.x} cy={t.z} r={1.9} fill="#5f7f3c" />
       ))}

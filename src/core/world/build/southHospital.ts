@@ -1,14 +1,17 @@
 import { SURF, type ColliderTag, type GeoBuilder } from '../geo';
-import { AVENUE_WALLS, HOSPITAL, SECTION, atHospital, avenueAt, avenueSide, besideAvenue } from '../south/avenue';
+import { HOSPITAL, atHospital } from '../south/avenue';
 import type { CampusContext } from './context';
-import { car, motorbike, wheel } from './props';
-import { arcRoof, arcSheet, arch, pane, potted, rails } from './southKit';
+import { motorbike, wheel } from './props';
+import { arcRoof, arcSheet, bush, disc, pane, potted, rails } from './southKit';
 
-/** From the drive-through: cream panels and bands of blue glass, black granite with white lines, and one enormous dark canopy over it all */
-const CREAM = '#e9e0cc';
-const STONE = '#96999a';
-const BLUE = '#3292d2';
-const NIGHT = '#22384e';
+/**
+ * Its place, length and the canopy's outline from the satellite pictures; the rest from the drone's picture of the front and the drive-through: bands of vivid blue glass that step out over cream panels, between two grey portal fins a middle
+ * of pale pink cladding round one tall blue window under a steel hood, black granite with white lines, and one enormous dark canopy before it all
+ */
+const CREAM = '#ece4d0';
+const CLADDING = '#dcbfa9';
+const STEEL = '#7f868c';
+const BLUE = '#0c74dc';
 const SOFFIT = '#d8d0bf';
 const CANOPY = '#5b5f62';
 /** The granite of the block's steps: a stone of the texture array (materials.ts), not plain gloss */
@@ -20,7 +23,7 @@ const GRANITE = 1;
  */
 export function hospitalFront(ctx: CampusContext): void {
   const b = ctx.chunks.neighboursSouth;
-  const { half: L, deep: S, floor: Y, rise, run, steps } = HOSPITAL;
+  const { half: L, deep: S, floor: Y, rise, run, steps, ends } = HOSPITAL;
   const solid = (tag: ColliderTag, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number) => {
     const [x, z] = atHospital((x0 + x1) / 2, (z0 + z1) / 2);
     ctx.colliders.box(tag, x, z, x1 - x0, z1 - z0, y0, y1, HOSPITAL.rot);
@@ -60,50 +63,34 @@ export function hospitalFront(ctx: CampusContext): void {
     rails(b, [a, Y, -0.2], [e, Y, -0.2], [0.2, 0.36, 0.52]);
   }
 
-  // ---- The face of the building behind it
-  const W = -S + 0.3; // its cream panels
-  const roof = 13.9;
-  b.mat(SURF.PANEL, CREAM, 1.7).quad([-L, Y, W], [L, Y, W], [L, roof, W], [-L, roof, W]);
-  for (const [a, e] of [[-L, -7], [3.4, 11.4]]) {
-    [[5.5, BLUE], [8.3, NIGHT], [11, BLUE]].forEach(([y, colour], i) => { b.mat(SURF.CURTAIN, colour as string, 21 + i); pane(b, (a + e) / 2, y as number, e - a, 1.35, W + 0.05); });
-    b.mat(SURF.PLASTER, '#efece2').box((a + e) / 2, roof, W - 0.2, e - a + 0.4, 0.22, 3, { bottom: true });
-  }
-  // curved fins stand along the roof's edge on the north side
-  b.mat(SURF.GLOSS, '#c9cdd0');
-  for (let i = 0; i < 6; i++) b.box(4.2 + i * 1.35, roof + 0.22, W + 0.5, 0.08, 0.62 + 0.1 * i, 2.2);
-  // two stone piers and between them the tall blue window with its round head, under a dark hood
-  const [ax, ar, ay] = [-1.8, 2.7, 12.2];
-  b.mat(SURF.PANEL, STONE, 0.9);
-  for (const x of [ax - ar - 1.4, ax + ar + 1.4]) b.box(x, Y, W + 0.3, 1.9, roof + 0.9 - Y, 1.1, { back: false });
-  b.mat(SURF.CURTAIN, BLUE, 31);
-  pane(b, ax, 4.6, ar * 2, ay - 4.6, W + 0.12);
-  arcSheet(b, ax - ar, ax + ar, () => ay, (x) => ay + Math.sqrt(Math.max(0, ar * ar - (x - ax) * (x - ax))), W + 0.12, 10);
-  const hood = arch(ax, ay, ar + 0.5, 10);
-  b.mat(SURF.PANEL, '#42464a', 1.1);
-  arcRoof(b, hood, W - 1, W + 1.3);
-  arcRoof(b, arch(ax, ay, ar, 10), W, W + 1.3, true);
-  arcSheet(b, ax - ar - 0.5, ax + ar + 0.5, (x) => { const d = ar * ar - (x - ax) * (x - ax); return ay + (d > 0 ? Math.sqrt(d) : 0); }, (x) => ay + Math.sqrt(Math.max(0, (ar + 0.5) ** 2 - (x - ax) ** 2)), W + 1.3, 14);
-  // the cream corner tower at the north end, a slot of glass down it and a flat hat on top
-  b.mat(SURF.PANEL, CREAM, 1.5).box(13.7, Y, W + 0.2, 4.6, 15.4 - Y, 1.2, { back: false });
-  b.box(13.7, roof, W - 1.6, 4.6, 15.4 - roof, 2.6, { front: false });
-  b.mat(SURF.CURTAIN, BLUE, 33);
-  pane(b, 12.5, 4.8, 0.9, 9.4, W + 0.83);
-  b.mat(SURF.PLASTER, '#efece2').box(13.7, 15.4, W - 0.6, 6, 0.26, 4.6, { bottom: true });
+  // ---- The face of the building behind it: its two wings run on over the yards either side of the deck
+  const W = -S + 0.3;
+  const [ax, out, C] = [HOSPITAL.axis, HOSPITAL.portal, -S + HOSPITAL.face];
+  ribbonWing(b, ax + out, ends[1], W, 0, [ends[1] - 14.4, ends[1] - 0.4]);
+  ribbonWing(b, ends[0], ax - out, W, 0, [ends[0] + 0.4, ends[0] + 14.4]);
+  // dark windows and glass doors on the yards
+  for (const [x, w, y0, h] of [[19.4, 3.4, 0, 1.95], [24.4, 2.4, 0.8, 1.05], [29, 2.4, 0.8, 1.05], [-19.6, 2.4, 0.8, 1.05], [-24, 3.4, 0, 1.95]]) { b.mat(SURF.GLOSS, '#232a30'); pane(b, x, y0, w, h, W + 0.09); }
+  middle(b, ax, C, Y);
+  for (const s of [-1, 1]) solid('building', ax + s * out - 0.45, ax + s * out + 0.45, -S, C + 1.5, 0, 4.5);
 
-  // ---- Under the canopy: glass doors, dark windows, notice boards
+  // ---- Under the canopy: glass doors, dark windows, notice boards; at the north end a smaller way in, shrubs along the wall
   b.mat(SURF.CURTAIN, '#ffffff', 41);
-  pane(b, ax, Y, 5.2, 2.5, W + 0.1);
-  b.mat(SURF.GLOSS, '#8f9599').box(ax, Y + 2.5, W + 0.14, 5.5, 0.14, 0.3, { bottom: true });
-  for (const x of [-13.4, -9.6, 5.4, 9]) { b.mat(SURF.GLOSS, '#232a30'); pane(b, x, Y + 0.95, 2.2, 1.3, W + 0.04); }
-  [['#2b6cb0', -7.3], ['#b8364a', 7.2]].forEach(([c, x]) => { b.mat(SURF.PAINT, c as string); pane(b, x as number, Y + 1, 1.1, 1.5, W + 0.05); });
+  pane(b, ax, Y, 5.2, 2.5, C + 0.05);
+  b.mat(SURF.GLOSS, '#8f9599').box(ax, Y + 2.5, C + 0.09, 5.5, 0.14, 0.3, { bottom: true });
+  for (const x of [ax - 5.2, ax + 5.2]) { b.mat(SURF.GLOSS, '#232a30'); pane(b, x, Y + 0.95, 2.2, 1.3, C + 0.04); }
+  [['#2b6cb0', -13.6], ['#b8364a', -9.4]].forEach(([c, x]) => { b.mat(SURF.PAINT, c as string); pane(b, x as number, Y + 1, 1.1, 1.5, W + 0.09); });
+  b.mat(SURF.CURTAIN, '#ffffff', 43);
+  pane(b, 12.4, Y, 2.3, 2.3, W + 0.1);
+  b.mat(SURF.PANEL, '#6b7075', 0).box(12.4, Y + 2.36, W + 0.75, 3.2, 0.16, 1.5, { bottom: true, back: false });
+  for (const [x, c] of [[8.9, '#6a9a3a'], [9.8, '#5c8a34'], [10.6, '#76a43e'], [14.2, '#5c8a34'], [15.1, '#6a9a3a']] as const) bush(b, x, Y, W + 0.5, 0.36, 0.52, c);
 
   canopy(b);
-  solid('building', -14, 10.8, -S, 1, 4.5, 6);
-  solid('building', -17.5, 13.4, -S, 3.4, 5.9, 6.6);
+  solid('building', -14, 11.4, -S, 0.4, 4.5, 6);
+  solid('building', -16.6, 14.4, -S, 2.3, 5.9, 6.6);
   solid('building', -L, L, -S, -S + 0.9, 0, 4.5);
   // ---- The columns: steel-clad, wider at the head
   b.mat(SURF.PANEL, '#b9b8b1');
-  for (const [x, z] of [[-10.4, -0.62], [-5.4, -0.62], [-0.4, -0.62], [7.6, -0.62], [-10.4, -5.6], [-5.4, -5.6], [3.6, -5.6], [9.6, -5.6]]) {
+  for (const [x, z] of [[-10.4, -0.62], [-5.4, -0.62], [-0.4, -0.62], [7.6, -0.62], [-10.4, -6], [-5.4, -6], [-0.9, -6], [7.4, -6]]) {
     b.cyl(x, Y, z, 0.34, 0.62, 4.5 - Y, 8, { top: false });
     ctx.colliders.cyl('prop', ...atHospital(x, z), 0.42, 0, 4.5, 8);
   }
@@ -134,14 +121,103 @@ export function hospitalFront(ctx: CampusContext): void {
     ctx.colliders.path('fence', end, 0.26, 0, 4.4);
   }
   ctx.shade.skirt([atHospital(L, 0), atHospital(L, -S), atHospital(-L, -S), atHospital(-L, 0)], 1.1, 0.5, 0.07);
-  lawn(ctx);
+  corner(ctx);
 }
 
-/** The dark canopy: a flat cream ceiling, and round it a deep edge that slopes out and up, highest at its south corner over the avenue */
+/** One of the front's two wings from x0 to x1, standing on y0 (the satellite: 22 long each, a violet hipped roof over its outer end): five bands of blue glass, each a hand further out than the one below, cream panels sloping out between
+ * them, a steel band on top with thin curved fins and white rails, and set back on the roof (`store`: from where to where) a top storey with white studs */
+function ribbonWing(b: GeoBuilder, x0: number, x1: number, z: number, y0: number, store?: readonly [number, number]): void {
+  const w = x1 - x0;
+  const m = (x0 + x1) / 2;
+  const [first, pitch, glass, step] = [2.1, 2.52, 1.2, 0.26];
+  const line: Array<readonly [number, number]> = [[y0, z + 0.05]]; // the wing's section: height, how far out
+  b.mat(SURF.PANEL, CREAM, 1.7);
+  pane(b, m, y0, w, first - y0, z + 0.05);
+  for (let k = 0; k < 5; k++) {
+    const [y, at] = [first + k * pitch, z + 0.05 + k * step];
+    const [up, next] = k < 4 ? [y + pitch, at + step] : [y + glass + 0.42, at + 0.1];
+    b.mat(SURF.CURTAIN, BLUE, 21 + k + (x0 > 0 ? 0 : 9));
+    pane(b, m, y, w, glass, at);
+    b.mat(SURF.PANEL, CREAM, 0.85).quad([x0, y + glass, at], [x1, y + glass, at], [x1, up, next], [x0, up, next], [[x0, 0], [x1, 0], [x1, 1], [x0, 1]]);
+    line.push([y, at], [y + glass, at], [up, next]);
+  }
+  const [yTop, zTop] = line[line.length - 1];
+  const crown = 14.75; // over the parapet of the block behind
+  b.mat(SURF.PANEL, '#8d949a', 1.7).box(m, yTop, zTop - 1, w, crown - yTop, 2.1, { bottom: true });
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? x0 : x1;
+    b.mat(SURF.PANEL, CREAM, 0);
+    for (let i = 0; i < line.length - 1; i++) {
+      const [[ya, za], [ye, ze]] = [line[i], line[i + 1]];
+      if (s > 0) b.quad([x, ya, za], [x, ya, z - 0.4], [x, ye, z - 0.4], [x, ye, ze]);
+      else b.quad([x, ya, z - 0.4], [x, ya, za], [x, ye, ze], [x, ye, z - 0.4]);
+    }
+  }
+  // the trellis: fins that curve up and back, two rails through them
+  const n = Math.max(3, Math.round(w / 1.25));
+  b.mat(SURF.GLOSS, '#7b8288');
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + 0.12 + ((w - 0.24) * i) / n;
+    b.bar([x, crown - 0.1, zTop + 0.75], [x, crown + 0.5, zTop - 0.1], 0.15, 4).bar([x, crown + 0.5, zTop - 0.1], [x, crown + 0.75, zTop - 1.2], 0.15, 4);
+  }
+  b.mat(SURF.GLOSS, '#eceeec');
+  for (const [y, at] of [[crown + 0.28, zTop + 0.4], [crown + 0.72, zTop - 0.5]]) b.bar([x0, y, at], [x1, y, at], 0.07, 4);
+  if (!store) return;
+  const [a, e] = store;
+  b.mat(SURF.PANEL, CREAM, 1.5).box((a + e) / 2, 13.75, z - 2.7, e - a, 2.95, 4, {});
+  b.mat(SURF.PLASTER, '#ffffff');
+  for (let x = a + 0.9; x < e - 0.3; x += 1.55) disc(b, x, 15.75, 0, 0.26, z - 0.68, 4);
+  b.mat(SURF.PLASTER, '#b6b9e0').hipRoof((a + e) / 2, 16.7, z - 2, e - a + 0.8, 5.8, 1.1);
+}
+
+/** Between the wings: the two portal fins with a square hole at the top, pink cladding with a round window each side, and the tall window under its hood */
+function middle(b: GeoBuilder, ax: number, z: number, y0: number): void {
+  const { portal: out } = HOSPITAL;
+  const [glass, louvre, top, half] = [2.5, 4.35, 13.75, 4.75];
+  const over = (x: number, y: number, rise: number) => y + rise * (1 - ((x - ax) / half) ** 2);
+  const boards = (x: number, w: number, y: number, h: number) => b.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], [[y, 0], [y, w], [y + h, w], [y + h, 0]]);
+  for (const s of [-1, 1]) {
+    const [c, w] = [ax + (s * (louvre + out - 0.4)) / 2, out - 0.4 - louvre];
+    b.mat(SURF.PANEL, CLADDING, 0.42);
+    boards(c, w, y0, 12.7 - y0);
+    b.mat(SURF.PANEL, '#e6d3c2', 0);
+    pane(b, c, 12.7, w, top - 12.7, z);
+    b.mat(SURF.PLASTER, '#f3f0ea').box(c, top, z - 0.35, w, 0.2, 0.9, { bottom: true });
+    b.mat(SURF.PLASTER, '#a98d79').box(c, 12.62, z + 0.02, w, 0.08, 0.06, { back: false });
+    b.mat(SURF.PLASTER, '#ffffff');
+    for (let i = 0; i < 3; i++) disc(b, c + (i - 1) * 0.98, 13.2, 0, 0.3, z + 0.03, 4);
+    b.mat(SURF.PLASTER, '#8f7f74');
+    disc(b, c, 11.5, 0.44, 0.54, z + 0.03, 14);
+    b.mat(SURF.CURTAIN, BLUE, 35);
+    disc(b, c, 11.5, 0, 0.45, z + 0.02, 14);
+    b.mat(SURF.PANEL, '#90969b', 0.2);
+    boards(ax + (s * (glass + louvre)) / 2, louvre - glass, y0, 13.2 - y0);
+    // the fin: a post, and at its head a square frame open to the sky behind
+    const x = ax + s * out;
+    b.mat(SURF.PANEL, STEEL, 0).box(x, y0, z + 0.45, 0.8, 13 - y0, 2.1);
+    for (const at of [z - 0.42, z + 1.32]) b.box(x, 13, at, 0.8, 1.35, 0.36, { top: false });
+    b.box(x, 14.35, z + 0.45, 0.8, 0.5, 2.1, { bottom: true });
+  }
+  b.mat(SURF.CURTAIN, BLUE, 31);
+  pane(b, ax, 4.4, glass * 2, 8.6, z + 0.06);
+  arcSheet(b, ax - glass, ax + glass, () => 13, (x) => over(x, 13, 1.5), z + 0.06, 8);
+  b.mat(SURF.PANEL, '#90969b', 0.2);
+  for (const s of [-1, 1]) arcSheet(b, ax + (s < 0 ? -louvre : glass), ax + (s < 0 ? -glass : louvre), () => 13.2, (x) => over(x, 13, 1.5), z, 3);
+  // the hood, a shallow arc of steel sheet over the glass and its louvres
+  const bow = (y: number, rise: number) => Array.from({ length: 13 }, (_, i) => { const x = ax - half + (half * i) / 6; return [x, over(x, y, rise)] as const; });
+  b.mat(SURF.PANEL, '#6c747a', 0.95);
+  arcSheet(b, ax - half, ax + half, (x) => over(x, 13, 1.5), (x) => over(x, 14, 1.7), z + 1.1, 12);
+  arcRoof(b, bow(14, 1.7), z - 3, z + 1.1);
+  arcRoof(b, bow(13, 1.5), z, z + 1.1, true);
+  for (const s of [-1, 1]) b.box(ax + s * (half - 0.02), 13, z - 0.95, 0.04, 1, 4.1, { front: false, back: false, bottom: true });
+}
+
+/** The dark canopy: a flat cream ceiling, and round it a deep edge that slopes out and up, highest at its south corner over the avenue's kerb. From above it is brown, with a broad pale rim */
 function canopy(b: GeoBuilder): void {
   const back = -HOSPITAL.deep + 0.3;
-  const [x0, x1, z1, y] = [-14, 10.8, 0.9, 4.5];
-  const [SF, NF, NB, SB] = [[-17.6, 7, 3.5], [13.5, 5.9, 3.5], [13.5, 5.7, back], [-17.6, 6.4, back]] as const;
+  const [x0, x1, z1, y] = [-14, 11.4, 0.3, 4.5];
+  // to the north it runs out to a long point (the drone's picture)
+  const [SF, NF, NB, SB] = [[-16.6, 7, 2.4], [14.6, 6.1, 2.2], [13, 5.6, back], [-16.6, 6.4, back]] as const;
   b.mat(SURF.PLASTER, SOFFIT).poly([[x0, back], [x1, back], [x1, z1], [x0, z1]], y, [], true);
   b.mat(SURF.LAMP, '#f6efdc');
   for (const x of [-11.5, -7, -2.5, 2, 6.5]) for (const z of [-5.4, -1.7]) b.box(x, y - 0.03, z, 0.9, 0.03, 0.34, { bottom: true, top: false });
@@ -152,7 +228,10 @@ function canopy(b: GeoBuilder): void {
   const up = (p: readonly [number, number, number]) => [p[0], p[1] + 0.16, p[2]] as const;
   b.mat(SURF.PANEL, '#777b7e');
   b.quad(SF, NF, up(NF), up(SF)).quad(SB, SF, up(SF), up(SB)).quad(NF, NB, up(NB), up(NF));
-  b.quad(up(SF), up(NF), up(NB), up(SB));
+  b.mat(SURF.PLASTER, '#d9d6cc').quad(up(SF), up(NF), up(NB), up(SB));
+  // the brown sheets inside the rim: a point of the roof `s` along and `t` back, a hair over it
+  const on = (s: number, t: number) => { const m = (i: 0 | 1 | 2) => (1 - t) * (SF[i] + (NF[i] - SF[i]) * s) + t * (SB[i] + (NB[i] - SB[i]) * s); return [m(0), m(1) + 0.24, m(2)] as const; };
+  for (const [s0, s1, c] of [[0.05, 0.36, '#8a4a3c'], [0.36, 0.48, '#4b4543'], [0.48, 0.93, '#5d4c47']] as const) b.mat(SURF.RIBBED, c).quad(on(s0, 0.12), on(s1, 0.12), on(s1, 0.98), on(s0, 0.98));
 }
 
 /** Nose towards +z, on the deck: white over blue, a pink line, blue lamps */
@@ -170,50 +249,23 @@ function ambulance(b: GeoBuilder): void {
   for (const s of [-1, 1]) for (const z of [-1.1, 1.15]) wheel(b, s * (w / 2 - 0.1), z, 0.3, 0.2, s, 8);
 }
 
-/** South of the canopy: the raised lawn with the palms behind its low grey wall, the red and white pylon, and the wing with the cream stair tower */
-function lawn(ctx: CampusContext): void {
+/** South of the canopy: the red and white pylon at the foot of the steps, and at the front's corner over the forecourt the cream stair tower */
+function corner(ctx: CampusContext): void {
   const b = ctx.chunks.neighboursSouth;
-  const g = ctx.chunks.ground;
-  const wall = AVENUE_WALLS.lawn;
-  b.mat(SURF.PLASTER, '#a9aaa6').wallAlong(wall, 0.3, 0, 0.72);
-  b.mat(SURF.CONCRETE, '#c4c2bb').wallAlong(wall, 0.42, 0.72, 0.08);
-  ctx.colliders.path('low', wall, 0.36, 0, 0.9);
-  ctx.thin.path('fence', wall, 0.36, 0, 4); // you stay on the footpath; the camera sees over
-  ctx.shade.skirt(wall, 0.7, 0.35, 0.065, false);
-  const back = avenueSide(-SECTION.wall - 4.4, 127, 153, 6.5);
-  g.mat(SURF.GRASS, '#6f9636').poly([...wall.slice(0, -1), ...[...back].reverse()], 0.62);
-  b.mat(SURF.LEAF, '#587f36').wallAlong(back, 0.5, 0, 1.2);
-  ctx.colliders.path('low', back, 0.5, 0, 1.2);
-  g.mat(SURF.PAVER, '#b7afa2').poly([...back, [-54, 153], [-53.6, 124]], 0.03);
-
-  // The red and white pylon stands at the foot of the steps
   const [px, pz] = atHospital(-HOSPITAL.half - 1.5, -1);
-  b.push(px, 0, pz, avenueAt(125).heading);
+  b.push(px, 0, pz, 0);
   b.mat(SURF.CONCRETE, '#8b8c8a').box(0, 0, 0, 1.3, 0.95, 0.7);
   b.mat(SURF.GLOSS, '#d9502f').box(0, 0.95, 0, 0.98, 4.5, 0.2);
   b.pop();
-  ctx.colliders.box('prop', px, pz, 1.3, 0.7, 0, 5.4, avenueAt(125).heading);
+  ctx.colliders.box('prop', px, pz, 1.3, 0.7, 0, 5.4);
 
-  // the wing's stair tower, a grid of white beams beside it, and two white cars before it
-  const [tx, tz, th] = [-52.6, 142.2, 16.2];
-  b.mat(SURF.PANEL, CREAM, 1.6).box(tx, 0, tz, 4.6, th, 4.2, { top: false });
-  ctx.colliders.box('building', tx, tz, 4.6, 4.2, 0, th);
+  const [tx, tz, th] = [-49, 130.2, 16.2];
+  b.mat(SURF.PANEL, CREAM, 1.6).box(tx, 0, tz, 4.6, th, 4.4, { top: false });
+  ctx.colliders.box('building', tx, tz, 4.6, 4.4, 0, th);
   b.mat(SURF.CURTAIN, '#4f7fd6', 37);
-  b.push(tx, 0, tz, Math.PI / 2);
-  pane(b, 0.9, 2, 0.9, 11.6, 2.33);
+  b.push(tx, 0, tz, 0);
+  pane(b, -0.9, 2, 0.9, 11.6, 2.23);
   b.pop();
-  b.mat(SURF.PLASTER, '#cfc4ae').box(tx, th, tz, 6.2, 0.3, 5.8, { bottom: true }).hipRoof(tx, th + 0.3, tz, 6.2, 5.8, 0.9);
-  ctx.shade.skirt([[tx - 2.3, tz - 2.1], [tx + 2.3, tz - 2.1], [tx + 2.3, tz + 2.1], [tx - 2.3, tz + 2.1]], 1.2, 0.45, 0.058);
-  for (const [x, z, rot] of [[-49.9, 133.6, 1.75], [-50.4, 137.4, 1.55]]) {
-    b.push(x, 0.04, z, rot);
-    car(b, '#eceef0');
-    b.pop();
-    ctx.colliders.box('car', x, z, 1.5, 3.4, 0, 1.4, rot);
-  }
-
-  // The blue board that shows the way, by the gate
-  const [wx, wz] = besideAvenue(151.6, -SECTION.wall - 1.9);
-  b.push(wx, 0, wz, avenueAt(151.6).heading + 0.5);
-  b.mat(SURF.GLOSS, '#2f62ab').box(0, 0.5, 0, 1.3, 4.4, 0.18);
-  b.pop();
+  b.mat(SURF.PLASTER, '#cfc4ae').box(tx, th, tz, 6.4, 0.3, 6, { bottom: true }).hipRoof(tx, th + 0.3, tz, 6.4, 6, 0.9);
+  ctx.shade.skirt([[tx - 2.3, tz - 2.2], [tx + 2.3, tz - 2.2], [tx + 2.3, tz + 2.2], [tx - 2.3, tz + 2.2]], 1.2, 0.45, 0.058);
 }

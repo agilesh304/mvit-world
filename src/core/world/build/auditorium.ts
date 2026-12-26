@@ -32,7 +32,8 @@ export const AUD = {
 };
 /** Half the length of the hall walls, in the same metres. The roof reaches 0.55 further */
 export const HALL_HALF = ((AUDITORIUM_SPEC.fins - 1) * AUDITORIUM_SPEC.finPitch) / AUDITORIUM_SPEC.scale / 2 - 0.55;
-const FIN_BLUE = '#34629f';
+/** Deep blue in 2014, sun and rain have washed it out to a violet grey (the user's balcony picture, December 2026) */
+const FIN_BLUE = '#8f919f';
 /** Walls of the corridor: warm tan below, cream panels above, ochre pilasters */
 const TAN = '#d3a064';
 /** Boys hostel dining hall: the tan block that closes the corridor at its east end */
@@ -175,7 +176,7 @@ export function buildAuditorium(ctx: CampusContext): void {
     b.pop();
   }
 
-  // Deep blue arched fins with a pale bracket at the shoulder
+  // Arched fins, their blue long faded, with a pale bracket at the shoulder
   const outer = auditoriumProfile(AUD.finBottomY, 0);
   const inner = auditoriumProfile(AUD.finBottomY, AUD.finDepth);
   const t = AUD.finThickness / 2;

@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { GeoBuilder, type P2 } from '../geo';
-import { ARCH_GATE, COLLEGE, GATE_SIDE, HOSPITAL, PLAZA, SECTION, atHospital, avenueAt, besideAvenue } from '../south/avenue';
+import { ARCH_GATE, COLLEGE, GATE_SIDE, HOSPITAL, atHospital, besideAvenue } from '../south/avenue';
 import { SHOP_FRONTS, shopAt } from '../south/shell';
 import { SOUTH_ART, SOUTH_SHEET } from '../south/signArt';
 
-/** The blue pylon on the gate's west planter: THANK YOU to whoever leaves. Its board is drawn in south.ts */
-export const THANKS_BOARD = { x: -52.1, z: 170.4, w: 1.36, y0: 0.6, h: 4.6 } as const;
+/** The blue pylon on the island between the gate's two ways out: THANK YOU to whoever leaves. Its board is drawn in south.ts */
+export const THANKS_BOARD = { x: -41.6, z: 180.2, rot: Math.PI - 0.3, w: 1.36, y0: 0.9, h: 4.6 } as const;
+
+/** The medical college's orange and white board at the north end of its plaza, seen from both ways down the avenue. Drawn in south.ts */
+export const MEDICAL_BOARD = { x: -20.4, z: 70.2, rot: 0, w: 1.1 } as const;
+/** WAY TO: at the tip of the palms' lawn, where the forecourt narrows to the avenue: it faces whoever comes in by the gate (the drive-through) */
+export const WAY_BOARD = (() => { const [x, z] = besideAvenue(135.2, -5.9); return { x, z, rot: -0.14 } as const; })();
 
 /** The printed faces of everything named south of the junction, a hair in front of the boards they are on: part of the campus's one signs' mesh */
 export function southSigns(): THREE.BufferGeometry {
@@ -26,16 +31,19 @@ export function southSigns(): THREE.BufferGeometry {
     face('gateEnglish', -(g0 + g1) / 2, y0, g1 - g0, y1 - y0, G.depth / 2 - 0.08);
     face('gateTamil', (g0 + g1) / 2, y0, g1 - g0, y1 - y0, G.depth / 2 - 0.08);
   });
-  at(HOSPITAL.x, HOSPITAL.z, HOSPITAL.rot, () => face('hospital', -1.8, HOSPITAL.floor + 2.68, 6.4, 0.45, -HOSPITAL.deep + 0.46));
-  at(COLLEGE.x, COLLEGE.z, COLLEGE.rot, () => face('college', 0, 3.12, 3.5, 0.5, 0.24));
-  at(-4.2, PLAZA.z1 + 0.3, Math.PI, () => face('nandhni', 0, 2.5, 2.4, 0.66, 0.05));
+  at(HOSPITAL.x, HOSPITAL.z, HOSPITAL.rot, () => face('hospital', HOSPITAL.axis, HOSPITAL.floor + 2.68, 6.4, 0.45, -HOSPITAL.deep + HOSPITAL.face + 0.1));
+  at(COLLEGE.x, COLLEGE.z, COLLEGE.rot, () => {
+    face('college', 0, 3.44, 4.2, 0.36, 0.39);
+    face('nandhni', -(COLLEGE.recess + 3.1), 3.6, 3.2, 0.7, 1.78);
+  });
+  const M = MEDICAL_BOARD;
+  for (const turn of [0, Math.PI]) at(M.x, M.z, M.rot + turn, () => face('medical', 0, 3.42, M.w - 0.04, 0.54, 0.11));
 
   const [px, pz] = atHospital(-HOSPITAL.half - 1.5, -1);
-  for (const turn of [0, Math.PI]) at(px, pz, avenueAt(125).heading + turn, () => face('pylon', 0, 0.97, 0.96, 4.46, 0.11));
-  const [wx, wz] = besideAvenue(151.6, -SECTION.wall - 1.9);
-  at(wx, wz, avenueAt(151.6).heading + 0.5, () => face('wayTo', 0, 0.52, 1.26, 4.36, 0.1));
+  for (const turn of [0, Math.PI]) at(px, pz, turn, () => face('pylon', 0, 0.97, 0.96, 4.46, 0.11));
+  at(WAY_BOARD.x, WAY_BOARD.z, WAY_BOARD.rot, () => face('wayTo', 0, 0.52, 1.26, 4.36, 0.1));
   const T = THANKS_BOARD;
-  at(T.x, T.z, Math.PI - 0.35, () => face('thanks', 0, T.y0 + 0.02, T.w - 0.04, T.h - 0.04, 0.1));
+  at(T.x, T.z, T.rot, () => face('thanks', 0, T.y0 + 0.02, T.w - 0.04, T.h - 0.04, 0.1));
 
   for (const s of SHOP_FRONTS) {
     const p = shopAt(s);

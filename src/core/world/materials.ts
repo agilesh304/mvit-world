@@ -4,6 +4,7 @@ import { SURF } from './geo';
 import { LAYOUT, floorY, units } from './build/mainBlock/footprint';
 import { FINISH, LOBBY_LIGHT } from './build/mainBlock/lobbyPlan';
 import { HANGING_FRAME, HANGING_GLSL, LOBBY_GLSL } from './lobbyShade';
+import { COLLEGE } from './south/avenue';
 import { CINE } from '../../teaser/cine';
 import { STONES, SURFACE_LAYERS, SURFACE_TILE_METRES, getFoliageAtlas, getLobbyMap, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
 
@@ -277,9 +278,10 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     vec3 inside = mix(vec3(0.010, 0.015, 0.018), vec3(0.036, 0.046, 0.050), smoothstep(0.0, 0.36, f.y) * h);
     inside = mix(inside, vec3(0.17, 0.12, 0.03), step(0.9, cHash(cell * 1.7 + 5.0)) * 0.6); // yellow lobby wall behind some panes
     float own = 1.0 - step(2.9, col.r + col.g + col.b);
-    inside = mix(inside, col * (0.32 + 0.4 * h) * mix(1.2, 0.7, f.y), own);
-    col = mix(inside, vec3(0.10, 0.12, 0.13), bars);
-    sGlass = (1.0 - bars) * mix(0.17, 0.25, own);
+    float dyed = smoothstep(0.34, 0.5, col.b - col.r); // the hospital's and the college's strong blue: its own colour more than the sky's
+    inside = mix(inside, col * mix(0.32 + 0.4 * h, 0.72 + 0.28 * h, dyed) * mix(1.2, 0.7, f.y), own);
+    col = mix(inside, mix(vec3(0.10, 0.12, 0.13), col * 0.3, dyed), bars);
+    sGlass = (1.0 - bars) * mix(mix(0.17, 0.25, own), 0.09, dyed);
     sRough = mix(0.08, 0.5, bars);
     sTilt = (vec3(h, cHash(cell.yx + 9.0), cHash(cell + 4.0)) - 0.5) * 0.06;
     float floorLit = step(0.35, cHash(vec2(cell.y, 3.0)));
@@ -548,6 +550,24 @@ const SURFACE_COLOR = /* glsl */ `
         sEmissive += vec3(1.0, 0.78, 0.5) * uNight * exp(-max(q.z, 0.0) / 3.4) * smoothstep(8.0, 2.0, abs(q.x)) * (0.12 + 0.88 * to) * (0.018 + 0.18 * max(n.y, 0.0) + col * 0.95)
           * smoothstep(${LOBBY_REACH.toFixed(1)}, ${(LOBBY_REACH - 8).toFixed(1)}, distance(cameraPosition, vec3(${LOBBY_LIGHT.door.x.toFixed(3)}, ${LOBBY_LIGHT.floor.toFixed(3)}, ${LOBBY_LIGHT.glass.toFixed(3)})));
       }
+    }
+    #endif
+    #if !defined(SURF_GROUND) && !defined(LOBBY_SHELL)
+    if (uNight > 0.01 && vSWorld.x > -20.2 && vSWorld.x < 3.0 && abs(vSWorld.z - ${COLLEGE.z.toFixed(1)}) < 18.0) { // the college stands in magenta light after dark (the user's film)
+      float front = smoothstep(-5.8, -5.3, vSWorld.x);
+      float side = abs(vSWorld.z - ${COLLEGE.z.toFixed(1)});
+      float up = clamp(vSWorld.y / 14.0, 0.0, 1.0);
+      // full on the portico, on the walls less and bluer the higher and the further out; bright again along the wings' eaves
+      float porchLit = smoothstep(9.6, 8.6, side) * smoothstep(-0.35, -0.6, vSWorld.x) * smoothstep(8.4, 7.6, vSWorld.y);
+      float eave = sid == ${SURF.PLASTER} ? smoothstep(10.4, 10.8, vSWorld.y) * step(7.2, side) : 0.0;
+      vec3 flood = mix(vec3(0.46, 0.035, 0.46), vec3(0.13, 0.04, 0.42), smoothstep(0.15, 0.9, up)) * (0.55 + 0.45 * exp(-side / 9.0));
+      flood = mix(flood, vec3(0.78, 0.015, 0.7) * (1.2 - 0.1 * vSWorld.y), porchLit);
+      flood = mix(flood, vec3(0.95, 0.1, 0.95), eave);
+      sEmissive *= mix(1.0, sid == ${SURF.CURTAIN} ? 0.05 : 0.3, front * max(step(4.4, vSWorld.y), step(9.6, side))); // few windows are lit up there, and not the tall ones
+      sEmissive += col * flood * uNight * front * (0.55 + 0.45 * max(-normalize(vSNormal).x, 0.0));
+      // and a thin line of it runs round the ponds, under their copings
+      float rim = smoothstep(0.02, 0.0, abs(vSWorld.y - 0.6) - 0.035) * (1.0 - front) * (1.0 - abs(vSNormal.y));
+      sEmissive += vec3(1.0, 0.12, 0.72) * uNight * rim * 0.9;
     }
     #endif
     // Warm spill from street lighting on everything near the ground at night

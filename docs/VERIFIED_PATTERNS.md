@@ -37,7 +37,7 @@ Measured in metres from `reference/1000129016.jpg` (about +-10%), drawn at `AUDI
 - Trusses stand close to the wall and lean **outward 24.5 degrees as they rise**. The round shoulder overhangs the hedges and is the widest
   point. Never splay the legs outward at the ground; never model a tent or a plain barrel.
 - Outline: leg line from `(z 5.95, y 1.0)`, circular shoulder `R 1.85` at `y 7.1`, then an almost flat crown.
-- 10 blue fins `#34629f`, 4.6 apart, with recessed corrugated cream bays, lattice trusses on ochre pedestals, one tie-beam per side.
+- 10 fins, blue in 2014 (`#34629f`), faded to a violet grey by December 2026 (`#8f919f`), 4.6 apart, with recessed corrugated cream bays, lattice trusses on ochre pedestals, one tie-beam per side.
 - Ochre-tan wall with darker ochre pilasters on the truss lines and louvred vents under the cream panels.
 - The space between wall and trusses on the avenue side is a **real veranda** (`AUD.veranda`): raised floor, steps in bays 1, 4 and 7, hanging
   lamps, dining hall across the far end (`DINING`) with its door sign and "No food waste" banner.

@@ -350,8 +350,9 @@ export const ROAD_SPLINES: SplineRoadSpec[] = [
     surface: 'concrete',
   },
   {
+    // past z 47 it is the avenue to the Arch Gate, drawn and paved by build/south.ts (south/avenue.ts keeps its measured line)
     id: 'west-road',
-    points: [[-31, 100], [-32, 66], [-34.2, 44], [-38.4, 30.5], [-42.6, 17], [-45.4, 2], [-46.4, -20], [-47, -61], [-47.2, -95], [-44.6, -125], [-40.6, -156], [-40, -200]],
+    points: [[-26.2, 99.1], [-26.2, 82], [-26.6, 74], [-28.7, 65.5], [-31.9, 56], [-34.2, 44], [-38.4, 30.5], [-42.6, 17], [-45.4, 2], [-46.4, -20], [-47, -61], [-47.2, -95], [-44.6, -125], [-40.6, -156], [-40, -200]],
     width: 5.6,
     samples: 64,
     surface: 'asphalt',
@@ -629,9 +630,10 @@ export const NORTH_HOSTEL_BLOCKS: BuildingSpec[] = [
 export const OTHER_BLOCKS: BuildingSpec[] = [
   // SMVEC academic block south of the gate road: L-shape with white roof pergolas
   { id: 'smvec-north', pts: [[25.2, 24], [52, 22.6], [52, 34], [36, 34], [28, 33.4], [25.6, 29.6]], floors: 4, wall: '#f3ebe6', accent: '#e3c8bd', roof: TILE, pergola: true },
-  { id: 'smvec-south', pts: rect(36, 34, 53, 88), floors: 5, wall: '#f3ebe6', accent: '#3f93a8', roof: TILE, pergola: true },
+  // it ends at the college's ring (south/shell.ts), where the satellite pictures have it
+  { id: 'smvec-south', pts: rect(36, 34, 53, 73.6), floors: 5, wall: '#f3ebe6', accent: '#3f93a8', roof: TILE, pergola: true },
   // Faces Central Park: cream and dusty rose, a tall strip of dark blue glass and a white portico (real-globe-park.jpg)
-  { id: 'smvec-canteen', pts: rect(0, 66, 28, 100), floors: 4, wall: '#efe2d2', accent: '#c98d85', roof: TILE, landmark: 'roseGlass' },
+  { id: 'smvec-canteen', pts: rect(0, 67.5, 28, 101.5), floors: 4, wall: '#efe2d2', accent: '#c98d85', roof: TILE, landmark: 'roseGlass' },
   // The hospitals beyond the west road, the college's ring and south wing: south/shell.ts, at their real places
   // East of the road, north of the hostels: the yellow block with the arched blue glass, then a white one
   { id: 'yellow-arch', pts: rect(64, -138, 79, -92), floors: 3, wall: '#f0e4c4', accent: '#d8b98a', roof: TILE, landmark: 'archedGlass' },
@@ -695,7 +697,7 @@ export const DISTRICTS: DistrictZone[] = [
   { id: 'pond', label: 'Campus Pond', center: [-17.5, 0, -98], radius: 19, teleportPos: [-3.4, 0.8, -90.6], teleportYaw: 1.1 },
   { id: 'central_park', label: 'Central Park', center: [0, 0, 42], radius: 23, teleportPos: [4.6, 0.8, 30.0], teleportYaw: Math.PI },
   { id: 'parking', label: 'West Parking', center: [-36, 0, -32], radius: 15, teleportPos: [-41.2, 0.8, -30.0], teleportYaw: -1.3 },
-  { id: 'avenue', label: 'Arch Gate Avenue', center: [-36, 0, 122], radius: 34, teleportPos: [-32.0, 0.9, 110], teleportYaw: 2.97 },
+  { id: 'avenue', label: 'Arch Gate Avenue', center: [-32, 0, 122], radius: 34, teleportPos: [-26.3, 0.9, 110], teleportYaw: 3.05 },
 ];
 
 export function detectDistrict(x: number, z: number): DistrictZone {

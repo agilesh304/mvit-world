@@ -309,7 +309,7 @@ import { newYearFunChecks } from './verify-newyearfun.checks';
 import { opsChecks } from './verify-ops.checks';
 import { southChecks, type AreaCalls } from './verify-south.checks';
 import { AVENUE_ANNEX } from '../src/core/world/layout';
-import { PLAZA, avenueAt } from '../src/core/world/south/avenue';
+import { FORECOURT_PALMS, avenueAt, avenueTrees } from '../src/core/world/south/avenue';
 import { xmasFunChecks, type FunBudget } from './verify-xmasfun.checks';
 import { createPlayableMesh } from '../src/core/world/playableMesh';
 import { playablesNow } from '../src/core/world/playables';
@@ -984,9 +984,10 @@ const buildings = solids.filter((s) => s.tag === 'building' || s.tag === 'audito
 for (const density of [1, 0.78, 0.65]) {
   const plan = buildFoliagePlan(context, density);
   const bad = { paving: 0, road: 0, building: 0, sightline: 0, pond: 0 };
+  const inBeds = [...avenueTrees(1).map((a) => [a.x, a.z] as const), ...FORECOURT_PALMS];
   const trees = [...plan.near, ...plan.far].map((p) => ({ ...p, crown: 1.9 * p.s })).concat(plan.palms.map((p) => ({ ...p, crown: 0.9 * p.s })));
   for (const t of trees) {
-    if (context.isPaved(t.x, t.z, 0.28) && !PLAZA.octagons.some(([x, z]) => x === t.x && z === t.z)) bad.paving++; // the college's planters stand on its paving
+    if (context.isPaved(t.x, t.z, 0.28) && !inBeds.some(([x, z]) => x === t.x && z === t.z)) bad.paving++; // the avenue's stand in pits in its brick, the forecourt's palms in its beds
     if (roadClearance(t.x, t.z) < 0.2) bad.road++;
     if (buildings.some((s) => distToSolid(t.x, t.z, s) < t.crown)) bad.building++;
     if (inGateSightline(t.x, t.z)) bad.sightline++;
