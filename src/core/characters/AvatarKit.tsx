@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { SEATED_LIFT, carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { useStore } from '../activities/store';
 import { emoteNow, greetMove, liveBody, playerEmote, playerWear, santaHat, standoffHat, waveNow } from '../presence/flair';
-import { emoteKind, stepEmoteShow } from '../presence/emotes';
+import { emoteCode, emoteKind, stepEmoteShow } from '../presence/emotes';
 import { newOldEmote, oldEmote } from './emotePose';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
 import { myGreeting } from '../presence/greetHere';
@@ -24,7 +24,8 @@ import { lookStage } from '../scenic/lookStage';
 import { CARD, cardRig, snapMode } from '../selfie/postcard';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 import { loungeWarmth } from '../world/vipCorner';
-import { BIKE, bikeLive } from '../world/bicycle';
+import { newTumble, tumbleAt } from '../ride/tumble';
+import { SEATS, bikeLive, ownKind } from '../world/bicycle';
 
 /** The capsule's centre floats this far above the ground when standing */
 export const PLAYER_REST_HEIGHT = 0.825;
@@ -47,6 +48,9 @@ interface StudentAvatarProps {
 const IDENTITY = new THREE.Matrix4();
 /** Ducked in Ground League: thighs level, so the body drops by the thigh's length */
 const CROUCH_DROP = 0.3;
+/** After a spill (ride/tumble.ts): on their knees, up, laughing it off */
+const _tumble = newTumble();
+const LAUGH = emoteCode('laugh');
 /**
  * Procedural locomotion (Ground League, and the landing everywhere):
  * - the arm hangs and swings with the walk; it snaps up to the aim for a splash or the zoom and comes down again right after (`raisedArm`)
@@ -258,7 +262,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
 
     kick.speed += (Math.min(16, Math.hypot(side, ahead)) - kick.speed) * (1 - Math.exp(-8 * dt));
     // on a cycle (world/bicycle.ts): up onto the saddle and down off it in about a third of a second; the legs pedal instead of striding
-    bikeLive.amount += ((bikeLive.on && !lg ? 1 : 0) - bikeLive.amount) * (1 - Math.exp(-11 * dt));
+    const ownRide = ownKind();
+    const spill = bikeLive.on && !lg && bikeLive.me.fall > 0 ? tumbleAt(bikeLive.me.fall, bikeLive.me.side, ownRide, _tumble) : null;
+    bikeLive.amount += ((bikeLive.on && !lg && (!spill || spill.seat) ? 1 : 0) - bikeLive.amount) * (1 - Math.exp(-11 * dt));
     const ride = bikeLive.amount < 0.005 ? 0 : bikeLive.amount;
     // stepping in to a partner for a move together (presence/greet.ts) is a walk too
     const target = ride > 0.5 ? 0 : isMovingRef.current ? (isRunningRef.current ? 1.25 : 0.85 * (0.45 + 0.55 * paceRef.current)) : greetMove.stepping ? 0.85 : 0;
@@ -280,7 +286,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     // Ground League: ducked or kneeling, the gear in the hand instead of a snack, the jersey taking the other team's colour
     league.crouch += ((lg ? (leagueBody.down ? 1 : leagueBody.crouch) : 0) - league.crouch) * (1 - Math.exp(-14 * dt));
     league.down += ((lg && leagueBody.down ? 1 : 0) - league.down) * (1 - Math.exp(-8 * dt));
-    const ducked = Math.max(sitRef.current, league.crouch, LOCOMOTION.landBend * landing);
+    const ducked = Math.max(sitRef.current, league.crouch, spill ? spill.crouch : LOCOMOTION.landBend * (bikeLive.on ? 0 : landing));
     // the old body has no pedals to reach: it sits, lifted to the saddle as onto a bench
     const oldRide = hero ? 0 : ride;
     // the aiming arm: up quickly, down gently (MatchScene keeps it up a moment after the last splash)
@@ -327,14 +333,16 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       league.lean = league.hip = 0;
       setAvatarLean(body, 0, null);
     }
-    const drop = CROUCH_DROP * (lg ? league.crouch : 0);
-    leagueBody.crouchShown = drop / CROUCH_DROP;
-    const dip = LOCOMOTION.landDrop * landing;
+    const drop = CROUCH_DROP * (lg ? league.crouch : spill ? spill.crouch : 0);
+    leagueBody.crouchShown = lg ? drop / CROUCH_DROP : 0;
+    const dip = bikeLive.on ? 0 : LOCOMOTION.landDrop * landing;
     if (body3.current) {
-      body3.current.position.y = -PLAYER_REST_HEIGHT - drop - dip + (BIKE.saddle[1] + SEATED_LIFT) * oldRide + (old ? old.hop : 0);
-      body3.current.rotation.x = 0.38 * league.down;
-      // and leans with the bike into a turn, about the line where its wheels meet the ground
-      body3.current.rotation.z = -bikeLive.roll * ride;
+      body3.current.position.y = -PLAYER_REST_HEIGHT - drop - dip + (SEATS[ownRide].top + SEATED_LIFT) * oldRide + (old ? old.hop : 0);
+      // and goes with what it sits on (its springs, its lean, over with it), about the line where the wheels meet the ground
+      body3.current.rotation.x = 0.38 * league.down + bikeLive.body.pitch * ride;
+      body3.current.rotation.z = bikeLive.body.roll * ride;
+      body3.current.position.x = spill ? spill.x : 0;
+      body3.current.position.z = spill ? spill.z : 0;
     }
     blob.position.y = 0.02 + drop + dip; // the shadow stays on the ground
     if (lg) {
@@ -387,9 +395,10 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
         ride,
         rideCrank: bikeLive.ride.crank,
         rideSteer: bikeLive.ride.steer,
-        emote: show.code,
-        emoteW: show.w,
-        emoteT: show.t,
+        rideKind: ownRide,
+        emote: spill && spill.laugh > 0 ? LAUGH : show.code,
+        emoteW: spill && spill.laugh > 0 ? spill.laugh : show.w,
+        emoteT: spill && spill.laugh > 0 ? spill.laughT : show.t,
       });
       if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
         const at = GREET_HAND[greet.kind];
@@ -466,7 +475,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     }
     setAvatarFade(body, 0, Math.max(0, fadeRef.current));
     setAvatarSit(body, 0, Math.max(ducked, 0.85 * oldRide));
-    blob.visible = fadeRef.current >= 0 && sitRef.current < 0.5; // a bench has a shadow of its own
+    blob.visible = fadeRef.current >= 0 && sitRef.current < 0.5 && !(bikeLive.on && bikeLive.amount > 0.5 && bikeLive.me.fall <= 0); // a bench has a shadow of its own, and so has whatever is ridden
     body.visible = fadeRef.current > 0.1; // the screen-door pattern only in passing, never as a lasting look
   });
 

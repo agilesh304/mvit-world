@@ -1,7 +1,9 @@
-import { RIDER } from '../world/bicycle';
+import type { MountId } from '../ride/drive';
+import { SEATS } from '../world/bicycle';
 
 /**
- * Riding doubles: a second player on the carrier over a cycle's back wheel (world/bikeMesh.ts builds the rack). No three.js; verify plays it.
+ * Riding doubles: a second player on the carrier over a cycle's back wheel (world/bikeMesh.ts builds the rack), on the back of a scooter's seat or on an
+ * auto's bench. No three.js; verify plays it.
  *
  * - **Hopping on**: walking, with a live rider within `HOP.reach` (2.5 m) who is stopped or rolling slowly (`HOP.slow`) and has nobody on
  *   the back yet, the action button offers *Hop on Back* (`hopTarget`).
@@ -34,37 +36,42 @@ export const HOP = {
 
 /** The carrier's top in the bike's own frame (bikeMesh.ts: the rack at y 0.62, 0.012 thick, centred at `BIKE.rear + 0.02`) */
 export const CARRIER = { y: 0.626, z: -0.46 } as const;
+/** The back seat of each: its top and how far back; `ahead`: they face the way it goes (an auto's bench), not its left */
+const BACK: Record<MountId, { y: number; z: number; ahead?: boolean }> = { cycle: CARRIER, scooter: { y: 0.83, z: -0.62 }, auto: { y: 0.68, z: -0.8, ahead: true } };
+export const backTop = (kind: MountId): number => BACK[kind].y;
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Where a rider's bike stands (its own origin, on the ground under the middle of the wheelbase), from the rider's body: as BikeLayer draws it */
-export function bikeUnder(x: number, z: number, yaw: number, out: { x: number; z: number }): { x: number; z: number } {
-  out.x = x + Math.sin(yaw) * RIDER.back;
-  out.z = z + Math.cos(yaw) * RIDER.back;
+export function bikeUnder(x: number, z: number, yaw: number, out: { x: number; z: number }, kind: MountId = 'cycle'): { x: number; z: number } {
+  out.x = x + Math.sin(yaw) * SEATS[kind].back;
+  out.z = z + Math.cos(yaw) * SEATS[kind].back;
   return out;
 }
 
 export interface SeatSpot {
   x: number;
   z: number;
-  /** the way the seated passenger faces: the bike's left */
+  /** the way the seated passenger faces: the bike's left (on an auto's bench, ahead) */
   yaw: number;
 }
 
 /** The passenger's place on the carrier of a bike standing at (bx, bz) with heading `yaw`, side-saddle, facing the bike's left (+X of its frame) */
-export function carrierSeat(bx: number, bz: number, yaw: number, out: SeatSpot): SeatSpot {
-  out.x = bx + Math.sin(yaw) * CARRIER.z;
-  out.z = bz + Math.cos(yaw) * CARRIER.z;
-  out.yaw = wrap(yaw + Math.PI / 2);
+export function carrierSeat(bx: number, bz: number, yaw: number, out: SeatSpot, kind: MountId = 'cycle'): SeatSpot {
+  const back = BACK[kind];
+  out.x = bx + Math.sin(yaw) * back.z;
+  out.z = bz + Math.cos(yaw) * back.z;
+  out.yaw = wrap(yaw + (back.ahead ? 0 : Math.PI / 2));
   return out;
 }
 
 /** Where the passenger steps down: beside the carrier on the bike's left (where the legs hang), a little behind it */
-export function stepOffSpot(bx: number, bz: number, yaw: number, out: { x: number; z: number }): { x: number; z: number } {
-  const back = CARRIER.z - HOP.off.back;
+export function stepOffSpot(bx: number, bz: number, yaw: number, out: { x: number; z: number }, kind: MountId = 'cycle'): { x: number; z: number } {
+  const back = BACK[kind].z - HOP.off.back;
+  const side = HOP.off.side + (kind === 'auto' ? 0.35 : 0);
   // the bike's left is +X of its frame: (cos yaw, -sin yaw) on the ground
-  out.x = bx + Math.sin(yaw) * back + Math.cos(yaw) * HOP.off.side;
-  out.z = bz + Math.cos(yaw) * back - Math.sin(yaw) * HOP.off.side;
+  out.x = bx + Math.sin(yaw) * back + Math.cos(yaw) * side;
+  out.z = bz + Math.cos(yaw) * back - Math.sin(yaw) * side;
   return out;
 }
 
@@ -76,6 +83,8 @@ export interface RiderLike {
   placed: boolean;
   away: boolean;
   ride: boolean;
+  /** what they ride */
+  mount?: MountId;
   rideOn: number;
   rideSpeed: number;
   pillion: boolean;
@@ -118,6 +127,7 @@ export const pillionLive = {
   rider: '',
   seat: { x: 0, z: 0, yaw: 0 } as SeatSpot,
   bike: { x: 0, y: 0, z: 0, yaw: 0 },
+  kind: 'cycle' as MountId,
 };
 
 /** The one other body this player is not kept apart from: the rider or passenger they ride with, until `until` (seconds, any clock) */

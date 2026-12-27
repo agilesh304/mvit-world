@@ -1,5 +1,5 @@
 import { createStore } from '../activities/store';
-import { DRIVE_SPECS } from './drive';
+import { DRIVE_SPECS, type FallWhy, type MountId } from './drive';
 import type { RideInput, RideRank, RideVehicleId, TrafficKind } from './rideRules';
 import type { Cue, StationId } from './roads';
 
@@ -59,7 +59,11 @@ export type RideNews =
   | { kind: 'goal'; station: StationId; errand: number; seconds: number; points: number }
   | { kind: 'bump'; vehicle: TrafficKind }
   | { kind: 'wall' }
-  | { kind: 'air'; points: number }
+  /** off the ground: what it earned, or (0, nobody counting) how long it lasted */
+  | { kind: 'air'; points: number; seconds?: number }
+  /** gone over, and back on: `line` picks which of the lines is said */
+  | { kind: 'fall'; why: FallWhy; line: number }
+  | { kind: 'up'; line: number }
   | { kind: 'low' }
   | { kind: 'over' };
 /** The last few, oldest first */
@@ -78,17 +82,35 @@ export function releaseRide(): void {
   rideInput.boost = false;
 }
 
-/** The HUD's buttons, answered by the scene; `leave` is App's (the curtain) */
+/** The HUD's buttons, answered by the scene; `leave` and `free` (out onto the campus with it, nobody waiting) are App's (the curtain) */
 export const rideActs = {
   start: (_vehicle: RideVehicleId) => {},
+  /** looked at on the sheet: it stands there */
+  choose: (_vehicle: RideVehicleId) => {},
+  free: (_vehicle: RideVehicleId) => {},
   again: () => {},
   view: () => {},
   leave: () => {},
 };
 
+// ---------------------------------------------------------------- riding about the campus (MountScene.tsx, ui/ride/MountHUD.tsx)
+export interface MountHudState {
+  kind: MountId;
+  view: RideView;
+  /** km/h */
+  speed: number;
+  boost: number;
+  boosting: boolean;
+}
+/** What the free ride's buttons show; null while nobody rides */
+export const mountHud = createStore<MountHudState | null>(null);
+export const mountActs = { view: () => {} };
+/** The thumb's (or the mouse's) own look about while riding, radians: + yaw to the left, + pitch up. It comes back by itself once let go */
+export const rideLook = { yaw: 0, pitch: 0, held: false };
+
 /** The dial: a scooter flat out reads 45, its boost some 65 */
 export const kmh = (v: number): number => Math.round(Math.abs(v) * 3.75);
-export const dialOf = (vehicle: RideVehicleId, v: number): number => Math.abs(v) / (DRIVE_SPECS[vehicle].boost * 1.12);
+export const dialOf = (vehicle: MountId, v: number): number => Math.abs(v) / (DRIVE_SPECS[vehicle].boost * 1.12);
 
 // ---------------------------------------------------------------- kept on the device
 const BEST = 'mvit_world_ride_best';

@@ -70,6 +70,10 @@ interface CampusHUDProps {
   sayOpen?: boolean;
   /** a cycle's bell (H), while riding one (it takes the Selfie chip's place: no selfies on a cycle) */
   onBell?: () => void;
+  /** it is a horn: a scooter or an auto */
+  honks?: boolean;
+  /** the view the button goes to, when it is not the walking one's next (riding: over the bars and from behind) */
+  nextMode?: CameraMode;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
   onToggleLowSpec: () => void;
   onTeleport: (district: DistrictZone) => void;
@@ -158,6 +162,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onSay,
   sayOpen = false,
   onBell,
+  honks = false,
+  nextMode,
   playerPosRef,
   onToggleLowSpec,
   onTeleport,
@@ -311,7 +317,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 e.currentTarget.blur(); // or Space would press it again instead of jumping
                 onCycleCamera();
               }}
-              aria-label={copy.hud.nextView(copy.views[cameraMode].label, copy.views[nextCameraMode(cameraMode)].label)}
+              aria-label={copy.hud.nextView(copy.views[cameraMode].label, copy.views[nextMode ?? nextCameraMode(cameraMode)].label)}
               title={copy.hud.viewKey(copy.views[cameraMode].hint)}
               className={isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[104px]'}
             >
@@ -349,12 +355,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                   e.currentTarget.blur();
                   onBell();
                 }}
-                aria-label={copy.cycle.bell}
-                title={copy.cycle.bell}
+                aria-label={honks ? copy.ride.hud.horn : copy.cycle.bell}
+                title={honks ? copy.ride.hud.horn : copy.cycle.bell}
                 className={isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}
               >
-                <span className="text-[16px] leading-none" aria-hidden="true">🔔</span>
-                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.cycle.bell}</span>}
+                <span className="text-[16px] leading-none" aria-hidden="true">{honks ? '📢' : '🔔'}</span>
+                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{honks ? copy.ride.hud.horn : copy.cycle.bell}</span>}
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[H]</span>}
               </button>
             )}

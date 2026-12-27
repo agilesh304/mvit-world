@@ -39,7 +39,7 @@ function wheel(part: Part, x: number, z: number, r: number, w: number, seg: numb
       const [a0, a1] = [(i / seg) * Math.PI * 2, ((i + 1) / seg) * Math.PI * 2];
       const p = (a: number, dx: number): P3 => [x + dx, r + Math.sin(a) * r, z + Math.cos(a) * r];
       const n = (a: number): P3 => [0, Math.sin(a), Math.cos(a)];
-      b.quad(p(a0, w / 2), p(a0, -w / 2), p(a1, -w / 2), p(a1, w / 2), undefined, [n(a0), n(a0), n(a1), n(a1)]);
+      b.quad(p(a0, -w / 2), p(a0, w / 2), p(a1, w / 2), p(a1, -w / 2), undefined, [n(a0), n(a0), n(a1), n(a1)]);
     }
   });
   for (const [rr, hex, out] of [[r, TYRE, 0], [r * 0.6, hub, 0.006]] as const) part(TINT.none, hex, (b) => {
@@ -178,6 +178,9 @@ function auto(part: Part, parked = false): void {
     }
     b.quad([0.57, 0.96, -1.14], [-0.57, 0.96, -1.14], [-0.57, 1.44, -1.14], [0.57, 1.44, -1.14]);
     b.quad([0.57, 1.44, -1.14], [-0.57, 1.44, -1.14], [-0.26, 1.75, -1.14], [0.26, 1.75, -1.14]);
+    // and its round corners
+    b.quad([0.57, 1.44, -1.14], [0.26, 1.75, -1.14], [0.48, 1.66, -1.14], [0.48, 1.66, -1.14]);
+    b.quad([-0.57, 1.44, -1.14], [-0.48, 1.66, -1.14], [-0.26, 1.75, -1.14], [-0.26, 1.75, -1.14]);
   });
   part(TINT.none, '#2b2a26', (b) => {
     // under the hood: its dark lining, and the bench behind
@@ -300,6 +303,11 @@ export function parkedVehicle(b: GeoBuilder, kind: 'scooter' | 'auto', paint: st
   }, true);
 }
 
+/** The same two by the piece, for whoever gives them bars that turn (world/mountMesh.ts): each piece in order, `tint` 1 where the paint goes */
+export function pieces(kind: 'scooter' | 'auto', part: (tint: number, hex: string, draw: (b: GeoBuilder) => void) => void): void {
+  (kind === 'scooter' ? scooter : auto)(part, true);
+}
+
 const BUILD: Record<TrafficKind, (part: Part) => void> = { scooter, auto, car, bus, bike: motorbike, cycle };
 
 const geometries: Partial<Record<TrafficKind, THREE.BufferGeometry>> = {};
@@ -347,7 +355,8 @@ export interface RideTraffic {
   placed: number;
 }
 
-function shadeGeometry(): THREE.BufferGeometry {
+/** The soft oval under a vehicle, one unit wide and long (world/mountMesh.ts lays it under what is ridden about the campus too) */
+export function shadeGeometry(): THREE.BufferGeometry {
   if (shades) return shades;
   // a rounded oblong, one unit wide and long: dark in the middle, nothing at the rim
   const g = new THREE.BufferGeometry();

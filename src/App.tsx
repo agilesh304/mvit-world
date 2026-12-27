@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { heroEnabled, heroKick } from './core/characters/heroRig';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
@@ -57,7 +57,7 @@ import { GIVE_GONE, GIVE_SECONDS, dropHeld, eatHeld, giveHeld, takeSnack } from 
 import { isDrink } from './core/canteen/heldSnack';
 import { DogLayer, type DogNews } from './core/world/DogLayer';
 import { BikeLayer } from './core/world/BikeLayer';
-import { RIDER, bikeLive, bikeNear, standBike, type RideStop } from './core/world/bicycle';
+import { SEATS as MOUNT_SEATS, MOUNTS, bikeLive, bikeNear, kindOf, ownKind, standBike, type RideStop } from './core/world/bicycle';
 import { DogBrain } from './core/world/dog';
 import { HORN_SPOT } from './core/world/pattani';
 import type { MatchReport, TwoVoices } from './core/data/types';
@@ -117,7 +117,9 @@ import { groundLeague, GROUND_LEAGUE_ID } from './core/league/groundLeague';
 import { classroom, CLASSROOM_ID } from './core/classroom/classroom';
 import { RIDE_ID, RIDE_PAID, campusRide, type RideOptions } from './core/ride/campusRide';
 import { RIDE_ARRIVAL, RIDE_SHADOW, RIDE_STAND } from './core/ride/stand';
-import { rideActs, rideReady } from './core/ride/rideLive';
+import { MOUNT, mountUp } from './core/ride/mount';
+import type { MountId } from './core/ride/drive';
+import { mountActs, mountHud, rideActs, rideInput, rideReady, type RideView } from './core/ride/rideLive';
 import { classActs, classReady, classView, dodgeHud, type ClassOptions } from './core/classroom/classroomState';
 import type { DodgeDuelSetup } from './core/classroom/dodgeDuelNet';
 import { LOOPBACK_ROOM } from './core/classroom/duelLoopback';
@@ -216,6 +218,11 @@ import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
 import { useSheetFocus } from './ui/hudFocus';
 import { startUpdateCheck, typingNow, updateDemoAllowed } from './core/pwa/updateCheck';
 import { UpdatePill } from './ui/UpdatePill';
+import { MountHUD } from './ui/ride/MountHUD';
+
+/** The picture and the sounds of riding about the campus, its own chunk. Without it (a dead connection) one rides all the same, seen by the follow camera */
+const loadMountScene = () => import('./core/ride/MountScene');
+const MountScene = lazy(() => loadMountScene().catch(() => ({ default: () => null })));
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -248,6 +255,7 @@ const TITLE_HOUR = '20:40';
 
 /** The page's link as the test links below read it: `?view=`, `?debug`, `?ride=`, `?id=` and `?dog=`. Empty on the live site, where they do nothing */
 const TEST_PARAMS = new URLSearchParams(typeof window !== 'undefined' && isPreviewHost() ? window.location.search : '');
+const MOUNT_VIEW: RideView | undefined = TEST_PARAMS.get('seen') === 'chase' ? 'chase' : TEST_PARAMS.get('seen') === 'first' ? 'first' : undefined;
 
 export function App() {
   const searchParams = useMemo(
@@ -388,7 +396,7 @@ export function App() {
   const [spot, setSpot] = useState<SpotAction | null>(null);
   /** On a West Parking cycle, and next to one that can be taken (world/bicycle.ts) */
   const [riding, setRiding] = useState(false);
-  const [bikeHere, setBikeHere] = useState(false);
+  const [bikeHere, setBikeHere] = useState<MountId | null>(null);
   /** Riding doubles (presence/pillion.ts): the rider whose back seat this player sits on, and the rider near enough to hop on behind */
   const [pillion, setPillion] = useState<string | null>(null);
   const [hopHere, setHopHere] = useState<string | null>(null);
@@ -461,7 +469,7 @@ export function App() {
       if (which === 'rush') return rideRef.current.enter();
       if (which === 'cricket') return cricketRef.current();
       if (which === 'postcard') return postcardRef.current();
-      if (which === 'ride') return cycleActs.current.mount();
+      if (which === 'ride' || which === 'ride-scooter' || which === 'ride-auto') return void cycleActs.current.mount();
       if (which === 'get-off') return cycleActs.current.end('off');
       if (which === 'hop-on') return pillionActs.current.on();
       if (which === 'hop-off') return pillionActs.current.off('off');
@@ -516,7 +524,7 @@ export function App() {
   }, [open]);
   const standAtCounter = useRef(() => {});
   /** The West Parking cycles (below): on and off, for the action button and E */
-  const cycleActs = useRef<{ mount: () => void; end: (stop: RideStop) => void }>({ mount: () => {}, end: () => {} });
+  const cycleActs = useRef<{ mount: (which?: number) => boolean; end: (stop: RideStop) => void }>({ mount: () => false, end: () => {} });
   const pillionActs = useRef<{ on: () => void; off: (why: 'off' | 'rider' | 'gone' | 'scene' | 'travel') => void }>({ on: () => {}, off: () => {} });
   const sleighActs = useRef<{ board: () => void; off: (why: 'off' | 'landed' | 'scene' | 'travel') => void; gift: () => void }>({ board: () => {}, off: () => {}, gift: () => {} });
   /** New Year's Celebrate bar (below) */
@@ -1632,7 +1640,7 @@ export function App() {
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [announced, hasArrived, titleOn, roaming, sayCopy]);
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? 'ride' : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : pongalOn && potPlace === 'at' && !seat && (!spot || spot === 'postcard') ? 'pongal' : (spot ?? (desk && atDesk && indoors && !seat ? (desk === 'daily' ? 'tomorrow' : 'parcel') : treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? (bikeHere === 'cycle' ? 'ride' : `ride-${bikeHere}`) : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : pongalOn && potPlace === 'at' && !seat && (!spot || spot === 'postcard') ? 'pongal' : (spot ?? (desk && atDesk && indoors && !seat ? (desk === 'daily' ? 'tomorrow' : 'parcel') : treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1714,28 +1722,37 @@ export function App() {
   // ---- The West Parking cycles (world/bicycle.ts, BikeLayer.tsx): Ride Cycle next to one, Get off (E) anywhere outdoors, and it stands where
   // it was left until you ride it again or go far from it. A scene of its own (a match, the classroom, an errand), a seat, a selfie, a
   // move together or a trip by the map takes the player off it first: nobody rides indoors
-  const mountBike = () => {
+  // The scooter and the auto by the Main Gate are the same thing with an engine (core/ride/mount.ts drives all of them, MountScene.tsx is their picture)
+  const mountBike = (which?: number): boolean => {
     const { x, z } = playerPosRef.current;
-    const b = bikeNear(x, z);
-    if (!b || onStage.current || bikeLive.on || pillionLive.on || sleighLive.on || seat) return;
+    const b = which === undefined ? bikeNear(x, z) : { ...(which === bikeLive.bike ? bikeLive.pose : standBike(which)), bike: which };
+    if (!b || onStage.current || bikeLive.on || pillionLive.on || sleighLive.on || seat) return false;
     sfx.unlock();
-    sfx.cycleOn();
+    thumbStick.release();
     if (bikeLive.bike !== b.bike) bikeLive.pose.y = 0; // off the stand, on the ground
     bikeLive.bike = b.bike;
     Object.assign(bikeLive.pose, { x: b.x, z: b.z, yaw: b.yaw });
+    mountUp();
     bikeLive.on = true;
     setRiding(true);
-    setBikeHere(false);
+    setBikeHere(null);
     setSelectedNpc(null);
-    if (once('cycle-on', 600)) sayCopy((c) => (touchHints ? c.cycle.touchOn : c.cycle.on));
+    const kind = kindOf(b.bike);
+    if (once(`${kind}-on`, 600)) sayCopy((c) => (kind === 'cycle' ? (touchHints ? c.cycle.touchOn : c.cycle.on) : (touchHints ? c.ride.free.touchOn : c.ride.free.on)[kind]));
+    return true;
   };
+  // next to one: its picture is fetched before anyone sits down
+  useEffect(() => {
+    if (bikeHere) loadMountScene().catch(() => {});
+  }, [bikeHere]);
   const endRide = (stop: RideStop) => {
     if (!bikeLive.on) return;
+    const kind = ownKind();
     bikeLive.on = false;
     setRiding(false);
     // across the map it goes back to the stand; for a scene it waits right here, and says so
     if (stop === 'travel') bikeLive.bike = -1;
-    else if (stop !== 'off' && stop !== 'selfie' && once('cycle-parked', 120)) sayCopy((c) => ({ title: c.cycle.parked, body: '' }));
+    else if (stop !== 'off' && stop !== 'selfie' && once('cycle-parked', 120)) sayCopy((c) => ({ title: kind === 'cycle' ? c.cycle.parked : c.ride.free.parked, body: '' }));
   };
   cycleActs.current = { mount: mountBike, end: endRide };
   // ---- Riding doubles (presence/pillion.ts): Hop on Back beside a live rider who is stopped or rolling slowly, Dismount any time. The rider
@@ -1828,17 +1845,32 @@ export function App() {
     }, 250 + Math.random() * 900);
   }, [onSleigh, sleigh]);
   useEffect(() => () => window.clearTimeout(sleighClash.current), []);
+  /** The horn's key and its chip on a laptop: the ride itself sounds it (ride/mount.ts, never faster than a thumb), and then `honked` */
   const ringBell = useCallback(() => {
     if (!bikeLive.on) return;
     sfx.unlock();
-    sfx.cycleBell();
-    // the others hear it and see it over your head; a bubble already up (or the pace) only lets it ring here
-    if (startSay(BELL)) sendActPacedRef.current('', BELL);
+    rideInput.horn++;
   }, []);
-  const onBikeBack = useCallback(() => {
-    if (once('cycle-back', 60)) sayCopy((c) => ({ title: c.cycle.back, body: '' }));
+  /** It has honked: the others hear it and see it over your head (a bubble already up, or the pace, only lets it sound here); the two students nearest turn
+   *  round with a hand up, a breath apart, and Biscuit, if near, has the last word */
+  const honked = useCallback((_kind: MountId) => {
+    if (startSay(BELL)) sendActPacedRef.current('', BELL);
+    if (!once('honk-heard', 2.4)) return;
+    const { x, z } = bikeLive.pose;
+    const gap = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z);
+    liveNpcPositionsRef.current
+      .filter((p) => gap(p) < MOUNT.heard)
+      .sort((p, q) => gap(p) - gap(q))
+      .slice(0, 2)
+      .forEach((p, i) => window.setTimeout(() => npcWavesBack(p.npc.id), 120 + i * 260));
+    if (gap(dog.pose) < MOUNT.heard + 3) dog.cue('horn', true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dog]);
+  const onBikeBack = useCallback((kind: MountId) => {
+    if (once('cycle-back', 60)) sayCopy((c) => ({ title: kind === 'cycle' ? c.cycle.back : c.ride.free.back, body: '' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sayCopy]);
+  const mountView = useStore(mountHud)?.view ?? null;
 
   const cutView = useMemo(() => createStore<CutView | null>(null), []);
   const ptInput = useRef<PtLayerInput>({ freedom: 'paused', eligible: false, alert: false, night: false, cut: null, skip: false, hold: null, freeze: false, lapOn: false, mood: { act: null, at: 0 } });
@@ -2424,7 +2456,8 @@ export function App() {
       openCurtainWhen(() => rideReady.get());
     });
   };
-  const leaveRide = () => {
+  /** `free`: Free Ride on the sheet. Behind the same curtain onto that one of the pair parked by the Main Gate, engine running, and the campus is theirs */
+  const leaveRide = (free?: 'scooter' | 'auto') => {
     if (swapping.current || sessionRef.current?.plugin.id !== RIDE_ID) return;
     swapping.current = true;
     thumbStick.release();
@@ -2435,6 +2468,14 @@ export function App() {
       setCurtain('held');
       const passed = sessionRef.current?.memory.passed === true;
       finish(passed ? { outcome: 'won', seconds: RIDE_PAID.seconds } : { outcome: 'left' });
+      if (free) {
+        const which = free === 'scooter' ? 3 : 4;
+        if (bikeLive.bike === which) bikeLive.bike = -1; // left somewhere earlier: it is back at the gate
+        const stand = standBike(which);
+        const [sx, sz] = [stand.x + Math.cos(stand.yaw) * 1.3, stand.z - Math.sin(stand.yaw) * 1.3];
+        movePlayer([sx, 1.0, sz], stand.yaw - Math.PI, true);
+        return openCurtainWhen(() => !rideReady.get() && near(sx, sz) && (bikeLive.on || cycleActs.current.mount(which)));
+      }
       movePlayer([...RIDE_ARRIVAL], Math.atan2(RIDE_ARRIVAL[0] - RIDE_STAND.x, RIDE_ARRIVAL[2] - RIDE_STAND.z), true);
       openCurtainWhen(() => !rideReady.get() && near(RIDE_ARRIVAL[0], RIDE_ARRIVAL[2]));
     });
@@ -2442,6 +2483,7 @@ export function App() {
   const rideRef = useRef({ enter: enterRide, leave: leaveRide });
   rideRef.current = { enter: enterRide, leave: leaveRide };
   rideActs.leave = () => rideRef.current.leave();
+  rideActs.free = (vehicle) => rideRef.current.leave(vehicle);
   // ---- Gully Cricket: Super Over (core/activities/superOver): at the batter's stumps on the Sports Ground's strip, if nothing else runs
   const cricketRef = useRef(() => {});
   cricketRef.current = () => {
@@ -2691,23 +2733,25 @@ export function App() {
         if (at) return later(800, () => show('friend'));
         bringTo(DESK_ARRIVAL.position, DESK_ARRIVAL.yaw, () => later(900, () => show(xmasFun.get() ? 'friend' : 'late')));
       });
-    // `?ride=0|1|2`: on that West Parking stand cycle; with `?at=x,z,yaw` it is ridden from there instead (shots of a ride round the campus)
-    const rideAsked = TEST_PARAMS.has('ride') ? Math.max(0, Math.min(2, Math.floor(Number(TEST_PARAMS.get('ride')) || 0))) : -1;
+    // `?ride=0|1|2`: on that West Parking stand cycle, 3 the parked scooter, 4 the auto; with `?at=x,z,yaw` it is ridden from there instead (shots of a ride round
+    // the campus); `&seen=chase|first`: seen from there
+    const rideAsked = TEST_PARAMS.has('ride') ? Math.max(0, Math.min(MOUNTS - 1, Math.floor(Number(TEST_PARAMS.get('ride')) || 0))) : -1;
     if (rideAsked >= 0 && !bench)
       later(1100, () => {
         if (asleepRef.current) return;
         const stand = standBike(rideAsked);
+        const back = MOUNT_SEATS[kindOf(rideAsked)].back;
         const yaw = at && at.length >= 3 ? at[2] + Math.PI : stand.yaw; // the body faces the camera's yaw plus a half turn
-        const [rx, rz] = at ? [at[0], at[1]] : [stand.x - Math.sin(yaw) * RIDER.back, stand.z - Math.cos(yaw) * RIDER.back];
+        const [rx, rz] = at ? [at[0], at[1]] : [stand.x - Math.sin(yaw) * back, stand.z - Math.cos(yaw) * back];
         if (!at) movePlayer([rx, 1.2, rz], yaw - Math.PI, true);
         whenAt(rx, rz, () =>
           later(300, () => {
             // set down under the player only once they are there (left far from them, a cycle goes back to its stand)
             if (at) {
               bikeLive.bike = rideAsked;
-              Object.assign(bikeLive.pose, { x: rx + Math.sin(yaw) * RIDER.back, y: 0, z: rz + Math.cos(yaw) * RIDER.back, yaw });
+              Object.assign(bikeLive.pose, { x: rx + Math.sin(yaw) * back, y: 0, z: rz + Math.cos(yaw) * back, yaw });
             }
-            cycleActs.current.mount();
+            cycleActs.current.mount(at ? rideAsked : undefined);
           }), 30000);
       });
     // `?bus=smvec` (a bus card's Share): straight to that bus in the yard, facing it, its card up
@@ -2896,7 +2940,8 @@ export function App() {
       setHeadingDeg(Math.round(heading) % 360);
       // aloft on the sleigh nothing on the ground is in reach
       setSpot(asleepRef.current || sleighLive.on ? null : spotNear(x, z));
-      setBikeHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && !sleighLive.on && bikeNear(x, z) !== null);
+      const near = !asleepRef.current && !bikeLive.on && !pillionLive.on && !sleighLive.on ? bikeNear(x, z) : null;
+      setBikeHere(near && kindOf(near.bike));
       // a live rider to hop on behind; on a back seat, a rider who got off, went in or left steps this player down
       setHopHere(!asleepRef.current && !bikeLive.on && !pillionLive.on && !sleighLive.on ? hopTarget(x, z, crowd.people.values()) : null);
       if (pillionLive.on) {
@@ -3054,7 +3099,12 @@ export function App() {
           />
           <GuardLayer watch={watch} input={guardInput} onEvents={onGuardEvents} onTap={tapGuard} />
           <DogLayer brain={dog} roaming={dogRoaming} onNear={setDogNear} onNews={onDogNews} onTap={tapDog} />
-          <BikeLayer high={quality.highDetail} onBack={onBikeBack} />
+          <BikeLayer high={quality.highDetail} shadows={quality.shadows} onBack={onBikeBack} />
+          {riding && (
+            <Suspense fallback={null}>
+              <MountScene shadows={quality.shadows} shirt={shirtOf(playerLookNow.get(), profile.style, profile.color)} skin={HAND_SKIN} view={MOUNT_VIEW} onHorn={honked} />
+            </Suspense>
+          )}
           <PlayableLayer list={rings} hidden={CINE || titleOn || !hasArrived || session !== null || seat !== null || cutOn || onSleigh} />
           <PtSirLayer brain={pt} input={ptInput} onEvents={onPtEvents} onSight={onPtSight} onCut={onPtCut} cutView={cutView} />
           {VIP_ON && <SheruLayer high={quality.highDetail} />}
@@ -3109,13 +3159,15 @@ export function App() {
       </KeyboardControls>
 
       <CampusHUD
-        cameraMode={cameraMode}
-        onCycleCamera={cycleCameraMode}
+        cameraMode={mountView ? (mountView === 'first' ? 'first' : 'third') : cameraMode}
+        nextMode={mountView ? (mountView === 'first' ? 'third' : 'first') : undefined}
+        onCycleCamera={mountView ? () => mountActs.view() : cycleCameraMode}
         visible={roaming && !hudHidden && !asleep && !selfieMode}
         onSelfie={selfieAllowed && !riding ? openCamera : undefined}
         plays={plays}
         onNudgeDone={nudging && !session && !seat && !riding && !pillion && !onSleigh ? nudgeDone : undefined}
-        onBell={riding && roaming ? ringBell : undefined}
+        onBell={riding && roaming && !(quality.isTouchDevice || forceTouch) ? ringBell : undefined}
+        honks={riding && ownKind() !== 'cycle'}
         playerPosRef={playerPosRef}
         district={district}
         indoors={indoors}
@@ -3163,8 +3215,8 @@ export function App() {
       <MobileControls
         arena={leagueOn}
         seated={seat !== null}
-        riding={riding || pillion !== null}
-        visible={roaming && !hudHidden && !lobbyOn && !selfieMode && (quality.isTouchDevice || forceTouch)}
+        riding={pillion !== null}
+        visible={roaming && !hudHidden && !lobbyOn && !selfieMode && !riding && (quality.isTouchDevice || forceTouch)}
         nearestNpc={asleep ? null : nearestNpc}
         onInteractNpc={setSelectedNpc}
         spot={shownSpot}
@@ -3175,6 +3227,8 @@ export function App() {
         kick={nearStone && !asleep}
         onKick={kickNow}
       />
+
+      {riding && <MountHUD visible={roaming && !hudHidden && !asleep && !selfieMode} isTouchDevice={quality.isTouchDevice || forceTouch} onOff={() => cycleActs.current.end('off')} />}
 
       {seat && (
         <SeatOverlay

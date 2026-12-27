@@ -25,7 +25,9 @@ import { cardRig } from '../selfie/postcard';
 import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
 import { greetingNear, myGreeting } from './greetHere';
 import type { Copy } from '../copy/dictionary';
-import { bikeLive } from '../world/bicycle';
+import { hornOf } from '../ride/rideSound';
+import { bikeLive, ownKind } from '../world/bicycle';
+import type { MountId } from '../ride/drive';
 import { sfx } from '../audio/sfx';
 
 /** Close enough to wave at: about 4 m (1 unit = 1.2 m) */
@@ -51,11 +53,11 @@ function snapNow(): SnapState | null {
 }
 
 /** An act (crowd.ts) in the reader's own voice: a line, a phrase, a greeting's offer or yes, a bell */
-export function actLine(t: Copy['person'], act: number): string {
+export function actLine(t: Copy['person'], act: number, mount: MountId = 'cycle'): string {
   if (act < QUICK_LINES) return t.lines[act] ?? '';
   if (act === BUMP) return '🤜🤛';
   if (act < PHRASE + PHRASES) return t.phrases[act - PHRASE] ?? '';
-  if (act === BELL) return t.bell;
+  if (act === BELL) return mount === 'cycle' ? t.bell : t.honk[mount];
   if (act === HOP_ACT) return t.hop;
   if (act === GIFT_ACT) return t.gift;
   if (act >= NY_LANTERN_ACT && act < NY_LANTERN_ACT + NY_WISHES) return t.ny.wishes[act - NY_LANTERN_ACT] ?? '';
@@ -158,9 +160,9 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
   useFrame(({ camera }, delta) => {
     // this screen's own bike while riding: a passenger on its back seat is seated on it as it is drawn (presence/pillion.ts)
     crowd.step(delta, bikeLive.on ? bikeLive.pose : null);
-    // a cycle's bell rung near you (crowd.act has just put it in): heard, a little softer than your own
+    // a cycle's bell or a scooter's or an auto's horn near you (crowd.act has just put it in): heard, a little softer than your own
     for (const p of crowd.people.values())
-      if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) sfx.cycleBell(true);
+      if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) hornOf(p.mount, 1);
     // somebody near has just begun a quick reaction: heard softly, and a shout at the Pongal pot boils it over here too
     for (const p of crowd.people.values()) {
       if (!p.emote || !p.placed || p.emoteAgo > Math.min(delta, 0.1) + 1e-4 || isMuted(p.card) || Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) > EMOTE_HEARD) continue;
@@ -170,7 +172,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
     }
     steerGreeting();
     steerEmote(liveNpcPositionsRef.current, camera.position);
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState()));
+    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState(), ownKind(), bikeLive.me.fall > 0));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);
@@ -225,7 +227,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
         >
           <Html center zIndexRange={[8, 0]} pointerEvents="none">
             <span className={`name-plate relative${isMuted(p.card) ? ' is-muted' : ''}`}>
-              {isMuted(p.card) ? null : reacts(p) ? <Bubble key={`${p.emote}${p.emoteTurn}`} text={emoteWord(t, p.emote, santa)} /> : p.saidAgo < SAY_SECONDS && <Bubble text={actLine(t, p.said)} />}
+              {isMuted(p.card) ? null : reacts(p) ? <Bubble key={`${p.emote}${p.emoteTurn}`} text={emoteWord(t, p.emote, santa)} /> : p.saidAgo < SAY_SECONDS && <Bubble text={actLine(t, p.said, p.mount)} />}
               {p.snapOn && <span key={p.snapAgo < SNAP_FLASH ? `flash${p.snapShots}` : 'up'} className={`name-plate-snap${p.snapAgo < SNAP_FLASH ? ' is-flash' : ''}`} aria-hidden>📸</span>}
               <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
               <span className="font-semibold">{p.card.name}</span>
@@ -237,7 +239,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
       {(mine || reaction) && !framing && (
         <group ref={own}>
           <Html zIndexRange={[9, 0]} pointerEvents="none">
-            {reaction ? <Bubble key={reaction.turn} text={emoteWord(t, reaction.code, santa)} /> : mine && <Bubble text={actLine(t, mine.act)} />}
+            {reaction ? <Bubble key={reaction.turn} text={emoteWord(t, reaction.code, santa)} /> : mine && <Bubble text={actLine(t, mine.act, ownKind())} />}
           </Html>
         </group>
       )}

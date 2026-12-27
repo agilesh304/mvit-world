@@ -1,7 +1,8 @@
 import type { AvatarStyle } from '../characters/avatarMesh';
 import { WEAR_MASK } from '../data/wardrobe';
 import { packLook, readLook } from '../data/look';
-import { BIKE_RETURN, RIDER, newRide, stepRide, type RideState } from '../world/bicycle';
+import type { MountId } from '../ride/drive';
+import { BIKE_RETURN, SEATS, newRide, stepRide, type RideState } from '../world/bicycle';
 import { HOP, bikeUnder, carrierSeat, type SeatSpot } from './pillion';
 import { EMOTE_HELD, EMOTE_KINDS, EMOTE_SEEN_GAP, newEmoteShow, stepEmoteShow, type EmoteShow, type EmoteState } from './emotes';
 
@@ -56,6 +57,13 @@ export const EMOTE = 512;
 export const EMOTE_TURN = 4096;
 /** On a cycle (world/bicycle.ts): the others draw the bike under them and the rider's pose. Clients from before it see a quick walker */
 export const RIDE = 65536;
+/**
+ * What is ridden, in the bench's place bits while riding (nobody rides seated): SEAT_SLOT's two bits, 0 a cycle, 1 the scooter, 2 the auto; and RIDE_DOWN while
+ * it lies on its side after a bend taken too fast. Clients from before it draw a cycle, upright
+ */
+export const MOUNT_BITS: readonly MountId[] = ['cycle', 'scooter', 'auto'];
+export const RIDE_DOWN = SEAT_BENCH;
+export const readMount = (bits: number): MountId => MOUNT_BITS[(bits >> 9) & 3] ?? 'cycle';
 /**
  * On somebody's back seat (presence/pillion.ts), with the sit bit: every screen seats them on the carrier of the rider it pairs them with.
  * Clients from before it see somebody sitting in the air behind a rider, and hubs from before it pass on only a sitter
@@ -137,11 +145,14 @@ export interface LivePerson {
   /** on a cycle: 0..1 of the rider on it (eased), its speed and turn as seen (eased), the wheels', crank's and bars' turn; and where they
    *  left it when they got off (it stands there until they ride again, or are BIKE_RETURN away) */
   ride: boolean;
+  /** what they ride (or last rode), and how long it has lain on its side (0: it is up) */
+  mount: MountId;
+  down: number;
   rideOn: number;
   rideSpeed: number;
   rideTurn: number;
   rideParts: RideState;
-  parked: { x: number; z: number; yaw: number } | null;
+  parked: { x: number; z: number; yaw: number; kind: MountId } | null;
   /** on somebody's back seat (PILLION), and whose: a rider's id, ME (this screen's own player) or null (no rider found: where they say) */
   pillion: boolean;
   pillionOf: string | null;
@@ -249,7 +260,7 @@ export function readPose(raw: unknown): PoseRow | null {
   if (Math.abs(x) > 400 || Math.abs(z) > 400 || y < -5 || y > 40) return null;
   return [x, y, z, yaw, bits & BITS];
 }
-export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false, sleighSeat = -1, sparkler = false, emote: EmoteState | null = null): PoseRow => {
+export const packPose = (x: number, y: number, z: number, yaw: number, hat: boolean, sit: boolean, snap: SnapState | null = null, seat: SeatState | null = null, ride = false, pillion = false, sleighSeat = -1, sparkler = false, emote: EmoteState | null = null, mount: MountId = 'cycle', down = false): PoseRow => {
   const r = (n: number) => Math.round(n * 100) / 100;
   const pose = snap && Number.isInteger(snap.pose) ? Math.min(2, Math.max(0, snap.pose)) : 0;
   const shots = snap && Number.isFinite(snap.shots) ? ((Math.trunc(snap.shots) % 4) + 4) % 4 : 0;
@@ -258,7 +269,7 @@ export const packPose = (x: number, y: number, z: number, yaw: number, hat: bool
   const bench = benched ? (seat.slot + 1) * SEAT_SLOT + (seat.bench + 1) * SEAT_BENCH : 0;
   const sleigh = sit && !ride && !pillion && Number.isInteger(sleighSeat) && sleighSeat >= 0 && sleighSeat < 6 ? SLEIGH + (sleighSeat + 1) * SLEIGH_SEAT : 0;
   const reaction = emote && !sit && !ride && Number.isInteger(emote.code) && emote.code > 0 && emote.code <= EMOTE_KINDS.length ? emote.code * EMOTE + (((Math.trunc(emote.turn) % 4) + 4) % 4) * EMOTE_TURN : 0;
-  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion || sleigh ? 0 : bench) + reaction + (ride && !sit ? RIDE : 0) + (pillion && sit && !ride ? PILLION : 0) + sleigh + (sparkler && !ride && !sleigh ? SPARKLER : 0)];
+  return [r(x), r(y), r(z), r(yaw), (hat ? 1 : 0) + (sit ? 2 : 0) + selfie + (pillion || sleigh ? 0 : bench) + reaction + (ride && !sit ? RIDE + MOUNT_BITS.indexOf(mount) * SEAT_SLOT + (down ? RIDE_DOWN : 0) : 0) + (pillion && sit && !ride ? PILLION : 0) + sleigh + (sparkler && !ride && !sleigh ? SPARKLER : 0)];
 };
 /** The sleigh seat in a place's bits (0..5), or -1 */
 export function readSleighSeat(bits: number): number {
@@ -289,6 +300,7 @@ export interface RiderPose {
   x: number;
   z: number;
   yaw: number;
+  kind?: MountId;
 }
 const _bike = { x: 0, z: 0 };
 const _seat: SeatSpot = { x: 0, z: 0, yaw: 0 };
@@ -354,7 +366,7 @@ export class LiveCrowd {
         const spare = [...this.people.values()].find((p) => p.heldUntil && !ids.has(p.id));
         if (spare) this.people.delete(spare.id);
       }
-      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, emote: 0, emoteTurn: 0, emoteAgo: 1e9, emoteShow: newEmoteShow(), inMatch: false, heldUntil: 0 });
+      if (this.people.size < this.cap) this.people.set(id, { fromX: 0, fromZ: 0, seg: 0, segDur: 0, gap: GLIDE.firstGap, heardAt: this.clock, speed: 0, id, card, x: 0, y: 0, z: 0, yaw: 0, to: [0, 0, 0, 0, 0], placed: false, away: false, hat: false, sit: false, stride: 0, phase: 0, waved: 1e9, snap: 0, snapOn: false, snapPose: 0, snapStick: false, snapShots: 0, snapAgo: 1e9, said: -1, saidAgo: 1e9, bench: -1, slot: -1, ride: false, mount: 'cycle', down: 0, rideOn: 0, rideSpeed: 0, rideTurn: 0, rideParts: newRide(), parked: null, pillion: false, pillionOf: null, sleighSeat: -1, sparkler: false, emote: 0, emoteTurn: 0, emoteAgo: 1e9, emoteShow: newEmoteShow(), inMatch: false, heldUntil: 0 });
     }
   }
 
@@ -450,8 +462,13 @@ export class LiveCrowd {
     p.slot = seat ? seat.slot : -1;
     // off the cycle: it stays where they got off it (under them, a bike's length ahead of the hips), until they ride again
     const riding = (row[4] & RIDE) !== 0 && !p.sit;
-    if (p.ride && !riding && !first) p.parked = { x: row[0] + Math.sin(row[3]) * RIDER.back, z: row[2] + Math.cos(row[3]) * RIDER.back, yaw: row[3] };
-    if (riding) p.parked = null;
+    if (p.ride && !riding && !first) p.parked = { x: row[0] + Math.sin(row[3]) * SEATS[p.mount].back, z: row[2] + Math.cos(row[3]) * SEATS[p.mount].back, yaw: row[3], kind: p.mount };
+    if (riding) {
+      p.parked = null;
+      p.mount = readMount(row[4]);
+      if (!(row[4] & RIDE_DOWN)) p.down = 0;
+      else if (p.down === 0) p.down = 1e-3;
+    } else p.down = 0;
     p.ride = riding;
     p.pillion = p.sit && (row[4] & PILLION) !== 0;
     if (!p.pillion) p.pillionOf = null;
@@ -465,11 +482,11 @@ export class LiveCrowd {
 
   /** The back seat of rider `id` (ME: `me`, this screen's own bike) as this screen draws the bike, into `out`; null if they do not ride */
   seatOf(id: string, me: RiderPose | null, out: SeatSpot): SeatSpot | null {
-    if (id === ME) return me ? carrierSeat(me.x, me.z, me.yaw, out) : null;
+    if (id === ME) return me ? carrierSeat(me.x, me.z, me.yaw, out, me.kind) : null;
     const r = this.people.get(id);
     if (!r || !r.placed || r.away || !r.ride || r.pillion) return null;
-    bikeUnder(r.x, r.z, r.yaw, _bike);
-    return carrierSeat(_bike.x, _bike.z, r.yaw, out);
+    bikeUnder(r.x, r.z, r.yaw, _bike, r.mount);
+    return carrierSeat(_bike.x, _bike.z, r.yaw, out, r.mount);
   }
 
   /**
@@ -563,8 +580,9 @@ export class LiveCrowd {
       p.speed += (Math.hypot(p.x - px, p.z - pz) / dt - p.speed) * ks;
       const speed = p.speed;
       p.rideOn = Math.min(1, Math.max(0, p.rideOn + ((p.ride ? 1 : -1) * dt) / RIDE_BLEND));
-      p.rideSpeed += ((p.ride ? Math.min(12, speed) : 0) - p.rideSpeed) * (1 - Math.exp(-6 * dt));
+      p.rideSpeed += ((p.ride ? Math.min(18, speed) : 0) - p.rideSpeed) * (1 - Math.exp(-6 * dt));
       p.rideTurn += (turned / dt - p.rideTurn) * (1 - Math.exp(-6 * dt));
+      if (p.down > 0) p.down += dt;
       if (p.ride) stepRide(p.rideParts, dt, p.rideSpeed, p.rideTurn, p.rideSpeed > 0.4);
       if (p.parked && Math.hypot(p.parked.x - p.x, p.parked.z - p.z) > BIKE_RETURN) p.parked = null;
       const goal = speed < 0.25 || p.sit || p.ride ? 0 : Math.min(1.25, 0.35 + speed * 0.14);

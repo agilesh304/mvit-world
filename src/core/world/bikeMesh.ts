@@ -227,12 +227,13 @@ const _pos = new THREE.Vector3();
 const _rot = new THREE.Quaternion();
 const _roll = new THREE.Quaternion();
 const _one = new THREE.Vector3(1, 1, 1);
+const X = new THREE.Vector3(1, 0, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const _c = new THREE.Color();
 
-/** Instance `i`: a bike at (x, y, z) facing `yaw`, leaning `roll` to its left, its parts as `ride`, painted BIKE_PAINT[paint] */
-export function placeBike(b: BikeMesh, i: number, x: number, y: number, z: number, yaw: number, roll: number, steer: number, wheel: number, crank: number, stand: number, paint: number): void {
-  _rot.setFromAxisAngle(UP, yaw).multiply(_roll.setFromAxisAngle(Z, -roll));
+/** Instance `i`: a bike at (x, y, z) facing `yaw`, leaning `roll` to its left, its nose down by `pitch`, its parts as `ride`, painted BIKE_PAINT[paint] */
+export function placeBike(b: BikeMesh, i: number, x: number, y: number, z: number, yaw: number, roll: number, steer: number, wheel: number, crank: number, stand: number, paint: number, pitch = 0): void {
+  _rot.setFromAxisAngle(UP, yaw).multiply(_roll.setFromAxisAngle(X, pitch)).multiply(_roll.setFromAxisAngle(Z, -roll));
   b.mesh.setMatrixAt(i, _m.compose(_pos.set(x, y, z), _rot, _one));
   b.ride.setXYZW(i, steer, wheel, crank, stand);
   _c.set(BIKE_PAINT[((paint % BIKE_PAINT.length) + BIKE_PAINT.length) % BIKE_PAINT.length]);

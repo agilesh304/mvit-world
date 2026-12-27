@@ -2,11 +2,14 @@ import type { RideGround, Wall } from './rideGround';
 
 /**
  * A scooter or an auto as a thing with weight, driven by nobody but the player: throttle and brake, handlebars, tyres that hold only so much, a
- * scooter that turns because it leans and an auto that rolls the other way, springs over each axle that a kerb or a speed breaker throws up, and
- * bodywork that glances off a wall and swings round. Nothing here knows the road. Pure numbers, stepped at `STEP` or finer, so it rides the same at 20 and
+ * scooter that turns because it leans and an auto that rolls the other way, axles that a speed breaker taken at speed throws clear of the road, and
+ * bodywork that glances off a wall and swings round. Ask for more than the tyres have and they let go: a squeal and a shake first, then over it goes, a
+ * slide, a moment on the ground, and up again. Nothing here knows the road. Pure numbers, stepped at `STEP` or finer, so it rides the same at 20 and
  * at 120 pictures a second (the page and `npm run verify` step the very same thing). Units are the campus's (1.2 m), + is to the left for every angle
  */
 export type RideVehicleId = 'scooter' | 'auto';
+/** Everything on the campus with a saddle or a driver's seat: the cycles of the West Parking ride on the same rules */
+export type MountId = 'cycle' | RideVehicleId;
 export interface DriveSpec {
   /** units per second: flat out, and with the boost */
   cruise: number;
@@ -28,14 +31,23 @@ export interface DriveSpec {
   base: number;
   width: number;
   length: number;
-  /** a bus gives way less than a cycle: how much of a knock it takes itself */
+  /** its weight against everyone else's: how much of a knock it takes itself (rideRules.ts TRAFFIC has the others') */
   mass: number;
   leans: boolean;
+  /** up to this pace full bars never ask for more than the tyres have; flat out with the boost they ask for this much more */
+  safe: number;
+  wild: number;
+  /** how much of a hump's slope it is thrown up by, and the most, units per second */
+  hop: number;
+  leap: number;
+  /** into something solid harder than this, whoever sits on it does not stay on it */
+  thrown: number;
 }
-export const DRIVE_SPECS: Record<RideVehicleId, DriveSpec> = {
-  scooter: { cruise: 12, boost: 17, accel: 9.4, brake: 15.5, coast: 1.7, reverse: 2.4, grip: 14, lock: 0.52, answer: 11, spring: 92, damp: 14.5, base: 1.15, width: 0.62, length: 1.8, mass: 1, leans: true },
+export const DRIVE_SPECS: Record<MountId, DriveSpec> = {
+  cycle: { cruise: 6.2, boost: 8.8, accel: 4.6, brake: 9.5, coast: 0.7, reverse: 1.4, grip: 10.5, lock: 0.52, answer: 10, spring: 80, damp: 13, base: 0.94, width: 0.5, length: 1.7, mass: 0.6, leans: true, safe: 6.3, wild: 0.36, hop: 1.5, leap: 4.6, thrown: 7.4 },
+  scooter: { cruise: 12, boost: 17, accel: 9.4, brake: 15.5, coast: 1.7, reverse: 2.4, grip: 14, lock: 0.52, answer: 11, spring: 92, damp: 14.5, base: 1.15, width: 0.62, length: 1.8, mass: 1, leans: true, safe: 8.6, wild: 0.48, hop: 0.92, leap: 5, thrown: 10.2 },
   // three wheels and a hood: slower to get going, slower to stop, and it leans out of a bend until a wheel comes up
-  auto: { cruise: 11.2, boost: 15.6, accel: 7.2, brake: 12.5, coast: 1.5, reverse: 2.6, grip: 11, lock: 0.46, answer: 7.5, spring: 46, damp: 7.6, base: 1.6, width: 1.16, length: 2.5, mass: 2.1, leans: false },
+  auto: { cruise: 11.2, boost: 15.6, accel: 7.2, brake: 12.5, coast: 1.5, reverse: 2.6, grip: 11, lock: 0.46, answer: 7.5, spring: 46, damp: 7.6, base: 1.6, width: 1.16, length: 2.5, mass: 2.6, leans: false, safe: 7.8, wild: 0.46, hop: 0.76, leap: 4.2, thrown: Infinity },
 };
 
 export const DRIVE = {
@@ -45,13 +57,18 @@ export const DRIVE = {
   steer: { over: 5.6, back: 8.5, calm: 0.9 },
   /** off the paving: how much of the grip and of the pace is left */
   grass: { grip: 0.62, pace: 0.56 },
-  /** full bars ask for this much of what the tyres have: they sing, and slide only under the brake or on grass */
-  bold: 0.98,
+  /** full bars ask for this much of what the tyres have, up to the pace that is safe; past it more and more (`wild`) */
+  bold: 0.94,
+  /** asked for more than they have, the tyres let go: how fast per hundredth over, how fast they take hold again, what the brake, the grass, an edge and a
+   *  crooked landing add. At 1 it goes over */
+  risk: { rate: 11, back: 1.5, brake: 0.12, grass: 1.3, edge: 0.4, crooked: 0.3 },
+  /** over: until when it slides, lies there, and stands again; the drag along the road; and for so long after it nothing can go wrong */
+  fall: { lie: 1.35, up: 2.35, drag: 12, sure: 1.4 },
   /** what a scooter's lean is worth: the tangent of it times this is the bend it holds */
   leanG: 20,
   gravity: 16,
-  /** the most a kerb and a hump throw the axle up, units per second */
-  kick: { kerb: 1.7, hump: 3 },
+  /** the most a kerb throws the axle up, units per second */
+  kerb: 2,
   /** off a wall: how much comes back, and what the rub along it costs */
   bounce: 0.22,
   rub: 0.3,
@@ -99,18 +116,31 @@ export interface Drive {
   skid: number;
   push: number;
   grass: boolean;
+  /** what the bars ask of the tyres, 1 = all they have; how near they are to letting go, 1 = gone */
+  load: number;
+  risk: number;
+  /** seconds since it went over (0: it is up), onto which side (+1 left), and the seconds left in which it cannot again */
+  fall: number;
+  side: 1 | -1;
+  sure: number;
 }
 
+/** What sent it over: a bend, an edge in a bend, something solid, someone heavier */
+export type FallWhy = 'bend' | 'edge' | 'wall' | 'knock';
 export type DriveEvent =
   /** against something solid, this hard (units per second into it), on which side (+1 left) */
   | { kind: 'wall'; hard: number; side: 1 | -1 }
   /** a kerb or a hump under the wheels */
   | { kind: 'jolt'; hard: number }
   /** down again after so long in the air */
-  | { kind: 'land'; seconds: number; hard: number };
+  | { kind: 'land'; seconds: number; hard: number }
+  /** over it goes, that fast; and up again, ready */
+  | { kind: 'fall'; why: FallWhy; side: 1 | -1; pace: number }
+  | { kind: 'up' };
 
 export const newDrive = (x: number, z: number, yaw: number): Drive => ({
   x, z, yaw, vx: 0, vz: 0, yawRate: 0, spin: 0, steer: 0, gas: 0, lean: 0, leanV: 0, yf: 0, yr: 0, vf: 0, vr: 0, air: 0, held: 0, quiet: 0, speed: 0, slip: 0, skid: 0, push: 0, grass: false,
+  load: 0, risk: 0, fall: 0, side: 1, sure: 0,
 });
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -120,6 +150,7 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 const _walls: Wall[] = [];
+const NO_HANDS: DriveInput = { steer: 0, gas: 0, brake: 0, boost: false };
 
 /** A push at `arm` units ahead of the middle, along (nx, nz): what a wall and another vehicle both do */
 export function knock(d: Drive, spec: DriveSpec, nx: number, nz: number, into: number, arm: number, share = 1): void {
@@ -131,7 +162,26 @@ export function knock(d: Drive, spec: DriveSpec, nx: number, nz: number, into: n
   d.spin = clamp(d.spin + ((turn * j) / inertia) * 0.62, -3.4, 3.4);
 }
 
+/** The bend full bars ask for at that pace, as 1 / radius: the lock's when slow, then what the tyres have, and past the safe pace more than that */
+export const bendOf = (spec: DriveSpec, pace: number, hold = 1): number => Math.min(spec.lock, (spec.grip * hold * askOf(spec, pace)) / Math.max(0.01, pace * pace));
+/** What full bars ask of the tyres at that pace, 1 = all they have */
+export const askOf = (spec: DriveSpec, pace: number): number => DRIVE.bold + spec.wild * Math.max(0, Math.min(1.1, (pace - spec.safe) / (spec.boost - spec.safe)));
+
+/** Over it goes. Nothing the hands do counts until it stands again */
+export function topple(d: Drive, why: FallWhy, side: 1 | -1, events: DriveEvent[]): void {
+  if (d.fall > 0 || d.sure > 0) return;
+  d.fall = 1e-4;
+  d.side = side;
+  d.risk = 0;
+  d.spin = clamp(d.spin + d.yawRate * 0.8 + side * 0.5, -3, 3);
+  events.push({ kind: 'fall', why, side, pace: Math.hypot(d.vx, d.vz) });
+}
+/** How far over it lies, 0 up .. 1 on its side */
+export const overAt = (fall: number): number => (fall <= 0 ? 0 : smooth(0, 0.34, fall) * (1 - smooth(DRIVE.fall.lie, DRIVE.fall.up - 0.25, fall)));
+
 function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: number, events: DriveEvent[]): void {
+  const fallen = d.fall > 0;
+  if (fallen) i = NO_HANDS;
   const [s0, c0] = [Math.sin(d.yaw), Math.cos(d.yaw)];
   let u = d.vx * s0 + d.vz * c0;
   let w = d.vx * c0 - d.vz * s0;
@@ -149,7 +199,12 @@ function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: nu
 
   // ---- along: the engine up to its top, the brake, and backing up once it has stood
   const was = u;
-  if (down) {
+  if (fallen) {
+    // on its side it only slides, any way it was going, till the road has stopped it
+    const slide = Math.max(0, 1 - (DRIVE.fall.drag * h) / Math.max(1e-3, Math.hypot(u, w)));
+    u *= slide;
+    w *= slide;
+  } else if (down) {
     const top = (i.boost ? spec.boost : spec.cruise) * (d.grass ? DRIVE.grass.pace : 1);
     let a = 0;
     if (i.brake > 0.03) {
@@ -172,26 +227,46 @@ function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: nu
 
   // ---- round: a scooter follows its lean, an auto its front wheel
   const pace = Math.abs(u);
-  const most = Math.min(spec.lock, (spec.grip * hold * DRIVE.bold) / Math.max(0.01, u * u));
-  const bend = -d.steer * most;
-  if (spec.leans) {
-    const to = clamp(Math.atan((bend * u * u) / DRIVE.leanG), -0.72, 0.72);
+  const bend = -d.steer * bendOf(spec, pace, hold);
+  const { risk } = DRIVE;
+  d.sure = Math.max(0, d.sure - h);
+  d.load = Math.abs(d.steer) * (pace * pace * spec.lock < spec.grip * hold * DRIVE.bold ? (pace * pace * spec.lock) / (spec.grip * hold) : askOf(spec, pace));
+  if (down && !fallen) {
+    const asked = d.load * (pace > spec.safe ? 1 + risk.brake * i.brake : 1);
+    d.risk = asked > 1 && d.sure <= 0 ? d.risk + (asked - 1) * risk.rate * (d.grass ? risk.grass : 1) * h : Math.max(0, d.risk - risk.back * h);
+  }
+  // past half of the way there it shakes in the hands
+  const shiver = d.risk > 0.4 ? Math.sin((d.x + d.z) * 9) * (d.risk - 0.4) * 0.11 : 0;
+  if (fallen) {
+    d.leanV = 0;
+    d.lean += (d.side * overAt(d.fall) * (spec.leans ? 1.36 : 1.3) - d.lean) * (1 - Math.exp(-(d.fall < DRIVE.fall.lie ? 15 : 9) * h));
+  } else if (spec.leans) {
+    const to = clamp(Math.atan((bend * u * u) / DRIVE.leanG), -0.76, 0.76) + shiver;
     d.leanV += ((to - d.lean) * spec.spring - d.leanV * spec.damp) * h;
   } else {
     // out of the bend; past nine tenths of what it holds the inner wheel comes up
     const g = clamp((bend * u * u) / spec.grip, -1.2, 1.2);
-    const to = -g * 0.095 - Math.sign(g) * Math.max(0, Math.abs(g) - 0.86) * 0.62;
+    const to = -g * 0.095 - Math.sign(g) * (Math.max(0, Math.abs(g) - 0.86) * 0.62 + Math.min(1, d.risk) * 0.3) + shiver;
     d.leanV += ((to - d.lean) * spec.spring - d.leanV * spec.damp) * h;
   }
-  d.lean = clamp(d.lean + d.leanV * h, -0.85, 0.85);
-  if (down) {
+  if (!fallen) d.lean = clamp(d.lean + d.leanV * h, -0.85, 0.85);
+  if (d.risk >= 1) topple(d, 'bend', d.lean < 0 ? -1 : 1, events);
+  if (fallen) {
+    d.yawRate *= Math.exp(-9 * h);
+    d.fall += h;
+    if (d.fall >= DRIVE.fall.up) {
+      Object.assign(d, { fall: 0, risk: 0, lean: 0, leanV: 0, vx: 0, vz: 0, spin: 0, yawRate: 0, steer: 0, gas: 0, speed: 0, slip: 0, held: 0, sure: DRIVE.fall.sure });
+      events.push({ kind: 'up' });
+      return;
+    }
+  } else if (down) {
     const byLean = spec.leans ? smooth(2.6, 7, pace) : 0;
     const want = bend * u * (1 - byLean) + (byLean > 0 ? ((DRIVE.leanG * Math.tan(d.lean)) / Math.max(2.6, u)) * byLean : 0);
     // hard on the brake in a bend the tail comes round
     const tail = 1 + 0.32 * i.brake * smooth(5, 10, pace);
     d.yawRate += (want * tail - d.yawRate) * (1 - Math.exp(-spec.answer * h));
   }
-  d.spin *= Math.exp(-5.2 * h);
+  d.spin *= Math.exp(-(fallen ? 2.6 : 5.2) * h);
   d.yaw += (d.yawRate + d.spin) * h;
 
   // ---- the tyres: what goes sideways is held, up to their grip; a braking tyre has less to give
@@ -199,7 +274,7 @@ function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: nu
   const [vx, vz] = [u * s0 + w * c0, u * c0 - w * s0];
   u = vx * s1 + vz * c1;
   w = vx * c1 - vz * s1;
-  if (down) {
+  if (down && !fallen) {
     const left = spec.grip * hold * Math.sqrt(1 - Math.pow(0.78 * (pace > 2 ? i.brake : 0), 2));
     w += clamp(-w * 16 * h, -left * h, left * h);
   }
@@ -209,7 +284,7 @@ function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: nu
   d.z += d.vz * h;
   d.speed = u;
   d.slip = w;
-  d.skid += (clamp((Math.abs(w) - 0.55) / 2.2 + (down && i.brake > 0.7 && u > 6 ? 0.35 : 0), 0, 1) - d.skid) * (1 - Math.exp(-12 * h));
+  d.skid += (clamp(fallen || !down ? 0 : (Math.abs(w) - 0.55) / 2.2 + d.risk * 0.7 + clamp((d.load - 0.93) * 2.2, 0, 0.3) * smooth(5, 8, pace) + (i.brake > 0.7 && u > spec.cruise * 0.5 ? 0.45 : 0), 0, 1) - d.skid) * (1 - Math.exp(-12 * h));
   d.push += ((u - was) / h - d.push) * (1 - Math.exp(-10 * h));
 
   // ---- bodywork: three circles down its length, each pushed out of whatever it is in
@@ -233,23 +308,25 @@ function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: nu
       d.vz -= tz * rub;
       // round against the bars: the wall wins
       if (d.yawRate * turn < 0) d.yawRate *= 0.6;
-      if (into > 0.8) events.push({ kind: 'wall', hard: into, side: nx * c1 - nz * s1 < 0 ? 1 : -1 });
+      const side = nx * c1 - nz * s1 < 0 ? 1 : -1;
+      if (into > 0.8) events.push({ kind: 'wall', hard: into, side });
+      if (into > spec.thrown) topple(d, 'wall', side, events);
     }
   }
 
   // ---- the springs: an axle rides on the ground or flies
   const [gf, gr] = [ground.height(d.x + s1 * half, d.z + c1 * half), ground.height(d.x - s1 * half, d.z - c1 * half)];
   let jolt = 0;
-  let hit = 0;
+  let hit = Math.max(0, -d.vf, -d.vr);
   const axle = (y: number, v: number, g: number): [number, number] => {
     v -= DRIVE.gravity * h;
     y += v * h;
     if (y > g) return [y, v];
     hit = Math.max(hit, -v);
     const rise = g - (y - v * h);
-    // a step under the wheel or a slope: thrown up by either, by no more than its own kick
-    const step = rise > 0.045;
-    const up = rise > 1e-4 ? Math.min(step ? DRIVE.kick.kerb * Math.min(1, pace / 6) : DRIVE.kick.hump, rise / h) : 0;
+    // a step under the wheel knocks it up, a slope throws it: the faster, the higher
+    const step = rise > 0.045 && rise > 0.55 * pace * h;
+    const up = rise > 1e-4 ? (step ? Math.min(DRIVE.kerb * Math.min(1, pace / 6), rise / h) : Math.min(spec.leap, Math.max(v, (rise / h) * spec.hop))) : 0;
     if (step) jolt = Math.max(jolt, rise * 12);
     else if (up > 1.3) jolt = Math.max(jolt, up * 0.42);
     return [g, up];
@@ -259,18 +336,27 @@ function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: nu
   const flying = d.yf > gf + 0.05 && d.yr > gr + 0.05;
   if (flying) d.air += h;
   else if (d.air > 0) {
-    if (d.air > 0.09) events.push({ kind: 'land', seconds: d.air, hard: hit });
+    if (d.air > 0.09) {
+      events.push({ kind: 'land', seconds: d.air, hard: hit });
+      // down again with the bars over: the tyres have to find the road first
+      if (d.air > 0.2 && d.load > 0.6 && d.sure <= 0) d.risk += DRIVE.risk.crooked * d.load;
+    }
     d.air = 0;
   }
   d.quiet -= h;
   if (jolt > 0.5 && pace > 1.5 && d.quiet <= 0) {
+    // an edge, leaned over and in a hurry
+    if (jolt > 0.6 && !fallen && d.sure <= 0 && pace > spec.safe && d.load > 0.55) {
+      d.risk += DRIVE.risk.edge * d.load * (pace / spec.cruise);
+      if (d.risk >= 1) topple(d, 'edge', d.lean < 0 ? -1 : 1, events);
+    }
     events.push({ kind: 'jolt', hard: Math.min(2, jolt) });
     d.quiet = 0.22;
   }
 }
 
 /** One frame, however long: cut into steps of `DRIVE.step`. What happened is added to `events` */
-export function stepDrive(d: Drive, vehicle: RideVehicleId, input: DriveInput, ground: RideGround, dt: number, events: DriveEvent[]): void {
+export function stepDrive(d: Drive, vehicle: MountId, input: DriveInput, ground: RideGround, dt: number, events: DriveEvent[]): void {
   if (!(dt > 0)) return;
   const spec = DRIVE_SPECS[vehicle];
   const i = { steer: num(input.steer, -1, 1), gas: num(input.gas, 0, 1), brake: num(input.brake, 0, 1), boost: input.boost };

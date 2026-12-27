@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { GeoBuilder } from '../world/geo';
-import { HUMP, breakers } from './rideGround';
 
 /**
  * The goal over the road, in one transparent mesh and one draw call: a gate of light the width of the road that you ride through from either side, on a
@@ -110,36 +108,4 @@ export function createGoalMark(): GoalMark {
       material.uniforms.uSeen.value = burst > 0 ? 1 : Math.max(0, Math.min(1, (SEEN.from - distance) / (SEEN.from - SEEN.full)));
     },
   };
-}
-
-/**
- * The ride's own speed breakers (rideGround.ts `breakers`; the first is the campus's, painted by itself), in one mesh: a low hump across the road in yellow
- * and black, as high as the wheels are thrown by it
- */
-export function createBreakers(shadows: boolean): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
-  const b = new GeoBuilder();
-  const [rows, bands] = [6, 11];
-  for (const { x, z, yaw, half } of breakers().slice(1)) {
-    b.pushMatrix(new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z));
-    for (let k = 0; k < bands; k++) {
-      b.mat(0, k % 2 ? '#1d1f22' : '#e9b51c');
-      const [x0, x1] = [-half + (2 * half * k) / bands, -half + (2 * half * (k + 1)) / bands];
-      const at = (i: number): [number, number] => [(i / rows - 0.5) * HUMP.long, 0.012 + HUMP.high * 0.5 * (1 - Math.cos((i / rows) * 2 * Math.PI))];
-      for (let i = 0; i < rows; i++) {
-        const [[z0, y0], [z1, y1]] = [at(i), at(i + 1)];
-        b.quad([x0, y0, z0], [x0, y1, z1], [x1, y1, z1], [x1, y0, z0]);
-      }
-    }
-    b.pop();
-  }
-  const g = b.build();
-  g.deleteAttribute('uv');
-  g.deleteAttribute('surf');
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  material.name = 'ride-breakers';
-  const mesh = new THREE.Mesh(g, material);
-  mesh.name = 'ride-breakers';
-  mesh.matrixAutoUpdate = false;
-  mesh.receiveShadow = shadows;
-  return mesh;
 }

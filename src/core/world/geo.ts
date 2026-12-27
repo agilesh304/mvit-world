@@ -96,6 +96,10 @@ export class GeoBuilder {
     return this.idx.length / 3;
   }
 
+  /** Where vertex `i` came to stand */
+  at(i: number): P3 {
+    return [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]];
+  }
   get vertexCount(): number {
     return this.pos.length / 3;
   }

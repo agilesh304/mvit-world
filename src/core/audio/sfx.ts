@@ -505,11 +505,13 @@ class Sfx {
    *  else's cycle (`far`) */
   cycleBell(far = false): void {
     const g = far ? 0.45 : 1;
-    [0, 0.17].forEach((at) => {
-      this.ping(2350, 0.32, 0.07 * g, at, 'sine');
-      this.ping(2350 * 2.32, 0.16, 0.025 * g, at, 'sine');
-      this.ping(3950, 0.05, 0.03 * g, at, 'triangle');
-    });
+    // ring-ring: a thumb on the lever twice, the little hammers inside striking the dome five times each
+    for (const at of [0, 0.31])
+      for (let i = 0; i < 5; i++) {
+        const last = i === 4;
+        this.ping(2350, last ? 0.42 : 0.12, (last ? 0.07 : 0.055) * g, at + i * 0.043, 'sine');
+        this.ping(i % 2 ? 5450 : 5180, last ? 0.2 : 0.06, 0.024 * g, at + i * 0.043, 'sine');
+      }
   }
 
   /** Santa's sleigh bells (seasons/christmas/sleighRide.ts): a shaken jingle of small bright bells, `long` for take-off and landing, softer

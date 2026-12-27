@@ -12,6 +12,7 @@ import { DetailZone, detailView, tagZone, type ZoneSpec } from '../../core/perf/
 import { SHADOW_LAYER, requestShadowRedraw } from '../../core/scene/shadowCasters';
 import type { CampusAnchors } from '../../core/world/anchors';
 import { BVH_OPTIONS } from '../../core/world/bvhOptions';
+import { standSolids } from '../../core/world/extraSolids';
 import { createSurfaceMaterial, sharedUniforms } from '../../core/world/materials';
 import type { SeasonPlugin } from '../types';
 import { pongal, pongalPlace } from './bridge';
@@ -92,6 +93,17 @@ const PongalCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }> =
     const want = !near || detailView.drone ? 'off' : age >= 0 && age < CHEER_SECONDS ? 'cheer' : d < NAMED_POT && !quiet ? 'name' : 'off';
     if (want !== shown.current) setSign((shown.current = want));
   });
+  // whatever drives about the campus stops at them too
+  useEffect(() => {
+    const [s, c] = [Math.sin(BULL.yaw) * 0.5, Math.cos(BULL.yaw) * 0.5];
+    return standSolids([
+      { x: POT.x, z: POT.z, r: POT.collider.r },
+      ...CANES.map((k) => ({ x: k.x, z: k.z, r: CANE.r + 0.06 })),
+      ...PLANTAINS.map(([x, z]) => ({ x, z, r: PLANTAIN_R })),
+      { x: BULL.x + s, z: BULL.z + c, r: BULL.half[0] },
+      { x: BULL.x - s, z: BULL.z - c, r: BULL.half[0] },
+    ]);
+  }, []);
 
   return (
     <group>

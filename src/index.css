@@ -9632,6 +9632,158 @@ a.today-byte-source {
 .ride-back:active {
   background: #7d3f00;
 }
+.ride-btn-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 44px;
+  padding: 0 0.95rem 0 0.75rem;
+  border-radius: 22px;
+  font-size: 13.5px;
+  text-transform: none;
+  white-space: nowrap;
+}
+/* the sound's switch: crossed out in red while it is off */
+.ride-sound.is-silent {
+  border-color: #ff8a97;
+  color: #ffb3bc;
+}
+/* against the bell, or just out for a ride */
+.ride-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  margin: 0.3rem 0 0;
+}
+.ride-mode {
+  min-height: 46px;
+  padding: 0.2rem 0.5rem;
+  border: 2px solid rgb(255 255 255 / 0.14);
+  background: rgb(255 255 255 / 0.05);
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: rgb(255 255 255 / 0.72);
+}
+.ride-mode.is-on {
+  border-color: #ffc21f;
+  background: #ffc21f;
+  color: #17233a;
+}
+.ride-sheet-row .ride-sound {
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+}
+/* over it went, and back on: a word of comfort, more or less */
+.ride-spill {
+  left: 50%;
+  top: 30%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 1.5rem));
+  padding: 0.4rem 1.2rem 0.46rem;
+  font-size: clamp(20px, 5.4vmin, 32px);
+  font-weight: 900;
+  line-height: 1.14;
+  text-wrap: balance;
+  text-transform: none;
+  color: #17233a;
+  background: #ffc21f;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  animation: ride-pop 2100ms ease-out both;
+}
+.ride-calls p.ride-spill {
+  text-shadow: none;
+}
+.ride-spill-up {
+  color: #fff;
+  background: rgb(10 107 70 / 0.94);
+  animation-duration: 1700ms;
+}
+/* riding about the campus: the thumbs' pads lie under the campus's own HUD, the buttons over it */
+.ride-hud.mount-under {
+  z-index: 9;
+}
+.ride-hud.mount-over {
+  z-index: 30;
+}
+.mount-steer {
+  right: 55%;
+}
+/* over the pedals' corner, which reaches under them on an upright phone */
+.mount-tools {
+  position: absolute;
+  z-index: 1;
+  left: max(0.9rem, env(safe-area-inset-left));
+  bottom: calc(max(1.4rem, env(safe-area-inset-bottom)) + 96px);
+  display: flex;
+  gap: 0.45rem;
+}
+.mount-dash {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  width: 132px;
+  padding: 0.3rem 0.75rem 0.55rem;
+  border-right: 4px solid #c22349;
+  background: linear-gradient(100deg, rgb(20 25 29 / 0.86), rgb(28 35 40 / 0.76));
+  box-shadow: 0 4px 16px rgb(12 16 19 / 0.28);
+}
+.mount-dash p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgb(255 255 255 / 0.85);
+}
+.mount-dash b {
+  display: inline-block;
+  min-width: 1.2em;
+  margin-right: 0.1em;
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.05;
+  text-align: right;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.mount-boost {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  opacity: 0.75;
+}
+.mount-dash.is-ready .mount-boost {
+  opacity: 1;
+  color: #8dffd6;
+}
+.mount-boost i {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.18);
+  overflow: hidden;
+}
+.mount-boost u {
+  display: block;
+  height: 100%;
+  background: #35e0a1;
+  transform-origin: left;
+  transition: scale 120ms linear;
+}
+/* on a phone it stands in the pedals' own corner, over the horn */
+.is-touch .mount-dash {
+  right: calc(max(0.8rem, env(safe-area-inset-right)) + 104px);
+  bottom: calc(max(0.9rem, env(safe-area-inset-bottom)) + 160px);
+  width: auto;
+  padding: 0.05rem 0.55rem 0.2rem;
+  border-right: 0;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.is-touch .mount-dash b {
+  font-size: 24px;
+}
 /* the whole corner is theirs: a finger anywhere in it presses the nearest */
 .ride-pedals {
   position: absolute;
@@ -9980,6 +10132,12 @@ a.today-byte-source {
   }
   .ride-back {
     bottom: calc(max(0.9rem, env(safe-area-inset-bottom)) + 236px);
+  }
+  .ride-spill {
+    top: 33%;
+  }
+  .mount-tools {
+    bottom: calc(max(1.4rem, env(safe-area-inset-bottom)) + 108px);
   }
 }
 /* a phone on its side */

@@ -30,6 +30,7 @@ import type { ChatRefusal } from '../chat/chatShape';
 import type { DuelBlock, DuelNote } from '../duel/duel';
 import type { DuelGame } from '../duel/wire';
 import type { CueKind, StationId } from '../ride/roads';
+import type { FallWhy } from '../ride/drive';
 import type { RideRank, RideVehicleId, TrafficKind } from '../ride/rideRules';
 import type { PongalDay } from '../../seasons/pongal/days';
 import type { EmoteKind } from '../presence/emotes';
@@ -172,8 +173,8 @@ export interface Copy {
     together: string; tooFar(name: string): string; later: string;
     /** a selfie together: the host is told the guest is in the picture, the guest that they are in it */
     selfieJoined(name: string): { title: string; body: string }; selfieGuest(name: string): { title: string; body: string };
-    /** a cycle's bell, over the rider's head; a hop onto someone's back seat, over the passenger's */
-    bell: string; hop: string;
+    /** a cycle's bell, or the scooter's and the auto's horn, over the rider's head; a hop onto someone's back seat, over the passenger's */
+    bell: string; honk: Record<RideVehicleId, string>; hop: string;
     /** a gift dropped from Santa's sleigh, over the rider's head */
     gift: string;
     /** New Year (seasons/newYear), over the sender's head: a wish lantern's wish (crowd.ts NY_WISHES of them, sent as numbers in this
@@ -992,7 +993,12 @@ export interface Copy {
   ride: {
     name: string;
     curtain: { sub: string; back: string };
-    pick: { title: string; sub: string; choose: string; vehicles: Record<RideVehicleId, { name: string; line: string }>; view: { first: string; chase: string }; best(score: number): string; start: string };
+    pick: { title: string; sub: string; mode: string; choose: string; vehicles: Record<RideVehicleId, { name: string; line: string; /** its line for the free ride */ free: string }>; view: { first: string; chase: string }; best(score: number): string; start: string };
+    /**
+     * Riding about the campus with nobody waiting: the second choice on the sheet, and the HUD on whatever is ridden there (the scooter and the auto parked by
+     * the Main Gate, the West Parking cycles)
+     */
+    free: { title: string; sub: string; start: string; bell: string; off: string; air(seconds: number): string; on: Record<RideVehicleId, { title: string; body: string }>; touchOn: Record<RideVehicleId, { title: string; body: string }>; parked: string; back: string };
     leave: string;
     hud: { bell: string; metres(n: number): string; gas: string; boost: string; brake: string; /** the brake's label standing still */ reverse: string; horn: string; view: string; /** back onto the road, when wedged */ reset: string };
     /** on the sign, under how far off it is; `now` in place of the distance once you are at the turn */
@@ -1003,7 +1009,7 @@ export interface Copy {
     errands: Record<StationId, string[]>;
     /** on reaching the stop, one for each errand */
     done: Record<StationId, string[]>;
-    calls: { go: string; near: string[]; oncoming: string; seconds(n: number): string; bump: Record<TrafficKind, string>; wall: string; air: string; low: string; over: string };
+    calls: { go: string; near: string[]; oncoming: string; seconds(n: number): string; bump: Record<TrafficKind, string>; wall: string; air: string; /** gone over, by what did it, and back on again: one of them each time */ fall: Record<FallWhy, string[]>; up: string[]; low: string; over: string };
     ranks: Record<RideRank, { stamp: string; line: string }>;
     card: { title: string; best(score: number): string; newBest: string; stops: string; near: string; chain: string; again: string };
   };
@@ -1235,7 +1241,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { parcel: 'Open Secret Santa parcel', tomorrow: 'Tomorrow’s paper', paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', rush: 'Campus Ride', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
+    spots: { parcel: 'Open Secret Santa parcel', tomorrow: 'Tomorrow’s paper', paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'ride-scooter': 'Ride Scooter', 'ride-auto': 'Drive Auto', rush: 'Campus Ride', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -1346,6 +1352,7 @@ const GENERAL: Copy = {
     selfieJoined: (name) => ({ title: `${name} jumped into your selfie!`, body: 'They are beside you. Hit the shutter 📸' }),
     selfieGuest: (name) => ({ title: `You are in ${name}'s selfie`, body: 'Smile and wave! Walk off when you are done.' }),
     bell: '🔔 Tring tring!',
+    honk: { scooter: '🛵 Peep peep!', auto: '🛺 Paam paam!' },
     hop: '🚲 Doubles!',
     gift: '🎁 Gift drop!',
     ny: {
@@ -1434,8 +1441,8 @@ const GENERAL: Copy = {
     hype: ['The campus keeps growing. Come back soon!', 'Bring your gang. More opens soon!', 'Be the first one in when it opens!', 'This is only the trailer. Stay tuned!'],
   },
   cycle: {
-    on: { title: 'Cycle out!', body: 'W to pedal, Shift to sprint, H for the bell, E to get off.' },
-    touchOn: { title: 'Cycle out!', body: 'Push the stick to pedal. 🔔 for the bell, Get off when you are done.' },
+    on: { title: 'Cycle out!', body: 'W to pedal, A D to steer, S to brake, Space to sprint, H for the bell, V for the view, E to get off.' },
+    touchOn: { title: 'Cycle out!', body: 'Left thumb steers, right thumb pedals. 🔔 rings the bell, Get off when you are done.' },
     bell: 'Bell',
     parked: 'Your cycle is parked right here.',
     back: 'Your cycle went back to the West Parking stand.',
@@ -2681,11 +2688,30 @@ const GENERAL: Copy = {
     pick: {
       title: '8:25 Rush',
       sub: 'You do the driving. Follow the arrow to each stop to win back seconds, and pass the traffic close for points. A bump costs time.',
+      mode: 'Rush or free ride',
       choose: 'Choose your ride',
-      vehicles: { scooter: { name: 'Scooter', line: 'Leans into every bend. Fits any gap.' }, auto: { name: 'Auto', line: 'Heavy, tips on two wheels. Points ×1.5.' } },
+      vehicles: { scooter: { name: 'Scooter', line: 'Leans into every bend. Fits any gap.', free: 'Quick and light. Hops off speed breakers.' }, auto: { name: 'Auto', line: 'Heavy, tips on two wheels. Points ×1.5.', free: 'Slower and heavier. Three wheels, mostly.' } },
       view: { first: 'View: first person', chase: 'View: from behind' },
       best: (n) => `Best ${n.toLocaleString('en-IN')}`,
       start: 'Start',
+    },
+    free: {
+      title: 'Free Ride',
+      sub: 'No timer, no tasks. The whole campus is yours, and others online see you ride past. Get off wherever you like.',
+      start: 'Ride out',
+      bell: 'Bell',
+      off: 'Get off',
+      air: (s) => `${s.toFixed(1)} sec off the ground`,
+      on: {
+        scooter: { title: 'Scooter started!', body: 'W to go, A D to steer, S to brake, Space to boost, H for the horn, V for the view, E to get off.' },
+        auto: { title: 'Auto started!', body: 'W to go, A D to steer, S to brake, Space to boost, H for the horn, V for the view, E to get off.' },
+      },
+      touchOn: {
+        scooter: { title: 'Scooter started!', body: 'Left thumb steers, right thumb drives. Slow down for the bends!' },
+        auto: { title: 'Auto started!', body: 'Left thumb steers, right thumb drives. Slow down for the bends!' },
+      },
+      parked: 'Parked right here. It waits for you.',
+      back: 'Your ride went back to its stand.',
     },
     leave: 'Leave',
     hud: { bell: 'Seconds to the bell', metres: (n) => `${n} m`, gas: 'Go', boost: 'Boost', brake: 'Brake', reverse: 'Back up', horn: 'Horn', view: 'Change view', reset: 'Back to the road' },
@@ -2725,6 +2751,13 @@ const GENERAL: Copy = {
       bump: { scooter: 'Sorry, sorry! −3 sec', auto: 'Auto Anna is not amused! −3 sec', car: 'Mind the bumper! −3 sec', bus: 'The bus always wins! −3 sec', bike: 'Easy, easy! −3 sec', cycle: 'Slow down! −3 sec' },
       wall: 'The wall did not move!',
       air: 'Airborne!',
+      fall: {
+        bend: ['Too fast for that bend!', 'The bend won that one!', 'Slow in, fast out!', 'Gravity marked you present!'],
+        edge: ['That edge had other plans!', 'Grass does not grip!', 'Off the road, off the seat!'],
+        wall: ['The wall did not move. You did!', 'Walls always have right of way!'],
+        knock: ['Never argue with something bigger!', 'They were heavier. Physics, first hour!'],
+      },
+      up: ['Dusted off. Nobody saw. Go!', 'Only the ego is scratched!', 'Back on, slower this time?', 'All good! Take the bend gently!'],
       low: 'Bell in 10 seconds!',
       over: 'Bell!',
     },
@@ -3014,7 +3047,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { parcel: 'Rahasya Santa parcel', tomorrow: 'Naalaikku paper', paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', rush: 'Campus Ride ku kelambu', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
+    spots: { parcel: 'Rahasya Santa parcel', tomorrow: 'Naalaikku paper', paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'ride-scooter': 'Scooty eduthukko', 'ride-auto': 'Auto ottu', rush: 'Campus Ride ku kelambu', 'get-off': 'Irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -3125,6 +3158,7 @@ const LOCAL: Copy = {
     selfieJoined: (name) => ({ title: `${name} un selfie la vandhutaanga!`, body: 'Pakkathula nikkuraanga. Shutter amukku 📸' }),
     selfieGuest: (name) => ({ title: `Nee ${name} oda selfie la irukka`, body: 'Sirichi kai aattu! Mudinjadhum nadandhu po.' }),
     bell: '🔔 Tring tring!',
+    honk: { scooter: '🛵 Peep peep!', auto: '🛺 Paam paam!' },
     hop: '🚲 Doubles da!',
     gift: '🎁 Gift vizhudhu!',
     ny: {
@@ -3213,8 +3247,8 @@ const LOCAL: Copy = {
     hype: ['Campus valarndhukitte irukku. Thirumbi vaa!', 'Gang ah kootitu vaa, innum neraya varudhu!', 'Open aagum bodhu first entry unakku dhaan!', 'Idhu trailer dhaan, main picture varudhu!'],
   },
   cycle: {
-    on: { title: 'Cycle ready, machi!', body: 'W adichu pedal pannu, Shift la speed, H bell, E la irangu.' },
-    touchOn: { title: 'Cycle ready, machi!', body: 'Stick thallu, pedal aagum. 🔔 bell, mudinjadhum Irangu.' },
+    on: { title: 'Cycle ready, machi!', body: 'W pedal, A D thiruppu, S brake, Space la speed, H bell, V view, E la irangu.' },
+    touchOn: { title: 'Cycle ready, machi!', body: 'Left viral thiruppum, right viral pedal pannum. 🔔 bell, mudinjadhum Irangu.' },
     bell: 'Bell',
     parked: 'Cycle inga park aagiduchu.',
     back: 'Un cycle West Parking stand ku thirumbi pochu.',
@@ -4409,11 +4443,30 @@ const LOCAL: Copy = {
     pick: {
       title: '8:25 Rush',
       sub: 'Nee dhaan driver. Arrow paathu stop ku po, seconds thirumba kidaikum. Vandi pakkathula nuzhanju po, points! Idicha time pogum.',
+      mode: 'Rush ah, free ride ah',
       choose: 'Edhula poga pora?',
-      vehicles: { scooter: { name: 'Scooter', line: 'Saanju thirumbum. Endha gap layum nuzhaiyum.' }, auto: { name: 'Auto', line: 'Weight vandi, rendu wheel la nikkum. Points ×1.5.' } },
+      vehicles: { scooter: { name: 'Scooty', line: 'Saanju thirumbum. Endha gap layum nuzhaiyum.', free: 'Light vandi. Speed breaker la parakkum!' }, auto: { name: 'Auto', line: 'Weight vandi, rendu wheel la nikkum. Points ×1.5.', free: 'Weight vandi, mella dhaan pogum. Aana gethu!' } },
       view: { first: 'View: un kannula', chase: 'View: pinnaadi irundhu' },
       best: (n) => `Best ${n.toLocaleString('en-IN')}`,
       start: 'Kelambu!',
+    },
+    free: {
+      title: 'Free Ride',
+      sub: 'Timer illa, task illa. Campus full ah suthu, online la irukkuravanga unna paapaanga. Enga venumnaalum irangikko.',
+      start: 'Suthalaam vaa!',
+      bell: 'Bell',
+      off: 'Irangu',
+      air: (s) => `${s.toFixed(1)} sec aagaayathula!`,
+      on: {
+        scooter: { title: 'Scooty start aayiduchu!', body: 'W po, A D thiruppu, S brake, Space boost, H horn, V view, E la irangu.' },
+        auto: { title: 'Auto start aayiduchu, Anna!', body: 'W po, A D thiruppu, S brake, Space boost, H horn, V view, E la irangu.' },
+      },
+      touchOn: {
+        scooter: { title: 'Scooty start aayiduchu!', body: 'Left viral thiruppum, right viral ottum. Thirumbumbodhu mella po!' },
+        auto: { title: 'Auto start aayiduchu, Anna!', body: 'Left viral thiruppum, right viral ottum. Thirumbumbodhu mella po!' },
+      },
+      parked: 'Vandi inga dhaan nikkudhu. Vandhu eduthukko.',
+      back: 'Un vandi adhoda stand ku thirumbi pochu.',
     },
     leave: 'Podhum',
     hud: { bell: 'Bell ku innum evlo second', metres: (n) => `${n} m`, gas: 'Po', boost: 'Boost', brake: 'Brake', reverse: 'Reverse', horn: 'Horn', view: 'View maathu', reset: 'Road la vidu' },
@@ -4453,6 +4506,13 @@ const LOCAL: Copy = {
       bump: { scooter: 'Sorry Boss! −3 sec', auto: 'Auto Anna moraikkiraar! −3 sec', car: 'Bumper pochu! −3 sec', bus: 'Bus kitta mudiyuma? −3 sec', bike: 'Paathu paathu! −3 sec', cycle: 'Mella po da! −3 sec' },
       wall: 'Suvaru nagaraadhu Boss!',
       air: 'Parandhutta!',
+      fall: {
+        bend: ['Konjam slow-a thiruppu machi!', 'Ivlo speed la yaaru da thiruppuvaa!', 'Bend jeyichuduchu, nee thothuta!', 'Race track nu nenachiya?'],
+        edge: ['Road vittu poita machi!', 'Pul la grip kedaiyaadhu da!', 'Orama ponaa ipdi dhaan!'],
+        wall: ['Suvaru nagaraadhu, nee dhaan vizhundha!', 'Suvaru kitta mudhala horn adi!'],
+        knock: ['Periya vandi kitta modhaadha machi!', 'Avanga weight jaasthi da!'],
+      },
+      up: ['Dhoosi thattiyaachu. Yaarum paakkala, po!', 'Adi illa, gethu mattum pochu!', 'Seri seri, thirumba kelambu!', 'Ippo mella thiruppu, seriya?'],
       low: 'Bell ku pathu second!',
       over: 'Bell adichaachu!',
     },

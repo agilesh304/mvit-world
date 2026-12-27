@@ -1,4 +1,4 @@
-import { DRIVE_SPECS, boxesMeet, knock, newDrive, stepDrive, type Box, type Drive, type DriveEvent, type DriveInput, type DriveSpec, type RideVehicleId } from './drive';
+import { DRIVE_SPECS, bendOf, boxesMeet, knock, newDrive, stepDrive, topple, type Box, type Drive, type DriveEvent, type DriveInput, type DriveSpec, type FallWhy, type RideVehicleId } from './drive';
 import type { RideGround, Wall } from './rideGround';
 import {
   STATION_IDS, bendAt, beside, campusRoads, circuits, cueOf, nearestRoad, newSpot, newTrack, spotAt, trackOf, turnTo, wayTo, type Cue, type RoadNet, type Station, type StationId, type Track,
@@ -13,7 +13,8 @@ export type { RideVehicleId } from './drive';
  * one goal to the next: attendance at the Main Gate, a run to the canteen, a friend at the Arch Gate. Nothing holds you to the road; an arrow says
  * what comes next (roads.ts `cueOf`). Every goal reached holds the bell back. In between is the traffic, which keeps to its own rounds and lanes and
  * minds you: passing close scores (75, 100, 125) and builds a chain that multiplies everything, and fills the boost. A bump hurts nobody: it costs seconds,
- * speed and the chain. The bell ends the ride
+ * speed and the chain; and everyone weighs what they weigh, so a bus does not notice a scooter. Too fast into a bend and over you go (drive.ts): that costs
+ * the chain, your pride and the time it takes to dust yourself off. The bell ends the ride
  */
 export const RIDE_WORTH: Record<RideVehicleId, number> = { scooter: 1, auto: 1.5 };
 
@@ -36,21 +37,24 @@ export const RIDE = {
   bump: { seconds: 3, hard: 2.6, grace: 1.4, again: 6, anew: 7 },
   /** a wall this hard takes the chain, a leap this long pays */
   wall: 6,
-  air: { seconds: 0.26, points: 50 },
+  air: { seconds: 0.34, points: 50 },
+  /** this many times your weight and it does not budge, whatever you do to it; into one of those harder than `off` and you are off your seat */
+  heavy: { times: 3.4, off: 7.5 },
   horn: { cool: 1.1, reach: 18 },
   /** the throttle open and going nowhere for so long: the way back to the road is offered */
   stuck: 1.5,
 } as const;
 
 export type TrafficKind = 'scooter' | 'auto' | 'car' | 'bus' | 'bike' | 'cycle';
-/** Size, the pace it keeps, how far left of the middle it goes, how often it comes, how much it wanders, and its weight against yours */
+/** Size, the pace it keeps, how far left of the middle it goes, how often it comes, how much it wanders, and its weight: a cycle under a scooter under an auto
+ *  under a car, and a college bus many times all of them together */
 export const TRAFFIC: Record<TrafficKind, { width: number; length: number; pace: number; lane: number; share: number; wander: number; mass: number }> = {
   scooter: { width: 0.62, length: 1.8, pace: 7, lane: 1.5, share: 0.24, wander: 0.2, mass: 1 },
-  auto: { width: 1.16, length: 2.5, pace: 5.9, lane: 1.3, share: 0.26, wander: 0.3, mass: 2 },
-  car: { width: 1.5, length: 3.4, pace: 6.4, lane: 1.3, share: 0.16, wander: 0.08, mass: 5 },
-  bus: { width: 2.05, length: 7.2, pace: 5, lane: 1.25, share: 0.1, wander: 0.04, mass: 14 },
-  bike: { width: 0.66, length: 1.9, pace: 7.8, lane: 1.4, share: 0.14, wander: 0.24, mass: 1.1 },
-  cycle: { width: 0.56, length: 1.7, pace: 3.9, lane: 1.8, share: 0.1, wander: 0.12, mass: 0.7 },
+  auto: { width: 1.16, length: 2.5, pace: 5.9, lane: 1.3, share: 0.26, wander: 0.3, mass: 2.6 },
+  car: { width: 1.5, length: 3.4, pace: 6.4, lane: 1.3, share: 0.16, wander: 0.08, mass: 7.5 },
+  bus: { width: 2.05, length: 7.2, pace: 5, lane: 1.25, share: 0.1, wander: 0.04, mass: 45 },
+  bike: { width: 0.66, length: 1.9, pace: 7.8, lane: 1.4, share: 0.14, wander: 0.24, mass: 1.2 },
+  cycle: { width: 0.56, length: 1.7, pace: 3.9, lane: 1.8, share: 0.1, wander: 0.12, mass: 0.6 },
 };
 const KINDS = Object.keys(TRAFFIC) as TrafficKind[];
 
@@ -75,6 +79,8 @@ export interface Traffic {
   phase: number;
   /** seconds since a bump shook it, seconds it has been held up, seconds on the road (it grows in out of the distance) */
   shaken: number;
+  /** seconds since you ran into it at all */
+  hit: number;
   waits: number;
   age: number;
   /** how far ahead of you it was last frame */
@@ -106,6 +112,9 @@ export type RideEvent =
   | { kind: 'horn'; heard: boolean }
   | { kind: 'toot'; vehicle: TrafficKind }
   | { kind: 'reset' }
+  | { kind: 'land'; hard: number }
+  | { kind: 'fall'; why: FallWhy; side: 1 | -1; pace: number }
+  | { kind: 'up' }
   | { kind: 'low' }
   | { kind: 'over' };
 
@@ -115,6 +124,7 @@ export interface RideStats {
   bestMult: number;
   distance: number;
   bumps: number;
+  falls: number;
   topSpeed: number;
 }
 export interface RideInput extends DriveInput {
@@ -203,7 +213,7 @@ export function createRide(o: { vehicle: RideVehicleId; seed: number; ground: Ri
     vehicle: o.vehicle, ground: o.ground, net, random, phase: 'ready', clock: 0, time: 0, left: o.bell ?? RIDE.bell, me: newDrive(x, z, turnTo(0, yaw)), traffic: [], slots: o.slots ?? 16, nextId: 1,
     goal: { station: 'mainGate', errand: 0 }, been: ['mainGate', 'arch'], visits: { mainGate: 1 }, road: on.road, off: 0, track: newTrack(), cue: { kind: 'straight', metres: 0, angle: 0 }, look: 0,
     chain: 0, chainLeft: 0, boost: 0.35, boosting: false, grace: 0, hornSeen: 0, hornCool: 0, resetSeen: 0, stuck: 0, tootCool: 0, warned: false, score: 0,
-    stats: { goals: 0, near: 0, bestMult: 1, distance: 0, bumps: 0, topSpeed: 0 }, events: [], back: 0, stood: 0,
+    stats: { goals: 0, near: 0, bestMult: 1, distance: 0, bumps: 0, falls: 0, topSpeed: 0 }, events: [], back: 0, stood: 0,
   };
   for (let i = 0; i < 400 && r.traffic.length < r.slots; i++) {
     const t = someone(r, 15, FAR.to);
@@ -257,7 +267,7 @@ function someone(r: RideState, from: number, to: number): Traffic | null {
   const pace = spec.pace * (0.88 + r.random() * 0.24);
   const t: Traffic = {
     id: r.nextId, kind, circuit, s: r.random() * all[circuit].length, dir: all[circuit].both && r.random() < 0.5 ? -1 : 1, off: lane, lane, v: pace, pace, x: 0, z: 0, yaw: 0, moved: 0, aside: -1, phase: r.random() * 6.28,
-    shaken: 9, waits: 0, age: 0, ahead: 0, paint: Math.floor(r.random() * 6), shirt: Math.floor(r.random() * 6),
+    shaken: 9, hit: 9, waits: 0, age: 0, ahead: 0, paint: Math.floor(r.random() * 6), shirt: Math.floor(r.random() * 6),
   };
   place(t);
   t.off *= lanesAt(t.z);
@@ -301,6 +311,9 @@ function yieldTo(t: Traffic, side: number): void {
   t.moved = Math.max(t.moved, 0.6);
 }
 
+/** So much heavier than you that nothing you do moves it */
+export const heavy = (kind: TrafficKind, me: RideVehicleId): boolean => TRAFFIC[kind].mass >= RIDE.heavy.times * DRIVE_SPECS[me].mass;
+
 function moveTraffic(r: RideState, dt: number): void {
   const all = circuits();
   const spec = DRIVE_SPECS[r.vehicle];
@@ -310,6 +323,7 @@ function moveTraffic(r: RideState, dt: number): void {
     const c = all[t.circuit];
     t.age += dt;
     t.shaken += dt;
+    t.hit += dt;
     const [fx, fz] = [Math.sin(t.yaw), Math.cos(t.yaw)];
     let want = Math.min(t.pace, Math.sqrt(9 / Math.max(0.02, Math.abs(bendAt(c, (t.s + t.dir * 2.5 + c.length) % c.length)))));
     if (t.moved > 0) t.moved = Math.max(0, t.moved - dt / 3);
@@ -338,9 +352,11 @@ function moveTraffic(r: RideState, dt: number): void {
         // you, coming at it or standing in its way: it makes room, stays aside till it is past, and says so
         if (you && (along < -0.4 ? gap < 11 : t.waits > 1.2)) {
           const asked = t.moved > 0;
-          if (!asked || gap < 3) yieldTo(t, -dx * fz + dz * fx);
-          // nose to nose it backs off a little, so there is room to steer round it
-          back = along < 0.4 && gap < 2.4 && t.waits > 0.5 && t.waits < 6;
+          // a bus steers clear while there is room to; close up it only brakes, and leans on its horn: it is not going anywhere for you
+          const stands = heavy(t.kind, r.vehicle) && gap < 4.5;
+          if (!stands && (!asked || gap < 3)) yieldTo(t, -dx * fz + dz * fx);
+          // nose to nose the others back off a little, so there is room to steer round them
+          back = !stands && along < 0.4 && gap < 2.4 && t.waits > 0.5 && t.waits < 6;
           if (back || (along < 0.4 && gap < 3 && t.waits < 6)) want = 0;
           if (!asked && r.tootCool <= 0 && gap < 8) {
             r.tootCool = 2.6;
@@ -389,7 +405,8 @@ function meetTraffic(r: RideState): void {
     const them = TRAFFIC[t.kind];
     const [fx, fz] = [Math.sin(me.yaw), Math.cos(me.yaw)];
     if (boxesMeet(mineOf(r), boxOf(t, _their), out)) {
-      const share = them.mass / (them.mass + spec.mass);
+      const stands = heavy(t.kind, r.vehicle);
+      const share = stands ? 1 : them.mass / (them.mass + spec.mass);
       const { nx, nz, depth } = out;
       const [ux, uz] = [Math.sin(t.yaw), Math.cos(t.yaw)];
       me.x += nx * depth * share;
@@ -401,22 +418,28 @@ function meetTraffic(r: RideState): void {
       if (into > 0) {
         // where they meet, along my own length: the nose takes it, or the tail
         const arm = clamp((t.x - me.x) * fx + (t.z - me.z) * fz, -spec.length / 2, spec.length / 2);
-        knock(me, spec, nx, nz, into * 1.25, arm * 0.7, share);
+        knock(me, spec, nx, nz, into * (stands ? 1.34 : 1.25), arm * 0.7, share);
         t.v = Math.max(0, t.v - into * 1.25 * (1 - share) * (nx * ux + nz * uz));
-        const again = t.shaken < RIDE.bump.again;
-        // whoever it was, they give way: nobody stands nose to nose with you for long
-        if (into > 0.9) yieldTo(t, -(me.x - t.x) * uz + (me.z - t.z) * ux);
+        // it did not see that coming either: it stops, however little it felt
+        if (stands && into > 2) t.v = Math.min(t.v, 0.8);
+        const again = t.shaken < RIDE.bump.again || t.hit < RIDE.bump.again;
+        if (into > 0.9) t.hit = 0;
+        // they give way, if they are of a size to: nobody stands nose to nose with you for long
+        if (into > 0.9 && !stands) yieldTo(t, -(me.x - t.x) * uz + (me.z - t.z) * ux);
         if (into > (again ? RIDE.bump.anew : RIDE.bump.hard) && r.grace <= 0) {
           r.grace = RIDE.bump.grace;
           r.boosting = false;
-          r.left -= RIDE.bump.seconds;
+          const was = me.fall;
+          if (spec.leans && into * share > RIDE.heavy.off) topple(me, 'knock', -(nx * fz - nz * fx) < 0 ? -1 : 1, _drive);
+          // off your seat the time goes by itself
+          if (me.fall === was) r.left -= RIDE.bump.seconds;
           r.chain = 0;
           r.chainLeft = 0;
           r.stats.bumps++;
-          t.shaken = 0;
+          if (!stands) t.shaken = 0;
           r.events.push({ kind: 'bump', vehicle: t.kind });
         } else if (into > 0.9) {
-          t.shaken = Math.min(t.shaken, 0.4);
+          if (!stands) t.shaken = Math.min(t.shaken, 0.4);
           r.events.push({ kind: 'touch', hard: into });
         }
       }
@@ -427,7 +450,7 @@ function meetTraffic(r: RideState): void {
     const ahead = dx * fx + dz * fz;
     const was = t.ahead;
     t.ahead = ahead;
-    if (!(was > 0 && ahead <= 0) || r.grace > 0 || me.speed < RIDE.pace || t.age < 0.3) continue;
+    if (!(was > 0 && ahead <= 0) || r.grace > 0 || me.speed < RIDE.pace || t.age < 0.3 || me.fall > 0) continue;
     const side = -dx * fz + dz * fx;
     const d = turnTo(me.yaw, t.yaw);
     const gap = Math.abs(side) - spec.width / 2 - reachOf(d, them.width / 2, them.length / 2)[1];
@@ -489,6 +512,18 @@ function setBack(r: RideState): void {
   look(r);
 }
 
+/** A jolt, a fall and getting up again, passed on; down on the road the chain is gone, and everyone waits */
+function took(r: RideState, e: DriveEvent): void {
+  if (e.kind === 'wall' || e.kind === 'land') return;
+  if (e.kind === 'fall') {
+    r.chain = 0;
+    r.chainLeft = 0;
+    r.boosting = false;
+    r.stats.falls++;
+  } else if (e.kind === 'up') r.grace = Math.max(r.grace, RIDE.bump.grace);
+  r.events.push(e);
+}
+
 /** One frame. `input` is what the hands ask for; what happened is in `r.events`, for the caller to take */
 export function stepRide(r: RideState, dt: number, input: RideInput): void {
   if (dt <= 0 || r.phase === 'over') return;
@@ -525,7 +560,7 @@ export function stepRide(r: RideState, dt: number, input: RideInput): void {
   }
 
   // ---- the boost: held, it is the throttle as well
-  if (input.boost && !r.boosting && r.boost >= RIDE.boost.least && input.brake < 0.1) {
+  if (input.boost && !r.boosting && r.boost >= RIDE.boost.least && input.brake < 0.1 && me.fall <= 0) {
     r.boosting = true;
     r.events.push({ kind: 'boost' });
   }
@@ -541,17 +576,16 @@ export function stepRide(r: RideState, dt: number, input: RideInput): void {
   let wall: { hard: number; side: 1 | -1 } | null = null;
   for (const e of _drive) {
     if (e.kind === 'wall') wall = !wall || e.hard > wall.hard ? e : wall;
-    else if (e.kind === 'jolt') r.events.push({ kind: 'jolt', hard: e.hard });
-    else {
-      r.events.push({ kind: 'jolt', hard: Math.min(2, 0.6 + e.hard * 0.3) });
-      if (e.seconds >= RIDE.air.seconds) {
+    else if (e.kind === 'land') {
+      r.events.push({ kind: 'land', hard: e.hard });
+      if (e.seconds >= RIDE.air.seconds && me.fall <= 0) {
         link(r);
         const points = Math.round(RIDE.air.points * multOf(r.chain) * worth);
         r.score += points;
         r.boost = Math.min(1, r.boost + RIDE.boost.air);
         r.events.push({ kind: 'air', seconds: e.seconds, points });
       }
-    }
+    } else took(r, e);
   }
   _drive.length = 0;
   if (wall) {
@@ -564,7 +598,7 @@ export function stepRide(r: RideState, dt: number, input: RideInput): void {
     }
     r.events.push({ kind: 'wall', hard: wall.hard, crash, side: wall.side });
   }
-  r.stuck = (gas > 0.5 || input.brake > 0.5) && Math.abs(me.speed) < 0.7 ? r.stuck + dt : Math.max(0, r.stuck - dt * 1.5);
+  r.stuck = (gas > 0.5 || input.brake > 0.5) && Math.abs(me.speed) < 0.7 && me.fall <= 0 ? r.stuck + dt : Math.max(0, r.stuck - dt * 1.5);
 
   // ---- the horn: whoever is ahead in your way moves over, once they hear it
   r.hornCool -= dt;
@@ -589,6 +623,8 @@ export function stepRide(r: RideState, dt: number, input: RideInput): void {
   // ---- everyone else
   moveTraffic(r, dt);
   meetTraffic(r);
+  for (const e of _drive) took(r, e);
+  _drive.length = 0;
   const gone = Math.hypot(me.x - x0, me.z - z0);
   r.stats.distance += gone;
   r.stats.topSpeed = Math.max(r.stats.topSpeed, me.speed);
@@ -693,8 +729,9 @@ export function pilot(r: RideState, bold = 0.6): RideInput {
   const [px, pz] = beside({ x: t.xs[ahead], z: t.zs[ahead], yaw: t.yaws[ahead] }, held);
   const angle = turnTo(me.yaw, Math.atan2(px - me.x, pz - me.z));
   const bend = (2 * Math.sin(angle)) / Math.max(1.6, Math.hypot(px - me.x, pz - me.z));
-  const lock = Math.min(spec.lock, (spec.grip * 0.98) / Math.max(0.01, u * u));
-  out.steer = clamp(-bend / lock, -1, 1);
+  // never more than nine tenths of what the tyres have: it has places to be
+  const sure = Math.min(1, (0.9 * spec.grip) / Math.max(0.01, u * u) / bendOf(spec, u));
+  out.steer = clamp(-bend / bendOf(spec, u), -sure, sure);
 
   // ---- the pace: what the bends ahead allow, given the way there is to brake in
   let pace = 99;
