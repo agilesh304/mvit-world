@@ -4,6 +4,7 @@ import { livePlayer } from '../core/controller/livePlayer';
 import { stoneGame } from '../core/activities/oruKal/live';
 import { classKnock } from '../core/classroom/classroomState';
 import { liveBody } from '../core/presence/flair';
+import { rideHud, rideLive } from '../core/ride/rideLive';
 
 /**
  * `?cine=1`: the trailer recorder's hold on the app (`scripts/trailer.mjs`). The resolution stays put (no AdaptiveResolution: a stepped clock
@@ -22,6 +23,8 @@ export const cineStage: {
   /** Last Bench Dodge as it stands this frame (DodgeLayer), and `caught`: the bot sits still from here on, so the next piece finds it */
   dodge: CineDodge | null;
   caught: boolean;
+  /** seconds to the New Year's midnight on this page's clock, negative after it (App) */
+  midnight: (() => number) | null;
 } = {
   hour: null,
   cues: {},
@@ -29,6 +32,7 @@ export const cineStage: {
   camera: null,
   dodge: null,
   caught: false,
+  midnight: null,
 };
 /** The run's clock, score and phase, the head's place, and the pieces on their way: what, where now (null before it leaves the hand), when it lands */
 export interface CineDodge {
@@ -36,6 +40,8 @@ export interface CineDodge {
   score: number;
   phase: string;
   head: [number, number, number];
+  /** where each lecturer stands along the board (world x) */
+  sirs: number[];
   throws: Array<{ id: number; kind: string; lane: string; release: number; impact: number; state: string; at: [number, number, number] | null }>;
 }
 
@@ -65,6 +71,10 @@ export interface CineHooks {
   stone(): [number, number, number, number];
   /** Last Bench Dodge this frame, null outside a run */
   dodge(): CineDodge | null;
+  /** seconds to the New Year's midnight on this page's clock (`&nycountdown=`), negative after it */
+  midnight(): number;
+  /** the Campus Ride: the vehicle's x, z and yaw, its speed in km/h, and 1 while a ride is on the road */
+  ride(): [number, number, number, number, number];
 }
 
 const _m = new THREE.Matrix4();
@@ -108,6 +118,8 @@ export function installCine(): void {
       return [s.x, s.y, s.z, Math.hypot(s.vx, s.vz)];
     },
     dodge: () => cineStage.dodge,
+    midnight: () => cineStage.midnight?.() ?? NaN,
+    ride: () => [rideLive.x, rideLive.z, rideLive.yaw, rideHud.get().speed, rideLive.on && rideHud.get().stage === 'ride' ? 1 : 0],
   };
   cineStage.cues.caught = () => {
     cineStage.caught = true;

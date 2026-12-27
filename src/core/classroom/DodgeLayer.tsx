@@ -507,6 +507,7 @@ function filmed(s: DodgeState): NonNullable<typeof cineStage.dodge> {
     score: s.score,
     phase: s.phase,
     head: toWorld(headAt(s)),
+    sirs: s.lecturers.map((l) => toWorld([l.x, 0, 0])[0]),
     throws: s.throws.map((t) => ({
       id: t.id, kind: t.kind, lane: t.lane, release: t.release, impact: t.impact, state: t.state,
       at: s.time >= t.release && t.state === 'coming' ? toWorld(throwAt(t, Math.min(1, (s.time - t.release) / Math.max(0.05, t.impact - t.release)), [0, 0, 0])) : null,

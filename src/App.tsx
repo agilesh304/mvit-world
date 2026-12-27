@@ -198,7 +198,7 @@ import { ARREARS, ARREARS_ID, SLIP_IDS, arrearsCaught } from './core/activities/
 import { arrearRun, arrearsOf } from './core/activities/arrearRun';
 import { proxySky } from './core/scene/proxySky';
 import { newYear, nyHere, nyLocal, nyMoment, nyPhase, rehearse, watchNyPhase } from './seasons/newYear/bridge';
-import { NY, REHEARSAL, nyLive as nyPartyOn } from './seasons/newYear/schedule';
+import { NY, REHEARSAL, nyLive as nyPartyOn, nyTarget } from './seasons/newYear/schedule';
 import { LANTERN, NyLimiter, crackerSpot } from './seasons/newYear/sky';
 import { pongal, pongalPlace } from './seasons/pongal/bridge';
 import { CHEER_SECONDS, palanAt, pongalDayAt, pongalYearAt } from './seasons/pongal/days';
@@ -1560,6 +1560,22 @@ export function App() {
   const celebrateRef = useRef(celebrate);
   celebrateRef.current = celebrate;
   const onCelebrate = useCallback((pick: CelebratePick) => celebrateRef.current(pick), []);
+  // `?cine=1`: a film lights a sparkler, raises a glass, reacts and lets a sky of lanterns go at an exact frame (`__cine.cue`)
+  useEffect(() => {
+    if (!CINE) return;
+    for (const kind of ['sparkler', 'cheer', 'rocket', 'pot', 'chakkar'] as const) cineStage.cues[kind] = () => void celebrateRef.current({ kind });
+    for (const kind of EMOTE_KINDS) cineStage.cues[`emote-${kind}`] = () => void startEmote(kind);
+    cineStage.midnight = () => {
+      const { now } = nyMoment();
+      return (nyTarget(now) - now) / 1000;
+    };
+    cineStage.cues.lanterns = () => {
+      for (let i = 0; i < 12; i++) {
+        const [a, r] = [i * 2.4, 2.2 + i * 0.8];
+        window.setTimeout(() => newYear.launch('lantern', livePlayer.x + Math.sin(a) * r, livePlayer.y + 1.2, livePlayer.z + Math.cos(a) * r, false), i * 240);
+      }
+    };
+  }, []);
   newYear.news = (n) => {
     if (n.type === 'show') {
       if (n.world && roaming) trackAction('world');

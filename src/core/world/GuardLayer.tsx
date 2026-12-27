@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { CINE } from '../../teaser/cine';
 import type { ConductTier } from '../data/conduct';
 import { livePlayer } from '../controller/livePlayer';
 import { DetailZone, type ZoneSpec } from '../perf/detailZones';
@@ -310,7 +311,7 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
     iCone.needsUpdate = true;
     iTint.needsUpdate = true;
     cones.instanceMatrix.needsUpdate = true;
-    cones.visible = anyNear && !selfieHidesOverlays();
+    cones.visible = anyNear && !selfieHidesOverlays() && !CINE;
   });
 
   const tap = (e: ThreeEvent<MouseEvent>, id: GuardId) => {

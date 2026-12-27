@@ -9365,11 +9365,11 @@ a.today-byte-source {
 }
 .ride-near-left {
   left: max(6%, env(safe-area-inset-left));
-  --go: -34px;
+  --go: -18px;
 }
 .ride-near-right {
   right: max(6%, env(safe-area-inset-right));
-  --go: 34px;
+  --go: 18px;
 }
 .ride-near b {
   font-size: clamp(26px, 6.4vmin, 44px);
