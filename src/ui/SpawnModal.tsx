@@ -206,7 +206,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
                   </span>
                   <span>
                     <b>{copy.look.open}</b>
-                    <small>{onLook ? copy.look.note : copy.look.standFirst}</small>
+                    <small>{!onLook ? copy.look.standFirst : style === 'boy' ? copy.look.note : copy.figure.note}</small>
                   </span>
                 </button>
                 <ProgressCard progress={progress} day={day} vitals={vitals} />
@@ -226,7 +226,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
                     {idWorn ? copy.conduct.removeId : copy.conduct.wearId}
                   </button>
                 </section>
-                <Wardrobe progress={progress} style={style} onBuy={onBuyWear} onToggle={onToggleWear} />
+                <Wardrobe progress={progress} onBuy={onBuyWear} onToggle={onToggleWear} />
               </div>
             </div>
           ) : (

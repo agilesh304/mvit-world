@@ -28,7 +28,7 @@ const weaveArt = (w: Weave, a: string, b: string): React.CSSProperties =>
   })[w];
 
 /** One row of colours: a radio group, the first of it always the original */
-const Swatches: React.FC<{ label: string; colours: readonly string[]; names: readonly string[]; at: number; onPick: (i: number) => void }> = ({ label, colours, names, at, onPick }) => (
+export const Swatches: React.FC<{ label: string; colours: readonly string[]; names: readonly string[]; at: number; onPick: (i: number) => void }> = ({ label, colours, names, at, onPick }) => (
   <div className="look-group">
     <h3>{label}</h3>
     <div className="look-swatches" role="radiogroup" aria-label={label}>
@@ -157,7 +157,7 @@ export const LookSheet: React.FC<LookSheetProps> = ({ style, progress, onBuy, on
           )}
           {tab === 'extras' && (
             <>
-              <Wardrobe progress={progress} style={style} onBuy={onBuy} onToggle={onToggle} />
+              <Wardrobe progress={progress} onBuy={onBuy} onToggle={onToggle} />
               {hero && wearing(progress, 'cap') && <Swatches label={copy.groups.cap} colours={['conic-gradient(#2d6a9f 0 33%, #a62632 0 66%, #4e8a48 0)', ...BAGS.slice(1)]} names={[copy.colours.dept, ...copy.colours.bags.slice(1)]} at={look.cap} onPick={pick('cap')} />}
               {hero && wearing(progress, 'backpack') && <Swatches label={copy.groups.bag} colours={BAGS} names={copy.colours.bags} at={look.bag} onPick={pick('bag')} />}
             </>

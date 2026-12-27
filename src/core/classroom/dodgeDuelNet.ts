@@ -1,5 +1,6 @@
 import { createStore, type Store } from '../activities/store';
 import type { DuelLink, LinkStatus } from '../duel/duelLink';
+import type { LiveCard } from '../presence/crowd';
 import { duelSeed } from '../duel/wire';
 import type { Pose } from './classroomLayout';
 import {
@@ -161,6 +162,8 @@ export interface DodgeDuelSetup {
   /** side 0 (the one who invited) first */
   names: [string, string];
   colours: [string, string];
+  /** what the other one looks like, off their campus card (the girl and the neutral character are drawn as themselves at the bench) */
+  rival?: Pick<LiveCard, 'style' | 'look' | 'wear'>;
 }
 
 export interface DodgeDuel {

@@ -18,6 +18,8 @@ import type { DoorId, RideId, TripId } from '../data/hypeBook';
 import type { SoonId } from '../world/south/soonSpots';
 import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
+import type { BEARDS, HAIR_STYLES, MOUTHS, OUTFITS, SHOES } from '../avatar/spec';
+import type { EYES, FRAMES, FigureSet } from '../data/figure';
 import type { Cut, PresetId, Weave } from '../data/look';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
 import type { CardFormat } from '../selfie/postcard';
@@ -57,6 +59,11 @@ const LOOK_COLOURS = {
   trousers: ['Original', 'Blue denim', 'Khaki', 'White', 'Olive', 'Maroon', 'Grey', 'Navy'],
   hairs: ['Original', 'Brown', 'Copper', 'Golden', 'Silver', 'Crimson', 'Blue', 'Green'],
   bags: ['Original', 'Red', 'Blue', 'Yellow', 'Green', 'Violet', 'Cream', 'Orange'],
+};
+/** ... and avatar/spec.ts's */
+const FIGURE_COLOURS = {
+  hairs: ['Black', 'Dark brown', 'Brown', 'Light brown', 'Burgundy', 'Silver', 'Blue', 'Golden'],
+  bottoms: ['Navy', 'Blue denim', 'Black', 'Khaki', 'Grey', 'Cream', 'Maroon', 'Bottle green'],
 };
 
 export interface Copy {
@@ -653,8 +660,8 @@ export interface Copy {
       takeOff: string;
       /** a milestone piece not reached yet */
       locked: string;
-      /** another look than the hero's */
-      heroOnly(look: string): string;
+      /** the drawn characters are switched off (`?hero=0`) */
+      heroOnly: string;
     };
   };
   toasts: {
@@ -988,6 +995,25 @@ export interface Copy {
     original: string;
     surprise: string;
     done: string;
+  };
+  /** The same editor for the girl and the neutral character (ui/FigureSheet.tsx): what they have that the OG has not */
+  figure: {
+    /** under the button on the profile card */
+    note: string;
+    tabs: Record<'sets' | 'face' | 'hair' | 'clothes' | 'extras', string>;
+    groups: Record<'skin' | 'eyes' | 'mouth' | 'beard' | 'cut' | 'colour' | 'outfit' | 'top' | 'bottom' | 'shoes' | 'frames', string>;
+    sets: Record<FigureSet, string>;
+    /** the skin tones, from the lightest (1) to the deepest */
+    tone: (n: number) => string;
+    eyes: Record<(typeof EYES)[number], string>;
+    mouth: Record<(typeof MOUTHS)[number], string>;
+    beard: Record<(typeof BEARDS)[number], string>;
+    hair: Record<(typeof HAIR_STYLES)[number], string>;
+    outfit: Record<(typeof OUTFITS)[number], string>;
+    shoes: Record<(typeof SHOES)[number], string>;
+    frames: Record<(typeof FRAMES)[number], string>;
+    colours: typeof FIGURE_COLOURS;
+    reset: string;
   };
   /** The Campus Ride (core/ride): the curtain, the choice of vehicle, the HUD, the stops with three errands each and what is said there, the card */
   ride: {
@@ -2184,7 +2210,7 @@ const GENERAL: Copy = {
       wear: 'Wear',
       takeOff: 'Take off',
       locked: 'Locked',
-      heroOnly: (look) => `The wardrobe fits the ${look} look. Pick it below to dress up.`,
+      heroOnly: 'The drawn characters are switched off on this device, so these wait in the wardrobe for now.',
     },
   },
   toasts: {
@@ -2681,6 +2707,22 @@ const GENERAL: Copy = {
     original: 'Original',
     surprise: 'Surprise me',
     done: 'Done',
+  },
+  figure: {
+    note: 'Face, hair, clothes and more, all yours to choose.',
+    tabs: { sets: 'Sets', face: 'Face', hair: 'Hair', clothes: 'Clothes', extras: 'Extras' },
+    groups: { skin: 'Skin tone', eyes: 'Eyes', mouth: 'Smile', beard: 'Facial hair', cut: 'Hairstyle', colour: 'Colour', outfit: 'Outfit', top: 'Top colour', bottom: 'Bottom colour', shoes: 'Shoes', frames: 'Glasses' },
+    sets: { own: 'Everyday', fest: 'Fest Day', lab: 'Lab Hour', placement: 'Placement Day', hostel: 'Hostel Sunday', ground: 'Ground Star', coder: 'Hackathon', gethu: 'Main Character' },
+    tone: (n) => `Skin tone ${n}`,
+    eyes: { round: 'Round', almond: 'Almond', sleepy: 'Sleepy', sharp: 'Sharp' },
+    mouth: { smile: 'Smile', calm: 'Calm', grin: 'Grin', smirk: 'Smirk' },
+    beard: { clean: 'Clean', stubble: 'Stubble', pencil: 'Thin moustache', thick: 'Thick moustache', goatee: 'Goatee', full: 'Full beard' },
+    hair: { fade: 'Short fade', curls: 'Messy curls', sidepart: 'Side part', slick: 'Slick back', quiff: 'Quiff', buzz: 'Buzz cut', ponytail: 'Ponytail', braid: 'Braid', wavy: 'Open wavy', bun: 'Bun', bob: 'Bob', long: 'Long straight' },
+    outfit: { formal: 'Formals', kurti: 'Kurti & churidar', labcoat: 'Lab coat', hoodie: 'Hoodie', tee: 'Loose tee' },
+    shoes: { formal: 'Formal', sneakers: 'Sneakers', casual: 'Casual' },
+    frames: { rect: 'Rectangle', round: 'Round', shades: 'Dark shades' },
+    colours: FIGURE_COLOURS,
+    reset: 'Reset',
   },
   ride: {
     name: 'Campus Ride',
@@ -3939,7 +3981,7 @@ const LOCAL: Copy = {
       wear: 'Podu',
       takeOff: 'Kazhatu',
       locked: 'Innum illa',
-      heroOnly: (look) => `Dress code ${look} look ku mattum thaan. Keezha adha select pannu.`,
+      heroOnly: 'Indha device la pudhu characters off la irukku, so idhellaam wardrobe la ye irukkum.',
     },
   },
   toasts: {
@@ -4436,6 +4478,22 @@ const LOCAL: Copy = {
     original: 'Original',
     surprise: 'Edhaavadhu podu',
     done: 'Super, podhum',
+  },
+  figure: {
+    note: 'Mugam, mudi, dress ellaam un ishtam.',
+    tabs: { sets: 'Set', face: 'Mugam', hair: 'Mudi', clothes: 'Dress', extras: 'Extra' },
+    groups: { skin: 'Skin tone', eyes: 'Kannu', mouth: 'Sirippu', beard: 'Meesai, thaadi', cut: 'Hairstyle', colour: 'Colour', outfit: 'Dress', top: 'Mela colour', bottom: 'Keezha colour', shoes: 'Shoes', frames: 'Specs' },
+    sets: { own: 'Daily look', fest: 'Fest Day', lab: 'Lab Hour', placement: 'Placement Day', hostel: 'Hostel Sunday', ground: 'Ground Star', coder: 'Hackathon', gethu: 'Gethu Look' },
+    tone: (n) => `Skin tone ${n}`,
+    eyes: { round: 'Urundai', almond: 'Almond', sleepy: 'Thookkam', sharp: 'Sharp' },
+    mouth: { smile: 'Sirippu', calm: 'Amaidhi', grin: 'Pallu theriya', smirk: 'Nakkal' },
+    beard: { clean: 'Clean shave', stubble: 'Light thaadi', pencil: 'Mellisa meesai', thick: 'Gethu meesai', goatee: 'Goatee', full: 'Full thaadi' },
+    hair: { fade: 'Short fade', curls: 'Surutta mudi', sidepart: 'Side vagidu', slick: 'Pinnadi vaaru', quiff: 'Spike', buzz: 'Summer cut', ponytail: 'Ponytail', braid: 'Pinnal', wavy: 'Free hair', bun: 'Kondai', bob: 'Bob cut', long: 'Neela mudi' },
+    outfit: { formal: 'Formals', kurti: 'Kurti, churidar', labcoat: 'Lab coat', hoodie: 'Hoodie', tee: 'Loose tee' },
+    shoes: { formal: 'Formal', sneakers: 'Sneakers', casual: 'Seruppu' },
+    frames: { rect: 'Rectangle', round: 'Round', shades: 'Cooling glass' },
+    colours: FIGURE_COLOURS,
+    reset: 'Pazhaya padi',
   },
   ride: {
     name: 'Campus Ride',

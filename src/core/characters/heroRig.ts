@@ -843,13 +843,13 @@ export interface HeroPose {
  * elbow bend (negative), forearm out]. The phone arm is aimed each frame at `selfieHand` (selfieArm()); this is where it rests without one:
  * forward and a little down, nearly straight
  */
-const SELFIE_ELBOW = -0.12;
-const SELFIE_PHONE = [-1.15, 0.5, 0, SELFIE_ELBOW, 0] as const;
+export const SELFIE_ELBOW = -0.12;
+export const SELFIE_PHONE = [-1.15, 0.5, 0, SELFIE_ELBOW, 0] as const;
 /** A postcard's left arm at rest: a little out from the body, the elbow loose */
-const SELFIE_REST = [0.03, 0, 0.1, -0.16, 0] as const;
+export const SELFIE_REST = [0.03, 0, 0.1, -0.16, 0] as const;
 /** The other arm: hand on the hip, a wave, a bicep flex with the elbow kept near the body (not out into the people beside). Functions of
  *  the time for the moving ones */
-const SELFIE_FREE: ReadonlyArray<(t: number) => readonly [number, number, number, number, number]> = [
+export const SELFIE_FREE: ReadonlyArray<(t: number) => readonly [number, number, number, number, number]> = [
   () => [0.12, 0, -0.5, -0.1, 1.85],
   (t) => [-0.22, 0, -(2.55 + 0.1 * Math.sin(t * 9)), 0, -(0.25 + 0.55 * Math.sin(t * 9))],
   (t) => [-0.62, 0.5, -0.72, -0.2, -2.05 - 0.1 * Math.max(0, Math.sin(t * 3.2))],
@@ -1003,7 +1003,7 @@ const KICK_KEYS: ReadonlyArray<readonly [number, number, number, number, number]
 ];
 /** Where in its 0..1 the kick's foot is furthest forward: Oru Kal's strike timing (`KICK.contact` in seconds) follows it, verify checks */
 export const HERO_KICK_CONTACT = KICK_KEYS[2][0];
-function kickAt(k: number): [number, number, number, number] {
+export function kickAt(k: number): [number, number, number, number] {
   for (let i = 1; i < KICK_KEYS.length; i++) {
     const [t1, ...b] = KICK_KEYS[i];
     const [t0, ...a] = KICK_KEYS[i - 1];

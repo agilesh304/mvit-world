@@ -21,6 +21,12 @@ const dataTextures = new Set<THREE.Texture>();
 export function registerDataTexture(texture: THREE.Texture): void {
   dataTextures.add(texture);
 }
+/** Canvases painted elsewhere and thrown away again (a figure's own, core/avatar/skin.ts): each repaints itself when the tab comes back */
+const repainters = new Set<() => void>();
+export function registerRepaint(repaint: () => void): () => void {
+  repainters.add(repaint);
+  return () => void repainters.delete(repaint);
+}
 
 /**
  * Create (once) and register a canvas texture. Every procedural texture must go through here so that
@@ -67,6 +73,7 @@ export function refreshAllProceduralTextures(): void {
     texture.needsUpdate = true;
   }
   for (const texture of dataTextures) texture.needsUpdate = true;
+  for (const repaint of repainters) repaint();
 }
 
 /** Paint a texture again, if it has been made, with what its `draw` says now */

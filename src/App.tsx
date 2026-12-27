@@ -152,8 +152,11 @@ import { titleShot, titleStage } from './core/scenic/titleShot';
 import { cameraShot } from './core/controller/cameraShot';
 import { LookStudio } from './core/scenic/LookStudio';
 import { LookSheet } from './ui/LookSheet';
+import { FigureSheet } from './ui/FigureSheet';
 import { playerLookNow } from './core/characters/heroLook';
-import { packLook, shirtOf } from './core/data/look';
+import { myFigures, myStyle } from './core/avatar/myFigure';
+import { packLook } from './core/data/look';
+import { isFigure, toCard, topOf } from './core/data/figure';
 import { BootProbe } from './ui/title/BootProbe';
 import { startVoteSync } from './core/data/voteSync';
 import { hudEditing } from './core/league/hudLayout';
@@ -206,7 +209,7 @@ import { pongal, pongalPlace } from './seasons/pongal/bridge';
 import { CHEER_SECONDS, palanAt, pongalDayAt, pongalYearAt } from './seasons/pongal/days';
 import { countLantern } from './core/data/lanterns';
 import { livePlayer } from './core/controller/livePlayer';
-import { HAND_SKIN, PLAYER_REST_HEIGHT } from './core/characters/AvatarKit';
+import { PLAYER_REST_HEIGHT, ownHands } from './core/characters/AvatarKit';
 import { serverNow, syncServerClock } from './core/net/serverClock';
 import { DUEL_JOIN_MS, DUEL_LEFT_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { duelSelf, duels } from './core/duel/duelLive';
@@ -381,8 +384,8 @@ export function App() {
     if (ready && (paperFresh || !paperWait)) ensureToday(day, paperFresh);
   }, [ready, paperWait, paperFresh, day, ensureToday]);
   useEffect(() => onTaskSignal((id) => task(day, id)), [task, day]);
-  // The wardrobe dresses the hero only (the 'boy' look with the hero on); other players see it through the card
-  const wear = heroEnabled() && profile.style === 'boy' ? wearBits(progress) : 0;
+  // The wardrobe dresses all three characters (not the old body of `?hero=0`); other players see it through the card
+  const wear = heroEnabled() ? wearBits(progress) : 0;
   useEffect(() => {
     playerWear.set(wear);
   }, [wear]);
@@ -554,10 +557,20 @@ export function App() {
   /** The look editor (ui/LookSheet.tsx): the player in front of the lens on campus. What the others see is sent once it closes, not at every tap */
   const [lookOpen, setLookOpen] = useState(false);
   const ownLook = useStore(playerLookNow);
-  const [sentLook, setSentLook] = useState(() => packLook(playerLookNow.get()));
+  const ownFigures = useStore(myFigures);
+  /** the part of the campus card that says what this player looks like: the girl's and the neutral character's top goes as the card's colour */
+  const dressed = useMemo(() => {
+    const { style, color } = profile;
+    if (!isFigure(style)) return { style, colour: color, look: packLook(ownLook) };
+    return { style, colour: topOf(ownFigures[style], color), look: toCard(style, ownFigures[style]) };
+  }, [profile, ownLook, ownFigures]);
+  const [sentLook, setSentLook] = useState(dressed);
   useEffect(() => {
-    if (!lookOpen) setSentLook(packLook(ownLook));
-  }, [lookOpen, ownLook]);
+    if (!lookOpen) setSentLook(dressed);
+  }, [lookOpen, dressed]);
+  useEffect(() => {
+    myStyle.set(profile.style);
+  }, [profile.style]);
   const closeLook = useCallback(() => setLookOpen(false), []);
   /** A window, the cut-scene or the curtain covers the campus: the player waits and the HUD steps aside */
   const busy = spawnModalOpen || lookOpen || openWindow !== null || cutOn || curtain !== 'off';
@@ -1084,9 +1097,9 @@ export function App() {
   useVisit({ arrived: hasArrived, district: district.id === 'avenue' ? 'entrance' : district.id, indoors, plugin: session?.plugin.id ?? null, fast: lowSpec, local: vibe === 'local', mobile: quality.isMobile });
   const onCampus = hasArrived && !searchParams.has('solo') && !emoteDemo;
   useEffect(() => {
-    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, ...(sentLook ? { look: sentLook } : {}), chat: 1, duel: 1, dodge: 1 });
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: sentLook.colour, style: sentLook.style, skin: heroEnabled() ? 0 : 1, wear, ...(sentLook.look ? { look: sentLook.look } : {}), chat: 1, duel: 1, dodge: 1 });
     else leaveCampus();
-  }, [onCampus, profile, wear, sentLook]);
+  }, [onCampus, profile.name, profile.dept, wear, sentLook]);
   useEffect(() => {
     setCampusAway(asleep);
   }, [asleep]);
@@ -2303,7 +2316,7 @@ export function App() {
     } else if (game === 'dodge') {
       // 🎯 Last Bench Dodge, Throw vs Dodge: straight to the back bench, the one who invited throwing first
       const host = role === 'host';
-      classroomRef.current.enter('bench', { room, role, names: host ? [me, card.name] : [card.name, me], colours: host ? [profile.color, card.colour] : [card.colour, profile.color] });
+      classroomRef.current.enter('bench', { room, role, names: host ? [me, card.name] : [card.name, me], colours: host ? [profile.color, card.colour] : [card.colour, profile.color], rival: { style: card.style, wear: card.wear, ...(card.look ? { look: card.look } : {}) } });
     } else {
       setDuelRival(card.name);
       league.current.enter(undefined, { room, role });
@@ -2451,7 +2464,7 @@ export function App() {
       setDogNear(false);
       setWatched(false);
       setSpot(null);
-      const options: RideOptions = { shadows: quality.shadows, touch: quality.isTouchDevice || forceTouch, shirt: shirtOf(playerLookNow.get(), profile.style, profile.color), skin: HAND_SKIN, ...stage };
+      const options: RideOptions = { shadows: quality.shadows, touch: quality.isTouchDevice || forceTouch, ...ownHands(profile.style, profile.color), ...stage };
       start(campusRide, options);
       openCurtainWhen(() => rideReady.get());
     });
@@ -3102,7 +3115,7 @@ export function App() {
           <BikeLayer high={quality.highDetail} shadows={quality.shadows} onBack={onBikeBack} />
           {riding && (
             <Suspense fallback={null}>
-              <MountScene shadows={quality.shadows} shirt={shirtOf(playerLookNow.get(), profile.style, profile.color)} skin={HAND_SKIN} view={MOUNT_VIEW} onHorn={honked} />
+              <MountScene shadows={quality.shadows} {...ownHands(profile.style, profile.color)} view={MOUNT_VIEW} onHorn={honked} />
             </Suspense>
           )}
           <PlayableLayer list={rings} hidden={CINE || titleOn || !hasArrived || session !== null || seat !== null || cutOn || onSleigh} />
@@ -3134,6 +3147,7 @@ export function App() {
             cameraMode={cameraMode}
             accentColor={leagueOn ? TEAM_COLOURS.blue.jersey : profile.color}
             avatarStyle={profile.style}
+            inMatch={leagueOn}
             lanyard={idWorn}
             speedBoost={perks.speed}
             jumpBoost={perks.jump}
@@ -3415,7 +3429,8 @@ export function App() {
         }}
       />
 
-      {lookOpen && <LookSheet style={profile.style} progress={progress} onBuy={buyWearable} onToggle={toggleWearable} onClose={closeLook} isTouchDevice={quality.isTouchDevice || forceTouch} />}
+      {lookOpen && isFigure(profile.style) && <FigureSheet style={profile.style} dept={profile.color} progress={progress} onBuy={buyWearable} onToggle={toggleWearable} onClose={closeLook} isTouchDevice={quality.isTouchDevice || forceTouch} />}
+      {lookOpen && !isFigure(profile.style) && <LookSheet style={profile.style} progress={progress} onBuy={buyWearable} onToggle={toggleWearable} onClose={closeLook} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
       <DebugOverlay
         enabled={debugEnabled}

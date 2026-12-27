@@ -990,7 +990,7 @@ export function lookChecks(check: Check): void {
   if (worn.uCut.value !== 0) faults.push('big hair through a cap');
   wearLook(worn, OG, '#123456', false);
   if (worn.uTint.value || worn.uHairMix.value || worn.uCut.value || worn.uWeave.value || worn.uTrouserMix.value || !worn.uPack.value.equals(plain.uPack.value)) faults.push('the original does not come back');
-  const [drawn, was] = [playerLook('#2d6a9f', 'girl', true, false, OG), playerLook('#2d6a9f', 'girl', true, false)];
+  const [drawn, was] = [playerLook('#2d6a9f', true, false, OG), playerLook('#2d6a9f', true, false)];
   if (JSON.stringify(drawn) !== JSON.stringify(was) || was.shirt !== '#2d6a9f') faults.push('the drawn body changed');
   const shader = readFileSync('src/core/characters/heroRig.ts', 'utf8');
   for (const guard of ['if (uWeave > 0.5', 'if (uHairMix > 0.0', 'if (uTrouserMix > 0.0', 'if (uCut > 0.5']) if (!shader.includes(guard)) faults.push(`the shader has no ${guard}`);

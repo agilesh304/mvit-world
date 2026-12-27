@@ -304,6 +304,7 @@ import { CHAI_URL } from '../src/ui/ChaiJar';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 import { dodgeDuelChecks } from './verify-dodge.checks';
+import { figureCampusChecks, figureLookChecks, figureMotionChecks, figureRigChecks, ogChecks } from './verify-figure.checks';
 import { updateChecks } from './verify-update.checks';
 import { dailyChecks } from './verify-daily.checks';
 import { emoteChecks, pongalChecks } from './verify-pongal.checks';
@@ -10010,6 +10011,18 @@ console.log('\n== The Campus Ride, the feel of a match, the player\'s own look =
 rideChecks(check, (x, z, r) => hitAt(x, z, r));
 combatFeelChecks(check, BODY);
 lookChecks(check);
+// The girl and the neutral character beside the OG (scripts/verify-figure.checks.ts), each part in a block of its own
+{
+  figureLookChecks(check);
+  figureMotionChecks(check);
+}
+{
+  figureRigChecks(check);
+}
+{
+  figureCampusChecks(check);
+  ogChecks(check);
+}
 console.log('\n== South of the junction: the avenue, the public roads, the swap ==');
 southChecks(check, { full, low, walkable, solids, trunks: trunks.length, areas: areaCalls, lobby: funBudget.lobby, zoned: [steam, restingPens, pattaniMesh, ...guardMeshes, stoneBudget, stoneMarks, rainBudget, sheruTiers.full], season: [christmas.decor, christmas.lights] });
 console.log('\n== The owner\'s /ops page, its visit counter and the locked test links ==');

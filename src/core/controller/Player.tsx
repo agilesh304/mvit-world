@@ -35,7 +35,7 @@ import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
 import { SELFIE, cardLens, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
 import { CARD, CARD_GROUP, STAND_VIEW, bearingScore, cardBearing, cardFormat, cardRig, guideFov, landmarkInView, landmarks, roomPast, snapMode, standLens, standView, type SnapMode } from '../selfie/postcard';
-import { greetMove } from '../presence/flair';
+import { greetMove, liveBody } from '../presence/flair';
 import { GREET } from '../presence/greet';
 import { crowd } from '../presence/campusNet';
 import { SPACE, holdApart, keepOut, newSqueeze, squeezeStep, steerAround, touching } from '../presence/personalSpace';
@@ -58,6 +58,8 @@ interface PlayerProps {
   cameraMode: CameraMode;
   accentColor: string;
   avatarStyle: AvatarStyle;
+  /** in Ground League: `accentColor` is the team's jersey */
+  inMatch: boolean;
   /** the college ID is worn */
   lanyard: boolean;
   /** Snack boosts: multipliers on speed and jump, 1 = none (limits in canteen/snacks.ts) */
@@ -213,6 +215,7 @@ export const Player: React.FC<PlayerProps> = ({
   cameraMode,
   accentColor,
   avatarStyle,
+  inMatch,
   lanyard,
   speedBoost,
   jumpBoost,
@@ -1291,6 +1294,7 @@ export const Player: React.FC<PlayerProps> = ({
     // Off the ground on a jump: a run's speed is cut back to a hop's (jumpKeep), the same distance at any frame rate. Walking off a step
     // (going down, not up) keeps its speed
     const grounded = characterStatus.isOnGround !== false;
+    liveBody.grounded = grounded || !spawned || held; // the physics waits behind the title and every window: nobody hangs in the air there
     if (h.grounded && !grounded && characterStatus.linvel.y > 1 && (mobileControlState.jump || Boolean(keys.jump))) {
       const { x: vx, z: vz } = characterStatus.linvel;
       const speed = Math.hypot(vx, vz);
@@ -1390,6 +1394,7 @@ export const Player: React.FC<PlayerProps> = ({
       <StudentAvatar
         accentColor={accentColor}
         style={avatarStyle}
+        inMatch={inMatch}
         lanyard={lanyard}
         isMovingRef={isMovingRef}
         isRunningRef={isRunningRef}
