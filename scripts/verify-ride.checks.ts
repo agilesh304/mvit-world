@@ -12,34 +12,53 @@ import { playerLook } from '../src/core/characters/AvatarKit';
 import { readCard, sameCard } from '../src/core/presence/crowd';
 import { studioFrame, STUDIO_NEAREST } from '../src/core/scenic/lookStage';
 import { DASH, KICKS, POPS, STREAK, addPop, handPose, kickHands, newDash, newHandFeel, newPops, newStreak, soakCall, soakPop, startDash, stepDash, stepHands, stepPops, streakLost } from '../src/core/league/combatFeel';
-import { ERRANDS, RIDE, RIDE_VEHICLES, TRAFFIC, createRide, gapBetween, pilot, rankOf, stepRide, type RideEvent, type RideInput, type RideState, type RideVehicleId } from '../src/core/ride/rideRules';
-import { STATIONS, beside, buildRoute, newRoutePoint, pointAt, type StationId } from '../src/core/ride/route';
+import { DRIVE_SPECS, newDrive, stepDrive, type Drive, type DriveEvent, type DriveInput } from '../src/core/ride/drive';
+import { HUMP, breakers, createGround, type RideGround, type Wall } from '../src/core/ride/rideGround';
+import { ERRANDS, RIDE, TRAFFIC, createRide, pilot, rankOf, stationOf, stepRide, type RideEvent, type RideInput, type RideState, type RideVehicleId } from '../src/core/ride/rideRules';
+import { STATIONS, STATION_IDS, beside, campusRoads, circuits, cueOf, nearestRoad, newSpot, newTrack, spotAt, trackOf, turnTo, wayTo, type CueKind, type StationId } from '../src/core/ride/roads';
 import { RIDE_VEHICLES_MAX, TRAFFIC_KINDS, clearTraffic, createTraffic, disposeTraffic, placeVehicle, showTraffic, trafficGeometry } from '../src/core/ride/trafficMesh';
 import { COCKPIT, cockpitGeometry, createCockpit, placeCockpit, setCockpit } from '../src/core/ride/cockpitMesh';
-import { createGoalMark } from '../src/core/ride/rideFx';
+import { createBreakers, createGoalMark } from '../src/core/ride/rideFx';
 import { RIDE_ARRIVAL, RIDE_SHADOW, RIDE_STAND } from '../src/core/ride/stand';
 import { campusRide } from '../src/core/ride/campusRide';
 import { spotNear } from '../src/core/world/spots';
+import { buildCampus } from '../src/core/world/build';
+import { buildFoliagePlan, canopiesOf } from '../src/core/world/foliage';
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
 type HitAt = (x: number, z: number, r: number) => string | null;
 const voices = Object.entries(COPY);
 const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-const IDLE: RideInput = { steer: 0, brake: false, boost: false, horn: 0 };
+const IDLE: RideInput = { steer: 0, gas: 0, brake: 0, boost: false, horn: 0, reset: 0 };
+const VEHICLES = ['scooter', 'auto'] as const;
+
+/** How deep the bodywork stands in something solid: nothing, or the hair's breadth the next step pushes it out of */
+const _walls: Wall[] = [];
+function stuckIn(ground: RideGround, vehicle: RideVehicleId, d: Drive): number {
+  const { width, length } = DRIVE_SPECS[vehicle];
+  let deep = 0;
+  for (const arm of [length / 2 - width / 2, 0, width / 2 - length / 2]) {
+    const n = ground.walls(d.x + Math.sin(d.yaw) * arm, d.z + Math.cos(d.yaw) * arm, width / 2, _walls);
+    for (let i = 0; i < n; i++) deep = Math.max(deep, _walls[i].depth);
+  }
+  return deep;
+}
 
 /** One whole ride: how it went, and every rule it broke on the way */
-function play(vehicle: RideVehicleId, seed: number, dt: number, drive: (r: RideState) => RideInput) {
-  const r = createRide({ vehicle, seed });
+function play(ground: RideGround, vehicle: RideVehicleId, seed: number, dt: number, drive: (r: RideState) => RideInput, bell?: number) {
+  const r = createRide({ vehicle, seed, ground, ...(bell ? { bell } : {}) });
   const n: Partial<Record<RideEvent['kind'], number>> = {};
   const faults = new Set<string>();
   let steps = 0;
   let left = r.left;
   while (r.phase !== 'over' && steps++ < 700 / dt) {
+    const from = [r.me.x, r.me.z];
     stepRide(r, dt, drive(r));
-    if (![r.s, r.off, r.v, r.left, r.score, r.boost, r.steer].every(Number.isFinite)) faults.add('a number that is none');
-    pointAt(r.route, r.s, _p);
-    // (where the road narrows for the turn, the edge is met a frame late: a quarter of a unit, half the room to the nearest solid)
-    if (Math.abs(r.off) > _p.side + 0.25) faults.add(`off the road by ${(Math.abs(r.off) - _p.side).toFixed(2)}`);
+    const { me } = r;
+    if (![me.x, me.z, me.yaw, me.speed, me.lean, me.yf, me.yr, r.left, r.score, r.boost].every(Number.isFinite)) faults.add('a number that is none');
+    if (stuckIn(ground, vehicle, me) > 0.16) faults.add(`inside something at ${me.x.toFixed(1)}, ${me.z.toFixed(1)}`);
+    if (Math.hypot(me.x - from[0], me.z - from[1]) > 26 * dt + 1.2 && !r.events.some((e) => e.kind === 'reset')) faults.add('it jumped');
+    if (Math.abs(me.lean) > 0.86 || me.yf < -0.01 || me.yf > 1.4) faults.add('fell over or flew off');
     if (r.left > RIDE.most + 1e-6) faults.add('more than a minute to the bell');
     if (r.boost < -1e-6 || r.boost > 1 + 1e-6) faults.add('the boost out of its meter');
     if (r.traffic.length > r.slots) faults.add('too much traffic');
@@ -54,88 +73,215 @@ function play(vehicle: RideVehicleId, seed: number, dt: number, drive: (r: RideS
   if (r.phase !== 'over') faults.add('it never ended');
   return { r, n, faults: [...faults] };
 }
-const _p = newRoutePoint();
 
 export function rideChecks(check: Check, hitAt: HitAt): void {
-  // ---- the road
+  // the very ground the page rides on: the campus's own solids, kerbs and paving, and its trees at their thickest
+  const campus = buildCampus();
+  const ground = createGround({
+    solids: campus.solids, paved: campus.context.paved, trunks: canopiesOf(buildFoliagePlan(campus.context, 1)).map((c) => ({ x: c.foot?.[0] ?? c.x, z: c.foot?.[1] ?? c.z, trunkR: c.trunkR })),
+  });
+  const net = campusRoads();
+  const at = newSpot();
+
+  // ---- the roads
   {
     const faults: string[] = [];
-    let near = Infinity;
-    let sharp = Infinity;
-    const met = new Set<StationId>();
-    for (const seed of [3, 11]) {
-      let s0 = seed;
-      const random = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
-      const route = buildRoute(3, random);
-      route.goals.forEach((g) => met.add(g.station));
-      for (let s = 0; s < Math.min(route.length, 1100); s += 0.6) {
-        pointAt(route, s, _p);
-        if (![_p.x, _p.z, _p.yaw, _p.bend].every(Number.isFinite)) faults.push(`nothing at ${s}`);
-        sharp = Math.min(sharp, 1 / Math.max(1e-6, Math.abs(_p.bend)));
+    let far = 0;
+    for (const road of net.roads)
+      for (let s = 0; s <= road.length; s += 0.5) {
+        spotAt(road, s, at);
         for (const k of [-1, 0, 1]) {
-          const [x, z] = beside(_p, k * _p.side);
-          const hit = hitAt(x, z, 0.36);
-          if (hit) faults.push(`${hit} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+          const [x, z] = beside(at, k * (road.half - 0.55));
+          if (!ground.free(x, z, 0.34)) faults.push(`road ${road.id} blocked at ${x.toFixed(1)}, ${z.toFixed(1)}`);
         }
       }
-      for (let i = 1; i < route.goals.length; i++) near = Math.min(near, route.goals[i].s - route.goals[i - 1].s);
+    for (const c of circuits()) for (let i = 0; i < c.xs.length; i += 2) if (!ground.free(c.xs[i], c.zs[i], 0.5)) faults.push(`the traffic's round blocked at ${c.xs[i].toFixed(1)}, ${c.zs[i].toFixed(1)}`);
+    for (const a of STATION_IDS) {
+      const from = net.stations[a];
+      if (!ground.free(from.x, from.z, 0.6)) faults.push(`no room at ${a}`);
+      for (const b of STATION_IDS) {
+        const { length } = wayTo(net, from, net.stations[b], null);
+        if (!Number.isFinite(length)) faults.push(`no way from ${a} to ${b}`);
+        far = Math.max(far, length);
+      }
     }
-    check('the Campus Ride\'s road: nothing solid on it from kerb to kerb, no bend tighter than a scooter can take, every stop comes up and none on top of another',
-      faults.length === 0 && sharp > 4 && near > 25 && met.size === Object.keys(STATIONS).length, faults.slice(0, 4).join('; ') || `sharpest bend ${sharp.toFixed(1)}, stops ${near.toFixed(0)} units apart or more, ${met.size} of them`);
+    const b0 = breakers();
+    for (const b of b0.slice(1)) if (Math.abs(ground.height(b.x, b.z) - HUMP.high) > 0.03) faults.push('a speed breaker that is none');
+    check('the Campus Ride\'s roads: nothing solid on them or on the traffic\'s rounds, a way from every stop to every other, and the speed breakers lie across them',
+      faults.length === 0, faults.slice(0, 4).join('; ') || `${net.roads.length} roads, ${STATION_IDS.length} stops at most ${far.toFixed(0)} units apart, ${b0.length} speed breakers`);
+  }
+
+  // ---- the driving: on a floor of its own, and against the campus's walls
+  {
+    const faults: string[] = [];
+    const said: string[] = [];
+    const floor: RideGround = { walls: () => 0, height: () => 0, paved: () => true, free: () => true };
+    const run = (vehicle: RideVehicleId, g: RideGround, d: Drive, input: Partial<DriveInput>, seconds: number, dt: number, events: DriveEvent[] = []) => {
+      for (let t = 0; t < seconds - 1e-9; t += dt) stepDrive(d, vehicle, { steer: 0, gas: 0, brake: 0, boost: false, ...input }, g, dt, events);
+      return d;
+    };
+    for (const vehicle of VEHICLES) {
+      const spec = DRIVE_SPECS[vehicle];
+      const seen = [1 / 120, 1 / 60, 1 / 20].map((dt) => {
+        const d = newDrive(0, 0, 0);
+        let up = 0;
+        while (d.speed < spec.cruise * 0.8 && up < 9) up += (run(vehicle, floor, d, { gas: 1 }, dt, dt), dt);
+        run(vehicle, floor, d, { gas: 1 }, 6, dt);
+        const top = d.speed;
+        if (Math.abs(d.x) > 1e-6 || Math.abs(d.yaw) > 1e-6) faults.push(`${vehicle}: it steers by itself`);
+        const z = d.z;
+        while (d.speed > 0.1) run(vehicle, floor, d, { brake: 1 }, dt, dt);
+        const stop = d.z - z;
+        run(vehicle, floor, d, { brake: 1 }, 1.5, dt);
+        const back = d.speed;
+        // round to the left, bars over, at speed: how tight, and which way it leans
+        const c = run(vehicle, floor, newDrive(0, 0, 0), { gas: 1 }, 4, dt);
+        run(vehicle, floor, c, { gas: 1, steer: -1 }, 1.4, dt);
+        const radius = c.speed / Math.abs(c.yawRate);
+        if (!(c.yaw > 0.5) || (spec.leans ? !(c.lean > 0.3) : !(c.lean < -0.05))) faults.push(`${vehicle}: turns ${c.yaw.toFixed(2)}, leans ${c.lean.toFixed(2)}`);
+        const roll = run(vehicle, floor, newDrive(0, 0, 0), { gas: 1 }, 2, dt);
+        run(vehicle, floor, roll, {}, 14, dt);
+        if (Math.abs(roll.speed) > 0.05) faults.push(`${vehicle}: never rolls out`);
+        return { up, top, stop, back, radius };
+      });
+      for (const o of seen) {
+        if (!(o.up > 0.7 && o.up < 3) || Math.abs(o.top - spec.cruise) > 0.6 || !(o.stop > 2 && o.stop < 9) || !(o.back < -1.2 && o.back > -4) || !(o.radius > 5 && o.radius < 16)) faults.push(`${vehicle}: ${JSON.stringify(o)}`);
+        if (Math.abs(o.stop - seen[0].stop) > 0.9 || Math.abs(o.up - seen[0].up) > 0.12 || Math.abs(o.radius - seen[0].radius) > 0.6) faults.push(`${vehicle}: rides differently at 20 pictures a second`);
+      }
+      said.push(`${vehicle}: quick in ${seen[0].up.toFixed(1)} s, stops in ${seen[0].stop.toFixed(1)} units, turns in ${seen[0].radius.toFixed(1)}`);
+      // over a speed breaker the wheels leave the ground at speed, and land
+      const jolts: DriveEvent[] = [];
+      const b = breakers()[2];
+      const over = newDrive(b.x - Math.sin(b.yaw) * 9, b.z - Math.cos(b.yaw) * 9, b.yaw);
+      Object.assign(over, { vx: Math.sin(b.yaw) * 11, vz: Math.cos(b.yaw) * 11 });
+      run(vehicle, ground, over, { gas: 1 }, 1.4, 1 / 60, jolts);
+      if (!jolts.some((e) => e.kind === 'jolt')) faults.push(`${vehicle}: a speed breaker is not felt`);
+      // broken input is no input
+      const d = run(vehicle, floor, newDrive(0, 0, 0), { steer: NaN, gas: Infinity, brake: NaN }, 1, 1 / 60);
+      if (![d.x, d.z, d.yaw, d.speed].every(Number.isFinite)) faults.push(`${vehicle}: a broken number got through`);
+    }
+    // flat out with the bars anywhere from all over the campus, in the coarsest frames there are: never through a wall
+    let seed = 41;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let hits = 0;
+    for (let i = 0; i < 60; i++) {
+      const vehicle = VEHICLES[i % 2];
+      const road = net.roads[Math.floor(random() * net.roads.length)];
+      spotAt(road, random() * road.length, at);
+      const d = newDrive(at.x, at.z, random() * 6.28);
+      for (let k = 0; k < 90; k++) {
+        const events: DriveEvent[] = [];
+        stepDrive(d, vehicle, { steer: Math.sin(i + k * 0.13), gas: 1, brake: 0, boost: true }, ground, 1 / 20, events);
+        hits += events.filter((e) => e.kind === 'wall').length;
+        if (stuckIn(ground, vehicle, d) > 0.3) faults.push(`through a wall at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`);
+        if (Math.abs(d.x) > 130 || d.z < -110 || d.z > 175) faults.push(`off the campus at ${d.x.toFixed(0)}, ${d.z.toFixed(0)}`);
+      }
+    }
+    check('the driving is the player\'s alone and rides the same at 120, 60 and 20 pictures a second: throttle, brake, reverse, a scooter that leans in and an auto that rolls out, a speed breaker felt, and no wall ever driven through',
+      faults.length === 0 && hits > 40, [...new Set(faults)].slice(0, 4).join('; ') || `${said.join('; ')}; ${hits} walls met`);
+  }
+
+  // ---- the arrow
+  {
+    const faults: string[] = [];
+    const seen = new Set<CueKind>();
+    const track = newTrack();
+    for (const a of STATION_IDS)
+      for (const b of STATION_IDS) {
+        if (a === b) continue;
+        const from = net.stations[a];
+        const way = wayTo(net, from, net.stations[b], null);
+        trackOf(net, way, track);
+        // (from the Main Gate the walks begin with a hairpin, two units off: turning round is the word for it)
+        if (Math.abs(turnTo(track.yaws[0], track.yaws[Math.min(track.n - 1, 3)])) > 1) continue;
+        // set down on it facing along it: ahead, a turn or there, never back
+        const cue = cueOf(track, track.xs[0], track.zs[0], track.yaws[0], 0);
+        seen.add(cue.kind);
+        if (cue.kind === 'back' || cue.kind === 'road' || !Number.isFinite(cue.metres)) faults.push(`${a} to ${b} starts with ${cue.kind}`);
+        const wrong = cueOf(track, track.xs[0], track.zs[0], track.yaws[2] + Math.PI, 0);
+        if (way.length > 20 && wrong.kind !== 'back') faults.push(`${a} to ${b} the wrong way round says ${wrong.kind}`);
+        const off = cueOf(track, track.xs[0] + 9, track.zs[0], 0, 9);
+        if (off.kind !== 'road' || Math.sign(off.angle) !== Math.sign(turnTo(0, Math.atan2(track.xs[Math.min(track.n - 1, 5)] - track.xs[0] - 9, track.zs[Math.min(track.n - 1, 5)] - track.zs[0])))) faults.push('off the road it does not point back');
+      }
+    // a turn to the left is a left on the sign: a road made up on the spot
+    for (const side of [1, -1]) {
+      for (let i = 0; i <= 60; i++) {
+        track.xs[i] = i < 25 ? 0 : side * (i - 25);
+        track.zs[i] = Math.min(i, 25);
+        track.yaws[i] = i < 25 ? 0 : (side * Math.PI) / 2;
+      }
+      Object.assign(track, { n: 61, length: 60 });
+      const cue = cueOf(track, 0, 0, 0, 0);
+      if (cue.kind !== (side > 0 ? 'left' : 'right') || Math.abs(cue.metres - 24) > 3) faults.push(`a ${side > 0 ? 'left' : 'right'} in 25 says ${cue.kind} in ${cue.metres}`);
+      seen.add(cue.kind);
+    }
+    for (const kind of ['left', 'right', 'straight'] as const) if (!seen.has(kind)) faults.push(`never ${kind}`);
+    check('the direction sign: a left is a left and a right a right, as far off as they are; the wrong way round it says turn around, off the road it points back to it', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; '));
   }
 
   // ---- the rules
   {
     const faults: string[] = [];
-    const goals: Record<RideVehicleId, number[]> = { scooter: [], auto: [] };
-    for (const vehicle of ['scooter', 'auto'] as const)
-      for (const [seed, dt] of [[1, 1 / 60], [2, 1 / 30], [3, 1 / 60], [4, 1 / 20]] as const) {
-        const g = play(vehicle, seed, dt, (r) => pilot(r));
-        faults.push(...g.faults.map((f) => `${vehicle} ${seed}: ${f}`));
-        goals[vehicle].push(g.r.stats.goals);
-        if (!g.n.near || !g.n.mult || !g.n.over) faults.push(`${vehicle} ${seed}: no close pass, chain or bell`);
-      }
-    // hands off the bars it still ends, soon, and pays little; the same seed is the same ride
-    const idle = play('scooter', 5, 1 / 60, () => IDLE);
+    const goals: string[] = [];
+    let least = Infinity;
+    let sum = 0;
+    for (const [vehicle, seed, dt] of [['scooter', 8, 1 / 60], ['auto', 22, 1 / 30], ['scooter', 22, 1 / 20], ['auto', 8, 1 / 60]] as const) {
+      const g = play(ground, vehicle, seed, dt, (r) => pilot(r), 30);
+      faults.push(...g.faults.map((f) => `${vehicle} ${seed}: ${f}`));
+      goals.push(`${vehicle} ${g.r.stats.goals}`);
+      least = Math.min(least, g.r.stats.goals);
+      sum += g.r.stats.goals;
+      if (!g.n.near || !g.n.mult || !g.n.over) faults.push(`${vehicle} ${seed}: no close pass, chain or bell`);
+    }
+    // hands off it stays where it is and still ends; the same seed is the same ride
+    const idle = play(ground, 'scooter', 5, 1 / 30, () => IDLE, 20);
     faults.push(...idle.faults);
-    const [a, b] = [play('scooter', 9, 1 / 60, (r) => pilot(r)), play('scooter', 9, 1 / 60, (r) => pilot(r))];
+    if (idle.r.stats.goals || idle.r.stats.near) faults.push('it rides by itself');
+    const [a, b] = [0, 1].map(() => play(ground, 'scooter', 9, 1 / 30, (r) => pilot(r), 14));
     if (a.r.score !== b.r.score || a.r.time !== b.r.time) faults.push('two rides from one seed differ');
-    const least = Math.min(...goals.scooter);
-    check('the Campus Ride plays through at 60, 30 and 20 pictures a second: always ends at the bell, stays on the road, stops give time, a bump takes the chain, and riding well goes far past not riding',
-      faults.length === 0 && least > idle.r.stats.goals && rankOf(0) === 'absent' && rankOf(99) === 'full',
-      faults.slice(0, 4).join('; ') || `scooter ${goals.scooter.join('/')} stops, auto ${goals.auto.join('/')}, hands off ${idle.r.stats.goals} in ${idle.r.time.toFixed(0)} s`);
+    // wedged far off the road: one press and it stands on the road again, facing the way the arrow goes, nobody on top of it
+    const r = createRide({ vehicle: 'auto', seed: 3, ground });
+    while (r.phase !== 'ride') stepRide(r, 1 / 30, IDLE);
+    Object.assign(r.me, newDrive(20, 60, 1));
+    stepRide(r, 1 / 60, { ...IDLE, reset: 1 });
+    const on = nearestRoad(net, r.me.x, r.me.z);
+    if (on.off > net.roads[on.road].half || r.me.speed > 0.5 || stuckIn(ground, 'auto', r.me) > 0.05 || r.cue.kind === 'back' || r.cue.kind === 'road') faults.push(`back on the road it is ${on.off.toFixed(1)} off it and told ${r.cue.kind}`);
+    if (r.traffic.some((t) => Math.hypot(t.x - r.me.x, t.z - r.me.z) < 3)) faults.push('set back on top of someone');
+    check('the Campus Ride plays through at 60, 30 and 20 pictures a second: driven by the arrow it reaches stop after stop and always ends at the bell, never inside a wall; hands off, it goes nowhere; and there is a way back to the road',
+      faults.length === 0 && sum >= 8 && least >= 1 && rankOf(0) === 'absent' && rankOf(99) === 'full' && stationOf(r).half > 1, [...new Set(faults)].slice(0, 4).join('; ') || `stops: ${goals.join(', ')}`);
   }
   {
-    // one vehicle set on the road by hand: beside it is a close pass with the tier of its gap, into it is a bump
+    // one car standing on the avenue: past it is a close pass with the tier of its gap, into it is a bump, and into it again is not another
+    const c = circuits()[0];
+    let s = 0;
+    for (let i = 0; i < c.xs.length; i++) if (Math.hypot(c.xs[i] + 26.2, c.zs[i] - 89) < 1 && Math.cos(c.yaws[i]) < 0) s = (i / (c.xs.length - 1)) * c.length;
     const meet = (clear: number) => {
-      const r = createRide({ vehicle: 'scooter', seed: 4 });
+      const r = createRide({ vehicle: 'scooter', seed: 4, ground });
       while (r.phase !== 'ride') stepRide(r, 1 / 60, IDLE);
-      r.traffic.length = 0;
-      r.s = 40;
-      r.off = -0.9;
-      const t = { ...createRide({ vehicle: 'scooter', seed: 4 }).traffic[0], id: 999, kind: 'car' as const, dir: 1 as const, s: r.s + 6, v: 0, pace: 0, moved: 0, age: 5, shaken: 9 };
-      t.off = r.off + clear + (RIDE_VEHICLES.scooter.width + TRAFFIC.car.width) / 2;
-      t.lane = t.off;
-      r.traffic.push(t);
+      const t = { ...r.traffic[0], id: 999, kind: 'car' as const, circuit: 0, s, dir: 1 as const, off: -1.3, lane: -1.3, v: 0, pace: 0, moved: 0, waits: 0, age: 5, shaken: 9, phase: 0 };
+      r.traffic = [t];
       r.slots = 1;
-      const gap = gapBetween(r, t);
+      spotAt(c, s, at);
+      const [x, z] = beside(at, -1.3 + clear + (DRIVE_SPECS.scooter.width + TRAFFIC.car.width) / 2);
+      Object.assign(r.me, newDrive(x - Math.sin(at.yaw) * 7, z - Math.cos(at.yaw) * 7, at.yaw), { vx: Math.sin(at.yaw) * 9, vz: Math.cos(at.yaw) * 9 });
+      Object.assign(t, { x: at.x, z: at.z, yaw: at.yaw, ahead: 7 });
       const got: RideEvent[] = [];
-      for (let i = 0; i < 90; i++) {
-        stepRide(r, 1 / 60, IDLE);
+      for (let i = 0; i < 120; i++) {
+        stepRide(r, 1 / 60, { ...IDLE, gas: 1 });
         got.push(...r.events);
         r.events.length = 0;
       }
-      return { gap, got, r };
+      return { got, r };
     };
-    const tiers = RIDE.near.map((t) => ({ want: t.points, ...meet(t.gap - 0.1) }));
-    const wide = meet(1.4);
-    const into = meet(-0.5);
+    const tiers = RIDE.near.map((t) => ({ want: t.points, gap: t.gap - 0.12, ...meet(t.gap - 0.12) }));
+    const wide = meet(1.5);
+    const into = meet(-0.9);
     const near = (g: { got: RideEvent[] }) => g.got.find((e) => e.kind === 'near') as Extract<RideEvent, { kind: 'near' }> | undefined;
     const faults: string[] = [];
     for (const t of tiers) if (near(t)?.points !== t.want) faults.push(`a gap of ${t.gap.toFixed(2)} scored ${near(t)?.points ?? 'nothing'}, not ${t.want}`);
     if (near(wide)) faults.push('a wide pass scored');
-    if (!into.got.some((e) => e.kind === 'bump') || near(into)) faults.push('riding into it was no bump');
-    check('close passes score 125, 100 and 75 by the gap, a wide one nothing, and riding into a car is a bump', faults.length === 0, faults.join('; '));
+    if (into.got.filter((e) => e.kind === 'bump').length !== 1) faults.push(`riding into it was ${into.got.filter((e) => e.kind === 'bump').length} bumps`);
+    check('close passes score 125, 100 and 75 by the gap, a wide one nothing, and riding into a car is a bump, once', faults.length === 0, faults.join('; '));
   }
 
   // ---- what is drawn
@@ -160,6 +306,9 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
     showTraffic(t);
     if (t.placed !== RIDE_VEHICLES_MAX) faults.push('more placed than there is room for');
     const mark = createGoalMark();
+    const humps = createBreakers(false);
+    humps.geometry.computeBoundingBox();
+    if (humps.geometry.boundingBox!.max.y > HUMP.high + 0.03 || tris(humps.geometry) > 900) faults.push('the speed breakers are not as the wheels feel them');
     const cockpit = createCockpit(false);
     // the bars, from every lens a phone or a laptop has: both ends in the picture, the road over them free
     const lens = new THREE.PerspectiveCamera();
@@ -182,11 +331,13 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
       shares.push(top.toFixed(2));
       if (!Number.isFinite(top + wide)) faults.push('the bars are nowhere');
     }
-    const extra = calls + 2; // the goal's gate and the bars
+    const extra = calls + 3; // the goal's gate, the speed breakers and the bars
     check(`the Campus Ride draws in ${extra} calls more than the campus with its people away; every vehicle is as big as the rules bump it; the bars stand in every lens`,
-      faults.length === 0 && extra <= 9 && COCKPIT.depth > 0.3, faults.slice(0, 4).join('; ') || `traffic up to ${most} triangles each, bars ${tris(cockpitGeometry())}, top of the bars at ${shares.join('/')}`);
+      faults.length === 0 && extra <= 10 && COCKPIT.depth > 0.3, faults.slice(0, 4).join('; ') || `traffic up to ${most} triangles each, bars ${tris(cockpitGeometry())}, top of the bars at ${shares.join('/')}`);
     mark.mesh.geometry.dispose();
     mark.mesh.material.dispose();
+    humps.geometry.dispose();
+    humps.material.dispose();
     disposeTraffic(t);
   }
 
@@ -202,6 +353,9 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
       const r = t.ride;
       for (const id of Object.keys(STATIONS) as StationId[]) if (!r.stations[id] || r.errands[id].length !== ERRANDS || r.done[id].length !== ERRANDS || [...r.errands[id], ...r.done[id]].some((line) => !line.trim())) faults.push(`${name}: ${id}`);
       for (const kind of TRAFFIC_KINDS) if (!r.calls.bump[kind]) faults.push(`${name}: no word for a ${kind}`);
+      for (const kind of ['straight', 'left', 'right', 'bear-left', 'bear-right', 'back', 'road', 'here', 'now'] as const) if (!r.cues[kind] || r.cues[kind].length > 18) faults.push(`${name}: the sign's ${kind}`);
+      if (new Set(Object.values(r.cues)).size !== 9) faults.push(`${name}: two arrows with one word`);
+      if (![r.calls.wall, r.calls.air, r.hud.gas, r.hud.reverse, r.hud.reset].every(Boolean)) faults.push(`${name}: the pedals`);
       if (r.calls.near.length !== RIDE.near.length || r.calls.near.some((w) => !w)) faults.push(`${name}: the close calls`);
       const long = Object.values(r.errands).flat().filter((line) => line.length > 34);
       if (long.length) faults.push(`${name}: too long for the card: ${long[0]}`);

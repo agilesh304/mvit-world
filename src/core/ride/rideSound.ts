@@ -1,5 +1,6 @@
 import { muted, sfx } from '../audio/sfx';
-import { RIDE_VEHICLES, type RideVehicleId } from './rideRules';
+import { DRIVE_SPECS, type RideVehicleId } from './drive';
+import type { TrafficKind } from './rideRules';
 
 /**
  * The ride's own sounds, made on the spot like every effect of the game (sfx.ts): the engine (a scooter's thin purr, an auto's two-stroke
@@ -7,11 +8,17 @@ import { RIDE_VEHICLES, type RideVehicleId } from './rideRules';
  * stops with `stop`
  */
 export interface RideSound {
-  /** every frame: the speed (units a second), the boost, whether it runs at all */
-  run(vehicle: RideVehicleId, speed: number, boosting: boolean, on: boolean): void;
+  /** every frame: the speed (units a second), the throttle 0..1, how much the tyres slide 0..1, grass under them, the boost, whether it runs at all */
+  run(vehicle: RideVehicleId, o: { speed: number; gas: number; skid: number; grass: boolean; boosting: boolean; on: boolean }): void;
   horn(vehicle: RideVehicleId): void;
   pass(side: 1 | -1, strength: number, oncoming: boolean): void;
   bump(): void;
+  /** against a wall or a kerb, 0..1 */
+  thud(hard: number): void;
+  /** a hump or a kerb under the wheels, 0..1 */
+  jolt(hard: number): void;
+  /** someone you are in the way of */
+  toot(vehicle: TrafficKind, side: number): void;
   goal(mult: number): void;
   boost(): void;
   bell(): void;
@@ -19,7 +26,7 @@ export interface RideSound {
 }
 
 export function createRideSound(): RideSound {
-  let nodes: { ctx: AudioContext; out: AudioNode; master: GainNode; osc: OscillatorNode; sub: OscillatorNode; chop: OscillatorNode; chopGain: GainNode; engine: GainNode; tone: BiquadFilterNode; wind: GainNode; windTone: BiquadFilterNode; noise: AudioBuffer; stops: Array<OscillatorNode | AudioBufferSourceNode> } | null = null;
+  let nodes: { ctx: AudioContext; out: AudioNode; master: GainNode; osc: OscillatorNode; sub: OscillatorNode; chop: OscillatorNode; chopGain: GainNode; engine: GainNode; tone: BiquadFilterNode; wind: GainNode; windTone: BiquadFilterNode; skid: GainNode; skidTone: BiquadFilterNode; noise: AudioBuffer; stops: Array<OscillatorNode | AudioBufferSourceNode> } | null = null;
   let done = false;
 
   const open = () => {
@@ -68,9 +75,17 @@ export function createRideSound(): RideSound {
     const wind = ctx.createGain();
     wind.gain.value = 0;
     src.connect(windTone).connect(wind).connect(master);
+    // the tyres: the same noise through a narrow band, a squeal on asphalt and a rush on grass
+    const skidTone = ctx.createBiquadFilter();
+    skidTone.type = 'bandpass';
+    skidTone.frequency.value = 1500;
+    skidTone.Q.value = 5;
+    const skid = ctx.createGain();
+    skid.gain.value = 0;
+    src.connect(skidTone).connect(skid).connect(master);
     for (const o of [osc, sub, chop]) o.start();
     src.start();
-    nodes = { ctx, out, master, osc, sub, chop, chopGain, engine, tone, wind, windTone, noise, stops: [osc, sub, chop, src] };
+    nodes = { ctx, out, master, osc, sub, chop, chopGain, engine, tone, wind, windTone, skid, skidTone, noise, stops: [osc, sub, chop, src] };
     return nodes;
   };
 
@@ -121,21 +136,26 @@ export function createRideSound(): RideSound {
   };
 
   return {
-    run(vehicle, speed, boosting, on) {
+    run(vehicle, { speed, gas, skid, grass, boosting, on }) {
       const n = open();
       if (!n) return;
       const t = n.ctx.currentTime;
-      const k = Math.min(1.2, speed / RIDE_VEHICLES[vehicle].cruise);
+      const k = Math.min(1.25, Math.abs(speed) / DRIVE_SPECS[vehicle].cruise);
+      // it answers the throttle before the wheels do: that is the engine
+      const rev = 0.1 + 0.3 * gas + 0.62 * k;
       const auto = vehicle === 'auto';
       n.master.gain.setTargetAtTime(on && !muted.get() ? 1 : 0, t, 0.12);
-      n.osc.frequency.setTargetAtTime((auto ? 46 : 74) + k * (auto ? 58 : 118) + (boosting ? 26 : 0), t, 0.09);
-      n.sub.frequency.setTargetAtTime((auto ? 23 : 37) + k * (auto ? 29 : 59), t, 0.09);
-      n.chop.frequency.setTargetAtTime((auto ? 9 : 15) + k * (auto ? 12 : 26), t, 0.09);
+      n.osc.frequency.setTargetAtTime((auto ? 40 : 62) + rev * (auto ? 64 : 132) + (boosting ? 26 : 0), t, 0.07);
+      n.sub.frequency.setTargetAtTime((auto ? 20 : 31) + rev * (auto ? 32 : 66), t, 0.07);
+      n.chop.frequency.setTargetAtTime((auto ? 8 : 13) + rev * (auto ? 13 : 28), t, 0.07);
       n.chopGain.gain.setTargetAtTime(auto ? 0.42 : 0.2, t, 0.1);
-      n.tone.frequency.setTargetAtTime((auto ? 340 : 480) + k * 520 + (boosting ? 500 : 0), t, 0.1);
-      n.engine.gain.setTargetAtTime(0.075 + 0.055 * k, t, 0.1);
-      n.wind.gain.setTargetAtTime(0.02 + 0.09 * k * k + (boosting ? 0.1 : 0), t, 0.2);
+      n.tone.frequency.setTargetAtTime((auto ? 300 : 420) + rev * 420 + gas * 260 + (boosting ? 500 : 0), t, 0.07);
+      n.engine.gain.setTargetAtTime(0.055 + 0.04 * k + 0.04 * gas, t, 0.07);
+      n.wind.gain.setTargetAtTime(0.012 + 0.09 * k * k + (boosting ? 0.1 : 0), t, 0.2);
       n.windTone.frequency.setTargetAtTime(380 + 500 * k + (boosting ? 500 : 0), t, 0.2);
+      n.skidTone.frequency.setTargetAtTime(grass ? 420 : 1350 + 500 * skid, t, 0.05);
+      n.skidTone.Q.setTargetAtTime(grass ? 0.7 : 7, t, 0.05);
+      n.skid.gain.setTargetAtTime(grass ? 0.16 * Math.min(1, k * 1.6) : 0.34 * skid * Math.min(1, k * 2), t, 0.05);
     },
     horn(vehicle) {
       // a scooter's two short pips; an auto's bulb horn, "pom-pom"
@@ -155,6 +175,23 @@ export function createRideSound(): RideSound {
       noise(420, 110, 0.32, 0.6);
       ping(150, 0.2, 0.35, 0, 'sine', 62);
       ping(520, 0.16, 0.12, 0.06, 'triangle', 300);
+    },
+    thud(hard) {
+      noise(260 + 160 * hard, 90, 0.16 + 0.12 * hard, 0.2 + 0.42 * hard);
+      ping(120, 0.12 + 0.08 * hard, 0.12 + 0.24 * hard, 0, 'sine', 55);
+    },
+    jolt(hard) {
+      ping(92, 0.1, 0.14 + 0.16 * hard, 0, 'sine', 48);
+      noise(700, 260, 0.09, 0.05 + 0.08 * hard, 0, 0.02);
+    },
+    toot(vehicle, side) {
+      const low = vehicle === 'bus' ? 220 : vehicle === 'car' ? 330 : vehicle === 'auto' ? 262 : vehicle === 'cycle' ? 1760 : 415;
+      if (vehicle === 'cycle') for (const d of [0, 0.12]) ping(low, 0.16, 0.08, d, 'triangle', low * 0.98);
+      else {
+        ping(low, vehicle === 'bus' ? 0.4 : 0.2, 0.1, 0, 'square');
+        ping(low * 1.26, vehicle === 'bus' ? 0.4 : 0.2, 0.07, 0, 'square');
+      }
+      noise(900, 700, 0.12, 0.03, side);
     },
     goal(mult) {
       [659, 784, 988, 1319].forEach((f, i) => ping(f * (1 + 0.02 * (mult - 1)), 0.2, 0.17, i * 0.07, 'triangle'));

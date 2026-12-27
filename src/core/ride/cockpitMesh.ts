@@ -361,7 +361,7 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
 }
 
 
-/** Everything that changes from frame to frame. `steer` -1 left .. 1 right; `swing`: what hangs, radians */
+/** Everything that changes from frame to frame. `steer` -1 left .. 1 right (a little past it standing still, where the bars go right over); `swing`: what hangs, radians */
 export function setCockpit(mesh: THREE.Mesh, o: { vehicle: RideVehicleId; steer: number; speed: number; boost: number; way: number; swing: number; nod: number; skin?: THREE.Color; sleeve?: THREE.Color }): void {
   const u = (mesh.material as THREE.Material).userData.uniforms as CockpitUniforms;
   u.uVehicle.value = o.vehicle === 'auto' ? 1 : 0;

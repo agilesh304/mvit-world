@@ -29,7 +29,7 @@ import type { CaptionKey } from '../../seasons/christmas/sleighRide';
 import type { ChatRefusal } from '../chat/chatShape';
 import type { DuelBlock, DuelNote } from '../duel/duel';
 import type { DuelGame } from '../duel/wire';
-import type { StationId } from '../ride/route';
+import type { CueKind, StationId } from '../ride/roads';
 import type { RideRank, RideVehicleId, TrafficKind } from '../ride/rideRules';
 import type { PongalDay } from '../../seasons/pongal/days';
 import type { EmoteKind } from '../presence/emotes';
@@ -994,14 +994,16 @@ export interface Copy {
     curtain: { sub: string; back: string };
     pick: { title: string; sub: string; choose: string; vehicles: Record<RideVehicleId, { name: string; line: string }>; view: { first: string; chase: string }; best(score: number): string; start: string };
     leave: string;
-    hud: { bell: string; metres(n: number): string; boost: string; brake: string; horn: string; view: string };
+    hud: { bell: string; metres(n: number): string; gas: string; boost: string; brake: string; /** the brake's label standing still */ reverse: string; horn: string; view: string; /** back onto the road, when wedged */ reset: string };
+    /** on the sign, under how far off it is; `now` in place of the distance once you are at the turn */
+    cues: Record<CueKind | 'now', string>;
     keys: string;
     touchHint: string;
     stations: Record<StationId, string>;
     errands: Record<StationId, string[]>;
     /** on reaching the stop, one for each errand */
     done: Record<StationId, string[]>;
-    calls: { go: string; near: string[]; oncoming: string; seconds(n: number): string; bump: Record<TrafficKind, string>; low: string; over: string };
+    calls: { go: string; near: string[]; oncoming: string; seconds(n: number): string; bump: Record<TrafficKind, string>; wall: string; air: string; low: string; over: string };
     ranks: Record<RideRank, { stamp: string; line: string }>;
     card: { title: string; best(score: number): string; newBest: string; stops: string; near: string; chain: string; again: string };
   };
@@ -2678,18 +2680,19 @@ const GENERAL: Copy = {
     curtain: { sub: '8:25 AM. The bell is at 8:30.', back: 'Back to the campus' },
     pick: {
       title: '8:25 Rush',
-      sub: 'Reach each stop to win back seconds. Ride close past the traffic for points, and keep the chain going. A bump costs you time.',
+      sub: 'You do the driving. Follow the arrow to each stop to win back seconds, and pass the traffic close for points. A bump costs time.',
       choose: 'Choose your ride',
-      vehicles: { scooter: { name: 'Scooter', line: 'Slim and quick. Fits through any gap.' }, auto: { name: 'Auto', line: 'Wide and loud. Every point counts ×1.5.' } },
+      vehicles: { scooter: { name: 'Scooter', line: 'Leans into every bend. Fits any gap.' }, auto: { name: 'Auto', line: 'Heavy, tips on two wheels. Points ×1.5.' } },
       view: { first: 'View: first person', chase: 'View: from behind' },
       best: (n) => `Best ${n.toLocaleString('en-IN')}`,
       start: 'Start',
     },
     leave: 'Leave',
-    hud: { bell: 'sec to bell', metres: (n) => `${n} m`, boost: 'Boost', brake: 'Brake', horn: 'Horn', view: 'Change view' },
-    keys: 'A D steer · Space boost · S brake · H horn · V view',
-    touchHint: 'Drag anywhere to steer',
-    stations: { arch: 'Arch Gate', plaza: 'Globe Yard', mainGate: 'Main Gate', apj: 'APJ Space', eastRoad: 'East Road', auditorium: 'Auditorium', canteen: 'Canteen', parking: 'West Parking', nandhini: 'Nandhini Canteen' },
+    hud: { bell: 'Seconds to the bell', metres: (n) => `${n} m`, gas: 'Go', boost: 'Boost', brake: 'Brake', reverse: 'Back up', horn: 'Horn', view: 'Change view', reset: 'Back to the road' },
+    cues: { straight: 'Straight on', left: 'Turn left', right: 'Turn right', 'bear-left': 'Keep left', 'bear-right': 'Keep right', back: 'Turn around', road: 'Back to the road', here: 'Through the gate', now: 'Now' },
+    keys: 'W go · A D steer · S brake, back up · Space boost · H horn · R reset · V view',
+    touchHint: 'Left thumb steers, right thumb drives',
+    stations: { arch: 'Arch Gate', plaza: 'Globe Yard', mainGate: 'Main Gate', apj: 'APJ Space', eastRoad: 'East Road', auditorium: 'Auditorium', canteen: 'Canteen', parking: 'West Parking', nandhini: 'Nandhini Canteen', porch: 'Main Block Steps' },
     errands: {
       arch: ['Pick up a friend off the bus', 'Collect the parcel at the arch', 'Bring in the chief guest’s bouquet'],
       plaza: ['Print-outs for the record', 'Drop the drone team’s battery', 'Return a borrowed umbrella'],
@@ -2700,6 +2703,7 @@ const GENERAL: Copy = {
       canteen: ['Two teas for the last bench', 'Change for a ₹500 note', 'Hot puffs before they run out'],
       parking: ['Find the last parking slot', 'Return Prof. Bora’s spare key', 'Drop the spare helmet'],
       nandhini: ['Curd packets for the hostel', 'Idli parcel for the team', 'Ghee mysore pak for the HOD'],
+      porch: ['Lab record, before the first hour', 'Fresh flowers for the Buddha', 'The Principal’s forgotten files'],
     },
     done: {
       arch: ['Friend on board!', 'Parcel collected!', 'Bouquet, still fresh!'],
@@ -2711,6 +2715,7 @@ const GENERAL: Copy = {
       canteen: ['Not a drop spilled!', 'Change sorted!', 'Puffs, still hot!'],
       parking: ['Slot found!', 'Key returned. He never knew!', 'Helmet dropped!'],
       nandhini: ['Curd delivered!', 'Idlis, still steaming!', 'HOD is smiling!'],
+      porch: ['Record signed!', 'Flowers placed!', 'Files in safe hands!'],
     },
     calls: {
       go: 'Go!',
@@ -2718,6 +2723,8 @@ const GENERAL: Copy = {
       oncoming: 'Head-on dodge!',
       seconds: (n) => `+${n} sec`,
       bump: { scooter: 'Sorry, sorry! −3 sec', auto: 'Auto Anna is not amused! −3 sec', car: 'Mind the bumper! −3 sec', bus: 'The bus always wins! −3 sec', bike: 'Easy, easy! −3 sec', cycle: 'Slow down! −3 sec' },
+      wall: 'The wall did not move!',
+      air: 'Airborne!',
       low: 'Bell in 10 seconds!',
       over: 'Bell!',
     },
@@ -4401,18 +4408,19 @@ const LOCAL: Copy = {
     curtain: { sub: 'Mani 8:25. Bell 8:30 ku!', back: 'Campus ku thirumbi' },
     pick: {
       title: '8:25 Rush',
-      sub: 'Ovvoru stop um pudicha seconds thirumba kidaikum. Vandi pakkathula nuzhanju po, points! Chain ah vidaadha. Idicha time pogum.',
+      sub: 'Nee dhaan driver. Arrow paathu stop ku po, seconds thirumba kidaikum. Vandi pakkathula nuzhanju po, points! Idicha time pogum.',
       choose: 'Edhula poga pora?',
-      vehicles: { scooter: { name: 'Scooter', line: 'Slim, fast. Endha gap layum nuzhaiyum.' }, auto: { name: 'Auto', line: 'Periya vandi, periya sound. Points ellaam ×1.5.' } },
+      vehicles: { scooter: { name: 'Scooter', line: 'Saanju thirumbum. Endha gap layum nuzhaiyum.' }, auto: { name: 'Auto', line: 'Weight vandi, rendu wheel la nikkum. Points ×1.5.' } },
       view: { first: 'View: un kannula', chase: 'View: pinnaadi irundhu' },
       best: (n) => `Best ${n.toLocaleString('en-IN')}`,
       start: 'Kelambu!',
     },
     leave: 'Podhum',
-    hud: { bell: 'sec la bell', metres: (n) => `${n} m`, boost: 'Boost', brake: 'Brake', horn: 'Horn', view: 'View maathu' },
-    keys: 'A D thiruppu · Space boost · S brake · H horn · V view',
-    touchHint: 'Enga venaalum izhu, vandi thirumbum',
-    stations: { arch: 'Arch Gate', plaza: 'Globe Yard', mainGate: 'Main Gate', apj: 'APJ Space', eastRoad: 'East Road', auditorium: 'Auditorium', canteen: 'Canteen', parking: 'West Parking', nandhini: 'Nandhini Canteen' },
+    hud: { bell: 'Bell ku innum evlo second', metres: (n) => `${n} m`, gas: 'Po', boost: 'Boost', brake: 'Brake', reverse: 'Reverse', horn: 'Horn', view: 'View maathu', reset: 'Road la vidu' },
+    cues: { straight: 'Nera po', left: 'Left la thirumbu', right: 'Right la thirumbu', 'bear-left': 'Left pakkam po', 'bear-right': 'Right pakkam po', back: 'Vandi ah thiruppu', road: 'Road ku vaa', here: 'Gate ulla po', now: 'Ippo!' },
+    keys: 'W po · A D thiruppu · S brake, reverse · Space boost · H horn · R road ku · V view',
+    touchHint: 'Left viral thiruppum, right viral ottum',
+    stations: { arch: 'Arch Gate', plaza: 'Globe Yard', mainGate: 'Main Gate', apj: 'APJ Space', eastRoad: 'East Road', auditorium: 'Auditorium', canteen: 'Canteen', parking: 'West Parking', nandhini: 'Nandhini Canteen', porch: 'Main Block Steps' },
     errands: {
       arch: ['Bus la vandha friend ah yethu', 'Arch la parcel vaangu', 'Chief guest ku poochendu kondu vaa'],
       plaza: ['Record ku print-out', 'Drone team ku battery', 'Kadan vaangina kudai kudu'],
@@ -4423,6 +4431,7 @@ const LOCAL: Copy = {
       canteen: ['Last bench ku rendu tea', '₹500 ku chillarai', 'Theerura munnaadi rendu puffs'],
       parking: ['Kadaisi parking slot ah pudi', 'Bora Sir spare key ah vechudu', 'Extra helmet ah kudu'],
       nandhini: ['Hostel ku thayir packet', 'Team ku idli parcel', 'HOD ku nei mysore pak'],
+      porch: ['First hour ku munnaadi lab record', 'Buddha ku fresh ah poo', 'Principal marandha file ah kudu'],
     },
     done: {
       arch: ['Friend yeriyaachu!', 'Parcel vandhaachu!', 'Poochendu fresh ah irukku!'],
@@ -4434,6 +4443,7 @@ const LOCAL: Copy = {
       canteen: ['Oru sottu kooda sindhala!', 'Chillarai kedachuduchu!', 'Puffs innum soodu!'],
       parking: ['Slot kedachuduchu!', 'Key vechaachu. Sir ku theriyaadhu!', 'Helmet kuduthaachu!'],
       nandhini: ['Thayir reached!', 'Idli innum soodu!', 'HOD sirichittaar!'],
+      porch: ['Record la sign vaangiyaachu!', 'Poo vechaachu!', 'File bathirama reached!'],
     },
     calls: {
       go: 'Odu!',
@@ -4441,6 +4451,8 @@ const LOCAL: Copy = {
       oncoming: 'Edhirla vandhavan escape!',
       seconds: (n) => `+${n} sec`,
       bump: { scooter: 'Sorry Boss! −3 sec', auto: 'Auto Anna moraikkiraar! −3 sec', car: 'Bumper pochu! −3 sec', bus: 'Bus kitta mudiyuma? −3 sec', bike: 'Paathu paathu! −3 sec', cycle: 'Mella po da! −3 sec' },
+      wall: 'Suvaru nagaraadhu Boss!',
+      air: 'Parandhutta!',
       low: 'Bell ku pathu second!',
       over: 'Bell adichaachu!',
     },

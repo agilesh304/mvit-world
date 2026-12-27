@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { GeoBuilder } from '../world/geo';
+import { HUMP, breakers } from './rideGround';
 
 /**
- * The goal over the road, in one transparent mesh and one draw call: a gate of light the width of the road that you ride through, chevrons
- * running towards it on the asphalt, and a thin beam above the trees, seen from the far end of the avenue. `burst` 0..1: ridden through, it opens
- * out and is gone
+ * The goal over the road, in one transparent mesh and one draw call: a gate of light the width of the road that you ride through from either side, on a
+ * bay marked on the ground. It says where, once you are there: finding it is the arrow's work, so it only shows from near by. `burst` 0..1: ridden
+ * through, it opens out and is gone
  */
 export interface GoalMark {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -12,7 +14,9 @@ export interface GoalMark {
   step(time: number, distance: number, burst: number): void;
 }
 
-const PART = { gate: 0, road: 1, beam: 2 } as const;
+const PART = { gate: 0, road: 1 } as const;
+/** Units from which the gate begins to show, and has all its light */
+const SEEN = { from: 62, full: 40 } as const;
 
 export function createGoalMark(): GoalMark {
   const pos: number[] = [];
@@ -29,11 +33,8 @@ export function createGoalMark(): GoalMark {
   const UV = [[-1, 0], [1, 0], [1, 1], [-1, 1]] as const;
   // the gate: an upright sheet across the road, one unit to each side (scaled to the road), its frame drawn by the shader
   quad(PART.gate, [[1, 0, 0], [-1, 0, 0], [-1, 4.2, 0], [1, 4.2, 0]], UV);
-  // the road before it
-  quad(PART.road, [[1, 0.05, -11], [-1, 0.05, -11], [-1, 0.05, 1.2], [1, 0.05, 1.2]], UV);
-  // the beam: two crossed sheets
-  quad(PART.beam, [[0.3, 4, 0], [-0.3, 4, 0], [-0.3, 40, 0], [0.3, 40, 0]], UV);
-  quad(PART.beam, [[0, 4, 0.9], [0, 4, -0.9], [0, 40, -0.9], [0, 40, 0.9]], UV);
+  // the bay under it
+  quad(PART.road, [[1, 0.05, -1.7], [-1, 0.05, -1.7], [-1, 0.05, 1.7], [1, 0.05, 1.7]], UV);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('goalUv', new THREE.Float32BufferAttribute(uv, 3));
@@ -42,7 +43,7 @@ export function createGoalMark(): GoalMark {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uHalf: { value: 2.3 }, uBurst: { value: 0 }, uFar: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uHalf: { value: 2.3 }, uBurst: { value: 0 }, uSeen: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec3 goalUv;
       uniform float uHalf;
@@ -51,7 +52,7 @@ export function createGoalMark(): GoalMark {
       void main() {
         vGoal = goalUv;
         vec3 p = position;
-        p.x *= goalUv.z > 1.5 ? 1.0 : uHalf * (1.0 + uBurst * 0.6);
+        p.x *= uHalf * (1.0 + uBurst * 0.6);
         p.y *= goalUv.z < 0.5 ? 1.0 + uBurst * 0.5 : 1.0;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
@@ -59,7 +60,7 @@ export function createGoalMark(): GoalMark {
       uniform float uTime;
       uniform float uHalf;
       uniform float uBurst;
-      uniform float uFar;
+      uniform float uSeen;
       varying vec3 vGoal;
       void main() {
         vec3 gold = vec3(1.0, 0.72, 0.13);
@@ -77,16 +78,15 @@ export function createGoalMark(): GoalMark {
           float sheet = inside * (0.16 + 0.1 * sin(p.y * 5.0 - uTime * 5.0)) * smoothstep(4.2, 0.3, p.y);
           a = max(frame * 0.96, glow + sheet);
           c = mix(gold, pale, frame * 0.55);
-        } else if (vGoal.z < 1.5) {
-          // chevrons on the asphalt, running to the gate
-          float along = vGoal.y * 7.0 - abs(vGoal.x) * -0.9 - uTime * 2.4;
-          float bar = smoothstep(0.42, 0.46, fract(along)) * smoothstep(0.92, 0.88, fract(along));
-          a = bar * 0.62 * smoothstep(0.0, 0.35, vGoal.y) * smoothstep(1.0, 0.86, abs(vGoal.x));
         } else {
-          a = (1.0 - abs(vGoal.x)) * (1.0 - vGoal.y) * 0.75 * uFar;
-          c = pale;
+          // the bay: a line round it, stripes running through
+          vec2 p = vec2((1.0 - abs(vGoal.x)) * uHalf, (0.5 - abs(vGoal.y - 0.5)) * 3.4);
+          float edge = smoothstep(0.15, 0.1, min(p.x, p.y));
+          float stripe = smoothstep(0.46, 0.5, abs(fract((vGoal.x * uHalf + vGoal.y * 3.4) * 0.8 - uTime * 0.7) - 0.5) * 2.0);
+          a = max(edge * 0.9, stripe * 0.2);
+          c = mix(gold, pale, edge * 0.4);
         }
-        a *= 1.0 - uBurst;
+        a *= (1.0 - uBurst) * uSeen;
         if (a < 0.004) discard;
         gl_FragColor = vec4(c, a);
         #include <colorspace_fragment>
@@ -107,8 +107,39 @@ export function createGoalMark(): GoalMark {
     step(time, distance, burst) {
       material.uniforms.uTime.value = time;
       material.uniforms.uBurst.value = burst;
-      // the beam is for finding it: gone once the gate itself is near
-      material.uniforms.uFar.value = Math.max(0, Math.min(1, (distance - 14) / 30));
+      material.uniforms.uSeen.value = burst > 0 ? 1 : Math.max(0, Math.min(1, (SEEN.from - distance) / (SEEN.from - SEEN.full)));
     },
   };
+}
+
+/**
+ * The ride's own speed breakers (rideGround.ts `breakers`; the first is the campus's, painted by itself), in one mesh: a low hump across the road in yellow
+ * and black, as high as the wheels are thrown by it
+ */
+export function createBreakers(shadows: boolean): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
+  const b = new GeoBuilder();
+  const [rows, bands] = [6, 11];
+  for (const { x, z, yaw, half } of breakers().slice(1)) {
+    b.pushMatrix(new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z));
+    for (let k = 0; k < bands; k++) {
+      b.mat(0, k % 2 ? '#1d1f22' : '#e9b51c');
+      const [x0, x1] = [-half + (2 * half * k) / bands, -half + (2 * half * (k + 1)) / bands];
+      const at = (i: number): [number, number] => [(i / rows - 0.5) * HUMP.long, 0.012 + HUMP.high * 0.5 * (1 - Math.cos((i / rows) * 2 * Math.PI))];
+      for (let i = 0; i < rows; i++) {
+        const [[z0, y0], [z1, y1]] = [at(i), at(i + 1)];
+        b.quad([x0, y0, z0], [x0, y1, z1], [x1, y1, z1], [x1, y0, z0]);
+      }
+    }
+    b.pop();
+  }
+  const g = b.build();
+  g.deleteAttribute('uv');
+  g.deleteAttribute('surf');
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.name = 'ride-breakers';
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = 'ride-breakers';
+  mesh.matrixAutoUpdate = false;
+  mesh.receiveShadow = shadows;
+  return mesh;
 }

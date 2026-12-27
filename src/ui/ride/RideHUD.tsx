@@ -5,11 +5,19 @@ import { sfx } from '../../core/audio/sfx';
 import { useCopy } from '../../core/copy/VibeContext';
 import { releaseRide, rideActs, rideCalls, rideHud, rideInput, rideReady, type RideCall, type RideHudState } from '../../core/ride/rideLive';
 import type { RideVehicleId } from '../../core/ride/rideRules';
+import type { Cue } from '../../core/ride/roads';
 
 /** How far the thumb goes for a full steer, px */
 const REACH = 58;
+/** A campus unit is 1.2 m; past 20 m the sign counts in fives */
+const metresOf = (units: number): number => {
+  const m = units * 1.2;
+  return m > 20 ? Math.round(m / 5) * 5 : Math.round(m);
+};
+/** Closer than this a turn is now: the sign blinks like an indicator (campus units) */
+const SOON = 14;
 /** How long each plate stays, ms */
-const LASTS: Record<RideCall['kind'], number> = { count: 850, go: 900, near: 900, mult: 1100, goal: 2000, bump: 1300, low: 1600, over: 1400 };
+const LASTS: Record<RideCall['kind'], number> = { count: 850, go: 900, near: 900, mult: 1100, goal: 2000, bump: 1300, wall: 1200, air: 1000, low: 1600, over: 1400 };
 const HINT_MS = 5200;
 
 const ICONS = {
@@ -19,7 +27,19 @@ const ICONS = {
   view: 'M2.5 11S5.6 5.5 11 5.5 19.5 11 19.5 11 16.4 16.5 11 16.5 2.5 11 2.5 11zM11 8.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z',
   leave: 'M12 4H5v14h7M9.5 11H19M16 8l3 3-3 3',
   go: 'M4 11h13M12 6l5 5-5 5',
+  back: 'M4 8h9a4.5 4.5 0 0 1 0 9H7M7.5 4.5 4 8l3.5 3.5',
 } as const;
+/** The sign's arrows, as painted on a road: a thick line and its head, 48 square */
+const ARROWS: Record<Cue['kind'], { line: string; head: string }> = {
+  straight: { line: 'M24 43V16', head: '24,3 11,19 37,19' },
+  road: { line: 'M24 43V16', head: '24,3 11,19 37,19' },
+  left: { line: 'M34 43V25a8 8 0 0 0-8-8H17', head: '3,17 19,4 19,30' },
+  right: { line: 'M14 43V25a8 8 0 0 1 8-8h9', head: '45,17 29,4 29,30' },
+  'bear-left': { line: 'M31 43V31q0-4-3-7l-9-9', head: '9,5 11.5,24.5 28.5,7.5' },
+  'bear-right': { line: 'M17 43V31q0-4 3-7l9-9', head: '39,5 36.5,24.5 19.5,7.5' },
+  back: { line: 'M35 43V19a10 10 0 0 0-20 0v8', head: '15,43 2,26 28,26' },
+  here: { line: 'M13 44V6', head: '13,5 40,14.5 13,24' },
+};
 const Icon: React.FC<{ d: string; size?: number }> = ({ d, size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={d} />
@@ -36,8 +56,9 @@ function useRideKeys(stage: RideHudState['stage'], start: () => void): void {
       const left = held.has('KeyA') || held.has('ArrowLeft');
       const right = held.has('KeyD') || held.has('ArrowRight');
       rideInput.steer = (right ? 1 : 0) - (left ? 1 : 0);
-      rideInput.brake = held.has('KeyS') || held.has('ArrowDown');
-      rideInput.boost = held.has('Space') || held.has('ShiftLeft') || held.has('ShiftRight') || held.has('KeyW') || held.has('ArrowUp');
+      rideInput.gas = held.has('KeyW') || held.has('ArrowUp') ? 1 : 0;
+      rideInput.brake = held.has('KeyS') || held.has('ArrowDown') ? 1 : 0;
+      rideInput.boost = held.has('Space') || held.has('ShiftLeft') || held.has('ShiftRight');
     };
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -51,6 +72,10 @@ function useRideKeys(stage: RideHudState['stage'], start: () => void): void {
       if (e.code === 'KeyV') return rideActs.view();
       if (e.code === 'KeyH' || e.code === 'KeyE') {
         rideInput.horn++;
+        return;
+      }
+      if (e.code === 'KeyR') {
+        rideInput.reset++;
         return;
       }
       held.add(e.code);
@@ -75,8 +100,8 @@ function useRideKeys(stage: RideHudState['stage'], start: () => void): void {
   }, [stage]);
 }
 
-/** Drag anywhere to steer: the thumb's own place is the middle, and it comes along when it goes further than a full steer */
-const SteerPad: React.FC = () => {
+/** The bars under the left thumb: wherever it lands is the middle, and that comes along when it goes further than full lock. Before it lands, a grip shows where */
+const SteerPad: React.FC<{ touch: boolean }> = ({ touch }) => {
   const from = useRef<{ id: number; x: number } | null>(null);
   const [knob, setKnob] = useState<{ x: number; y: number; d: number } | null>(null);
   const end = (id: number) => {
@@ -103,18 +128,134 @@ const SteerPad: React.FC = () => {
         if (Math.abs(d) > REACH) f.x = e.clientX - Math.sign(d) * REACH;
         const s = Math.max(-1, Math.min(1, d / REACH));
         // a little dead in the middle, and gentler at first: a thumb is never quite still
-        rideInput.steer = Math.sign(s) * Math.pow(Math.max(0, (Math.abs(s) - 0.06) / 0.94), 1.15);
+        rideInput.steer = Math.sign(s) * Math.pow(Math.max(0, (Math.abs(s) - 0.05) / 0.95), 1.25);
         setKnob({ x: f.x, y: e.clientY, d: s * REACH });
       }}
       onPointerUp={(e) => end(e.pointerId)}
       onPointerCancel={(e) => end(e.pointerId)}
       onLostPointerCapture={(e) => end(e.pointerId)}
     >
-      {knob && (
-        <span className="ride-knob" style={{ left: knob.x, top: knob.y }} aria-hidden="true">
-          <i style={{ translate: `${knob.d}px 0` }} />
+      {(knob || touch) && (
+        <span className={`ride-knob ${knob ? '' : 'is-resting'}`} style={knob ? { left: knob.x, top: knob.y } : undefined} aria-hidden="true">
+          <i style={knob ? { translate: `${knob.d}px 0` } : undefined} />
         </span>
       )}
+    </div>
+  );
+};
+
+type Pedal = 'gas' | 'brake' | 'boost' | 'horn';
+/**
+ * The right thumb's pedals: go, brake (and back up, standing still), boost, and the horn. A thumb rests between them and slides from one to the next without
+ * looking: each finger presses whichever is nearest. Boost is the throttle too
+ */
+const Pedals: React.FC<{ hud: RideHudState }> = ({ hud }) => {
+  const copy = useCopy().ride;
+  const box = useRef<HTMLDivElement>(null);
+  const fingers = useRef(new Map<number, Pedal>());
+  const [down, setDown] = useState<readonly Pedal[]>([]);
+  const nearest = (x: number, y: number): Pedal => {
+    let best: Pedal = 'gas';
+    let least = Infinity;
+    for (const el of box.current?.querySelectorAll<HTMLElement>('[data-pedal]') ?? []) {
+      const r = el.getBoundingClientRect();
+      // from its edge, not its middle: the big one is as easy to hit as it looks
+      const d = Math.hypot(Math.max(0, Math.abs(x - (r.left + r.right) / 2) - r.width / 2), Math.max(0, Math.abs(y - (r.top + r.bottom) / 2) - r.height / 2));
+      if (d < least) [least, best] = [d, el.dataset.pedal as Pedal];
+    }
+    return best;
+  };
+  const apply = () => {
+    const on = [...new Set(fingers.current.values())];
+    rideInput.gas = on.includes('gas') ? 1 : 0;
+    rideInput.brake = on.includes('brake') ? 1 : 0;
+    rideInput.boost = on.includes('boost');
+    setDown(on);
+  };
+  const press = (id: number, x: number, y: number, landed: boolean) => {
+    const to = nearest(x, y);
+    if (fingers.current.get(id) === to) return;
+    // a thumb on the pedals never honks by sliding past it
+    if (to === 'horn') {
+      if (!landed) return;
+      rideInput.horn++;
+    }
+    fingers.current.set(id, to);
+    apply();
+  };
+  const lift = (id: number) => {
+    if (fingers.current.delete(id)) apply();
+  };
+  useEffect(() => () => releaseRide(), []);
+  const is = (p: Pedal) => (down.includes(p) ? 'is-down' : '');
+  return (
+    <div
+      ref={box}
+      className="ride-pedals"
+      data-ui-control="true"
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        press(e.pointerId, e.clientX, e.clientY, true);
+      }}
+      onPointerMove={(e) => {
+        const at = fingers.current.get(e.pointerId);
+        if (at && at !== 'horn') press(e.pointerId, e.clientX, e.clientY, false);
+      }}
+      onPointerUp={(e) => lift(e.pointerId)}
+      onPointerCancel={(e) => lift(e.pointerId)}
+      onLostPointerCapture={(e) => lift(e.pointerId)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <span data-pedal="horn" role="button" aria-label={copy.hud.horn} className={`ride-pedal ride-pedal-horn ${is('horn')}`}>
+        <Icon d={ICONS.horn} />
+      </span>
+      <span
+        data-pedal="boost"
+        role="button"
+        aria-label={copy.hud.boost}
+        className={`ride-pedal ride-pedal-boost ${hud.boost >= 0.18 ? 'is-ready' : ''} ${is('boost')}`}
+        style={{ '--fill': `${Math.round(hud.boost * 360)}deg` } as React.CSSProperties}
+      >
+        <Icon d={ICONS.boost} size={26} />
+        <b>{copy.hud.boost}</b>
+      </span>
+      <span data-pedal="brake" role="button" aria-label={copy.hud.brake} className={`ride-pedal ride-pedal-brake ${is('brake')}`}>
+        <b>{hud.stage === 'ride' && hud.speed < 2 ? copy.hud.reverse : copy.hud.brake}</b>
+      </span>
+      <span data-pedal="gas" role="button" aria-label={copy.hud.gas} className={`ride-pedal ride-pedal-gas ${is('gas')}`}>
+        <b>{copy.hud.gas}</b>
+      </span>
+    </div>
+  );
+};
+
+/** The one thing that shows the way: a road sign with the next turn on it, how far off it is, and under it where you are going. All the driving is yours */
+const Way: React.FC<{ hud: RideHudState }> = ({ hud }) => {
+  const copy = useCopy().ride;
+  const { cue, goal } = hud;
+  if (!goal) return null;
+  const turn = cue.kind !== 'straight' && cue.kind !== 'here' && cue.kind !== 'road';
+  const soon = turn && cue.metres < SOON;
+  const arrow = ARROWS[cue.kind];
+  const metres = cue.kind === 'straight' || cue.kind === 'here' ? goal.metres : cue.metres;
+  return (
+    <div className={`ride-way ${cue.kind === 'road' ? 'is-off' : cue.kind === 'here' ? 'is-here' : ''}`}>
+      <div className="ride-sign">
+        <svg key={cue.kind} className={soon ? 'is-soon' : ''} viewBox="0 0 48 48" aria-hidden="true" style={cue.kind === 'road' ? { rotate: `${Math.round((-cue.angle * 180) / Math.PI)}deg` } : undefined}>
+          <path d={arrow.line} fill="none" stroke="currentColor" strokeWidth={cue.kind === 'here' ? 4.5 : 9} strokeLinecap="butt" strokeLinejoin="round" />
+          <polygon points={arrow.head} fill="currentColor" />
+        </svg>
+        <p>
+          <b>{turn && cue.metres < 5 ? copy.cues.now : copy.hud.metres(metresOf(metres))}</b>
+          <span>{copy.cues[cue.kind]}</span>
+        </p>
+      </div>
+      <p className="ride-to" key={hud.goals}>
+        <b>{copy.stations[goal.station]}</b>
+        <span>{copy.errands[goal.station][goal.errand] ?? copy.errands[goal.station][0]}</span>
+      </p>
     </div>
   );
 };
@@ -187,13 +328,20 @@ const Calls: React.FC = () => {
             <p key={c.id} className="ride-goal">
               <b>{copy.done[c.station][c.errand] ?? copy.done[c.station][0]}</b>
               <span>
-                {copy.calls.seconds(c.seconds)} · +{c.points}
+                {copy.calls.seconds(Math.round(c.seconds))} · +{c.points}
               </span>
+            </p>
+          );
+        if (c.kind === 'air')
+          return (
+            <p key={c.id} className="ride-goal ride-air">
+              <b>{copy.calls.air}</b>
+              <span>+{c.points}</span>
             </p>
           );
         return (
           <p key={c.id} className={`ride-word ride-word-${c.kind}`}>
-            {c.kind === 'bump' ? copy.calls.bump[c.vehicle] : c.kind === 'low' ? copy.calls.low : copy.calls.over}
+            {c.kind === 'bump' ? copy.calls.bump[c.vehicle] : c.kind === 'wall' ? copy.calls.wall : c.kind === 'low' ? copy.calls.low : copy.calls.over}
           </p>
         );
       })}
@@ -297,9 +445,8 @@ const Card: React.FC<{ hud: RideHudState; touch: boolean; onAgain: () => void }>
 };
 
 /**
- * The Campus Ride's HUD (core/ride): the bell's clock over the road with the next stop under it, the score with its chain on the right, the
- * plates for what just happened, and on a phone the boost, brake and horn under the right thumb while the whole screen steers. The middle of the
- * picture stays the road's
+ * The Campus Ride's HUD (core/ride): the bell's clock and the sign with the next turn at the top, the score with its chain on the right, the plates for
+ * what just happened, and on a phone the bars under the left thumb and the pedals under the right. The middle of the picture stays the road's
  */
 const RideHUD: React.FC<ActivityOverlayProps> = ({ session, isTouchDevice }) => {
   const copy = useCopy().ride;
@@ -325,21 +472,16 @@ const RideHUD: React.FC<ActivityOverlayProps> = ({ session, isTouchDevice }) => 
   const low = hud.stage === 'ride' && hud.left < 10;
   return (
     <div className={`ride-hud ${isTouchDevice ? 'is-touch' : ''} ${hud.boosting ? 'is-boosting' : ''}`}>
-      {riding && !bot && <SteerPad />}
+      {riding && !bot && <SteerPad touch={isTouchDevice} />}
       {riding && <div className="ride-rush" aria-hidden="true" />}
       {low && <div className="ride-low" aria-hidden="true" />}
       {riding && (
-        <div className={`ride-bell ${low ? 'is-low' : ''}`}>
-          <Icon d={ICONS.bell} size={22} />
-          <b>{Math.ceil(hud.left)}</b>
-          <span>{copy.hud.bell}</span>
-        </div>
-      )}
-      {riding && hud.goal && (
-        <div className="ride-task" key={`${hud.goals}`}>
-          <b>{copy.stations[hud.goal.station]}</b>
-          <span>{copy.errands[hud.goal.station][hud.goal.errand] ?? copy.errands[hud.goal.station][0]}</span>
-          <em>{copy.hud.metres(hud.goal.metres)}</em>
+        <div className="ride-top">
+          <div className={`ride-bell ${low ? 'is-low' : ''}`} aria-label={copy.hud.bell}>
+            <Icon d={ICONS.bell} size={22} />
+            <b>{Math.ceil(hud.left)}</b>
+          </div>
+          <Way hud={hud} />
         </div>
       )}
       {riding && (
@@ -349,6 +491,7 @@ const RideHUD: React.FC<ActivityOverlayProps> = ({ session, isTouchDevice }) => 
             <strong>×{hud.mult}</strong>
             <i style={{ scale: `${hud.holds} 1` }} />
           </span>
+          {hud.view === 'chase' && <em>{hud.speed} km/h</em>}
         </div>
       )}
       <Calls />
@@ -364,25 +507,13 @@ const RideHUD: React.FC<ActivityOverlayProps> = ({ session, isTouchDevice }) => 
           </Pad>
         </div>
       )}
-      {riding && !bot && isTouchDevice && (
-        <div className="ride-thumb">
-          <Pad className="ride-btn-horn" label={copy.hud.horn} onDown={() => rideInput.horn++}>
-            <Icon d={ICONS.horn} />
-          </Pad>
-          <Pad className="ride-btn-brake" label={copy.hud.brake} onDown={() => (rideInput.brake = true)} onUp={() => (rideInput.brake = false)}>
-            <span>{copy.hud.brake}</span>
-          </Pad>
-          <Pad
-            className={`ride-btn-boost ${hud.boost >= 0.18 ? 'is-ready' : ''}`}
-            label={copy.hud.boost}
-            onDown={() => (rideInput.boost = true)}
-            onUp={() => (rideInput.boost = false)}
-            style={{ '--fill': `${Math.round(hud.boost * 360)}deg` } as React.CSSProperties}
-          >
-            <Icon d={ICONS.boost} size={30} />
-            <span>{copy.hud.boost}</span>
-          </Pad>
-        </div>
+      {riding && !bot && isTouchDevice && <Pedals hud={hud} />}
+      {hud.stage === 'ride' && !bot && (hud.stuck || (hud.cue.kind === 'road' && hud.cue.metres > 12)) && (
+        <Pad className="ride-back" label={copy.hud.reset} onDown={() => rideInput.reset++}>
+          <Icon d={ICONS.back} size={18} />
+          <span>{copy.hud.reset}</span>
+          {!isTouchDevice && <span className="hud-keytag">[R]</span>}
+        </Pad>
       )}
       {riding && !isTouchDevice && (
         <div className={`ride-meter ${hud.boost >= 0.18 ? 'is-ready' : ''}`}>

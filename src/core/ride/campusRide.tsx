@@ -39,8 +39,8 @@ const Overlay: FC<ActivityOverlayProps> = (props) => (
 );
 
 /**
- * The Campus Ride, "8:25 Rush": five minutes to the bell, a scooter or an auto, and the campus's own roads, from the Arch Gate up the avenue and once
- * round (route.ts, rideRules.ts). Entered at the stand by the Main Gate, behind the curtain. The campus stays up in its morning light, only its
+ * The Campus Ride, "8:25 Rush": five minutes to the bell, a scooter or an auto that is all yours to drive (drive.ts), and the whole campus to drive it
+ * on; an arrow says the way to the next errand (roads.ts, rideRules.ts). Entered at the stand by the Main Gate, behind the curtain. The campus stays up in its morning light, only its
  * people and animals are away (`hibernate: 'campus'`); the player waits where they stood (`immersive`) and the ride borrows the camera
  */
 export const campusRide: ActivityPlugin = {
@@ -49,8 +49,8 @@ export const campusRide: ActivityPlugin = {
   status: 'open',
   title: { general: 'Campus Ride: 8:25 Rush', local: 'Campus Ride: 8:25 Rush' },
   pitch: {
-    general: 'Bell at 8:30. Take a scooter or an auto down the avenue and round the campus, thread the traffic close for points, and reach each stop before time runs out.',
-    local: '8:30 ku bell. Scooter illa auto eduthukko, avenue la odu, vandi pakkathula nuzhanju points edu, time mudiyaradhukku munnaadi stop ku po!',
+    general: 'Bell at 8:30. Take a scooter or an auto and drive it yourself, anywhere on campus. Follow the arrow to each stop, and pass the traffic close for points.',
+    local: '8:30 ku bell. Scooter illa auto eduthukko, campus full ah nee dhaan ottura. Arrow paathu stop ku po, vandi pakkathula nuzhanju points edu!',
   },
   reward: { coins: 30, paidPerDay: 1 },
   startsAt: { general: 'the scooter stand by the Main Gate', local: 'Main Gate kitta scooter stand' },

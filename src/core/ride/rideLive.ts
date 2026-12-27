@@ -1,6 +1,7 @@
 import { createStore } from '../activities/store';
-import { RIDE_VEHICLES, type RideInput, type RideRank, type RideVehicleId, type TrafficKind } from './rideRules';
-import type { StationId } from './route';
+import { DRIVE_SPECS } from './drive';
+import type { RideInput, RideRank, RideVehicleId, TrafficKind } from './rideRules';
+import type { Cue, StationId } from './roads';
 
 /** Set once the ride's chunk is loaded and its first picture placed, so App knows when to open the curtain; false again when it is gone */
 export const rideReady = createStore(false);
@@ -17,6 +18,10 @@ export interface RideHudState {
   /** seconds to the bell, one decimal */
   left: number;
   goal: { station: StationId; errand: number; metres: number } | null;
+  /** what the arrow says: a turn and how far off, the way back to the road, or there */
+  cue: Cue;
+  /** going nowhere with the throttle open: the way back to the road is offered */
+  stuck: boolean;
   mult: number;
   chain: number;
   /** how long the chain still holds, 0..1 */
@@ -41,7 +46,7 @@ export interface RideResult {
   /** coins this ride earned; 0 once the day's paid ride is done */
   paid: number;
 }
-export const RIDE_IDLE: RideHudState = { stage: 'pick', vehicle: 'scooter', view: 'first', left: 0, goal: null, mult: 1, chain: 0, holds: 0, boost: 0, boosting: false, score: 0, goals: 0, speed: 0, best: 0, result: null };
+export const RIDE_IDLE: RideHudState = { stage: 'pick', vehicle: 'scooter', view: 'first', left: 0, goal: null, cue: { kind: 'straight', metres: 0, angle: 0 }, stuck: false, mult: 1, chain: 0, holds: 0, boost: 0, boosting: false, score: 0, goals: 0, speed: 0, best: 0, result: null };
 export const rideHud = createStore<RideHudState>(RIDE_IDLE);
 
 /** What just happened, for the plates over the road; `id` its own, `at` when (performance.now) */
@@ -53,6 +58,8 @@ export type RideNews =
   | { kind: 'mult'; mult: number }
   | { kind: 'goal'; station: StationId; errand: number; seconds: number; points: number }
   | { kind: 'bump'; vehicle: TrafficKind }
+  | { kind: 'wall' }
+  | { kind: 'air'; points: number }
   | { kind: 'low' }
   | { kind: 'over' };
 /** The last few, oldest first */
@@ -63,10 +70,11 @@ export function callOut(news: RideNews): void {
 }
 
 /** The hands: written by the HUD's keys and touches, read by the scene each frame */
-export const rideInput: RideInput = { steer: 0, brake: false, boost: false, horn: 0 };
+export const rideInput: RideInput = { steer: 0, gas: 0, brake: 0, boost: false, horn: 0, reset: 0 };
 export function releaseRide(): void {
   rideInput.steer = 0;
-  rideInput.brake = false;
+  rideInput.gas = 0;
+  rideInput.brake = 0;
   rideInput.boost = false;
 }
 
@@ -78,9 +86,9 @@ export const rideActs = {
   leave: () => {},
 };
 
-/** The dial: a scooter's cruise reads 45, its boost some 65 */
-export const kmh = (v: number): number => Math.round(v * 3.35);
-export const dialOf = (vehicle: RideVehicleId, v: number): number => v / (RIDE_VEHICLES[vehicle].boost * 1.12);
+/** The dial: a scooter flat out reads 45, its boost some 65 */
+export const kmh = (v: number): number => Math.round(Math.abs(v) * 3.75);
+export const dialOf = (vehicle: RideVehicleId, v: number): number => Math.abs(v) / (DRIVE_SPECS[vehicle].boost * 1.12);
 
 // ---------------------------------------------------------------- kept on the device
 const BEST = 'mvit_world_ride_best';
