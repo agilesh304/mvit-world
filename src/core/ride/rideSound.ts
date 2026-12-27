@@ -1,7 +1,8 @@
-import { holdMusicDuck } from '../audio/musicDuck';
+import { duckMusic, holdMusicDuck } from '../audio/musicDuck';
 import { muted, sfx } from '../audio/sfx';
 import { DRIVE_SPECS, type MountId } from './drive';
 import { ENGINES, FREEWHEEL, SHUT, START_AGAIN, SYNTH_RATE, dustSound, engineLoop, engineStart, engineStop, freewheelLoop, hornSound, landSound, spillSound, squealLoop, type EngineId, type HornId } from './rideSynth';
+import { MIX, engineLevel, engineTone } from './rideMix';
 import type { TrafficKind } from './rideRules';
 
 /**
@@ -57,10 +58,10 @@ function sound(ctx: AudioContext, name: string, make: () => Float32Array): Audio
 /** A phone's own speaker has nothing under some 300 Hz: there the overtones are brought up, so a putt is still a putt */
 const small = (): boolean => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
 
-/** One horn, once: `far` 0 here .. 1 across the campus; `side` -1 left .. 1 right */
-export function blowHorn(id: HornId, far = 0, side = 0): void {
+/** One horn (a cycle's is its bell), once: `far` 0 here .. 1 across the campus; `side` -1 left .. 1 right. Returns how long it sounds, 0 when nothing does */
+export function blowHorn(id: HornId, far = 0, side = 0): number {
   const bus = sfx.bus();
-  if (!bus || bus.ctx.state !== 'running' || muted.get()) return;
+  if (!bus || bus.ctx.state !== 'running' || muted.get()) return 0;
   const { ctx, out } = bus;
   const src = ctx.createBufferSource();
   src.buffer = sound(ctx, `horn ${id}`, () => hornSound(id));
@@ -68,7 +69,7 @@ export function blowHorn(id: HornId, far = 0, side = 0): void {
   dull.type = 'lowpass';
   dull.frequency.value = 9000 - 6800 * clamp(far, 0, 1);
   const g = ctx.createGain();
-  g.gain.value = 0.95 * (1 - 0.78 * clamp(far, 0, 1));
+  g.gain.value = MIX.horn[id] * (1 - 0.78 * clamp(far, 0, 1));
   src.connect(dull).connect(g);
   if (side && typeof ctx.createStereoPanner === 'function') {
     const p = ctx.createStereoPanner();
@@ -76,9 +77,8 @@ export function blowHorn(id: HornId, far = 0, side = 0): void {
     g.connect(p).connect(out);
   } else g.connect(out);
   src.start();
+  return src.buffer.duration;
 }
-/** The horn button of whatever you ride: a cycle has its bell */
-export const hornOf = (kind: MountId, far = 0): void => (kind === 'cycle' ? sfx.cycleBell(far > 0) : blowHorn(kind, far));
 
 // ---------------------------------------------------------------- the ride
 interface Engine {
@@ -102,6 +102,8 @@ export function createRideSound(): RideSound {
   let done = false;
   let last = 0;
   let timer = 0;
+  /** until when your own horn has the word */
+  let hush = 0;
 
   const open = () => {
     if (nodes || done) return nodes;
@@ -112,8 +114,8 @@ export function createRideSound(): RideSound {
     master.gain.value = 0;
     const shelf = ctx.createBiquadFilter();
     shelf.type = 'highshelf';
-    shelf.frequency.value = 420;
-    shelf.gain.value = small() ? 7 : 1.5;
+    shelf.frequency.value = MIX.shelf.hz;
+    shelf.gain.value = small() ? MIX.shelf.small : MIX.shelf.big;
     master.connect(shelf).connect(out);
     const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = noise.getChannelData(0);
@@ -297,8 +299,8 @@ export function createRideSound(): RideSound {
       e.shut.gain.gain.setTargetAtTime(closed * 0.95, t, 0.04);
       e.shut.src.playbackRate.setTargetAtTime(clamp(firing / SHUT[e.id], 0.45, 2.2), t, 0.03);
     }
-    e.tone.frequency.setTargetAtTime(2300 + 5200 * gas + 1500 * e.rev, t, 0.05);
-    const loud = (e.id === 'auto' ? 0.92 : 1) * (0.72 + 0.34 * gas + 0.26 * Math.min(1, e.rev)) * (e.clutch > 0 ? 0.6 : 1);
+    e.tone.frequency.setTargetAtTime(engineTone(gas, e.rev), t, 0.05);
+    const loud = engineLevel(e.id, gas, e.rev) * (e.clutch > 0 ? 0.6 : 1) * (t < hush ? MIX.hush.engine : 1);
     e.level.gain.setTargetAtTime(t < e.from ? 0 : loud, t, t < e.from ? 0.02 : 0.05);
   };
 
@@ -317,12 +319,12 @@ export function createRideSound(): RideSound {
         if (cycle || !on) engine.level.gain.setTargetAtTime(0, t, 0.06);
         else turnOver(engine, n.ctx, dt, k, clamp(gas, 0, 1), boosting, air);
       }
-      holdMusicDuck('ride', on && !cycle && !muted.get() ? 0.45 : null);
+      holdMusicDuck('ride', on && !cycle && !muted.get() ? MIX.duck : null);
       const pace = cycle ? k * 0.6 : k;
       n.wind.gain.setTargetAtTime(0.01 + 0.085 * pace * pace + (boosting ? 0.09 : 0) + (air ? 0.05 : 0), t, 0.2);
       n.windTone.frequency.setTargetAtTime(380 + 500 * k + (boosting ? 500 : 0), t, 0.2);
       n.rush.gain.setTargetAtTime(air ? 0 : (grass ? 0.17 : cycle ? 0.03 : 0.012) * Math.min(1, k * 1.6), t, 0.05);
-      n.squeal.gain.gain.setTargetAtTime(grass || air ? 0 : (cycle ? 0.5 : 0.85) * Math.pow(clamp(skid, 0, 1), 1.3) * Math.min(1, k * 2.2), t, 0.045);
+      n.squeal.gain.gain.setTargetAtTime(grass || air ? 0 : (cycle ? 0.5 : 0.7) * Math.pow(clamp(skid, 0, 1), 1.3) * Math.min(1, k * 2.2), t, 0.045);
       n.squeal.src.playbackRate.setTargetAtTime((cycle ? 1.25 : kind === 'auto' ? 0.84 : 1) * (0.88 + 0.2 * clamp(skid, 0, 1)), t, 0.08);
       // the freewheel ticks while nobody pedals
       n.tick.gain.gain.setTargetAtTime(cycle && gas < 0.1 && k > 0.04 ? 0.8 : 0, t, 0.03);
@@ -336,7 +338,7 @@ export function createRideSound(): RideSound {
       const start = sound(n.ctx, `${kind} start`, () => engineStart(kind));
       build(kind, n.ctx.currentTime + start.duration - skip - 0.16);
       if (engine) Object.assign(engine, { rev: 0.06, gear: 0, clutch: 0 });
-      play(`${kind} start`, () => engineStart(kind), 1.05, skip);
+      play(`${kind} start`, () => engineStart(kind), MIX.start, skip);
     },
     still(kind) {
       if (kind === 'cycle') return;
@@ -344,11 +346,14 @@ export function createRideSound(): RideSound {
         engine.from = Infinity;
         engine.level.gain.setTargetAtTime(0, nodes.ctx.currentTime, 0.03);
       }
-      play(`${kind} stop`, () => engineStop(kind), 0.9);
+      play(`${kind} stop`, () => engineStop(kind), MIX.stop);
       holdMusicDuck('ride', null);
     },
     horn(kind) {
-      hornOf(kind);
+      const long = blowHorn(kind);
+      if (!long) return;
+      hush = (nodes?.ctx.currentTime ?? 0) + long * 0.8;
+      duckMusic(MIX.hush.music, long);
     },
     pass(side, strength, oncoming) {
       noise(oncoming ? 900 : 700, oncoming ? 240 : 380, oncoming ? 0.34 : 0.42, 0.25 + 0.3 * strength, side);

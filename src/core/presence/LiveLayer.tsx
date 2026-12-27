@@ -25,7 +25,7 @@ import { cardRig } from '../selfie/postcard';
 import { GREET, greetOf, meetSpot, type GreetShow } from './greet';
 import { greetingNear, myGreeting } from './greetHere';
 import type { Copy } from '../copy/dictionary';
-import { hornOf } from '../ride/rideSound';
+import { blowHorn } from '../ride/rideSound';
 import { bikeLive, ownKind } from '../world/bicycle';
 import type { MountId } from '../ride/drive';
 import { sfx } from '../audio/sfx';
@@ -162,7 +162,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
     crowd.step(delta, bikeLive.on ? bikeLive.pose : null);
     // a cycle's bell or a scooter's or an auto's horn near you (crowd.act has just put it in): heard, a little softer than your own
     for (const p of crowd.people.values())
-      if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) hornOf(p.mount, 1);
+      if (p.said === BELL && p.placed && p.saidAgo <= Math.min(delta, 0.1) + 1e-4 && Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) < BELL_HEARD) blowHorn(p.mount, 0.6);
     // somebody near has just begun a quick reaction: heard softly, and a shout at the Pongal pot boils it over here too
     for (const p of crowd.people.values()) {
       if (!p.emote || !p.placed || p.emoteAgo > Math.min(delta, 0.1) + 1e-4 || isMuted(p.card) || Math.hypot(p.x - livePlayer.x, p.z - livePlayer.z) > EMOTE_HEARD) continue;

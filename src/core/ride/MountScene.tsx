@@ -7,8 +7,8 @@ import { BIKE_PAINT, bikeLive, ownKind } from '../world/bicycle';
 import { createCockpit, placeCockpit, setCockpit } from './cockpitMesh';
 import { DRIVE_SPECS, type MountId } from './drive';
 import { mountGround } from './mount';
-import { barsOf, bodyOf, chaseLens, feelEvent, firstLens, newFeel, stepFeel } from './rideLens';
-import { callOut, dialOf, kmh, loadRidePrefs, mountActs, mountHud, releaseRide, rideCalls, rideLook, saveRidePrefs, type RideView } from './rideLive';
+import { barsOf, bodyOf, feelEvent, mountLens, newFeel, stepFeel } from './rideLens';
+import { callOut, dialOf, kmh, loadRidePrefs, mountActs, mountHud, nextMountView, releaseRide, resetLook, rideCalls, rideLook, saveRidePrefs, stepLook, type MountView } from './rideLive';
 import { createMarks, dustOff, leaveMarks } from './rideMarks';
 import { createRideSound } from './rideSound';
 
@@ -18,7 +18,7 @@ export interface MountSceneProps {
   shirt: string;
   skin: string;
   /** a view asked for by the address (the pictures, Preview only) */
-  view?: RideView;
+  view?: MountView;
   /** the horn or the bell was pressed: whoever is near turns round (App) */
   onHorn: (kind: MountId) => void;
 }
@@ -27,7 +27,6 @@ export interface MountSceneProps {
 const ARRIVE = { from: 0.62, seconds: 0.45 } as const;
 /** A leap shorter than this is nothing to shout about */
 const LEAP = 0.32;
-const LOOK = { yaw: 2.5, pitch: 0.55, back: 3.2, rest: 2.4 } as const;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /**
@@ -40,9 +39,9 @@ const MountScene: FC<MountSceneProps> = ({ shadows, shirt, skin, view: asked, on
   const marks = useMemo(() => createMarks(), []);
   const colours = useMemo(() => ({ skin: new THREE.Color(skin), sleeve: new THREE.Color(shirt) }), [skin, shirt]);
   const feel = useRef(newFeel());
-  const view = useRef<RideView>(asked ?? loadRidePrefs().view);
+  const view = useRef<MountView>(asked ?? loadRidePrefs().view);
   const sound = useRef<ReturnType<typeof createRideSound> | null>(null);
-  const on = useRef({ t: 0, woken: false, hudAt: 0, quiet: 0 });
+  const on = useRef({ t: 0, woken: false, hudAt: 0 });
   const horn = useRef(onHorn);
   horn.current = onHorn;
   const shot = useRef<CameraShot>({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 60, cut: true });
@@ -53,13 +52,16 @@ const MountScene: FC<MountSceneProps> = ({ shadows, shirt, skin, view: asked, on
     sound.current = s;
     const kind = ownKind();
     rideCalls.set([]);
-    Object.assign(rideLook, { yaw: 0, pitch: 0, held: false });
+    resetLook();
+    rideLook.held = false;
     mountHud.set({ kind, view: view.current, speed: 0, boost: 1, boosting: false });
     mountActs.view = () => {
-      view.current = view.current === 'first' ? 'chase' : 'first';
+      const next = nextMountView(view.current);
+      view.current = next;
       feel.current.yaw = NaN;
-      Object.assign(rideLook, { yaw: 0, pitch: 0 });
-      saveRidePrefs({ ...loadRidePrefs(), view: view.current });
+      resetLook();
+      // kept for the next ride; the two that are for a look at yourself are not how anyone sets off
+      if (next === 'first' || next === 'chase') saveRidePrefs({ ...loadRidePrefs(), view: next });
       const hud = mountHud.get();
       if (hud) mountHud.set({ ...hud, view: view.current });
     };
@@ -162,23 +164,12 @@ const MountScene: FC<MountSceneProps> = ({ shadows, shirt, skin, view: asked, on
     leaveMarks(marks, me, kind, dt);
     marks.step(dt);
 
-    // ---- the lens; a thumb on the right looks round, and once it lets go the road comes back (at once when moving, after a while standing)
-    if (rideLook.held) o.quiet = 0;
-    else {
-      o.quiet += dt;
-      if (Math.abs(me.speed) > 1.5 || o.quiet > LOOK.rest) {
-        const k = Math.exp(-LOOK.back * dt);
-        rideLook.yaw *= k;
-        rideLook.pitch *= k;
-      }
-    }
-    rideLook.yaw = clamp(rideLook.yaw, -LOOK.yaw, LOOK.yaw);
-    rideLook.pitch = clamp(rideLook.pitch, -LOOK.pitch, LOOK.pitch);
+    // ---- the lens: it looks wherever the hand has turned it
+    stepLook(view.current, me.speed, dt);
     const tall = size.width < size.height;
     const first = view.current === 'first';
     const lens = { tall, calm, look: rideLook, crank: ride.crank };
-    if (first) firstLens(shot.current, f, me, kind, dt, lens);
-    else chaseLens(shot.current, f, me, kind, mountGround(), dt, lens);
+    mountLens(view.current, shot.current, f, me, kind, mountGround(), dt, lens);
     shot.current.showsPlayer = !first;
     cameraShot.current = shot.current;
     // over the bars: they come up into the picture as the lens arrives, and leave it when the eyes turn well away from them
@@ -187,9 +178,9 @@ const MountScene: FC<MountSceneProps> = ({ shadows, shirt, skin, view: asked, on
     bikeLive.inside = first && arrived >= 0.35;
     cockpit.visible = inside;
     if (inside) {
-      const away = Math.max(0, Math.abs(rideLook.yaw) - 0.12);
+      const away = Math.max(0, Math.abs(Math.atan2(Math.sin(rideLook.yaw), Math.cos(rideLook.yaw))) - 0.12);
       const s2 = barsOf(f, me, spec, calm, ride.crank);
-      sway.current.bob = s2.bob - 0.42 * (1 - arrived) * (1 - arrived) - Math.min(0.7, away * 0.55) + rideLook.pitch * -0.42;
+      sway.current.bob = s2.bob - 0.42 * (1 - arrived) * (1 - arrived) - Math.min(0.7, away * 0.55) + clamp(rideLook.pitch, -1, 1) * -0.42;
       sway.current.roll = s2.roll;
       const pace = Math.min(1, Math.abs(me.speed) / spec.cruise);
       setCockpit(cockpit, {

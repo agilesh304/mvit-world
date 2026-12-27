@@ -85,6 +85,8 @@ const grid = <T>(): { put(x0: number, x1: number, z0: number, z1: number, v: T):
   };
 };
 const NONE: readonly never[] = [];
+/** Up here a tree is leaves, not wood */
+const TRUNK = 4.5;
 /** The widest circle ever asked about: shapes are listed in every cell it could reach them from */
 const REACH = 0.8;
 
@@ -138,7 +140,7 @@ export function createGround(o: { solids: readonly Solid[]; paved: ReadonlyArray
       const k = d > 1e-5 ? (within ? 1 : -1) / d : 0;
       put(k ? (qx - x) * k : 1, k ? (qz - z) * k : 0, within ? r + d : r - d);
     }
-    for (const t of trunks.at(x, z)) {
+    if (over < TRUNK) for (const t of trunks.at(x, z)) {
       const d = Math.hypot(x - t.x, z - t.z);
       if (d < r + t.r) put(d > 1e-5 ? (x - t.x) / d : 1, d > 1e-5 ? (z - t.z) / d : 0, r + t.r - d);
     }

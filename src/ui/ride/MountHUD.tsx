@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useStore } from '../../core/activities/store';
 import { useCopy } from '../../core/copy/VibeContext';
-import { mountHud, releaseRide, rideLook } from '../../core/ride/rideLive';
+import { mountHud, releaseRide, resetLook, rideLook } from '../../core/ride/rideLive';
 import { ownKind } from '../../core/world/bicycle';
 import { useSheetFocused } from '../hudFocus';
 import { Calls, ICONS, Icon, Pad, Pedals, SoundPad, SteerPad, useRideKeys } from './RideControls';
@@ -12,38 +12,59 @@ interface MountHUDProps {
   isTouchDevice: boolean;
   onOff: () => void;
 }
-/** Radians of look for a px of drag */
+/** Radians of look for a px of drag; how much a notch of the wheel takes it away; two taps this near each other put it back */
 const TURN = 0.0062;
+const WHEEL = 0.0011;
+const TWICE = { ms: 320, px: 34 } as const;
 
-/** Everything that is not a control: a drag looks round (the right side on a phone, anywhere with a mouse) */
+/** Everything that is not a control: a drag looks round (the right side on a phone, anywhere with a mouse), two fingers or the wheel go nearer and farther, two
+ *  taps and it looks where the road goes again */
 const LookPad: React.FC = () => {
-  const from = useRef<{ id: number; x: number; y: number } | null>(null);
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const tap = useRef({ at: 0, x: 0, y: 0, moved: 0 });
   const end = (id: number) => {
-    if (from.current?.id !== id) return;
-    from.current = null;
-    rideLook.held = false;
+    if (!fingers.current.delete(id)) return;
+    rideLook.held = fingers.current.size > 0;
+  };
+  const gap = () => {
+    const [a, b] = [...fingers.current.values()];
+    return Math.max(24, Math.hypot(a.x - b.x, a.y - b.y));
   };
   useEffect(() => () => void (rideLook.held = false), []);
   return (
     <div
       className="ride-pad"
       onPointerDown={(e) => {
-        if (from.current) return;
+        if (fingers.current.size >= 2) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        from.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         rideLook.held = true;
+        const last = tap.current;
+        const twice = fingers.current.size === 1 && e.timeStamp - last.at < TWICE.ms && last.moved < 12 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < TWICE.px;
+        if (twice) resetLook();
+        tap.current = { at: twice ? 0 : e.timeStamp, x: e.clientX, y: e.clientY, moved: 0 };
       }}
       onPointerMove={(e) => {
-        const f = from.current;
-        if (!f || f.id !== e.pointerId) return;
-        rideLook.yaw -= (e.clientX - f.x) * TURN;
-        rideLook.pitch -= (e.clientY - f.y) * TURN * 0.7;
+        const f = fingers.current.get(e.pointerId);
+        if (!f) return;
+        const [dx, dy] = [e.clientX - f.x, e.clientY - f.y];
+        const two = fingers.current.size === 2;
+        const before = two ? gap() : 1;
         f.x = e.clientX;
         f.y = e.clientY;
+        tap.current.moved += Math.abs(dx) + Math.abs(dy);
+        if (two) rideLook.zoom *= before / gap();
+        const share = two ? 0.5 : 1;
+        rideLook.yaw -= dx * TURN * share;
+        rideLook.pitch -= dy * TURN * 0.7 * share;
       }}
       onPointerUp={(e) => end(e.pointerId)}
       onPointerCancel={(e) => end(e.pointerId)}
       onLostPointerCapture={(e) => end(e.pointerId)}
+      onWheel={(e) => {
+        rideLook.zoom *= Math.exp(Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 30 : 1))) * WHEEL);
+        rideLook.quiet = 0;
+      }}
       onContextMenu={(e) => e.preventDefault()}
     />
   );
@@ -86,7 +107,7 @@ export const MountHUD: React.FC<MountHUDProps> = ({ visible, isTouchDevice, onOf
       <div className={`ride-hud mount-over ${isTouchDevice ? 'is-touch' : ''}`}>
         <Calls />
         {/* on a phone the dial over the bars says it, and the pedal shows the boost */}
-        {(!isTouchDevice || view === 'chase') && (
+        {(!isTouchDevice || view !== 'first') && (
           <div className={`mount-dash ${boost >= 0.18 ? 'is-ready' : ''}`}>
             <p>
               <b>{speed}</b> km/h

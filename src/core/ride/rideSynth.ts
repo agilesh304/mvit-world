@@ -196,7 +196,7 @@ function soften(x: Float32Array, start: number, end: number): Float32Array {
 }
 
 // ---------------------------------------------------------------- horns
-export type HornId = EngineId | 'car' | 'bus';
+export type HornId = EngineId | 'cycle' | 'car' | 'bus';
 interface HornVoice {
   /** its notes, Hz (a bus and a car have two, a third apart) */
   notes: readonly number[];
@@ -209,7 +209,7 @@ interface HornVoice {
   rough: number;
   rise: number;
 }
-const HORNS: Record<HornId, HornVoice> = {
+const HORNS: Record<Exclude<HornId, 'cycle'>, HornVoice> = {
   // the old scooter's buzzer, "peep-peep": a tin diaphragm at 325, loudest two octaves and more above that
   scooter: { notes: [325], shape: [[325, -9], [650, -24], [1300, -26], [1625, -21], [1950, -6], [2275, 0], [2600, -9], [2925, -14], [3400, -22], [5500, -25], [9000, -40]], blows: [[0, 0.13], [0.22, 0.17]], sag: 0.012, rough: 0.2, rise: 0.006 },
   // the auto's rubber bulb, "pom-pooom": a reed in a brass trumpet, breath first and out of breath at the end
@@ -218,7 +218,27 @@ const HORNS: Record<HornId, HornVoice> = {
   // air horns on the roof
   bus: { notes: [233, 294, 349], shape: [[233, 0], [900, -2], [1800, -7], [3000, -17], [6000, -36]], blows: [[0, 0.2], [0.27, 0.62]], sag: 0.004, rough: 0.05, rise: 0.035 },
 };
+/** A cycle's bell, "tring-tring": the thumb pushes the lever twice, the wheel inside throws its two little hammers at the dome, and the dome rings on */
+export function bellSound(): Float32Array {
+  const random = dice(88);
+  const out = buffer(1.3);
+  for (const from of [0, 0.42]) {
+    let at = from + 0.004;
+    for (let i = 0; i < 9; i++) {
+      const hard = (0.5 + 0.5 * Math.sin((Math.PI * (i + 1)) / 9.5)) * (0.9 + random() * 0.2);
+      const n0 = Math.round(at * SYNTH_RATE);
+      // the dome's notes, two of them so near each other that it shivers
+      for (const [hz, gain, long] of [[2310, 1, 0.17], [2338, 0.65, 0.17], [4870, i % 2 ? 0.6 : 0.4, 0.075], [7420, 0.2, 0.03]] as const) {
+        const w = (2 * Math.PI * hz) / SYNTH_RATE;
+        for (let j = 0; n0 + j < out.length && j < long * 7 * SYNTH_RATE; j++) out[n0 + j] += hard * gain * Math.sin(w * j) * Math.exp(-j / (long * SYNTH_RATE)) * Math.min(1, j / 12);
+      }
+      at += 0.025 + random() * 0.004;
+    }
+  }
+  return soften(toLoudness(out, 0.2), 0.001, 0.12);
+}
 export function hornSound(id: HornId): Float32Array {
+  if (id === 'cycle') return bellSound();
   const h = HORNS[id];
   const random = dice(id.length * 31 + h.notes[0]);
   const [last, long] = h.blows[h.blows.length - 1];

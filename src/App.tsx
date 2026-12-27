@@ -119,7 +119,7 @@ import { RIDE_ID, RIDE_PAID, campusRide, type RideOptions } from './core/ride/ca
 import { RIDE_ARRIVAL, RIDE_SHADOW, RIDE_STAND } from './core/ride/stand';
 import { MOUNT, mountUp } from './core/ride/mount';
 import type { MountId } from './core/ride/drive';
-import { mountActs, mountHud, rideActs, rideInput, rideReady, type RideView } from './core/ride/rideLive';
+import { MOUNT_VIEWS, mountActs, mountHud, nextMountView, rideActs, rideInput, rideReady, type MountView } from './core/ride/rideLive';
 import { classActs, classReady, classView, dodgeHud, type ClassOptions } from './core/classroom/classroomState';
 import type { DodgeDuelSetup } from './core/classroom/dodgeDuelNet';
 import { LOOPBACK_ROOM } from './core/classroom/duelLoopback';
@@ -258,7 +258,9 @@ const TITLE_HOUR = '20:40';
 
 /** The page's link as the test links below read it: `?view=`, `?debug`, `?ride=`, `?id=` and `?dog=`. Empty on the live site, where they do nothing */
 const TEST_PARAMS = new URLSearchParams(typeof window !== 'undefined' && isPreviewHost() ? window.location.search : '');
-const MOUNT_VIEW: RideView | undefined = TEST_PARAMS.get('seen') === 'chase' ? 'chase' : TEST_PARAMS.get('seen') === 'first' ? 'first' : undefined;
+const MOUNT_VIEW: MountView | undefined = MOUNT_VIEWS.find((v) => v === TEST_PARAMS.get('seen'));
+/** A ride's views under the names the campus has for them */
+const campusViewOf = (view: MountView): CameraMode => (view === 'chase' ? 'third' : view);
 
 export function App() {
   const searchParams = useMemo(
@@ -3076,7 +3078,7 @@ export function App() {
             playerPosRef={playerPosRef}
             envVersion={envVersion}
             showSatelliteOverlay={showSatelliteOverlay}
-            drone={cameraMode === 'drone'}
+            drone={(mountView ? campusViewOf(mountView) : cameraMode) === 'drone'}
             hibernate={shell}
             shadowPin={leagueOn ? ARENA_SHADOW : rideOn ? RIDE_SHADOW : null}
           />
@@ -3173,8 +3175,8 @@ export function App() {
       </KeyboardControls>
 
       <CampusHUD
-        cameraMode={mountView ? (mountView === 'first' ? 'first' : 'third') : cameraMode}
-        nextMode={mountView ? (mountView === 'first' ? 'third' : 'first') : undefined}
+        cameraMode={mountView ? campusViewOf(mountView) : cameraMode}
+        nextMode={mountView ? campusViewOf(nextMountView(mountView)) : undefined}
         onCycleCamera={mountView ? () => mountActs.view() : cycleCameraMode}
         visible={roaming && !hudHidden && !asleep && !selfieMode}
         onSelfie={selfieAllowed && !riding ? openCamera : undefined}
