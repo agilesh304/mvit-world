@@ -345,6 +345,7 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
   {
     const faults: string[] = [];
     if (spotNear(RIDE_STAND.x, RIDE_STAND.z) !== 'rush') faults.push(`the stand answers with ${spotNear(RIDE_STAND.x, RIDE_STAND.z)}`);
+    if (spotNear(RIDE_ARRIVAL[0], RIDE_ARRIVAL[2]) !== 'rush') faults.push('the map sets you down out of its reach');
     if (hitAt(RIDE_STAND.x, RIDE_STAND.z + 1, 0.32) || hitAt(RIDE_ARRIVAL[0], RIDE_ARRIVAL[2], 0.6)) faults.push('no room to stand there');
     // the pinned shadow square holds the whole road
     for (const [x, z] of Object.values(STATIONS)) if (Math.max(Math.abs(x - RIDE_SHADOW.x), Math.abs(z - RIDE_SHADOW.z)) > RIDE_SHADOW.half) faults.push(`no shadow at ${x}, ${z}`);

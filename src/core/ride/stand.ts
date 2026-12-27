@@ -11,7 +11,7 @@ export const RIDE_STAND = {
   scooter: [13, 14.55, 1.75],
   auto: [17.2, 14.35, 1.62],
 } as const;
-/** Set down beside it by the map, looking at it */
-export const RIDE_ARRIVAL: readonly [number, number, number] = [14.6, 0.95, 18.2];
+/** Set down beside it by the map, looking at it and near enough for it to answer at once */
+export const RIDE_ARRIVAL: readonly [number, number, number] = [14.6, 0.95, 17.6];
 /** One shadow square over the whole route, drawn once: at a rider's pace the usual one round the player would be redrawn every second */
 export const RIDE_SHADOW = { x: 4, z: 48, half: 116 } as const;
