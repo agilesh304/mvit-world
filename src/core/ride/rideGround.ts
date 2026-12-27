@@ -1,6 +1,4 @@
 import type { P2, Solid } from '../world/geo';
-import { SPEED_BREAKER } from '../world/layout';
-import { campusRoads, nearestRoad, newSpot, spotAt } from './roads';
 
 /**
  * What the wheels and the bodywork of the Campus Ride meet, from the campus's own data (build/index.ts: the solids that stop a walker, the paving, the
@@ -36,20 +34,19 @@ export const CLIMB = 0.2;
 const HEAD = 1.75;
 export const HUMP = { high: 0.13, long: 1.15 } as const;
 
-/** The campus's own painted speed breaker by the first sign, and the ride's: where the college would put them, on the long straights */
-const HUMPS: ReadonlyArray<readonly [number, number]> = [[SPEED_BREAKER.x, SPEED_BREAKER.z], [-26.2, 97], [-28.6, 126], [53.9, -21], [21, -61.4], [-46.4, -13]];
-let humps: Breaker[] | null = null;
-/** Each square across its road. The first is drawn by the campus itself */
-export function breakers(): readonly Breaker[] {
-  if (humps) return humps;
-  const net = campusRoads();
-  const at = newSpot();
-  return (humps = HUMPS.map(([x, z]) => {
-    const on = nearestRoad(net, x, z);
-    spotAt(net.roads[on.road], on.s, at);
-    return { ...at, half: 2.6 };
-  }));
-}
+/**
+ * The campus's own painted speed breaker by the first sign, and those the college would put on the long straights (drawn by breakerMesh.ts): each square across
+ * its road, verify holds them to it (roads.ts), so nothing here has to know the roads
+ */
+const HUMPS: readonly Breaker[] = [
+  { x: -9.62, z: 21.77, yaw: 2.071, half: 2.6 },
+  { x: -26.19, z: 97, yaw: -0.005, half: 2.6 },
+  { x: -28.32, z: 126.07, yaw: -0.26, half: 2.6 },
+  { x: 53.91, z: -21, yaw: 3.135, half: 2.6 },
+  { x: 21, z: -61.42, yaw: -1.569, half: 2.6 },
+  { x: -46.23, z: -13.01, yaw: 0.032, half: 2.6 },
+];
+export const breakers = (): readonly Breaker[] => HUMPS;
 
 const CELL = 4;
 const cellOf = (x: number, z: number) => (Math.floor(x / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512;
@@ -88,6 +85,8 @@ const grid = <T>(): { put(x0: number, x1: number, z0: number, z1: number, v: T):
   };
 };
 const NONE: readonly never[] = [];
+/** Up here a tree is leaves, not wood */
+const TRUNK = 4.5;
 /** The widest circle ever asked about: shapes are listed in every cell it could reach them from */
 const REACH = 0.8;
 
@@ -141,7 +140,7 @@ export function createGround(o: { solids: readonly Solid[]; paved: ReadonlyArray
       const k = d > 1e-5 ? (within ? 1 : -1) / d : 0;
       put(k ? (qx - x) * k : 1, k ? (qz - z) * k : 0, within ? r + d : r - d);
     }
-    for (const t of trunks.at(x, z)) {
+    if (over < TRUNK) for (const t of trunks.at(x, z)) {
       const d = Math.hypot(x - t.x, z - t.z);
       if (d < r + t.r) put(d > 1e-5 ? (x - t.x) / d : 1, d > 1e-5 ? (z - t.z) / d : 0, r + t.r - d);
     }

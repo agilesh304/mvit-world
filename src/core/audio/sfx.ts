@@ -501,17 +501,6 @@ class Sfx {
     (back ? [523, 659, 880] : [659, 880]).forEach((f, i) => this.ping(f, 0.22, 0.07, i * 0.09, 'triangle'));
   }
 
-  /** A cycle's bell, "tring tring": two rings of a small brass dome (a bright partial over its note, quickly fading), softer from someone
-   *  else's cycle (`far`) */
-  cycleBell(far = false): void {
-    const g = far ? 0.45 : 1;
-    [0, 0.17].forEach((at) => {
-      this.ping(2350, 0.32, 0.07 * g, at, 'sine');
-      this.ping(2350 * 2.32, 0.16, 0.025 * g, at, 'sine');
-      this.ping(3950, 0.05, 0.03 * g, at, 'triangle');
-    });
-  }
-
   /** Santa's sleigh bells (seasons/christmas/sleighRide.ts): a shaken jingle of small bright bells, `long` for take-off and landing, softer
    *  from afar (`far`) */
   sleighBells(long = false, far = false): void {

@@ -3,17 +3,26 @@ import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { SEATED_LIFT, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLean, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
-import { BIKE } from '../world/bicycle';
-import { PLAYER_REST_HEIGHT, playerLook } from '../characters/AvatarKit';
+import { makeWay, newAside, type Aside } from '../ride/makeWay';
+import { newTumble, tumbleAt } from '../ride/tumble';
+import { SEATS } from '../world/bicycle';
+import { PLAYER_REST_HEIGHT, figureLook, playerLook } from '../characters/AvatarKit';
+import { useStore } from '../activities/store';
+import type { FigureCrowd, FigureDress } from '../avatar/crowd';
+import type { MotionInput } from '../avatar/gait';
+import { figureKit, wantFigures } from '../avatar/kit';
+import type { FigurePose } from '../avatar/rig';
+import { livePlayer } from '../controller/livePlayer';
+import { figureOf, isFigure, specOf } from '../data/figure';
 import { lookOf } from '../data/look';
 import { HERO_REMOTES, HeroCrowd, heroLookOf, remoteSelfieHand } from '../characters/heroCrowd';
 import { SELFIE, outOfPicture } from '../selfie/selfie';
-import { heroEnabled, type HeroPose } from '../characters/heroRig';
+import { heroEnabled } from '../characters/heroRig';
 import { useCopy } from '../copy/VibeContext';
 import { crowd } from '../presence/campusNet';
 import { MAX_CROWD } from '../presence/crowd';
 import { npcWaveNow, waveAmount } from '../presence/flair';
-import { emoteKind } from '../presence/emotes';
+import { emoteCode, emoteKind } from '../presence/emotes';
 import { accusedSanta } from '../presence/emoteHere';
 import { newOldEmote, oldEmote } from '../characters/emotePose';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
@@ -50,7 +59,13 @@ const _pose: NpcPose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
 const _phoneHand = new THREE.Vector3();
 const _greetHand = new THREE.Vector3();
 const _oldEmote = newOldEmote();
+const _tumble = newTumble();
+const LAUGH = emoteCode('laugh');
 const _greet: GreetShow = { kind: null, amount: 0, together: false, t: 0, partner: null };
+/** A figure looks back at this player from this near, when they are not turned away */
+const LOOKS_BACK = { near: 4.5, wide: 1.9 } as const;
+const _look = { yaw: 0, pitch: 0 };
+const _move: MotionInput = { speed: 0, yaw: 0, moving: false };
 /** Another player's selfie on the old body (no phone arm to aim): the wave for the wave pose, else the arm held out at shoulder height */
 const SNAP_ARM = 4.5;
 
@@ -85,11 +100,14 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     return { bodies: mesh, blobs: shadow };
   }, []);
 
-  // Live students with the hero's look (the 'boy' look, hero skin) are drawn as heroes, the nearest HERO_REMOTES of them in the picture:
-  // one draw call each. The rest, and everyone with `?hero=0` here, stay in the instanced mesh
+  // Live students are drawn as the OG's rig, or as the girl's and the neutral character's (core/avatar, loaded when the first of them is in the
+  // picture), the nearest HERO_REMOTES of them: one draw call each. The rest, and everyone with `?hero=0` here, stay in the instanced mesh
   const heroes = useMemo(() => (heroEnabled() ? new HeroCrowd(HERO_REMOTES) : null), []);
   useEffect(() => () => heroes?.dispose(), [heroes]);
-  const heroPose = useMemo<HeroPose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false }), []);
+  const rigs = useStore(figureKit);
+  const figures = useMemo<FigureCrowd | null>(() => (rigs && heroEnabled() ? new rigs.FigureCrowd(HERO_REMOTES) : null), [rigs]);
+  useEffect(() => () => figures?.dispose(), [figures]);
+  const heroPose = useMemo<FigurePose>(() => ({ phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false }), []);
 
   useEffect(() => {
     livePositionsRef.current = MOCK_NPC_ROSTER.map((npc) => ({ npc, x: npc.homeAnchor[0], z: npc.homeAnchor[2] }));
@@ -105,6 +123,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     [bodies, blobs]
   );
 
+  const asides = useMemo(() => [] as Aside[], []);
   useFrame(({ clock, camera }, delta) => {
     const t = clock.getElapsedTime();
     camera.updateMatrixWorld();
@@ -118,6 +137,14 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       npcPose(npc, t, _pose);
       const calling = npc.id === CHALLENGER_ID;
       if (calling) _pose.yaw = greeter.yaw;
+      // out of the way of what the player rides, a pace to the side
+      const aside = makeWay((asides[i] ??= newAside()), _pose.x, _pose.z, Math.min(delta, 0.05));
+      _pose.x += aside.x;
+      _pose.z += aside.z;
+      if (aside.pace > 0.3) {
+        _pose.stride = Math.max(_pose.stride, Math.min(0.3, aside.pace * 0.12));
+        _pose.phase += Math.hypot(aside.x, aside.z) * 3;
+      }
       const live = livePositionsRef.current[i];
       if (live) {
         live.x = _pose.x;
@@ -150,6 +177,8 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     });
     // the live students share the mesh, so a full campus costs no draw call more (heroes: one each, at most HERO_REMOTES)
     heroes?.begin();
+    figures?.begin();
+    let rigged = 0;
     const nearest = [...crowd.people.values()].filter((p) => p.placed).sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
     for (const p of nearest) {
       if (slot >= slots.length) continue;
@@ -157,23 +186,29 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       const away = camera.position.distanceTo(_ball.center);
       if (away > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
       const hat = p.hat || accusedSanta(p.id);
-      const own = p.card.look ? lookOf(p.card.look) : undefined;
-      const key = `${p.id}|${p.card.colour}|${p.card.style}|${hat}|${p.card.look ?? 0}`;
+      const { style } = p.card;
+      const figure = isFigure(style) ? figureOf(style, p.card.look) : null;
+      const own = p.card.look && !figure ? lookOf(p.card.look) : undefined;
+      const key = `${p.id}|${p.card.colour}|${style}|${hat}|${p.card.look ?? 0}|${figure ? p.card.wear : 0}`;
       if (slots[slot] !== -1 || dress[slot] !== key) {
         slots[slot] = -1;
         dress[slot] = key;
         liveIds[slot] = p.id;
-        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, hat, own), p.id.length + p.id.charCodeAt(0));
+        setAvatarLook(bodies, slot, figure && isFigure(style) ? figureLook(style, figure, p.card.colour, true, hat, p.card.wear) : playerLook(p.card.colour, true, hat, own), p.id.length + p.id.charCodeAt(0));
       }
       // on a cycle (world/bicycle.ts) the old body sits up on the saddle as on a bench; the hero's own pose lifts it (heroRig.ts `ride`)
       // a quick reaction (presence/emotes.ts), as on their own screen
       const show = p.emoteShow;
       const old = show.w > 0 ? oldEmote(show.code, show.t, show.w, _oldEmote) : null;
-      _dummy.position.set(p.x, p.y + (BIKE.saddle[1] + SEATED_LIFT) * p.rideOn + (old ? old.hop : 0), p.z);
+      // over with their machine after a bend taken too fast (ride/tumble.ts): out beside it, up, laughing, and back on
+      const spill = p.down > 0 ? tumbleAt(p.down, 1, p.mount, _tumble) : null;
+      const [sx, sz] = spill ? [Math.cos(p.yaw) * spill.x + Math.sin(p.yaw) * spill.z, -Math.sin(p.yaw) * spill.x + Math.cos(p.yaw) * spill.z] : [0, 0];
+      const saddled = spill ? p.rideOn * (1 - spill.off) : p.rideOn;
+      _dummy.position.set(p.x + sx, p.y + (SEATS[p.mount].top + SEATED_LIFT) * saddled + (old ? old.hop : 0), p.z + sz);
       _dummy.rotation.set(0, p.yaw, 0);
       _dummy.updateMatrix();
       bodies.setMatrixAt(slot, _dummy.matrix);
-      _dummy.position.y = p.y;
+      _dummy.position.y = p.y - (spill ? 0.3 * spill.crouch : 0);
       if (old?.stride) setAvatarStride(bodies, slot, old.stride.phase, Math.max(p.stride, old.stride.amount));
       else setAvatarStride(bodies, slot, p.phase, p.stride);
       setAvatarLean(bodies, slot, old ? old.lean : null, 0, p.id.length + p.id.charCodeAt(0));
@@ -188,13 +223,14 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       else if (greetArm > 0.05 && waved === 0) setAvatarCarry(bodies, slot, 2.5 + greetArm);
       else if (old && old.carry > 0.05 && waved === 0) setAvatarCarry(bodies, slot, old.carry);
       else setAvatarWave(bodies, slot, Math.max(waved, old ? old.wave : 0));
-      setAvatarSit(bodies, slot, Math.max(p.sit ? 1 : 0, 0.85 * p.rideOn));
-      if (heroes && p.card.style === 'boy' && p.card.skin === 0) {
+      setAvatarSit(bodies, slot, Math.max(p.sit ? 1 : 0, 0.85 * saddled));
+      if (figure && heroes && p.card.skin === 0) wantFigures();
+      if (heroes && p.card.skin === 0 && rigged < HERO_REMOTES && (!figure || figures)) {
         Object.assign(heroPose, {
           phase: p.phase,
           amount: p.stride,
           speed: p.stride > 0.35 ? (p.stride - 0.35) / 0.14 : 0,
-          sit: p.sit ? 1 : 0,
+          sit: p.sit ? 1 : spill ? spill.crouch : 0,
           seat: p.sit ? 1 : 0,
           wave: waved,
           time: t,
@@ -205,23 +241,42 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
           selfieHand: snap > 0 ? remoteSelfieHand(_phoneHand, p.snapStick, PLAYER_REST_HEIGHT + SELFIE.head) : null,
           greet: greetArm,
           greetHand: null,
-          ride: p.rideOn,
+          ride: saddled,
           rideCrank: p.rideParts.crank,
           rideSteer: p.rideParts.steer,
-          emote: show.code,
-          emoteW: show.w,
-          emoteT: show.t,
+          rideKind: p.mount,
+          emote: spill && spill.laugh > 0 ? LAUGH : show.code,
+          emoteW: spill && spill.laugh > 0 ? spill.laugh : show.w,
+          emoteT: spill && spill.laugh > 0 ? spill.laughT : show.t,
         });
         if (greetArm > 0 && greet.kind && greet.kind !== 'selfie') {
           const at = GREET_HAND[greet.kind];
           const m = greetHandMotion(greet.kind, greet.together, greet.t);
           heroPose.greetHand = _greetHand.set(at.x, at.y + m.dy, at.z + m.dz);
         }
-        // the department colour on the shirt, a look preset of their own: never twelve copies of one student
         // their phone in the hand (the whole selfie long: here it is not the lens), on the stick, flashing at each shutter press
-        const dress = { shirt: p.card.colour, tint: 1, id: true, hat, wear: p.card.wear, look: heroLookOf(p.id), ...(own ? { own } : {}), phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
-        const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, dress, away);
+        const phone = { phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
+        let rig: { mesh: THREE.Object3D } | null;
+        if (figure && figures && isFigure(style)) {
+          const dress: FigureDress = { look: specOf(style, figure, true, p.card.wear), style, shirt: p.card.colour, wear: p.card.wear, hat, ...phone };
+          // the stride, the lean and the turn from the ground they cover on this screen; near this player, they look back
+          const afoot = !p.sit && p.rideOn < 0.5 && p.sleighSeat < 0;
+          const [tx, tz] = [livePlayer.x - p.x, livePlayer.z - p.z];
+          const near = Math.hypot(tx, tz);
+          const to = Math.atan2(tx, tz) - p.yaw;
+          _look.yaw = Math.atan2(Math.sin(to), Math.cos(to));
+          _look.pitch = -Math.atan2(livePlayer.y - PLAYER_REST_HEIGHT - p.y, Math.max(0.6, near));
+          _move.speed = afoot ? p.speed : 0;
+          _move.yaw = p.yaw;
+          _move.moving = afoot && p.speed > 0.3;
+          _move.look = near > 0.3 && near < LOOKS_BACK.near && Math.abs(_look.yaw) < LOOKS_BACK.wide && p.speed < 6 ? _look : null;
+          rig = figures.draw(p.id, _dummy.position, p.yaw, heroPose, dress, away, true, _move, delta);
+        } else {
+          // the department colour on the shirt, a look preset of their own: never twelve copies of one student
+          rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, { shirt: p.card.colour, tint: 1, id: true, hat, wear: p.card.wear, look: heroLookOf(p.id), ...(own ? { own } : {}), ...phone }, away);
+        }
         if (rig) {
+          rigged++;
           rig.mesh.userData.liveId = p.id;
           bodies.setMatrixAt(slot, HIDDEN); // drawn as the hero: the instance folds away, the blob shadow stays
         }
@@ -232,6 +287,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       slot++;
     }
     heroes?.end();
+    figures?.end();
     bodies.count = slot;
     blobs.count = slot;
     bodies.instanceMatrix.needsUpdate = true;
@@ -250,6 +306,11 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     if (slots[e.instanceId] < 0) return onTapLive(liveIds[e.instanceId]);
     const npc = MOCK_NPC_ROSTER[slots[e.instanceId]];
     if (npc) onSelectNpc(npc);
+  };
+  const handleRigClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    const id = e.object.userData.liveId;
+    if (typeof id === 'string') onTapLive(id);
   };
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -274,16 +335,8 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
     <group>
       <primitive object={bodies} onClick={handleClick} onPointerOver={handlePointerOver} onPointerOut={handlePointerOut} />
       <primitive object={blobs} />
-      {heroes && (
-        <primitive
-          object={heroes.group}
-          onClick={(e: ThreeEvent<MouseEvent>) => {
-            e.stopPropagation();
-            const id = e.object.userData.liveId;
-            if (typeof id === 'string') onTapLive(id);
-          }}
-        />
-      )}
+      {heroes && <primitive object={heroes.group} onClick={handleRigClick} />}
+      {figures && <primitive object={figures.group} onClick={handleRigClick} />}
 
       {CALLER && challenger === 'invite' && greeted && (
         <group position={[CALLER.homeAnchor[0], CALLER.homeAnchor[1] + 2.0, CALLER.homeAnchor[2]]}>

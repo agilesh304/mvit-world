@@ -15,6 +15,7 @@ import { createSurfaceMaterial, sharedUniforms } from '../../core/world/material
 import { festive, festivePlace, type TreasureKind } from '../festive';
 import type { SeasonPlugin } from '../types';
 import { BVH_OPTIONS } from '../../core/world/bvhOptions';
+import { standSolids } from '../../core/world/extraSolids';
 import { createDecorGeometry } from './decor';
 import { createFairyLights, fairyBulbs } from './lights';
 import { LANTERNS, TREE, TREE_TAP_DISTANCE } from './site';
@@ -200,6 +201,11 @@ const ChristmasCampus: React.FC<{ anchors: CampusAnchors; highDetail?: boolean }
 
   const courtyard = LANTERNS.find((l) => l.id === 'courtyard')!;
   const { collider: C } = TREE;
+  // whatever drives about the campus stops at them too
+  useEffect(() => {
+    const [c, s] = [Math.cos(courtyard.rotationY) * 0.4, Math.sin(courtyard.rotationY) * 0.4];
+    return standSolids([{ x: TREE.x, z: TREE.z, r: C.r }, { x: courtyard.at[0] + c, z: courtyard.at[2] - s, r: 0.35 }, { x: courtyard.at[0] - c, z: courtyard.at[2] + s, r: 0.35 }]);
+  }, [courtyard, C]);
   return (
     <group>
       <primitive object={decor} onClick={tap} />

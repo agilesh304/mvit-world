@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei';
 import { StaticCollider } from 'bvhecctrl';
 import { useCopy } from '../../core/copy/VibeContext';
 import { BVH_OPTIONS } from '../../core/world/bvhOptions';
+import { standSolids } from '../../core/world/extraSolids';
 import { createSurfaceMaterial } from '../../core/world/materials';
 import { seasonModes } from '../calendar';
 import { STAR_SITE, createStarGeometry, isStarUp } from './star';
@@ -33,6 +34,11 @@ const CourtyardStar: React.FC<{ highDetail: boolean }> = ({ highDetail }) => {
       setNear(now);
     }
   });
+  // whatever drives about the campus stops at it too
+  useEffect(() => {
+    const [c, s] = [Math.cos(STAR_SITE.rotationY) * 0.4, Math.sin(STAR_SITE.rotationY) * 0.4];
+    return standSolids([{ x: STAR_SITE.x + c, z: STAR_SITE.z - s, r: 0.35 }, { x: STAR_SITE.x - c, z: STAR_SITE.z + s, r: 0.35 }]);
+  }, []);
 
   return (
     <group>

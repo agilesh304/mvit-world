@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SURF, type GeoBuilder } from '../geo';
 import { BLACK_STEPS, BOOM_BARRIER, NUMBERED_TREES, ROCK_BEACH_BUS, PARK_SPEC, PARK_WALKS, ROAD_SIGNS, SPEED_BREAKER, splinePoints, stepsApron, stepsPoint, stepsSector } from '../layout';
+import { drawBreakers } from '../../ride/breakerMesh';
 import { strokeText } from './strokeText';
 import type { CampusContext } from './context';
 import { YARD, YARD_TOPIARY } from '../south/yard';
@@ -182,6 +183,7 @@ function buildRoadSigns(ctx: CampusContext): void {
     b.mat(SURF.PAINT, i % 2 === 0 ? '#ece6d4' : '#3b3a3a').box(0, 0.05, (i - (bands - 1) / 2) * depth, B.width, 0.065, depth);
   }
   b.pop();
+  drawBreakers(b);
 }
 
 // ---------------------------------------------------------------- The walk from the Black Steps to the Main Gate

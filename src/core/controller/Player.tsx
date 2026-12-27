@@ -35,12 +35,13 @@ import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
 import { SELFIE, cardLens, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
 import { CARD, CARD_GROUP, STAND_VIEW, bearingScore, cardBearing, cardFormat, cardRig, guideFov, landmarkInView, landmarks, roomPast, snapMode, standLens, standView, type SnapMode } from '../selfie/postcard';
-import { greetMove } from '../presence/flair';
+import { greetMove, liveBody } from '../presence/flair';
 import { GREET } from '../presence/greet';
 import { crowd } from '../presence/campusNet';
 import { SPACE, holdApart, keepOut, newSqueeze, squeezeStep, steerAround, touching } from '../presence/personalSpace';
-import { RIDER, bikeLive, bikeRoll, driveBike, stepRide } from '../world/bicycle';
-import { CARRIER, HOP, bikeUnder, carrierSeat, pairWith, pillionLive, solidOthers, stepOffSpot } from '../presence/pillion';
+import { SEATS, bikeLive, ownKind } from '../world/bicycle';
+import { parkedRounds, stepOffMount } from '../ride/mount';
+import { HOP, backTop, bikeUnder, carrierSeat, pairWith, pillionLive, solidOthers, stepOffSpot } from '../presence/pillion';
 import type { LivePerson } from '../presence/crowd';
 import { rideLive } from '../ride/rideLive';
 import { flightAt, newSleighPose, seatPlace, sleighLive, sleighNow, stepOffSpot as sleighStepOff, PAD as SLEIGH_PAD } from '../../seasons/christmas/sleighRide';
@@ -57,6 +58,8 @@ interface PlayerProps {
   cameraMode: CameraMode;
   accentColor: string;
   avatarStyle: AvatarStyle;
+  /** in Ground League: `accentColor` is the team's jersey */
+  inMatch: boolean;
   /** the college ID is worn */
   lanyard: boolean;
   /** Snack boosts: multipliers on speed and jump, 1 = none (limits in canteen/snacks.ts) */
@@ -66,7 +69,7 @@ interface PlayerProps {
   teleportCmd: TeleportCommand | null;
   /** The bench the player sits on */
   seat: Seat | null;
-  /** On a cycle (world/bicycle.ts `bikeLive`): the stick steers the bike, the bike sets the pace */
+  /** On a cycle, the scooter or the auto (world/bicycle.ts `bikeLive`, driven by ride/mount.ts): the body sits on it, the controller rests */
   riding: boolean;
   /** They moved or jumped: the host takes the seat away */
   onStandUp: () => void;
@@ -124,9 +127,9 @@ const _sleighTilt = new THREE.Euler(0, 0, 0, 'YXZ');
 const _steer = { x: 0, z: 0 };
 const _camAhead = new THREE.Vector3();
 const _keptVel = new THREE.Vector3();
-const _rideVel = new THREE.Vector3();
-/** Getting on: the body glides onto the saddle at this pace (units a second); getting off it steps this far to the bike's left */
-const RIDE_STEP = { pace: 3.2, off: 0.62 };
+/** Getting off a cycle, a back seat or the sleigh, the body steps to its side at this pace (units a second) */
+const RIDE_STEP = { pace: 3.2 };
+const _rounds: Array<{ x: number; z: number; r: number }> = [];
 /** Two players on the very same spot (both just arrived at the gate) part along this screen's own bearing: the other's differs */
 const SPACE_TIE = Math.random() * Math.PI * 2;
 const _view: ViewParams = { yawOffset: 0, pitch: 0, dist: 0, lift: 0, eyes: 0, fov: 46, shoulder: 0, ahead: 0 };
@@ -212,6 +215,7 @@ export const Player: React.FC<PlayerProps> = ({
   cameraMode,
   accentColor,
   avatarStyle,
+  inMatch,
   lanyard,
   speedBoost,
   jumpBoost,
@@ -276,10 +280,9 @@ export const Player: React.FC<PlayerProps> = ({
   /** On the way to a bench, on it, or getting up. `armed`: the stick that led here has been let go, so moving it again means "get up" */
   const sitting = useRef<{ seat: Seat | null; leaving: boolean; t: number; armed: boolean; from: THREE.Vector3 }>({ seat: null, leaving: false, t: 0, armed: false, from: new THREE.Vector3() });
   const sitAmount = useRef(0);
-  /** A cycle: the glide onto the saddle (the bike stands still meanwhile), the step off to its side, and how long it has pushed against a wall */
-  const rideGlide = useRef<{ x: number; z: number; t: number } | null>(null);
+  /** A cycle: the glide onto the saddle (the bike stands still meanwhile, `bikeLive.gliding`), and the step off to its side */
+  const rideGlide = useRef({ from: new THREE.Vector3(), t: 1 });
   const stepOff = useRef<{ x: number; z: number; t: number } | null>(null);
-  const rideBlocked = useRef(0);
   const ridingRef = useRef(riding);
   /** On somebody's back seat (presence/pillion.ts): picked up here, the glide onto the carrier from where the player stood, and the bike's heading
    *  last frame (the view turns with it) */
@@ -405,7 +408,8 @@ export const Player: React.FC<PlayerProps> = ({
   useEffect(() => {
     if (!teleportCmd || !ecctrlRef.current?.group) return;
     stepOff.current = null;
-    rideGlide.current = null;
+    rideGlide.current.t = 1;
+    bikeLive.gliding = false;
     backSeat.current.on = pillionLive.on;
     onSleigh.current.on = sleighLive.on;
     onRide.current = rideLive.on;
@@ -448,7 +452,7 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Soft safety clamp within campus perimeter
     if (group) {
-      if (!sleighLive.on && !rideLive.on && (!inWalkable(pos.x, pos.z, 1.2) || pos.y < -3)) {
+      if (!sleighLive.on && !rideLive.on && !riding && (!inWalkable(pos.x, pos.z, 1.2) || pos.y < -3)) {
         [pos.x, pos.z] = clampWalkable(pos.x, pos.z, 1.5);
         if (pos.y < -3) {
           pos.set(...PLAYER_SPAWN.position);
@@ -523,64 +527,47 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
 
-    // On and off a cycle, picked up here (a frame can come between App's change and an effect): onto the saddle behind the bike's middle,
-    // facing its way; off, a step to its left (the side stand's side)
+    // On and off a cycle, the scooter or the auto, picked up here (a frame can come between App's change and an effect): onto the seat, facing its way; off, a
+    // step to its left (the side stand's side) or wherever there is room
     if (group && riding !== ridingRef.current) {
       ridingRef.current = riding;
-      const { x, z, yaw } = bikeLive.pose;
       if (riding) {
-        rideGlide.current = { x: x - Math.sin(yaw) * RIDER.back, z: z - Math.cos(yaw) * RIDER.back, t: 0 };
+        rideGlide.current.from.copy(pos);
+        rideGlide.current.t = 0;
+        bikeLive.gliding = true;
         stepOff.current = null;
-        Object.assign(bikeLive.drive, { heading: yaw, speed: 0, turn: 0, pedalling: false });
         greetMove.on = false;
+        setHeld(true);
       } else {
-        rideGlide.current = null;
+        bikeLive.gliding = false;
         // a trip by the map has moved the body already: no step then
-        const near = Math.hypot(pos.x - x, pos.z - z) < 1.5;
-        stepOff.current = near ? { x: pos.x + Math.cos(yaw) * RIDE_STEP.off, z: pos.z - Math.sin(yaw) * RIDE_STEP.off, t: 0 } : null;
+        const near = Math.hypot(pos.x - bikeLive.pose.x, pos.z - bikeLive.pose.z) < 1.5;
+        if (near) {
+          stepOffMount(_offAt);
+          stepOff.current = { x: _offAt.x, z: _offAt.z, t: 0 };
+          pos.y = bikeLive.pose.y + PLAYER_REST_HEIGHT + 0.05;
+          lastPos.current.copy(pos);
+        } else stepOff.current = null;
+        // a bench taken in the same breath keeps the controller resting
+        setHeld(sitting.current.seat !== null);
       }
       ecctrlRef.current?.resetLinVel();
-      rideBlocked.current = 0;
     }
-    // ---- On a cycle (world/bicycle.ts): first the body glides onto the saddle, the bike standing still; then the stick steers the bike's
-    // heading (no faster than it can turn at its speed) and the bike sets the pace: its own velocity, the controller only carrying it over
-    // the ground and against the walls (its own acceleration is switched off while riding)
-    if (riding && group && spawned) {
-      const d = bikeLive.drive;
-      const glide = rideGlide.current;
-      if (glide) {
-        const dx = glide.x - pos.x;
-        const dz = glide.z - pos.z;
-        const dist = Math.hypot(dx, dz);
-        const step = Math.min(dist, RIDE_STEP.pace * dt);
-        if (dist > 1e-3) {
-          pos.x += (dx / dist) * step;
-          pos.z += (dz / dist) * step;
-        }
-        glide.t += dt;
-        if (dist < 0.02 || glide.t > 0.6) rideGlide.current = null;
-        ecctrlRef.current?.resetLinVel();
-      } else {
-        const side = cameraMode === 'front' ? -moveX : moveX;
-        const wx = -Math.sin(camYaw.current) * moveY + Math.cos(camYaw.current) * side;
-        const wz = -Math.cos(camYaw.current) * moveY - Math.sin(camYaw.current) * side;
-        driveBike(d, dt, Math.atan2(wx, wz), push, thumbStick.run || runsByKey(Boolean(keys.run)));
-        // into a wall the bike stops: the ground it really covered against what it was asked to (the controller steps at most 1/45 s a frame)
-        const expected = d.speed * Math.min(1, 1 / 45 / Math.max(dt, 1e-3));
-        rideBlocked.current = d.speed > 1 && speed.current < 0.35 * expected ? rideBlocked.current + dt : 0;
-        if (rideBlocked.current > 0.25) {
-          d.speed = Math.max(0, speed.current);
-          rideBlocked.current = 0;
-        }
-        ecctrlRef.current?.setLinVel(_rideVel.set(Math.sin(d.heading) * d.speed, characterStatus.linvel.y, Math.cos(d.heading) * d.speed));
-        const b = bikeLive.pose;
-        b.x = pos.x + Math.sin(d.heading) * RIDER.back;
-        b.y = pos.y - PLAYER_REST_HEIGHT;
-        b.z = pos.z + Math.cos(d.heading) * RIDER.back;
-        b.yaw = d.heading;
-      }
-      stepRide(bikeLive.ride, dt, glide ? 0 : d.speed, glide ? 0 : d.turn, d.pedalling);
-      bikeLive.roll += (bikeRoll(glide ? 0 : d.turn, d.speed) - bikeLive.roll) * (1 - Math.exp(-6 * dt));
+    // ---- Riding (ride/mount.ts has driven it already this frame): the body glides onto the seat, then sits on it wherever it goes
+    if (riding && bikeLive.on && group && spawned) {
+      const { me, body } = bikeLive;
+      const back = SEATS[ownKind()].back;
+      _seatPos.set(me.x - Math.sin(me.yaw) * back, PLAYER_REST_HEIGHT + body.y, me.z - Math.cos(me.yaw) * back);
+      const g = rideGlide.current;
+      if (g.t < 1) {
+        g.t = Math.min(1, g.t + dt / HOP.glide);
+        const k = g.t * g.t * (3 - 2 * g.t);
+        group.position.lerpVectors(g.from, _seatPos, k);
+        if (g.t >= 1) bikeLive.gliding = false;
+      } else group.position.copy(_seatPos);
+      smoothTarget.current.copy(group.position);
+      camYaw.current = me.yaw + Math.PI;
+      ecctrlRef.current?.resetLinVel();
     } else if (stepOff.current && group && spawned) {
       // off the cycle: a step to its side, unless the stick takes over
       const o = stepOff.current;
@@ -615,7 +602,7 @@ export const Player: React.FC<PlayerProps> = ({
         setHeld(true);
       } else {
         const b = pillionLive.bike;
-        stepOffSpot(b.x, b.z, b.yaw, _offAt);
+        stepOffSpot(b.x, b.z, b.yaw, _offAt, pillionLive.kind);
         pos.set(pillionLive.seat.x, b.y + PLAYER_REST_HEIGHT + 0.05, pillionLive.seat.z);
         lastPos.current.copy(pos);
         stepOff.current = { x: _offAt.x, z: _offAt.z, t: 0 };
@@ -627,8 +614,9 @@ export const Player: React.FC<PlayerProps> = ({
     if (bs.on && group) {
       const r = crowd.people.get(pillionLive.rider);
       if (r && r.placed && !r.away && r.ride) {
-        bikeUnder(r.x, r.z, r.yaw, _bikeAt);
-        carrierSeat(_bikeAt.x, _bikeAt.z, r.yaw, pillionLive.seat);
+        pillionLive.kind = r.mount;
+        bikeUnder(r.x, r.z, r.yaw, _bikeAt, r.mount);
+        carrierSeat(_bikeAt.x, _bikeAt.z, r.yaw, pillionLive.seat, r.mount);
         Object.assign(pillionLive.bike, { x: _bikeAt.x, y: r.y, z: _bikeAt.z, yaw: r.yaw });
         // the view and a selfie's lens turn with the bike; the hand's own look stays on top
         if (Number.isFinite(bs.yaw)) {
@@ -640,7 +628,7 @@ export const Player: React.FC<PlayerProps> = ({
       }
       bs.t = Math.min(1, bs.t + dt / HOP.glide);
       const k = bs.t * bs.t * (3 - 2 * bs.t);
-      _seatPos.set(pillionLive.seat.x, pillionLive.bike.y + CARRIER.y + SEATED_LIFT + PLAYER_REST_HEIGHT, pillionLive.seat.z);
+      _seatPos.set(pillionLive.seat.x, pillionLive.bike.y + backTop(pillionLive.kind) + SEATED_LIFT + PLAYER_REST_HEIGHT, pillionLive.seat.z);
       if (k < 1) group.position.lerpVectors(bs.from, _seatPos, k);
       else group.position.copy(_seatPos);
       ecctrlRef.current?.resetLinVel();
@@ -729,6 +717,18 @@ export const Player: React.FC<PlayerProps> = ({
         }
       }
     } else if (squeeze.current.on || squeeze.current.blocked) Object.assign(squeeze.current, newSqueeze());
+    // the parked scooter and auto are solid too: round them, never through
+    if (group && spawned && !s.seat && !riding && !pillionLive.on && !sleighLive.on && !rideLive.on && !leagueBody.on && soles < 1.2) {
+      const n = parkedRounds(_rounds, (kind) => kind !== 'cycle');
+      for (let i = 0; i < n; i++) {
+        const [dx, dz] = [pos.x - _rounds[i].x, pos.z - _rounds[i].z];
+        const d = Math.hypot(dx, dz);
+        const out = _rounds[i].r + PLAYER_MOTION.radius - d;
+        if (out <= 0 || d < 1e-4) continue;
+        pos.x += (dx / d) * out;
+        pos.z += (dz / d) * out;
+      }
+    }
 
     // On a bench, any step or jump gets you up again
     if (s.seat && !s.leaving && spawned) {
@@ -1266,15 +1266,7 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Steering goes by heading; the controller wants them in the visible camera's frame
     moveInCameraFrame(_move, moveX, moveY, camYaw.current, _lookDir, !combat && cameraMode === 'front');
-    if (riding) {
-      // the bike's own way, for the controller's turn of the body (the velocity is the bike's, set above)
-      const h = bikeLive.drive.heading;
-      const len = Math.hypot(_lookDir.x, _lookDir.z);
-      const [fx, fz] = len > 1e-4 ? [_lookDir.x / len, _lookDir.z / len] : [0, -1];
-      const [hx, hz] = bikeLive.drive.speed > 0.05 ? [Math.sin(h), Math.cos(h)] : [0, 0];
-      _move.x = hx * -fz + hz * fx;
-      _move.y = hx * fx + hz * fz;
-    }
+    if (riding) _move.x = _move.y = 0;
     // Others are solid: the walk bends round whoever is in the way (on the ground, along the camera the controller steers by)
     if (solid && !squeeze.current.on && push > 0.2) {
       camera.getWorldDirection(_camAhead);
@@ -1302,6 +1294,7 @@ export const Player: React.FC<PlayerProps> = ({
     // Off the ground on a jump: a run's speed is cut back to a hop's (jumpKeep), the same distance at any frame rate. Walking off a step
     // (going down, not up) keeps its speed
     const grounded = characterStatus.isOnGround !== false;
+    liveBody.grounded = grounded || !spawned || held; // the physics waits behind the title and every window: nobody hangs in the air there
     if (h.grounded && !grounded && characterStatus.linvel.y > 1 && (mobileControlState.jump || Boolean(keys.jump))) {
       const { x: vx, z: vz } = characterStatus.linvel;
       const speed = Math.hypot(vx, vz);
@@ -1336,7 +1329,7 @@ export const Player: React.FC<PlayerProps> = ({
       model.quaternion.slerp(_turn.setFromEuler(_sleighTilt), onSleigh.current.t < 1 ? 1 - Math.exp(-12 * dt) : 1);
     } else if (model && riding && !s.seat) {
       // on a cycle the body faces the way the bike does (eased while it hops on)
-      model.quaternion.slerp(_turn.setFromAxisAngle(_up, bikeLive.drive.heading), rideGlide.current ? 1 - Math.exp(-12 * dt) : 1);
+      model.quaternion.slerp(_turn.setFromAxisAngle(_up, bikeLive.me.yaw), rideGlide.current.t < 1 ? 1 - Math.exp(-12 * dt) : 1);
     } else if (model && !s.seat && !combat && selfieRig.shown > 0 && selfieMode && !cardRig.group) {
       // Selfie Mode: face the lens, which is over the left hand
       model.quaternion.slerp(_turn.setFromAxisAngle(_up, selfieFacing(selfieRig.yaw, snapMode.get() === 'card' ? CARD.side : SELFIE.side)), 1 - Math.exp(-10 * dt));
@@ -1393,8 +1386,6 @@ export const Player: React.FC<PlayerProps> = ({
       maxWalkSpeed={PLAYER_MOTION.walk * speedBoost * pace * league.walk}
       maxRunSpeed={PLAYER_MOTION.run * speedBoost * league.run}
       jumpVel={jumpTune.vel * jumpBoost}
-      acceleration={riding ? 0.001 : undefined}
-      deceleration={riding ? 0.001 : undefined}
       gravity={JUMP.gravity}
       fallGravityFactor={JUMP.fall}
       airDragFactor={JUMP.airSteer}
@@ -1403,6 +1394,7 @@ export const Player: React.FC<PlayerProps> = ({
       <StudentAvatar
         accentColor={accentColor}
         style={avatarStyle}
+        inMatch={inMatch}
         lanyard={lanyard}
         isMovingRef={isMovingRef}
         isRunningRef={isRunningRef}

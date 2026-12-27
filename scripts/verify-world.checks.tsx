@@ -109,7 +109,10 @@ import { roofBulbs } from '../src/seasons/christmas/lights';
 import { CATCH, newTreasure, stepTreasure } from '../src/seasons/christmas/treasure';
 import { FESTIVE_PAY, WISH_ARRIVAL, readWish, wishLink } from '../src/seasons/festive';
 import { EASE, LiveCrowd, MAX_LIVE, RIDE, RIDE_BLEND, SNAP_FLASH, packPose, readCard, readPose, readSeat, readSnap } from '../src/core/presence/crowd';
-import { BIKE, BIKE_REACH, BIKE_RETURN, BIKE_STAND, RIDER, bikeLive, bikeNear, bikeRoll, driveBike, newRide, paintOf, pedalAt, standBike, stepRide, type BikeDrive } from '../src/core/world/bicycle';
+import { BIKE, BIKE_REACH, BIKE_RETURN, BIKE_STAND, MOUNTS, RIDER, bikeLive, bikeNear, newRide, paintOf, pedalAt, standBike, stepRide, turnParts } from '../src/core/world/bicycle';
+import { DRIVE_SPECS, newDrive, stepDrive, type DriveEvent } from '../src/core/ride/drive';
+import { createMountMesh, createMountShade } from '../src/core/world/mountMesh';
+import { createMarks } from '../src/core/ride/rideMarks';
 import { BIKE_MAX, BIKE_PART, bikeGeometry, createBikeMesh } from '../src/core/world/bikeMesh';
 import { WAVE, waveAmount } from '../src/core/presence/flair';
 import { REACTIONS, STORY_CARD, UPVOTE, backedStory, castHype, hasHyped, hype, hypeChunks, hypeCount, hypeLink, mergeHype, rankHype, readHype, supportStory, upvoteCount, upvotedBy, upvoters, withUpvote } from '../src/core/data/hype';
@@ -301,6 +304,8 @@ import { CHAI_URL } from '../src/ui/ChaiJar';
 import type { Solid } from '../src/core/world/geo';
 import { offsetPolygon } from '../src/core/world/build/terrain';
 import { dodgeDuelChecks } from './verify-dodge.checks';
+import { figureCampusChecks, figureLookChecks, figureMotionChecks, figureRigChecks, ogChecks } from './verify-figure.checks';
+import { mountFeelChecks } from './verify-mount.checks';
 import { updateChecks } from './verify-update.checks';
 import { dailyChecks } from './verify-daily.checks';
 import { emoteChecks, pongalChecks } from './verify-pongal.checks';
@@ -501,10 +506,25 @@ rainBudget.visible = VIP_ON;
 // The cycles (world/bikeMesh.ts): one instanced call in every view, each tier its own build; counted with the stand's three and one ridden
 const bikeTiers = { full: createBikeMesh(true).mesh, fast: createBikeMesh(false).mesh };
 for (const m of Object.values(bikeTiers)) m.count = BIKE_STAND.count + 1;
+// The scooter and the auto anyone can take (world/mountMesh.ts) and the shade under every one: one call each, drawn only near one, but the player and the others
+// ride them anywhere: counted in every view, on both settings. What a ride leaves on the road (ride/rideMarks.ts) and its bars take the place of calls already
+// counted: riding, the body's own shadow is not drawn, and in first person neither is the body
+const mountBudget = createMountMesh(true).mesh;
+const mountShadeBudget = createMountShade();
+Object.assign(mountBudget, { count: 3, visible: true });
+Object.assign(mountShadeBudget, { count: MOUNTS + 1, visible: true });
+{
+  const marks = createMarks().mesh;
+  const kit = readFileSync('src/core/characters/AvatarKit.tsx', 'utf8');
+  const scene = readFileSync('src/core/ride/MountScene.tsx', 'utf8');
+  const quiet = [marks, mountBudget, mountShadeBudget].every((m) => m.isMesh && !m.castShadow && m.children.length === 0);
+  check('a ride costs no more than the walk it replaces: its marks are one mesh, drawn while the rider\'s own shadow is not, its bars one more in place of the body, and none of it casts a shadow',
+    quiet && /blob\.visible = [^;]*!\(bikeLive\.on && /.test(kit) && scene.includes('shot.current.showsPlayer = !first;') && scene.includes('const inside = first && arrived > 0;') && (scene.match(/<primitive /g) ?? []).length === 2);
+}
 // Santa's sleigh (seasons/christmas/sleighMesh.ts), Christmas: one call, never culled (it flies anywhere), so counted in every view; no shadow
 const sleighTiers = { full: createSleighMesh(true).mesh, fast: createSleighMesh(false).mesh };
 extras.add(sleighTiers.full, sleighTiers.fast);
-extras.add(steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, nyTiers.full, nyTiers.fast, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast);
+extras.add(steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, nyTiers.full, nyTiers.fast, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast, mountBudget, mountShadeBudget);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
@@ -7486,54 +7506,43 @@ console.log('\n== West Parking: the cycles ==');
     pedalsOk && footMiss < 0.003 && reachHi < 0.97 && reachLo > 0.5 && overSaddle && handMiss < 0.03,
     `feet ${(footMiss * 1000).toFixed(1)} mm off, the leg ${(reachLo * 100).toFixed(0)}-${(reachHi * 100).toFixed(0)}% of its length, hands ${(handMiss * 1000).toFixed(0)} mm off, hips ${((hipY - BIKE.saddle[1]) * 100).toFixed(1)} cm over the saddle`);
 
-  // riding: up to the cruise in about a second; a turn no tighter than a bike's at speed (never on the spot); coasting and braking; the
-  // wheels roll the ground covered and the crank turns only while pedalling; nothing a broken stick sends makes it NaN
-  const dt = 1 / 60;
-  const d: BikeDrive = { heading: 0, speed: 0, turn: 0, pedalling: false };
+  // riding: the Campus Ride's own rules (ride/drive.ts, held by verify-ride.checks.ts), as a cycle: up to its cruise in a breath or two, faster for the boost,
+  // never turning on the spot; the wheels roll the ground covered and the crank turns only while pedalling; nothing a broken stick sends makes it NaN
+  const cycle = DRIVE_SPECS.cycle;
+  const flatOut = { gas: 1, brake: 0, steer: 0, boost: false };
+  const open = { walls: () => 0, height: () => 0, paved: () => true, free: () => true };
+  const felt: DriveEvent[] = [];
+  const d = newDrive(0, 0, 0);
   let up = 0;
-  while (d.speed < BIKE.speed - 1e-6 && up < 5) {
-    driveBike(d, dt, 0, 1, false);
-    up += dt;
+  while (d.speed < cycle.cruise * 0.9 && up < 5) {
+    stepDrive(d, 'cycle', flatOut, open, 1 / 60, felt);
+    up += 1 / 60;
   }
-  let sprintUp = 0;
-  while (d.speed < BIKE.sprint - 1e-6 && sprintUp < 5) {
-    driveBike(d, dt, 0, 1, true);
-    sprintUp += dt;
-  }
-  let maxRate = 0;
-  let tightest = Infinity;
-  for (let i = 0; i < 240; i++) {
-    driveBike(d, dt, d.heading + Math.PI / 2, 1, true);
-    maxRate = Math.max(maxRate, Math.abs(d.turn));
-    if (d.speed > BIKE.minTurn * BIKE.radius && Math.abs(d.turn) > 1e-3) tightest = Math.min(tightest, d.speed / Math.abs(d.turn));
-  }
-  const still: BikeDrive = { heading: 1, speed: 0, turn: 0, pedalling: false };
-  driveBike(still, dt, -1, 1, false);
-  const neverOnTheSpot = Math.abs(still.heading - 1) <= BIKE.minTurn * dt + 1e-9;
-  Object.assign(d, { heading: 0, speed: 5 });
-  for (let i = 0; i < 60; i++) driveBike(d, dt, NaN, 0, false);
-  const coasted = 5 - d.speed;
-  Object.assign(d, { heading: 0, speed: 5 });
-  let braking = 0;
-  while (d.speed > 0 && braking < 3) {
-    driveBike(d, dt, Math.PI, 1, false);
-    braking += dt;
-  }
-  const brakedStraight = Math.abs(d.heading) < 0.2;
-  const junk: BikeDrive = { heading: 0.5, speed: 2, turn: 0, pedalling: false };
-  driveBike(junk, dt, NaN, NaN, false);
-  driveBike(junk, dt, Infinity, 1, true);
-  driveBike(junk, 0, 0, 1, false);
-  const sane = [junk.heading, junk.speed, junk.turn].every(Number.isFinite);
+  for (let i = 0; i < 240; i++) stepDrive(d, 'cycle', { ...flatOut, boost: true }, open, 1 / 60, felt);
+  const sprint = d.speed;
+  const still = newDrive(0, 0, 1);
+  for (let i = 0; i < 60; i++) stepDrive(still, 'cycle', { ...flatOut, gas: 0, steer: 1 }, open, 1 / 60, felt);
+  const neverOnTheSpot = Math.abs(still.yaw - 1) < 1e-6 && Math.hypot(still.x, still.z) < 1e-6;
+  const junk = newDrive(0, 0, 0.5);
+  for (const steer of [NaN, Infinity, -Infinity]) stepDrive(junk, 'cycle', { steer, gas: NaN, brake: Infinity, boost: true }, open, 1 / 60, felt);
+  const sane = [junk.x, junk.z, junk.yaw, junk.speed].every(Number.isFinite);
+  const live = newRide();
+  Object.assign(d, { speed: 3, gas: 1, steer: -1, fall: 0 });
+  turnParts(live, d, 'cycle', 0.1);
+  const treads = live.wheel > 0 && live.crank > 0 && live.steer > 0 && live.steer <= BIKE.maxSteer;
+  const [wheelAt, crankWas] = [live.wheel, live.crank];
+  d.gas = 0;
+  turnParts(live, d, 'cycle', 0.1);
+  const freewheels = live.wheel > wheelAt && live.crank === crankWas;
   const r = newRide();
   for (let i = 0; i < 30; i++) stepRide(r, 0.01, 2, 0, true);
   const rolled = Math.abs(r.wheel - (0.6 / BIKE.wheel) % (Math.PI * 2)) < 1e-6 && Math.abs(r.crank - (0.6 / BIKE.wheel) * BIKE.gearing) < 1e-6;
   const crankAt = r.crank;
   for (let i = 0; i < 30; i++) stepRide(r, 0.01, 2, 1.2, false);
-  const coasting = r.crank === crankAt && r.steer > 0 && r.steer <= BIKE.maxSteer && bikeRoll(2, 6) > 0 && bikeRoll(-50, 9) >= -0.16;
-  check('a cycle rides like one: up to its cruise in about a second, the sprint a little more; its turns no tighter than a bike\'s at speed, and never on the spot; it coasts, it brakes; its wheels roll the ground and the crank turns only while pedalling',
-    up > 0.8 && up < 1.3 && sprintUp < 0.6 && maxRate <= BIKE.maxTurn + 1e-9 && tightest >= BIKE.radius - 1e-6 && neverOnTheSpot && Math.abs(coasted - BIKE.coast) < 0.02 && braking < 0.75 && brakedStraight && sane && rolled && coasting,
-    `cruise in ${up.toFixed(2)} s, sprint ${sprintUp.toFixed(2)} s more, turns at most ${maxRate.toFixed(2)} rad/s, tightest ${tightest.toFixed(2)}, coasts ${coasted.toFixed(2)}/s, stops in ${braking.toFixed(2)} s`);
+  const coasting = r.crank === crankAt && r.steer > 0 && r.steer <= BIKE.maxSteer;
+  check('a cycle rides like one, on the Campus Ride\'s own rules: up to its cruise in a second or two, quicker for the boost, never turning on the spot; its wheels roll the ground, and its crank turns only while pedalling, on this screen and on the others\'',
+    up > 0.8 && up < 2.2 && sprint > cycle.cruise * 1.25 && sprint <= cycle.boost + 0.1 && neverOnTheSpot && sane && treads && freewheels && rolled && coasting,
+    `cruise in ${up.toFixed(2)} s, ${sprint.toFixed(1)} with the boost against ${cycle.cruise}`);
 
   // the ride travels in a place's bits: the others see the rider on it, pedalling as they go; off it, the cycle stands where they got off
   // (a bike's length ahead of the hips) until they ride again or are far from it; a sitter is never riding; old clients drop the bit
@@ -10003,6 +10012,19 @@ console.log('\n== The Campus Ride, the feel of a match, the player\'s own look =
 rideChecks(check, (x, z, r) => hitAt(x, z, r));
 combatFeelChecks(check, BODY);
 lookChecks(check);
+mountFeelChecks(check);
+// The girl and the neutral character beside the OG (scripts/verify-figure.checks.ts), each part in a block of its own
+{
+  figureLookChecks(check);
+  figureMotionChecks(check);
+}
+{
+  figureRigChecks(check);
+}
+{
+  figureCampusChecks(check);
+  ogChecks(check);
+}
 console.log('\n== South of the junction: the avenue, the public roads, the swap ==');
 southChecks(check, { full, low, walkable, solids, trunks: trunks.length, areas: areaCalls, lobby: funBudget.lobby, zoned: [steam, restingPens, pattaniMesh, ...guardMeshes, stoneBudget, stoneMarks, rainBudget, sheruTiers.full], season: [christmas.decor, christmas.lights] });
 console.log('\n== The owner\'s /ops page, its visit counter and the locked test links ==');

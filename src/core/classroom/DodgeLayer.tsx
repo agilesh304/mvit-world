@@ -5,8 +5,13 @@ import { CINE, cineStage } from '../../teaser/cine';
 import { useStore } from '../activities/store';
 import { sfx } from '../audio/sfx';
 import { HeroCrowd, type HeroDress } from '../characters/heroCrowd';
-import type { HeroPose } from '../characters/heroRig';
-import { SEATED_LIFT } from '../characters/avatarMesh';
+import { heroEnabled } from '../characters/heroRig';
+import type { FigureCrowd, FigureDress } from '../avatar/crowd';
+import { figureKit, wantFigures } from '../avatar/kit';
+import { myFigures, myStyle } from '../avatar/myFigure';
+import type { FigurePose } from '../avatar/rig';
+import { figureOf, isFigure, specOf, topOf } from '../data/figure';
+import { SEATED_LIFT, type AvatarStyle } from '../characters/avatarMesh';
 import { playerLookNow } from '../characters/heroLook';
 import { playerWear, santaHat } from '../presence/flair';
 import { setOwnFloor, type ClassroomGeometry } from './buildClassroom';
@@ -93,6 +98,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
       p.lecturers.forEach((l) => l.dispose());
       p.fx.dispose();
       p.crowd.dispose();
+      p.figures?.dispose();
       p.group.clear();
     };
   }, []);
@@ -399,7 +405,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
     parts.crowd.group.matrixWorldNeedsUpdate = true;
     const knocked = s?.phase === 'out';
     const kk = knocked ? Math.min(1, outT / TUMBLE.seconds) : 0;
-    const pose: HeroPose = {
+    const pose: FigurePose = {
       phase: 0,
       amount: 0,
       speed: 0,
@@ -414,12 +420,27 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
       idle: 0.7,
       steady: true,
     };
+    const dodger = duel ? dodgerOf(duel.state.half) : null;
+    const theirs = duel && dodger !== duel.me ? (duel.setup.rival ?? null) : null;
+    const someone = figureAt(duel && dodger !== null ? duel.setup.colours[dodger] : shirt, lanyard, theirs, !!duel && dodger !== duel.me);
+    if (someone) wantFigures();
+    const kit = figureKit.get();
+    if (someone && kit && !parts.figures) {
+      parts.figures = new kit.FigureCrowd(1, false);
+      parts.crowd.group.add(parts.figures.group);
+    }
     parts.crowd.begin();
+    parts.figures?.begin();
     // the player sits down at the bench only: from the door and at the board they are the camera
     // in a duel the bench is the dodger's: this player's own look, or the rival's shirt when they dodge
     const dress = duel ? dressOf(duel.setup.colours[dodgerOf(duel.state.half)], dodgerOf(duel.state.half) === duel.me && lanyard) : dressOf(shirt, lanyard);
-    if (view === 'bench') parts.crowd.draw('me', _zero, Math.PI, pose, dress, camera.position.distanceTo(_v.setFromMatrixPosition(_n)));
+    if (view === 'bench') {
+      const away = camera.position.distanceTo(_v.setFromMatrixPosition(_n));
+      if (someone && parts.figures) parts.figures.draw('me', _zero, Math.PI, pose, someone, away);
+      else if (!someone) parts.crowd.draw('me', _zero, Math.PI, pose, dress, away);
+    }
     parts.crowd.end();
+    parts.figures?.end();
     fx.end();
 
     // ---- a duel's moments: the wind-up shows, a dodge, a hit (a puff and a buzz, no knockout: the half plays on), the bell and the swap
@@ -482,6 +503,8 @@ interface Parts {
   lecturers: LecturerRig[];
   fx: DodgeFx;
   crowd: HeroCrowd;
+  /** the girl or the neutral character at the bench, made when one sits there */
+  figures: FigureCrowd | null;
 }
 function makeParts(): Parts {
   const group = new THREE.Group();
@@ -497,7 +520,7 @@ function makeParts(): Parts {
   const crowd = new HeroCrowd(1);
   crowd.group.matrixAutoUpdate = false;
   group.add(crowd.group);
-  return { group, lecturers, fx, crowd };
+  return { group, lecturers, fx, crowd, figures: null };
 }
 
 /** What a film's camera follows (`?cine=1`): the head and every piece on its way, in campus coordinates */
@@ -596,6 +619,16 @@ function tumbleAngle(t: number): number {
   return TUMBLE.angle - 0.12 * Math.abs(Math.sin(b * 9)) * Math.exp(-b * 6);
 }
 
+/** Who sits at the bench when it is the girl or the neutral character: this player's own look, or a duel's rival in theirs. Null for the OG */
+function figureAt(shirt: string, lanyard: boolean, rival: { style: AvatarStyle; look?: number; wear: number } | null, theirs: boolean): FigureDress | null {
+  if (!heroEnabled()) return null;
+  if (theirs) return rival && isFigure(rival.style) ? { look: specOf(rival.style, figureOf(rival.style, rival.look), false, rival.wear), style: rival.style, shirt, wear: rival.wear } : null;
+  const style = myStyle.get();
+  if (!isFigure(style)) return null;
+  const look = myFigures.get()[style];
+  const wear = playerWear.get();
+  return { look: specOf(style, look, lanyard, wear), style, shirt: topOf(look, shirt), wear, hat: santaHat.get(), cap: shirt };
+}
 function dressOf(shirt: string, lanyard: boolean): HeroDress {
   return { shirt, tint: 0, id: lanyard, hat: santaHat.get(), wear: playerWear.get(), look: 0, own: playerLookNow.get() };
 }

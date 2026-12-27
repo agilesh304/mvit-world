@@ -6,7 +6,7 @@ import { EMOTE_SECONDS, EmoteGuard, emoteCode, newEmoteShow, type EmoteKind, typ
 export const santaHat = createStore<boolean>(false);
 /** The same hat for as long as a Christmas standoff lasts (presence/emoteHere.ts). Never sent: every screen puts it on by the same rule */
 export const standoffHat = createStore<boolean>(false);
-/** The hero's wardrobe as bits (data/wardrobe.ts `wearBits`), set by App from the saved progress */
+/** The player's wardrobe as bits (data/wardrobe.ts `wearBits`), set by App from the saved progress */
 export const playerWear = createStore<number>(0);
 
 const now = () => performance.now() / 1000;
@@ -14,8 +14,8 @@ const now = () => performance.now() / 1000;
 export const playerWave = { at: -1e9 };
 /** npc id -> when they waved back */
 const npcWaves: Record<string, number> = {};
-/** Which way the drawn body faces (AvatarKit writes it), and whether it sits */
-export const liveBody = { yaw: 0, sit: 0 };
+/** Which way the drawn body faces (AvatarKit writes it), whether it sits, and whether its feet are on the ground (Player.tsx writes that) */
+export const liveBody = { yaw: 0, sit: 0, grounded: true };
 /** The bench the player sits on (its SEATS index, -1 none) and the place on it (App writes it): the others leave that place free */
 export const liveSeat = { bench: -1, slot: -1 };
 

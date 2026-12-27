@@ -7,7 +7,7 @@ import { clampToCanopies } from '../controller/canopyCamera';
 import { liveBody } from '../presence/flair';
 import { livePlayer } from '../controller/livePlayer';
 import { liveCanopies } from '../world/foliage';
-import { STUDIO_NEAREST, lookStage, studioFrame } from './lookStage';
+import { BODY_AIM, CLOSE_UP, STUDIO_NEAREST, lookStage, studioFrame } from './lookStage';
 
 const TURN = { touch: 0.011, mouse: 0.008 };
 /** The bearings tried round the player for one with room for the lens */
@@ -38,7 +38,7 @@ function room(yaw: number, want: number): number {
  */
 export const LookStudio: React.FC = () => {
   const { gl } = useThree();
-  const s = useRef({ turn: 0, shown: 0, free: 0 });
+  const s = useRef({ turn: 0, shown: 0, free: 0, close: 0 });
   const shot = useMemo<CameraShot>(() => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 40, showsPlayer: true }), []);
 
   useEffect(() => {
@@ -57,7 +57,7 @@ export const LookStudio: React.FC = () => {
     }
     lookStage.yaw = Number.isFinite(best) ? best : 0;
     lookStage.on = true;
-    s.current = { turn: 0, shown: 0, free: Math.max(STUDIO_NEAREST, most) };
+    s.current = { turn: 0, shown: 0, free: Math.max(STUDIO_NEAREST, most), close: 0 };
     return () => {
       lookStage.on = false;
       cameraShot.current = null;
@@ -103,10 +103,12 @@ export const LookStudio: React.FC = () => {
     const free = Math.max(STUDIO_NEAREST, room(yaw, f.distance));
     st.free += (free - st.free) * (1 - Math.exp(-(free < st.free ? 14 : 4) * dt));
     // nearer than it would like to be, the lens is wider, so the body keeps its size in the picture
-    const half = Math.min(1.05, Math.tan((f.fov * Math.PI) / 360) * (f.distance / st.free));
+    st.close += ((lookStage.close ? 1 : 0) - st.close) * (1 - Math.exp(-7 * dt));
+    const half = Math.min(1.05, Math.tan((f.fov * Math.PI) / 360) * (f.distance / st.free)) * (1 - (1 - CLOSE_UP.zoom) * st.close);
+    const lift = (CLOSE_UP.aim - BODY_AIM) * st.close;
     const feet = livePlayer.y - 0.825;
-    shot.position.set(livePlayer.x + Math.sin(yaw) * st.free, feet + 0.98, livePlayer.z + Math.cos(yaw) * st.free);
-    _from.set(livePlayer.x, feet + 0.79, livePlayer.z);
+    shot.position.set(livePlayer.x + Math.sin(yaw) * st.free, feet + 0.98 + lift, livePlayer.z + Math.cos(yaw) * st.free);
+    _from.set(livePlayer.x, feet + BODY_AIM + lift, livePlayer.z);
     _m.lookAt(shot.position, _from, _up);
     shot.quaternion.setFromRotationMatrix(_m);
     // the body aside of the middle, off the sheet: the lens turns the other way

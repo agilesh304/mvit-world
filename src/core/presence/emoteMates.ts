@@ -1,5 +1,6 @@
 import { PLAYER_REST_HEIGHT } from '../characters/AvatarKit';
 import { livePlayer } from '../controller/livePlayer';
+import { SETS, toCard, topOf, type FigureStyle } from '../data/figure';
 import { cornerOf } from './emoteHere';
 import { POINT, type EmoteState } from './emotes';
 import { crowd } from './campusNet';
@@ -13,12 +14,18 @@ import { GREET } from './greet';
  * the groups, the triangle, the callout, the postcard. Only the network is left out (App keeps this page off the channel).
  *
  * They point by themselves a moment after they arrive, and again whenever the player does. With `cheers` (`?emote=cheers`, New Year's Chai
- * Cheers) they raise a glass a moment after the player does, by the same acts
+ * Cheers) they raise a glass a moment after the player does, by the same acts. `&mates=figures`: they are a girl and a neutral character in looks
+ * of their own, sent as any player's look is
  */
 const FRIENDS = [
   { id: 'demo-1', side: -1.7, ahead: 1.5, answers: 0.35, card: readCard({ name: 'Karthik', dept: 'ECE', colour: '#c0392b', style: 'boy', skin: 0, wear: 0 }) },
   { id: 'demo-2', side: 1.6, ahead: 1.9, answers: 0.7, card: readCard({ name: 'Praveen', dept: 'MECH', colour: '#1f5fa8', style: 'boy', skin: 0, wear: 2 }) },
 ];
+const dressed = (style: FigureStyle, set: string, name: string, dept: string, colour: string) => {
+  const look = SETS[style][set];
+  return readCard({ name, dept, colour: topOf(look, colour), style, skin: 0, wear: 0, look: toCard(style, look) });
+};
+const FIGURES = [dressed('girl', 'fest', 'Divya', 'ECE', '#c0392b'), dressed('neutral', 'gethu', 'Sam', 'MECH', '#1f5fa8')];
 
 export function standInFriends(count: number, cheers = false): () => void {
   /** ahead of the player, one to each side */
@@ -26,7 +33,8 @@ export function standInFriends(count: number, cheers = false): () => void {
     const [fx, fz] = [Math.sin(liveBody.yaw), Math.cos(liveBody.yaw)];
     return { x: livePlayer.x + fx * f.ahead + fz * f.side, z: livePlayer.z + fz * f.ahead - fx * f.side };
   };
-  const friends = FRIENDS.slice(0, count).map((f) => ({ ...f, ...beside(f), home: beside(f), yaw: 0, turn: 0, until: 0, answered: -1 }));
+  const figures = new URLSearchParams(window.location.search).get('mates') === 'figures';
+  const friends = FRIENDS.slice(0, count).map((f, i) => ({ ...f, ...(figures ? { card: FIGURES[i] } : {}), ...beside(f), home: beside(f), yaw: 0, turn: 0, until: 0, answered: -1 }));
   let last = performance.now();
   let cheered = 0;
   const tick = () => {

@@ -4,6 +4,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { CINE } from '../../teaser/cine';
 import type { ConductTier } from '../data/conduct';
 import { livePlayer } from '../controller/livePlayer';
+import { makeWay, newAside, type Aside } from '../ride/makeWay';
 import { DetailZone, type ZoneSpec } from '../perf/detailZones';
 import { sharedUniforms } from './materials';
 import { GUARDS, type GuardId, type GuardSpec } from './guards';
@@ -195,6 +196,7 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
     [rigs, cones]
   );
 
+  const asides = useRef<Aside[]>([]);
   useFrame(({ camera, clock }, delta) => {
     const frameDt = Math.min(delta, 0.05);
     const P = livePlayer;
@@ -213,6 +215,9 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       const rig = rigs[i];
       const s = live.current[i];
       const { pose } = g;
+      // out of the way of what the player rides, like everyone
+      const aside = makeWay((asides.current[i] ??= newAside()), pose.x, pose.z, frameDt);
+      const [px, pz] = [pose.x + aside.x, pose.z + aside.z];
       const zone = zones[i];
       zone.spec.x = pose.x;
       zone.spec.z = pose.z;
@@ -220,13 +225,13 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       rig.mesh.visible = near;
       anyNear ||= near;
       const tap = tapRefs.current[i];
-      if (tap) tap.position.set(pose.x, 0.8, pose.z);
+      if (tap) tap.position.set(px, 0.8, pz);
 
       // ---- The cone, and the shadow at his feet
       const tint = g.alert ? CONE_TINT.alert : g.hunting ? CONE_TINT.watching : CONE_TINT.relaxed;
       iCone.setXYZW(i, g.range, g.half, g.suspicion, g.alert || g.mark === 'x' ? 1 : 0);
       iTint.setXYZW(i, tint.colour.r, tint.colour.g, tint.colour.b, near ? tint.strength : 0);
-      cones.setMatrixAt(i, _m.compose(_v.set(pose.x, 0.06, pose.z), _q.setFromAxisAngle(_up, pose.look), _s.set(1, 1, 1)));
+      cones.setMatrixAt(i, _m.compose(_v.set(px, 0.06, pz), _q.setFromAxisAngle(_up, pose.look), _s.set(1, 1, 1)));
       if (!near) return;
       // posing is the dear part: skipped frames hand their time to the next pose
       const dt = zone.tick(frameDt);
@@ -236,7 +241,7 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       const a = actPose(g, g.actT, night);
       let want = 0;
       let headYaw = a.shake;
-      const toPlayer = Math.atan2(P.x - pose.x, P.z - pose.z);
+      const toPlayer = Math.atan2(P.x - px, P.z - pz);
       if (g.focus) {
         const rel = wrap(toPlayer - pose.yaw);
         want = THREE.MathUtils.clamp(rel * (g.act === 'whistle' || g.act === 'point' || g.act === 'catch' || g.act === 'shake' || g.act === 'salute' || g.act === 'thumbs' ? 0.85 : 0.4), -1.4, 1.4);
@@ -273,7 +278,7 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       // ---- Matrices
       const M = rig.uniforms.uParts.value;
       _root
-        .compose(_v.set(pose.x, still ? 0 : a.hop, pose.z), _q.setFromAxisAngle(_up, pose.yaw + s.turn), _s.setScalar(GUARD_SCALE))
+        .compose(_v.set(px, still ? 0 : a.hop, pz), _q.setFromAxisAngle(_up, pose.yaw + s.turn), _s.setScalar(GUARD_SCALE))
         .multiply(_m.makeRotationX(g.act === 'track' ? 0.05 : 0));
       M[GPART.BODY].copy(_root);
       const head = M[GPART.HEAD].copy(_root).multiply(_m.makeTranslation(...JOINT.neck)).multiply(_m.makeRotationY(s.head.yaw)).multiply(_m.makeRotationX(s.head.pitch));
@@ -301,8 +306,8 @@ export const GuardLayer: React.FC<GuardLayerProps> = ({ watch, input, onEvents, 
       s.markPop = Math.min(1, s.markPop + dt * 5);
       const pop = s.markPop < 1 ? 1 + Math.sin(s.markPop * Math.PI) * 0.45 : 1;
       const size = (g.mark === 'q' && g.spec.id !== 'gate' ? 0.75 + 0.5 * g.suspicion : 1.05) * pop;
-      const markAt = _v.set(pose.x, 1.98 + (still ? 0 : Math.sin(time * 3.2) * 0.04), pose.z);
-      const face = Math.atan2(_cam.x - pose.x, _cam.z - pose.z);
+      const markAt = _v.set(px, 1.98 + (still ? 0 : Math.sin(time * 3.2) * 0.04), pz);
+      const face = Math.atan2(_cam.x - px, _cam.z - pz);
       for (const [part, shown] of [[GPART.MARK_Q, g.mark === 'q'], [GPART.MARK_X, g.mark === 'x']] as const) {
         if (shown && !selfieHidesOverlays()) M[part].compose(markAt, _q.setFromAxisAngle(_up, face), _s.setScalar(size));
         else M[part].makeScale(0, 0, 0);

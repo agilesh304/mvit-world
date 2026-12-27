@@ -2,22 +2,23 @@ import * as THREE from 'three';
 import { GeoBuilder, type P3 } from '../world/geo';
 import { sharedUniforms } from '../world/materials';
 import { OWN_PAINT } from './paint';
-import type { RideVehicleId } from './rideRules';
+import type { MountId } from './drive';
 
 /**
  * What the rider sees of their own vehicle in first person: the scooter's headset with its dial, grips, levers and chrome mirrors, or the auto's
- * bars, dashboard, pillars and hood edge with a marigold string; and the rider's own two hands on the grips. One mesh, one draw call; the shader keeps
- * the vehicle asked for. It stands in the lens's own frame (+X right, +Y up, +Z towards you), the middle of the bars at the origin, and is placed
+ * bars, dashboard, pillars and hood edge with a marigold string, or a cycle's chrome bars with the bell, the brake levers, the basket with a college bag in it
+ * and the rider's knees going round; and the rider's own two hands on the grips. One mesh, one draw call; the shader keeps the vehicle asked for. It stands in the lens's own frame (+X right, +Y up, +Z towards you), the middle of the bars at the origin, and is placed
  * at draw time (`cockpitMatrix`), so it can never lag behind the picture. It is squeezed into the first hundredth of the depth range:
  * always in front of the road, never cut by a car that passes close.
  *
- * `cockpit` per vertex: which vehicle (0 scooter, 1 auto, 2 both), how it moves (`MOVE`), what colours it (`TINT`), what is drawn on it (`FACE`).
+ * `cockpit` per vertex: which vehicle (0 scooter, 1 auto, 2 all of them, 3 cycle), how it moves (`MOVE`), what colours it (`TINT`), what is drawn on it (`FACE`).
  * `cockpitSpan`: how far a vertex goes with the edges of the picture: the auto's pillars stand at the sides on a phone and on a laptop
  */
-const MOVE = { still: 0, bars: 1, swing: 2 } as const;
+const MOVE = { still: 0, bars: 1, swing: 2, knee: 3 } as const;
 const TINT = { none: 0, paint: 1, skin: 2, sleeve: 3 } as const;
 const FACE = { none: 0, dial: 1, mirror: 2 } as const;
 const BOTH = 2;
+const CYCLE = 3;
 const DARK = '#1d1f23';
 const RUBBER = '#26282c';
 const STEEL = '#b4bac0';
@@ -198,7 +199,82 @@ export function cockpitGeometry(): THREE.BufferGeometry {
     for (let i = 0; i < 4; i++) b.bar([(i % 2 ? 1 : -1) * 0.004, -0.098 - i * 0.007, -0.25], [(i % 2 ? 1 : -1) * 0.03, -0.118 - i * 0.007, -0.246], 0.008, 4);
   });
 
-  // ---------------------------------------------------------------- the rider's own hands, on both: a fist round each grip, the thumb under, the forearm to the corner
+  // ---------------------------------------------------------------- the cycle
+  const C = { v: CYCLE, move: MOVE.bars };
+  // the bars: one chrome tube from the stem out, up and back to the grips
+  const tube = (s: number): P3[] => [[0, -0.034, -0.07], [s * 0.05, -0.03, -0.068], [s * 0.105, 0.0, -0.05], [s * 0.155, 0.01, -0.02], [s * 0.205, 0.004, 0.005]];
+  part({ ...C, hex: '#d5dade' }, () => {
+    for (const s of [1, -1]) {
+      const t = tube(s);
+      for (let i = 0; i < t.length - 1; i++) limb(t[i], t[i + 1], 0.0135, 0.0135, 8);
+      for (const p of t.slice(1, -1)) b.ellipsoid(p[0], p[1], p[2], 0.0136, 0.0136, 0.0136, 8, 4);
+      // the brake levers, long and thin, a finger's reach before the grips
+      b.bar([s * 0.185, -0.006, -0.02], [s * 0.225, -0.02, -0.048], 0.012, 5).bar([s * 0.225, -0.02, -0.048], [s * 0.352, -0.024, -0.012], 0.0095, 5);
+    }
+    b.ellipsoid(0, -0.034, -0.07, 0.024, 0.021, 0.021, 10, 5);
+  });
+  // the stem and the head of the frame, in its own paint
+  part({ ...C, tint: TINT.paint }, () => limb([0, -0.05, -0.068], [0, -0.3, -0.13], 0.018, 0.021, 9));
+  part({ ...C, hex: RUBBER }, () => {
+    for (const s of [1, -1]) {
+      const [a, c] = grip(s);
+      limb(a, c, 0.0205, 0.02, 9, true);
+      limb(between(a, c, 0.0), between(a, c, 0.06), 0.0245, 0.0245, 9);
+      limb(between(a, c, 0.94), between(a, c, 1.03), 0.0245, 0.0245, 9, true);
+      // the brake cables, a loop each down to the wheel
+      const loop: P3[] = [[s * 0.185, -0.004, -0.022], [s * 0.14, 0.03, -0.085], [s * 0.075, 0.018, -0.13], [s * 0.028, -0.07, -0.135], [s * 0.012, -0.2, -0.13]];
+      for (let i = 0; i < loop.length - 1; i++) b.bar(loop[i], loop[i + 1], 0.0055, 4);
+    }
+  });
+  // the bell by the left thumb: a chrome dome on a dark foot, with its lever
+  part({ ...C, hex: DARK }, () => limb([-0.142, 0.008, -0.03], [-0.142, 0.026, -0.031], 0.017, 0.015, 9));
+  part({ ...C, hex: '#eef2f4' }, () => b.ellipsoid(-0.142, 0.036, -0.031, 0.031, 0.02, 0.031, 14, 7));
+  part({ ...C, hex: '#9aa2a8' }, () => b.ellipsoid(-0.142, 0.056, -0.031, 0.006, 0.004, 0.006, 7, 4).bar([-0.142, 0.02, -0.004], [-0.174, 0.024, 0.012], 0.008, 4));
+  // a little speedometer on the stem
+  part({ ...C, hex: DARK }, () => b.push(0, 0.006, -0.062, 0).ellipsoid(0, 0, 0, 0.044, 0.018, 0.038, 14, 5).pop());
+  part({ ...C, face: FACE.dial }, () => disc([0, 0.026, -0.056], 0.037, 0.031, -0.95, 0, 22));
+  // the basket over the front wheel, a college bag and the lab record in it
+  const rim = { y: 0.004, x: 0.165, near: -0.125, far: -0.345 };
+  const foot = { y: -0.165, x: 0.135, near: -0.145, far: -0.315 };
+  part({ ...C, hex: '#aab2b8' }, () => {
+    const ring = (o: typeof rim, y: number, r: number) => {
+      const c: P3[] = [[-o.x, y, o.near], [o.x, y, o.near], [o.x, y, o.far], [-o.x, y, o.far]];
+      for (let i = 0; i < 4; i++) b.bar(c[i], c[(i + 1) % 4], r, 4);
+    };
+    ring(rim, rim.y, 0.0105);
+    ring({ ...rim, x: 0.153, near: -0.132, far: -0.334 }, -0.06, 0.0055);
+    ring(foot, foot.y, 0.0055);
+    for (let i = 0; i <= 8; i++) {
+      const t = -1 + i / 4;
+      for (const side of ['near', 'far'] as const) b.bar([rim.x * t, rim.y, rim[side]], [foot.x * t, foot.y, foot[side]], 0.005, 3);
+    }
+    for (let i = 1; i < 5; i++) for (const s of [1, -1]) {
+      const t = i / 5;
+      b.bar([s * rim.x, rim.y, rim.near + (rim.far - rim.near) * t], [s * foot.x, foot.y, foot.near + (foot.far - foot.near) * t], 0.005, 3);
+    }
+  });
+  part({ ...C, hex: '#1d6f78' }, () => b.ellipsoid(-0.03, -0.055, -0.235, 0.098, 0.066, 0.076, 12, 7).bar([-0.075, 0.004, -0.2], [-0.02, 0.022, -0.235], 0.011, 5).bar([-0.02, 0.022, -0.235], [0.03, 0.002, -0.255], 0.011, 5));
+  part({ ...C, hex: '#123f46' }, () => b.box(-0.03, -0.03, -0.166, 0.09, 0.045, 0.012));
+  part({ ...C, hex: '#f1e9d6' }, () => {
+    b.push(0.1, -0.07, -0.235, 0.12);
+    b.box(0, 0.025, 0, 0.03, 0.15, 0.11, { bottom: true });
+    b.pop();
+  });
+  part({ ...C, hex: '#a8232c' }, () => {
+    b.push(0.118, -0.07, -0.235, 0.12);
+    b.box(0, 0.026, 0, 0.006, 0.154, 0.114, { bottom: true });
+    b.pop();
+  });
+  // the knees, up and down with the pedals
+  part({ v: CYCLE, move: MOVE.knee, hex: '#2c3445' }, () => {
+    for (const s of [1, -1]) {
+      b.ellipsoid(s * 0.093, -0.155, 0.05, 0.05, 0.046, 0.05, 11, 7);
+      limb([s * 0.093, -0.158, 0.06], [s * 0.088, -0.31, 0.34], 0.049, 0.07, 10);
+      limb([s * 0.093, -0.17, 0.035], [s * 0.088, -0.5, -0.02], 0.042, 0.036, 9);
+    }
+  });
+
+  // ---------------------------------------------------------------- the rider's own hands, on all of them: a fist round each grip, the thumb under, the forearm to the corner
   const H = { v: BOTH, move: MOVE.bars };
   for (const s of [1, -1]) {
     const [a, c] = grip(s);
@@ -241,6 +317,8 @@ interface CockpitUniforms {
   uSwing: { value: THREE.Vector2 };
   uDial: { value: THREE.Vector2 };
   uWay: { value: number };
+  /** the pedals' turn, radians, for the knees */
+  uCrank: { value: number };
   uSpan: { value: THREE.Vector2 };
   uPaint: { value: THREE.Color };
   uSkin: { value: THREE.Color };
@@ -257,6 +335,7 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
     /** the needle 0..1 and the boost 0..1 */
     uDial: { value: new THREE.Vector2() },
     uWay: { value: 0 },
+    uCrank: { value: 0 },
     uSpan: { value: new THREE.Vector2(0.9, 0.5) },
     uPaint: { value: new THREE.Color('#c8322f') },
     uSkin: { value: new THREE.Color('#c98f68') },
@@ -277,6 +356,11 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
         mat3 turn = lean * yaw * transpose(lean);
         ridePos = turn * (ridePos - vec3(0.0, 0.0, -0.05)) + vec3(0.0, 0.0, -0.05);
         rideNor = turn * rideNor;
+      } else if (cockpit.y > 2.5) {
+        // a knee: up as its pedal comes over the top, the other one down
+        float leg = position.x > 0.0 ? 1.0 : -1.0;
+        ridePos.y += leg * cos(uCrank) * 0.072;
+        ridePos.z -= leg * sin(uCrank) * 0.045;
       } else if (cockpit.y > 1.5) {
         vec3 top = cockpit.x < 0.5 ? vec3(-0.203, 0.118, -0.04) : vec3(0.0, 0.0, -0.25);
         vec3 q = ridePos - top;
@@ -290,6 +374,7 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
         attribute vec2 cockpitSpan;
         uniform float uVehicle;
         uniform float uTurn;
+        uniform float uCrank;
         uniform vec2 uSwing;
         uniform vec2 uSpan;
         uniform vec3 uPaint;
@@ -297,7 +382,7 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
         uniform vec3 uSleeve;
         varying vec3 vFace;`)
       .replace('#include <beginnormal_vertex>', `${TURN}\nvec3 objectNormal = rideNor;`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = cockpit.x < 1.5 && abs(cockpit.x - uVehicle) > 0.5 ? vec3(0.0) : ridePos;\nvFace = vec3(uv, cockpit.w);')
+      .replace('#include <begin_vertex>', 'vec3 transformed = abs(cockpit.x - 2.0) > 0.5 && abs(cockpit.x - uVehicle) > 0.5 ? vec3(0.0) : ridePos;\nvFace = vec3(uv, cockpit.w);')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= cockpit.z < 0.5 ? vec3(1.0) : cockpit.z < 1.5 ? uPaint : cockpit.z < 2.5 ? uSkin : uSleeve;')
       // always in front of the world, its own parts still in their order
       .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z = gl_Position.z * 0.01 - gl_Position.w * 0.99;');
@@ -362,14 +447,15 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
 
 
 /** Everything that changes from frame to frame. `steer` -1 left .. 1 right (a little past it standing still, where the bars go right over); `swing`: what hangs, radians */
-export function setCockpit(mesh: THREE.Mesh, o: { vehicle: RideVehicleId; steer: number; speed: number; boost: number; way: number; swing: number; nod: number; skin?: THREE.Color; sleeve?: THREE.Color }): void {
+export function setCockpit(mesh: THREE.Mesh, o: { vehicle: MountId; steer: number; speed: number; boost: number; way: number; swing: number; nod: number; crank?: number; paint?: string; skin?: THREE.Color; sleeve?: THREE.Color }): void {
   const u = (mesh.material as THREE.Material).userData.uniforms as CockpitUniforms;
-  u.uVehicle.value = o.vehicle === 'auto' ? 1 : 0;
-  u.uTurn.value = -o.steer * (o.vehicle === 'auto' ? 0.3 : 0.24);
+  u.uVehicle.value = o.vehicle === 'cycle' ? CYCLE : o.vehicle === 'auto' ? 1 : 0;
+  u.uTurn.value = -o.steer * (o.vehicle === 'cycle' ? 0.32 : o.vehicle === 'auto' ? 0.3 : 0.24);
   u.uSwing.value.set(o.swing, o.nod);
   u.uDial.value.set(Math.max(0, Math.min(1, o.speed)), Math.max(0, Math.min(1, o.boost)));
   u.uWay.value = o.way % 1000;
-  u.uPaint.value.set(OWN_PAINT[o.vehicle]);
+  u.uCrank.value = o.crank ?? 0;
+  u.uPaint.value.set(o.paint ?? OWN_PAINT[o.vehicle === 'cycle' ? 'scooter' : o.vehicle]);
   if (o.skin) u.uSkin.value.copy(o.skin);
   if (o.sleeve) u.uSleeve.value.copy(o.sleeve);
 }

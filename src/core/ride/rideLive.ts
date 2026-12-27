@@ -1,5 +1,5 @@
 import { createStore } from '../activities/store';
-import { DRIVE_SPECS } from './drive';
+import { DRIVE_SPECS, type FallWhy, type MountId } from './drive';
 import type { RideInput, RideRank, RideVehicleId, TrafficKind } from './rideRules';
 import type { Cue, StationId } from './roads';
 
@@ -59,7 +59,11 @@ export type RideNews =
   | { kind: 'goal'; station: StationId; errand: number; seconds: number; points: number }
   | { kind: 'bump'; vehicle: TrafficKind }
   | { kind: 'wall' }
-  | { kind: 'air'; points: number }
+  /** off the ground: what it earned, or (0, nobody counting) how long it lasted */
+  | { kind: 'air'; points: number; seconds?: number }
+  /** gone over, and back on: `line` picks which of the lines is said */
+  | { kind: 'fall'; why: FallWhy; line: number }
+  | { kind: 'up'; line: number }
   | { kind: 'low' }
   | { kind: 'over' };
 /** The last few, oldest first */
@@ -78,17 +82,67 @@ export function releaseRide(): void {
   rideInput.boost = false;
 }
 
-/** The HUD's buttons, answered by the scene; `leave` is App's (the curtain) */
+/** The HUD's buttons, answered by the scene; `leave` and `free` (out onto the campus with it, nobody waiting) are App's (the curtain) */
 export const rideActs = {
   start: (_vehicle: RideVehicleId) => {},
+  /** looked at on the sheet: it stands there */
+  choose: (_vehicle: RideVehicleId) => {},
+  free: (_vehicle: RideVehicleId) => {},
   again: () => {},
   view: () => {},
   leave: () => {},
 };
 
+// ---------------------------------------------------------------- riding about the campus (MountScene.tsx, ui/ride/MountHUD.tsx)
+export interface MountHudState {
+  kind: MountId;
+  view: MountView;
+  /** km/h */
+  speed: number;
+  boost: number;
+  boosting: boolean;
+}
+/** What the free ride's view button goes round: from behind, over the bars, from in front with your face in the picture, and from high above */
+export type MountView = RideView | 'front' | 'drone';
+export const MOUNT_VIEWS: readonly MountView[] = ['chase', 'first', 'front', 'drone'];
+export const nextMountView = (view: MountView): MountView => MOUNT_VIEWS[(MOUNT_VIEWS.indexOf(view) + 1) % MOUNT_VIEWS.length];
+/** What the free ride's buttons show; null while nobody rides */
+export const mountHud = createStore<MountHudState | null>(null);
+export const mountActs = { view: () => {} };
+/** The hand's own look about while riding: + `yaw` to the left, all the way round, + `pitch` up, radians; `zoom` times as far away (a wheel, two fingers). The
+ *  campus is there to be looked at: it stays where it is put, and only from the saddle and from behind does the road come back, once you ride on (stepLook) */
+export const rideLook = { yaw: 0, pitch: 0, zoom: 1, held: false, quiet: 0 };
+export const LOOK = {
+  /** how far up and down, and how near and far, by view */
+  pitch: { first: [-1.2, 1.25], chase: [-1.25, 1.2], front: [-1.25, 0.9], drone: [-0.5, 0.6] } satisfies Record<MountView, readonly [number, number]>,
+  zoom: { first: [1, 1], chase: [0.65, 5], front: [0.6, 3], drone: [0.4, 2.6] } satisfies Record<MountView, readonly [number, number]>,
+  /** riding on without a hand on it for so many seconds, the lens comes round to the road again, at this pace; slower than `moving` it stays */
+  stay: 3.5,
+  back: 1.5,
+  moving: 1.5,
+} as const;
+const between = (v: number, [lo, hi]: readonly [number, number]): number => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : Math.max(lo, Math.min(hi, 0)));
+export function resetLook(): void {
+  Object.assign(rideLook, { yaw: 0, pitch: 0, zoom: 1, quiet: 0 });
+}
+/** One frame of it: held to what the view allows, and back to the road when it is time */
+export function stepLook(view: MountView, speed: number, dt: number): void {
+  if (rideLook.held || Math.abs(speed) <= LOOK.moving) rideLook.quiet = 0;
+  else rideLook.quiet += dt;
+  if (rideLook.quiet > LOOK.stay && (view === 'first' || view === 'chase')) {
+    // the short way round, setting off gently
+    const k = Math.exp(-LOOK.back * Math.min(1, rideLook.quiet - LOOK.stay) * dt);
+    rideLook.yaw = Math.atan2(Math.sin(rideLook.yaw), Math.cos(rideLook.yaw)) * k;
+    rideLook.pitch *= k;
+  }
+  if (!Number.isFinite(rideLook.yaw)) rideLook.yaw = 0;
+  rideLook.pitch = between(rideLook.pitch, LOOK.pitch[view]);
+  rideLook.zoom = between(rideLook.zoom || 1, LOOK.zoom[view]);
+}
+
 /** The dial: a scooter flat out reads 45, its boost some 65 */
 export const kmh = (v: number): number => Math.round(Math.abs(v) * 3.75);
-export const dialOf = (vehicle: RideVehicleId, v: number): number => Math.abs(v) / (DRIVE_SPECS[vehicle].boost * 1.12);
+export const dialOf = (vehicle: MountId, v: number): number => Math.abs(v) / (DRIVE_SPECS[vehicle].boost * 1.12);
 
 // ---------------------------------------------------------------- kept on the device
 const BEST = 'mvit_world_ride_best';
