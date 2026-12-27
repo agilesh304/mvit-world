@@ -1,9 +1,24 @@
 # Handoff
 
-_Last updated: 2026-12-27 (Production: `main` `d0a330d`, deployment `14c9c1ae`, room Worker `c50d9e20`. **On Preview, waiting for the user's word:** `feat/ride-alive` `ab62b14`: sounds, leaps, wipeouts, weights, Free Ride). Update this file at the end of every session._
+_Last updated: 2026-12-27 (Production: `main` `d0a330d`, deployment `14c9c1ae`, room Worker `c50d9e20`. **On Preview, waiting for the user's word:** `feat/ride-alive` `ab62b14`: sounds, leaps, wipeouts, weights, Free Ride; and on top of it `feat/girl-neutral` `562ab99`: the girl and the neutral character beside the OG). Update this file at the end of every session._
 
 ## Status
-- **2026-12-27 (latest): the vehicles come alive. On Preview only. Branch `feat/ride-alive` off `main` `8ab3d27`, commit `ab62b14`, deployment `9ae02ec4`, https://feat-ride-alive.mvit-world.pages.dev.**
+- **2026-12-27 (latest): the girl and the neutral character, as extra choices beside the OG. On Preview only. Branch `feat/girl-neutral` off `feat/ride-alive` `d190956` (so it has the rides too), commit `562ab99`, deployment `4b5ab661`, https://feat-girl-neutral.mvit-world.pages.dev.**
+  Asked for by the user ("a clean fresh Preview branch ... extra choices alongside the OG, OG completely untouched as default"). `main`, Production, `preview`, the votes, `/ops`, the room Worker, the season calendar and the New Year switch on Dec 30 are as they were. Nothing pushed to GitHub.
+  - **The ride's shipping is still open.** The user's message about `feat-ride-alive` came with its template unfilled ("[feels great, go ahead and ship it ... / tweak these first: ...]"), so nothing was merged or deployed on a guess; they were asked again.
+  - **What there is:** Boy, Girl, Neutral on the title and the profile card as before. Boy is the OG, the default, same body, shader and poses number for number (`OG_PRINTS`). Girl and Neutral are now whole characters of their own: real faces and hair, 25 joints, clothes that fit.
+    Taken over from `feat/avatar-2-locomotion` (`c245240`): the body, the painter, the gait. Not taken over: everything there that replaced the OG.
+  - **Movement:** feet stay where they are planted (within 3 mm in the checks), the stride goes with the speed, a lean into a turn, a landing, blinks, eyes and head that look about. Every seat, ride, reaction, selfie, kick and wipeout works, because `poseFigure()` takes the OG's own pose.
+  - **Your Look works for them** (`FigureSheet.tsx`): sets, face (skin, eyes, brows, nose, mouth, beard), twelve hairstyles, clothes, extras, Surprise me. Each of the two keeps its own look on the device. Others online see it: it travels in the card's `look` number, so the room Worker need not change.
+  - **Cost:** one draw call each, as before; dearest frame still 50 of 60 on Fast and 53 on Full. A file of its own (30 KB packed) that only loads when a girl or neutral character is on the screen.
+  - **Same limit as the OGs:** the seven nearest online players are drawn in full, whoever they are; farther ones as the small instanced figures. Campus students (not players) keep the simple figure.
+  - **In a Ground League match** everyone wears the team's kit; the league's girls are drawn as the new character. Mended on the way: the team's colour also tinted the bare forearm.
+  - **To see it on one phone:** `?emote=spiderman&mates=figures` puts a girl and a neutral friend beside you; `?wearing=fest`, `lab`, `placement`, `gethu` and so on dress your own.
+  - **Checks:** tsc clean, verify 842 checks, 0 FAIL (new file `scripts/verify-figure.checks.ts`), build clean. In a match the girl runs as fast as the OG on the same computer (same 33 ms middle frame, measured one after the other while the computer was busy).
+    Looked at headless: the look editor on desktop and phone for both, all hairstyles and sets, walk, sprint, cycle, scooter, auto, first person, bench, dodge, league, selfie, reactions, title, profile, a wipeout. **Not on a real phone.**
+  - **If something looks off:** proportions and clothes `body.ts` (`CUTS`, `ARM`), faces `paint.ts`, walking `gait.ts`, hands on the bars `RIDE_REACH` in `rig.ts`, the sets `SETS` in `figure.ts`.
+  - **Next, on the user's word:** (1) ship `feat/ride-alive`, or tweak it first; (2) they try the characters on their phone, then merge `feat/girl-neutral` as well (it contains the ride, so merging it alone ships both).
+- **2026-12-27 (earlier): the vehicles come alive. On Preview only. Branch `feat/ride-alive` off `main` `8ab3d27`, commit `ab62b14`, deployment `9ae02ec4`, https://feat-ride-alive.mvit-world.pages.dev.**
   Asked for after the user's ride on the live site. `main`, Production (`14c9c1ae`), `preview`, the votes, `/ops`, the room Worker, the season calendar and the New Year switch on Dec 30 are as they were.
   - **Sounds** (`rideSynth.ts`, worked out sample by sample after the user's clip in `tmp_infra/inspo/`; the clip itself is not used): the scooter's two kicks, putt-putt idle, revs through its gears, a throttle shut that crackles, peep-peep. The auto: lever start, a slow gallop, pom-pooom. Cars and the bus have horns of their own; the cycle rings twice. Squeal, landing, spill, dust.
     A sound button on the ride's sheet and in every ride (key N): it is the game's own switch.
