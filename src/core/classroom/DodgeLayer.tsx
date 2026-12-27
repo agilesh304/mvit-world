@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { CINE, cineStage } from '../../teaser/cine';
 import { useStore } from '../activities/store';
 import { sfx } from '../audio/sfx';
 import { HeroCrowd, type HeroDress } from '../characters/heroCrowd';
 import type { HeroPose } from '../characters/heroRig';
 import { SEATED_LIFT } from '../characters/avatarMesh';
+import { playerLookNow } from '../characters/heroLook';
 import { playerWear, santaHat } from '../presence/flair';
 import { setOwnFloor, type ClassroomGeometry } from './buildClassroom';
 import { BENCH, HEAD, LECTURER_WALK, PODIUM, TUMBLE, toWorld, type Pose, type V3 } from './classroomLayout';
@@ -239,7 +241,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
       }
       const cover = dodgeInput.cover !== coverSeen.current;
       coverSeen.current = dodgeInput.cover;
-      const want = bot ? botWant(s) : wantedPose();
+      const want = bot ? (cineStage.caught ? 'up' : botWant(s)) : wantedPose();
       events = stepDodge(s, { want, cover }, dt * scale);
       for (const e of events) react(e, s);
       if (s.phase === 'play' && classPose.get() !== s.body.to) classPose.set(s.body.to);
@@ -261,6 +263,7 @@ export function DodgeLayer({ geometry, memory, shirt, lanyard, bot, duel = null 
         });
     }
     const time = s ? s.time : r.real;
+    if (CINE) cineStage.dodge = s && filmed(s);
 
     // ---- the lecturers
     parts.lecturers.forEach((rig, i) => {
@@ -497,6 +500,21 @@ function makeParts(): Parts {
   return { group, lecturers, fx, crowd };
 }
 
+/** What a film's camera follows (`?cine=1`): the head and every piece on its way, in campus coordinates */
+function filmed(s: DodgeState): NonNullable<typeof cineStage.dodge> {
+  return {
+    time: s.time,
+    score: s.score,
+    phase: s.phase,
+    head: toWorld(headAt(s)),
+    sirs: s.lecturers.map((l) => toWorld([l.x, 0, 0])[0]),
+    throws: s.throws.map((t) => ({
+      id: t.id, kind: t.kind, lane: t.lane, release: t.release, impact: t.impact, state: t.state,
+      at: s.time >= t.release && t.state === 'coming' ? toWorld(throwAt(t, Math.min(1, (s.time - t.release) / Math.max(0.05, t.impact - t.release)), [0, 0, 0])) : null,
+    })),
+  };
+}
+
 /** The perfect bot for shots (`?dodge=bot`): what a player who never misses holds */
 const botWant = (s: DodgeState): Pose => perfectWant(s);
 
@@ -579,5 +597,5 @@ function tumbleAngle(t: number): number {
 }
 
 function dressOf(shirt: string, lanyard: boolean): HeroDress {
-  return { shirt, tint: 0, id: lanyard, hat: santaHat.get(), wear: playerWear.get(), look: 0 };
+  return { shirt, tint: 0, id: lanyard, hat: santaHat.get(), wear: playerWear.get(), look: 0, own: playerLookNow.get() };
 }

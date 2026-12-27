@@ -13,10 +13,14 @@ import { createHeldSnackMesh, heldSnackGeometry } from '../canteen/heldSnack';
 import { livePlayer, liveView } from '../controller/livePlayer';
 import type { SnackId } from '../canteen/snacks';
 import { leagueAim, leagueBody } from '../league/leagueLive';
-import { GEAR_KIND, createGearMaterial, getGearGeometry, setGear, viewmodelMatrix } from '../league/gearMesh';
+import { GEAR_KIND, createGearMaterial, getHandsGeometry, setGear, setHands, viewmodelMatrix } from '../league/gearMesh';
+import { handFeel, handPose } from '../league/combatFeel';
 import { SPLASH } from '../league/leagueRules';
 import { HERO_KICK_SECONDS, createHeroRig, dressHero, heldKick, heroActions, heroArmLength, heroEnabled, heroHand, heroShoulderP, poseHero, type HeroPose } from './heroRig';
 import { WEAR_MASK } from '../data/wardrobe';
+import { HAIRS, OG, SHIRTS, TROUSERS, type HeroLook } from '../data/look';
+import { playerLookNow, wearLook } from './heroLook';
+import { lookStage } from '../scenic/lookStage';
 import { CARD, cardRig, snapMode } from '../selfie/postcard';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 import { loungeWarmth } from '../world/vipCorner';
@@ -71,8 +75,11 @@ const KICK_AGAIN = 0.6;
 const _fwd = new THREE.Vector3();
 /** In the hand, seen over the shoulder, the gear reads a little larger than life (the corner view from the eyes keeps its own size) */
 const GEAR_HAND_SCALE = 1.25;
+export const HAND_SKIN = '#c98f68';
 const _jersey = new THREE.Color();
 const _splash = new THREE.Color();
+/** The player's own hands, seen from the eyes in a match */
+const _handSkin = new THREE.Color(HAND_SKIN);
 
 /** For shots: `?gait=walk|run|sprint&phase=N` holds the hero mid-stride at that phase (a frame of the motion, the body standing still) */
 const SHOT_GAIT = (() => {
@@ -89,12 +96,12 @@ const SHOT_HAT = typeof window !== 'undefined' && new URLSearchParams(window.loc
 const SHOT_WEAR = typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('wear')) & WEAR_MASK || 0 : 0;
 
 /** The player's own student: the same model as the NPCs, posed from the controller state */
-/** What the player's own student wears */
-export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean, hat = false): AvatarLook {
+/** What the player's own student wears: the drawn body in the department's shirt, with the plain colours of a look they chose (data/look.ts) */
+export function playerLook(shirt: string, style: AvatarStyle, lanyard: boolean, hat = false, own: HeroLook = OG): AvatarLook {
   return {
-    shirt,
-    trouser: style === 'girl' ? '#3a3346' : '#2c3442',
-    hair: '#231d1a',
+    shirt: own.shirt ? SHIRTS[own.shirt] : shirt,
+    trouser: own.trousers ? TROUSERS[own.trousers] : style === 'girl' ? '#3a3346' : '#2c3442',
+    hair: own.hair ? HAIRS[own.hair] : '#231d1a',
     skin: '#c98f68',
     hairStyle: style === 'girl' ? 'wavy' : style === 'neutral' ? 'crop' : 'part',
     backpack: true,
@@ -140,9 +147,10 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   const caught = useStore(santaHat);
   const accused = useStore(standoffHat);
   const hat = caught || accused || SHOT_HAT;
+  const own = useStore(playerLookNow);
   useEffect(() => {
-    setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
-  }, [body, accentColor, style, lanyard, hat]);
+    setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat, own), 0);
+  }, [body, accentColor, style, lanyard, hat, own]);
 
   // The snack in the hand (canteen/carry.ts): placed on the palm every frame from the same numbers that pose the arm, so it never lags
   const held = useMemo(createHeldSnackMesh, []);
@@ -193,7 +201,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
 
   // Ground League: the splash kit in the right hand (core/league/gearMesh.ts), and in the corner of the picture from the eyes, like a snack
   const gear = useMemo(() => {
-    const mesh = new THREE.Mesh(getGearGeometry(), createGearMaterial(false));
+    const mesh = new THREE.Mesh(getHandsGeometry(), createGearMaterial(false));
     mesh.name = 'player-gear';
     mesh.frustumCulled = false;
     mesh.visible = false;
@@ -207,7 +215,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       const lens = camera as THREE.PerspectiveCamera;
       if (!gearPeek.on || !lens.isPerspectiveCamera) return;
       // small, in the lower right corner (gearMesh.ts VIEWMODEL; verify holds it under 12% of the screen)
-      gear.matrixWorld.multiplyMatrices(lens.matrixWorld, viewmodelMatrix(local, lens.fov, lens.aspect, 1 - gearPeek.raise));
+      gear.matrixWorld.multiplyMatrices(lens.matrixWorld, viewmodelMatrix(local, lens.fov, lens.aspect, 1 - gearPeek.raise, handPose(handFeel)));
     };
     return () => {
       gear.onBeforeRender = () => {};
@@ -335,7 +343,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       league.tinted = true;
     } else if (league.tinted) {
       league.tinted = false;
-      setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat), 0);
+      setAvatarLook(body, 0, playerLook(accentColor, style, lanyard, hat, own), 0);
     }
     // a kick: asked for (K, heroKick()) when free to (not in a match, not on a seat), or held still for a shot (`?kick=`). A press in the
     // kick's follow-through starts the next one, so a dribble never waits for the leg to come down
@@ -400,13 +408,20 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
       if (SHOT_GAIT) Object.assign(heroPose, SHOT_GAIT);
       poseHero(hero, heroPose);
       const u = hero.uniforms;
-      dressHero(u, playerWear.get() | SHOT_WEAR, hat, accentColor);
+      const worn = playerWear.get() | SHOT_WEAR;
+      dressHero(u, worn, hat, accentColor);
+      // a look of their own (all of it off for the original); in a match the shirt and the cap are the team's
+      wearLook(u, own, accentColor, hat || (worn & 1) === 1, !lg);
       u.uFade.value = Math.max(0, fadeRef.current);
       u.uNoId.value = lanyard ? 0 : 1;
-      u.uTint.value = lg ? 1 : 0;
-      if (lg) u.uShirt.value.copy(_jersey);
-      // under the gazebo's lamp after dark (Sheru Bhai's lounge) the hero is lit warm too: the shader scales its night warmth by it
-      u.uWarm.value = lg ? 0 : 0.45 * loungeWarmth(livePlayer.x, livePlayer.z);
+      if (lg) {
+        u.uTint.value = 1;
+        u.uShirt.value.copy(_jersey);
+        u.uCap.value.set(accentColor);
+      }
+      // under the gazebo's lamp after dark (Sheru Bhai's lounge) the hero is lit warm too: the shader scales its night warmth by it; so is
+      // the look editor's, to see a colour by
+      u.uWarm.value = lg ? 0 : lookStage.on ? 0.6 : 0.45 * loungeWarmth(livePlayer.x, livePlayer.z);
       // the selfie's phone in the hand on its way up and down (at the top the lens is the phone), on the stick if it is out, and a flash
       // of the screen at each shutter press
       u.uPhone.value = !card && selfie > 0.3 && selfieRig.shown < PHONE_HIDE ? 1 : 0;
@@ -422,7 +437,9 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
     gearPeek.raise = league.raise;
     gear.visible = lg && !leagueBody.down && (fadeRef.current > 0.1 || gearPeek.on);
     if (gear.visible) {
-      setGear(gear.material as THREE.MeshLambertMaterial, GEAR_KIND[leagueBody.gear], leagueBody.pull * league.raise, SPLASH[leagueBody.team]);
+      const kit = gear.material as THREE.MeshLambertMaterial;
+      setGear(kit, GEAR_KIND[leagueBody.gear], leagueBody.pull * league.raise, SPLASH[leagueBody.team]);
+      setHands(kit, GEAR_KIND[leagueBody.gear], gearPeek.on, handPose(handFeel).flash, _handSkin, _jersey);
       if (!gearPeek.on) {
         const lean = lg ? league.lean : 0;
         if (hero) heroHand(hero, gear.position);

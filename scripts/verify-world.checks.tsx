@@ -306,6 +306,7 @@ import { dailyChecks } from './verify-daily.checks';
 import { emoteChecks, pongalChecks } from './verify-pongal.checks';
 import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
+import { combatFeelChecks, lookChecks, rideChecks } from './verify-ride.checks';
 import { newYearFunChecks } from './verify-newyearfun.checks';
 import { opsChecks } from './verify-ops.checks';
 import { southChecks, type AreaCalls } from './verify-south.checks';
@@ -7030,7 +7031,7 @@ console.log('\n== MVIT Ground League ==');
         const t = (layout as Record<string, { x: number; y: number; size: number; alpha: number }>)[id];
         if (!t || t.size < HUD_LIMITS.size[0] || t.size > HUD_LIMITS.size[1] || t.alpha < HUD_LIMITS.alpha[0] || t.alpha > HUD_LIMITS.alpha[1] || Math.abs(t.x) > 0.6 || Math.abs(t.y) > 0.6) presetFaults.push(`${name}/${o}/${id}`);
       }
-  check('the Custom HUD presets (2-Thumb, 3-Finger Claw) place all eight controls, both ways up, sizes 70-140% and opacity 40-100%', presetFaults.length === 0 && HUD_CONTROLS.length === 8, presetFaults.join(', ') || `${Object.keys(HUD_PRESETS).length} presets`);
+  check('the Custom HUD presets (2-Thumb, 3-Finger Claw) place all nine controls (Dash is the ninth), both ways up, sizes 70-140% and opacity 40-100%', presetFaults.length === 0 && HUD_CONTROLS.length === 9, presetFaults.join(', ') || `${Object.keys(HUD_PRESETS).length} presets`);
 
   // the lean and hip turn survive the packing into the idle channel (the shader decodes the same way)
   const lean = createAvatarMesh([{ shirt: '#fff', trouser: '#000', hair: '#000', skin: '#c98f68', hairStyle: 'crop', backpack: false, kurta: false }]);
@@ -9998,6 +9999,10 @@ console.log('\n== Christmas week: Three Santas, the parcel, the carol ==');
 xmasFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet));
 console.log('\n== New Year 2027 activities: the World Countdown, Tomorrow\'s Daily, Chai Cheers, Arrear Clearance ==');
 newYearFunChecks(check, funBudget, (x, z, feet) => hitAt(x, z, BODY, feet), walkable);
+console.log('\n== The Campus Ride, the feel of a match, the player\'s own look ==');
+rideChecks(check, (x, z, r) => hitAt(x, z, r));
+combatFeelChecks(check, BODY);
+lookChecks(check);
 console.log('\n== South of the junction: the avenue, the public roads, the swap ==');
 southChecks(check, { full, low, walkable, solids, trunks: trunks.length, areas: areaCalls, lobby: funBudget.lobby, zoned: [steam, restingPens, pattaniMesh, ...guardMeshes, stoneBudget, stoneMarks, rainBudget, sheruTiers.full], season: [christmas.decor, christmas.lights] });
 console.log('\n== The owner\'s /ops page, its visit counter and the locked test links ==');

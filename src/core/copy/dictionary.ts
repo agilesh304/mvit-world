@@ -18,6 +18,7 @@ import type { DoorId, RideId, TripId } from '../data/hypeBook';
 import type { SoonId } from '../world/south/soonSpots';
 import type { TaskId } from '../data/dailyTasks';
 import type { WearId } from '../data/wardrobe';
+import type { Cut, PresetId, Weave } from '../data/look';
 import type { SelfiePose, SelfieReach } from '../selfie/selfie';
 import type { CardFormat } from '../selfie/postcard';
 import type { FloorId, Wing } from '../data/mainBlockRooms';
@@ -28,6 +29,8 @@ import type { CaptionKey } from '../../seasons/christmas/sleighRide';
 import type { ChatRefusal } from '../chat/chatShape';
 import type { DuelBlock, DuelNote } from '../duel/duel';
 import type { DuelGame } from '../duel/wire';
+import type { CueKind, StationId } from '../ride/roads';
+import type { RideRank, RideVehicleId, TrafficKind } from '../ride/rideRules';
 import type { PongalDay } from '../../seasons/pongal/days';
 import type { EmoteKind } from '../presence/emotes';
 import type { Lane, ThrowKind } from '../classroom/rules';
@@ -44,6 +47,16 @@ export type Vibe = 'general' | 'local';
 export type BragKind = 'sweep' | 'decider' | 'streak';
 
 type PlaceId = DistrictZone['id'];
+
+/** The colours of data/look.ts by name, for a screen reader and the hover: the same words in both voices */
+const LOOK_COLOURS = {
+  cream: 'Cream',
+  dept: 'Department colour',
+  shirts: ['Original', 'White', 'Black', 'Maroon', 'Navy', 'Bottle green', 'Mustard', 'Coral', 'Violet', 'Teal', 'Pink', 'Olive', 'Orange', 'Grey', 'Blue', 'Coffee'],
+  trousers: ['Original', 'Blue denim', 'Khaki', 'White', 'Olive', 'Maroon', 'Grey', 'Navy'],
+  hairs: ['Original', 'Brown', 'Copper', 'Golden', 'Silver', 'Crimson', 'Blue', 'Green'],
+  bags: ['Original', 'Red', 'Blue', 'Yellow', 'Green', 'Violet', 'Cream', 'Orange'],
+};
 
 export interface Copy {
   /** `localFull`: where there is room to say what Local is (the title, the settings) */
@@ -328,7 +341,7 @@ export interface Copy {
     hudEdit: {
       title: string;
       hint: string;
-      controls: Record<'stick' | 'splash' | 'jump' | 'duck' | 'desk' | 'zoom' | 'gear' | 'map', string>;
+      controls: Record<'stick' | 'splash' | 'jump' | 'duck' | 'desk' | 'zoom' | 'dash' | 'gear' | 'map', string>;
       size: string;
       opacity: string;
       presets: { thumbs: string; claw: string };
@@ -357,6 +370,10 @@ export interface Copy {
       zoom: string;
       /** the button says Jump in both voices */
       jump: string;
+      /** the short burst (combatFeel.ts): one word on its button */
+      dash: string;
+      /** streaks, called out big (combatFeel.ts) */
+      calls: Record<'double' | 'triple' | 'monsoon' | 'roll' | 'spotless', string>;
       /** laptop: before the mouse is captured, and when the browser will not capture it */
       aimPrompt: string;
       aimDrag: string;
@@ -951,6 +968,45 @@ export interface Copy {
     horn: { title: string; body: string };
     whistle: { title: string; body: string };
   };
+  /** The look editor (ui/LookSheet.tsx) and its button on the profile card */
+  look: {
+    open: string;
+    /** under the button: the original is always kept; and why it waits on a seat or a ride */
+    note: string;
+    standFirst: string;
+    title: string;
+    dragTouch: string;
+    dragMouse: string;
+    tabs: Record<'sets' | 'shirt' | 'trousers' | 'hair' | 'extras', string>;
+    groups: Record<'colour' | 'pattern' | 'second' | 'cut' | 'cap' | 'bag', string>;
+    presets: Record<PresetId, string>;
+    weaves: Record<Weave, string>;
+    cuts: Record<Cut, string>;
+    colours: typeof LOOK_COLOURS;
+    heroOnly: (look: string) => string;
+    original: string;
+    surprise: string;
+    done: string;
+  };
+  /** The Campus Ride (core/ride): the curtain, the choice of vehicle, the HUD, the stops with three errands each and what is said there, the card */
+  ride: {
+    name: string;
+    curtain: { sub: string; back: string };
+    pick: { title: string; sub: string; choose: string; vehicles: Record<RideVehicleId, { name: string; line: string }>; view: { first: string; chase: string }; best(score: number): string; start: string };
+    leave: string;
+    hud: { bell: string; metres(n: number): string; gas: string; boost: string; brake: string; /** the brake's label standing still */ reverse: string; horn: string; view: string; /** back onto the road, when wedged */ reset: string };
+    /** on the sign, under how far off it is; `now` in place of the distance once you are at the turn */
+    cues: Record<CueKind | 'now', string>;
+    keys: string;
+    touchHint: string;
+    stations: Record<StationId, string>;
+    errands: Record<StationId, string[]>;
+    /** on reaching the stop, one for each errand */
+    done: Record<StationId, string[]>;
+    calls: { go: string; near: string[]; oncoming: string; seconds(n: number): string; bump: Record<TrafficKind, string>; wall: string; air: string; low: string; over: string };
+    ranks: Record<RideRank, { stamp: string; line: string }>;
+    card: { title: string; best(score: number): string; newBest: string; stops: string; near: string; chain: string; again: string };
+  };
   /**
    * The Main Block classroom (core/classroom): the tease at the Main Block's doors, the curtain, the door view's two choices and Leave, the
    * Digital Board and the back bench (Last Bench Dodge)
@@ -1179,7 +1235,7 @@ const GENERAL: Copy = {
         reactions: { campus: 'Campus Looks Real', league: 'Ground League Mass', controls: 'Smooth Controls' },
       },
     },
-    spots: { parcel: 'Open Secret Santa parcel', tomorrow: 'Tomorrow’s paper', paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
+    spots: { parcel: 'Open Secret Santa parcel', tomorrow: 'Tomorrow’s paper', paper: 'Read The MVIT Daily', canteen: 'Order at the canteen', board: 'See the campus board', pens: 'Pen fight', sit: 'Sit', horn: 'Press the horn', pattani: 'Prof. Bora', 'wear-id': 'Wear ID card', feed: 'Feed Biscuit', pat: 'Pat Biscuit', league: 'Ground League desk', wish: 'Light a Wish Star', bell: 'Ring Christmas Bell', rain: 'Make It Rain', petition: 'Petition Box', classroom: 'Go to Class', directory: 'Read the directory', lift: 'Use the lift', cricket: 'Bat a Super Over', ride: 'Ride Cycle', rush: 'Campus Ride', 'get-off': 'Get off', 'hop-on': 'Hop on Back', 'hop-off': 'Dismount', 'sleigh-board': "Board Santa's Sleigh", 'sleigh-again': 'Fly Again ✨', 'sleigh-off': 'Step off', 'sleigh-gift': 'Drop Gift 🎁', celebrate: '🎆 Celebrate', postcard: 'Take a Postcard', pongal: 'Shout Pongalo Pongal! 🌾' },
     controls: { walk: 'walk', run: 'hold to run', toggle: 'keep running', jump: 'jump', look: 'look around', view: 'change view' },
     pace: { walk: 'Walk', run: 'Run', hint: 'Walk or run. R switches; Shift runs while held' },
     jump: 'Jump',
@@ -1192,7 +1248,7 @@ const GENERAL: Copy = {
   play: {
     now: 'Play now',
     places: 'Places',
-    names: { pens: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge', tree: 'Christmas Tree', postcard: 'Postcard Spot' },
+    names: { pens: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge', tree: 'Christmas Tree', postcard: 'Postcard Spot', rush: 'Campus Ride' },
     meet: (name) => `Say hi to ${name}`,
     close: 'Hide this hint',
   },
@@ -1585,7 +1641,7 @@ const GENERAL: Copy = {
     hudEdit: {
       title: 'Custom HUD',
       hint: 'Drag any control. Tap one to change its size and opacity.',
-      controls: { stick: 'Joystick', splash: 'Splash', jump: 'Jump', duck: 'Duck', desk: 'Desk', zoom: 'Zoom', gear: 'Gear bar', map: 'Mini-map' },
+      controls: { stick: 'Joystick', splash: 'Splash', jump: 'Jump', duck: 'Duck', desk: 'Desk', zoom: 'Zoom', dash: 'Dash', gear: 'Gear bar', map: 'Mini-map' },
       size: 'Size',
       opacity: 'Opacity',
       presets: { thumbs: '2-Thumb Default', claw: '3-Finger Claw' },
@@ -1615,7 +1671,9 @@ const GENERAL: Copy = {
       crouch: 'Duck',
       stand: 'Stand',
       splash: 'Splash',
-      keys: 'Click: splash · Right-click: zoom · 1 2 3 or wheel: gear · E or Q: desk · C: duck · Space: jump · hold F: High-Five · V: view',
+      keys: 'Click: splash · Right-click: zoom · 1 2 3 or wheel: gear · X: dash · E or Q: desk · C: duck · Space: jump · hold F: High-Five · V: view',
+      dash: 'Dash',
+      calls: { double: 'Double splash!', triple: 'Triple splash!', monsoon: 'Monsoon!', roll: 'On a roll!', spotless: 'Spotless streak!' },
       views: { third: 'Shoulder', first: 'Eyes' },
       zoom: 'Zoom',
       jump: 'Jump',
@@ -2599,6 +2657,86 @@ const GENERAL: Copy = {
     horn: { title: 'Biscuit answers the horn', body: 'Two proud barks back at Prof. Bora\'s car.' },
     whistle: { title: 'Biscuit hides behind you', body: 'A whistle! Ears flat, Biscuit tucks in behind your legs.' },
   },
+  look: {
+    open: 'Change your look',
+    note: 'Shirts, patterns, hair and more. The original is always one tap away.',
+    standFirst: 'Get up or get off first, then change your look.',
+    title: 'Your Look',
+    dragTouch: 'Drag the picture to turn around',
+    dragMouse: 'Drag the picture to turn around',
+    tabs: { sets: 'Sets', shirt: 'Shirt', trousers: 'Trousers', hair: 'Hair', extras: 'Extras' },
+    groups: { colour: 'Colour', pattern: 'Pattern', second: 'Second colour', cut: 'Cut', cap: 'Cap colour', bag: 'Backpack colour' },
+    presets: { og: 'Original', freshers: 'Freshers Day', match: 'Match Day', checks: 'Checked Shirt', night: 'Night Owl', kaapi: 'Filter Kaapi', beach: 'Rock Beach', topper: 'First Bench' },
+    weaves: { plain: 'Plain', hoops: 'Stripes', pin: 'Pinstripe', checks: 'Checks', band: 'Chest band', split: 'Half and half', jersey: 'Jersey' },
+    cuts: { og: 'Original', big: 'Big hair', quiff: 'Quiff', short: 'Short' },
+    colours: LOOK_COLOURS,
+    heroOnly: (look) => `Patterns, haircuts and extras fit the ${look} look. Pick it on your profile card.`,
+    original: 'Original',
+    surprise: 'Surprise me',
+    done: 'Done',
+  },
+  ride: {
+    name: 'Campus Ride',
+    curtain: { sub: '8:25 AM. The bell is at 8:30.', back: 'Back to the campus' },
+    pick: {
+      title: '8:25 Rush',
+      sub: 'You do the driving. Follow the arrow to each stop to win back seconds, and pass the traffic close for points. A bump costs time.',
+      choose: 'Choose your ride',
+      vehicles: { scooter: { name: 'Scooter', line: 'Leans into every bend. Fits any gap.' }, auto: { name: 'Auto', line: 'Heavy, tips on two wheels. Points ×1.5.' } },
+      view: { first: 'View: first person', chase: 'View: from behind' },
+      best: (n) => `Best ${n.toLocaleString('en-IN')}`,
+      start: 'Start',
+    },
+    leave: 'Leave',
+    hud: { bell: 'Seconds to the bell', metres: (n) => `${n} m`, gas: 'Go', boost: 'Boost', brake: 'Brake', reverse: 'Back up', horn: 'Horn', view: 'Change view', reset: 'Back to the road' },
+    cues: { straight: 'Straight on', left: 'Turn left', right: 'Turn right', 'bear-left': 'Keep left', 'bear-right': 'Keep right', back: 'Turn around', road: 'Back to the road', here: 'Through the gate', now: 'Now' },
+    keys: 'W go · A D steer · S brake, back up · Space boost · H horn · R reset · V view',
+    touchHint: 'Left thumb steers, right thumb drives',
+    stations: { arch: 'Arch Gate', plaza: 'Globe Yard', mainGate: 'Main Gate', apj: 'APJ Space', eastRoad: 'East Road', auditorium: 'Auditorium', canteen: 'Canteen', parking: 'West Parking', nandhini: 'Nandhini Canteen', porch: 'Main Block Steps' },
+    errands: {
+      arch: ['Pick up a friend off the bus', 'Collect the parcel at the arch', 'Bring in the chief guest’s bouquet'],
+      plaza: ['Print-outs for the record', 'Drop the drone team’s battery', 'Return a borrowed umbrella'],
+      mainGate: ['Mark your 8:30 attendance', 'Get the ID card checked', 'Drop a friend who is late'],
+      apj: ['Hand in the project file', 'Deliver the poster roll', 'Return the lab manual'],
+      eastRoad: ['Cricket kit for the team', 'Lab coats for the first years', 'A charger for the bus driver'],
+      auditorium: ['Bring the mic for the show', 'Costumes for the dance team', 'Extension box for the stage'],
+      canteen: ['Two teas for the last bench', 'Change for a ₹500 note', 'Hot puffs before they run out'],
+      parking: ['Find the last parking slot', 'Return Prof. Bora’s spare key', 'Drop the spare helmet'],
+      nandhini: ['Curd packets for the hostel', 'Idli parcel for the team', 'Ghee mysore pak for the HOD'],
+      porch: ['Lab record, before the first hour', 'Fresh flowers for the Buddha', 'The Principal’s forgotten files'],
+    },
+    done: {
+      arch: ['Friend on board!', 'Parcel collected!', 'Bouquet, still fresh!'],
+      plaza: ['Print-outs delivered!', 'Battery dropped!', 'Umbrella returned!'],
+      mainGate: ['Attendance marked!', 'ID checked!', 'Just in time!'],
+      apj: ['Project submitted!', 'Posters delivered!', 'Manual returned!'],
+      eastRoad: ['Kit delivered!', 'Lab coats dropped!', 'Fully charged!'],
+      auditorium: ['Mic check, one two!', 'Costumes in!', 'Stage has power!'],
+      canteen: ['Not a drop spilled!', 'Change sorted!', 'Puffs, still hot!'],
+      parking: ['Slot found!', 'Key returned. He never knew!', 'Helmet dropped!'],
+      nandhini: ['Curd delivered!', 'Idlis, still steaming!', 'HOD is smiling!'],
+      porch: ['Record signed!', 'Flowers placed!', 'Files in safe hands!'],
+    },
+    calls: {
+      go: 'Go!',
+      near: ['Close!', 'Closer!', 'By a whisker!'],
+      oncoming: 'Head-on dodge!',
+      seconds: (n) => `+${n} sec`,
+      bump: { scooter: 'Sorry, sorry! −3 sec', auto: 'Auto Anna is not amused! −3 sec', car: 'Mind the bumper! −3 sec', bus: 'The bus always wins! −3 sec', bike: 'Easy, easy! −3 sec', cycle: 'Slow down! −3 sec' },
+      wall: 'The wall did not move!',
+      air: 'Airborne!',
+      low: 'Bell in 10 seconds!',
+      over: 'Bell!',
+    },
+    ranks: {
+      absent: { stamp: 'Absent', line: 'The bell won this one. Reach the first stop to be marked in.' },
+      late: { stamp: 'Late', line: 'In through the back door. The register noticed.' },
+      proxy: { stamp: 'Proxy', line: 'A friend said “present” for you. Close enough.' },
+      present: { stamp: 'Present', line: 'On time, helmet hair and all.' },
+      full: { stamp: '100%', line: 'First name on the register, before the bell. Legend.' },
+    },
+    card: { title: '8:30, register closed', best: (n) => `Best ${n.toLocaleString('en-IN')}`, newBest: 'New best!', stops: 'Stops', near: 'Close passes', chain: 'Best chain', again: 'Ride again' },
+  },
   classroom: {
     name: 'Main Block Classroom',
     tease: {
@@ -2876,7 +3014,7 @@ const LOCAL: Copy = {
         reactions: { campus: 'Campus appadiye irukku', league: 'Ground League mass', controls: 'Controls semma smooth' },
       },
     },
-    spots: { parcel: 'Rahasya Santa parcel', tomorrow: 'Naalaikku paper', paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
+    spots: { parcel: 'Rahasya Santa parcel', tomorrow: 'Naalaikku paper', paper: 'Paper padi, 60 seconds thaan', canteen: 'Anna, oru tea!', board: 'Board la enna irukku?', pens: 'Pen fight podalaama?', sit: 'Konjam ukkaaru', horn: 'Horn adi', pattani: 'Bora Sir kitta pesu', 'wear-id': 'ID podu & button up', feed: 'Biscuit ku kudu', pat: 'Biscuit ah thadavu', league: 'Ground League ku sign up', wish: 'Oru Wish Star eththu', bell: 'Christmas Bell adi', rain: 'Mazhai pannunga, Bhai!', petition: 'Petition podunga', classroom: 'Class ku po', directory: 'Room enga nu paaru', lift: 'Lift la po', cricket: 'Super Over adi', ride: 'Cycle eduthukko', rush: 'Campus Ride ku kelambu', 'get-off': 'Cycle la irundhu irangu', 'hop-on': 'Pinnaadi eru da!', 'hop-off': 'Keela irangu', 'sleigh-board': 'Santa Sleigh la eru!', 'sleigh-again': 'Innoru round! ✨', 'sleigh-off': 'Irangu', 'sleigh-gift': 'Gift poadu 🎁', celebrate: '🎆 Kondaadu!', postcard: 'Oru postcard edu', pongal: 'Pongalo Pongal sollu! 🌾' },
     controls: { walk: 'nada', run: 'pidichu odu, bell adichaachu', toggle: 'odite iru', jump: 'jump', look: 'suthi paaru', view: 'view maathu' },
     pace: { walk: 'Nada', run: 'Odu', hint: 'Nada illa odu. R maathum; Shift pidicha odum' },
     jump: 'Jump',
@@ -2889,7 +3027,7 @@ const LOCAL: Copy = {
   play: {
     now: 'Ippo aadalaam',
     places: 'Edangal',
-    names: { pens: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge', tree: 'Christmas Tree', postcard: 'Postcard Spot' },
+    names: { pens: 'Pen Fight', league: '1v1 League', dodge: 'Bench Dodge', tree: 'Christmas Tree', postcard: 'Postcard Spot', rush: 'Campus Ride' },
     meet: (name) => `${name} ku hi sollu`,
     close: 'Hint podhum',
   },
@@ -3231,7 +3369,7 @@ const LOCAL: Copy = {
     hudEdit: {
       title: 'Custom HUD',
       hint: 'Edhu venaalum drag pannu. Tap panna size, opacity maathalaam.',
-      controls: { stick: 'Joystick', splash: 'Splash', jump: 'Jump', duck: 'Kuni', desk: 'Desk', zoom: 'Zoom', gear: 'Gear bar', map: 'Mini-map' },
+      controls: { stick: 'Joystick', splash: 'Splash', jump: 'Jump', duck: 'Kuni', desk: 'Desk', zoom: 'Zoom', dash: 'Dash', gear: 'Gear bar', map: 'Mini-map' },
       size: 'Size',
       opacity: 'Opacity',
       presets: { thumbs: '2-Thumb Default', claw: '3-Finger Claw' },
@@ -3261,7 +3399,9 @@ const LOCAL: Copy = {
       crouch: 'Kuni',
       stand: 'Ezhundhu',
       splash: 'Splash',
-      keys: 'Click: splash · Right-click: zoom · 1 2 3 illa wheel: gear · E illa Q: desk · C: kuni · Space: jump · F pudichu: Proxy · V: view',
+      keys: 'Click: splash · Right-click: zoom · 1 2 3 illa wheel: gear · X: dash · E illa Q: desk · C: kuni · Space: jump · F pudichu: Proxy · V: view',
+      dash: 'Dash',
+      calls: { double: 'Double dhool!', triple: 'Triple mass!', monsoon: 'Adai mazhai!', roll: 'Semma form!', spotless: 'Oru kara illa!' },
       views: { third: 'Shoulder', first: 'Kannu' },
       zoom: 'Zoom',
       jump: 'Jump',
@@ -4244,6 +4384,86 @@ const LOCAL: Copy = {
     home: { title: 'Biscuit canteen ku poiduchu', body: 'Innoru snack vaangi kudutha thirumbi varum.' },
     horn: { title: 'Biscuit um horn ku reply!', body: 'Bora Sir car ku rendu bark. Full competition.' },
     whistle: { title: 'Whistle sound ku Biscuit bayandhuduchu', body: 'Kaadhu keezha, un kaal pinnaadi olinjukkuchu.' },
+  },
+  look: {
+    open: 'Look ah maathu',
+    note: 'Shirt, pattern, hair ellaam. Original eppovum oru tap la thirumbum.',
+    standFirst: 'Mudhalla ezhundhiru, apparam look maathalaam.',
+    title: 'Un Look',
+    dragTouch: 'Suthi paakka screen ah izhu',
+    dragMouse: 'Suthi paakka picture ah izhu',
+    tabs: { sets: 'Set', shirt: 'Shirt', trousers: 'Pant', hair: 'Mudi', extras: 'Extra' },
+    groups: { colour: 'Colour', pattern: 'Design', second: 'Rendaavadhu colour', cut: 'Cutting', cap: 'Cap colour', bag: 'Bag colour' },
+    presets: { og: 'Original', freshers: 'Freshers Day', match: 'Match Day', checks: 'Kattam Shirt', night: 'Night Aandhai', kaapi: 'Filter Kaapi', beach: 'Rock Beach', topper: 'First Bench' },
+    weaves: { plain: 'Plain', hoops: 'Kodu', pin: 'Nool kodu', checks: 'Kattam', band: 'Nenju patti', split: 'Paadhi paadhi', jersey: 'Jersey' },
+    cuts: { og: 'Original', big: 'Periya mudi', quiff: 'Mela thookku', short: 'Summer cut' },
+    colours: LOOK_COLOURS,
+    heroOnly: (look) => `Design, cutting, extra ellaam ${look} look ku mattum thaan. Profile card la adha select pannu.`,
+    original: 'Original',
+    surprise: 'Edhaavadhu podu',
+    done: 'Super, podhum',
+  },
+  ride: {
+    name: 'Campus Ride',
+    curtain: { sub: 'Mani 8:25. Bell 8:30 ku!', back: 'Campus ku thirumbi' },
+    pick: {
+      title: '8:25 Rush',
+      sub: 'Nee dhaan driver. Arrow paathu stop ku po, seconds thirumba kidaikum. Vandi pakkathula nuzhanju po, points! Idicha time pogum.',
+      choose: 'Edhula poga pora?',
+      vehicles: { scooter: { name: 'Scooter', line: 'Saanju thirumbum. Endha gap layum nuzhaiyum.' }, auto: { name: 'Auto', line: 'Weight vandi, rendu wheel la nikkum. Points ×1.5.' } },
+      view: { first: 'View: un kannula', chase: 'View: pinnaadi irundhu' },
+      best: (n) => `Best ${n.toLocaleString('en-IN')}`,
+      start: 'Kelambu!',
+    },
+    leave: 'Podhum',
+    hud: { bell: 'Bell ku innum evlo second', metres: (n) => `${n} m`, gas: 'Po', boost: 'Boost', brake: 'Brake', reverse: 'Reverse', horn: 'Horn', view: 'View maathu', reset: 'Road la vidu' },
+    cues: { straight: 'Nera po', left: 'Left la thirumbu', right: 'Right la thirumbu', 'bear-left': 'Left pakkam po', 'bear-right': 'Right pakkam po', back: 'Vandi ah thiruppu', road: 'Road ku vaa', here: 'Gate ulla po', now: 'Ippo!' },
+    keys: 'W po · A D thiruppu · S brake, reverse · Space boost · H horn · R road ku · V view',
+    touchHint: 'Left viral thiruppum, right viral ottum',
+    stations: { arch: 'Arch Gate', plaza: 'Globe Yard', mainGate: 'Main Gate', apj: 'APJ Space', eastRoad: 'East Road', auditorium: 'Auditorium', canteen: 'Canteen', parking: 'West Parking', nandhini: 'Nandhini Canteen', porch: 'Main Block Steps' },
+    errands: {
+      arch: ['Bus la vandha friend ah yethu', 'Arch la parcel vaangu', 'Chief guest ku poochendu kondu vaa'],
+      plaza: ['Record ku print-out', 'Drone team ku battery', 'Kadan vaangina kudai kudu'],
+      mainGate: ['8:30 attendance podu', 'ID card check pannu', 'Late aana friend ah irakku'],
+      apj: ['Project file submit pannu', 'Poster roll kudu', 'Lab manual thirumba kudu'],
+      eastRoad: ['Team ku cricket kit', 'First year ku lab coat', 'Bus driver Anna ku charger'],
+      auditorium: ['Show ku mic kondu po', 'Dance team ku costume', 'Stage ku extension box'],
+      canteen: ['Last bench ku rendu tea', '₹500 ku chillarai', 'Theerura munnaadi rendu puffs'],
+      parking: ['Kadaisi parking slot ah pudi', 'Bora Sir spare key ah vechudu', 'Extra helmet ah kudu'],
+      nandhini: ['Hostel ku thayir packet', 'Team ku idli parcel', 'HOD ku nei mysore pak'],
+      porch: ['First hour ku munnaadi lab record', 'Buddha ku fresh ah poo', 'Principal marandha file ah kudu'],
+    },
+    done: {
+      arch: ['Friend yeriyaachu!', 'Parcel vandhaachu!', 'Poochendu fresh ah irukku!'],
+      plaza: ['Print-out kuduthaachu!', 'Battery reached!', 'Kudai kuduthaachu!'],
+      mainGate: ['Attendance pottaachu!', 'ID check aachu!', 'Correct time la irakkiyaachu!'],
+      apj: ['Project submit aachu!', 'Poster reached!', 'Manual kuduthaachu!'],
+      eastRoad: ['Kit reached!', 'Lab coat kuduthaachu!', 'Charge yerudhu!'],
+      auditorium: ['Mic check, one two!', 'Costume reached!', 'Stage la current vandhaachu!'],
+      canteen: ['Oru sottu kooda sindhala!', 'Chillarai kedachuduchu!', 'Puffs innum soodu!'],
+      parking: ['Slot kedachuduchu!', 'Key vechaachu. Sir ku theriyaadhu!', 'Helmet kuduthaachu!'],
+      nandhini: ['Thayir reached!', 'Idli innum soodu!', 'HOD sirichittaar!'],
+      porch: ['Record la sign vaangiyaachu!', 'Poo vechaachu!', 'File bathirama reached!'],
+    },
+    calls: {
+      go: 'Odu!',
+      near: ['Pakkathula!', 'Romba pakkam!', 'Mudi alavu gap!'],
+      oncoming: 'Edhirla vandhavan escape!',
+      seconds: (n) => `+${n} sec`,
+      bump: { scooter: 'Sorry Boss! −3 sec', auto: 'Auto Anna moraikkiraar! −3 sec', car: 'Bumper pochu! −3 sec', bus: 'Bus kitta mudiyuma? −3 sec', bike: 'Paathu paathu! −3 sec', cycle: 'Mella po da! −3 sec' },
+      wall: 'Suvaru nagaraadhu Boss!',
+      air: 'Parandhutta!',
+      low: 'Bell ku pathu second!',
+      over: 'Bell adichaachu!',
+    },
+    ranks: {
+      absent: { stamp: 'Absent', line: 'Bell jeyichuduchu. Modhal stop aavadhu pudi, attendance kidaikum.' },
+      late: { stamp: 'Late', line: 'Pinnaadi kadhavu vazhiya entry. Register paathuduchu.' },
+      proxy: { stamp: 'Proxy', line: 'Friend “present sir” nu sollitaan. Samaalichaachu.' },
+      present: { stamp: 'Present', line: 'Correct time. Helmet hair style oda entry!' },
+      full: { stamp: '100%', line: 'Bell ku munnaadi, register la modhal peru. Mass!' },
+    },
+    card: { title: '8:30, register moodiyaachu', best: (n) => `Best ${n.toLocaleString('en-IN')}`, newBest: 'Pudhu best!', stops: 'Stops', near: 'Nuzhanjadhu', chain: 'Best chain', again: 'Innoru round' },
   },
   classroom: {
     name: 'Main Block Classroom',

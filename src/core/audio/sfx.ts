@@ -399,12 +399,27 @@ class Sfx {
     if (big) this.ping(240, 0.09, 0.06, 0, 'sine', 120);
   }
 
-  /** Your splash found someone: a small bright tick */
-  marker(): void {
+  /** Your splash found someone: a small bright tick, a step higher with every hit that runs on (`hits`, combatFeel.ts) */
+  marker(hits = 1): void {
+    const up = Math.pow(2, Math.min(12, Math.max(0, hits - 1)) / 14);
     // a short pop under the tick, so a landed splash is felt as well as seen at the crosshair
-    this.burst(1700, 1.1, 0.03, 0.22);
-    this.ping(2300, 0.035, 0.05, 0, 'triangle');
-    this.ping(3100, 0.03, 0.03, 0.03, 'triangle');
+    this.burst(1700 * up, 1.1, 0.03, 0.22);
+    this.ping(2300 * up, 0.035, 0.05, 0, 'triangle');
+    this.ping(3100 * up, 0.03, 0.03, 0.03, 'triangle');
+  }
+
+  /** The dash: a short rush of air and the shoes biting the clay */
+  dash(): void {
+    this.burst(900, 0.7, 0.2, 0.12);
+    this.burst(2400, 1.6, 0.09, 0.05, 0.02);
+    this.burst(320, 0.9, 0.06, 0.12, 0, 'lowpass');
+  }
+
+  /** A streak called out: a quick run up, brighter the longer the chain (2, 3, 4...) */
+  streak(level: number): void {
+    const notes = [523, 659, 784, 1047, 1319].slice(0, Math.max(2, Math.min(5, level + 1)));
+    notes.forEach((f, i) => this.ping(f, 0.13, 0.075, i * 0.065, 'triangle'));
+    this.ping(notes[notes.length - 1] * 2, 0.22, 0.035, notes.length * 0.065, 'sine');
   }
 
   /** Soaked through: three falling notes, more "oops" than anything */

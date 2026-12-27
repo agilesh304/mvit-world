@@ -11,6 +11,7 @@ import { PLAYER_SPAWN, detectDistrict, type DistrictZone } from './core/world/la
 import { Player, type TeleportCommand } from './core/controller/Player';
 import { nextCameraMode, nextLeagueCameraMode, parseCameraMode, type CameraMode } from './core/controller/viewModes';
 import { leagueAim } from './core/league/leagueLive';
+import { keepLeagueView, readLeagueView } from './core/league/combatFeel';
 import { MobileControls } from './core/controller/MobileControls';
 import { thumbStick } from './core/controller/sprintStick';
 import { CampusNPCs } from './core/npcs/CampusNPCs';
@@ -114,6 +115,9 @@ import type { ActivityResult } from './core/activities/types';
 import { Cutscene } from './ui/cutscene/Cutscene';
 import { groundLeague, GROUND_LEAGUE_ID } from './core/league/groundLeague';
 import { classroom, CLASSROOM_ID } from './core/classroom/classroom';
+import { RIDE_ID, RIDE_PAID, campusRide, type RideOptions } from './core/ride/campusRide';
+import { RIDE_ARRIVAL, RIDE_SHADOW, RIDE_STAND } from './core/ride/stand';
+import { rideActs, rideReady } from './core/ride/rideLive';
 import { classActs, classReady, classView, dodgeHud, type ClassOptions } from './core/classroom/classroomState';
 import type { DodgeDuelSetup } from './core/classroom/dodgeDuelNet';
 import { LOOPBACK_ROOM } from './core/classroom/duelLoopback';
@@ -138,12 +142,16 @@ import { ARENA_SHADOW, CURTAIN, LEAGUE_RETURN, TEAM_COLOURS, spawnPose } from '.
 import { arenaReady, type CurtainPhase, type LeagueOptions } from './core/league/leagueState';
 import { leaguePalette } from './core/league/leaguePalette';
 import { LeagueLobby } from './ui/league/LeagueLobby';
-import { LeagueCurtain } from './ui/league/LeagueCurtain';
+import { LeagueCurtain, type CurtainScene } from './ui/league/LeagueCurtain';
 import { LeagueHUD } from './ui/league/LeagueHUD';
 import { HudEditor } from './ui/league/HudEditor';
 import { TitleScreen } from './ui/title/TitleScreen';
 import { titleShot, titleStage } from './core/scenic/titleShot';
 import { cameraShot } from './core/controller/cameraShot';
+import { LookStudio } from './core/scenic/LookStudio';
+import { LookSheet } from './ui/LookSheet';
+import { playerLookNow } from './core/characters/heroLook';
+import { packLook, shirtOf } from './core/data/look';
 import { BootProbe } from './ui/title/BootProbe';
 import { startVoteSync } from './core/data/voteSync';
 import { hudEditing } from './core/league/hudLayout';
@@ -190,13 +198,13 @@ import { ARREARS, ARREARS_ID, SLIP_IDS, arrearsCaught } from './core/activities/
 import { arrearRun, arrearsOf } from './core/activities/arrearRun';
 import { proxySky } from './core/scene/proxySky';
 import { newYear, nyHere, nyLocal, nyMoment, nyPhase, rehearse, watchNyPhase } from './seasons/newYear/bridge';
-import { NY, REHEARSAL, nyLive as nyPartyOn } from './seasons/newYear/schedule';
+import { NY, REHEARSAL, nyLive as nyPartyOn, nyTarget } from './seasons/newYear/schedule';
 import { LANTERN, NyLimiter, crackerSpot } from './seasons/newYear/sky';
 import { pongal, pongalPlace } from './seasons/pongal/bridge';
 import { CHEER_SECONDS, palanAt, pongalDayAt, pongalYearAt } from './seasons/pongal/days';
 import { countLantern } from './core/data/lanterns';
 import { livePlayer } from './core/controller/livePlayer';
-import { PLAYER_REST_HEIGHT } from './core/characters/AvatarKit';
+import { HAND_SKIN, PLAYER_REST_HEIGHT } from './core/characters/AvatarKit';
 import { serverNow, syncServerClock } from './core/net/serverClock';
 import { DUEL_JOIN_MS, DUEL_LEFT_MS, hostDuel, joinDuel, joinRoom, pickSeat, squad, squadClose, squadReset, startSquadMatch, validCode } from './core/league/squad';
 import { duelSelf, duels } from './core/duel/duelLive';
@@ -289,7 +297,18 @@ export function App() {
   const [selectedNpc, setSelectedNpc] = useState<CampusNPC | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>(() => parseCameraMode(TEST_PARAMS.get('view')));
   /** In a Ground League match only Shoulder and Eyes: the view key and button toggle the two */
-  const cycleCameraMode = useCallback(() => setCameraMode((m) => (leagueRef.current ? nextLeagueCameraMode(m) : nextCameraMode(m))), []);
+  const cycleCameraMode = useCallback(
+    () =>
+      setCameraMode((m) => {
+        if (!leagueRef.current) return nextCameraMode(m);
+        const next = nextLeagueCameraMode(m);
+        keepLeagueView(next); // the next match opens the same way (combatFeel.ts)
+        return next;
+      }),
+    []
+  );
+  /** The campus's own view, back after a match (which opens in Eyes, or whichever view this player last chose there) */
+  const campusView = useRef<CameraMode>('third');
   const [teleportCmd, setTeleportCmd] = useState<TeleportCommand | null>(null);
   const [telemetry, setTelemetry] = useState<DebugTelemetry>({
     fps: 60,
@@ -439,6 +458,7 @@ export function App() {
       if (which === 'petition') return sheruActs.current.petition();
       if (which === 'canteen') return openCanteen();
       if (which === 'classroom') return classroomRef.current.enter();
+      if (which === 'rush') return rideRef.current.enter();
       if (which === 'cricket') return cricketRef.current();
       if (which === 'postcard') return postcardRef.current();
       if (which === 'ride') return cycleActs.current.mount();
@@ -522,9 +542,17 @@ export function App() {
   const [curtain, setCurtain] = useState<CurtainPhase>('off');
   const [curtainBack, setCurtainBack] = useState(false);
   /** Whose card the curtain shows: Ground League's or the classroom's */
-  const [curtainScene, setCurtainScene] = useState<'league' | 'class' | 'hall'>('league');
+  const [curtainScene, setCurtainScene] = useState<CurtainScene>('league');
+  /** The look editor (ui/LookSheet.tsx): the player in front of the lens on campus. What the others see is sent once it closes, not at every tap */
+  const [lookOpen, setLookOpen] = useState(false);
+  const ownLook = useStore(playerLookNow);
+  const [sentLook, setSentLook] = useState(() => packLook(playerLookNow.get()));
+  useEffect(() => {
+    if (!lookOpen) setSentLook(packLook(ownLook));
+  }, [lookOpen, ownLook]);
+  const closeLook = useCallback(() => setLookOpen(false), []);
   /** A window, the cut-scene or the curtain covers the campus: the player waits and the HUD steps aside */
-  const busy = spawnModalOpen || openWindow !== null || cutOn || curtain !== 'off';
+  const busy = spawnModalOpen || lookOpen || openWindow !== null || cutOn || curtain !== 'off';
   // Windows, matches and benches let go of the thumb stick in MobileControls, the map in CampusHUD. A student's card does it here
   useEffect(() => {
     if (selectedNpc) thumbStick.release();
@@ -602,6 +630,8 @@ export function App() {
   const classOn = session?.plugin.id === CLASSROOM_ID;
   /** The MVIT Auditorium has the screen (core/auditorium): its Culturals evening, its overlay, the curtain's hall card */
   const hallOn = session?.plugin.id === HALL_ID;
+  /** The Campus Ride has the screen (core/ride): the campus in its 8:25 light, the chase music, one shadow square over all of the route */
+  const rideOn = session?.plugin.id === RIDE_ID;
   /** Ground League's Squad Lobby is up on the pitch (before a match, or back from one) */
   const room = useStore(squad);
   const lobbyOn = leagueOn && room.phase === 'lobby';
@@ -613,6 +643,7 @@ export function App() {
   const nightPalette = useMemo(() => leaguePalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   const classPalette = useMemo(() => classroomPalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
   const stagePalette = useMemo(() => hallPalette(activeSeason.palettePatch), [activeSeason.palettePatch]);
+  const ridePalette = useMemo(() => buildWorldPalette('08:25', activeSeason.palettePatch), [activeSeason.palettePatch]);
   /** The live title screen at the gate, before the first arrival: at night unless the URL names an hour */
   const titleOn = spawnModalOpen && !hasArrived;
   // A newer build (core/pwa/updateCheck.ts, no service worker): one clean reload while still on the title screen (nothing started, nothing
@@ -627,7 +658,7 @@ export function App() {
     return run.stop;
   }, [updateFound]);
   const titlePalette = useMemo(() => buildWorldPalette(timeParam ?? TITLE_HOUR, activeSeason.palettePatch), [timeParam, activeSeason.palettePatch]);
-  const worldPalette = leagueOn ? nightPalette : classOn ? classPalette : hallOn ? stagePalette : titleOn ? titlePalette : palette;
+  const worldPalette = leagueOn ? nightPalette : classOn ? classPalette : hallOn ? stagePalette : rideOn ? ridePalette : titleOn ? titlePalette : palette;
   // The windows wake by the live IST clock, not the hour the page loaded at (that froze a few rooms mid-blink for good). Only on the live
   // palette: `?time=`, the films, the title's night and the arena keep their own hour's wake. A uniform, no React state; every 5 s also
   // puts it back after a scene rebuild re-applies the palette
@@ -683,6 +714,7 @@ export function App() {
     (plugin: ActivityPlugin) => {
       if (plugin.id === GROUND_LEAGUE_ID) return league.current.enter();
       if (plugin.id === HALL_ID) return hallRef.current.enter();
+      if (plugin.id === RIDE_ID) return rideRef.current.enter();
       if (plugin.lobby) return setOpenWindow(plugin.lobby);
       if (plugin.id === ARREARS_ID) return startArrears.current();
       standUp();
@@ -961,7 +993,7 @@ export function App() {
   // The world's soundscape (audio/worldAmbience.ts): breeze and birds by day, crickets after dusk with chimes at APJ Space at Christmas, the
   // crowd and the drum in Ground League. A bench and the cut-scene have their own
   const partNow = dayPartOf(hour);
-  const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : leagueOn ? 'arena' : asleep ? null : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
+  const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : leagueOn ? 'arena' : rideOn ? 'day' : asleep ? null : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
   useWorldAmbience(worldScene);
   useEffect(() => {
     setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0);
@@ -1044,9 +1076,9 @@ export function App() {
   useVisit({ arrived: hasArrived, district: district.id === 'avenue' ? 'entrance' : district.id, indoors, plugin: session?.plugin.id ?? null, fast: lowSpec, local: vibe === 'local', mobile: quality.isMobile });
   const onCampus = hasArrived && !searchParams.has('solo') && !emoteDemo;
   useEffect(() => {
-    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, chat: 1, duel: 1, dodge: 1 });
+    if (onCampus) joinCampus({ name: profile.name, dept: profile.dept, colour: profile.color, style: profile.style, skin: heroEnabled() ? 0 : 1, wear, ...(sentLook ? { look: sentLook } : {}), chat: 1, duel: 1, dodge: 1 });
     else leaveCampus();
-  }, [onCampus, profile, wear]);
+  }, [onCampus, profile, wear, sentLook]);
   useEffect(() => {
     setCampusAway(asleep);
   }, [asleep]);
@@ -1528,6 +1560,22 @@ export function App() {
   const celebrateRef = useRef(celebrate);
   celebrateRef.current = celebrate;
   const onCelebrate = useCallback((pick: CelebratePick) => celebrateRef.current(pick), []);
+  // `?cine=1`: a film lights a sparkler, raises a glass, reacts and lets a sky of lanterns go at an exact frame (`__cine.cue`)
+  useEffect(() => {
+    if (!CINE) return;
+    for (const kind of ['sparkler', 'cheer', 'rocket', 'pot', 'chakkar'] as const) cineStage.cues[kind] = () => void celebrateRef.current({ kind });
+    for (const kind of EMOTE_KINDS) cineStage.cues[`emote-${kind}`] = () => void startEmote(kind);
+    cineStage.midnight = () => {
+      const { now } = nyMoment();
+      return (nyTarget(now) - now) / 1000;
+    };
+    cineStage.cues.lanterns = () => {
+      for (let i = 0; i < 12; i++) {
+        const [a, r] = [i * 2.4, 2.2 + i * 0.8];
+        window.setTimeout(() => newYear.launch('lantern', livePlayer.x + Math.sin(a) * r, livePlayer.y + 1.2, livePlayer.z + Math.cos(a) * r, false), i * 240);
+      }
+    };
+  }, []);
   newYear.news = (n) => {
     if (n.type === 'show') {
       if (n.world && roaming) trackAction('world');
@@ -1829,7 +1877,7 @@ export function App() {
         title: titleOn,
         quiet: cutOn,
         league: leagueOn,
-        chase: ptWarning === 'chase' || session?.plugin.id === PT_LAP_ID,
+        chase: ptWarning === 'chase' || rideOn || session?.plugin.id === PT_LAP_ID,
         watch: ptWarning === 'patrol' || ptWarning === 'night' || ptWarning === 'rounds',
         lounge: (inLounge && roaming) || hallOn,
         classroom: classOn ? classMood : undefined,
@@ -2125,7 +2173,12 @@ export function App() {
       setSpot(null);
       const options: LeagueOptions = { highDetail: quality.highDetail, shadows: quality.shadows, team: 'blue', slot: 0, ...leagueShotOptions() };
       // the match is a shooter: Shoulder or Eyes only (a drone kept only when the URL asks for the overview, for the shots)
-      setCameraMode((m) => (m === 'first' || (m === 'drone' && TEST_PARAMS.get('view') === 'drone') ? m : 'third'));
+      setCameraMode((m) => {
+        if (!leagueRef.current) campusView.current = m;
+        const asked = TEST_PARAMS.get('view'); // the shots
+        if (asked) return m === 'first' || (m === 'drone' && asked === 'drone') ? m : 'third';
+        return readLeagueView();
+      });
       const pitch = Number(searchParams.get('pitch'));
       leagueAim.startPitch = searchParams.has('pitch') && Number.isFinite(pitch) ? pitch : 0.06;
       start(groundLeague, options);
@@ -2145,6 +2198,7 @@ export function App() {
     curtainAfter(CURTAIN.close, () => {
       setCurtain('held');
       finish({ outcome: 'left' });
+      setCameraMode(campusView.current);
       squadClose();
       movePlayer(LEAGUE_RETURN.position, LEAGUE_RETURN.yaw, true);
       openCurtainWhen(() => !arenaReady.get() && near(LEAGUE_RETURN.position[0], LEAGUE_RETURN.position[2]));
@@ -2342,6 +2396,52 @@ export function App() {
   const hallRef = useRef({ enter: enterHall, leave: leaveHall });
   hallRef.current = { enter: enterHall, leave: leaveHall };
   hallActs.leave = () => hallRef.current.leave();
+  // ---- The Campus Ride (core/ride), from the stand by the Main Gate: the same curtain. The campus stays, in its morning light, and the ride borrows
+  // the camera; leaving sets the player down at the stand. A ride of three stops or more pays once a day, on the way out
+  const enterRide = (stage: Partial<RideOptions> = {}) => {
+    if (swapping.current || asleepRef.current || onStage.current) return;
+    swapping.current = true;
+    thumbStick.release();
+    sfx.unlock(); // inside a tap or a key press
+    fullscreenOnTouch(touchHints);
+    setSelectedNpc(null);
+    setOpenWindow(null);
+    standUp();
+    setCurtainScene('ride');
+    setCurtainBack(false);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      if (sessionRef.current && sessionRef.current.plugin.id !== RIDE_ID) finish({ outcome: 'lost', reason: 'travel' }); // an errand does not come along
+      if (dog.following) dog.sendHome(); // Biscuit does not ride
+      liveNpcPositionsRef.current = [];
+      setNearestNpc(null);
+      setDogNear(false);
+      setWatched(false);
+      setSpot(null);
+      const options: RideOptions = { shadows: quality.shadows, touch: quality.isTouchDevice || forceTouch, shirt: shirtOf(playerLookNow.get(), profile.style, profile.color), skin: HAND_SKIN, ...stage };
+      start(campusRide, options);
+      openCurtainWhen(() => rideReady.get());
+    });
+  };
+  const leaveRide = () => {
+    if (swapping.current || sessionRef.current?.plugin.id !== RIDE_ID) return;
+    swapping.current = true;
+    thumbStick.release();
+    setCurtainScene('ride');
+    setCurtainBack(true);
+    setCurtain('closing');
+    curtainAfter(CURTAIN.close, () => {
+      setCurtain('held');
+      const passed = sessionRef.current?.memory.passed === true;
+      finish(passed ? { outcome: 'won', seconds: RIDE_PAID.seconds } : { outcome: 'left' });
+      movePlayer([...RIDE_ARRIVAL], Math.atan2(RIDE_ARRIVAL[0] - RIDE_STAND.x, RIDE_ARRIVAL[2] - RIDE_STAND.z), true);
+      openCurtainWhen(() => !rideReady.get() && near(RIDE_ARRIVAL[0], RIDE_ARRIVAL[2]));
+    });
+  };
+  const rideRef = useRef({ enter: enterRide, leave: leaveRide });
+  rideRef.current = { enter: enterRide, leave: leaveRide };
+  rideActs.leave = () => rideRef.current.leave();
   // ---- Gully Cricket: Super Over (core/activities/superOver): at the batter's stumps on the Sports Ground's strip, if nothing else runs
   const cricketRef = useRef(() => {});
   cricketRef.current = () => {
@@ -2633,6 +2733,7 @@ export function App() {
         setOpenWindow('nodues');
       });
     if (win === 'profile') later(1500, () => setSpawnModalOpen(true));
+    if (win === 'look') later(1500, () => setLookOpen(true));
     if (bench) {
       const [x, y, z] = standSpot(bench);
       later(1000, () => movePlayer([x, y + 1.0, z], bench.yaw, true));
@@ -2689,9 +2790,22 @@ export function App() {
       if (!at) later(1000, () => movePlayer([x, 1.1, z], 0, true));
       later(1400, () => whenAt(at ? at[0] : x, at ? at[1] : z, () => hallRef.current.enter()));
     }
-    // `?curtain=class|league|hall`: the swap's curtain, held shut over the campus (for the shots)
+    // `?play=ride`: straight to the Campus Ride's choice of vehicle; `&go=1` off at once, `&vehicle=auto`, `&seen=chase` from behind, `&seed=7` the same
+    // traffic every time, `&rider=bot` ridden by itself (no score, no coins), `&bell=300` a longer clock
+    if (play === 'ride') {
+      const num = (k: string) => (searchParams.has(k) && Number.isFinite(Number(searchParams.get(k))) ? Number(searchParams.get(k)) : undefined);
+      const vehicle = searchParams.get('vehicle');
+      const seen = searchParams.get('seen');
+      later(1400, () =>
+        rideRef.current.enter({
+          autostart: searchParams.get('go') === '1', bot: searchParams.get('rider') === 'bot', seed: num('seed'), bell: num('bell'),
+          ...(vehicle === 'auto' || vehicle === 'scooter' ? { vehicle } : {}), ...(seen === 'chase' || seen === 'first' ? { view: seen } : {}),
+        })
+      );
+    }
+    // `?curtain=class|league|hall|ride`: the swap's curtain, held shut over the campus (for the shots)
     const shut = searchParams.get('curtain');
-    if (shut === 'class' || shut === 'league' || shut === 'hall')
+    if (shut === 'class' || shut === 'league' || shut === 'hall' || shut === 'ride')
       later(1500, () => {
         setCurtainScene(shut);
         setCurtain('held');
@@ -2906,7 +3020,7 @@ export function App() {
             showSatelliteOverlay={showSatelliteOverlay}
             drone={cameraMode === 'drone'}
             hibernate={shell}
-            shadowPin={leagueOn ? ARENA_SHADOW : null}
+            shadowPin={leagueOn ? ARENA_SHADOW : rideOn ? RIDE_SHADOW : null}
           />
 
           {!asleep && <LiveLayer liveNpcPositionsRef={liveNpcPositionsRef} onNear={setWaveTarget} />}
@@ -2964,6 +3078,7 @@ export function App() {
           )}
 
           {seat && <SeatScene seat={seat} />}
+          {lookOpen && <LookStudio />}
 
           <Player
             cameraMode={cameraMode}
@@ -3233,6 +3348,7 @@ export function App() {
         onToggleId={toggleId}
         onBuyWear={buyWearable}
         onToggleWear={toggleWearable}
+        onLook={seat || riding || pillion || onSleigh || immersive ? null : () => setLookOpen(true)}
         open={spawnModalOpen && hasArrived}
         initialProfile={profile}
         seasonBadge={activeSeason.badgeText}
@@ -3244,6 +3360,8 @@ export function App() {
           setHasArrived(true);
         }}
       />
+
+      {lookOpen && <LookSheet style={profile.style} progress={progress} onBuy={buyWearable} onToggle={toggleWearable} onClose={closeLook} isTouchDevice={quality.isTouchDevice || forceTouch} />}
 
       <DebugOverlay
         enabled={debugEnabled}

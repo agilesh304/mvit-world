@@ -1,6 +1,7 @@
 import { groundLeague } from '../league/groundLeague';
 import { classroom } from '../classroom/classroom';
 import { auditoriumStage } from '../auditorium/hall';
+import { campusRide } from '../ride/campusRide';
 import { superOver } from './superOver';
 import { lostElephant } from './lostElephant';
 import { oruKal } from './oruKal';
@@ -22,6 +23,7 @@ const soon = (id: string, title: ActivityPlugin['title'], pitch: ActivityPlugin[
 
 const ACTIVITIES: ActivityPlugin[] = [
   penFight,
+  campusRide,
   arrearRun,
   teaRun,
   lostElephant,

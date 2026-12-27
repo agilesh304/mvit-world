@@ -23,6 +23,7 @@ import { applySnapshot, easeGuest, newNetTargets, snapshotOf } from './matchNet'
 import { netDrops, remoteInputs, sendInput, sendSnapshot, snapInbox, squad, squadToLobby, startSquadMatch, type LeagueSetup } from './squad';
 import { leagueAim, leagueBody, leagueInput, leagueMove, leagueView, lookBy, pointerLock, type IncomingSplash, type LeagueMove, type MatchFeedLine, type MatchView } from './leagueLive';
 import type { LeagueOptions } from './leagueState';
+import { addPop, callout, dash, dashReady, handFeel, inkOnGlass, jolt, kickHands, newPops, newStreak, popAge, popLabels, reticle, soakCall, soakPop, stepPops, streakLost, type PopState } from './combatFeel';
 import { BVH_OPTIONS } from '../world/bvhOptions';
 
 /** The capsule's middle floats this far above the feet (AvatarKit's PLAYER_REST_HEIGHT) */
@@ -42,6 +43,38 @@ const CRATE_NOTICE_SECONDS = 3;
 const ARM_HOLD = 0.2;
 
 const _dir = new THREE.Vector3();
+const _pop = new THREE.Vector3();
+
+/** The numbers that float off whoever you splashed: the HUD's own labels (MatchHUD), put over the picture here every frame */
+function drawPops(s: PopState, camera: THREE.Camera, size: { width: number; height: number }, now: number): void {
+  stepPops(s, now);
+  for (let i = 0; i < popLabels.length; i++) {
+    const el = popLabels[i];
+    if (!el) continue;
+    const p = s.list[i];
+    const k = p ? popAge(p, now) : 1;
+    if (p) _pop.set(p.x, p.y + 0.42 + 0.7 * (1 - (1 - k) * (1 - k)), p.z).project(camera);
+    if (!p || _pop.z > 1 || Math.abs(_pop.x) > 1.1 || Math.abs(_pop.y) > 1.1) {
+      if (el.style.opacity !== '0') el.style.opacity = '0';
+      continue;
+    }
+    const said = `${p.id}:${p.hits}`;
+    if (el.dataset.said !== said) {
+      el.dataset.said = said;
+      el.textContent = p.soaked ? `${p.amount >= 1 ? `+${Math.round(p.amount)} ` : ''}💦` : `+${Math.max(1, Math.round(p.amount))}`;
+      el.className = `league-pop ${p.soaked ? 'league-pop-soak' : p.amount >= 40 ? 'league-pop-big' : ''}`;
+    }
+    // a bump with every hit that joins in, bigger as it grows, then it floats up and thins out
+    const since = now - p.at;
+    const bump = since < 0.14 ? 1 + 0.45 * (1 - since / 0.14) : 1;
+    const grow = 1 + Math.min(0.75, p.amount / 90);
+    // to one side of the crosshair, so it never covers what you aim at
+    const x = (_pop.x * 0.5 + 0.5) * size.width + 26 + (i % 2) * 8;
+    const y = (0.5 - _pop.y * 0.5) * size.height;
+    el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${(grow * bump).toFixed(3)})`;
+    el.style.opacity = k < 0.6 ? '1' : ((1 - k) / 0.4).toFixed(2);
+  }
+}
 
 /** One key per gear slot, in the HUD's order */
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3'] as const;
@@ -216,6 +249,8 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     outEvents: [] as MatchEvent[], snapAt: 0, inputAt: 0, deskLatch: false, fresh: true, nonce: -1, staged: false,
     /** until when the aiming arm stays up; the gear asked for, kept until the athlete holds it */
     armUntil: 0, lock: newLock(), locked: -1, wasPlaying: true, wantGear: null as MatchState['athletes'][number]['gear'] | null,
+    /** the numbers off your splashes, your streak, and what is called out (combatFeel.ts) */
+    pops: newPops(), streak: newStreak(), callId: 0, inkId: 0,
   });
 
   // a new match (Start, Play again, or the host's): everyone on their pads, the feed empty. A match already there when the scene mounted
@@ -229,7 +264,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     L.nonce = setup.nonce;
     if (first) return;
     leagueInput.crouch = options.duck === true;
-    Object.assign(L, { feed: [], landed: 0, soaked: 0, outEvents: [], fresh: true, incoming: [] });
+    Object.assign(L, { feed: [], landed: 0, soaked: 0, outEvents: [], fresh: true, incoming: [], pops: newPops(), streak: newStreak() });
     const me = box.current.m?.athletes[meId];
     const pose = spawnPose(me?.team ?? 'blue', me?.slot ?? 0);
     teleport(pose.position, pose.yaw, true);
@@ -272,7 +307,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
     };
   }, []);
 
-  // keys, as in a shooter on a laptop: 1 2 3 gear, E or Q the desk, C duck (Space jumps through the controller), F High-Five (held)
+  // keys, as in a shooter on a laptop: 1 2 3 gear, E or Q the desk, X dash, C duck (Space jumps through the controller), F High-Five (held)
   useEffect(() => {
     const keyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -281,6 +316,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       const slot = SLOT_KEYS.indexOf(e.code as (typeof SLOT_KEYS)[number]);
       if (slot >= 0) leagueInput.gearPick = GEAR_ORDER[slot];
       if (e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'KeyG') leagueInput.desk++;
+      if (e.code === 'KeyX') leagueInput.dash++;
       if (e.code === 'KeyC') leagueInput.crouch = !leagueInput.crouch;
       if (e.code === 'Space') leagueInput.crouch = false; // Jump always stands you up first
     };
@@ -304,6 +340,8 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
       leagueView.set(null);
       Object.assign(leagueInput, { fire: false, fireMouse: false, crouch: false, highFive: false, gearPick: null });
       Object.assign(leagueAim, { yaw: 0, pitch: 0, zoom: false });
+      callout.set(null);
+      inkOnGlass.set(null);
       cameraShot.current = null;
       for (const g of geometries.current.values()) g.dispose();
       geometries.current.clear();
@@ -465,6 +503,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           const a = m.athletes[e.who];
           if (!a) break;
           const mine = e.who === meId;
+          if (mine) kickHands(handFeel, e.gear);
           if (e.gear === 'paper' && (mine || near(a.x, a.z, 9))) sfx.twang();
           else if (e.gear === 'balloon' && (mine || near(a.x, a.z, 9))) sfx.lob();
           else if (e.gear === 'bottle' && (mine || near(a.x, a.z, 7)) && clock.elapsedTime - L.squirt > 0.12) {
@@ -474,11 +513,14 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           break;
         }
         case 'land':
-          if (e.by === meId) {
+          if (e.by === meId && e.who !== meId) {
             L.landed++;
-            sfx.marker();
+            sfx.marker(addPop(L.pops, e.who, e.amount, e.x, e.y, e.z, clock.elapsedTime).hits);
           }
           if (e.who === meId) {
+            jolt(handFeel, e.amount);
+            // ink on the glasses: a big splash, or the last one you can take
+            if (e.amount > 4 || me.clean < 25) inkOnGlass.set({ id: ++L.inkId, heavy: e.amount > 9, spot: L.inkId % 4, colour: SPLASH[me.splashedBy] });
             sfx.splat(e.amount > 10);
             sfx.buzz(18);
             // where it came from, as the view sees it: 0 straight ahead, positive to the right
@@ -500,8 +542,18 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           break;
         case 'soak':
           roamAmbience.cheer();
-          if (e.by === meId) sfx.tagged();
+          if (e.by === meId) {
+            sfx.tagged();
+            const w = m.athletes[e.who];
+            if (w) soakPop(L.pops, e.who, w.x, w.y + 1.3, w.z, clock.elapsedTime);
+            const call = soakCall(L.streak, clock.elapsedTime);
+            if (call) {
+              callout.set({ id: ++L.callId, kind: call });
+              sfx.streak(L.streak.chain > 1 ? L.streak.chain : 4);
+            }
+          }
           if (e.who === meId) {
+            streakLost(L.streak);
             L.soaked++;
             sfx.soaked();
             sfx.buzz(120);
@@ -542,6 +594,12 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           signalTask('league'); // Today on Campus: a match played to the end, won or not
           break;
       }
+    }
+    drawPops(L.pops, camera, size, clock.elapsedTime);
+    // the crosshair opens with the kick and closes again
+    if (reticle.el && Math.abs(handFeel.bloom - reticle.bloom) > 0.2) {
+      reticle.bloom = handFeel.bloom;
+      reticle.el.style.setProperty('--bloom', `${handFeel.bloom.toFixed(1)}px`);
     }
     // ---- the player's body and pace
     if (me.state === 'play' && (me.aim > 0 || input.fire || events.some((e) => e.kind === 'fire' && e.who === meId))) L.armUntil = clock.elapsedTime + ARM_HOLD;
@@ -625,6 +683,7 @@ export function MatchScene({ session, paused, teleport }: ActivitySceneProps) {
           picking: L.wantGear,
           desks: me.desks,
           deskReady: me.desks < MATCH.desk.charges ? 1 - me.deskClock / MATCH.desk.every : 1,
+          dashReady: Math.round(dashReady(dash) * 20) / 20,
           boost: Math.ceil(me.boost),
           crouch: me.crouch,
           zoom: leagueAim.zoom,

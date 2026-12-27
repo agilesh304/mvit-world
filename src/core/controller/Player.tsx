@@ -27,8 +27,10 @@ import { SKY_LOOK, skyLook, skyLookWanted } from './skyLook';
 import { FRONT_SIDESTEPS, THIN_COLLIDER, ViewRig, aimHeight, bodyFadeAt, eyeDirection, moveInCameraFrame, skyTilt, viewAim, viewPosition, VIEW_MODES, type CameraMode, type ViewParams } from './viewModes';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { useStore } from '../activities/store';
-import { leagueAim, leagueBody, leagueMove, lookBy } from '../league/leagueLive';
+import { leagueAim, leagueBody, leagueInput, leagueMove, lookBy } from '../league/leagueLive';
+import { DASH, FEEL, dash, handFeel, newDash, startDash, stepDash, stepHands } from '../league/combatFeel';
 import { TITLE_POSE, titleStage } from '../scenic/titleShot';
+import { lookStage } from '../scenic/lookStage';
 import { CINE } from '../../teaser/cine';
 import { TPS, clampPitch, newTpsFrame, settleLens, springArm, tpsCamera, type RayFn } from '../league/tpsCamera';
 import { SELFIE, cardLens, selfieDrag, selfieFacing, selfieFov, selfieLens, selfieOn, selfieRig, selfieZoom } from '../selfie/selfie';
@@ -40,6 +42,7 @@ import { SPACE, holdApart, keepOut, newSqueeze, squeezeStep, steerAround, touchi
 import { RIDER, bikeLive, bikeRoll, driveBike, stepRide } from '../world/bicycle';
 import { CARRIER, HOP, bikeUnder, carrierSeat, pairWith, pillionLive, solidOthers, stepOffSpot } from '../presence/pillion';
 import type { LivePerson } from '../presence/crowd';
+import { rideLive } from '../ride/rideLive';
 import { flightAt, newSleighPose, seatPlace, sleighLive, sleighNow, stepOffSpot as sleighStepOff, PAD as SLEIGH_PAD } from '../../seasons/christmas/sleighRide';
 
 export interface TeleportCommand {
@@ -283,6 +286,8 @@ export const Player: React.FC<PlayerProps> = ({
   const backSeat = useRef({ on: false, t: 0, from: new THREE.Vector3(), yaw: NaN });
   /** On Santa's sleigh (seasons/christmas/sleighRide.ts), the same way: the glide onto the seat, the sleigh's heading last frame, the seat */
   const onSleigh = useRef({ on: false, t: 0, from: new THREE.Vector3(), yaw: NaN, seat: 0 });
+  /** Under the Campus Ride's camera (core/ride), out of sight */
+  const onRide = useRef(false);
   /** The controller rests while we place the body ourselves: benches are solid, and it would push the player off */
   const [held, setHeld] = useState(seat !== null);
   const uiTickAccum = useRef(0);
@@ -403,6 +408,7 @@ export const Player: React.FC<PlayerProps> = ({
     rideGlide.current = null;
     backSeat.current.on = pillionLive.on;
     onSleigh.current.on = sleighLive.on;
+    onRide.current = rideLive.on;
     sitting.current.seat = null;
     sitting.current.leaving = false;
     setHeld(false);
@@ -442,7 +448,7 @@ export const Player: React.FC<PlayerProps> = ({
 
     // Soft safety clamp within campus perimeter
     if (group) {
-      if (!sleighLive.on && (!inWalkable(pos.x, pos.z, 1.2) || pos.y < -3)) {
+      if (!sleighLive.on && !rideLive.on && (!inWalkable(pos.x, pos.z, 1.2) || pos.y < -3)) {
         [pos.x, pos.z] = clampWalkable(pos.x, pos.z, 1.5);
         if (pos.y < -3) {
           pos.set(...PLAYER_SPAWN.position);
@@ -645,6 +651,19 @@ export const Player: React.FC<PlayerProps> = ({
       const passenger = crowd.myPassenger();
       if (passenger) pairWith(passenger.id, nowS);
     }
+    // ---- The Campus Ride (core/ride) has the camera: the body waits unseen under the ride, so the campus's detail and signs follow it; App sets it
+    // down at the stand again afterwards
+    if (group && rideLive.on !== onRide.current) {
+      onRide.current = rideLive.on;
+      ecctrlRef.current?.resetLinVel();
+      setHeld(rideLive.on || sitting.current.seat !== null);
+    }
+    if (group && rideLive.on) {
+      group.position.set(rideLive.x, PLAYER_REST_HEIGHT + 0.02, rideLive.z);
+      smoothTarget.current.copy(group.position);
+      lastPos.current.copy(group.position);
+      camYaw.current = rideLive.yaw + Math.PI;
+    }
     // ---- On Santa's sleigh: seated on the cushion of the sleigh this screen draws (every screen flies it from its own clock), the
     // controller resting, the view turning with it. Off (the lap over, Step off, or anything that takes the player away): down onto the
     // seat's own spot beside the pad, the controller back on
@@ -760,6 +779,21 @@ export const Player: React.FC<PlayerProps> = ({
       combatZoom.current += ((leagueAim.zoom && !leagueBody.down ? 1 : 0) - combatZoom.current) * (1 - Math.exp(-16 * dt));
       if (!Number.isFinite(combatEyes.current)) combatEyes.current = 0;
       if (!Number.isFinite(combatZoom.current)) combatZoom.current = 0;
+      // the dash (combatFeel.ts): a burst along the stick, or along the aim when it rests. The body carries it as its own velocity, so walls,
+      // desks and drums stop it like a run
+      const aimX = -Math.sin(camYaw.current);
+      const aimZ = -Math.cos(camYaw.current);
+      if (leagueInput.dash !== dash.seen) {
+        dash.seen = leagueInput.dash;
+        if (group && spawned && !league.frozen && startDash(dash, aimX * moveY - aimZ * moveX, aimZ * moveY + aimX * moveX, camYaw.current)) sfx.dash();
+      }
+      const rush = stepDash(dash, dt);
+      if (rush > 0 && group && spawned && !league.frozen) ecctrlRef.current?.setLinVel(_keptVel.set(dash.x * rush, characterStatus.linvel.y, dash.z * rush));
+      // the hands: the look's sway, the step, a landing, the kick of each splash (MatchScene adds it). They never touch the aim
+      const lv = characterStatus.linvel;
+      const ahead = lv.x * aimX + lv.z * aimZ;
+      const right = -lv.x * aimZ + lv.z * aimX;
+      stepHands(handFeel, { dt, yaw: yawStep, pitch: pitchStep, ahead, right, onGround: characterStatus.isOnGround !== false, vy: lv.y, running: ahead > 5, gear: leagueBody.gear });
       leagueAim.zoomShown = combatZoom.current;
       leagueAim.aimPitch = aimPitch.current;
       liveView.eyes = combatEyes.current;
@@ -794,10 +828,13 @@ export const Player: React.FC<PlayerProps> = ({
       } else camera.position.set(_tps.x, _tps.y, _tps.z);
       _lookDir.set(_tps.fx, _tps.fy, _tps.fz);
       camera.lookAt(_lookTarget.copy(camera.position).add(_lookDir));
+      // from the eyes the lens leans a hair into a strafe and a dash, about its own middle: the crosshair stays where it is
+      if (!calm) camera.rotateZ(-handFeel.strafe * FEEL.strafeRoll * combatEyes.current);
       if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
         const lens = camera as THREE.PerspectiveCamera;
-        if (Math.abs(lens.fov - _tps.fov) > 0.01 || lens.near !== _tps.near) {
-          lens.fov = _tps.fov;
+        const wide = calm ? _tps.fov : _tps.fov * (1 + handFeel.fov + DASH.fov * dash.shown);
+        if (Math.abs(lens.fov - wide) > 0.01 || lens.near !== _tps.near) {
+          lens.fov = wide;
           lens.near = _tps.near;
           lens.updateProjectionMatrix();
         }
@@ -818,6 +855,7 @@ export const Player: React.FC<PlayerProps> = ({
     if (wasCombat.current) {
       // back from a match: the open-world camera picks up behind the player
       wasCombat.current = false;
+      Object.assign(dash, newDash(), { seen: leagueInput.dash });
       arm.current = Infinity;
       leagueAim.zoom = false;
       leagueAim.zoomShown = 0;
@@ -1284,6 +1322,9 @@ export const Player: React.FC<PlayerProps> = ({
     } else if (model && wasTitle.current) {
       wasTitle.current = false;
       model.quaternion.setFromAxisAngle(_up, camYaw.current + Math.PI);
+    } else if (model && lookStage.on && !combat && !s.seat) {
+      // the look editor: round to the lens
+      model.quaternion.slerp(_turn.setFromAxisAngle(_up, lookStage.yaw), 1 - Math.exp(-9 * dt));
     } else if (model && combat) {
       if (!leagueBody.down) model.quaternion.setFromAxisAngle(_up, camYaw.current + Math.PI);
     } else if (model && pillionLive.on && !s.seat) {

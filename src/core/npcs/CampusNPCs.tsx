@@ -5,6 +5,7 @@ import { Html } from '@react-three/drei';
 import { SEATED_LIFT, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarLean, setAvatarLook, setAvatarSit, setAvatarStride, setAvatarWave } from '../characters/avatarMesh';
 import { BIKE } from '../world/bicycle';
 import { PLAYER_REST_HEIGHT, playerLook } from '../characters/AvatarKit';
+import { lookOf } from '../data/look';
 import { HERO_REMOTES, HeroCrowd, heroLookOf, remoteSelfieHand } from '../characters/heroCrowd';
 import { SELFIE, outOfPicture } from '../selfie/selfie';
 import { heroEnabled, type HeroPose } from '../characters/heroRig';
@@ -156,12 +157,13 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
       const away = camera.position.distanceTo(_ball.center);
       if (away > LIVE_REACH || !_frustum.intersectsSphere(_ball)) continue;
       const hat = p.hat || accusedSanta(p.id);
-      const key = `${p.id}|${p.card.colour}|${p.card.style}|${hat}`;
+      const own = p.card.look ? lookOf(p.card.look) : undefined;
+      const key = `${p.id}|${p.card.colour}|${p.card.style}|${hat}|${p.card.look ?? 0}`;
       if (slots[slot] !== -1 || dress[slot] !== key) {
         slots[slot] = -1;
         dress[slot] = key;
         liveIds[slot] = p.id;
-        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, hat), p.id.length + p.id.charCodeAt(0));
+        setAvatarLook(bodies, slot, playerLook(p.card.colour, p.card.style, true, hat, own), p.id.length + p.id.charCodeAt(0));
       }
       // on a cycle (world/bicycle.ts) the old body sits up on the saddle as on a bench; the hero's own pose lifts it (heroRig.ts `ride`)
       // a quick reaction (presence/emotes.ts), as on their own screen
@@ -217,7 +219,7 @@ export const CampusNPCs: React.FC<CampusNPCsProps> = ({
         }
         // the department colour on the shirt, a look preset of their own: never twelve copies of one student
         // their phone in the hand (the whole selfie long: here it is not the lens), on the stick, flashing at each shutter press
-        const dress = { shirt: p.card.colour, tint: 1, id: true, hat, wear: p.card.wear, look: heroLookOf(p.id), phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
+        const dress = { shirt: p.card.colour, tint: 1, id: true, hat, wear: p.card.wear, look: heroLookOf(p.id), ...(own ? { own } : {}), phone: snap > 1 - PHONE_HIDE ? 1 : 0, stick: p.snapStick ? 1 : 0, shutter: Math.max(0, 1 - p.snapAgo / SHUTTER_FLASH) };
         const rig = heroes.draw(p.id, _dummy.position, p.yaw, heroPose, dress, away);
         if (rig) {
           rig.mesh.userData.liveId = p.id;

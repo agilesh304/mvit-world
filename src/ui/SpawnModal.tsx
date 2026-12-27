@@ -67,6 +67,8 @@ interface SpawnModalProps {
   /** the wardrobe (profile card only) */
   onBuyWear: (id: WearId) => void;
   onToggleWear: (id: WearId) => void;
+  /** opens the look editor (profile card only); null while the player sits or rides */
+  onLook: (() => void) | null;
   onSpawn: (profile: PlayerProfile) => void;
 }
 
@@ -82,6 +84,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
   onToggleId,
   onBuyWear,
   onToggleWear,
+  onLook,
   onSpawn,
 }) => {
   const copy = useCopy();
@@ -93,8 +96,7 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
 
   if (!open) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const keep = () => {
     const finalProfile: PlayerProfile = {
       name: name.trim() || copy.arrival.fallbackName,
       dept: selectedDept.dept,
@@ -103,6 +105,10 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
     };
     saveProfile(finalProfile);
     onSpawn(finalProfile);
+  };
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    keep();
   };
 
   const profileFields = (
@@ -184,6 +190,25 @@ export const SpawnModal: React.FC<SpawnModalProps> = ({
           {returning ? (
             <div className="spawn-cols">
               <div className="spawn-col">
+                <button
+                  type="button"
+                  className="look-open"
+                  disabled={!onLook}
+                  onClick={() => {
+                    keep(); // the body picked on this card is the one that is dressed
+                    onLook?.();
+                  }}
+                >
+                  <span className="look-open-art" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span>
+                    <b>{copy.look.open}</b>
+                    <small>{onLook ? copy.look.note : copy.look.standFirst}</small>
+                  </span>
+                </button>
                 <ProgressCard progress={progress} day={day} vitals={vitals} />
                 {profileFields}
               </div>

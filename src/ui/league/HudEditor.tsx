@@ -84,9 +84,9 @@ export const HudEditor: React.FC = () => {
           <div {...handle('splash', 'league-fire grid place-items-center')}>
             {m.splash}
           </div>
-          {(['zoom', 'desk', 'duck', 'jump'] as const).map((id) => (
+          {(['zoom', 'desk', 'duck', 'jump', 'dash'] as const).map((id) => (
             <div key={id} {...handle(id, `league-round league-arc-${id}`)}>
-              <span className="text-[12px] font-bold">{id === 'zoom' ? m.zoom : id === 'desk' ? m.deskShort : id === 'duck' ? m.crouch : m.jump}</span>
+              <span className="text-[12px] font-bold">{id === 'zoom' ? m.zoom : id === 'desk' ? m.deskShort : id === 'duck' ? m.crouch : id === 'dash' ? m.dash : m.jump}</span>
             </div>
           ))}
         </div>

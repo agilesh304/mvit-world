@@ -1,5 +1,6 @@
 import type { AvatarStyle } from '../characters/avatarMesh';
 import { WEAR_MASK } from '../data/wardrobe';
+import { packLook, readLook } from '../data/look';
 import { BIKE_RETURN, RIDER, newRide, stepRide, type RideState } from '../world/bicycle';
 import { HOP, bikeUnder, carrierSeat, type SeatSpot } from './pillion';
 import { EMOTE_HELD, EMOTE_KINDS, EMOTE_SEEN_GAP, newEmoteShow, stepEmoteShow, type EmoteShow, type EmoteState } from './emotes';
@@ -17,6 +18,9 @@ export interface LiveCard {
   skin: number;
   /** the hero's wardrobe, as bits (data/wardrobe.ts `wearBits`). Older clients send none: nothing worn */
   wear: number;
+  /** the look they chose (data/look.ts `packLook`), left out for the original. Older clients, rooms and hubs drop it: they see the department's
+   *  colour as before */
+  look?: number;
   /** 1: this client takes demo-chat notes (docs/SUPABASE_PLAN.md). Older clients send none, so they are never offered Message */
   chat?: 1;
   /** 1: this client takes duel invites (core/duel: Pen Fight and 1v1 Ground League). Older clients send none, so they are never offered one */
@@ -173,7 +177,7 @@ export interface LivePerson {
 
 /** The same student on a new connection: everything on their card alike (their channel id changes with every connection) */
 export const sameCard = (a: LiveCard, b: LiveCard): boolean =>
-  a.name === b.name && a.dept === b.dept && a.colour === b.colour && a.style === b.style && a.skin === b.skin && a.wear === b.wear;
+  a.name === b.name && a.dept === b.dept && a.colour === b.colour && a.style === b.style && a.skin === b.skin && a.wear === b.wear && (a.look ?? 0) === (b.look ?? 0);
 
 /**
  * A quick chat is a number, printed in the reader's own voice: 0 to 3 a line of `person.lines` for one player; BUMP the old one-sided fist
@@ -224,6 +228,7 @@ export function cleanText(raw: unknown, max: number): string {
 }
 export function readCard(raw: unknown): LiveCard {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const look = packLook(readLook(r.look));
   return {
     name: cleanText(r.name, 16) || 'Student',
     dept: cleanText(r.dept, 10) || 'MVIT',
@@ -231,6 +236,7 @@ export function readCard(raw: unknown): LiveCard {
     style: STYLES.includes(r.style as AvatarStyle) ? (r.style as AvatarStyle) : 'neutral',
     skin: r.skin === 1 ? 1 : 0,
     wear: typeof r.wear === 'number' && Number.isInteger(r.wear) ? r.wear & WEAR_MASK : 0,
+    ...(look ? { look } : {}),
     ...(r.chat === 1 ? { chat: 1 as const } : {}),
     ...(r.duel === 1 ? { duel: 1 as const } : {}),
     ...(r.dodge === 1 ? { dodge: 1 as const } : {}),

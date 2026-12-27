@@ -3,6 +3,10 @@ import { BENCHES, BUS_YARD, COLLEGE_BUS, LAMP_POST_POSITIONS, PARKING_LOT, SPORT
 import { LEAGUE_DESK } from '../../league/arenaLayout';
 import { PATTANI, PATTANI_CAR, PATTANI_CONES } from '../pattani';
 import { AVENUE_LAMPS } from '../south/avenue';
+import { RIDE_STAND } from '../../ride/stand';
+import { parkedVehicle } from '../../ride/trafficMesh';
+
+import { OWN_PAINT } from '../../ride/paint';
 import type { CampusContext } from './context';
 import { circle } from './terrain';
 
@@ -366,6 +370,16 @@ export function buildProps(ctx: CampusContext): void {
       ctx.shade.blob(x, z, 0.32, 0.4, 0.07, 6);
     }
     ctx.shade.blob(PATTANI.x, PATTANI.z, 0.5, 0.45, 0.075, 8);
+
+    // The Campus Ride's scooter and auto by the gate wall (core/ride/stand.ts)
+    for (const kind of ['scooter', 'auto'] as const) {
+      const [x, z, rot] = RIDE_STAND[kind];
+      v.push(x, 0.04, z, rot);
+      parkedVehicle(v, kind, OWN_PAINT[kind]);
+      v.pop();
+      ctx.colliders.box('car', x, z, kind === 'auto' ? 1.2 : 0.7, kind === 'auto' ? 2.5 : 1.8, 0, kind === 'auto' ? 1.7 : 1.1, rot);
+      ctx.shade.blob(x, z, kind === 'auto' ? 1.35 : 0.9, 0.5, 0.06, 10);
+    }
   });
 
   // Notice board beside the courtyard path

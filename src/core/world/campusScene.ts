@@ -61,9 +61,12 @@ export interface CampusScene {
 
 /** What the campus keeps drawn while Ground League has the screen: the shell of MVIT round the arena */
 export const SKYLINE_SHELL: ReadonlySet<string> = new Set(['chunk-ground', 'chunk-neighboursEast', 'trees-near', 'trees-far', 'palms-near', 'palms-far', 'shadow-trees', 'shadow-palms', 'contact-shade', 'sky']);
-/** How much of the campus a sleeping scene keeps: `skyline` round an outdoor arena, `indoor` none at all (a closed room, no sky) */
-export type CampusShell = 'skyline' | 'indoor';
-export const CAMPUS_SHELLS: Readonly<Record<CampusShell, ReadonlySet<string>>> = { skyline: SKYLINE_SHELL, indoor: new Set() };
+/**
+ * How much of the campus a sleeping scene keeps: `skyline` round an outdoor arena, `indoor` none at all (a closed room, no sky), `campus` all of it,
+ * awake as ever (the Campus Ride runs through it; only the people, animals and seasonal extras App and CampusWorld mount are away)
+ */
+export type CampusShell = 'skyline' | 'indoor' | 'campus';
+export const CAMPUS_SHELLS: Readonly<Record<Exclude<CampusShell, 'campus'>, ReadonlySet<string>>> = { skyline: SKYLINE_SHELL, indoor: new Set() };
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -756,7 +759,7 @@ export function createCampusScene({ highDetail, shadows, treeDensity }: CampusSc
   };
 
   const setHibernate = (shell: CampusShell | null) => {
-    const next = shell ? CAMPUS_SHELLS[shell] : null;
+    const next = shell && shell !== 'campus' ? CAMPUS_SHELLS[shell] : null;
     if (next === keep) return;
     if (next) {
       // the picture is saved once, on falling asleep: a change of shell while asleep hides from that same picture

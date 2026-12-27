@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { createHeroMaterial, createHeroRig, dressHero, heroArmLength, heroHand, heroShoulderP, poseHero, type HeroPose, type HeroRig } from './heroRig';
+import type { HeroLook } from '../data/look';
+import { wearLook } from './heroLook';
+import { PACK_COLOUR, createHeroMaterial, createHeroRig, dressHero, heroArmLength, heroHand, heroShoulderP, poseHero, type HeroPose, type HeroRig } from './heroRig';
 import { SELFIE, selfieArmTarget, selfieLens } from '../selfie/selfie';
 
 /**
@@ -41,6 +43,8 @@ export interface HeroDress {
   wear: number;
   /** HERO_LOOKS index */
   look: number;
+  /** the look they chose themselves (data/look.ts), over the one above; none when left out */
+  own?: HeroLook;
   /** Selfie Mode's phone in the hand (1) or not, on the stick (1), and the shutter's flash (0..1); none when left out */
   phone?: number;
   stick?: number;
@@ -160,6 +164,18 @@ export class HeroCrowd {
     u.uSkinTone.value.setRGB(look.skin[0], look.skin[1], look.skin[2]);
     u.uTrouser.value.set(look.trouser);
     u.uTrouserMix.value = look.mix;
+    const own = dress.own;
+    if (own) {
+      // a shirt they did not choose stays the department's colour, and the trousers this preset's
+      wearLook(u, own, dress.shirt, dress.hat || (dress.wear & 1) === 1, dress.tint === 0 || own.shirt > 0 || own.weave > 0);
+      if (!own.trousers) {
+        u.uTrouser.value.set(look.trouser);
+        u.uTrouserMix.value = look.mix;
+      }
+    } else {
+      u.uWeave.value = u.uHairMix.value = u.uCut.value = 0;
+      u.uPack.value.set(PACK_COLOUR);
+    }
     // off the picture: no pose. Far: every third frame
     if (onScreen && (distance < HERO_FAR || (this.frame - slot.tick) % 3 === 0)) poseHero(rig, pose);
     return rig;

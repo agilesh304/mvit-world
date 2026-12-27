@@ -3,12 +3,13 @@ import { useCopy } from '../../core/copy/VibeContext';
 import { CURTAIN } from '../../core/league/arenaLayout';
 import type { CurtainPhase } from '../../core/league/leagueState';
 
+export type CurtainScene = 'league' | 'class' | 'hall' | 'ride';
 interface LeagueCurtainProps {
   phase: CurtainPhase;
   /** Going back to campus: the card says so */
   leaving: boolean;
-  /** Whose curtain: Ground League's Blue and Orange, or the classroom's, in the outdoor HUD's obsidian, crimson and gold */
-  scene?: 'league' | 'class' | 'hall';
+  /** Whose curtain: Ground League's Blue and Orange, or in the outdoor HUD's obsidian, crimson and gold the classroom's, the hall's, the ride's */
+  scene?: CurtainScene;
 }
 
 /**
@@ -18,6 +19,7 @@ interface LeagueCurtainProps {
 export const LeagueCurtain: React.FC<LeagueCurtainProps> = ({ phase, leaving, scene = 'league' }) => {
   const copy = useCopy();
   if (phase === 'off') return null;
+  const own = scene === 'hall' ? copy.hall : scene === 'ride' ? copy.ride : copy.classroom;
   const closing = phase === 'closing';
   const seconds = closing ? CURTAIN.close : CURTAIN.open;
   const anim = (name: string) => (phase === 'held' ? undefined : { animation: `${name}-${closing ? 'in' : 'out'} ${seconds}s ${closing ? 'cubic-bezier(.2,.8,.3,1)' : 'cubic-bezier(.6,0,.8,.3)'} both` });
@@ -29,9 +31,9 @@ export const LeagueCurtain: React.FC<LeagueCurtainProps> = ({ phase, leaving, sc
         {scene !== 'league' ? (
           // the outdoor HUD's place badge, large: crimson edge, the name in capitals, a gold rule, the sub-line in steel
           <div className="class-curtain-badge">
-            <div className="class-curtain-title">{scene === 'hall' ? copy.hall.name : copy.classroom.name}</div>
+            <div className="class-curtain-title">{own.name}</div>
             <div className="class-curtain-rule" />
-            <div className="class-curtain-sub">{leaving ? copy[scene === 'hall' ? 'hall' : 'classroom'].curtain.back : copy[scene === 'hall' ? 'hall' : 'classroom'].curtain.sub}</div>
+            <div className="class-curtain-sub">{leaving ? own.curtain.back : own.curtain.sub}</div>
           </div>
         ) : (
           <>

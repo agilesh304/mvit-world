@@ -10,6 +10,7 @@ import { duelLeftIn, squad, squadToLobby } from '../../core/league/squad';
 import { askFullscreen } from '../../core/fullscreen';
 import { setDrum } from '../../core/audio/worldAmbience';
 import { hudEditing, hudStyle, useHudLayout } from '../../core/league/hudLayout';
+import { POPS, STREAK, callout, inkOnGlass, popLabels, reticle } from '../../core/league/combatFeel';
 
 interface MatchHUDProps {
   touch: boolean;
@@ -61,6 +62,45 @@ const toggleDuck = () => {
 };
 const openDesk = () => {
   leagueInput.desk++;
+};
+const askDash = () => {
+  leagueInput.dash++;
+};
+const holdReticle = (el: HTMLElement | null) => {
+  reticle.el = el;
+  reticle.bloom = -1;
+};
+
+/** The numbers off your splashes: labels the match writes and moves itself (MatchScene `drawPops`), so React draws them once */
+const PopLayer = React.memo(function PopLayer() {
+  return (
+    <div className="league-pops" aria-hidden="true">
+      {Array.from({ length: POPS.max }, (_, i) => (
+        <span key={i} className="league-pop" style={{ opacity: 0 }} ref={(el) => void (popLabels[i] = el)} />
+      ))}
+    </div>
+  );
+});
+
+/** A streak called out under the score, and ink on the glasses when a big splash lands on you: each plays once and goes by itself */
+const Moments: React.FC = () => {
+  const t = useCopy().league.match;
+  const call = useStore(callout);
+  const ink = useStore(inkOnGlass);
+  return (
+    <>
+      {ink && (
+        <div key={`ink${ink.id}`} className={`league-ink league-ink-${ink.spot} ${ink.heavy ? 'league-ink-heavy' : ''}`} style={{ ['--ink' as string]: ink.colour }} aria-hidden="true">
+          <span /><span /><span />
+        </div>
+      )}
+      {call && (
+        <div key={`call${call.id}`} className={`league-call league-call-${call.kind}`} style={{ animationDuration: `${STREAK.shows}s` }} role="status">
+          {t.calls[call.kind]}
+        </div>
+      )}
+    </>
+  );
 };
 
 /** A phone held upright (the arena reads best sideways) */
@@ -242,6 +282,8 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[35]">
+      <PopLayer />
+      {view.phase !== 'over' && <Moments />}
       {/* score and clock */}
       <div className="league-score-pos">
         <div className="league-score">
@@ -281,7 +323,7 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
 
       {/* the crosshair: the middle of the picture, where the lens's ray goes; a hit mark when your splash lands */}
       {aiming && (
-        <div className={`league-reticle ${you.zoom ? 'league-reticle-zoom' : ''} ${you.locked ? 'league-reticle-lock' : ''}`} aria-hidden="true">
+        <div ref={holdReticle} className={`league-reticle ${you.zoom ? 'league-reticle-zoom' : ''} ${you.locked ? 'league-reticle-lock' : ''}`} aria-hidden="true">
           <span className="league-tick league-tick-t" />
           <span className="league-tick league-tick-b" />
           <span className="league-tick league-tick-l" />
@@ -401,6 +443,15 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
             <button type="button" {...holdProps(setJump)} style={hudStyle(layout.jump)} className={`league-round league-arc-jump pointer-events-auto ${jumping ? 'league-round-on' : ''}`}>
               <span className="text-[12px] font-bold">{t.jump}</span>
             </button>
+            <button
+              type="button"
+              {...pressProps(askDash)}
+              aria-disabled={you.dashReady < 1}
+              style={{ ...hudStyle(layout.dash), ['--fill' as string]: `${Math.round(you.dashReady * 100)}%` }}
+              className={`league-round league-arc-dash pointer-events-auto ${you.dashReady < 1 ? 'league-round-wait' : ''}`}
+            >
+              <span className="text-[12px] font-bold">{t.dash}</span>
+            </button>
           </div>
           {portrait && !rotateHidden && !view.over && (
             <div className="league-rotate pointer-events-auto" data-ui-control="true" role="status">
@@ -434,6 +485,11 @@ export const MatchHUD: React.FC<MatchHUDProps> = ({ touch, onLeave }) => {
             <button type="button" {...pressProps(toggleDuck)} aria-pressed={you.crouch} className={`league-slot pointer-events-auto ${you.crouch ? 'league-slot-on' : ''}`}>
               <kbd className="key">C</kbd>
               <span className="text-[13px] font-semibold">{you.crouch ? t.stand : t.crouch}</span>
+            </button>
+            <button type="button" {...pressProps(askDash)} aria-disabled={you.dashReady < 1} className={`league-slot pointer-events-auto relative ${you.dashReady < 1 ? 'league-gear-wait' : ''}`}>
+              <kbd className="key">X</kbd>
+              <span className="text-[13px] font-semibold">{t.dash}</span>
+              {you.dashReady < 1 && <span className="league-ready" aria-hidden="true"><span style={{ width: `${Math.round(you.dashReady * 100)}%` }} /></span>}
             </button>
           </div>
           <div className="league-keys">{t.keys}</div>

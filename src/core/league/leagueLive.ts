@@ -47,6 +47,7 @@ export const leagueInput = {
   crouch: false,
   /** one-shots, counted so a quick double tap is never lost */
   desk: 0,
+  dash: 0,
   gearNext: 0,
   gearPick: null as GearId | null,
   highFive: false,
@@ -133,6 +134,8 @@ export interface MatchView {
     picking: GearId | null;
     desks: number;
     deskReady: number;
+    /** 0..1: the next dash (combatFeel.ts) */
+    dashReady: number;
     boost: number;
     crouch: boolean;
     /** precision zoom held */

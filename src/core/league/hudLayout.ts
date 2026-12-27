@@ -7,8 +7,8 @@ import { createStore, useStore } from '../activities/store';
  * HUD and the editor both draw through `hudStyle`, with CSS `translate` and `scale`, which stack on the classes' own `transform`.
  * Phones held sideways and upright keep separate layouts, in localStorage.
  */
-export type HudControlId = 'stick' | 'splash' | 'jump' | 'duck' | 'desk' | 'zoom' | 'gear' | 'map';
-export const HUD_CONTROLS: readonly HudControlId[] = ['stick', 'splash', 'jump', 'duck', 'desk', 'zoom', 'gear', 'map'];
+export type HudControlId = 'stick' | 'splash' | 'jump' | 'duck' | 'desk' | 'zoom' | 'dash' | 'gear' | 'map';
+export const HUD_CONTROLS: readonly HudControlId[] = ['stick', 'splash', 'jump', 'duck', 'desk', 'zoom', 'dash', 'gear', 'map'];
 export type HudOrientation = 'landscape' | 'portrait';
 
 export interface HudTweak {
@@ -43,6 +43,7 @@ export const HUD_PRESETS: Record<'thumbs' | 'claw', HudLayouts> = {
       splash: { x: -0.03, y: -0.05, size: 1.1 },
       zoom: { x: 0.1, y: 0.14 },
       desk: { x: -0.06, y: 0.08 },
+      dash: { x: -0.01, y: 0.03 },
     }),
     portrait: layoutOf({
       jump: { x: -0.32, y: -0.17, size: 1.05 },
