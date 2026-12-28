@@ -213,6 +213,7 @@ import { DUEL_LEFT_MS, afterLeave, duelLeftIn, validDuelCode } from '../src/core
 import { applyDrops } from '../src/core/league/drops';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
+import { ORDINARY, TRICKS } from './chat-words';
 import { roomReply as chatRoomReply } from '../functions/api/chat/room';
 import { ROOM as CHAT_ROOM, forgetRoom } from '../src/server/chatPost';
 import { askAgain, forgetRoomChat, lineHushed, reportRoomLine, roomFresh, roomLines, roomUnread, saidByMe, saidOver, sayInRoom, setRoomHushed, setRoomOpen, takeRoom } from '../src/core/chat/roomChat';
@@ -2299,10 +2300,10 @@ console.log('\n== Live students and votes ==');
     // the word filter (server only): disguised words caught, ordinary words and names never
     const abusive = ['fuck', 'f u c k', 'F.U.C.K', 'fu ck', 'fuuuuck you', 'fck off', 'sh1t', 'b1tch', 'a$$hole', 'asss', 'punda', 'p u n d a', 'pun da', 'th3vdiya', 'thevidiya payale', 'oombu', 'koothi', 'madarchod', 'chutiya', 'bsdk', 'n1gga', 'paraiyan', 'gundu', 'karuppi', 'kys', 'sunniya', 'otha', 'mayiru', 'porukki', 'kazhudhai'];
     const ordinary = ['as', 'pass the class assignment', 'Kshitij', 'Sunil', 'Komal', 'Bob', 'hello machan', 'assembly hall', 'cocktail party', 'Scunthorpe', 'shiitake', 'kutti story', 'kunju paiyan', 'paadu da', 'enna da panra', 'seri da', 'ok ka', 'therapist', 'grape juice', 'parai drum paraiyattam', 'Mukundan', 'Gandhi Road', 'analysis', 'Pallavi', 'Chandra', 'Harini', 'Sussex', 'this hit song', 'passionate', 'classic', 'Dickens novel', 'mass entry', 'Hemanth', 'Shital', 'title', 'night show', 'snigdha', 'bass guitar', 'Glass', 'cumin', 'Pushkar', 'Sukanya'];
-    const missed = abusive.filter((t) => !chatBlocked(t));
-    const wrongly = ordinary.filter((t) => chatBlocked(t));
+    const missed = [...abusive, ...TRICKS].filter((t) => !chatBlocked(t));
+    const wrongly = [...ordinary, ...ORDINARY].filter((t) => chatBlocked(t));
     check('the server\'s word filter catches disguised abuse (spaced, dotted, leetspeak, held letters) and never an ordinary word or name', missed.length === 0 && wrongly.length === 0 && CHAT_WORD_COUNT > 150 && chatTokens('f.u c-k').includes('fuck'),
-      [...missed.map((t) => `missed "${t}"`), ...wrongly.map((t) => `blocked "${t}"`)].slice(0, 6).join('; ') || `${CHAT_WORD_COUNT} words and stems, ${abusive.length} caught, ${ordinary.length} ordinary passed`);
+      [...missed.map((t) => `missed "${t}"`), ...wrongly.map((t) => `blocked "${t}"`)].slice(0, 6).join('; ') || `${CHAT_WORD_COUNT} words and rules, ${abusive.length + TRICKS.length} caught, ${ordinary.length + ORDINARY.length} ordinary passed`);
 
     // the endpoints: our pages only, off without Supabase, the secret key as `apikey` (never a Bearer), never in a reply
     const SB = { SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_TESTKEY0000', CHAT_SALT: 'salt-for-verify' };
@@ -2344,6 +2345,7 @@ console.log('\n== Live students and votes ==');
         db.notes.push(row);
         return new Response(JSON.stringify([{ id: row.id }]), { status: 201 });
       }
+      if (q.get('device')) return give(db.notes.filter((n) => n.device === eq('device')).reverse().slice(0, Number(q.get('limit'))));
       const mark = (q.get('dept') ?? '').replace(/^like\./, '').replace(/\*$/, '');
       const since = (q.get('created_at') ?? '').replace(/^gte\./, '');
       return give(db.notes.filter((n) => !n.hidden && String(n.dept).startsWith(mark) && String(n.created_at) >= since && !db.devices.get(String(n.device))?.blocked).reverse().slice(0, Number(q.get('limit'))));
@@ -2403,6 +2405,13 @@ console.log('\n== Live students and votes ==');
       if ((await from(`note ${i}`)).body.ok === true) many++;
     }
     clock += 3100;
+    // a word sent a piece at a time
+    const bits: unknown[] = [];
+    for (const bit of ['pu', 'n', 'da']) {
+      bits.push((await from(bit)).body.why ?? 'ok');
+      clock += 3100;
+    }
+    if (bits.join() !== 'ok,ok,words') endpointFaults.push(`a word in pieces: ${bits.join()}`);
     const device = db.devices.get(String(row.device))!;
     device.blocked = true;
     const shut = await from('let me in');

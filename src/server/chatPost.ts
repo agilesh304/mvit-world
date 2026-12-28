@@ -1,5 +1,5 @@
 import { CHAT, ROOM_DEPT, chatShape, isNoteId, plainDept, plainName, type ChatRefusal, type RoomLine } from '../core/chat/chatShape';
-import { chatBlocked } from './chatWords';
+import { chatBlocked, isScrap } from './chatWords';
 import { rest, rpc, sha256Hex, type SupabaseEnv } from './supabase';
 
 /**
@@ -30,6 +30,8 @@ export const ROOM = {
   switchMs: 30_000,
   /** the same words again within this long are refused (ms) */
   sameMs: 30_000,
+  /** a letter or a few, sent this soon after one another, are read as one message */
+  scrapMs: 45_000,
 } as const;
 
 /** The card's name as the server stores it: never a listed word */
@@ -47,6 +49,9 @@ export const istDay = (now: number): string => new Date(now + 5.5 * 3600e3).toIS
 export const roomMark = (url: string): '#l' | '#p' => (new URL(url).hostname === PRODUCTION_HOST ? '#l' : '#p');
 /** A sender as the others know them: the same for all their lines, and no way back to the device */
 const whoOf = async (salt: string, device: string): Promise<string> => (await sha256Hex(`${salt}|who|${device}`)).slice(0, 12);
+
+/** What is left of a message without its signs and case, to know the same words again */
+const bare = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') || s;
 
 let switched: { until: number; on: boolean } | null = null;
 /** Is the chat on? The row in `app_config`; no answer is off */
@@ -85,7 +90,15 @@ export async function postNote(request: Request, body: Record<string, unknown> |
   if (!known || !day) return { ok: false, why: 'busy' };
   const was = known[0];
   if (was?.blocked) return { ok: false, why: 'blocked' };
-  if (was?.last_at && was.last_body?.toLowerCase() === shaped.text.toLowerCase() && now - Date.parse(was.last_at) < ROOM.sameMs) return { ok: false, why: 'same' };
+  if (was?.last_at && bare(was.last_body ?? '') === bare(shaped.text) && now - Date.parse(was.last_at) < ROOM.sameMs) return { ok: false, why: 'same' };
+  // a word sent a piece at a time: the scraps just before this one are read with it
+  if (was?.last_at && isScrap(was.last_body ?? '') && now - Date.parse(was.last_at) < ROOM.scrapMs) {
+    const since = encodeURIComponent(new Date(now - ROOM.scrapMs * 2).toISOString());
+    const lately = await rest<{ body: string }>(env, `chat_messages?device=eq.${device}&created_at=gte.${since}&select=body&order=created_at.desc&limit=8`, {}, fetcher);
+    const rows = (lately ?? []).map((r) => String(r.body));
+    const end = rows.findIndex((b) => !isScrap(b));
+    if (chatBlocked(shaped.text, (end < 0 ? rows : rows.slice(0, end)).reverse().join(' '))) return { ok: false, why: 'words' };
+  }
   const sent = Number(day[0]?.sent) || 0;
   if (sent >= ROOM.perAddress) return { ok: false, why: 'busy' };
   if (!was && !(await rest(env, 'chat_devices?on_conflict=device', { method: 'POST', body: { device }, prefer: 'resolution=ignore-duplicates,return=minimal' }, fetcher))) return { ok: false, why: 'busy' };
