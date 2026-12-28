@@ -20,8 +20,8 @@ Shared brief for every coding agent on this repo (Claude Code, Antigravity IDE).
   follow the row, so a paused chat writes nothing from Preview either).
 
 ## Hard constraints (low-end Windows laptop)
-- NEVER open a visible browser window, run Chrome QA, or use browser subagents. The user checks in one Chrome tab.
-  The one exception: **headless** screenshots with `npm run shots`, on demand (see Verify and deploy). No window opens.
+- Browsers run **headless** by default: automated tests, screenshots (`npm run shots`, on demand; see Verify and deploy) and background runs open no window.
+  A visible browser window is fine when the task actually needs one (headless cannot do it, or the user asks for it). No Chrome QA or browser subagents: the user checks in one Chrome tab.
 - `dpr <= 1.15`, draw calls `<= 60`. The user can read live numbers with `?debug`. Verify also keeps 5 spare: the dearest frame (shadow redraw,
   7 remote heroes near) must stay `<= 55` (`ROOMY_CALLS`; 53 on Full, 50 on Fast at Christmas; New Year 50 / 47, Pongal 52 / 48, an ordinary day 49 / 46), so a season or a new prop has room.
 - Triangles have no fixed ceiling. Spend them where players stand close, and keep the practical habits: merge into chunks, instance repeats,
