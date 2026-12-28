@@ -183,7 +183,8 @@ import { forgetVisits, readVisits, visitsReply } from '../functions/api/visits';
 import { forgetVisitsAsk, loadVisits, visits } from '../src/core/data/visits';
 import * as ReactStub from 'react';
 import { ChatSheet, submitNote } from '../src/ui/chat/ChatSheet';
-import { CONFIG_RECHECK_MS, chatConfig, chatLeft, chatThreads, forgetChatConfigAsk, loadChatConfig, savedLeft } from '../src/core/chat/chatClient';
+import { ChatBackdrop } from '../src/ui/chat/ChatForm';
+import { CONFIG_RECHECK_MS, chatConfig, chatThreads, forgetChatConfigAsk, loadChatConfig } from '../src/core/chat/chatClient';
 import { OverlayBoundary } from '../src/ui/OverlayBoundary';
 import { actionSlot } from '../src/ui/actionSlot';
 import { openSheets, setSheetOpen, sheetFocus } from '../src/ui/hudFocus';
@@ -212,6 +213,9 @@ import { DUEL_LEFT_MS, afterLeave, duelLeftIn, validDuelCode } from '../src/core
 import { applyDrops } from '../src/core/league/drops';
 import { cleanName, sendReply } from '../functions/api/chat/send';
 import { msgReply } from '../functions/api/chat/msg';
+import { roomReply as chatRoomReply } from '../functions/api/chat/room';
+import { ROOM as CHAT_ROOM, forgetRoom } from '../src/server/chatPost';
+import { askAgain, forgetRoomChat, lineHushed, reportRoomLine, roomFresh, roomLines, roomUnread, saidByMe, saidOver, sayInRoom, setRoomHushed, setRoomOpen, takeRoom } from '../src/core/chat/roomChat';
 import { reportReply } from '../functions/api/chat/report';
 import { rpc, restRoot } from '../src/server/supabase';
 import { CHAT_WORD_COUNT, chatBlocked, chatTokens } from '../src/server/chatWords';
@@ -2276,13 +2280,13 @@ console.log('\n== Live students and votes ==');
   }
 
   pending.push((async () => {
-  // ---- The 5-message demo chat and Campus Ops (docs/SUPABASE_PLAN.md): the note's shape, the server's word filter, the endpoints, the
+  // ---- Campus chat and Campus Ops (docs/SUPABASE_PLAN.md): the note's shape, the server's word filter, the endpoints, the
   // hub's addressee-only relay, the vote card, and nothing of Supabase or the word list in the client bundle
   {
     // the shape: ordinary notes pass; links, handles, phone numbers, odd characters and long ones do not
     const fine = ['hi da, class la paappom!', 'Merry Christmas 🎄🎅', 'naalaikki 10 mani ku canteen?', "Come in. Me and Arun are here", 'Good luck for the viva 👍', 'Sky selfie from the sleigh ✨', 'ok ka', 'see you at 5', '❤️ nice dance!'];
     const refused: Array<[string, string]> = [
-      ['', 'empty'], ['   ', 'empty'], ['a'.repeat(61), 'long'], ['check www.example.com', 'link'], ['go to abc.in now', 'link'], ['my site dot com', 'link'], ['bit.ly/abc', 'link'],
+      ['', 'empty'], ['   ', 'empty'], ['a'.repeat(81), 'long'], ['check www.example.com', 'link'], ['go to abc.in now', 'link'], ['my site dot com', 'link'], ['bit.ly/abc', 'link'],
       ['https://x.y', 'link'], ['find me @agi_s', 'handle'], ['my insta is agi', 'handle'], ['insta id podu', 'handle'], ['dm me', 'handle'], ['whatsapp number kudu', 'handle'],
       ['call 98400 12345', 'phone'], ['9.8.4.0.0.1.2', 'phone'], ['<b>hi</b>', 'chars'], ['हाय', 'chars'], ['😈', 'chars'], ['hi\u202Ethere', 'chars'],
     ];
@@ -2290,7 +2294,7 @@ console.log('\n== Live students and votes ==');
       ...fine.filter((t) => !chatShape(t).ok).map((t) => `refused "${t}" (${(chatShape(t) as { why: string }).why})`),
       ...refused.filter(([t, why]) => { const r = chatShape(t); return r.ok || r.why !== why; }).map(([t, why]) => `"${t.slice(0, 20)}" should be ${why}, is ${JSON.stringify(chatShape(t))}`),
     ];
-    check(`a demo-chat note is at most ${CHAT.max} letters of Tanglish, digits, a little punctuation and the campus emoji; links, handles and phone numbers are refused`, shapeFaults.length === 0 && CHAT.quota === 5, shapeFaults.slice(0, 4).join('; ') || `${fine.length} fine, ${refused.length} refused`);
+    check(`a chat message is at most ${CHAT.max} letters of Tanglish, digits, a little punctuation and the campus emoji; links, handles and phone numbers are refused`, shapeFaults.length === 0 && CHAT.max === 80 && !('quota' in CHAT), shapeFaults.slice(0, 4).join('; ') || `${fine.length} fine, ${refused.length} refused`);
 
     // the word filter (server only): disguised words caught, ordinary words and names never
     const abusive = ['fuck', 'f u c k', 'F.U.C.K', 'fu ck', 'fuuuuck you', 'fck off', 'sh1t', 'b1tch', 'a$$hole', 'asss', 'punda', 'p u n d a', 'pun da', 'th3vdiya', 'thevidiya payale', 'oombu', 'koothi', 'madarchod', 'chutiya', 'bsdk', 'n1gga', 'paraiyan', 'gundu', 'karuppi', 'kys', 'sunniya', 'otha', 'mayiru', 'porukki', 'kazhudhai'];
@@ -2307,8 +2311,49 @@ console.log('\n== Live students and votes ==');
       new Request(`https://mvit-world.pages.dev${path}`, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
     const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
     let answer: unknown = null;
+    // the chat's tables, as PostgREST would answer (the same few questions chatPost.ts asks, and nothing else)
+    type Row = Record<string, unknown>;
+    const db = { on: true, devices: new Map<string, Row>(), days: new Map<string, Row>(), notes: [] as Row[], ids: 0 };
+    const uuid = () => `5b1f7a52-3c1e-4d55-9a0b-${String(++db.ids).padStart(12, '0')}`;
+    const table = (url: URL, method: string, body: Row): Response => {
+      const q = url.searchParams;
+      const eq = (k: string) => (q.get(k) ?? '').replace(/^eq\./, '');
+      const give = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (url.pathname.endsWith('/chat_devices')) {
+        if (method === 'POST') {
+          if (!db.devices.has(String(body.device))) db.devices.set(String(body.device), { blocked: false, last_at: null, last_body: null });
+          return new Response(null, { status: 201 });
+        }
+        const d = db.devices.get(eq('device'));
+        if (method !== 'PATCH') return give(d ? [d] : []);
+        const before = /last_at\.lt\."([^"]+)"/.exec(q.get('or') ?? '')?.[1];
+        if (!before || q.get('blocked') !== 'is.false' || !d || d.blocked || (d.last_at !== null && String(d.last_at) >= before)) return give([]);
+        Object.assign(d, body);
+        return give([{ device: 'x' }]);
+      }
+      if (url.pathname.endsWith('/chat_ip_days')) {
+        if (method === 'POST') {
+          db.days.set(String(body.ip_day), body);
+          return new Response(null, { status: 201 });
+        }
+        const d = db.days.get(eq('ip_day'));
+        return give(d ? [d] : []);
+      }
+      if (method === 'POST') {
+        const row = { id: uuid(), hidden: false, created_at: new Date(clock).toISOString(), ...body };
+        db.notes.push(row);
+        return new Response(JSON.stringify([{ id: row.id }]), { status: 201 });
+      }
+      const mark = (q.get('dept') ?? '').replace(/^like\./, '').replace(/\*$/, '');
+      const since = (q.get('created_at') ?? '').replace(/^gte\./, '');
+      return give(db.notes.filter((n) => !n.hidden && String(n.dept).startsWith(mark) && String(n.created_at) >= since && !db.devices.get(String(n.device))?.blocked).reverse().slice(0, Number(q.get('limit'))));
+    };
+    let clock = Date.parse('2026-12-29T06:00:00Z');
+    const now = () => clock;
     const sb = (async (url: string, init: RequestInit) => {
-      calls.push({ url: String(url), headers: init.headers as Record<string, string>, body: String(init.body) });
+      const u = new URL(String(url));
+      calls.push({ url: String(url), headers: init.headers as Record<string, string>, body: String(init.body ?? '') });
+      if (!u.pathname.includes('/rpc/')) return table(u, String(init.method), init.body ? (JSON.parse(String(init.body)) as Row) : {});
       return new Response(JSON.stringify(answer), { status: 200 });
     }) as unknown as typeof fetch;
     const jsonOf = async (r: Response | Promise<Response>) => { const x = await r; return { status: x.status, body: await x.json() as Record<string, unknown>, text: '' }; };
@@ -2329,6 +2374,7 @@ console.log('\n== Live students and votes ==');
       if ((await reportReply(req('/api/chat/report', h, { key: KEY, id: '00000000-0000-4000-8000-000000000000' }), SB, sb)).status !== 403) endpointFaults.push('report answers a foreign page');
     }
     calls.length = 0;
+    forgetRoom();
     const noEnv = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, text: 'hi' }), {}, sb));
     const noSalt = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, text: 'hi' }), { ...SB, CHAT_SALT: '' }, sb));
     const rude = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text: 'p u n d a' }), SB, sb));
@@ -2338,19 +2384,38 @@ console.log('\n== Live students and votes ==');
     if (noEnv.body.why !== 'off' || noSalt.body.why !== 'off' || rude.body.why !== 'words' || link.body.why !== 'link' || big.status !== 400 || badKey.status !== 400 || calls.length) endpointFaults.push(`send refusals: ${noEnv.body.why} ${noSalt.body.why} ${rude.body.why} ${link.body.why} ${big.status} ${badKey.status}, ${calls.length} calls`);
     if (JSON.stringify(rude.body).includes('punda')) endpointFaults.push('a refusal echoes the word');
     const id = '5b1f7a52-3c1e-4d55-9a0b-2f1d3c4e5f60';
-    answer = { ok: true, id, left: 4 };
-    const sent = await jsonOf(sendReply(req('/api/chat/send', { ...ours, 'cf-connecting-ip': '203.0.113.9' }, { key: KEY, name: '<b>Agi</b>', dept: 'CSE', text: 'hi da 🎄' }), SB, sb));
-    const call = calls[0];
-    const args = call ? (JSON.parse(call.body) as Record<string, string>) : {};
-    const asApikey = call && call.url === 'https://abcdefgh.supabase.co/rest/v1/rpc/chat_send' && call.headers.apikey === SB.SUPABASE_SECRET_KEY && !Object.keys(call.headers).some((h) => h.toLowerCase() === 'authorization');
-    const hashed = /^[0-9a-f]{64}$/.test(args.p_device ?? '') && /^[0-9a-f]{64}$/.test(args.p_ip_day ?? '') && !call?.body.includes(KEY) && !call?.body.includes('203.0.113.9') && args.p_name === 'bAgi/b' && args.p_body === 'hi da 🎄';
-    if (!(sent.body.ok === true && sent.body.id === id && sent.body.left === 4 && asApikey && hashed)) endpointFaults.push(`send: ${JSON.stringify(sent.body)} apikey ${asApikey} hashed ${hashed}`);
+    answer = { chat: { enabled: true } };
+    const sent = await jsonOf(sendReply(req('/api/chat/send', { ...ours, 'cf-connecting-ip': '203.0.113.9' }, { key: KEY, name: '<b>Agi</b>', dept: '#lCSE', text: 'hi da 🎄' }), SB, sb, now));
+    const asApikey = calls.length > 0 && calls.every((c) => c.url.startsWith('https://abcdefgh.supabase.co/rest/v1/') && c.headers.apikey === SB.SUPABASE_SECRET_KEY && !Object.keys(c.headers).some((h) => h.toLowerCase() === 'authorization'));
+    const row = db.notes[0] ?? {};
+    const all = calls.map((c) => decodeURIComponent(c.url) + c.body).join('\n');
+    const hashed = /^[0-9a-f]{64}$/.test(String(row.device)) && [...db.days.keys()].every((k) => /^[0-9a-f]{64}$/.test(k)) && db.days.size === 1 && !all.includes(KEY) && !all.includes('203.0.113.9') && row.name === 'bAgi/b' && row.dept === 'lCSE' && row.body === 'hi da 🎄';
+    if (!(sent.body.ok === true && sent.body.id === row.id && asApikey && hashed)) endpointFaults.push(`send: ${JSON.stringify(sent.body)} apikey ${asApikey} hashed ${hashed}`);
     if (JSON.stringify(sent.body).includes('sb_secret')) endpointFaults.push('the key is in a reply');
-    answer = { ok: false, why: 'quota', left: 0 };
-    const capped = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text: 'one more' }), SB, sb));
-    if (capped.body.why !== 'quota' || capped.body.left !== 0) endpointFaults.push(`the quota: ${JSON.stringify(capped.body)}`);
+    // no quota: a dozen notes a few seconds apart all go; quicker ones, the same words again and a blocked device do not
+    const from = (text: string) => jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text }), SB, sb, now));
+    const tooFast = await from('one more');
+    clock += 3100;
+    const sameAgain = await from('Hi da 🎄');
+    let many = 0;
+    for (let i = 0; i < 12; i++) {
+      clock += 3100;
+      if ((await from(`note ${i}`)).body.ok === true) many++;
+    }
+    clock += 3100;
+    const device = db.devices.get(String(row.device))!;
+    device.blocked = true;
+    const shut = await from('let me in');
+    device.blocked = false;
+    if (tooFast.body.why !== 'fast' || sameAgain.body.why !== 'same' || many !== 12 || shut.body.why !== 'blocked') endpointFaults.push(`pace ${tooFast.body.why}, same ${sameAgain.body.why}, ${many} of 12, blocked ${shut.body.why}`);
+    forgetRoom();
+    answer = { chat: { enabled: false } };
+    const paused = await from('is it on');
+    if (paused.body.why !== 'off') endpointFaults.push(`a paused chat says ${paused.body.why}`);
+    forgetRoom();
     const down = await jsonOf(sendReply(req('/api/chat/send', ours, { key: KEY, name: 'A', dept: 'CSE', text: 'hello' }), SB, (async () => { throw new Error('https://abcdefgh.supabase.co sb_secret_TESTKEY0000'); }) as typeof fetch));
     if (down.body.why !== 'off' || JSON.stringify(down.body).includes('sb_secret')) endpointFaults.push('Supabase down is not off');
+    forgetRoom();
     answer = { name: 'Agi', dept: 'CSE', body: 'hi da' };
     const read = await jsonOf(msgReply(req(`/api/chat/msg?id=${id}`, ours), SB, sb));
     const notId = await msgReply(req('/api/chat/msg?id=../../etc', ours), SB, sb);
@@ -2361,7 +2426,88 @@ console.log('\n== Live students and votes ==');
     if (read.body.body !== 'hi da' || notId.status !== 400 || gone.status !== 404 || rep.body.ok !== true) endpointFaults.push(`msg/report: ${JSON.stringify(read.body)} ${notId.status} ${gone.status} ${JSON.stringify(rep.body)}`);
     if (restRoot({ SUPABASE_URL: 'https://evil.example', SUPABASE_SECRET_KEY: 'k' }) !== null || (await rpc({ SUPABASE_URL: 'https://a.supabase.co', SUPABASE_SECRET_KEY: 'k' }, 'drop table x', {}, sb)) !== null) endpointFaults.push('rpc goes somewhere it should not');
     if (cleanName('fuck') !== 'Student' || cleanName('Agi') !== 'Agi') endpointFaults.push('names are not cleaned');
-    check('the chat endpoints answer only our pages, are off without Supabase or the salt, send the secret key as apikey (never a Bearer) and never echo it, hash the device and the IP, and refuse before calling out', endpointFaults.length === 0, endpointFaults.slice(0, 4).join('; '));
+    check('the chat endpoints answer only our pages, are off without Supabase or the salt, send the secret key as apikey (never a Bearer) and never echo it, hash the device and the IP, and refuse before calling out; no quota: a dozen notes in a row go, 3 s apart, never the same twice, none from a blocked device or while paused', endpointFaults.length === 0, endpointFaults.slice(0, 4).join('; '));
+
+    // the room's open chat: everybody reads it, a private note never shows in it, Preview's lines never on the live site, a reported or old line goes
+    {
+      const faults: string[] = [];
+      answer = { chat: { enabled: true } };
+      forgetRoom();
+      db.notes.length = 0;
+      const host = 'https://feat-highway.mvit-world.pages.dev';
+      const room = (base: string, key: string | null, text = '') => {
+        clock += CHAT_ROOM.keepMs + 100;
+        const r = key === null ? new Request(`${base}/api/chat/room`, { headers: { origin: base } }) : new Request(`${base}/api/chat/room`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify({ key, name: 'Divya', dept: 'CSE', text }) });
+        return jsonOf(chatRoomReply(r, SB, sb, now));
+      };
+      const live = 'https://mvit-world.pages.dev';
+      const bodies = (r: { body: Record<string, unknown> }) => ((r.body.lines ?? []) as Array<{ body: string }>).map((l) => l.body).join('|');
+      const a = await room(live, 'B'.repeat(32), 'hello all');
+      await room(live, 'C'.repeat(32), 'canteen polaama');
+      await room(host, 'D'.repeat(32), 'only on preview');
+      clock += 3100;
+      await from('a private one');
+      const [onLive, onPreview] = [await room(live, null), await room(host, null)];
+      if (bodies(onLive) !== 'hello all|canteen polaama') faults.push(`live reads ${bodies(onLive)}`);
+      if (bodies(onPreview) !== 'only on preview') faults.push(`preview reads ${bodies(onPreview)}`);
+      const lines = onLive.body.lines as Array<Record<string, unknown>>;
+      if (lines[0]?.who !== (a.body.line as Record<string, unknown>)?.who || lines[0]?.who === lines[1]?.who || Object.keys(lines[0] ?? {}).sort().join() !== 'ago,body,dept,id,name,who' || lines[0].dept !== 'CSE' || JSON.stringify(lines).match(/[0-9a-f]{40}/)) faults.push(`a line is ${JSON.stringify(lines[0])}`);
+      for (const [text, why] of [['punda', 'words'], ['www.x.com', 'link'], ['call 98400 12345', 'phone']]) {
+        const r = await room(live, 'E'.repeat(32), text);
+        if (r.body.why !== why) faults.push(`"${why}" said ${r.body.why}`);
+      }
+      db.notes[0].hidden = true;
+      if (bodies(await room(live, null)) !== 'canteen polaama') faults.push('a reported line is still handed out');
+      clock += CHAT_ROOM.hours * 3600e3;
+      if (bodies(await room(live, null)) !== '') faults.push('old lines never go');
+      if ((await chatRoomReply(new Request(`${live}/api/chat/room`, { headers: { origin: 'https://evil.example' } }), SB, sb, now)).status !== 403) faults.push('answers a foreign page');
+      forgetRoom();
+      answer = { chat: { enabled: false } };
+      if ((await room(live, null)).body.ok !== false || (await room(live, 'F'.repeat(32), 'hi')).body.why !== 'off') faults.push('open while the switch is off');
+      check('the room\'s open chat: everybody reads the same lines, never a private note, Preview\'s stay on Preview; a reported or two-hour-old line goes; the same filter, switch and pages as the notes, and nothing that leads back to a device', faults.length === 0, faults.slice(0, 4).join('; '));
+      forgetRoom();
+    }
+
+    // and on the device: what is news and what is not, muting, reporting, whose head a line hangs over, and how often it asks
+    {
+      const faults: string[] = [];
+      const nid = (n: number) => `11111111-2222-4333-8444-${String(n).padStart(12, '0')}`;
+      const line = (n: number, who: string, body: string, ago = 1, name = 'Divya') => ({ id: nid(n), who, name, dept: 'CSE', body, ago });
+      const [g, hush] = [globalThis as unknown as { fetch: unknown }, roomLines];
+      const [realFetch, cfg] = [g.fetch, chatConfig.get()];
+      forgetRoomChat();
+      takeRoom([line(1, 'aa', 'before you came', 300)]);
+      if (roomUnread.get() || roomFresh.get() || roomLines.get().length !== 1) faults.push('what was said before counts as news');
+      takeRoom([line(1, 'aa', 'before you came', 303), line(2, 'aa', 'hello'), line(3, 'bb', 'hey', 0, 'Arun'), { id: 'x', body: 'junk' }]);
+      if (roomUnread.get() !== 2 || roomFresh.get()?.body !== 'hey' || hush.get().map((l) => l.body).join('|') !== 'before you came|hello|hey') faults.push(`${roomUnread.get()} unread, ${hush.get().length} lines`);
+      if (saidOver({ name: 'Divya', dept: 'CSE' }) !== 'hello' || saidOver({ name: 'Divya', dept: 'ECE' }) !== '') faults.push('a line hangs over the wrong head');
+      setRoomOpen(true);
+      if (roomUnread.get() || roomFresh.get()) faults.push('an open sheet still counts');
+      setRoomOpen(false);
+      setRoomHushed('aa', true);
+      takeRoom([line(2, 'aa', 'hello'), line(3, 'bb', 'hey', 5, 'Arun'), line(4, 'aa', 'muted')]);
+      if (roomUnread.get() || !lineHushed(roomLines.get().find((l) => l.body === 'muted')!)) faults.push('a muted voice is heard');
+      setRoomHushed('aa', false);
+      g.fetch = async (url: string) => ({ ok: true, json: async () => (String(url).endsWith('/room') ? { ok: true, line: { id: nid(9), who: 'me', name: 'Agi', dept: 'CSE' } } : { ok: true }) });
+      reportRoomLine(nid(3));
+      takeRoom([line(3, 'bb', 'hey', 6, 'Arun'), line(4, 'aa', 'muted', 3)]);
+      if (roomLines.get().some((l) => l.id === nid(3))) faults.push('a reported line comes back');
+      chatConfig.set({ enabled: true, loaded: true });
+      const said = await sayInRoom('hi all', { name: 'Agi', dept: 'CSE' });
+      const bad = await sayInRoom('dm me', { name: 'Agi', dept: 'CSE' });
+      if (!said.ok || bad.ok || saidByMe() !== 'hi all' || !roomLines.get().some((l) => l.mine && l.body === 'hi all')) faults.push('one\'s own line');
+      takeRoom([line(4, 'aa', 'muted', 3), { ...line(9, 'me', 'hi all'), name: 'Agi' }]);
+      if (roomLines.get().filter((l) => l.body === 'hi all').length !== 1 || roomUnread.get()) faults.push('one\'s own line comes back as news');
+      g.fetch = realFetch;
+      chatConfig.set(cfg);
+      forgetRoomChat();
+      const q = { on: true, hidden: false, asleep: false, open: false, others: 3, sinceLine: 1e9, failed: 0 };
+      const [open, talk, quiet] = [askAgain({ ...q, open: true }), askAgain({ ...q, sinceLine: 5000 }), askAgain(q)];
+      if (!open || !talk || !quiet || open > 4000 || !(open < talk && talk < quiet)) faults.push(`asks every ${open}, ${talk}, ${quiet}`);
+      for (const never of [{ on: false }, { hidden: true }, { asleep: true }, { others: 0 }]) if (askAgain({ ...q, ...never }) !== null) faults.push(`asks with ${JSON.stringify(never)}`);
+      if ((askAgain({ ...q, open: true, failed: 9 }) ?? 0) < 30_000) faults.push('hammers a server that is down');
+      check('the open chat on a device: old lines are no news, new ones count and hang over the right head, a muted or reported one stays away, one\'s own shows once; it asks every few seconds while open or talking, slowly when quiet, never hidden, asleep, alone or switched off', faults.length === 0, faults.slice(0, 4).join('; '));
+    }
 
     // the SQL: RLS on every table, the functions closed to the publishable key, chat off at first, 7-day retention
     const sql = readFileSync('supabase/001_chat.sql', 'utf8');
@@ -2492,6 +2638,7 @@ console.log('\n== Live students and votes ==');
           if (!n || typeof n !== 'object') return;
           if (Array.isArray(n)) return n.forEach(walkEl);
           els.push(n);
+          if (n.type === ChatBackdrop) walkEl(ChatBackdrop(n.props));
           walkEl(n.props?.children);
         };
         walkEl(tree);
@@ -2554,9 +2701,6 @@ console.log('\n== Live students and votes ==');
       }
       const app = readFileSync('src/App.tsx', 'utf8');
       const wrapped = /<OverlayBoundary name="chat-sheet" sheet="chat" onError=\{closeChat\}>\s*\{chatWith && [^\n]*<ChatSheet /.test(app) && /<OverlayBoundary name="live-card" sheet="live-card" onError=\{closeLive\}>\s*\{livePeer && /.test(app);
-      // a new device has its five notes: nothing saved is the full quota (Number(null) is 0, which once showed every newcomer the locked card)
-      const quotaOk = savedLeft(null) === CHAT.quota && savedLeft(undefined) === CHAT.quota && savedLeft('') === CHAT.quota && savedLeft('0') === 0 && savedLeft('3') === 3 && savedLeft('9') === CHAT.quota && savedLeft('x') === CHAT.quota;
-      check('a device that never sent a note opens the sheet with all five (nothing saved is the full quota, not 0); a saved count is kept', quotaOk);
       check('the message sheet opens and closes (✕, Escape, a tap outside) without a throw or a stray effect return, inside an overlay boundary that keeps the campus if a sheet ever fails', sheetFaults.length === 0 && bare.length === 0 && boundaryOk && wrapped,
         [...sheetFaults, ...bare.map((b) => `expression effect at ${b}`), boundaryOk ? '' : 'the boundary does not recover', wrapped ? '' : 'the sheet is not wrapped'].filter(Boolean).slice(0, 4).join('; '));
     }
@@ -2572,7 +2716,6 @@ console.log('\n== Live students and votes ==');
       const oldWindow = g.window;
       const realFetch = g.fetch;
       const savedConfig = chatConfig.get();
-      const savedLeftNow = chatLeft.get();
       const savedThreads = chatThreads.get();
       g.window = { addEventListener() {}, removeEventListener() {} };
       const faults: string[] = [];
@@ -2581,11 +2724,10 @@ console.log('\n== Live students and votes ==');
       const posts: string[] = [];
       try {
         chatConfig.set({ enabled: true, loaded: true });
-        chatLeft.set(5);
         chatThreads.set({});
         g.fetch = async (url: string, init?: { method?: string; body?: string }) => {
           posts.push(`${init?.method ?? 'GET'} ${url}`);
-          return { ok: true, status: 200, json: async () => ({ ok: true, id: noteId, left: 4 }) };
+          return { ok: true, status: 200, json: async () => ({ ok: true, id: noteId }) };
         };
         liveCrowd.roster([{ id: peer, card: readCard({ name: 'Divya', dept: 'CSE', chat: 1 }) }]);
         liveCrowd.place(peer, packPose(1, 0, 1, 0, false, false));
@@ -2609,7 +2751,6 @@ console.log('\n== Live students and votes ==');
         if (sent !== true || ui.cleared !== 1 || ui.refocused !== 1 || ui.refused.length) faults.push(`send ${sent} cleared ${ui.cleared} refocused ${ui.refocused} refused ${ui.refused.join(',')}`);
         if (posts.join() !== 'POST /api/chat/send') faults.push(`asked ${posts.join() || 'nothing'}`);
         if (relayed.join() !== `${peer}:${noteId}`) faults.push('the id did not go to the addressee alone');
-        if (chatLeft.get() !== 4) faults.push(`${chatLeft.get()} left after the send`);
         // drawn again after the send, as the stores changing make React do: the new line is there, the card still shows, nothing throws
         effectLog.length = 0;
         let after: any = null;
@@ -2642,7 +2783,6 @@ console.log('\n== Live students and votes ==');
       } finally {
         g.fetch = realFetch;
         chatConfig.set(savedConfig);
-        chatLeft.set(savedLeftNow);
         chatThreads.set(savedThreads);
         if (hadWindow) g.window = oldWindow;
         else delete g.window;
@@ -3702,7 +3842,7 @@ console.log('\n== Live students and votes ==');
     const strip = hud.slice(hud.indexOf('className="hud-strip hud-top-strip'), hud.indexOf('hud-top-map'));
     const noArrows = !strip.includes('→') && !css.includes('.hud-strip-arrow') && (strip.match(/hud-strip-sep/g) ?? []).length === 2 && /\.hud-strip-sep \{[^}]*width: 1px;[^}]*background: rgb\(255 255 255 \/ 0\.16\)/.test(css);
     const gear = /\{!isTouchDevice && <span className="hud-settings-word/.test(hud) && /\{!isTouchDevice && <span className="hud-keytag hidden sm:inline">\[V\]<\/span>\}/.test(hud) && /@media \(pointer: coarse\) \{\s*\.hud-settings-word,\s*\.hud-top \.hud-keytag \{\s*display: none;/.test(css);
-    const quick = (hud.match(/isTouchDevice \? 'hud-quick-btn pointer-events-auto'/g) ?? []).length === 4 && hud.includes("<div className={isTouchDevice ? 'hud-quick' : 'contents'}>") && /\.hud-quick \{[^}]*grid-template-rows: repeat\(3, auto\)/.test(css);
+    const quick = (hud.match(/isTouchDevice \? 'hud-quick-btn pointer-events-auto'/g) ?? []).length === 5 && hud.includes("<div className={isTouchDevice ? 'hud-quick' : 'contents'}>") && /\.hud-quick \{[^}]*grid-template-rows: repeat\(3, auto\)/.test(css);
     const tail = css.slice(css.lastIndexOf('@media (orientation: landscape) and (max-height: 430px) {\r\n  .hud-root'));
     const short = tail.length > 0 && ['.hud-loc {', '.hud-strip-item {', '.hud-id-chip {', '.hud-quick-btn {'].every((s) => tail.includes(s)) && /\.hud-strip-item \{\s*min-height: clamp\(26px, 7\.6vh, 32px\)/.test(tail);
     check('the top HUD is clean: hairlines (no arrows) in the strip, the gear alone and no key hints on a touch screen, the quick buttons as icons against the minimap, tighter on short landscape phones',
@@ -9001,11 +9141,11 @@ pending.push((async () => {
   // never reach it, and it lies over the thumb stick and the canvas
   const chat = readFileSync('src/ui/chat/ChatSheet.tsx', 'utf8');
   const css = readFileSync('src/index.css', 'utf8');
-  const layer = /<div\s+data-ui-control="true"\s+aria-hidden="true"\s+className="chat-backdrop"\s+onPointerDown=\{swallow\}\s+onPointerUp=\{swallow\}\s+onTouchStart=\{swallow\}[\s\S]*?onClick=\{\(e\) => \{\s*e\.stopPropagation\(\);\s*onClose\(\);/.test(chat);
-  const before = chat.indexOf('className="chat-backdrop"') < chat.indexOf('className="chat-sheet');
+  const layer = /<div\s+data-ui-control="true"\s+aria-hidden="true"\s+className="chat-backdrop"\s+onPointerDown=\{swallow\}\s+onPointerUp=\{swallow\}\s+onTouchStart=\{swallow\}[\s\S]*?onClick=\{\(e\) => \{\s*e\.stopPropagation\(\);\s*onClose\(\);/.test(readFileSync('src/ui/chat/ChatForm.tsx', 'utf8'));
+  const before = [chat, readFileSync('src/ui/chat/RoomChat.tsx', 'utf8')].every((c) => c.indexOf('<ChatBackdrop onClose={onClose} />') > 0 && c.indexOf('<ChatBackdrop') < c.indexOf('className="chat-sheet'));
   const z = (sel: string) => [...css.matchAll(new RegExp(`\\${sel} \\{[^}]*?z-index: (\\d+)`, 'g'))].map((m) => Number(m[1]));
   const [bz, sz] = [z('.chat-backdrop'), z('.chat-sheet')];
-  check('the demo chat closes on a tap or click outside its card: a transparent full-screen layer just under the card swallows the press, so the thumb stick, camera, a player pick or the world never get it',
+  check('both chats close on a tap or click outside its card: a transparent full-screen layer just under the card swallows the press, so the thumb stick, camera, a player pick or the world never get it',
     layer && before && bz.length === 2 && sz.length === 2 && bz.every((v, i) => v <= sz[i] && v > 30) && /\.chat-backdrop \{\s*position: fixed;\s*inset: 0;/.test(css) && /pointer-events: auto/.test(css.slice(css.indexOf('.chat-backdrop {'), css.indexOf('.chat-backdrop {') + 200)),
     `layer z ${bz.join('/')}, card z ${sz.join('/')}`);
 

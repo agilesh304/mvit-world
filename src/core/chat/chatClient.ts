@@ -1,18 +1,19 @@
 import { createStore } from '../activities/store';
 import type { LiveCard } from '../presence/crowd';
 import { takeSiteConfig } from '../net/siteConfig';
-import { CHAT, chatShape, isNoteId, type ChatRefusal } from './chatShape';
+import { chatShape, isNoteId, type ChatRefusal } from './chatShape';
 
 /**
- * The 5-message demo chat on this device (docs/SUPABASE_PLAN.md): the live switch (`/api/config`), the device's own secret, the notes
- * left, the threads of this visit, mute and report. It only ever calls our own `/api/*` (never Supabase), and only an id travels between
+ * Private notes on this device (docs/SUPABASE_PLAN.md; the room's open chat is roomChat.ts): the live switch (`/api/config`), the device's
+ * own secret, the threads of this visit, mute and report. It only ever calls our own `/api/*` (never Supabase), and only an id travels between
  * players (campusNet.ts `sendNote`): the text is fetched from `/api/chat/msg`.
  */
 
 const KEY_STORE = 'mvit-chat-key';
-const LEFT_STORE = 'mvit-chat-left';
 const MUTE_STORE = 'mvit-muted';
 const MAX_MUTED = 100;
+/** As long as the database lets a message be */
+const CHAT_BODY = 80;
 
 /** The live switch: off until `/api/config` says on (and always off where there is no `/api`, as on the dev server) */
 export const chatConfig = createStore<{ enabled: boolean; loaded: boolean }>({ enabled: false, loaded: false });
@@ -72,22 +73,6 @@ export function deviceKey(): string {
   return key;
 }
 
-/**
- * Notes this device has left (the server's word; this copy only draws the dots). Nothing saved yet (a device that never sent one) is the full
- * quota: `Number(null)` is 0, which once locked every new player's sheet before their first note
- */
-export const savedLeft = (saved: string | null | undefined = store()?.getItem(LEFT_STORE)): number => {
-  if (saved === null || saved === undefined || saved.trim() === '') return CHAT.quota;
-  const n = Number(saved);
-  return Number.isInteger(n) && n >= 0 && n <= CHAT.quota ? n : CHAT.quota;
-};
-export const chatLeft = createStore<number>(savedLeft());
-const setLeft = (n: number) => {
-  const left = Math.max(0, Math.min(CHAT.quota, Math.floor(n)));
-  store()?.setItem(LEFT_STORE, String(left));
-  chatLeft.set(left);
-};
-
 /** A note in a thread of this visit */
 export interface ChatLine {
   id: string;
@@ -101,7 +86,7 @@ const addLine = (peer: string, line: ChatLine) => {
   const all = chatThreads.get();
   const old = all[peer] ?? [];
   if (old.some((l) => l.id === line.id)) return;
-  chatThreads.set({ ...all, [peer]: [...old, line].slice(-20) });
+  chatThreads.set({ ...all, [peer]: [...old, line].slice(-40) });
 };
 const dropLine = (id: string) => {
   const all = chatThreads.get();
@@ -110,10 +95,9 @@ const dropLine = (id: string) => {
 
 export type SendResult = { ok: true } | { ok: false; why: ChatRefusal };
 
-/** Sends a note to `peer` (their channel id): the server shapes, filters and counts it; then only its id goes to them, through the hub */
+/** Sends a note to `peer` (their channel id): the server shapes and filters it; then only its id goes to them, through the hub */
 export async function sendChat(peer: string, text: string, card: Pick<LiveCard, 'name' | 'dept'>, relay: (to: string, id: string) => void): Promise<SendResult> {
   if (!chatConfig.get().enabled) return { ok: false, why: 'off' };
-  if (chatLeft.get() <= 0) return { ok: false, why: 'quota' };
   const shaped = chatShape(text);
   if (!shaped.ok) return shaped;
   try {
@@ -122,14 +106,12 @@ export async function sendChat(peer: string, text: string, card: Pick<LiveCard, 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ key: deviceKey(), name: card.name, dept: card.dept, text: shaped.text }),
     });
-    const r = (await res.json()) as { ok?: boolean; id?: unknown; left?: unknown; why?: unknown };
-    if (typeof r.left === 'number') setLeft(r.left);
+    const r = (await res.json()) as { ok?: boolean; id?: unknown; why?: unknown };
     if (r.ok === true && isNoteId(r.id)) {
       relay(peer, r.id);
       addLine(peer, { id: r.id, mine: true, body: shaped.text, at: Date.now() });
       return { ok: true };
     }
-    if (r.why === 'quota') setLeft(0);
     return { ok: false, why: (typeof r.why === 'string' ? r.why : 'busy') as ChatRefusal };
   } catch {
     return { ok: false, why: 'busy' };
@@ -143,7 +125,7 @@ export async function takeNote(peer: string, card: LiveCard, id: string): Promis
     const res = await fetch(`/api/chat/msg?id=${encodeURIComponent(id)}`, { headers: { accept: 'application/json' } });
     const r = (await res.json()) as { ok?: boolean; body?: unknown };
     if (r.ok !== true || typeof r.body !== 'string' || isMuted(card)) return null;
-    const line: ChatLine = { id, mine: false, body: r.body.slice(0, 80), at: Date.now() };
+    const line: ChatLine = { id, mine: false, body: r.body.slice(0, CHAT_BODY), at: Date.now() };
     addLine(peer, line);
     return line;
   } catch {
@@ -169,6 +151,8 @@ const savedMuted = (): string[] => {
   }
 };
 export const mutedCards = createStore<string[]>(savedMuted());
+/** Is somebody of this name and department muted? A line of the room carries no colour */
+export const nameMuted = (name: string, dept: string): boolean => mutedCards.get().some((k) => k.startsWith(`${name}|${dept}|`));
 export const isMuted = (c: Pick<LiveCard, 'name' | 'dept' | 'colour'> | undefined | null): boolean => !!c && mutedCards.get().includes(cardKey(c));
 export function setMuted(c: Pick<LiveCard, 'name' | 'dept' | 'colour'>, on: boolean): void {
   const k = cardKey(c);

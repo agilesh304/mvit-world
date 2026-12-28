@@ -61,6 +61,35 @@ export async function rpcTold<T = unknown>(env: SupabaseEnv, name: string, args:
   }
 }
 
+/** The chat's own tables, and nothing else, may be read and written row by row */
+const REST_TABLE = /^(chat_devices|chat_messages|chat_ip_days)(\?|$)/;
+/**
+ * A table's rows over PostgREST, as the service role: `[]` when it answers with nothing (a write that asked for no rows back), null when not
+ * configured, slow, refused or broken. The caller escapes whatever it puts in `path`
+ */
+export async function rest<T = Record<string, unknown>>(env: SupabaseEnv, path: string, init: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; prefer?: string } = {}, fetcher: typeof fetch = fetch): Promise<T[] | null> {
+  const root = restRoot(env);
+  if (!root || !REST_TABLE.test(path)) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), RPC_TIMEOUT_MS);
+  try {
+    const res = await fetcher(`${root}/${path}`, {
+      method: init.method ?? 'GET',
+      headers: { ...keyHeaders(env.SUPABASE_SECRET_KEY!.trim()), accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...(init.prefer ? { prefer: init.prefer } : {}) },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      signal: ctl.signal,
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    const v: unknown = text ? JSON.parse(text) : [];
+    return Array.isArray(v) ? (v as T[]) : null;
+  } catch {
+    return null; // never the error itself: it could hold the URL and the key
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** sha-256 of a string, as lowercase hex (Workers and modern Node both have crypto.subtle) */
 export async function sha256Hex(s: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));

@@ -185,16 +185,19 @@ export const LOBBY_REACH = 42;
  * What a surface material is for. One shader wore every surface on campus, and every pixel paid for all of it: a phone's GPU sets aside registers
  * for the whole program, whichever branch a pixel takes, so a road at the gazebo paid for the lobby's lamps and terrazzo.
  * - `ground`: only what lies on the ground (`SURF_GROUND`): no windows, facades, panels or lamps. `groundGlow`: with the lobby's light on it
+ * - `road`: the same and the highway's own three (slabs, painted stripes, house fronts), which nothing on campus wears
  * - `campus`: every surface, the lobby behind its glass plainly lit
  * - `porch`: with the lobby's light falling out over it as well
  * - `block`: with the lobby's shell in full (`LOBBY_SHELL`), the dearest of them by far, to draw and to compile
  */
-export type SurfaceUse = 'campus' | 'porch' | 'block' | 'ground' | 'groundGlow';
+export type SurfaceUse = 'campus' | 'porch' | 'block' | 'ground' | 'groundGlow' | 'road';
 const SURFACE_DEFINES: Record<SurfaceUse, readonly string[]> = {
-  campus: [], porch: ['LOBBY_GLOW'], block: ['LOBBY_GLOW', 'LOBBY_SHELL'], ground: ['SURF_GROUND'], groundGlow: ['SURF_GROUND', 'LOBBY_GLOW'],
+  campus: [], porch: ['LOBBY_GLOW'], block: ['LOBBY_GLOW', 'LOBBY_SHELL'], ground: ['SURF_GROUND'], groundGlow: ['SURF_GROUND', 'LOBBY_GLOW'], road: ['SURF_GROUND', 'SURF_ROAD'],
 };
 /** Every surface the `ground` materials draw: verify holds the ground chunk to it */
 export const GROUND_SURFACES: readonly number[] = [SURF.PAINT, SURF.PLASTER, SURF.GRASS, SURF.ASPHALT, SURF.CONCRETE, SURF.BRICK, SURF.PAVER, SURF.LEAF, SURF.EARTH, SURF.GLOSS];
+/** And what the highway's may */
+export const ROAD_SURFACES: readonly number[] = [...GROUND_SURFACES, SURF.SLAB, SURF.STRIPE, SURF.HOUSE];
 
 const SURFACE_FRAGMENT_PARS = /* glsl */ `
   ${SURFACE_VARYINGS}
@@ -381,6 +384,108 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
 
   #endif
 
+  #ifdef SURF_ROAD
+  /** Concrete laid slab by slab, some a shade off, dark where the tyres run and where oil drips, now and then a square of tar */
+  void shadeSlab(inout vec3 col, vec3 detail, vec4 macro) {
+    float fw = fwidth(vSUv.x) + 1e-4;
+    float fv = fwidth(vSUv.y) + 1e-4;
+    vec2 cell = vec2(step(0.0, vSUv.x), floor(vSUv.y / 4.6));
+    float h = cHash(cell + 3.0);
+    col *= detail * (0.86 + 0.24 * macro.r) * (0.955 + 0.09 * h);
+    float lane = abs(abs(vSUv.x) - 1.36);
+    float worn = exp(-pow((lane - 0.56) / 0.22, 2.0)) * 0.15 + exp(-pow(lane / 0.2, 2.0)) * 0.1;
+    col *= 1.0 - worn * (0.55 + 0.9 * macro.g);
+    float patchy = step(0.982, h) * (1.0 - smoothstep(0.93 - fw, 0.95 + fw, lane)) * (1.0 - smoothstep(1.66 - fv, 1.68 + fv, abs(fract(vSUv.y / 4.6) - 0.5) * 4.6));
+    col = mix(col, vec3(0.075, 0.075, 0.08) * detail, patchy * 0.8);
+    float along = abs(fract(vSUv.y / 4.6 + 0.5) - 0.5) * 4.6;
+    float joint = max(aaLine(along, 0.022, fv) * (1.0 - smoothstep(0.12, 0.6, fv)), aaLine(abs(vSUv.x), 0.018, fw) * (1.0 - smoothstep(0.06, 0.3, fw)));
+    col *= 1.0 - 0.34 * joint;
+  }
+  /** Painted concrete at the roadside: the paint is never clean, least of all by the ground */
+  void shadeStripe(inout vec3 col, vec3 detail, vec4 macro) {
+    int kind = int(vSeed + 0.5);
+    float at = kind == 0 ? vSUv.x / 0.92 : kind == 2 ? vSUv.x / 1.5 : (vSUv.x + vSUv.y * 0.95) / 0.98;
+    float w = clamp(fwidth(at), 0.001, 1.0);
+    if (kind == 2) at += floor(vSUv.y / 0.36);
+    float f = fract(at * 0.5) * 2.0;
+    // half and half, softened over a pixel, and plain grey where a stripe is smaller than one
+    float dark = clamp((0.5 - abs(f - 1.0)) / w + 0.5, 0.0, 1.0);
+    dark = mix(dark, 0.5, smoothstep(0.45, 1.0, w));
+    vec3 pale = kind == 3 ? vec3(0.86, 0.5, 0.02) : vec3(0.72, 0.71, 0.67);
+    col = mix(pale, vec3(0.028, 0.029, 0.032), dark) * detail * (0.8 + 0.4 * macro.r);
+    col = mix(vec3(0.3, 0.26, 0.2), col, 0.62 + 0.38 * smoothstep(0.0, 0.3, vSUv.y + macro.g * 0.12));
+  }
+  /** A whole street front from two triangles a wall */
+  void shadeHouse(inout vec3 col, vec3 grime, vec4 macro) {
+    float kind = mod(floor(vSeed + 0.5), 4.0);
+    float id = floor((vSeed + 0.5) / 4.0);
+    float u = vSUv.x;
+    float v = vSUv.y;
+    float fw = fwidth(u) + 1e-4;
+    float fv = fwidth(v) + 1e-4;
+    const float ST = 2.5;
+    float level = floor(v / ST);
+    float y = v - level * ST;
+    float awake = smoothstep(0.15, 0.6, uWindowWake);
+    // the walls: rain down from the top, dust up from the road, a band where each floor is
+    float run = texture(uNoise, vec2(u * 0.23 + id * 0.37, v * 0.02)).r;
+    vec3 wall = col * grime * (1.0 - 0.3 * smoothstep(0.5, 0.85, run)) * mix(vec3(0.74, 0.66, 0.56), vec3(1.0), smoothstep(0.0, 0.8, v));
+    wall = mix(wall, wall * 0.62 + 0.12, aaLine(abs(y - ST + 0.08), 0.07, fv));
+    vec3 lit = vec3(0.0);
+    float glass = 0.0;
+    if (level < 0.5 && kind > 0.5 && kind < 2.5) {
+      bool shop = kind < 1.5;
+      float bay = shop ? 2.5 : 1.5;
+      float cell = floor(u / bay);
+      float x = u - cell * bay;
+      float h = cHash(vec2(cell + 1.0, id));
+      float hole = (1.0 - smoothstep(bay * 0.5 - 0.17 - fw, bay * 0.5 - 0.17 + fw, abs(x - bay * 0.5))) * (1.0 - smoothstep(2.0 - fv, 2.0 + fv, v)) * smoothstep(0.1 - fv, 0.1 + fv, v);
+      vec3 inside;
+      if (!shop) {
+        inside = mix(vec3(0.03, 0.045, 0.055), vec3(0.16, 0.17, 0.17), step(0.45, h) * smoothstep(1.4, 0.3, v));
+        glass = hole;
+        lit = vec3(1.0, 0.95, 0.85) * (0.4 + 0.4 * h);
+      } else if (h < 0.34) { // its shutter is down
+        float rib = 0.86 + 0.14 * sin(v * 52.0) * (1.0 - smoothstep(0.02, 0.07, fv));
+        vec3 paint = h < 0.12 ? vec3(0.09, 0.2, 0.34) : h < 0.22 ? vec3(0.32, 0.33, 0.33) : vec3(0.1, 0.27, 0.2);
+        inside = paint * rib * grime;
+      } else { // open: shelves of things, darker the deeper
+        vec2 shelf = vec2(floor(x / 0.27), floor(v / 0.42));
+        float what = cHash(shelf + cell * 3.1 + id);
+        vec3 goods = mix(vec3(0.42, 0.34, 0.24), 0.5 + 0.5 * cos(6.28 * (what + vec3(0.0, 0.33, 0.67))), 0.24);
+        float near = 1.0 - smoothstep(0.04, 0.13, fw);
+        goods *= mix(0.5, step(fract(v / 0.42), 0.4 + 0.45 * what), near);
+        inside = mix(vec3(0.03, 0.026, 0.022), goods * goods * 0.34, step(0.42, v)) * mix(0.4, 1.0, smoothstep(1.9, 0.5, v));
+        lit = vec3(1.0, 0.8, 0.52) * (0.14 + goods * 0.34) * (0.6 + 0.4 * v);
+      }
+      col = mix(wall, inside, hole);
+      lit *= hole;
+    } else {
+      float bay = 2.3;
+      float cell = floor(u / bay);
+      float x = u - cell * bay - bay * 0.5;
+      float h = cHash(vec2(cell + 7.0 * level, id + 2.0));
+      float door = step(0.5, 1.0 - level) * step(2.5, kind) * step(0.6, h);
+      vec2 half2 = vec2(door > 0.5 ? 0.42 : 0.52, door > 0.5 ? 0.98 : 0.5);
+      vec2 d = abs(vec2(x, y - (door > 0.5 ? 1.0 : 1.32))) - half2;
+      float there = step(0.12, h);
+      float win = (1.0 - smoothstep(-fw, fw, d.x)) * (1.0 - smoothstep(-fv, fv, d.y)) * there;
+      vec3 pane = mix(vec3(0.04, 0.05, 0.06), vec3(0.3, 0.17, 0.1), max(door, step(0.7, h)));
+      pane = mix(pane, vec3(0.42, 0.41, 0.38), aaLine(min(abs(x), abs(abs(x) - 0.5)), 0.025, fw) * (1.0 - smoothstep(0.08, 0.3, fw)));
+      // the sunshade over it and what it throws on the wall
+      float under = step(abs(x), 0.72) * there * (1.0 - door);
+      wall *= 1.0 - 0.34 * under * smoothstep(1.55, 1.86, y) * (1.0 - smoothstep(1.88, 1.9, y));
+      wall = mix(wall, vec3(0.5, 0.49, 0.45), under * smoothstep(1.88 - fv, 1.88 + fv, y) * (1.0 - smoothstep(1.98 - fv, 1.98 + fv, y)));
+      col = mix(wall, pane, win);
+      glass = win * (1.0 - door);
+      lit = vec3(1.0, 0.8, 0.5) * win * (1.0 - door) * step(0.45, h) * 0.6;
+    }
+    sEmissive = lit * awake * 0.55;
+    sGlass = glass * 0.06;
+    sRough = mix(0.9, 0.2, glass);
+  }
+  #endif
+
   vec3 bumpNormal(vec3 pos, vec3 n, float h, float face) {
     vec3 dpx = dFdx(pos);
     vec3 dpy = dFdy(pos);
@@ -399,6 +504,10 @@ const SURFACE_COLOR = /* glsl */ `
   {
     int sid = int(vSurf + 0.5);
     int layer = sid < 12 ? sid : (sid == ${SURF.FACADE} ? 1 : 0);
+    #ifdef SURF_ROAD
+    if (sid == ${SURF.SLAB}) layer = ${SURF.CONCRETE};
+    else if (sid >= ${SURF.STRIPE}) layer = ${SURF.PLASTER};
+    #endif
     vec2 tileUv = vSUv;
     #ifdef LOBBY_SHELL
     if (sid == ${SURF.INDOOR}) {
@@ -476,6 +585,20 @@ const SURFACE_COLOR = /* glsl */ `
       sBump = 0.07;
       sRough = 0.8;
       sOcc = 0.62 + 0.38 * smoothstep(0.0, 0.7, vSWorld.y);
+    #ifdef SURF_ROAD
+    } else if (sid == ${SURF.SLAB}) {
+      shadeSlab(col, detail, macro);
+      sBump = 0.01;
+      sRough = 0.88;
+    } else if (sid == ${SURF.STRIPE}) {
+      shadeStripe(col, detail, macro);
+      sBump = 0.01;
+      sRough = 0.75;
+    } else if (sid == ${SURF.HOUSE}) {
+      shadeHouse(col, detail, macro);
+      sBump = 0.006;
+      sOcc = mix(1.0, 0.72 + 0.28 * low, upright);
+    #endif
     } else if (sid == ${SURF.EARTH}) {
       col *= detail * (0.82 + 0.36 * macro.r);
       col = mix(col, col * vec3(0.72, 0.86, 0.55), smoothstep(0.58, 0.74, macro.g) * 0.75); // weeds creeping in

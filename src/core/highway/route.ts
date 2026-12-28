@@ -39,8 +39,9 @@ export const ROAD = {
   edge: 2.72,
   /** a rail or a parapet stands this far outside the carriageway */
   rail: 0.55,
-  /** how far to each side of the middle one can ride: the hedge */
+  /** how far to each side of the middle one can ride: the hedge in the open country, and nearer, the shops (`sideLimit`) */
   limit: 23,
+  town: 18.6,
   village: 3.2,
   service: 2.5,
 } as const;
@@ -176,20 +177,36 @@ export function heightAt(s: number): number {
 // ---------------------------------------------------------------- what stands along it
 /** One can ride from here to here: barricades at both ends, the road goes on behind them into the haze */
 export const ENDS = { from: sOf(-470), to: sOf(3250) } as const;
-/** Where the middle opens for a turn back: at the service road's own end, by the two village roads, and past the finish (a guess: such gaps are not mapped) */
-export const OPENINGS: ReadonlyArray<{ s: number; half: number }> = [-372, 850, 2604].map((z) => ({ s: sOf(z), half: 9 }));
+/**
+ * Where the middle opens and one can go over to the other carriageway: at the service road's own end, by the village roads, and every few hundred metres on
+ * level ground between the climbs, never on one (where exactly is a guess: such gaps are not mapped; that there are many is what the owner's film shows)
+ */
+export const OPENINGS: ReadonlyArray<{ s: number; half: number }> = [-372, -110, 120, 338, 850, 1110, 1385, 2060, 2330, 2604, 2790].map((z) => ({ s: sOf(z), half: 10 }));
+export const isOpen = (s: number, more = 0): boolean => OPENINGS.some((o) => Math.abs(s - o.s) < o.half + more);
+/** The middle, as the film has it: striped barriers with green blinds between the two, or earth and bushes behind a painted kerb and steel rails */
+export const BARRIERS: ReadonlyArray<readonly [number, number]> = [[-1e9, 1330], [2160, 2540], [3085, 3440], [3820, 1e9]];
+export const barriered = (s: number): boolean => BARRIERS.some(([a, b]) => s > a && s < b);
+/** Where houses and shops stand along it (a guess from where the villages are) */
+export const TOWNS: ReadonlyArray<readonly [number, number]> = [[690, 2170], [2650, 3330], [3540, 4470]];
+const townAt = (s: number): number => TOWNS.reduce((k, [a, b]) => Math.max(k, Math.min(1, Math.max(0, Math.min(s - a, b - s) / 24))), 0);
+export const inTown = (s: number): boolean => townAt(s) >= 1;
+/** How far beside the middle one can ride at `s`, to the left (1) or the right: up to the hedge, or the shops */
+export const sideLimit = (s: number, side: number): number => lerp(ROAD.limit, side > 0 && s < 1450 ? 21.3 : ROAD.town, townAt(s));
 /** The service road's own way onto the highway: no rail, tar from edge to edge */
 export const SLIP = { from: sOf(-392), to: sOf(-340) } as const;
 export interface Rail {
   side: 1 | -1;
   from: number;
   to: number;
+  /** the yellow railing between the service road and the highway */
+  fence?: true;
 }
 /** Steel rails beside the service road, and along every climb on both sides (a parapet over the cross road) */
 export const RAILS: readonly Rail[] = (() => {
   const out: Rail[] = [];
   const near = BRIDGES[0].s + BRIDGES[0].half + RISE.deck + RISE.ramp - 24;
-  out.push({ side: 1, from: SLIP.to, to: near });
+  const climb = BRIDGES[0].s - BRIDGES[0].half - RISE.deck - RISE.ramp + 24;
+  out.push({ side: 1, from: SLIP.to, to: climb, fence: true }, { side: 1, from: climb, to: near });
   BRIDGES.forEach((b, i) => {
     const reach = b.half + RISE.deck + RISE.ramp - 24;
     if (i) out.push({ side: 1, from: b.s - reach, to: b.s + reach });
@@ -327,15 +344,15 @@ export function wayAt(x: number, z: number): number {
   return LEGS.village + Math.max(0, e.at - SERVICE_AT);
 }
 const _spot: Spot = { x: 0, z: 0, yaw: 0, gap: 0, y: 0 };
-/** And the other way round: the place on the road `way` units from the gate */
-export function placeOnWay(way: number, out: { x: number; z: number }): { x: number; z: number } {
+/** And the other way round: the place on the road `way` units from the gate; on the highway so far beside its middle as `beside` says */
+export function placeOnWay(way: number, out: { x: number; z: number }, beside?: number): { x: number; z: number } {
   if (way < LEGS.service) {
     const p = way < LEGS.village ? roadAt(VILLAGE, GATE_AT + way, _r) : roadAt(SERVICE, SERVICE_AT + way - LEGS.village, _r);
     out.x = p.x;
     out.z = p.z;
   } else {
     const s = JOIN + way - LEGS.service;
-    const p = at(s, at(s, 0, _spot).gap + ROAD.half / 2, _spot);
+    const p = at(s, beside ?? at(s, 0, _spot).gap + ROAD.half / 2, _spot);
     out.x = p.x;
     out.z = p.z;
   }
@@ -359,3 +376,16 @@ export const SIDE_ROADS: ReadonlyArray<{ path: P2[]; half: number }> = ROADS.sid
   path: line([w]),
   half: w.highway === 'primary' ? 3 : w.highway === 'secondary' ? 2.7 : w.highway === 'tertiary' ? 2.4 : 1.8,
 }));
+/** How far off the middle those beside it are, left and right, a number every eight units of `s` (NaN: none): their tar is tar to ride on too */
+const OFF_STEP = 8;
+const besideOff = [1, -1].map((side) => {
+  const out = new Float32Array(Math.ceil(LENGTH / OFF_STEP) + 1).fill(NaN);
+  for (const path of BESIDE) for (let i = 1; i < path.length; i++) {
+    const [p, q] = [along(...path[i - 1], { s: 0, d: 0 }), along(...path[i], { s: 0, d: 0 })];
+    if (Math.sign(p.d) !== side || Math.sign(q.d) !== side || Math.abs(q.s - p.s) < 0.01) continue;
+    for (let k = Math.ceil(Math.min(p.s, q.s) / OFF_STEP); k * OFF_STEP <= Math.max(p.s, q.s); k++) if (k >= 0 && k < out.length) out[k] = lerp(p.d, q.d, (k * OFF_STEP - p.s) / (q.s - p.s));
+  }
+  return out;
+});
+export const BESIDE_HALF = 2.1;
+export const onBeside = (s: number, d: number): boolean => Math.abs(d - besideOff[d > 0 ? 0 : 1][Math.round(s / OFF_STEP)]) < BESIDE_HALF + 0.3;

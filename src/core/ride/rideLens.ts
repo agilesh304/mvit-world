@@ -50,6 +50,8 @@ export const newFeel = (): Feel => ({
 const EYE: Record<MountId, number> = { cycle: 1.42, scooter: 1.5, auto: 1.46, moto: 1.47 };
 export const LENS = {
   land: 62, tall: 80, boost: 10,
+  /** upright, the lower third is under the thumbs: the lens looks so much further down, and what it follows stands above them */
+  lower: { first: 0.13, chase: 0.13 },
   chase: { back: 3.9, up: 1.95, fov: 54, tallFov: 70 },
   /** in front, looking back at whoever rides; an auto from the corner, past its windscreen and in at the open side (`aside`, radians) */
   front: { back: 3.5, up: 1.55, fov: 48, tallFov: 60, aside: { cycle: 0.22, scooter: 0.22, auto: 0.82, moto: 0.26 } satisfies Record<MountId, number> },
@@ -181,7 +183,7 @@ export function firstLens(s: CameraShot, f: Feel, d: Drive, kind: MountId, dt: n
   const eye = mix(EYE[kind] * (spec.leans ? Math.cos(lean) : 1), DOWN.eye, over);
   s.position.set(d.x + Math.cos(d.yaw) * aside, eye + (calm ? height * 0.4 : height) + rattleOf(f, calm) * 0.05 + hum, d.z - Math.sin(d.yaw) * aside);
   const gaze = f.yaw + f.gaze + (look?.yaw ?? 0);
-  const down = (tall ? 0.16 : 0.12) + (calm ? 0 : pitchOf(f, spec) * 0.7) - f.nod * 0.05 - Math.tan(clamp(look?.pitch ?? 0, -1.3, 1.3)) - over * 0.1;
+  const down = (tall ? 0.16 + LENS.lower.first : 0.12) + (calm ? 0 : pitchOf(f, spec) * 0.7) - f.nod * 0.05 - Math.tan(clamp(look?.pitch ?? 0, -1.3, 1.3)) - over * 0.1;
   _at.set(s.position.x + Math.sin(gaze), s.position.y - down, s.position.z + Math.cos(gaze));
   _look.lookAt(s.position, _at, _up);
   s.quaternion.setFromRotationMatrix(_look).multiply(_roll.setFromAxisAngle(_z, roll));
@@ -221,6 +223,7 @@ export function chaseLens(s: CameraShot, f: Feel, d: Drive, kind: MountId, groun
   const far = front ? 0.15 : ((tall ? 2.4 : 4) + by.far) * Math.cos(angle);
   _look.lookAt(s.position, _at.set(d.x + bs * far, aim, d.z + bc * far), _up);
   s.quaternion.setFromRotationMatrix(_look).multiply(_roll.setFromAxisAngle(_z, calm ? 0 : (d.fall > 0 ? 0 : d.lean * (front ? -0.1 : 0.16)) + f.tip * 0.5));
+  if (tall && !front) s.quaternion.multiply(_roll.setFromAxisAngle(_x, -LENS.lower.chase));
   if (angle > asked) s.quaternion.multiply(_roll.setFromAxisAngle(_x, Math.min(1.1, angle - asked)));
   s.fov = (tall ? c.tallFov : c.fov) + (calm ? 0 : LENS.boost * f.fov);
 }

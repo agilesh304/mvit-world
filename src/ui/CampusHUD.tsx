@@ -30,6 +30,7 @@ import { IdChip } from './conduct/IdChip';
 import { PtWarningChip, type PtWarning } from './conduct/PtWarningChip';
 import { conductTier } from '../core/data/conduct';
 import type { WaveTarget } from '../core/presence/LiveLayer';
+import { RoomBadge } from './chat/RoomChat';
 import { useSheetFocus, useSheetFocused } from './hudFocus';
 import { actionSlot } from './actionSlot';
 
@@ -68,6 +69,8 @@ interface CampusHUDProps {
   /** Selfie Mode (P), where it may start; absent where it may not */
   onSelfie?: () => void;
   /** the reaction bar (ui/SayBar.tsx), open or not (B) */
+  /** the room's open chat (ui/chat/RoomChat.tsx) */
+  onRoom?: () => void;
   onSay?: () => void;
   sayOpen?: boolean;
   /** a cycle's bell (H), while riding one (it takes the Selfie chip's place: no selfies on a cycle) */
@@ -162,6 +165,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   wave,
   onWave,
   onChat,
+  onRoom,
   onSay,
   sayOpen = false,
   onBell,
@@ -212,13 +216,17 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.code === 'KeyF' && wave) onWave();
       if (e.code === 'KeyT' && wave?.kind === 'live') onChat();
       if (e.code === 'KeyP' && onSelfie) onSelfie();
+      if (e.code === 'KeyC' && onRoom) {
+        e.preventDefault();
+        onRoom();
+      }
       if (e.code === 'KeyB' && onSay) onSay();
       if (e.code === 'KeyH' && onBell) onBell();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie, onSay, onBell]);
+  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie, onRoom, onSay, onBell]);
 
   // The controls reminder leaves once the visitor has had time to read it, and does not come back
   useEffect(() => {
@@ -365,6 +373,24 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 <span className="text-[16px] leading-none" aria-hidden="true">{honks ? '📢' : '🔔'}</span>
                 {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{honks ? copy.ride.hud.horn : copy.cycle.bell}</span>}
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[H]</span>}
+              </button>
+            )}
+            {onRoom && (
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={(e) => {
+                  e.currentTarget.blur(); // or Space would press it again instead of jumping
+                  onRoom();
+                }}
+                aria-label={copy.chat.room.hint}
+                title={copy.chat.room.hint}
+                className={`relative ${isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}`}
+              >
+                <span className="text-[16px] leading-none" aria-hidden="true">💬</span>
+                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.chat.room.button}</span>}
+                {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[C]</span>}
+                <RoomBadge />
               </button>
             )}
             {onSay && (

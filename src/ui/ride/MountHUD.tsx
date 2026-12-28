@@ -143,7 +143,7 @@ export const MountHUD: React.FC<MountHUDProps> = ({ visible, isTouchDevice, onOf
               </Pad>
               <SoundPad />
             </div>
-            <Pedals boost={boost} standing={speed < 2} bell={kind === 'cycle'} />
+            <Pedals boost={boost} standing={speed < 2} bell={kind === 'cycle'} auto />
           </>
         )}
       </div>

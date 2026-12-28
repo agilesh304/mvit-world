@@ -1,11 +1,11 @@
 import type { Wall } from '../ride/rideGround';
 import type { OutGround } from './outside';
-import { BRIDGES, ENDS, MOUTH, OPENINGS, RAILS, ROAD, SERVICE, SHUT, SLIP, VILLAGE, along, at, heightAt, offRoad, railOff, type Along, type Off, type Spot } from './route';
-import { STONES } from './roadside';
+import { BRIDGES, ENDS, MOUTH, OPENINGS, RAILS, ROAD, SERVICE, SHUT, SLIP, VILLAGE, along, at, heightAt, inTown, isOpen, offRoad, onBeside, railOff, sideLimit, type Along, type Off, type Spot } from './route';
+import { POSTS } from './roadside';
 
 /**
  * The highway under a rider's wheels, on its own numbers (route.ts): what is tar, how high it is, and what stands in the way: the middle's kerb, the rails and
- * parapets, the barricades, and the hedge a long way out. Free ground everywhere else: nothing here steers, holds or pulls anybody. Pure
+ * parapets, the barricades, the posts of the signs, and the hedge or the shops' footpath a long way out. Free ground everywhere else: nothing here steers, holds or pulls anybody. Pure
  */
 /** How far one can stray from the village road (its shops stand at the kerb), past the village, and from the service road */
 const STRAY = { shops: 5.2, fields: 9, service: 6.5 } as const;
@@ -30,7 +30,7 @@ function edge(x: number, z: number, out: Edge): Edge {
   };
   if (x < -290 || z > 300) {
     const { s, d } = along(x, z, _a);
-    const wide = ROAD.limit - Math.abs(d);
+    const wide = sideLimit(s, d) - Math.abs(d);
     const long = Math.min(s - ENDS.from, ENDS.to - s);
     at(s, 0, _p);
     if (wide < long) take(wide, -Math.sign(d) * Math.cos(_p.yaw), Math.sign(d) * Math.sin(_p.yaw));
@@ -64,7 +64,6 @@ function edge(x: number, z: number, out: Edge): Edge {
 
 /** Half the width of the tar at `s`, from the middle: the carriageway, and at the hairpin all the way over to the service road */
 const inSlip = (s: number, d: number) => d > 0 && s > SLIP.from && s < SLIP.to && d < 17;
-const isOpen = (s: number): boolean => OPENINGS.some((o) => Math.abs(s - o.s) < o.half);
 
 export function roadGround(): OutGround {
   const walls = (x: number, z: number, r: number, out: Wall[]): number => {
@@ -103,10 +102,12 @@ export function roadGround(): OutGround {
         put(lx * to, lz * to, r + 0.09 - Math.abs(off));
         break;
       }
-      for (const q of STONES) {
+      for (const q of POSTS) {
+        if (q.s < s - 9) continue;
+        if (q.s > s + 9) break;
         const [qx, qz] = [x - q.x, z - q.z];
         const far = Math.hypot(qx, qz);
-        if (far < r + 0.24) put(far > 1e-4 ? qx / far : 1, far > 1e-4 ? qz / far : 0, r + 0.24 - far);
+        if (far < r + q.r) put(far > 1e-4 ? qx / far : 1, far > 1e-4 ? qz / far : 0, r + q.r - far);
       }
     }
     const e = edge(x, z, _e);
@@ -130,12 +131,16 @@ export function roadGround(): OutGround {
         const { s, d } = along(x, z, _a);
         const { gap } = at(s, 0, _p);
         const beside = Math.abs(d) - gap;
-        if (Math.abs(beside) < ROAD.half + 0.25 || (beside < 0 && isOpen(s)) || inSlip(s, d)) return true;
+        if (Math.abs(beside) < ROAD.half + 0.25 || (beside < 0 && isOpen(s)) || inSlip(s, d) || onBeside(s, d)) return true;
       }
       if (z > FAR_Z) return false;
       return offRoad(VILLAGE, x, z, _o).off < ROAD.village + 0.3 || (x < -290 && offRoad(SERVICE, x, z, _o).off < ROAD.service + 0.3) || (x > -45 && x < -32 && z < 198);
     },
-    // nothing out here stands between a rider and the lens behind them but the parapets, which are low
-    free: () => true,
+    // the shops stand between a rider and the lens behind them; the barriers and parapets are low
+    free(x, z, r) {
+      if (x > -280 && z < 300) return true;
+      const { s, d } = along(x, z, _a);
+      return !inTown(s) || (x > -330 && z < 330) || Math.abs(d) < sideLimit(s, d) + 2.6 - r;
+    },
   };
 }

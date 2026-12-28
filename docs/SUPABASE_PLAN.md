@@ -40,6 +40,10 @@ the client says so; nothing breaks, like votes without KV.
 
 ## 3. The 5-message demo chat
 
+> **Since 2026-12-28 (branch `feat/highway`): opened up on the user's word.** No quota: private notes and a new open chat for everybody on
+> campus go through `src/server/chatPost.ts` (`/api/chat/send`, `/api/chat/room`), on the same tables, with the same filter, pacing, reports and
+> switch; 80 letters. No new SQL, no room Worker change. AGENTS.md has how it works now; what follows is how the demo was planned.
+
 ### Flow
 1. A live player's card (T or a tap) shows **💬 Message** when they are within wave range and their card says `chat: 1` (a new optional
    field in `LiveCard`; old clients drop it, so they are never offered).

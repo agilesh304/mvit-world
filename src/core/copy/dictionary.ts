@@ -866,13 +866,9 @@ export interface Copy {
     empty: string;
     placeholder: string;
     send: string;
-    left(n: number): string;
     why: Record<ChatRefusal, string>;
-    lockedTitle: string;
-    lockedBody: string;
-    vote: string;
-    voted: string;
-    votes(n: number): string;
+    /** the room's open chat (ui/chat/RoomChat.tsx): its button, its sheet, and muting one voice in it */
+    room: { button: string; hint: string; title: string; only(others: number): string; quiet: string; empty: string; placeholder: string; mute(name: string): string; unmute(n: number): string };
     report: string;
     reported: { title: string; body: string };
     mute: string;
@@ -1025,7 +1021,7 @@ export interface Copy {
      * Riding about the campus with nobody waiting: the second choice on the sheet, and the HUD on whatever is ridden there (the scooter and the auto parked by
      * the Main Gate, the West Parking cycles)
      */
-    free: { title: string; sub: string; start: string; bell: string; off: string; air(seconds: number): string; on: Record<Exclude<MountId, 'cycle'>, { title: string; body: string }>; touchOn: Record<Exclude<MountId, 'cycle'>, { title: string; body: string }>; parked: string; back: string };
+    free: { title: string; sub: string; start: string; bell: string; off: string; auto: string; autoLong: string; air(seconds: number): string; on: Record<Exclude<MountId, 'cycle'>, { title: string; body: string }>; touchOn: Record<Exclude<MountId, 'cycle'>, { title: string; body: string }>; parked: string; back: string };
     /** Out of the arch and down NH332 to Thiruvandarkoil (core/highway): the way card, what is said on the way, the finish, and a walker at the open gap */
     highway: {
       /** the corner plate, while you are out there */
@@ -2535,31 +2531,35 @@ const GENERAL: Copy = {
   chat: {
     message: '💬 Message',
     title: (name) => `💬 ${name}`,
-    only: (name) => `Demo chat · only ${name} sees your notes · 5 notes in all`,
+    only: (name) => `Private · only ${name} sees these notes`,
     empty: 'Say hi! Letters, numbers and a few emoji.',
-    placeholder: 'Type a note (60 letters)',
+    placeholder: 'Type a note',
     send: 'Send',
-    left: (n) => `${n} of 5 demo notes left`,
     why: {
       empty: 'Type something first.',
-      long: 'Keep it to 60 letters.',
+      long: 'Keep it to 80 letters.',
       chars: 'Letters, numbers, . , ! ? and the campus emoji only.',
-      link: 'No links in the demo chat.',
+      link: 'No links in the chat, please.',
       handle: 'No handles or app IDs: keep it on campus.',
       phone: 'No phone numbers, please.',
-      words: "That note can't be sent. Keep it friendly!",
-      fast: 'Easy! One note every few seconds.',
+      words: "That can't be sent. Keep it friendly!",
+      fast: 'Easy! One message every few seconds.',
       same: 'You just sent that one.',
-      quota: "You've used your 5 demo notes.",
       blocked: 'Your notes are paused after reports.',
-      off: 'Demo chat is resting right now. Try later!',
+      off: 'Chat is resting right now. Try later!',
       busy: "Couldn't send. Try again in a moment.",
     },
-    lockedTitle: "You've used your 5 demo messages.",
-    lockedBody: 'Full Campus Chat is coming soon — vote to unlock it!',
-    vote: '🗳️ Vote for Full Campus Chat',
-    voted: '✅ Voted! Thanks',
-    votes: (n) => `${n} ${n === 1 ? 'vote' : 'votes'} so far`,
+    room: {
+      button: 'Chat',
+      hint: 'Chat with everyone here (C)',
+      title: '💬 Campus chat',
+      only: (n) => (n > 0 ? `Everyone on campus reads this · ${n} more online` : 'Everyone on campus reads this · just you right now'),
+      quiet: 'Connecting to the chat…',
+      empty: 'Nobody has said anything yet. Say hi!',
+      placeholder: 'Say something to everyone',
+      mute: (name) => `Mute ${name}`,
+      unmute: (n) => `Unmute ${n}`,
+    },
     report: 'Report this note',
     reported: { title: 'Reported. Thank you', body: 'The note is hidden. Two reports pause a sender.' },
     mute: '🔇 Mute',
@@ -2758,6 +2758,8 @@ const GENERAL: Copy = {
       sub: 'No timer, no tasks. The whole campus is yours, and others online see you ride past. Get off wherever you like.',
       start: 'Ride out',
       bell: 'Bell',
+      auto: 'Auto',
+      autoLong: 'Keep going by itself',
       off: 'Get off',
       air: (s) => `${s.toFixed(1)} sec off the ground`,
       on: {
@@ -4321,31 +4323,35 @@ const LOCAL: Copy = {
   chat: {
     message: '💬 Message pannu',
     title: (name) => `💬 ${name}`,
-    only: (name) => `Demo chat · ${name} mattum thaan paapanga · motham 5 note`,
+    only: (name) => `Private · ${name} mattum thaan paapanga`,
     empty: 'Hi sollu! Letters, numbers, konjam emoji.',
-    placeholder: 'Note type pannu (60 letters)',
+    placeholder: 'Note type pannu',
     send: 'Anuppu',
-    left: (n) => `5 la ${n} demo note irukku`,
     why: {
       empty: 'Mudhalla edhavadhu type pannu.',
-      long: '60 letters kulla mudichiru.',
+      long: '80 letters kulla mudichiru.',
       chars: 'Letters, numbers, . , ! ? and campus emoji mattum.',
-      link: 'Demo chat la link venaam.',
+      link: 'Chat la link venaam.',
       handle: 'Handle, app ID venaam: campus kulla pesu.',
       phone: 'Phone number venaam pa.',
       words: 'Indha note anuppa mudiyaadhu. Friendly ah pesu!',
       fast: 'Mella! Konjam gap vittu anuppu.',
       same: 'Idhe note ippo thaan anuppina.',
-      quota: '5 demo note mudinjiduchu.',
       blocked: 'Reports naala un notes ippo pause la irukku.',
-      off: 'Demo chat ippo rest la irukku. Apram try pannu!',
+      off: 'Chat ippo rest la irukku. Apram try pannu!',
       busy: 'Anuppa mudiyala. Konjam neram kazhichu try pannu.',
     },
-    lockedTitle: '5 demo message mudinjiduchu da!',
-    lockedBody: 'Full Campus Chat seekiram varudhu — vote podu, unlock pannalam!',
-    vote: '🗳️ Full Campus Chat ku vote podu',
-    voted: '✅ Vote pottaachu! Nandri',
-    votes: (n) => `ippo varaikkum ${n} ${n === 1 ? 'vote' : 'votes'}`,
+    room: {
+      button: 'Chat',
+      hint: 'Ellaar kittayum pesu (C)',
+      title: '💬 Campus chat',
+      only: (n) => (n > 0 ? `Campus la ellaarum paapaanga · innum ${n} per online` : 'Campus la ellaarum paapaanga · ippo nee mattum thaan'),
+      quiet: 'Chat ku connect aagudhu…',
+      empty: 'Innum yaarum pesala. Nee hi sollu!',
+      placeholder: 'Ellaar kittayum edhavadhu sollu',
+      mute: (name) => `${name} ah mute pannu`,
+      unmute: (n) => `${n} per ah unmute pannu`,
+    },
     report: 'Indha note ah report pannu',
     reported: { title: 'Report aachu. Nandri', body: 'Note maranjiduchu. Rendu report vandha sender pause aaiduvaanga.' },
     mute: '🔇 Mute pannu',
@@ -4544,6 +4550,8 @@ const LOCAL: Copy = {
       sub: 'Timer illa, task illa. Campus full ah suthu, online la irukkuravanga unna paapaanga. Enga venumnaalum irangikko.',
       start: 'Suthalaam vaa!',
       bell: 'Bell',
+      auto: 'Auto',
+      autoLong: 'Thaana poikitte irukkum',
       off: 'Irangu',
       air: (s) => `${s.toFixed(1)} sec aagaayathula!`,
       on: {

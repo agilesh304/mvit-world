@@ -183,7 +183,9 @@ import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, 
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
 import { OverlayBoundary } from './ui/OverlayBoundary';
-import { isMuted, loadChatConfig, takeNote } from './core/chat/chatClient';
+import { chatConfig, isMuted, loadChatConfig, takeNote } from './core/chat/chatClient';
+import { listenToRoom } from './core/chat/roomChat';
+import { RoomChat, RoomTicker } from './ui/chat/RoomChat';
 import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
@@ -1152,7 +1154,7 @@ export function App() {
     setLivePeer((old) => (old === id ? null : id));
   };
   const closeLive = useCallback(() => setLivePeer(null), []);
-  // ---- The 5-message demo chat (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): Message on a live player's card opens the sheet; only the
+  // ---- Private notes (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): Message on a live player's card opens the sheet; only the
   // addressee gets a note (its id through the hub, its text from /api/chat/msg); `/api/config` switches it on
   const [chatWith, setChatWith] = useState<string | null>(null);
   const openChat = useCallback((id: string) => {
@@ -1162,6 +1164,22 @@ export function App() {
     setChatWith(id);
   }, []);
   const closeChat = useCallback(() => setChatWith(null), []);
+  // ---- The room's open chat (core/chat/roomChat.ts, ui/chat/RoomChat.tsx): everybody on campus, from the 💬 button or C
+  const [roomOpen, setRoomSheet] = useState(false);
+  const openRoom = useCallback(() => {
+    thumbStick.release();
+    loadChatConfig();
+    setLivePeer(null);
+    setSelectedNpc(null);
+    setChatWith(null);
+    setRoomSheet(true);
+  }, []);
+  const closeRoom = useCallback(() => setRoomSheet(false), []);
+  const chatOn = useStore(chatConfig).enabled;
+  useEffect(() => {
+    if (!hasArrived) return;
+    return listenToRoom(() => ({ asleep: asleepRef.current, others: campusNet.get().others }));
+  }, [hasArrived]);
   const liveNotice = useCallback((n: { title: string; body: string }) => say({ general: n.title, local: n.title }, { general: n.body, local: n.body }), [say]);
   // asked on the title screen too: the same answer holds the season switches and the top notice (core/net/siteConfig.ts)
   useEffect(() => {
@@ -1169,6 +1187,7 @@ export function App() {
   }, [hasArrived]);
   useEffect(() => {
     if (busy || seat || asleep) setChatWith(null);
+    if (busy || asleep) setRoomSheet(false);
   }, [busy, seat, asleep]);
   useEffect(() => {
     if (selectedNpc || busy || seat || asleep) setLivePeer(null);
@@ -1386,7 +1405,7 @@ export function App() {
     sfx.buzz(20);
     sayCopy((c) => c.person.wavedAt(p.card.name));
   };
-  // a demo-chat note for this player: the text from our server; a toast unless their thread is open
+  // a private note for this player: the text from our server; a toast unless their thread is open
   campusEvents.noted = (p, id) => {
     if (asleepRef.current || isMuted(p.card)) return;
     const name = p.card.name;
@@ -3273,6 +3292,7 @@ export function App() {
         wave={roaming && !seat ? waveTarget : null}
         onWave={onWave}
         onChat={onChat}
+        onRoom={chatOn ? openRoom : undefined}
         onSay={!seat ? toggleSayBar : undefined}
         sayOpen={sayOpen}
         onToggleLowSpec={handleToggleLowSpec}
@@ -3362,6 +3382,10 @@ export function App() {
       <OverlayBoundary name="chat-sheet" sheet="chat" onError={closeChat}>
         {chatWith && roaming && !hudHidden && !asleep && !selfieMode && <ChatSheet peer={chatWith} me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeChat} />}
       </OverlayBoundary>
+      <OverlayBoundary name="room-chat" sheet="chat" onError={closeRoom}>
+        {roomOpen && chatOn && roaming && !hudHidden && !asleep && !selfieMode && <RoomChat me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeRoom} />}
+      </OverlayBoundary>
+      <OverlayBoundary name="room-ticker">{chatOn && !roomOpen && roaming && !hudHidden && !asleep && !selfieMode && <RoomTicker onOpen={openRoom} />}</OverlayBoundary>
       <OverlayBoundary name="duel-bar" onError={dropDuel}>
         {onCampus && roaming && !hudHidden && !asleep && !selfieMode && <DuelBar />}
       </OverlayBoundary>

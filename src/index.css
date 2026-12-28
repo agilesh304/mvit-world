@@ -6492,58 +6492,119 @@
   font-size: 12px;
   color: var(--color-steel-dim);
 }
-.chat-dots {
-  display: inline-flex;
-  gap: 5px;
-}
-.chat-dots i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1.5px solid var(--color-steel-dim);
-}
-.chat-dots i.is-left {
-  border-color: var(--color-canary);
-  background: var(--color-canary);
-}
 .chat-count.is-over {
   color: #ff8f8f;
 }
 .chat-why {
-  grid-column: 1 / -1;
   font-size: 13px;
   color: #ffd2a8;
 }
-.chat-lock {
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid rgb(255 215 90 / 0.55);
-  background: rgb(255 215 90 / 0.08);
-  text-align: center;
+/* the room's open chat (ui/chat/RoomChat.tsx): who said it over each run of lines, and the two small buttons at a line's end */
+.chat-room .chat-thread {
+  min-height: 96px;
+  max-height: 42dvh;
 }
-.chat-lock-title {
-  font-size: 15px;
-  font-weight: 800;
+.chat-said {
+  display: flex;
+  flex-direction: column;
 }
-.chat-lock-body {
-  margin: 4px 0 10px;
-  font-size: 13.5px;
-  line-height: 1.35;
+.chat-said.is-mine {
+  align-items: flex-end;
 }
-.chat-vote {
-  min-height: 44px;
-  width: 100%;
-  border-radius: 12px;
-  font-weight: 800;
+.chat-said.is-theirs {
+  align-items: flex-start;
 }
-.chat-vote.is-voted {
-  background: rgb(255 255 255 / 0.1);
-}
-.chat-votes {
-  margin-top: 6px;
-  font-size: 12px;
+.chat-by {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 4px 4px 2px;
+  font-size: 11.5px;
   color: var(--color-steel-dim);
+}
+.chat-by b {
+  color: var(--color-steel);
+  font-size: 12.5px;
+}
+.chat-tools {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  margin-left: 2px;
+}
+.chat-tools .chat-report {
+  margin: -4px -4px -4px 0;
+  font-size: 12px;
+  opacity: 0.6;
+}
+.chat-unmute {
+  margin-left: 8px;
+  text-decoration: underline;
+}
+.chat-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--color-crimson);
+  color: #fff;
+  font: 800 10px/16px system-ui, sans-serif;
+  text-align: center;
+  direction: ltr;
+}
+/* (a laptop's button has a cut corner: the count stays inside it) */
+.hud-chip > .chat-badge {
+  top: 3px;
+  right: 3px;
+}
+/* the closed chat's newest line, passing by under the place's name and the chips */
+.chat-ticker {
+  position: fixed;
+  z-index: 12;
+  left: max(0.75rem, env(safe-area-inset-left));
+  top: calc(var(--strip-clear) + 5.4rem);
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  max-width: min(330px, 58vw);
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgb(20 24 30 / 0.88);
+  color: var(--color-steel);
+  font-size: 13px;
+  text-align: left;
+  animation: chat-pass 0.25s ease-out;
+}
+/* upright, a toast stands there: the line passes under it */
+@media (max-width: 640px) and (orientation: portrait) {
+  .chat-ticker {
+    top: calc(var(--strip-clear) + 15rem);
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .chat-ticker {
+    top: calc(var(--strip-clear) + 3.2rem);
+    max-width: min(280px, 34vw);
+  }
+}
+.chat-ticker b {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.chat-ticker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes chat-pass {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 @media (min-width: 640px) {
   /* the card sits beside the play here (z 31): the layer shares its z and comes first in the page, so it lies under the card and over
@@ -9930,15 +9991,118 @@ a.today-byte-source {
 @media (max-width: 640px) and (orientation: portrait) {
   .way-card,
   .way-done {
-    top: calc(var(--strip-clear) + 6.3rem);
+    top: calc(var(--strip-clear) + 7.3rem);
   }
   .way-chain {
-    top: calc(var(--strip-clear) + 9.8rem);
+    top: calc(var(--strip-clear) + 10.8rem);
   }
-  /* the way home is a long word, and the horn stands beside it: the sound goes on top */
-  .mount-tools {
-    flex-direction: column-reverse;
-    align-items: flex-start;
+  /* and what is said on the way goes below that */
+  #root:has(.way-card) .toast-column:not(.is-low) {
+    top: calc(var(--strip-clear) + 11rem);
+  }
+}
+/* a short one: a single line, so the road's far end stays in sight under it */
+@media (max-height: 720px) and (orientation: portrait) {
+  .way-card .way-next,
+  .way-card .way-time {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .way-card .way-time span {
+    display: none;
+  }
+}
+/* the switch that keeps the throttle open: upright phones only (below) */
+.ride-pedal.ride-pedal-auto {
+  display: none;
+}
+/*
+ * Upright, riding: a thumb rests well above the lower edge. The bars and the pedals stand up there, and what is seldom wanted (the way home, the sound, the
+ * speed) in one row under them
+ */
+@media (orientation: portrait) {
+  .mount-under,
+  .mount-over {
+    --low: calc(max(0.75rem, env(safe-area-inset-bottom)) + 58px);
+  }
+  .mount-steer {
+    right: 46%;
+  }
+  .mount-under .ride-knob.is-resting {
+    left: calc(max(0.4rem, env(safe-area-inset-left)) + 90px);
+    bottom: calc(var(--low) + 58px);
+  }
+  .mount-under .ride-knob::before {
+    left: -86px;
+    top: -30px;
+    width: 172px;
+    height: 60px;
+    border-radius: 30px;
+  }
+  .mount-under .ride-knob::after {
+    left: -74px;
+    width: 148px;
+    clip-path: polygon(0 50%, 11px 0, 11px 100%, 0 50%, 148px 50%, 137px 0, 137px 100%, 148px 50%);
+  }
+  .mount-under .ride-knob i {
+    left: -26px;
+    top: -26px;
+    width: 52px;
+    height: 52px;
+  }
+  .mount-over .ride-pedals {
+    width: calc(max(0.8rem, env(safe-area-inset-right)) + 204px);
+    height: calc(var(--low) + 236px);
+    /* the row underneath is not theirs */
+    clip-path: inset(0 0 calc(var(--low) - 8px) 0);
+  }
+  .mount-over .ride-pedal-gas {
+    bottom: var(--low);
+    width: 104px;
+    height: 122px;
+  }
+  .mount-over .ride-pedal-brake {
+    right: calc(max(0.8rem, env(safe-area-inset-right)) + 112px);
+    bottom: var(--low);
+    width: 82px;
+    height: 100px;
+  }
+  .mount-over .ride-pedal-auto {
+    display: grid;
+    right: max(0.8rem, env(safe-area-inset-right));
+    bottom: calc(var(--low) + 130px);
+    width: 104px;
+    height: 44px;
+    border-radius: 22px;
+  }
+  .mount-over .ride-pedal-auto.is-on {
+    border-color: #fff;
+    color: #17233a;
+    background: #ffc21f;
+  }
+  .mount-over .ride-pedal-gas.is-held {
+    border-color: #ffc21f;
+  }
+  .mount-over .ride-pedal-boost {
+    right: calc(max(0.8rem, env(safe-area-inset-right)) + 112px);
+    bottom: calc(var(--low) + 108px);
+    width: 80px;
+    height: 80px;
+  }
+  .mount-over .ride-pedal-horn {
+    right: calc(max(0.8rem, env(safe-area-inset-right)) + 24px);
+    bottom: calc(var(--low) + 180px);
+  }
+  .mount-over .mount-tools {
+    left: max(0.75rem, env(safe-area-inset-left));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    flex-direction: row;
+  }
+  .mount-over.is-touch .mount-dash {
+    right: max(0.8rem, env(safe-area-inset-right));
+    bottom: max(0.85rem, env(safe-area-inset-bottom));
   }
 }
 .way-sure {
@@ -10315,9 +10479,6 @@ a.today-byte-source {
   }
   .ride-spill {
     top: 33%;
-  }
-  .mount-tools {
-    bottom: calc(max(1.4rem, env(safe-area-inset-bottom)) + 108px);
   }
 }
 /* a phone on its side */

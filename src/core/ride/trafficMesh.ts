@@ -454,8 +454,9 @@ export interface RideTraffic {
   group: THREE.Group;
   kinds: Record<TrafficKind, Kind>;
   shade: THREE.InstancedMesh;
-  /** how many stand in this frame's picture so far */
+  /** how many stand in this frame's picture so far, and how many may */
   placed: number;
+  max: number;
 }
 
 /** The soft oval under a vehicle, one unit wide and long (world/mountMesh.ts lays it under what is ridden about the campus too) */
@@ -482,7 +483,7 @@ export function shadeGeometry(): THREE.BufferGeometry {
   return (shades = g);
 }
 
-export function createTraffic(shadeMaterial: THREE.Material, shadows: boolean): RideTraffic {
+export function createTraffic(shadeMaterial: THREE.Material, shadows: boolean, max = RIDE_VEHICLES_MAX): RideTraffic {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.name = 'ride-traffic';
   material.onBeforeCompile = (shader) => {
@@ -501,11 +502,11 @@ export function createTraffic(shadeMaterial: THREE.Material, shadows: boolean): 
   const kinds = {} as Record<TrafficKind, Kind>;
   for (const kind of TRAFFIC_KINDS) {
     const g = trafficGeometry(kind).clone();
-    const paint = new THREE.InstancedBufferAttribute(new Float32Array(RIDE_VEHICLES_MAX * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    const shirt = new THREE.InstancedBufferAttribute(new Float32Array(RIDE_VEHICLES_MAX * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const paint = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const shirt = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iPaint', paint);
     g.setAttribute('iShirt', shirt);
-    const mesh = new THREE.InstancedMesh(g, material, RIDE_VEHICLES_MAX);
+    const mesh = new THREE.InstancedMesh(g, material, max);
     mesh.name = `ride-${kind}`;
     mesh.frustumCulled = false;
     mesh.castShadow = false; // the sun's map is the standing world's; each has its oval
@@ -516,14 +517,14 @@ export function createTraffic(shadeMaterial: THREE.Material, shadows: boolean): 
     kinds[kind] = { mesh, paint: paint as THREE.InstancedBufferAttribute, shirt: shirt as THREE.InstancedBufferAttribute };
     group.add(mesh);
   }
-  const shade = new THREE.InstancedMesh(shadeGeometry(), shadeMaterial, RIDE_VEHICLES_MAX);
+  const shade = new THREE.InstancedMesh(shadeGeometry(), shadeMaterial, max);
   shade.name = 'ride-shade';
   shade.frustumCulled = false;
   shade.renderOrder = 4;
   shade.count = 0;
   shade.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(shade);
-  return { group, kinds, shade, placed: 0 };
+  return { group, kinds, shade, placed: 0, max };
 }
 
 const _m = new THREE.Matrix4();
@@ -541,7 +542,7 @@ export function clearTraffic(t: RideTraffic): void {
 
 /** One more on the road: a vehicle of `kind` at (x, z), its nose at `yaw`, leaning `roll`, grown in to `scale`; `w`, `l` its shade's size; `ground`: the road under it */
 export function placeVehicle(t: RideTraffic, kind: TrafficKind, x: number, y: number, z: number, yaw: number, roll: number, pitch: number, scale: number, paint: string, shirt: string, w: number, l: number, ground = 0): void {
-  if (t.placed >= RIDE_VEHICLES_MAX) return;
+  if (t.placed >= t.max) return;
   const s = Math.max(1e-4, scale);
   const k = t.kinds[kind];
   const i = k.mesh.count++;

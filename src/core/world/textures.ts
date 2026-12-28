@@ -32,7 +32,7 @@ export function registerRepaint(repaint: () => void): () => void {
  * Create (once) and register a canvas texture. Every procedural texture must go through here so that
  * refreshAllProceduralTextures() can restore it after Android Chrome purges a background tab.
  */
-function proceduralTexture(
+export function proceduralTexture(
   key: string,
   width: number,
   height: number,

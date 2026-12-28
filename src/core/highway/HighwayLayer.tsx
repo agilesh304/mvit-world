@@ -14,8 +14,10 @@ import { createFlow, stepFlow, type Flow } from './flow';
 import { GLOW, createGlow, putGlow } from './glow';
 import { outNow, outPlan, outside, runHud } from './outside';
 import { CHUNK, CHUNKS, linkGeometry, roadChunk } from './roadMesh';
+import { printGeometry, printMaterial } from './prints';
 import { roadGround } from './roadGround';
 import { LAMPS, PLANTS, type Plant } from './roadside';
+import { TOWN } from './town';
 import { BESIDE, FINISH, LENGTH, SERVICE, SIDE_ROADS, VILLAGE, along, at, heightAt, type Along, type Spot } from './route';
 import { runState, startRun, stepRun, type Run } from './run';
 
@@ -27,6 +29,11 @@ export interface HighwayLayerProps {
 
 /** How far along the road is laid before and behind you: past that the haze has it */
 const SEEN = 430;
+/** What stands parked by the shops is there from so near */
+const PARKED_SEEN = 95;
+const VEHICLES = 30;
+/** The rider's own beam on the road: from just before the front wheel (`mid` - `long`) out to where it is lost, and half as wide there as this */
+export const BEAM = { mid: 14.2, long: 13.2, wide: 5.6 } as const;
 /** So far from its middle nothing of the campus is left in the haze; and back again, nearer */
 const GONE = [640, 600] as const;
 const MIDDLE = [-20, 90] as const;
@@ -84,7 +91,7 @@ const blocks = (g: { x: number; y: number; z: number; yaw: number; kind: string 
 
 const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
   const made = useMemo(() => {
-    const ground = createSurfaceMaterial(high, 'ground');
+    const ground = createSurfaceMaterial(high, 'road');
     const group = new THREE.Group();
     group.name = 'highway';
     const mesh = (g: THREE.BufferGeometry, name: string) => {
@@ -100,7 +107,12 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
     b.mat(SURF.GRASS, '#75834a').quad([-1, 0, 1], [1, 0, 1], [1, 0, -1], [-1, 0, -1]);
     const land = mesh(b.build(), 'highway-land');
     land.frustumCulled = false;
-    const link = mesh(linkGeometry(), 'highway-link');
+    const link = mesh(linkGeometry(high), 'highway-link');
+    const prints = new THREE.Mesh(printGeometry(), printMaterial());
+    prints.name = 'highway-prints';
+    prints.matrixAutoUpdate = false;
+    prints.renderOrder = 3;
+    group.add(prints);
     const leaf = createFoliageMaterials(high);
     leaf.depth.dispose();
     const plants = (name: string, g: THREE.BufferGeometry, max: number) => {
@@ -120,11 +132,11 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
     shade.frustumCulled = false;
     shade.count = 0;
     group.add(shade);
-    const traffic = createTraffic(createGroundShadeMaterial(true), shadows);
+    const traffic = createTraffic(createGroundShadeMaterial(true), shadows, VEHICLES);
     group.add(traffic.group);
     const glow = createGlow();
     group.add(glow.mesh);
-    return { group, ground, land, link, leaf: leaf.material, trees, palms, shade, traffic, glow, mesh };
+    return { group, ground, land, link, prints, leaf: leaf.material, trees, palms, shade, traffic, glow, mesh };
   }, [high, shadows]);
   const chunks = useRef(new Map<number, THREE.Mesh>());
   const state = useRef<{ flow: Flow | null; run: Run | null; hudAt: number; landAt: THREE.Vector2; plantsAt: THREE.Vector3 }>({ flow: null, run: null, hudAt: 0, landAt: new THREE.Vector2(NaN, NaN), plantsAt: new THREE.Vector3(NaN, 0, 0) });
@@ -145,6 +157,8 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
       laid.clear();
       made.land.geometry.dispose();
       made.link.geometry.dispose();
+      made.prints.geometry.dispose();
+      made.prints.material.dispose();
       for (const m of [...made.trees, ...made.palms]) {
         m.geometry.dispose();
         m.dispose();
@@ -219,7 +233,7 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
       const d = Math.abs((k + 0.5) * CHUNK - here);
       if (!laid.has(k) && d < gap) [want, gap] = [k, d];
     }
-    if (want >= 0) laid.set(want, made.mesh(roadChunk(want), `highway-${want}`));
+    if (want >= 0) laid.set(want, made.mesh(roadChunk(want, high), `highway-${want}`));
     else if (!outside.ground) outside.ground = roadGround();
     for (const [k, m] of laid) if (Math.abs((k + 0.5) * CHUNK - here) > SEEN + CHUNK * 1.2) {
       made.group.remove(m);
@@ -295,6 +309,11 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
         for (const w of two || g.kind === 'auto' ? [0] : [-0.34, 0.34]) putGlow(glow, GLOW.halo, g.x + fx * (size.length / 2 + 0.05) + fz * w * size.width, h, g.z + fz * (size.length / 2 + 0.05) - fx * w * size.width, 0.85, 1, 0, 0, 0.9, 0.82, 0.62);
       }
     }
+    for (const q of TOWN.parked) {
+      if (Math.abs(q.s - here) > PARKED_SEEN || (!high && q.kind === 'lorry')) continue;
+      const size = TRAFFIC[q.kind];
+      placeVehicle(traffic, q.kind, q.x, 0.18, q.z, q.yaw, 0, 0, 1, PAINTS[q.kind][q.paint], SHIRTS[q.paint], size.width, size.length, 0.18);
+    }
     showTraffic(traffic);
     // after dark: your beam, and the lamps by the villages
     if (night > 0.05) {
@@ -303,7 +322,8 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
         const [fx, fz] = [Math.sin(me.yaw), Math.cos(me.yaw)];
         const g = mountGround();
         const [y0, y1] = [(me.yf + me.yr) / 2, g.height(me.x + fx * 15, me.z + fz * 15)];
-        putGlow(glow, GLOW.beam, me.x + fx * 11.8, (y0 + y1) / 2 + 0.09, me.z + fz * 11.8, 4.4, 11.2, me.yaw + Math.PI, -Math.atan2(y1 - y0, 15), 0.5, 0.46, 0.36);
+        // its narrow end at the lamp, the wide one down the road, lying on the climb it shines up
+        putGlow(glow, GLOW.beam, me.x + fx * BEAM.mid, y0 + ((y1 - y0) * BEAM.mid) / 15 + 0.12, me.z + fz * BEAM.mid, BEAM.wide, BEAM.long, me.yaw, -Math.atan2(y1 - y0, 15), 0.62, 0.57, 0.45);
       }
       for (const q of LAMPS) {
         if (Math.abs(q - here) > 190) continue;
@@ -312,7 +332,7 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
           at(q, w * 2.1, _p);
           putGlow(glow, GLOW.halo, _p.x, y + 6.9, _p.z, 1.5, 1, 0, 0, 0.95, 0.7, 0.4);
           at(q, w * 4.2, _p);
-          putGlow(glow, GLOW.pool, _p.x, y + 0.08, _p.z, 7.5, 7.5, 0, 0, 0.3, 0.21, 0.11);
+          putGlow(glow, GLOW.pool, _p.x, y + 0.08, _p.z, 7.5, 7.5, _p.yaw, -Math.atan2(heightAt(q + 4) - heightAt(q - 4), 8), 0.3, 0.21, 0.11);
         }
       }
     }

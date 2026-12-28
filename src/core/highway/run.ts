@@ -1,6 +1,6 @@
 import type { MountNews } from '../world/bicycle';
 import { loadHighwayBest, saveHighwayBest, type RunState } from './outside';
-import { LEGS, PER_METRE, PLACES, TOTAL, placeOnWay, wayAt, type PlaceId } from './route';
+import { LEGS, PER_METRE, PLACES, ROAD, TOTAL, along, placeOnWay, wayAt, type PlaceId } from './route';
 
 /** One time out, from the moment the wheels are past the gate: the clock to Thiruvandarkoil, what comes next, what was passed. Pure but for the best, which stays on the device */
 export interface Run {
@@ -28,7 +28,9 @@ const _ahead = { x: 0, z: 0 };
 export function stepRun(r: Run, me: { x: number; z: number; speed: number; yaw?: number }, dt: number, news: MountNews[]): void {
   r.at = wayAt(me.x, me.z);
   // a good second ahead: the arrow says it while there is still time to brake
-  const p = placeOnWay(Math.min(TOTAL, r.at + 13 + Math.abs(me.speed) * 0.9), _ahead);
+  // on the highway straight on from where one is, whichever of its sides that is
+  const beside = r.at > LEGS.service + 20 ? along(me.x, me.z).d : undefined;
+  const p = placeOnWay(Math.min(TOTAL, r.at + 13 + Math.abs(me.speed) * 0.9), _ahead, beside && Math.max(-ROAD.town, Math.min(ROAD.town, beside)));
   const left = Math.atan2(p.x - me.x, p.z - me.z) - (me.yaw ?? 0);
   r.turn = Math.round((-Math.atan2(Math.sin(left), Math.cos(left)) * 180) / Math.PI / 5) * 5 + 0;
   // the hairpin onto the highway: said early, and as the sharp left it is, till the nose has come round

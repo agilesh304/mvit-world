@@ -40,6 +40,12 @@ export const SURF = {
   INDOOR: 19,
   /** Metal composite panels (the main block's maroon): smooth, with fine upright joints every `seed` units of u. seed 0 = no joints */
   PANEL: 20,
+  /** The highway's own three (materials.ts, `road`): concrete slabs with their joints and tyre marks. u = off the carriageway's middle, v = along it */
+  SLAB: 21,
+  /** Black and white paint: seed 0 upright (kerbs), 1 slanted (barriers), 2 chequered (parapets), 3 slanted black and yellow. u = along, v = up */
+  STRIPE: 22,
+  /** A house front with everything on it: shutters, shops, windows, sunshades. u, v from its lower corner; seed = its number * 4 + what is below: 0 windows, 1 shops, 2 a showroom's glass, 3 a door */
+  HOUSE: 23,
 } as const;
 
 const _a = new THREE.Vector3();

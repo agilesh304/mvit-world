@@ -49,8 +49,8 @@ export function createGlow(): Glow {
         if (vGlow.w > 0.5 && vGlow.w < 1.5) {
           // from the lamp (z -1) out to where it ends: narrow, then wide, brightest a little way off
           float t = vAt.y * 0.5 + 0.5;
-          float side = abs(vAt.x) / (0.22 + 0.78 * t);
-          k = (1.0 - smoothstep(0.35, 1.0, side)) * smoothstep(0.0, 0.16, t) * pow(1.0 - t, 1.4);
+          float side = abs(vAt.x) / (0.1 + 0.9 * t);
+          k = exp(-side * side * 3.6) * (1.0 - smoothstep(0.8, 1.0, side)) * smoothstep(0.0, 0.3, t) * pow(1.0 - t, 1.25) * 1.5;
         } else {
           k = max(0.0, 1.0 - length(vAt));
           k = vGlow.w > 1.5 ? k * k * k : k * k;

@@ -12,8 +12,11 @@ import { createFlow, hereAt, newHere, stepFlow } from '../src/core/highway/flow'
 import { outside } from '../src/core/highway/outside';
 import { CHUNKS, linkGeometry, roadChunk } from '../src/core/highway/roadMesh';
 import { roadGround } from '../src/core/highway/roadGround';
-import { LAMPS, PLANTS, clearOfRoads, inCampus } from '../src/core/highway/roadside';
-import { ENDS, FINISH, JUNCTION, LEGS, PER_METRE, PLACES, SERVICE, TOTAL, VILLAGE, at, heightAt, offRoad, placeOnWay, sOf, wayAt } from '../src/core/highway/route';
+import { clearOfRoads, inCampus } from '../src/core/highway/clear';
+import { GLOW, createGlow, putGlow } from '../src/core/highway/glow';
+import { LAMPS, PLANTS, POSTS } from '../src/core/highway/roadside';
+import { TOWN } from '../src/core/highway/town';
+import { ENDS, FINISH, JUNCTION, LEGS, OPENINGS, PER_METRE, PLACES, ROAD, SERVICE, TOTAL, VILLAGE, along, at, heightAt, onBeside, offRoad, placeOnWay, sOf, wayAt } from '../src/core/highway/route';
 import { startRun, stepRun } from '../src/core/highway/run';
 import type { MountId } from '../src/core/ride/drive';
 import { HEAD_ON_MOTO } from '../src/core/ride/helmet';
@@ -97,6 +100,91 @@ export function highwayChecks(check: Check): void {
     if (steep > 0.09) faults.push(`a climb of ${(steep * 100).toFixed(0)}%`);
     check('it really joins the campus: the way out is shut till the road is laid and open after, and from there on both carriageways, the village road and the service road are paved, free and climb no more than a road does',
       faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `steepest ${(steep * 100).toFixed(1)}%, up to ${Math.max(...Array.from({ length: 900 }, (_, i) => heightAt((i / 900) * ENDS.to))).toFixed(1)} high over the crossings`);
+  }
+
+  // ---- both sides of the road: over at every gap in the middle, along the far carriageway either way, and back
+  {
+    const faults: string[] = [];
+    let crossed = 0;
+    const g = mountGround();
+    const drive = (tx: number, tz: number, near: number, cap: number): boolean => {
+      const { me } = bikeLive;
+      for (let k = 0; k < 60 * 14; k++) {
+        if (Math.hypot(tx - me.x, tz - me.z) < near) return true;
+        const want = Math.atan2(tx - me.x, tz - me.z);
+        const e = Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw));
+        const v = Math.hypot(me.vx, me.vz);
+        const top = Math.max(4, cap - Math.abs(e) * 8);
+        Object.assign(rideInput, { steer: Math.max(-1, Math.min(1, -e * 2.6)), gas: v < top ? 1 : 0, brake: v > top + 1.5 ? 1 : 0, boost: false });
+        stepMount(1 / 60);
+        if (!Number.isFinite(me.x)) return false;
+      }
+      return false;
+    };
+    for (const o of OPENINGS) {
+      for (const side of [1, -1]) {
+        const gap = at(o.s).gap;
+        // up to the gap in the inner lane, over it, on along the other side the way one was going, and that way's end is on tar
+        const start = at(o.s - side * 34, side * (gap + 1.4));
+        const towards = at(o.s - side * 30, side * (gap + 1.4));
+        Object.assign(bikeLive, { bike: 6, on: true, gliding: false });
+        Object.assign(bikeLive.pose, { x: start.x, z: start.z, yaw: Math.atan2(towards.x - start.x, towards.z - start.z) });
+        mountUp();
+        const via: Array<[number, number, number, number]> = [
+          [-side * 9, side * (gap + 1.2), 2.6, 9],
+          [side * 1, 0, 2.4, 5],
+          [side * 9, -side * (gap + 1.6), 3, 6],
+          [side * 40, -side * (gap + 1.4), 4, 14],
+        ];
+        for (const [ds, d, near, cap] of via) {
+          const p = at(o.s + ds, d);
+          if (!g.free(p.x, p.z, 0.5) || !g.paved(p.x, p.z)) faults.push(`the gap at ${o.s.toFixed(0)} is shut at ${ds}, ${d.toFixed(1)}`);
+          if (!drive(p.x, p.z, near, cap)) {
+            faults.push(`not over at ${o.s.toFixed(0)} from side ${side}: stuck near ${bikeLive.me.x.toFixed(0)}, ${bikeLive.me.z.toFixed(0)}`);
+            break;
+          }
+        }
+        crossed++;
+      }
+    }
+    // and nowhere else: between two gaps the divider holds
+    for (let i = 1; i < OPENINGS.length; i++) {
+      const p = at((OPENINGS[i - 1].s + OPENINGS[i].s) / 2, 0);
+      if (!g.walls(p.x, p.z, 0.35, [])) faults.push(`no divider at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+    }
+    releaseRide();
+    check('at every gap in the middle one can ride across, from either side, and on along the other carriageway; between the gaps the divider holds', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `${crossed} crossings at ${OPENINGS.length} gaps`);
+  }
+
+  // ---- upright: AUTO is there and only there, and the brake lets go of it
+  {
+    const css = readFileSync('src/index.css', 'utf8').replace(/\r\n/g, '\n');
+    const pad = readFileSync('src/ui/ride/RideControls.tsx', 'utf8');
+    const off = css.indexOf('.ride-pedal.ride-pedal-auto {\n  display: none;');
+    const on = css.indexOf('  .mount-over .ride-pedal-auto {\n    display: grid;');
+    check('the switch that holds the throttle shows on an upright phone only, and the brake lets go of it', off > 0 && on > off && css.lastIndexOf('@media', on) === css.lastIndexOf('@media (orientation: portrait)', on) && /on\.includes\('brake'\) && going\.current\) keepGoing\(false\)/.test(pad));
+  }
+
+  // ---- the headlight: narrow at the lamp, wide and further off ahead of it, whichever way the bike points
+  {
+    const layer = readFileSync('src/core/highway/HighwayLayer.tsx', 'utf8');
+    const m = layer.match(/BEAM = \{ mid: ([\d.]+), long: ([\d.]+), wide: ([\d.]+) \}/);
+    const call = layer.match(/putGlow\(glow, GLOW\.beam, me\.x \+ fx \* BEAM\.mid[^;]*;/)?.[0] ?? '';
+    const [mid, long, wide] = (m ?? []).slice(1).map(Number);
+    let worst = Infinity;
+    for (const yaw of [0, 0.9, 2.4, -1.7]) {
+      const glow = createGlow();
+      putGlow(glow, GLOW.beam, Math.sin(yaw) * mid, 0, Math.cos(yaw) * mid, wide, long, yaw, 0, 1, 1, 1);
+      const mat = new THREE.Matrix4();
+      glow.mesh.getMatrixAt(0, mat);
+      const ahead = (z: number) => { const v = new THREE.Vector3(0, 0, z).applyMatrix4(mat); return v.x * Math.sin(yaw) + v.z * Math.cos(yaw); };
+      // the shader draws z -1 as the lamp's end
+      worst = Math.min(worst, ahead(-1) > 0.2 && ahead(-1) < 2 ? ahead(1) - ahead(-1) : -1);
+      glow.mesh.geometry.dispose();
+    }
+    const shader = readFileSync('src/core/highway/glow.ts', 'utf8');
+    const drawn = /float t = vAt\.y \* 0\.5 \+ 0\.5;/.test(shader) && /pow\(1\.0 - t/.test(shader) && /0\.1 \+ 0\.9 \* t/.test(shader);
+    check('the headlight shines ahead: its narrow, bright end at the lamp and its wide end down the road, whichever way the bike points', worst > 20 && drawn && !!call && !/me\.yaw \+ Math\.PI/.test(call), `${worst.toFixed(1)} units of road lit ahead`);
   }
 
   // ---- a whole ride, by a rider who only has the bars, the throttle and the brake
@@ -203,8 +291,11 @@ export function highwayChecks(check: Check): void {
   {
     // what is drawn: piece by piece, and nothing growing on the road
     const faults: string[] = [];
-    let [tris, most] = [0, 0];
+    let [tris, most, plain] = [0, 0, 0];
     for (let k = 0; k < CHUNKS; k++) {
+      const lean = roadChunk(k, false);
+      plain += (lean.index ? lean.index.count : lean.attributes.position.count) / 3;
+      lean.dispose();
       const g = roadChunk(k);
       const n = (g.index ? g.index.count : g.attributes.position.count) / 3;
       if (!(g.attributes.position.array as Float32Array).every(Number.isFinite)) faults.push(`piece ${k} is broken`);
@@ -215,10 +306,18 @@ export function highwayChecks(check: Check): void {
     const link = linkGeometry();
     if (!(link.attributes.position.array as Float32Array).every(Number.isFinite)) faults.push('the link is broken');
     link.dispose();
-    if (most > 5200 || tris / CHUNKS > 1900) faults.push(`${(tris / CHUNKS).toFixed(0)} triangles a piece, up to ${most}`);
+    if (most > 9000 || tris / CHUNKS > 4200) faults.push(`${(tris / CHUNKS).toFixed(0)} triangles a piece, up to ${most}`);
+    if (plain > tris * 0.9) faults.push(`Fast is ${((plain / tris) * 100).toFixed(0)}% of Full`);
+    for (const h of TOWN.houses) if (!clearOfRoads(h.x, h.z, 1)) faults.push(`a shop on a road at ${h.x.toFixed(0)}, ${h.z.toFixed(0)}`);
+    // (a sign's post may stand on the very edge of the tar beside it, never where wheels go)
+    const wheels = (p: { x: number; z: number; s: number }): boolean => {
+      const { d } = along(p.x, p.z);
+      return Math.abs(Math.abs(d) - at(p.s).gap) < ROAD.half || (onBeside(p.s, d - 0.75) && onBeside(p.s, d + 0.75)) || offRoad(SERVICE, p.x, p.z).off < ROAD.service - 0.45 || offRoad(VILLAGE, p.x, p.z).off < ROAD.village;
+    };
+    for (const p of POSTS) if (wheels(p)) faults.push(`a post on a road at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
     for (const p of [...PLANTS.trees, ...PLANTS.palms]) if (!clearOfRoads(p.x, p.z, 0.9) || inCampus(p.x, p.z)) faults.push(`a tree on the road or in the campus at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
     if (!LAMPS.length || LAMPS.some((s) => s < ENDS.from || s > ENDS.to)) faults.push('the lamps');
-    check('what is drawn of it is whole and light, and no tree stands on a road', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `${CHUNKS} pieces of ${(tris / CHUNKS).toFixed(0)} triangles, at most ${most}; ${PLANTS.trees.length} trees, ${PLANTS.palms.length} palms, ${LAMPS.length} lamps`);
+    check('what is drawn of it is whole and light, and no tree stands on a road', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `${CHUNKS} pieces of ${(tris / CHUNKS).toFixed(0)} triangles, at most ${most}, Fast ${((plain / tris) * 100).toFixed(0)}% of it; ${TOWN.houses.length} shops and houses, ${PLANTS.trees.length} trees, ${PLANTS.palms.length} palms, ${LAMPS.length} lamps`);
   }
 
   {
