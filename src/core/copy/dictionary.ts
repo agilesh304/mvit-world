@@ -68,6 +68,8 @@ const FIGURE_COLOURS = {
 };
 
 export interface Copy {
+  /** the weather beside the clock (core/weather), and what a screen reader says for its sign */
+  weather: { hint: string; kinds: Record<'clear' | 'partly' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'storm', string> };
   /** `localFull`: where there is room to say what Local is (the title, the settings) */
   vibe: { group: string; general: string; local: string; localFull: string };
   /** `label` replaces the official name from layout.ts */
@@ -80,6 +82,9 @@ export interface Copy {
     fullShort: string;
     fastHint: string;
     fullHint: string;
+    /** the third choice, on computers only (core/scene/Cinema.tsx) */
+    cinemaShort: string;
+    cinemaHint: string;
     profileHint: string;
     /** the top strip's live count: the word after the number, and what it means */
     online: string;
@@ -1239,6 +1244,10 @@ const GENERAL: Copy = {
     parking: { tagline: 'Parking behind the left wing' },
     canteen: { tagline: 'Tea, snacks and the campus board' },
   },
+  weather: {
+    hint: 'The weather forecast around the campus, this hour',
+    kinds: { clear: 'Clear', partly: 'Some cloud', cloudy: 'Cloudy', fog: 'Fog', drizzle: 'Drizzle', rain: 'Rain', storm: 'Thunderstorm' },
+  },
   views: {
     third: { label: 'Follow', hint: 'Camera behind you' },
     first: { label: 'Eyes', hint: 'See through your own eyes' },
@@ -1252,6 +1261,8 @@ const GENERAL: Copy = {
     fullShort: 'High',
     fastHint: 'Lighter graphics, steadier frames. Best on phones',
     fullHint: 'Full detail. Pick Smooth if the campus stutters',
+    cinemaShort: 'Cinema',
+    cinemaHint: 'Soft shade in the corners, glow, mist and film colours on top of High. For a computer with a good graphics card',
     profileHint: 'Your profile and progress',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Only you on campus right now' : `${n} students on campus right now, you included`),
@@ -1340,6 +1351,7 @@ const GENERAL: Copy = {
         'Built with three.js, React and Web Audio. No ads, no logins.',
         'Tech bytes in The MVIT Daily are headlines from Hacker News and DEV, each with its link.',
         'Roads around the campus: © OpenStreetMap contributors, under the Open Database Licence.',
+        'Weather over the campus: forecast by Open-Meteo.com, CC BY 4.0.',
       ],
     },
     customize: { title: 'Customize', intro: 'Your name, your department colour and your look. The avatar at the gate changes as you pick.' },
@@ -3082,6 +3094,10 @@ const LOCAL: Copy = {
     parking: { label: 'Parking', tagline: 'Vandi enga vechen nu photo edu' },
     canteen: { label: 'Canteen', tagline: 'Class ku late, tea ku correct time' },
   },
+  weather: {
+    hint: 'Nam area oda weather forecast, indha neram',
+    kinds: { clear: 'Veyil dhaan', partly: 'Konjam megam', cloudy: 'Moodi irukku', fog: 'Pani', drizzle: 'Thooral', rain: 'Mazhai', storm: 'Idi mazhai' },
+  },
   views: {
     third: { label: 'Follow', hint: 'Un koodave varum, friend maadhiri' },
     first: { label: 'Eyes', hint: 'Un kannu vazhiya paaru' },
@@ -3095,6 +3111,8 @@ const LOCAL: Copy = {
     fullShort: 'High',
     fastHint: 'Lag illaama odum. Phone ku idhu thaan best',
     fullHint: 'Full gethu detail. Phone heat aagudha? Smooth ku maathu',
+    cinemaShort: 'Cinema',
+    cinemaHint: 'High mela padam look: shade, glow, mist, film colour. Nalla graphics card irukkura PC ku mattum',
     profileHint: 'Un profile, un attendance',
     online: 'online',
     onlineHint: (n) => (n === 1 ? 'Ippo campus la nee mattum dhaan' : `Ippo campus la ${n} per irukaanga, nee um serthu`),
@@ -3183,6 +3201,7 @@ const LOCAL: Copy = {
         'three.js, React, Web Audio vechu senjadhu. Ads illa, login illa.',
         'MVIT Daily la vara tech bytes: Hacker News, DEV headlines, link oda.',
         'Campus ah suthi irukkura roads: © OpenStreetMap contributors, Open Database Licence.',
+        'Campus la theriyura weather: Open-Meteo.com forecast, CC BY 4.0.',
       ],
     },
     customize: { title: 'Customize', intro: 'Peru, department colour, un look. Pick panna gate la nikkura avatar udane maarum.' },

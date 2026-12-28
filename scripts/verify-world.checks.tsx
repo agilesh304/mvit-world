@@ -313,7 +313,9 @@ import { figureCampusChecks, figureLookChecks, figureMotionChecks, figureRigChec
 import { highwayChecks } from './verify-highway.checks';
 import { mountFeelChecks } from './verify-mount.checks';
 import { updateChecks } from './verify-update.checks';
+import { CINEMA_PASSES } from '../src/core/scene/cinemaPass';
 import { dailyChecks } from './verify-daily.checks';
+import { weatherChecks } from './verify-weather.checks';
 import { emoteChecks, pongalChecks } from './verify-pongal.checks';
 import { createPongalMeshes } from '../src/seasons/pongal';
 import { launchChecks, voteChecks } from './verify-launch.checks';
@@ -8809,6 +8811,9 @@ console.log('\n== The lobby of the main block ==');
   detailView.drone = wasView.drone;
   detailView.fast = wasView.fast;
   detailView.focus.copy(wasView.focus);
+  // the rain is one more, and Cinema's passes come on top of a computer's Full frame
+  check('in the rain, and in Cinema, the dearest frame is still within the limit', worstCalls['full detail'].frame + HERO_REMOTES + 1 + CINEMA_PASSES <= MAX_CALLS && worstCalls['low-spec'].frame + HERO_REMOTES + 1 <= ROOMY_CALLS,
+    `Full ${worstCalls['full detail'].frame + HERO_REMOTES}, rain 1, Cinema ${CINEMA_PASSES}`);
   check('outside, Fast stays within 50 draw calls at its dearest frame', worstCalls['low-spec'].frame + HERO_REMOTES <= 50, `${worstCalls['low-spec'].frame + HERO_REMOTES}, Full ${worstCalls['full detail'].frame + HERO_REMOTES}`);
 }
 
@@ -10151,6 +10156,7 @@ pending.push(dodgeDuelChecks(check));
 pending.push(updateChecks(check));
 // The daily autopilot: the paper, the concept, the switches and the morning robot (scripts/verify-daily.checks.ts)
 pending.push(dailyChecks(check));
+pending.push(weatherChecks(check));
 // Pongal 2027, the quick reactions and the three Spider-Men (scripts/verify-pongal.checks.ts)
 pongalChecks(check);
 emoteChecks(check);

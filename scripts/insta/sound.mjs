@@ -1,5 +1,5 @@
 /**
- * The five scores (`scripts/insta.mjs --sound`): each a few small tracks from `synth.mjs`, cut to its reel's own times. All of it is played by
+ * The seven scores (`scripts/insta.mjs --sound`): each a few small tracks from `synth.mjs`, cut to its reel's own times. All of it is played by
  * the code below: no recording, no sample, no licence.
  */
 import * as S from './synth.mjs';
@@ -362,7 +362,175 @@ function cinematic({ LENGTH, BEAT: b, FPV, MAIN, TOP, RIDE, DOG, LAPSE, NIGHT, E
   return master.wav();
 }
 
-const SCORES = { newyear, stone, vibes, dodge, cinematic };
+/** the invitation: a clock and a few lonely notes, then everybody */
+function gathering({ LENGTH, COME, WALK, CHAT, SEND, GANG, ROCKET, RIDE, KICK, DODGE, COUNT, MIDNIGHT: M, END }) {
+  const drums = new Track(LENGTH);
+  const music = new Track(LENGTH);
+  const pads = new Track(LENGTH);
+  const fx = new Track(LENGTH);
+  // D, A, B minor, G: two seconds each
+  const chords = [['D3', 'A3', 'D4', 'F#4', 'A4'], ['A2', 'E3', 'A3', 'C#4', 'E4'], ['B2', 'F#3', 'B3', 'D4', 'F#4'], ['G2', 'D3', 'G3', 'B3', 'D4']];
+  const roots = ['D2', 'A1', 'B1', 'G1'];
+
+  // alone: a room's clock, a piano with one hand
+  for (const t of range(0, COME - 0.2, 0.5)) fx.add(S.tick(t % 1 < 0.01 ? 2100 : 1600), t, 0.2, t % 1 < 0.01 ? -0.2 : 0.2);
+  fx.add(S.crickets(COME), 0, 0.09, 0.4).add(S.wind(COME, 340), 0, 0.16);
+  [['F#4', 0.25], ['E4', 0.75], ['D4', 1.25], ['A3', 2]].forEach(([n, t], i) => music.add(S.rhodes(hz(n), 1.8, 0.5), t, 0.34, i % 2 ? 0.15 : -0.15));
+  pads.add(S.strings(hz('D3'), COME, { atk: 1.2, rel: 0.1, cut: 500, open: 500 }), 0, 0.28);
+  fx.add(S.riser(1, { from: 400, to: 8000 }), COME - 1, 0.42);
+
+  // ...and then not
+  fx.add(S.boom(2, 40), COME, 0.8).add(S.crowd(2.2, 0.8, { atk: 0.05, rel: 1.2 }), COME, 0.42);
+  const kicks = range(COME, COUNT, 0.5);
+  const quiet = (t) => t >= CHAT - 0.01 && t < GANG - 0.01; // (the chat: the beat steps back)
+  for (const t of kicks) if (!quiet(t) || (t - CHAT) % 1 < 0.01) drums.add(once('kick', () => S.kick(47, 0.36, 0.6)), t, quiet(t) ? 0.7 : 1);
+  for (const t of range(COME + 0.5, COUNT, 1)) drums.add(S.clap(), t, quiet(t) ? 0.22 : 0.46).add(S.snare(0.2, 210), t, quiet(t) ? 0.06 : 0.22);
+  for (const t of range(COME + 0.25, COUNT, 0.5)) drums.add(S.hat(0.1, 7600), t, 0.24, 0.25);
+  for (const t of range(COME + 0.125, COUNT, 0.25)) if (!quiet(t)) drums.add(S.shaker(0.07), t, 0.13, -0.35);
+  // the hands of a dance floor back home: the dappankuthu's own limp over it
+  for (const bar of range(WALK, COUNT, 2)) if (!quiet(bar)) for (const [at, hard] of [[0, 1], [0.375, 0.6], [0.5, 0.8], [0.875, 0.6], [1, 1], [1.25, 0.5], [1.375, 0.7], [1.625, 0.6], [1.75, 0.8]]) if (bar + at < COUNT) drums.add(once(hard > 0.75 ? 'dol' : 'tak', () => (hard > 0.75 ? S.drum(92, 0.3, { bend: 0.6 }) : S.ta(520, 0.14))), bar + at, 0.42 * hard, hard > 0.75 ? -0.3 : 0.35);
+  const play = (from, to, soft) => {
+    for (let bar = 0; from + bar * 2 < to - 0.05; bar++) {
+      const t = from + bar * 2;
+      const c = chords[bar % 4];
+      const s = soft(t);
+      for (const n of c) {
+        if (!s) for (const [at, len] of [[0, 0.4], [0.75, 0.3], [1.5, 0.4]]) if (t + at < to) music.add(S.stab(hz(n), len), t + at, 0.16, n.endsWith('4') ? 0.45 : -0.45);
+        pads.add(S.strings(hz(n) * 2, Math.min(2.3, LENGTH - t), { atk: 0.12, rel: 0.35, cut: s ? 1500 : 3000 }), t, 0.11, n.endsWith('4') ? 0.6 : -0.6);
+      }
+      for (let i = 0; i < 4; i++) if (t + i * 0.5 + 0.25 < to) music.add(S.sub(hz(roots[bar % 4]), 0.24, { warm: 0.7 }), t + i * 0.5 + 0.25, s ? 0.3 : 0.48);
+    }
+  };
+  play(COME, COUNT, quiet);
+  const tune = [['A5', 0], ['F#5', 0.75], ['E5', 1.5], ['F#5', 2], ['A5', 2.75], ['E5', 4], ['C#5', 4.75], ['E5', 5.5], ['A4', 6.25], ['F#5', 8], ['D5', 8.75], ['F#5', 9.5], ['B5', 10], ['A5', 10.75], ['G5', 12], ['F#5', 12.75], ['E5', 13.5], ['D5', 14], ['E5', 15]];
+  for (const from of [COME, COME + 8, COME + 16]) for (const [n, b] of tune) {
+    const t = from + b * 0.5;
+    if (t < COUNT - 0.2) quiet(t) ? music.add(S.pluck(hz(n), 0.8, { bright: 0.5 }), t, 0.2, 0.15) : music.add(S.whistle(hz(n), 0.32, { air: 0.12 }), t, 0.2, 0.12).add(S.bell(hz(n), 1), t, 0.13, -0.2);
+  }
+
+  // what is on the screen
+  fx.add(S.whoosh(0.5), WALK - 0.1, 0.5);
+  const heard = [CHAT + 0.1, CHAT + 1.2];
+  for (const t of heard) fx.add(S.pop(560), t, 0.5, -0.2).add(S.pop(760), t + 0.07, 0.4, -0.2);
+  for (const [i, t] of range(SEND - 0.95, SEND - 0.1, 0.075).entries()) fx.add(S.tick(1500 + (i % 3) * 240), t, 0.22, 0.15);
+  fx.add(S.whoosh(0.28, { top: 4200 }), SEND, 0.42, 0.3).add(S.pop(880), SEND + 0.72, 0.5, -0.2).add(S.pop(1100), SEND + 0.79, 0.4, -0.2);
+  fx.add(S.crowd(1.9, 0.7, { atk: 0.05, rel: 1 }), GANG, 0.3).add(S.bell(2637, 0.7), GANG + 0.5, 0.32, 0.2).add(S.bell(3136, 0.6), GANG + 0.53, 0.28, -0.2);
+  fx.add(S.firework(1.4, { size: 1, crackle: 0.6 }), ROCKET, 0.75).add(S.crowd(1.3, 0.8, { atk: 0.05, rel: 0.9 }), ROCKET + 1.45, 0.34);
+  fx.add(S.whoosh(0.4), RIDE - 0.15, 0.5, 0.5).add(S.engine(KICK - RIDE, { f0: 74, f1: 118 }), RIDE, 0.4);
+  fx.add(S.whoosh(0.4), KICK - 0.15, 0.5, -0.5).add(S.thud(80, 0.3), KICK + 0.645, 1).add(S.clack(1500, 0.1), KICK + 0.645, 0.8);
+  fx.add(S.whoosh(0.4), DODGE - 0.15, 0.5, 0.5);
+  [0.45, 1, 1.5].forEach((d, i) => fx.add(S.whoosh(0.3, { top: 4600 }), DODGE + d - 0.15, 0.5, i % 2 ? 0.6 : -0.6));
+
+  // three, two, one: everybody
+  for (let i = 0; i < 3; i++) {
+    drums.add(S.boom(1, 44), COUNT + i, 0.8 + i * 0.08);
+    fx.add(S.crowd(0.6, 0.8, { atk: 0.03, rel: 0.38 }), COUNT + i + 0.01, 0.7 + i * 0.12);
+    for (const j of i < 2 ? [0.5, 0.75] : [0.125, 0.25, 0.375, 0.5, 0.625, 0.75]) drums.add(S.snare(0.14, 200), COUNT + i + j, 0.2 + i * 0.06);
+  }
+  fx.add(S.riser(3, { from: 260, to: 9000, tone: 146.8 }), COUNT - 0.05, 0.6);
+
+  // midnight, together
+  fx.add(S.boom(3, 36), M, 1.2).add(S.crowd(4.6, 1, { atk: 0.05, rel: 3 }), M, 0.42);
+  const after = range(M, END, 0.5);
+  for (const t of after) drums.add(once('kick', () => S.kick(47, 0.36, 0.6)), t, 1);
+  for (const t of range(M + 0.5, END, 1)) drums.add(S.clap(), t, 0.5).add(S.snare(0.2, 210), t, 0.26);
+  for (const t of range(M + 0.25, END, 0.5)) drums.add(S.hat(0.12, 7600), t, 0.3, 0.25);
+  play(M, END, () => false);
+  for (const [n, b] of tune) if (b < 8) music.add(S.stab(hz(n), 0.4, 7000), M + b * 0.5, 0.23, 0.1).add(S.bell(hz(n), 1.2), M + b * 0.5, 0.2, -0.2);
+  for (const n of ['D3', 'A3', 'D4', 'F#4', 'A4']) pads.add(S.strings(hz(n) * 2, LENGTH - END, { atk: 0.1, rel: 2, cut: 1700 }), END, 0.12, n.endsWith('4') ? 0.6 : -0.6);
+  pads.add(S.choir(hz('D4'), LENGTH - END, { atk: 0.3, rel: 1.8 }), END, 0.3).add(S.choir(hz('A4'), LENGTH - END, { atk: 0.4, rel: 1.8 }), END, 0.22, 0.3);
+  music.add(S.sub(hz('D2'), 2.6, { rel: 1.4 }), END, 0.45);
+  drums.add(S.kick(44, 0.5, 0.5), END, 1);
+  ['F#5', 'A5', 'D6', 'A5', 'F#5', 'D6'].forEach((n, i) => music.add(S.bell(hz(n), 2.2), END + 0.25 + i * 0.5, 0.26, i % 2 ? 0.4 : -0.4));
+  [[0.1, 1.1, -0.2], [0.9, 0.8, 0.5], [1.8, 0.9, -0.6], [2.6, 0.9, 0.2], [3.5, 0.8, 0.6], [4.8, 0.6, -0.4], [6, 0.5, 0.3]].forEach(([t, v, p]) => fx.add(S.firework(0.5, { size: v, crackle: 0.5 }), M + t, 0.5, p));
+
+  music.duck([...kicks, ...after], 0.5);
+  pads.duck([...kicks, ...after], 0.6);
+  const master = new Track(LENGTH);
+  pads.hall(0.32, 0.88).at(-22).into(master);
+  music.echo(0.375, 0.3, 0.18).hall(0.14).at(-16.5).into(master);
+  fx.hall(0.18, 0.87).at(-18.5).into(master);
+  drums.at(-15.5).into(master);
+  master.each((t) => (t > M - 0.13 && t < M ? 0.02 : t < COME ? 0.75 : 1) * Math.min(1, (LENGTH - t) / 0.9));
+  return master.wav();
+}
+
+/** rain that comes, falls and stops; piano and strings that wait for it to */
+function monsoon({ LENGTH, BEAT: b, TOWER, DOOR, POND, GOLD, FLY, GLOBE, ROAD, NIGHT, END }) {
+  const keys = new Track(LENGTH);
+  const pads = new Track(LENGTH);
+  const drums = new Track(LENGTH);
+  const fx = new Track(LENGTH);
+  const bar = b * 4;
+  const ramp = (t, a, z) => Math.max(0, Math.min(1, (t - a) / (z - a)));
+  // the rain itself: a hiss, a darker body, and single drops over it; heard from inside while the picture is behind the door
+  const dice = S.rng(332);
+  const noise = () => Float32Array.from({ length: Math.ceil((GOLD + 1.6) * S.SR) }, () => dice() * 2 - 1);
+  const shape = (buf, inside) => buf.map((v, i) => {
+    const t = i / S.SR;
+    const indoors = ramp(t, DOOR, DOOR + 0.3) * (1 - ramp(t, POND, POND + 0.4));
+    return v * (0.35 + 0.65 * ramp(t, 0.4, 2.6)) * (1 - ramp(t, GOLD - 0.6, GOLD + 1.4)) * (inside ? 0.7 + 0.5 * indoors : 1 - 0.72 * indoors);
+  });
+  fx.add(shape(S.filter(S.filter(noise(), 'high', 2400), 'low', 9000), false), 0, 0.2, -0.45).add(shape(S.filter(S.filter(noise(), 'high', 2100), 'low', 8200), false), 0, 0.2, 0.45);
+  fx.add(shape(S.filter(S.filter(noise(), 'high', 200), 'low', 760), true), 0, 0.3);
+  for (let t = 0.2; t < GOLD + 5; t += 0.05 + dice() * (t > GOLD - 0.5 ? 0.55 : 0.16)) fx.add(S.pop(500 + dice() * 900), t, (t > GOLD - 0.5 ? 0.2 : 0.09) * (0.4 + dice() * 0.6), dice() * 1.6 - 0.8);
+  // thunder over the tower, a long way off
+  const roll = S.filter(noise().slice(0, Math.round(S.SR * 3.6)), 'low', 130).map((v, i) => { const t = i / S.SR; return v * 5 * Math.min(1, t / 0.12) * Math.exp(-t * 1.1) * (0.6 + 0.4 * Math.sin(t * 9 + Math.sin(t * 4.3) * 2)); });
+  fx.add(roll, TOWER + 0.5, 0.6, -0.2).add(S.boom(3, 33), TOWER + 0.5, 0.5);
+
+  // B minor in the rain, D major after it: one chord a bar
+  const chords = [['B1', 'F#3', 'D4', 'A4'], ['G1', 'D3', 'B3', 'F#4'], ['E2', 'G3', 'B3', 'F#4'], ['A1', 'E3', 'B3', 'D4'], ['D2', 'A3', 'D4', 'F#4'], ['D2', 'A3', 'E4', 'F#4'], ['G1', 'D3', 'B3', 'F#4'], ['A1', 'E3', 'C#4', 'A4'], ['B1', 'F#3', 'D4', 'A4'], ['G1', 'D3', 'B3', 'D4'], ['D2', 'A3', 'F#4', 'A4']];
+  const spans = [[0, 4], [4, 8], [8, 11], [11, 15], [15, 18], [18, 21], [21, 26], [26, 30], [30, 32.5], [32.5, 35], [35, 99]];
+  const chordAt = (t) => chords[Math.max(0, spans.findIndex(([, z]) => t < z * b - 1e-6))];
+  spans.forEach(([a, z], i) => {
+    const t = a * b;
+    const len = Math.min((z - a) * b, LENGTH - t) + (z > 90 ? 0 : 0.4);
+    const sun = t >= GOLD - 0.01;
+    const full = t >= FLY - 0.01 && t < NIGHT - 0.01;
+    chords[i].forEach((n, j) => {
+      pads.add(S.strings(hz(n), len, { atk: sun ? 0.5 : 1, rel: 0.6, cut: full ? 1900 : sun ? 1200 : 600, open: sun ? 700 : 200 }), t, j ? 0.24 : 0.36, [-0.1, -0.5, 0.5, 0.15][j]);
+      if (!full) keys.add(S.rhodes(hz(n), Math.min(3.2, len), 0.5), t + j * 0.05, 0.26, -0.3 + j * 0.2);
+    });
+    if (sun) pads.add(S.choir(hz(chords[i][2]), len, { atk: 0.6, rel: 0.7 }), t, 0.2, -0.3).add(S.choir(hz(chords[i][3]), len, { atk: 0.6, rel: 0.7 }), t, 0.17, 0.3);
+  });
+  // drops of piano, then a flute once the sun is out
+  [['F#5', 1], ['D5', 2.5], ['B4', 3], ['A5', 5], ['F#5', 6.5], ['D5', 7], ['G5', 9], ['F#5', 10], ['E5', 12], ['D5', 13], ['C#5', 14]].forEach(([n, at], i) => keys.add(S.rhodes(hz(n), 2.2, 0.6), at * b, 0.3, i % 2 ? 0.3 : -0.3).add(S.bell(hz(n), 1.8), at * b, 0.06, 0.2));
+  const flute = [['A4', 15, 1.4], ['D5', 16.5, 0.5], ['E5', 17, 1], ['F#5', 18, 2], ['E5', 20, 0.5], ['F#5', 20.5, 0.5], ['A5', 21, 2], ['F#5', 23, 1], ['E5', 24, 1], ['D5', 25, 1], ['E5', 26, 1.5], ['C#5', 27.5, 0.5], ['A4', 28, 2], ['D5', 30, 1], ['F#5', 31, 1.5], ['B5', 32.5, 1.5], ['A5', 34, 1], ['F#5', 35, 2.5]];
+  flute.forEach(([n, at, len], i) => keys.add(S.whistle(hz(n), len * b + 0.1, { from: i ? hz(flute[i - 1][0]) : 0, air: 0.35, vib: 0.008, atk: 0.08 }), at * b, 0.34, 0.1));
+  // the way home has a pulse: strings in eighths and a mridangam's hands
+  fx.add(S.riser(1.5, { from: 240, to: 6500, tone: 73.4 }), FLY - 1.5, 0.45);
+  const steps = [1, 2, 3, 2, 1, 3, 2, 3];
+  for (let i = 0; FLY + (i * b) / 2 < NIGHT; i++) {
+    const t = FLY + (i * b) / 2;
+    keys.add(S.stab(hz(chordAt(t)[steps[i % 8]]) * 2, 0.2, 2400), t, 0.15, i % 2 ? 0.4 : -0.4);
+  }
+  const hands = ['D', '', 't', 'k', 'D', 't', '', 't', 'D', 'k', 't', 't', 'D', 't', 'k', 't'];
+  for (let i = 0; FLY + (i * b) / 4 < NIGHT; i++) {
+    const t = FLY + (i * b) / 4 + (i % 2 ? 0.01 : 0);
+    const s = hands[i % 16];
+    if (s === 'D') drums.add(once('D', () => S.drum(82, 0.5, { bend: 1.1 })), t, 0.6, -0.25);
+    if (s === 't') drums.add(once('t', () => S.ta(hz('D5'))), t, 0.26, 0.3);
+    if (s === 'k') drums.add(S.ki(), t, 0.3, 0.3);
+  }
+  for (const t of [FLY, GLOBE, ROAD]) drums.add(S.drum(52, 1.2, { skin: 0.5 }), t, 1).add(S.drum(60, 0.5), t - b / 2, 0.45).add(S.drum(66, 0.5), t - b / 4, 0.5);
+  for (const t of range(FLY + b * 2, NIGHT, b * 2)) drums.add(once('low', () => S.drum(52, 1, { skin: 0.4 })), t, 0.6);
+  for (const t of [GOLD, FLY, NIGHT]) fx.add(S.boom(2.4, 36), t, 0.6);
+  // birds after it, the bike, the night
+  [[1, 3300, -0.5], [1.7, 3500, -0.5], [2.9, 2900, 0.6], [3.6, 3100, 0.6]].forEach(([t, f, p]) => fx.add(S.chirp(f), GOLD + t, 0.2, p));
+  fx.add(S.whoosh(1, { top: 3000 }), FLY + 0.2, 0.55, -0.6).add(S.whoosh(1, { top: 3400 }), FLY + 1.7, 0.55, 0.6).add(S.whoosh(0.5), ROAD - 0.25, 0.5, 0.5).add(S.engine(NIGHT - ROAD, { f0: 66, f1: 96 }), ROAD, 0.26);
+  fx.add(S.crickets(LENGTH - NIGHT), NIGHT, 0.12, 0.4);
+  ['F#5', 'A5', 'D6', 'F#6'].forEach((n, i) => keys.add(S.bell(hz(n), 2.8), END + 0.2 + i * 0.375, 0.28, i % 2 ? 0.4 : -0.4));
+
+  const master = new Track(LENGTH);
+  pads.hall(0.34, 0.89).at(-19).into(master);
+  keys.echo(b * 0.75, 0.28, 0.18).hall(0.26, 0.88).at(-18).into(master);
+  drums.hall(0.2, 0.86).at(-17.5).into(master);
+  fx.hall(0.14, 0.87).at(-20.5).into(master);
+  master.each((t) => Math.min(1, t / 0.5) * (0.78 + 0.32 * ramp(t, FLY - 0.05, FLY) - 0.15 * ramp(t, NIGHT, NIGHT + 0.5)) * Math.min(1, (LENGTH - t) / 1.4));
+  return master.wav();
+}
+
+const SCORES = { newyear, stone, vibes, dodge, cinematic, gathering, monsoon };
 export function render(id, film) {
   if (!SCORES[id]) throw new Error(`no score for ${id}`);
   cache.clear();

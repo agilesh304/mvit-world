@@ -9,9 +9,14 @@ export interface QualitySettings {
   isTouchDevice: boolean;
   isMobile: boolean;
   ultraPost: boolean;
+  /** the third choice: High finished in core/scene/cinemaPass.ts */
+  cinema: boolean;
 }
 
+export type Graphics = 'smooth' | 'high' | 'cinema';
+
 const LOW_SPEC_STORAGE_KEY = 'mvit_lowspec_v2';
+const CINEMA_STORAGE_KEY = 'mvit_cinema_v1';
 
 export function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
@@ -48,7 +53,24 @@ export function persistLowSpecPreference(lowSpec: boolean): void {
   window.localStorage.setItem(LOW_SPEC_STORAGE_KEY, String(lowSpec));
 }
 
-export function getQualitySettings(lowSpec: boolean): QualitySettings {
+/** Cinema is a computer's: a phone is never offered it, whatever its store says. `?cinema=1` for the pictures */
+export function detectCinema(): boolean {
+  if (typeof window === 'undefined' || isHandheld()) return false;
+  const asked = new URLSearchParams(window.location.search).get('cinema');
+  if (asked) return asked === '1';
+  try {
+    return window.localStorage.getItem(CINEMA_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function persistGraphics(g: Graphics): void {
+  persistLowSpecPreference(g === 'smooth');
+  if (typeof window !== 'undefined') window.localStorage.setItem(CINEMA_STORAGE_KEY, String(g === 'cinema'));
+}
+
+export function getQualitySettings(lowSpec: boolean, cinema = false): QualitySettings {
   const isTouch = detectTouchDevice();
   const isMobile =
     typeof window !== 'undefined' &&
@@ -68,6 +90,7 @@ export function getQualitySettings(lowSpec: boolean): QualitySettings {
       isTouchDevice: isTouch,
       isMobile,
       ultraPost: false,
+      cinema: false,
     };
   }
   return {
@@ -79,6 +102,7 @@ export function getQualitySettings(lowSpec: boolean): QualitySettings {
     treeDensity: isTouch ? 0.78 : 1,
     isTouchDevice: isTouch,
     isMobile,
-    ultraPost: isUltra && !isMobile,
+    ultraPost: isUltra && !isMobile && !cinema,
+    cinema,
   };
 }

@@ -19,6 +19,8 @@ export interface Mix {
   crowd?: number;
   /** a festival drum pulse, 0 silent .. 1 driving (the countdown, the last points) */
   drum?: number;
+  /** rain on the leaves and the ground, 0 none .. 1 a downpour */
+  rain?: number;
 }
 
 const AT: Record<Landmark, Mix> = {
@@ -62,6 +64,7 @@ export class Ambience {
   private mix: Mix | null = null;
   private drumGain: GainNode | null = null;
   private crowdGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
   private nextBeat = 0;
   private beat = 0;
   private ctx: AudioContext | null = null;
@@ -92,6 +95,7 @@ export class Ambience {
       if (mix.murmur > 0) this.voices(mix.murmur);
       if ((mix.crowd ?? 0) > 0) this.crowdIn(mix.crowd ?? 0);
       if (mix.drum !== undefined) this.drumIn(mix.drum);
+      if (mix.rain) this.rainIn(mix.rain);
       let tick = 0;
       this.timer = window.setInterval(() => {
         this.pulse();
@@ -110,10 +114,14 @@ export class Ambience {
   }
 
   /** Change the layers that come and go (birds, chimes, the drum) without starting over */
-  tune(change: Partial<Pick<Mix, 'birds' | 'chimes' | 'drum' | 'crowd'>>): void {
+  tune(change: Partial<Pick<Mix, 'birds' | 'chimes' | 'drum' | 'crowd' | 'rain'>>): void {
     if (!this.mix) return;
     Object.assign(this.mix, change);
     const ctx = this.ctx;
+    if (ctx && change.rain !== undefined) {
+      if (!this.rainGain && change.rain > 0) this.rainIn(change.rain);
+      else this.rainGain?.gain.setTargetAtTime(change.rain, ctx.currentTime, 2.5);
+    }
     if (ctx && this.drumGain && change.drum !== undefined) this.drumGain.gain.setTargetAtTime(Math.max(0, change.drum) * 0.9, ctx.currentTime, 0.6);
     if (ctx && this.crowdGain && change.crowd !== undefined) this.crowdGain.gain.setTargetAtTime(Math.max(0, change.crowd), ctx.currentTime, 0.8);
   }
@@ -146,6 +154,7 @@ export class Ambience {
     this.mix = null;
     this.drumGain = null;
     this.crowdGain = null;
+    this.rainGain = null;
     const { ctx, master, sources } = this;
     this.master = null;
     this.sources = [];
@@ -247,6 +256,48 @@ export class Ambience {
       osc.connect(flutter).connect(gate).connect(this.master!);
       this.source(osc);
     }
+  }
+
+  /** Rain: a broad soft hiss on the leaves, a lower patter on the ground, neither ever quite even */
+  private rainIn(amount: number): void {
+    const ctx = this.ctx!;
+    const bus = ctx.createGain();
+    bus.gain.value = 0;
+    bus.gain.setTargetAtTime(amount, ctx.currentTime, 2.5);
+    bus.connect(this.master!);
+    this.rainGain = bus;
+    const master = this.master;
+    this.master = bus;
+    const leaves = this.hiss('bandpass', 5200, 0.35, 0.085);
+    this.sway(leaves.gain.gain, 0.19, 0.016);
+    const ground = this.hiss('bandpass', 1450, 0.5, 0.1);
+    this.sway(ground.gain.gain, 0.11, 0.02);
+    this.sway(ground.filter.frequency, 0.23, 260);
+    this.master = master;
+  }
+
+  /** Thunder a long way off: a low roll that takes its time to go */
+  thunder(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noise || ctx.state !== 'running' || muted.get() || document.hidden) return;
+    const t = ctx.currentTime + 0.05;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    src.playbackRate.value = 0.5;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(190, t);
+    f.frequency.exponentialRampToValueAtTime(70, t + 4.5);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.5);
+    g.gain.exponentialRampToValueAtTime(0.2, t + 1.3);
+    g.gain.exponentialRampToValueAtTime(0.32, t + 1.9);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + 5);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random() * 3);
+    src.stop(t + 5.1);
   }
 
   /** A stadium: a deep rumble of voices that breathes, with a brighter chatter over it */

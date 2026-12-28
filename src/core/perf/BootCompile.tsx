@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { frame } from '../scene/frame';
 import { canWait } from './compileLater';
 
 /** Frames after mount before the first pass: every layer has mounted, the lights and fog are set */
@@ -25,6 +26,7 @@ export const BootCompile: React.FC = () => {
   const st = useMemo(() => ({ frame: 0, seen: new WeakSet<THREE.Object3D>() }), []);
 
   useFrame(() => {
+    if (frame.wanted && !frame.chain) return; // Cinema's chunk is on its way, and its picture needs programs of its own
     st.frame++;
     if (st.frame < FIRST_FRAME || (st.frame > FIRST_FRAME && st.frame % CHECK_EVERY !== 0)) return;
     const fresh: THREE.Object3D[] = [];
@@ -36,12 +38,17 @@ export const BootCompile: React.FC = () => {
       fresh.push(o);
     });
     if (!fresh.length) return;
+    // a program is made for where it draws to: tones and colours are the last pass's when Cinema draws
+    const to = gl.getRenderTarget();
     try {
+      if (frame.chain) gl.setRenderTarget(frame.chain.target);
       for (const o of fresh) void gl.compileAsync(o, camera, scene).then(() => {
         if (o.userData.compiled === false) o.userData.compiled = true;
       });
     } catch (e) {
       console.warn('BootCompile: precompile failed, shaders compile on first sight instead', e);
+    } finally {
+      gl.setRenderTarget(to);
     }
   }, -1e5);
 

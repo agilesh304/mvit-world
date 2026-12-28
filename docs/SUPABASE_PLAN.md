@@ -70,7 +70,7 @@ measuring demand, never a vote.
 | Characters | Latin letters, digits, `. , ! ? ' -` and a small curated emoji set |
 | Links, handles | `http`, `www`, domain endings, "dot com", `@handle`, emails, "insta id", "snap", "dm me": contact-seeking matters with an Instagram audience that can include school students |
 | Phone numbers | 5 or more digits once spaces, dots and dashes are stripped |
-| Abuse filter (server) | NFKC, lowercase, leetspeak (`0 1 3 4 5 7 @ $ !`), separators between letters removed, repeats collapsed. Short words match whole tokens, long ones as substrings. English, Tanglish variants, caste and body-shaming terms, in **`src/server/chatWords.ts`**, never in the client bundle. A refusal never echoes the word |
+| Abuse filter (server) | NFKC, lowercase, leetspeak (`0 1 3 4 5 7 @ $ !`), separators between letters removed, repeats collapsed. Since 2026-12-29 also: single letters set apart by spaces, dots or emoji, words cut in pieces ("pu n da"), other spellings by sound, and one player's last lines read together, so a word sent letter by letter is caught. Short words match whole tokens, long ones as substrings; ordinary words that would be caught are in `FINE`. English, Tanglish variants, caste and body-shaming terms, in **`src/server/chatWords.ts`**, never in the client bundle. A refusal never echoes the word |
 | Pacing | One message per 3 s; the same text twice is refused |
 | Mute / hide | One tap on any player's card: hides their notes, bubbles, phrases and invites; their name tag dims; kept on the device. The body stays (collisions stay consistent) |
 | Report | One tap. The note is hidden at once; a sender reported by **2 different devices** is blocked |

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { sfx } from '../core/audio/sfx';
 import { useStore } from '../core/activities/store';
+import { isHandheld, type Graphics } from '../core/perf/quality';
 import { useCopy } from '../core/copy/VibeContext';
 import { REACTIONS, UPVOTE, castHype, hasHyped, hype, hypeCount, upvoteCount, upvotedBy } from '../core/data/hype';
 import { ChaiJar } from './ChaiJar';
@@ -8,23 +9,23 @@ import { VisitPill } from './VisitPill';
 import { VibeToggle } from './VibeToggle';
 import { MusicSlider } from './MusicSlider';
 
-/** Smooth | High, as two pills like the voice switch */
-export const GraphicsToggle: React.FC<{ lowSpec: boolean; onToggle: () => void }> = ({ lowSpec, onToggle }) => {
+/** Smooth | High, and Cinema on a computer, as pills like the voice switch */
+export const GraphicsToggle: React.FC<{ graphics: Graphics; onPick: (g: Graphics) => void }> = ({ graphics, onPick }) => {
   const t = useCopy().hud;
   return (
     <div role="group" aria-label={t.settings.graphics} data-ui-control="true" className="panel pointer-events-auto flex rounded-full p-[3px]">
-      {[true, false].map((smooth) => (
+      {(isHandheld() ? (['smooth', 'high'] as const) : (['smooth', 'high', 'cinema'] as const)).map((g) => (
         <button
-          key={String(smooth)}
+          key={g}
           type="button"
-          aria-pressed={lowSpec === smooth}
+          aria-pressed={graphics === g}
           onClick={(e) => {
             e.currentTarget.blur(); // or Space would press it again instead of jumping
-            if (lowSpec !== smooth) onToggle();
+            if (graphics !== g) onPick(g);
           }}
-          className={`min-h-[34px] rounded-full px-3.5 text-[13px] font-semibold transition-colors ${lowSpec === smooth ? 'bg-canary text-[#231d05]' : 'text-steel-dim hover:text-steel'}`}
+          className={`min-h-[34px] rounded-full px-3.5 text-[13px] font-semibold transition-colors ${graphics === g ? 'bg-canary text-[#231d05]' : 'text-steel-dim hover:text-steel'}`}
         >
-          {smooth ? t.fastShort : t.fullShort}
+          {g === 'smooth' ? t.fastShort : g === 'high' ? t.fullShort : t.cinemaShort}
         </button>
       ))}
     </div>
@@ -32,8 +33,8 @@ export const GraphicsToggle: React.FC<{ lowSpec: boolean; onToggle: () => void }
 };
 
 interface SettingsDrawerProps {
-  lowSpec: boolean;
-  onToggleLowSpec: () => void;
+  graphics: Graphics;
+  onGraphics: (g: Graphics) => void;
   onClose: () => void;
 }
 
@@ -77,7 +78,7 @@ const UpvoteGame: React.FC = () => {
 };
 
 /** Under the ⚙ in the HUD's top right corner: the voice of the app and the graphics. Escape or a tap anywhere else closes it */
-export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ lowSpec, onToggleLowSpec, onClose }) => {
+export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ graphics, onGraphics, onClose }) => {
   const t = useCopy().hud;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -99,9 +100,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ lowSpec, onToggl
         </div>
         <div className="settings-row">
           <span>{t.settings.graphics}</span>
-          <GraphicsToggle lowSpec={lowSpec} onToggle={onToggleLowSpec} />
+          <GraphicsToggle graphics={graphics} onPick={onGraphics} />
         </div>
-        <p className="text-steel-dim mt-1.5 text-[12px] leading-snug">{lowSpec ? t.fastHint : t.fullHint}</p>
+        <p className="text-steel-dim mt-1.5 text-[12px] leading-snug">{graphics === 'smooth' ? t.fastHint : graphics === 'high' ? t.fullHint : t.cinemaHint}</p>
         <div className="settings-row">
           <MusicSlider />
         </div>

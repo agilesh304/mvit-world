@@ -1,5 +1,5 @@
-import React, { Suspense, useEffect, useMemo, useRef } from 'react';
-import type * as THREE from 'three';
+import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { StaticCollider } from 'bvhecctrl';
@@ -81,6 +81,17 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
 
   // The daytime sky dimmed for a World Countdown (scene/proxySky.ts), only over the campus itself: a scene of its own keeps its own light
   const root = useThree((s) => s.scene);
+  // The distance fading into the horizon. On the scene itself: three looks for fog nowhere else (as a child of the group below, where it was
+  // until December 2026, it did nothing at all). One object for good, so no shader is compiled again for it
+  const air = useMemo(() => new THREE.FogExp2('#000000', 0), []);
+  useLayoutEffect(() => {
+    air.color.set(palette.skyHorizon);
+    air.density = palette.fogDensity;
+    root.fog = air;
+    return () => {
+      if (root.fog === air) root.fog = null;
+    };
+  }, [root, air, palette]);
   const proxy = useMemo(() => new ProxyBlend(palette, season.palettePatch), [scene, palette, season]);
   useEffect(
     () => () => {
@@ -114,7 +125,6 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
 
   return (
     <group>
-      <fogExp2 attach="fog" args={[palette.skyHorizon, palette.fogDensity]} />
       <Lookdev palette={palette} quality={quality} playerPosRef={playerPosRef} version={envVersion} pin={shadowPin} />
 
       {/* Ground, buildings, fences and props in one BVH, emitted by the same builders as the visible geometry */}

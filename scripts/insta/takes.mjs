@@ -1,5 +1,5 @@
 /**
- * Every take of the five reels (`scripts/insta.mjs` films them). `q`: the game's own test links that stage it; `len`: seconds of picture;
+ * Every take of the seven reels (`scripts/insta.mjs` films them). `q`: the game's own test links that stage it; `len`: seconds of picture;
  * `live`: seconds of ordinary time before the clock is held; `skip`, `until`, `warm`: on to the moment; `cam(t, h)`, `rate(t, h)`,
  * `hour(t, h)`: functions of the take's own time, run inside the page (`stage.js`: only `t`, `h` and their own names exist there);
  * `blur`: sub-frames laid over each other; `keys`, `cues`: played by the take's time.
@@ -293,6 +293,86 @@ export const TAKES = {
   'cn-night': {
     q: 'season=default&at=0,8,0&time=19:48', len: 6.4, live: 7,
     cam: (t, h) => h.path([[0, [-7, 11.5, 22.5], [0, 6.6, -14], 58], [6.4, [7, 31, 54], [0, 5.5, -9], 56]], t),
+  },
+
+  // ================================================================ 6. New Year together
+  /** nobody: one student on a bench, the lights on */
+  'gt-alone': {
+    q: 'newyear=1&nycountdown=5000&seat=courtyard-sw&time=22:10', len: 4, live: 9, player: true,
+    cam: (t, h) => h.held(h.path([[0, [-11.6, 2.3, 10.6], [-5.6, 1.7, 1.5], 50], [4, [-10.9, 2.0, 9.8], [-5.4, 1.7, 1.5], 47]], t), t, 1),
+  },
+  /** ...and then not */
+  'gt-come': {
+    q: `${NY}&nycountdown=400&emote=cheers&friends=2&mates=figures&at=0,9.6,0`, len: 3, live: 13, warm: 0.2, player: true, cues: [{ name: 'emote-hype', at: 0.4 }],
+    cam: (t, h) => h.held({ ...h.path([[0, [2.6, 1.7, 14.6], [0, 1.5, 9.8], 58], [3, [1.2, 1.45, 13.9], [0, 1.6, 9.8], 54]], t) }, t, 1),
+  },
+  /** the phone in the hand: a thumb on the stick, a thumb on the picture */
+  'gt-walk': {
+    ui: true, q: 'newyear=1&nycountdown=2900&time=23:11&at=0.4,31,0', clock: '2026-12-31T23:11:40+05:30', len: 4.6, live: 11, warm: 1,
+    touches: [{ from: 0.25, to: 4.5, path: [[82, 632], [82, 588]], glide: 0.3 }],
+  },
+  /** everybody writes to everybody */
+  'gt-chat': {
+    ui: true, q: 'newyear=1&time=23:24&nycountdown=2150&look=0.2&friends=2&at=0.4,31,0', clock: '2026-12-31T23:24:20+05:30', hide: '.chat-only', len: 7.2, live: 14, warm: 4,
+    does: [{ at: -3.6, on: '[aria-label^="Chat with everyone"]' }, { at: 3.0, on: '.chat-input', type: 'on my way! save me a cracker' }, { at: 4.1, on: '.chat-send' }],
+    chat: [[-9, 'Divya', 'ECE', 'who is here tonight?'], [-8, 'Karthik', 'MECH', 'me! near the Buddha'], [0.4, 'Praveen', 'CSE', 'bringing crackers 🔥'], [1.6, 'Divya', 'ECE', 'half an hour to go, come fast'], [4.9, 'Karthik', 'MECH', 'welcome da 🎉']],
+  },
+  /** lights in the hand and a rocket off the ground */
+  'gt-rocket': {
+    q: `${NY}&nycountdown=400&at=0.3,8.0,0`, len: 4, live: 9, warm: 0.6, player: true, cues: [{ name: 'pot', at: -0.4 }, { name: 'rocket', at: 0.1 }],
+    cam: (t, h) => h.held(h.path([[0, [0.7, 1.0, 14.6], [0, 2.2, 6], 60], [1.3, [0.6, 1.05, 22.5], [0, 12, 6], 74], [4, [0.3, 1.1, 25.5], [0, 14.5, 6], 78]], t), t, 1),
+  },
+  /** out on the highway, the lamp on */
+  'gt-ride': {
+    q: 'season=default&ride=6&at=-172.7,1174.25,-2.99&seen=chase&time=18:35', len: 4, live: 16, warm: 2.6, keys: [{ code: 'KeyW', from: -2.6, to: 9 }], blur: 4, player: true,
+    cam: (t, h) => { const y = h.yaw + 2.72 - t * 0.12; return { from: [h.player[0] + Math.sin(y) * 3.6, h.player[1] + 0.15, h.player[2] + Math.cos(y) * 3.6], at: [h.player[0], h.player[1] + 0.05, h.player[2]], fov: 62 }; },
+  },
+
+  // ================================================================ 7. After the rain
+  /** the first drops on the plaza, a hand's height over the water */
+  'mn-drops': {
+    q: 'season=default&weather=rain&time=09:10&at=4.4,-1.2,0', len: 4.6, live: 8, exposure: () => 1.1, player: true,
+    cam: (t, h) => h.held(h.path([[0, [7.4, 0.42, 3.4], [3.6, 1.5, -8], 56], [4.6, [6.7, 0.55, 2.4], [3.0, 2.4, -9], 54]], t), t, 0.5),
+  },
+  /** straight up the tower into it */
+  'mn-tower': {
+    q: 'season=default&weather=storm&time=09:20&at=0,20,0', len: 3.6, live: 8,
+    cam: (t, h) => h.path([[0, [2.6, 0.9, -4.2], [0, 11, -13], 74], [3.6, [1.6, 1.0, -5.4], [0, 14, -13], 78]], t),
+  },
+  /** dry, looking out: the lobby's doors and the grey behind them */
+  'mn-door': {
+    q: 'season=default&weather=rain&time=09:40&at=0,-13.5,0', len: 3.8, live: 9, player: true,
+    cam: (t, h) => h.path([[0, [1.5, 1.9, -17.6], [0, 1.5, -6], 54], [3.8, [0.9, 1.85, -16.4], [0, 1.5, -5], 52]], t),
+  },
+  /** rain on the pond */
+  'mn-pond': {
+    q: 'season=default&weather=rain&time=10:20&at=0.4,-98,0', len: 3.4, live: 8,
+    cam: (t, h) => h.path([[0, [-5.2, 0.9, -96.2], [-15, 1.4, -91], 52], [3.4, [-6.1, 1.0, -95.6], [-15, 1.6, -90.6], 50]], t),
+  },
+  /** it stops: the sun under the cloud, the ground still wet */
+  'mn-gold': {
+    q: 'season=default&weather=after&time=17:25&at=-1.4,17.5,3.1416', len: 5.2, live: 8, player: true, keys: [{ code: 'KeyW', from: -0.8, to: 9 }],
+    cam: (t, h) => h.path([[0, [2.8, 0.42, 23.2], [-0.4, 2.0, 6], 56], [5.2, [1.6, 0.75, 19.8], [-0.4, 3.6, 0], 58]], t),
+  },
+  /** low along the avenue, into the light */
+  'mn-fly': {
+    q: 'season=default&weather=after&time=17:35&at=-26.3,100,0', len: 4.6, live: 8, blur: 4,
+    cam: (t, h) => h.path([[0, [-26.4, 0.8, 74], [-26.6, 1.4, 92], 82], [1.6, [-26.0, 1.2, 98], [-28, 1.8, 116], 86], [3.2, [-29.5, 4.2, 126], [-36, 3.6, 146], 82], [4.6, [-34, 11, 141], [-44, 4, 176], 74]], t),
+  },
+  /** the globe against the sun */
+  'mn-globe': {
+    q: 'season=default&weather=after&time=17:45&at=-14,30,0', len: 3.4, live: 11,
+    cam: (t, h) => ({ ...h.orbit([6.6, 0.8, 45], 7.6 - t * 0.3, 0.6 + t * 0.12, 2.1 + t * 0.12, 1.7), fov: 52 }),
+  },
+  /** the highway home */
+  'mn-road': {
+    q: 'season=default&weather=after&ride=6&at=-172.7,1174.25,-2.99&seen=chase&time=17:50', len: 5, live: 16, warm: 3, keys: [{ code: 'KeyW', from: -3, to: 9 }], blur: 4, player: true,
+    cam: (t, h) => { const y = h.yaw + 3.75 - t * 0.2; return { from: [h.player[0] + Math.sin(y) * (4.6 - t * 0.15), h.player[1] - 0.1 + t * 0.12, h.player[2] + Math.cos(y) * (4.6 - t * 0.15)], at: [h.player[0], h.player[1] + 0.1, h.player[2]], fov: 60 }; },
+  },
+  /** night in the puddles */
+  'mn-night': {
+    q: 'season=default&weather=after&time=19:35&at=0,8,0', len: 6, live: 8,
+    cam: (t, h) => h.path([[0, [7.4, 0.42, 3.4], [1.6, 4.2, -12], 64], [3, [7.6, 3.4, 5.2], [0.6, 5.4, -13], 63], [6, [6.4, 11.5, 8.8], [0, 6.4, -13], 62]], t),
   },
 };
 for (const id of ['ny-boom', 'ny-boom-hero', 'ny-boom-air']) {

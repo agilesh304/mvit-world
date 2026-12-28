@@ -58,6 +58,9 @@ export interface WorldPalette {
   afterglow: string;
   /** haze that lies low and thickens along the whole ray near the ground (aerial perspective); 0 in the game, the film's look sets it */
   lowAir: number;
+  /** the weather's (core/weather/look.ts), 0 in the hour's own palette: how wet the ground is, and how hard it rains (0..1) */
+  wet: number;
+  rain: number;
   timeLabel: string;
 }
 
@@ -377,13 +380,13 @@ export function buildWorldPalette(
   const skyHorizon = lerpColorHex(k0.skyHorizon, k1.skyHorizon, t);
 
   // Art-directed sun path: it stays on the gate side so the facade is lit all day, climbs to ~62 deg at noon and
-  // grazes the campus at ~13 deg for long golden-hour shadows. At night the same light is the moon.
+  // sinks to ~18 deg by 17:30 for long golden-hour shadows. At night the same light is the moon.
   let sunPosition: [number, number, number];
   if (!isNight) {
     const p = Math.min(1, Math.max(0, (hourFloat - 5.75) / (18.9 - 5.75)));
-    // the film's sun keeps the noon height but sinks to about 11 degrees at 17:40 and 8 at 18:00 (the game's stays above 23 until 18:00)
+    // the film's sun keeps the noon height but sinks to about 11 degrees at 17:40 and 8 at 18:00 (the game's is at 18 and 13: low enough to rake, high enough that the shadow square still holds what throws)
     const arc = Math.sin(p * Math.PI);
-    const elevation = THREE.MathUtils.degToRad(look.cinematic ? 3 + 59 * Math.pow(arc, 1.6) : 13 + 49 * arc);
+    const elevation = THREE.MathUtils.degToRad(look.cinematic ? 3 + 59 * Math.pow(arc, 1.6) : 6 + 56 * Math.pow(arc, 1.35));
     const azimuth = THREE.MathUtils.degToRad(62 - 112 * p); // from +X/+Z in the morning to -X/+Z at sunset
     sunPosition = [
       Math.sin(azimuth) * Math.cos(elevation) * 90,
@@ -429,6 +432,8 @@ export function buildWorldPalette(
     windowWake: windowWakeAt(hourFloat),
     afterglow: `#${new THREE.Color('#f2a24e').multiplyScalar(0.45 * THREE.MathUtils.smoothstep(hourFloat, 18.2, 18.9) * (1 - THREE.MathUtils.smoothstep(hourFloat, 19.45, 20.15))).getHexString()}`,
     lowAir: look.cinematic ? (isNight ? 0.3 : 0.55) : 0,
+    wet: 0,
+    rain: 0,
     timeLabel: label,
   };
 

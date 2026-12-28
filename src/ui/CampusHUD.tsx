@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { DistrictZone } from '../core/world/layout';
+import type { Weather } from '../core/weather/forecast';
 import type { ActivitySession } from '../core/activities/types';
 import type { ActivePerk } from '../core/canteen/perks';
 import type { CampusNPC } from '../core/npcs/mockRoster';
@@ -12,6 +13,8 @@ import { runLock, toggleRun } from '../core/controller/runToggle';
 import { useStore } from '../core/activities/store';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
+import type { Graphics } from '../core/perf/quality';
+import { WEATHER_ICON } from './weatherIcon';
 import { FirstNudge } from './FirstNudge';
 import type { Playable } from '../core/world/playables';
 import { ActivityCard } from './ActivityCard';
@@ -45,7 +48,9 @@ interface CampusHUDProps {
   indoors: boolean;
   headingDeg: number;
   timeLabel: string;
-  lowSpec: boolean;
+  /** the weather over the campus (core/weather), null when there is no forecast */
+  weather: Weather | null;
+  graphics: Graphics;
   isTouchDevice: boolean;
   profile: PlayerProfile;
   progress: PlayerProgress;
@@ -80,7 +85,7 @@ interface CampusHUDProps {
   /** the view the button goes to, when it is not the walking one's next (riding: over the bars and from behind) */
   nextMode?: CameraMode;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
-  onToggleLowSpec: () => void;
+  onGraphics: (g: Graphics) => void;
   onTeleport: (district: DistrictZone) => void;
   onOpenProfileModal: () => void;
   onInspectNpc: (npc: CampusNPC) => void;
@@ -148,7 +153,8 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   indoors,
   headingDeg,
   timeLabel,
-  lowSpec,
+  weather,
+  graphics,
   isTouchDevice,
   profile,
   progress,
@@ -172,7 +178,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   honks = false,
   nextMode,
   playerPosRef,
-  onToggleLowSpec,
+  onGraphics,
   onTeleport,
   onOpenProfileModal,
   onInspectNpc,
@@ -263,6 +269,13 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <div className="hud-loc-title">{onRoad ? copy.ride.highway.plate.title : indoors ? copy.lobby.place : placeLabel(copy, district)}</div>
               <div className="hud-loc-sub is-place">
                 <span>{timeLabel}</span>
+                {weather && (
+                  <span title={copy.weather.hint} data-weather={weather.kind}>
+                    {' '}
+                    · <span aria-hidden="true">{WEATHER_ICON[weather.kind]}</span> {weather.temp === null ? copy.weather.kinds[weather.kind] : `${weather.temp}°`}
+                    <span className="sr-only"> {copy.weather.kinds[weather.kind]}</span>
+                  </span>
+                )}
                 <span> · {onRoad ? copy.ride.highway.plate.line : indoors ? copy.lobby.tagline : copy.places[district.id].tagline}</span>
               </div>
             </div>
@@ -494,7 +507,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
       </div>
 
-      {settingsOpen && <SettingsDrawer lowSpec={lowSpec} onToggleLowSpec={onToggleLowSpec} onClose={closeSettings} />}
+      {settingsOpen && <SettingsDrawer graphics={graphics} onGraphics={onGraphics} onClose={closeSettings} />}
 
       {mapOpen && (
         <MapPanel

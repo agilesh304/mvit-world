@@ -5,11 +5,13 @@
  * 1. Capture: every take in `insta/takes.mjs` is the real game in one headless page (`?cine=1&ultra=1`, solo, no sound), staged by its test
  *    link, then its clock is held (`trailer/clock.js`) and moved on picture by picture: a slow GPU makes the render slower, never choppier.
  *    A take may slow its own time (`rate`), lay sub-frames over each other (`blur`) and wait for a moment (`until`).
+ *    A take with `ui` films the whole phone screen instead (the stick, the buttons, the chat sheet, all of it real), `touches` are a thumb
+ *    on it, and `chat` is what this computer's own server says is written in the room: made up, with the game's own students' names.
  * 2. Compose: `insta/reels/<id>.mjs` draws the film on a plain 2D canvas over those pictures (cuts, words, grade), piped into ffmpeg.
  * 3. Sound: `insta/sound.mjs` synthesises each reel's music and effects (nothing recorded, nothing licensed), mastered to -14 LUFS.
  *
  *   npm run insta                              everything that is not done yet
- *   npm run insta -- --reel=newyear            one reel (newyear, stone, vibes, dodge, cinematic)
+ *   npm run insta -- --reel=newyear            one reel (newyear, stone, vibes, dodge, cinematic, gathering, monsoon)
  *   npm run insta -- --takes=ny-gang --fresh   capture these takes again
  *   npm run insta -- --draft --takes=a,b       small and few pictures: a contact sheet of each take in tmp_infra/reels/work/draft/
  *   npm run insta -- --capture | --compose | --sound    one step only
@@ -32,14 +34,17 @@ const here = path.join(root, 'scripts', 'insta');
 const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1']));
 const FPS = 30;
 const [W, H] = [1080, 1920];
-const REELS = ['newyear', 'stone', 'vibes', 'dodge', 'cinematic'];
-const FILES = { newyear: '1-new-year', stone: '2-kick-the-stone', vibes: '3-sitting-vibes', dodge: '4-back-bench-dodge', cinematic: '5-cinematic-campus' };
+const REELS = ['newyear', 'stone', 'vibes', 'dodge', 'cinematic', 'gathering', 'monsoon'];
+const FILES = { newyear: '1-new-year', stone: '2-kick-the-stone', vibes: '3-sitting-vibes', dodge: '4-back-bench-dodge', cinematic: '5-cinematic-campus', gathering: '6-new-year-together', monsoon: '7-cinematic-after-the-rain' };
 const draft = args.has('draft');
 const step = ['capture', 'compose', 'sound'].find((s) => args.has(s)) ?? 'all';
 const reels = (args.get('reel') ?? (args.has('takes') ? '' : REELS.join(','))).split(',').filter((r) => REELS.includes(r));
 const only = args.has('takes') ? new Set(args.get('takes').split(',')) : null;
 const BASE_Q = 'autospawn&solo=1&nosound=1&cine=1&ultra=1&lowspec=0&id=1';
 
+/** the room's chat of the take being filmed: its lines `[second, name, department, words]` and the take's own time */
+let room = null;
+const roomId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
 function serve() {
   const server = createServer(async (req, res) => {
@@ -48,6 +53,13 @@ function serve() {
       const file = path.join(dir, rest);
       return file.startsWith(dir) && existsSync(file) ? file : null;
     };
+    if (url === '/api/config' && room) return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"chat":{"enabled":true}}');
+    if (url === '/api/chat/room' && room) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.method === 'POST') return void res.end(JSON.stringify({ ok: true, line: { id: roomId(900 + room.sent++), who: 'me', name: 'Explorer', dept: 'CSE' } }));
+      const lines = room.lines.filter((l) => l[0] <= room.t).map(([at, name, dept, body], i) => ({ id: roomId(i), who: name.toLowerCase(), name, dept, body, ago: Math.max(0, Math.round(room.t - at)) }));
+      return void res.end(JSON.stringify({ ok: true, lines }));
+    }
     let file = null;
     if (url.startsWith('/__takes/')) file = inside(path.join(work, 'takes'), url.slice(9));
     else if (url.startsWith('/__insta/')) file = inside(here, url.slice(9));
@@ -89,6 +101,8 @@ const launch = () =>
     args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-renderer-backgrounding', '--force-color-profile=srgb'],
   });
 let browser = null;
+// (what was still waiting on a page that went down)
+process.on('unhandledRejection', (e) => /crash|closed/i.test(String(e)) || (console.error(e), process.exit(1)));
 
 // ---------------------------------------------------------------- 1. the takes
 
@@ -106,7 +120,11 @@ async function capture(id) {
   await mkdir(dir, { recursive: true });
   const t0 = Date.now();
   const [w, h] = draft ? [432, 768] : [W, H];
-  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  // a phone's own page size, and as many pixels to each of its points as fill the film
+  const context = await browser.newContext(take.ui ? { viewport: { width: 405, height: 720 }, deviceScaleFactor: draft ? 1.5 : 8 / 3, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  room = take.chat ? { lines: take.chat, t: -1, sent: 0 } : null;
+  // the wall clock the page reads (the chat's "11:32 pm"), for a take that names one
+  if (take.clock) await context.addInitScript((ms) => { const [real, from] = [Date.now.bind(Date), Date.now()]; Date.now = () => ms + real() - from; }, Date.parse(take.clock));
   await context.addInitScript({ path: path.join(root, 'scripts', 'trailer', 'clock.js') });
   // the same chance on every take: a seeded Math.random, and this take's own storage
   await context.addInitScript(([seed, store]) => {
@@ -123,12 +141,13 @@ async function capture(id) {
     } catch {}
   }, [take.seed ?? 7, take.store ?? {}]);
   const page = await context.newPage();
+  const finger = take.ui ? await context.newCDPSession(page) : null;
   // nothing leaves this computer: only what the local server has
   await page.route('**/*', (r) => (r.request().url().startsWith(base) || /^(data|blob):/.test(r.request().url()) ? r.continue() : r.abort()));
   const bad = [];
   page.on('pageerror', (e) => bad.push(e.message));
   try {
-    await page.goto(`${base}?${BASE_Q}&${take.q}`, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(`${base}?${BASE_Q}&${take.ui ? 'touch=1&' : ''}${take.q}`, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => !!document.querySelector('canvas') && !!window.__cine, null, { timeout: 180000, polling: 250 });
     // `ready`: a run of the bench, or a ride, under way; else `live` seconds of ordinary time
     if (take.ready) {
@@ -144,6 +163,7 @@ async function capture(id) {
     }
     await page.evaluate(() => window.__vt.hold());
     await page.addScriptTag({ path: path.join(here, 'stage.js') });
+    if (take.hide) await page.addStyleTag({ content: `${take.hide}{display:none!important}` });
     await page.evaluate((s) => window.__insta.load(s), Object.fromEntries(Object.entries(take).map(([k, v]) => [k, text(v)])));
 
     // on to the moment: `skip` seconds in long steps, then picture by picture until it comes
@@ -155,6 +175,7 @@ async function capture(id) {
       if (n >= 900) bad.push('its moment never came');
     }
     const held = new Set();
+    const down = new Set();
     const cued = new Set();
     const total = pictures(take);
     const every = draft ? Math.max(1, Math.floor(total / (take.tiles ?? 8))) : 1;
@@ -176,11 +197,31 @@ async function capture(id) {
           await page.keyboard.up(k.code);
         }
       }
+      if (room) room.t = t;
+      for (const [i, k] of (take.touches ?? []).entries()) {
+        const [x, y] = [0, 1].map((j) => k.path[0][j] + (k.path.at(-1)[j] - k.path[0][j]) * Math.min(1, Math.max(0, (t - k.from) / (k.glide ?? 0.35))));
+        const at = [{ x, y, id: i + 1 }];
+        if (t >= k.from && t < k.to) {
+          await finger.send('Input.dispatchTouchEvent', { type: down.has(i) ? 'touchMove' : 'touchStart', touchPoints: at });
+          down.add(i);
+        } else if (t >= k.to && down.delete(i)) await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+      for (const [i, p] of (take.does ?? []).entries())
+        if (t >= p.at && !cued.has(`do${i}`)) {
+          cued.add(`do${i}`);
+          const el = page.locator(p.on).first();
+          if (p.type) await el.pressSequentially(p.type, { timeout: 5000 });
+          else await el.dispatchEvent('click', undefined, { timeout: 5000 });
+        }
       const grab = n >= 0 && (!draft || n % every === Math.floor(every / 2));
-      const data = await page.evaluate(([i, take]) => window.__insta.frame(i, take), [n, grab]);
+      const data = await page.evaluate(([i, take]) => window.__insta.frame(i, take), [n, grab && !take.ui]);
       if (!grab) continue;
       const file = path.join(dir, `${String(n).padStart(4, '0')}.jpg`);
       shown.push(file);
+      if (take.ui) {
+        await page.screenshot({ path: file, type: 'jpeg', quality: 93 });
+        continue;
+      }
       await writeFile(file, Buffer.from(data.slice(data.indexOf(',') + 1), 'base64'));
     }
     const found = await page.evaluate(() => window.__insta.found());
@@ -195,7 +236,7 @@ async function capture(id) {
     }
     console.log(`  ${id}: ${total} pictures in ${secs(Date.now() - t0)}${bad.length ? `  !! ${[...new Set(bad)].slice(0, 3).join(' | ')}` : ''}`);
   } finally {
-    await context.close();
+    await context.close().catch(() => {});
   }
 }
 
@@ -281,7 +322,14 @@ try {
   if (step === 'all' || step === 'capture')
     for (const id of wanted) {
       try {
-        await capture(id);
+        // a page can run out of memory on a small computer: once more, in a fresh browser
+        await capture(id).catch(async (e) => {
+          if (!/crash|closed/i.test(String(e.message))) throw e;
+          console.log(`  ${id}: the page went down, once more`);
+          await browser.close().catch(() => {});
+          browser = await launch();
+          await capture(id);
+        });
       } catch (e) {
         console.log(`  ${id}: FAILED ${String(e.message).slice(0, 300)}`);
         if (step === 'all') throw e;

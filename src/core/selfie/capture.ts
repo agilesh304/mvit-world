@@ -1,6 +1,7 @@
 import { useEffect, type FC } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
+import { drawFrame } from '../scene/frame';
 import { livePlayer } from '../controller/livePlayer';
 import { SELFIE, cardLens, selfieCamera, selfieRig, type CardShot, type SelfieShot } from './selfie';
 import { CARD_FORMATS, CARD_SIZE, cardView } from './postcard';
@@ -31,7 +32,7 @@ export function captureFrame(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera
   const out = document.createElement('canvas');
   try {
     if (raise) gl.setPixelRatio(want);
-    gl.render(scene, camera);
+    drawFrame(gl, scene, camera);
     const from = gl.domElement;
     out.width = from.width;
     out.height = from.height;
@@ -79,7 +80,7 @@ export function captureCard(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera:
       lens.updateProjectionMatrix();
       lens.updateMatrixWorld(true);
       gl.setDrawingBufferSize(width, height, 1);
-      gl.render(scene, lens);
+      drawFrame(gl, scene, lens);
       const out = document.createElement('canvas');
       out.width = width;
       out.height = height;

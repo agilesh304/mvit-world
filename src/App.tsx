@@ -19,7 +19,9 @@ import type { CampusNPC } from './core/npcs/mockRoster';
 import {
   detectAutoLowSpec,
   getQualitySettings,
-  persistLowSpecPreference,
+  detectCinema,
+  persistGraphics,
+  type Graphics,
 } from './core/perf/quality';
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
 import { ADAPT_OFF, FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
@@ -177,6 +179,11 @@ import { EMOTE_KINDS, EMOTE_SECONDS, standoffBearings, type EmoteKind } from './
 import { emoteWorld, myStandoff } from './core/presence/emoteHere';
 import { standInFriends } from './core/presence/emoteMates';
 import { isPreviewHost } from './core/net/host';
+import { AFTER_RAIN, SAMPLE_WEATHER, type WeatherKind } from './core/weather/forecast';
+import { weatherLook } from './core/weather/look';
+import { startWeather, weatherNow } from './core/weather/weatherLive';
+import { frame } from './core/scene/frame';
+import { WeatherLayer } from './core/weather/WeatherLayer';
 import { blockLod } from './core/world/build/mainBlock/mainBlockLOD';
 import { surveyShot } from './core/world/surveyCamera';
 import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, helmetOn, santaHat, startEmote, startSay, startWave } from './core/presence/flair';
@@ -218,7 +225,7 @@ import { duelSelf, duels } from './core/duel/duelLive';
 import { DuelBar } from './ui/DuelBar';
 import { DuelWait } from './ui/league/DuelWait';
 import { fullscreenOnTouch } from './core/fullscreen';
-import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
+import { setChimes, setRain, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
 import { useSheetFocus } from './ui/hudFocus';
 import { startUpdateCheck, typingNow, updateDemoAllowed } from './core/pwa/updateCheck';
@@ -272,6 +279,13 @@ function leagueShotOptions(): Partial<LeagueOptions> {
 const TITLE_HOUR = '20:40';
 
 /** The page's link as the test links below read it: `?view=`, `?debug`, `?ride=`, `?id=` and `?dog=`. Empty on the live site, where they do nothing */
+/** The third graphics choice's own chunk; without it (offline, an old build) High is what it was */
+const Cinema = lazy(() =>
+  import('./core/scene/Cinema').catch(() => {
+    frame.wanted = false;
+    return { default: () => null };
+  })
+);
 const TEST_PARAMS = new URLSearchParams(typeof window !== 'undefined' && isPreviewHost() ? window.location.search : '');
 const MOUNT_VIEW: MountView | undefined = MOUNT_VIEWS.find((v) => v === TEST_PARAMS.get('seen'));
 /** A ride's views under the names the campus has for them */
@@ -302,15 +316,30 @@ export function App() {
       window.clearInterval(timer);
     };
   }, []);
+  // The weather outside (core/weather): the forecast's hour over the campus and the highway. The films and any page with `?time=` keep a fair
+  // sky unless `?weather=` names one (Preview and local only), so a picture taken twice is the same picture
+  const [sampleWeather] = useState(() => (TEST_PARAMS.get('weather') === 'after' ? AFTER_RAIN : (SAMPLE_WEATHER[TEST_PARAMS.get('weather') as WeatherKind] ?? null)));
+  const liveWeather = !sampleWeather && !CINE && !timeParam;
+  useEffect(() => {
+    if (!liveWeather) return;
+    return startWeather();
+  }, [liveWeather]);
+  const forecast = useStore(weatherNow);
+  const weather = sampleWeather ?? (liveWeather ? forecast : null);
+  const weatherId = weather ? `${weather.kind},${weather.cloud},${weather.rain},${weather.wet},${weather.fog},${weather.wind}` : '';
+  // the light changes with the weather, never with the thermometer
+  const skyWeather = useMemo(() => weather, [weatherId]);
   const palette = useMemo(
-    () => buildWorldPalette(timeParam, activeSeason.palettePatch, { cinematic: CINE }),
-    [timeParam, activeSeason.palettePatch]
+    () => weatherLook(buildWorldPalette(timeParam, activeSeason.palettePatch, { cinematic: CINE }), skyWeather),
+    [timeParam, activeSeason.palettePatch, skyWeather]
   );
 
   const dayPart = useMemo(() => dayPartOf(parseTimeParam(timeParam).hourFloat), [timeParam]);
 
-  const [lowSpec, setLowSpec] = useState<boolean>(() => detectAutoLowSpec());
-  const quality = useMemo(() => getQualitySettings(lowSpec), [lowSpec]);
+  const [graphics, setGraphicsNow] = useState<Graphics>(() => (detectAutoLowSpec() ? 'smooth' : detectCinema() ? 'cinema' : 'high'));
+  const lowSpec = graphics === 'smooth';
+  const quality = useMemo(() => getQualitySettings(lowSpec, graphics === 'cinema'), [lowSpec, graphics]);
+  frame.wanted = quality.cinema;
 
   const [profile, setProfile] = useState<PlayerProfile>(() => loadSavedProfile());
   const [spawnModalOpen, setSpawnModalOpen] = useState<boolean>(
@@ -1038,6 +1067,10 @@ export function App() {
   const partNow = dayPartOf(hour);
   const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : leagueOn ? 'arena' : rideOn ? 'day' : asleep ? null : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
   useWorldAmbience(worldScene);
+  const rainfall = skyWeather?.rain ?? 0;
+  useEffect(() => {
+    setRain(rainfall * (indoors ? 0.35 : 1));
+  }, [rainfall, indoors]);
   useEffect(() => {
     setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0);
   }, [district.id, activeSeason.id, worldScene]);
@@ -2745,12 +2778,9 @@ export function App() {
     setCanvasKey((k) => k + 1);
   }, []);
 
-  const handleToggleLowSpec = useCallback(() => {
-    setLowSpec((prev) => {
-      const next = !prev;
-      persistLowSpecPreference(next);
-      return next;
-    });
+  const setGraphics = useCallback((g: Graphics) => {
+    persistGraphics(g);
+    setGraphicsNow(g);
   }, []);
 
   const handleTeleport = useCallback((target: DistrictZone) => {
@@ -3132,7 +3162,7 @@ export function App() {
           key={canvasKey}
           className="campus-canvas"
           shadows="percentage"
-          dpr={quality.dpr}
+          dpr={CINE ? window.devicePixelRatio : quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
           onCreated={CINE ? ({ gl, camera }) => void Object.assign(cineStage, { gl, camera }) : undefined}
           gl={{
@@ -3159,6 +3189,7 @@ export function App() {
             shadowPin={leagueOn ? ARENA_SHADOW : rideOn ? RIDE_SHADOW : outOn === 2 ? ROAD_SHADOW : null}
           />
 
+          {skyWeather !== null && skyWeather.wet > 0 && worldPalette === palette && <WeatherLayer weather={skyWeather} high={quality.highDetail} />}
           {!asleep && <LiveLayer liveNpcPositionsRef={liveNpcPositionsRef} onNear={setWaveTarget} />}
           {!asleep && (
           <CampusNPCs
@@ -3245,10 +3276,15 @@ export function App() {
             onPlayerMove={handlePlayerMove}
           />
 
-          {!CINE && !ADAPT_OFF && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} smooth={lowSpec} hold={selfieMode} />}
+          {!CINE && !ADAPT_OFF && <AdaptiveResolution key={graphics} maxDpr={quality.dpr[1]} smooth={lowSpec} hold={selfieMode} />}
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
           {FRAME_METER && <FrameMeter />}
+          {quality.cinema && (
+            <Suspense fallback={null}>
+              <Cinema />
+            </Suspense>
+          )}
           <BootCompile />
           <SelfieShutter />
           <BootProbe />
@@ -3271,7 +3307,8 @@ export function App() {
         indoors={indoors}
         headingDeg={headingDeg}
         timeLabel={palette.timeLabel}
-        lowSpec={lowSpec}
+        weather={weather}
+        graphics={graphics}
         isTouchDevice={quality.isTouchDevice || forceTouch}
         profile={profile}
         progress={progress}
@@ -3295,7 +3332,7 @@ export function App() {
         onRoom={chatOn ? openRoom : undefined}
         onSay={!seat ? toggleSayBar : undefined}
         sayOpen={sayOpen}
-        onToggleLowSpec={handleToggleLowSpec}
+        onGraphics={setGraphics}
         onTeleport={handleTeleport}
         onOpenProfileModal={() => setSpawnModalOpen(true)}
         onInspectNpc={setSelectedNpc}
@@ -3480,8 +3517,8 @@ export function App() {
         <TitleScreen
           profile={profile}
           onProfile={setProfile}
-          lowSpec={lowSpec}
-          onToggleLowSpec={handleToggleLowSpec}
+          graphics={graphics}
+          onGraphics={setGraphics}
           seasonBadge={activeSeason.badgeText}
           notice={announced?.text}
           onTap={() => {

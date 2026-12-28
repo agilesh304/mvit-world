@@ -7,6 +7,7 @@ import { sfx } from './sfx';
  * shimmer near APJ Space at Christmas, and the floodlit ground's crowd with a festival drum in Ground League. It starts on the first tap or
  * key (browsers allow sound only then), follows the mute switch, steps aside while a bench plays its own (`null`), and is silent in a
  * hidden tab.
+ * Rain (core/weather) lies over the campus's two, and quiets the birds.
  */
 export type WorldScene = 'day' | 'night' | 'arena';
 
@@ -17,7 +18,7 @@ const SCENES: Record<WorldScene, Mix> = {
 };
 
 /** Live layers: the chimes near APJ, the drum in a tense moment */
-export const worldMood = { chimes: 0, drum: 0 };
+export const worldMood = { chimes: 0, drum: 0, rain: 0 };
 
 export function useWorldAmbience(scene: WorldScene | null): void {
   useEffect(() => {
@@ -26,7 +27,7 @@ export function useWorldAmbience(scene: WorldScene | null): void {
     const begin = () => {
       if (started || !sfx.bus()) return;
       started = true;
-      roamAmbience.start({ ...SCENES[scene], chimes: scene === 'night' ? worldMood.chimes : 0, ...(scene === 'arena' ? { drum: worldMood.drum } : {}) });
+      roamAmbience.start({ ...SCENES[scene], chimes: scene === 'night' ? worldMood.chimes : 0, ...(scene === 'arena' ? { drum: worldMood.drum } : { rain: worldMood.rain, birds: birdsIn(scene) }) });
     };
     begin();
     // before the first tap there is no sound at all: start with it
@@ -39,6 +40,15 @@ export function useWorldAmbience(scene: WorldScene | null): void {
       if (started) roamAmbience.stop();
     };
   }, [scene]);
+}
+
+const birdsIn = (scene: WorldScene): number => SCENES[scene].birds * (1 - 0.85 * Math.min(1, worldMood.rain * 2));
+
+/** Rain over the campus (0..1) */
+export function setRain(level: number): void {
+  if (worldMood.rain === level) return;
+  worldMood.rain = level;
+  roamAmbience.tune({ rain: level });
 }
 
 /** Wind chimes near APJ Space (0..1) */
