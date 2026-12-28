@@ -1,8 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-27 (Production: `main` `469716d`, deployment `29bdf81e`, room Worker `c50d9e20`, `preview` `6b15baff`. Nothing waiting on Preview). Update this file at the end of every session._
+_Last updated: 2026-12-28 (Production unchanged: `main` `6da5789`, deployment `29bdf81e`, room Worker `c50d9e20`. Waiting on Preview: `feat/highway`; parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
+- **2026-12-28 (latest): the highway, Step 1: a motorbike from the Arch Gate to Thiruvandarkoil. On Preview only. Branch `feat/highway` off `main` `6da5789`, commits `98ea699` (browser rule) and `e4fc814`, deployment `0dbd0a4d`, https://feat-highway.mvit-world.pages.dev.**
+  `main`, Production, `preview`, the votes, `/ops`, the room Worker, the season calendar, the New Year switch on Dec 30 and `feat/main-block-floors` are as they were. Nothing pushed to GitHub.
+  - **What there is:** a motorbike inside the arch and one by the Main Gate. Ride out through the open barricade, right, right at the junction, 683 m of service road, round the hairpin onto NH332, 4.86 km in all at true size; about 3:15 to 3:30. No menu, teleport or load. Traffic both ways, overtaking, close passes and the calm behind a bus or lorry fill the boost, a tumble and up again, lamps and headlights after dark, own best time on the device. Back to MVIT asks twice.
+  - **Guesses, to be put right from the user's video (Step 2):** height of the raised stretches (4.4 units), widths, median gaps, where the lamps stand, fields and trees. No shop, sign or building out there is real yet; the temple is only an outline.
+  - **Limits:** the others in the room do not see you past 396 units (`readPose` in the Worker, left alone). Only the way south is open; other road ends are barricaded.
+  - **Checks:** tsc clean, verify 853 checks, 0 FAIL (new: `scripts/verify-highway.checks.ts`, which rides the whole way with and without traffic), build clean. 18 to 33 draw calls seen on the way, 23,000 to 95,000 triangles, Fast at 82 to 83% of Full. Looked at headless: day, night, both phone ways up, all four views, the finish, the way home, the 8:25 Rush; the deployed page with every write stopped. **Not on a real phone, and the sound was not listened to.**
+  - **Numbers to turn if it feels wrong:** `DRIVE_SPECS.moto` (drive.ts: `cruise`, `boost`, `brake`, `lock`, `answer`, `safe`), `GO` and `createFlow`'s slots (flow.ts: traffic), `MIX.engine.moto` (rideMix.ts).
+  - **Next, on the user's word:** they ride it on their phone, then film the roadside into `tmp_infra/highway/` for Step 2. No merge or Production before they say so.
 - **2026-12-27 (latest): the living rides, the girl and the neutral character, free views and a horn you can hear: all SHIPPED to Production on the user's word, after their test of `feat-girl-neutral` on their phone.**
   `feat/girl-neutral` (which held `feat/ride-alive`) merged into `main` as **`469716d`**, no conflicts; tsc clean, verify 845 checks, 0 FAIL, build clean on `main`. **Production deployment `29bdf81e`** (https://29bdf81e.mvit-world.pages.dev), serving `index-DZC0T_1z.js`.
   `origin/main` and `origin/preview` pushed, `preview` deployed (`6b15baff`). To go back: roll back to `14c9c1ae` in the Cloudflare dashboard. The room Worker was not touched (`c50d9e20`).
