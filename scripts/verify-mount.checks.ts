@@ -66,7 +66,7 @@ export function mountFeelChecks(check: Check): void {
       const heard = (x: Float32Array) => loudest(small ? pass(pass(x, 350, true), 350, true) : x);
       const horn = (id: MountId) => heard(pass(times(hornSound(id), MIX.horn[id]), 9000, false));
       const engine = (id: EngineId, rate: number, gas: number, rev: number) => heard(highShelf(pass(times(engineLoop(id, rate), engineLevel(id, gas, rev)), engineTone(gas, rev), false), MIX.shelf.hz, shelf));
-      for (const id of ['scooter', 'auto'] as const) {
+      for (const id of ['scooter', 'auto', 'moto'] as const) {
         const { loops } = ENGINES[id];
         const [idle, flat, own] = [engine(id, loops[0], 0, 0), engine(id, loops[loops.length - 1], 1, 1), horn(id)];
         const kick = heard(highShelf(times(engineStart(id), MIX.start), MIX.shelf.hz, shelf));
@@ -84,7 +84,7 @@ export function mountFeelChecks(check: Check): void {
     const peak = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
     if (!x.every(Number.isFinite) || peak > 0.96 || Math.abs(x[0]) + Math.abs(x[x.length - 1]) > 0.02) faults.push(`the bell: peak ${peak.toFixed(2)}`);
     // (nothing the game plays may overload the speaker: everything goes out at half)
-    for (const id of ['cycle', 'scooter', 'auto'] as const) if (hornSound(id).reduce((m, v) => Math.max(m, Math.abs(v)), 0) * MIX.horn[id] * 0.5 > 0.75) faults.push(`${id}: the horn overloads`);
+    for (const id of ['cycle', 'scooter', 'auto', 'moto'] as const) if (hornSound(id).reduce((m, v) => Math.max(m, Math.abs(v)), 0) * MIX.horn[id] * 0.5 > 0.75) faults.push(`${id}: the horn overloads`);
     if (!(MIX.hush.engine < 0.6 && MIX.hush.music > 0.4)) faults.push('nothing steps back for the horn');
     check('an engine is company, not the whole song: the horn is at least 9 dB over it flat out, and the cycle\'s bell as loud as the horns, on a phone\'s small speaker and on bigger ones', faults.length === 0, faults.slice(0, 3).join('; ') || said.join('; '));
   }

@@ -38,6 +38,8 @@ interface CampusHUDProps {
   onCycleCamera: () => void;
   visible: boolean;
   district: DistrictZone;
+  /** out on the highway: the plate names the road, not the campus's nearest corner */
+  onRoad?: boolean;
   /** in the main block's lobby: the place's name and the minimap follow */
   indoors: boolean;
   headingDeg: number;
@@ -139,6 +141,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onSelfie,
   visible,
   district,
+  onRoad = false,
   indoors,
   headingDeg,
   timeLabel,
@@ -249,10 +252,10 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <circle r="2" fill="#14191d" />
             </svg>
             <div className="min-w-0 leading-tight">
-              <div className="hud-loc-title">{indoors ? copy.lobby.place : placeLabel(copy, district)}</div>
+              <div className="hud-loc-title">{onRoad ? copy.ride.highway.plate.title : indoors ? copy.lobby.place : placeLabel(copy, district)}</div>
               <div className="hud-loc-sub is-place">
                 <span>{timeLabel}</span>
-                <span> · {indoors ? copy.lobby.tagline : copy.places[district.id].tagline}</span>
+                <span> · {onRoad ? copy.ride.highway.plate.line : indoors ? copy.lobby.tagline : copy.places[district.id].tagline}</span>
               </div>
             </div>
           </div>

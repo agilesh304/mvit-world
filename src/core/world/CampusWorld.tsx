@@ -76,6 +76,8 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
   useEffect(() => {
     scene.setHibernate(hibernate);
   }, [scene, hibernate]);
+  // out on the highway the season stays where it is, out of sight, so that it is there at once on the way back
+  const seasonal = hibernate === null || hibernate === 'road';
 
   // The daytime sky dimmed for a World Countdown (scene/proxySky.ts), only over the campus itself: a scene of its own keeps its own light
   const root = useThree((s) => s.scene);
@@ -143,9 +145,11 @@ export const CampusWorld: React.FC<CampusWorldProps> = ({
         </Suspense>
       )}
 
-      {hibernate === null && PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} highDetail={highDetail} />}
-      {hibernate === null && VfxLayer && <VfxLayer anchors={CAMPUS_ANCHORS} />}
-      {hibernate === null && Interactables && <Interactables anchors={CAMPUS_ANCHORS} />}
+      <group visible={hibernate !== 'road'}>
+        {seasonal && PropsLayer && <PropsLayer anchors={CAMPUS_ANCHORS} highDetail={highDetail} />}
+        {seasonal && VfxLayer && <VfxLayer anchors={CAMPUS_ANCHORS} />}
+        {seasonal && Interactables && <Interactables anchors={CAMPUS_ANCHORS} />}
+      </group>
     </group>
   );
 };

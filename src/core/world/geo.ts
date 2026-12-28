@@ -431,7 +431,9 @@ export class GeoBuilder {
 }
 
 export type ColliderTag =
-  | 'ground' | 'bounds' | 'building' | 'fence' | 'gate' | 'prop' | 'low' | 'auditorium' | 'car' | 'tree' | 'water';
+  | 'ground' | 'bounds' | 'building' | 'fence' | 'gate' | 'prop' | 'low' | 'auditorium' | 'car' | 'tree' | 'water'
+  /** stops whoever is on foot; wheels go through (the way out onto the highway) */
+  | 'feet';
 
 /** One convex-footprint solid: an upright prism. Kept as data so layout checks can query it without triangles */
 export interface Solid {

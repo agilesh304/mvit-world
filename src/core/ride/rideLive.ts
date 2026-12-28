@@ -1,6 +1,7 @@
 import { createStore } from '../activities/store';
 import { DRIVE_SPECS, type FallWhy, type MountId } from './drive';
 import type { RideInput, RideRank, RideVehicleId, TrafficKind } from './rideRules';
+import type { PlaceId } from '../highway/route';
 import type { Cue, StationId } from './roads';
 
 /** Set once the ride's chunk is loaded and its first picture placed, so App knows when to open the curtain; false again when it is gone */
@@ -57,7 +58,10 @@ export type RideNews =
   | { kind: 'near'; points: number; side: 1 | -1; oncoming: boolean; mult: number; tier: 0 | 1 | 2 }
   | { kind: 'mult'; mult: number }
   | { kind: 'goal'; station: StationId; errand: number; seconds: number; points: number }
-  | { kind: 'bump'; vehicle: TrafficKind }
+  /** `free`: with nobody counting the seconds it cost */
+  | { kind: 'bump'; vehicle: TrafficKind; free?: boolean }
+  /** a place on the highway (core/highway) */
+  | { kind: 'place'; place: PlaceId }
   | { kind: 'wall' }
   /** off the ground: what it earned, or (0, nobody counting) how long it lasted */
   | { kind: 'air'; points: number; seconds?: number }
@@ -140,8 +144,8 @@ export function stepLook(view: MountView, speed: number, dt: number): void {
   rideLook.zoom = between(rideLook.zoom || 1, LOOK.zoom[view]);
 }
 
-/** The dial: a scooter flat out reads 45, its boost some 65 */
-export const kmh = (v: number): number => Math.round(Math.abs(v) * 3.75);
+/** The dial: a scooter flat out reads 45, its boost some 65. The motorbike's is true to the ground it covers: a hundred, and a hundred and thirty */
+export const kmh = (v: number, kind: MountId = 'scooter'): number => Math.round(Math.abs(v) * (kind === 'moto' ? 4.66 : 3.75));
 export const dialOf = (vehicle: MountId, v: number): number => Math.abs(v) / (DRIVE_SPECS[vehicle].boost * 1.12);
 
 // ---------------------------------------------------------------- kept on the device

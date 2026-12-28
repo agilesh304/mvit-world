@@ -39,25 +39,27 @@ export interface Feel {
   rearV: number;
   /** a cycle's rock from pedal to pedal, 0..1 */
   tread: number;
+  /** how high the road itself goes, a highway's climb and not a kerb: the lens outside goes up with it */
+  base: number;
 }
 export const newFeel = (): Feel => ({
-  time: 0, way: 0, tip: 0, swing: 0, swingV: 0, nod: 0, nodV: 0, fov: 0, dive: 0, gaze: 0, yaw: NaN, back: 0, steep: NaN, x: 0, z: 0, shakeAt: 0, shake: 0, front: 0, frontV: 0, rear: 0, rearV: 0, tread: 0,
+  time: 0, way: 0, tip: 0, swing: 0, swingV: 0, nod: 0, nodV: 0, fov: 0, dive: 0, gaze: 0, yaw: NaN, back: 0, steep: NaN, x: 0, z: 0, shakeAt: 0, shake: 0, front: 0, frontV: 0, rear: 0, rearV: 0, tread: 0, base: 0,
 });
 
 /** The eye over the bars, and how much it sees, upright and across; the lens behind the vehicle */
-const EYE: Record<MountId, number> = { cycle: 1.42, scooter: 1.5, auto: 1.46 };
+const EYE: Record<MountId, number> = { cycle: 1.42, scooter: 1.5, auto: 1.46, moto: 1.47 };
 export const LENS = {
   land: 62, tall: 80, boost: 10,
   chase: { back: 3.9, up: 1.95, fov: 54, tallFov: 70 },
   /** in front, looking back at whoever rides; an auto from the corner, past its windscreen and in at the open side (`aside`, radians) */
-  front: { back: 3.5, up: 1.55, fov: 48, tallFov: 60, aside: { cycle: 0.22, scooter: 0.22, auto: 0.82 } satisfies Record<MountId, number> },
+  front: { back: 3.5, up: 1.55, fov: 48, tallFov: 60, aside: { cycle: 0.22, scooter: 0.22, auto: 0.82, moto: 0.26 } satisfies Record<MountId, number> },
   /** high above: how far off, how steep (it goes steeper where a roof is in the way), and how lazily it turns with you */
   drone: { away: 30, tallAway: 38, steep: 0.98, steepest: 1.5, turn: 1.5, fov: 46, tallFov: 52 },
 } as const;
 /** The lens never goes lower than this (over the ground, and over the horizon as seen from the vehicle): a look further up tilts it instead */
 const LOW = { y: 0.4, angle: 0.02 } as const;
 /** From behind, nearer a cycle; farther from an auto and over its hood, or it is all there is to see */
-const BEHIND: Record<MountId, { back: number; up: number; far: number }> = { cycle: { back: -0.55, up: -0.17, far: 0 }, scooter: { back: 0, up: 0, far: 0 }, auto: { back: 1.15, up: 0.62, far: 2.2 } };
+const BEHIND: Record<MountId, { back: number; up: number; far: number }> = { cycle: { back: -0.55, up: -0.17, far: 0 }, scooter: { back: 0, up: 0, far: 0 }, auto: { back: 1.15, up: 0.62, far: 2.2 }, moto: { back: 0.35, up: 0.02, far: 1.2 } };
 /** The springs over the wheels, soft enough to see: how stiff, how damped, and the most they go down (the bump stop) and the wheels show it */
 export const SPRING = { stiff: 205, damp: 10.5, stop: 0.17, shown: 0.05 } as const;
 /** On its side: how low the eye is, how far over it looks */
@@ -157,6 +159,13 @@ interface LensOptions {
   look?: { yaw: number; pitch: number; zoom?: number };
   crank?: number;
 }
+/** The road's own height under the vehicle, eased; nothing on the campus is that high */
+function baseOf(f: Feel, d: Drive, ground: RideGround, dt: number): number {
+  const to = Math.max(0, ground.height(d.x, d.z) - 0.6);
+  if (to > 0 || f.base > 0) f.base = Math.abs(to - f.base) > 3 ? to : f.base + (to - f.base) * (1 - Math.exp(-9 * dt));
+  if (f.base < 1e-3) f.base = 0;
+  return f.base;
+}
 /** From the saddle: into the bend a little before the vehicle, over to the side it leans to, down with it when it goes over */
 export function firstLens(s: CameraShot, f: Feel, d: Drive, kind: MountId, dt: number, { tall, calm, look, crank = 0 }: LensOptions): void {
   const spec = DRIVE_SPECS[kind];
@@ -192,7 +201,8 @@ export function chaseLens(s: CameraShot, f: Feel, d: Drive, kind: MountId, groun
   const round = f.yaw + (front ? Math.PI + LENS.front.aside[kind] : 0) + (look?.yaw ?? 0);
   const [bs, bc] = [Math.sin(round), Math.cos(round)];
   const height = heightOf(f);
-  const aim = 0.95 + height * 0.5;
+  const base = baseOf(f, d, ground, dt);
+  const aim = base + 0.95 + (height - base) * 0.5;
   // where it stands with nobody's hand on it, turned up or down about what it looks at, and as far off as was asked
   const flat = c.back + by.back + (tall ? 0.7 : 0) + f.fov * 0.9 + (front ? 0 : pace * 0.35);
   const rise = c.up + by.up - 0.95;
@@ -235,9 +245,10 @@ export function droneLens(s: CameraShot, f: Feel, d: Drive, ground: RideGround, 
   while (angle < c.steepest && !seen(angle)) angle = Math.min(c.steepest, angle + 0.09);
   f.steep = Number.isFinite(f.steep) ? f.steep + (angle - f.steep) * (1 - Math.exp(-3.2 * dt)) : angle;
   const flat = away * Math.cos(f.steep);
-  s.position.set(d.x - bs * flat, 0.8 + away * Math.sin(f.steep), d.z - bc * flat);
+  const base = baseOf(f, d, ground, dt);
+  s.position.set(d.x - bs * flat, base + 0.8 + away * Math.sin(f.steep), d.z - bc * flat);
   const ahead = Math.min(4, away * 0.12);
-  _look.lookAt(s.position, _at.set(d.x + bs * ahead, 0.8, d.z + bc * ahead), _up);
+  _look.lookAt(s.position, _at.set(d.x + bs * ahead, base + 0.8, d.z + bc * ahead), _up);
   s.quaternion.setFromRotationMatrix(_look);
   s.fov = tall ? c.tallFov : c.fov;
 }

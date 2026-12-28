@@ -1,4 +1,6 @@
+import type { PlaceId } from '../highway/route';
 import { DRIVE_SPECS, newDrive, type Drive, type DriveEvent, type MountId } from '../ride/drive';
+import type { TrafficKind } from '../ride/rideRules';
 
 /**
  * Everything on the campus anyone can get on: the West Parking cycles (world/bikeMesh.ts builds one) and the scooter and the auto left by the Main Gate
@@ -14,12 +16,18 @@ export const MOUNT_STAND: Record<'scooter' | 'auto', { x: number; z: number; yaw
   scooter: { x: -4.7, z: 16.1, yaw: 0.3 },
   auto: { x: -6.6, z: 16.6, yaw: 0.18 },
 };
-/** Everything that can be got on, by number: the stand's cycles, then the scooter, then the auto */
-export const MOUNTS = 5;
-export const kindOf = (bike: number): MountId => (bike === 3 ? 'scooter' : bike === 4 ? 'auto' : 'cycle');
+/** The two motorbikes: one beside them, one inside the Arch Gate with its nose to the road out (core/highway) */
+export const MOTO_STANDS: ReadonlyArray<{ x: number; z: number; yaw: number }> = [
+  { x: -8.5, z: 17.0, yaw: 0.1 },
+  { x: -36.6, z: 174.6, yaw: -0.15 },
+];
+const FIRST_MOTO = 5;
+/** Everything that can be got on, by number: the stand's cycles, then the scooter, the auto, and the motorbikes */
+export const MOUNTS = FIRST_MOTO + MOTO_STANDS.length;
+export const kindOf = (bike: number): MountId => (bike === 3 ? 'scooter' : bike === 4 ? 'auto' : bike >= FIRST_MOTO ? 'moto' : 'cycle');
 /** Close enough to a bike (on the stand, or the one the player left) to get on it; the scooter and the auto are bigger */
 export const BIKE_REACH = 1.6;
-export const reachOf = (kind: MountId): number => (kind === 'cycle' ? BIKE_REACH : kind === 'scooter' ? 1.85 : 2.3);
+export const reachOf = (kind: MountId): number => (kind === 'cycle' ? BIKE_REACH : kind === 'scooter' ? 1.85 : kind === 'moto' ? 2 : 2.3);
 /** A cycle left further than this from its rider (or after a trip by the map) is back on the stand */
 export const BIKE_RETURN = 40;
 
@@ -67,6 +75,8 @@ export const SEATS: Record<MountId, Seat> = {
   scooter: { top: 0.83, lift: 0.215, back: 0.18, lean: 0.34, grips: [0.27, 1.0, 0.31], feet: { y: 0.3, z: 0.12 } },
   // behind the bars under the hood, knees up
   auto: { top: 0.72, lift: 0.06, back: -0.1, lean: 0.2, grips: [0.24, 0.98, 0.44], feet: { y: 0.42, z: 0.42 } },
+  // low in the saddle behind the tank, bent to flat bars, feet on the pegs under the hips
+  moto: { top: 0.8, lift: 0.2, back: 0.24, lean: 0.5, grips: [0.31, 1.03, 0.3], feet: { y: 0.33, z: -0.02 } },
 };
 /** The cycle's, which every saddle here began as */
 export const RIDER = SEATS.cycle;
@@ -74,6 +84,7 @@ export const RIDER = SEATS.cycle;
 /** Where bike `i` stands when nobody has it, and which way it faces */
 export function standBike(i: number): { x: number; z: number; yaw: number } {
   const kind = kindOf(i);
+  if (kind === 'moto') return MOTO_STANDS[i - FIRST_MOTO];
   if (kind !== 'cycle') return MOUNT_STAND[kind];
   const { x, z, yaw, count, pitch } = BIKE_STAND;
   const along = (i - (count - 1) / 2) * pitch;
@@ -143,7 +154,17 @@ export function pedalAt(crank: number, side: 1 | -1): { x: number; y: number; z:
 export type RideStop = 'indoors' | 'league' | 'seat' | 'selfie' | 'travel' | 'off';
 
 /** What just happened on it, for whoever draws and sounds it (ride/MountScene.tsx) */
-export type MountNews = DriveEvent | { kind: 'boost' } | { kind: 'horn' } | { kind: 'back' };
+export type MountNews =
+  | DriveEvent
+  | { kind: 'boost' }
+  | { kind: 'horn' }
+  | { kind: 'back' }
+  /** out on the highway (core/highway): somebody passed close, run into, honking at you; a place reached; the finish */
+  | { kind: 'near'; points: number; side: 1 | -1; oncoming: boolean; mult: number; tier: 0 | 1 | 2 }
+  | { kind: 'bump'; vehicle: TrafficKind }
+  | { kind: 'toot'; vehicle: TrafficKind; side: number }
+  | { kind: 'place'; id: PlaceId }
+  | { kind: 'finish' };
 
 /**
  * The player's own machine, shared by App (getting on and off), Player (the ride), AvatarKit (the rider's pose) and BikeLayer (the machine):

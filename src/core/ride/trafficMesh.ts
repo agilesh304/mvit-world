@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, SURF, type P2, type P3 } from '../world/geo';
+import { sharedUniforms } from '../world/materials';
 import type { TrafficKind } from './rideRules';
 
 /**
@@ -8,18 +9,20 @@ import type { TrafficKind } from './rideRules';
  * away while someone rides), plus one for the soft ovals under them. Each stands in its own frame: +Z ahead, the ground at 0, its left at +X.
  * `iPaint` colours the body, `iShirt` the rider
  */
-export const TRAFFIC_KINDS: readonly TrafficKind[] = ['scooter', 'auto', 'car', 'bus', 'bike', 'cycle'];
+export const TRAFFIC_KINDS: readonly TrafficKind[] = ['scooter', 'auto', 'car', 'bus', 'bike', 'cycle', 'lorry'];
 /** The player's own, from behind, and at most sixteen others */
 export const RIDE_VEHICLES_MAX = 17;
 
-const TINT = { none: 0, paint: 1, shirt: 2 } as const;
+/** `lamp`: glows after dark */
+const TINT = { none: 0, paint: 1, shirt: 2, lamp: 3 } as const;
 const TYRE = '#17181b';
 const DARK = '#24262a';
 const STEEL = '#8b9198';
 const GLASS = '#26323b';
 const SKINS = ['#b9835a', '#9c6a45', '#c69068', '#8a5a3a'] as const;
 
-type Part = (tint: number, hex: string, draw: (b: GeoBuilder) => void) => void;
+/** `turns`: it goes with the bars (only the motorbike says so: the other two are told apart by where a piece is, world/mountMesh.ts) */
+type Part = (tint: number, hex: string, draw: (b: GeoBuilder) => void, turns?: boolean) => void;
 
 /** A limb or a tube between two points, `r0` thick at the first */
 function limb(b: GeoBuilder, a: P3, c: P3, r0: number, r1: number, sides = 5): void {
@@ -145,8 +148,8 @@ function scooter(part: Part, parked = false): void {
     }
     b.box(0.13, 0.2, -0.56, 0.05, 0.09, 0.5);
   });
-  part(TINT.none, '#fff6d8', (b) => b.box(0, 0.91, 0.5, 0.17, 0.07, 0.03));
-  part(TINT.none, '#c42420', (b) => b.box(0, 0.56, -0.87, 0.15, 0.09, 0.03));
+  part(TINT.lamp, '#fff6d8', (b) => b.box(0, 0.91, 0.5, 0.17, 0.07, 0.03));
+  part(TINT.lamp, '#c42420', (b) => b.box(0, 0.56, -0.87, 0.15, 0.09, 0.03));
   part(TINT.none, '#f3f1ea', (b) => b.box(0, 0.38, -0.84, 0.2, 0.1, 0.015));
   if (!parked) rider(part, { y: 0.82, z: -0.3, grips: [0.27, 0.99, 0.31], feet: [0.12, 0.3, 0.16], lean: 0.08, helmet: true, pack: '#2c4a66', skin: SKINS[0], trousers: '#2b3445' });
 }
@@ -190,8 +193,8 @@ function auto(part: Part, parked = false): void {
     for (const s of [1, -1]) b.bar([s * 0.5, 0.92, 0.6], [s * 0.52, 1.46, 0.48], 0.045, 4).bar([s * 0.56, 0.42, -0.44], [s * 0.56, 1.46, -0.46], 0.035, 4);
   });
   part(TINT.none, GLASS, (b) => b.quad([-0.47, 0.95, 0.605], [0.47, 0.95, 0.605], [0.49, 1.42, 0.5], [-0.49, 1.42, 0.5]));
-  part(TINT.none, '#fff6d8', (b) => { for (const s of [1, -1]) b.box(s * 0.36, 0.72, 0.8, 0.13, 0.13, 0.1); });
-  part(TINT.none, '#c42420', (b) => { for (const s of [1, -1]) b.box(s * 0.43, 0.58, -1.23, 0.11, 0.13, 0.03); });
+  part(TINT.lamp, '#fff6d8', (b) => { for (const s of [1, -1]) b.box(s * 0.36, 0.72, 0.8, 0.13, 0.13, 0.1); });
+  part(TINT.lamp, '#c42420', (b) => { for (const s of [1, -1]) b.box(s * 0.43, 0.58, -1.23, 0.11, 0.13, 0.03); });
   part(TINT.none, '#f2c011', (b) => b.box(0, 0.46, -1.24, 0.36, 0.13, 0.02));
   part(TINT.none, '#1b1b1b', (b) => b.box(0, 0.79, -1.235, 0.7, 0.13, 0.02));
   if (parked) return;
@@ -220,8 +223,8 @@ function car(part: Part): void {
     b.quad([-w, r0[1], r0[0]], [-w, f0[1], f0[0]], [-t, f1[1], f1[0]], [-t, r1[1], r1[0]]);
   });
   part(TINT.paint, '#ffffff', (b) => { for (const s of [1, -1]) b.bar([s * 0.735, 0.93, -0.4], [s * 0.575, 1.43, -0.42], 0.075, 4).box(s * 0.82, 0.96, 0.62, 0.15, 0.11, 0.09); });
-  part(TINT.none, '#fff6d8', (b) => { for (const s of [1, -1]) b.box(s * 0.47, 0.54, 1.62, 0.26, 0.12, 0.08); });
-  part(TINT.none, '#c42420', (b) => { for (const s of [1, -1]) b.box(s * 0.56, 0.66, -1.67, 0.2, 0.15, 0.05); });
+  part(TINT.lamp, '#fff6d8', (b) => { for (const s of [1, -1]) b.box(s * 0.47, 0.54, 1.62, 0.26, 0.12, 0.08); });
+  part(TINT.lamp, '#c42420', (b) => { for (const s of [1, -1]) b.box(s * 0.56, 0.66, -1.67, 0.2, 0.15, 0.05); });
   part(TINT.none, '#1c1e21', (b) => b.box(0, 0.34, 1.66, 0.8, 0.13, 0.05).box(0, 0.3, -1.68, 1.2, 0.13, 0.05));
   part(TINT.none, '#f3f1ea', (b) => b.box(0, 0.5, -1.7, 0.42, 0.11, 0.02).box(0, 0.37, 1.69, 0.42, 0.1, 0.02));
 }
@@ -230,7 +233,8 @@ function car(part: Part): void {
 function bus(part: Part): void {
   const [L, W] = [7.1, 1.96];
   for (const s of [1, -1]) for (const z of [-2.1, 2.3]) wheel(part, s * (W / 2 - 0.13), z, 0.42, 0.26, 10);
-  part(TINT.none, '#ecb41d', (b) => hull(b, [[-L / 2, W / 2 - 0.05, 0.42, 2.38], [-L / 2 + 0.1, W / 2, 0.36, 2.46], [L / 2 - 0.16, W / 2, 0.36, 2.46], [L / 2, W / 2 - 0.07, 0.42, 2.32]]));
+  // its own colour is the college's yellow (`PAINTS`); on the highway they come in others
+  part(TINT.paint, '#ffffff', (b) => hull(b, [[-L / 2, W / 2 - 0.05, 0.42, 2.38], [-L / 2 + 0.1, W / 2, 0.36, 2.46], [L / 2 - 0.16, W / 2, 0.36, 2.46], [L / 2, W / 2 - 0.07, 0.42, 2.32]]));
   part(TINT.none, '#f3f1ea', (b) => b.box(0, 2.44, 0, W - 0.16, 0.1, L - 0.3));
   part(TINT.none, '#7a1522', (b) => {
     for (const s of [1, -1]) {
@@ -253,8 +257,8 @@ function bus(part: Part): void {
     b.quad([-0.82, 1.2, L / 2 + 0.012], [0.82, 1.2, L / 2 + 0.012], [0.82, 2.14, L / 2 + 0.006], [-0.82, 2.14, L / 2 + 0.006]);
     b.quad([0.76, 1.42, -L / 2 - 0.012], [-0.76, 1.42, -L / 2 - 0.012], [-0.76, 2.1, -L / 2 - 0.012], [0.76, 2.1, -L / 2 - 0.012]);
   });
-  part(TINT.none, '#fff6d8', (b) => { for (const s of [1, -1]) b.box(s * 0.68, 0.62, L / 2, 0.26, 0.18, 0.05); });
-  part(TINT.none, '#c42420', (b) => { for (const s of [1, -1]) b.box(s * 0.78, 0.6, -L / 2 - 0.01, 0.18, 0.24, 0.05); });
+  part(TINT.lamp, '#fff6d8', (b) => { for (const s of [1, -1]) b.box(s * 0.68, 0.62, L / 2, 0.26, 0.18, 0.05); });
+  part(TINT.lamp, '#c42420', (b) => { for (const s of [1, -1]) b.box(s * 0.78, 0.6, -L / 2 - 0.01, 0.18, 0.24, 0.05); });
   part(TINT.none, '#1c1e21', (b) => b.box(0, 0.34, L / 2 + 0.02, W - 0.1, 0.16, 0.08).box(0, 0.34, -L / 2 - 0.02, W - 0.1, 0.16, 0.08));
   for (const s of [1, -1]) part(TINT.none, DARK, (b) => b.bar([s * 0.95, 1.95, L / 2 - 0.1], [s * 1.12, 1.9, L / 2 + 0.16], 0.03, 3).box(s * 1.14, 1.62, L / 2 + 0.17, 0.14, 0.32, 0.05));
 }
@@ -276,8 +280,8 @@ function motorbike(part: Part): void {
     for (const s of [1, -1]) b.bar([s * 0.07, 0.3, 0.66], [s * 0.07, 1.0, 0.36], 0.04, 5).bar([s * 0.08, 0.3, -0.62], [s * 0.1, 0.72, -0.5], 0.035, 4);
     b.bar([0.13, 0.26, 0.2], [0.15, 0.36, -0.78], 0.075, 6);
   });
-  part(TINT.none, '#fff6d8', (b) => b.ellipsoid(0, 0.92, 0.47, 0.095, 0.095, 0.06, 8, 4));
-  part(TINT.none, '#c42420', (b) => b.box(0, 0.74, -0.87, 0.13, 0.08, 0.03));
+  part(TINT.lamp, '#fff6d8', (b) => b.ellipsoid(0, 0.92, 0.47, 0.095, 0.095, 0.06, 8, 4));
+  part(TINT.lamp, '#c42420', (b) => b.box(0, 0.74, -0.87, 0.13, 0.08, 0.03));
   part(TINT.none, '#f3f1ea', (b) => b.box(0, 0.54, -0.84, 0.19, 0.11, 0.015));
   rider(part, { y: 0.84, z: -0.24, grips: [0.29, 1.05, 0.27], feet: [0.17, 0.3, 0.1], lean: 0.13, helmet: true, pack: '#1f1f24', skin: SKINS[2], trousers: '#33383f' });
 }
@@ -294,6 +298,99 @@ function cycle(part: Part): void {
   rider(part, { y: 0.84, z: -0.2, grips: [0.22, 0.99, 0.25], feet: [0.12, 0.2, 0.0], lean: 0.16, helmet: false, pack: '#8d2f2f', skin: SKINS[3], trousers: '#5a5348' });
 }
 
+/** A goods lorry, as they come down any highway here: a round-shouldered painted cab with a board over its brow, a high boarded body in a colour of its own */
+function lorry(part: Part): void {
+  const [L, W] = [7.4, 2.02];
+  for (const s of [1, -1]) for (const z of [-2.35, -1.45, 2.45]) wheel(part, s * (W / 2 - 0.15), z, 0.44, 0.27, 10, '#a3473a');
+  part(TINT.none, DARK, (b) => b.box(0, 0.5, -0.2, 0.9, 0.24, L - 1).box(0, 0.4, L / 2 - 0.02, W - 0.1, 0.24, 0.12).box(0, 0.42, -L / 2 + 0.05, W - 0.2, 0.12, 0.1));
+  part(TINT.paint, '#ffffff', (b) => {
+    hull(b, [[1.95, W / 2 - 0.04, 0.6, 2.3], [2.2, W / 2 - 0.02, 0.56, 2.42], [3.3, W / 2 - 0.05, 0.56, 2.36], [L / 2 - 0.16, W / 2 - 0.08, 0.58, 1.5], [L / 2, W / 2 - 0.16, 0.62, 1.3]]);
+    b.box(0, 2.38, 2.75, W - 0.3, 0.34, 0.5);
+  });
+  part(TINT.none, GLASS, (b) => {
+    b.quad([-0.82, 1.52, L / 2 - 0.145], [0.82, 1.52, L / 2 - 0.145], [0.84, 2.24, 3.385], [-0.84, 2.24, 3.385]);
+    for (const s of [1, -1]) {
+      const x = s * (W / 2 + 0.004);
+      const q: [P3, P3, P3, P3] = [[x, 1.45, 3.2], [x, 1.45, 2.3], [x, 2.14, 2.3], [x, 2.14, 3.16]];
+      if (s > 0) b.quad(...q);
+      else b.quad(q[1], q[0], q[3], q[2]);
+    }
+  });
+  // the body: boards between posts, open to the sky, a tarpaulin tied down over the load
+  part(TINT.shirt, '#d6cfc2', (b) => hull(b, [[-L / 2 + 0.04, W / 2, 0.86, 2.36], [1.82, W / 2, 0.86, 2.36]]));
+  part(TINT.none, '#4c463c', (b) => {
+    for (const s of [1, -1]) {
+      for (let i = 0; i <= 6; i++) b.box(s * (W / 2 + 0.02), 0.84, -L / 2 + 0.1 + i * 0.9, 0.07, 1.56, 0.08);
+      for (const y of [1.24, 1.8]) b.box(s * (W / 2 + 0.012), y, -0.92, 0.03, 0.05, 5.4);
+    }
+    for (const x of [-0.6, 0, 0.6]) b.box(x, 0.84, -L / 2 + 0.02, 0.07, 1.54, 0.05);
+  });
+  part(TINT.none, '#5c6b4a', (b) => hull(b, [[-L / 2 + 0.06, W / 2 - 0.06, 2.3, 2.44], [-L / 2 + 0.5, W / 2 - 0.12, 2.3, 2.72], [1.4, W / 2 - 0.12, 2.3, 2.74], [1.8, W / 2 - 0.06, 2.3, 2.46]]));
+  part(TINT.none, '#f2c011', (b) => b.box(0, 0.6, -L / 2 - 0.01, W - 0.2, 0.2, 0.03).box(0, 0.68, L / 2 + 0.01, 0.5, 0.12, 0.02));
+  part(TINT.lamp, '#fff6d8', (b) => { for (const s of [1, -1]) b.box(s * 0.7, 0.78, L / 2 + 0.01, 0.22, 0.2, 0.05); });
+  part(TINT.lamp, '#c42420', (b) => { for (const s of [1, -1]) b.box(s * 0.8, 0.84, -L / 2 - 0.02, 0.2, 0.16, 0.05); });
+  for (const s of [1, -1]) part(TINT.none, DARK, (b) => b.bar([s * 0.95, 2.05, 3.3], [s * 1.16, 2.0, 3.45], 0.03, 3).box(s * 1.18, 1.6, 3.46, 0.14, 0.42, 0.05));
+}
+
+/**
+ * The motorbike anyone can take (never on the road with somebody else on it: they are `motorbike`): a round lamp, a long tank with its knee pads, a big single
+ * standing up between the down-tube and the saddle, two shocks, one long silencer. No maker's name, and nobody's shape in particular
+ */
+function moto(part: Part): void {
+  const front: Part = (tint, hex, draw) => part(tint, hex, draw, true);
+  wheel(front, 0, 0.7, 0.315, 0.1, 14, '#c3c8cc');
+  wheel(part, 0, -0.62, 0.315, 0.12, 14, '#c3c8cc');
+  for (const z of [0.7, -0.62]) (z > 0 ? front : part)(TINT.none, '#25272b', (b) => { for (const s of [1, -1]) b.box(s * 0.058, 0.315 - 0.085, z, 0.012, 0.17, 0.17).box(s * 0.05, 0.315 - 0.03, z, 0.05, 0.06, 0.06); });
+  part(TINT.paint, '#ffffff', (b) => {
+    // the tank, its tail between the knees; the side covers; the mudguard over the back wheel
+    hull(b, [[-0.13, 0.085, 0.74, 0.84], [-0.02, 0.135, 0.7, 0.93], [0.16, 0.165, 0.68, 0.98], [0.32, 0.145, 0.69, 0.965], [0.42, 0.075, 0.74, 0.89]]);
+    hull(b, [[-0.46, 0.115, 0.47, 0.7], [-0.24, 0.14, 0.44, 0.72], [-0.1, 0.105, 0.48, 0.7]]);
+    hull(b, [[-1.04, 0.055, 0.56, 0.61], [-0.88, 0.07, 0.67, 0.72], [-0.62, 0.075, 0.7, 0.76], [-0.42, 0.07, 0.62, 0.7]]);
+  });
+  part(TINT.none, '#efe3c4', (b) => {
+    // a cream line along each side of the tank
+    for (const s of [1, -1]) {
+      const q: [P3, P3, P3, P3] = [[s * 0.168, 0.86, 0.16], [s * 0.14, 0.85, -0.02], [s * 0.14, 0.885, -0.02], [s * 0.168, 0.9, 0.16]];
+      const r: [P3, P3, P3, P3] = [[s * 0.149, 0.86, 0.32], [s * 0.168, 0.86, 0.16], [s * 0.168, 0.9, 0.16], [s * 0.149, 0.895, 0.32]];
+      for (const p of [q, r]) if (s > 0) b.quad(...p);
+      else b.quad(p[1], p[0], p[3], p[2]);
+    }
+  });
+  part(TINT.none, DARK, (b) => {
+    // the saddle, the knee pads, the frame's tubes, the pegs
+    hull(b, [[-0.9, 0.1, 0.79, 0.88], [-0.62, 0.15, 0.76, 0.875], [-0.4, 0.155, 0.74, 0.815], [-0.2, 0.125, 0.74, 0.8], [-0.08, 0.09, 0.75, 0.83]]);
+    b.bar([0, 0.88, 0.38], [0, 0.3, 0.3], 0.05, 5).bar([0, 0.3, 0.3], [0, 0.27, -0.2], 0.05, 5).bar([0, 0.7, -0.1], [0, 0.3, -0.24], 0.05, 5);
+    for (const s of [1, -1]) b.bar([s * 0.085, 0.315, -0.62], [s * 0.08, 0.33, -0.2], 0.04, 4).bar([s * 0.1, 0.33, 0], [s * 0.23, 0.33, 0], 0.035, 5).bar([s * 0.1, 0.36, -0.42], [s * 0.2, 0.36, -0.42], 0.03, 4);
+    b.ellipsoid(0, 0.34, 0.04, 0.115, 0.13, 0.2, 10, 6);
+  });
+  part(TINT.none, '#9da4aa', (b) => {
+    // the engine: fins one over the other, the covers either side
+    for (let i = 0; i < 5; i++) b.box(0, 0.455 + i * 0.045, 0.12, 0.2 - i * 0.008, 0.024, 0.22 - i * 0.01);
+    b.box(0, 0.45, 0.12, 0.13, 0.24, 0.15);
+    for (const s of [1, -1]) b.ellipsoid(s * 0.09, 0.33, 0.05, 0.045, 0.095, 0.13, 9, 5);
+    // the shocks, the grab rail, and the silencer with its pipe
+    for (const s of [1, -1]) b.bar([s * 0.105, 0.34, -0.64], [s * 0.115, 0.7, -0.5], 0.05, 6);
+    b.bar([0.12, 0.78, -0.72], [0.1, 0.86, -0.98], 0.022, 4).bar([-0.12, 0.78, -0.72], [-0.1, 0.86, -0.98], 0.022, 4).bar([-0.1, 0.86, -0.98], [0.1, 0.86, -0.98], 0.022, 4);
+    b.bar([-0.05, 0.56, 0.22], [-0.11, 0.4, 0.34], 0.045, 6).bar([-0.11, 0.4, 0.34], [-0.14, 0.24, 0.2], 0.045, 6).bar([-0.14, 0.24, 0.2], [-0.16, 0.25, -0.2], 0.05, 6).bar([-0.16, 0.25, -0.2], [-0.175, 0.33, -0.98], 0.085, 8);
+    b.cyl(0, 0.975, 0.16, 0.035, 0.03, 0.016, 8);
+  });
+  front(TINT.none, STEEL, (b) => {
+    for (const s of [1, -1]) b.bar([s * 0.08, 0.315, 0.7], [s * 0.08, 0.98, 0.4], 0.045, 6);
+    b.bar([-0.2, 1.0, 0.37], [0.2, 1.0, 0.37], 0.03, 5);
+    for (const s of [1, -1]) b.bar([s * 0.2, 1.0, 0.37], [s * 0.27, 1.03, 0.31], 0.03, 5).bar([s * 0.2, 1.02, 0.35], [s * 0.3, 1.22, 0.32], 0.014, 4);
+  });
+  front(TINT.paint, '#ffffff', (b) => hull(b, [[0.42, 0.05, 0.6, 0.64], [0.56, 0.065, 0.65, 0.695], [0.76, 0.068, 0.655, 0.7], [0.96, 0.052, 0.555, 0.6]]));
+  front(TINT.none, DARK, (b) => {
+    b.ellipsoid(0, 0.925, 0.5, 0.115, 0.115, 0.13, 11, 7).ellipsoid(0, 1.03, 0.42, 0.075, 0.035, 0.06, 9, 4);
+    for (const s of [1, -1]) b.bar([s * 0.265, 1.03, 0.315], [s * 0.38, 1.03, 0.28], 0.05, 7).ellipsoid(s * 0.32, 1.24, 0.32, 0.066, 0.05, 0.022, 9, 4);
+  });
+  front(TINT.none, '#d5dade', (b) => b.ellipsoid(0, 0.925, 0.56, 0.112, 0.112, 0.075, 12, 6));
+  front(TINT.lamp, '#fff6d8', (b) => b.ellipsoid(0, 0.925, 0.585, 0.096, 0.096, 0.06, 11, 5));
+  front(TINT.none, '#e88a1a', (b) => { for (const s of [1, -1]) b.ellipsoid(s * 0.18, 0.93, 0.44, 0.035, 0.032, 0.03, 6, 4); });
+  part(TINT.lamp, '#c42420', (b) => b.ellipsoid(0, 0.72, -1.0, 0.05, 0.045, 0.035, 8, 4));
+  part(TINT.none, '#f3f1ea', (b) => b.box(0, 0.5, -1.045, 0.2, 0.115, 0.015));
+}
+
 /** One standing on the campus with nobody on it, drawn into the campus's own vehicles at the builder's current place */
 export function parkedVehicle(b: GeoBuilder, kind: 'scooter' | 'auto', paint: string): void {
   const c = new THREE.Color();
@@ -304,11 +401,14 @@ export function parkedVehicle(b: GeoBuilder, kind: 'scooter' | 'auto', paint: st
 }
 
 /** The same two by the piece, for whoever gives them bars that turn (world/mountMesh.ts): each piece in order, `tint` 1 where the paint goes */
-export function pieces(kind: 'scooter' | 'auto', part: (tint: number, hex: string, draw: (b: GeoBuilder) => void) => void): void {
-  (kind === 'scooter' ? scooter : auto)(part, true);
+export function pieces(kind: 'scooter' | 'auto' | 'moto', part: Part): void {
+  if (kind === 'moto') moto(part);
+  else (kind === 'scooter' ? scooter : auto)(part, true);
 }
+/** Which of the tints glows after dark (world/mountMesh.ts) */
+export const LAMP = TINT.lamp;
 
-const BUILD: Record<TrafficKind, (part: Part) => void> = { scooter, auto, car, bus, bike: motorbike, cycle };
+const BUILD: Record<TrafficKind, (part: Part) => void> = { scooter, auto, car, bus, bike: motorbike, cycle, lorry };
 
 const geometries: Partial<Record<TrafficKind, THREE.BufferGeometry>> = {};
 let shades: THREE.BufferGeometry | null = null;
@@ -339,7 +439,10 @@ export const PAINTS: Record<TrafficKind, readonly string[]> = {
   bus: ['#ecb41d', '#ecb41d', '#ecb41d', '#ecb41d', '#ecb41d', '#ecb41d'],
   bike: ['#1c1e22', '#a3211c', '#24508c', '#31343a', '#d9d9d6', '#3f5a34'],
   cycle: ['#c8322f', '#2f6fb8', '#1c1e22', '#2f8f4a', '#e2a51e', '#7a3fa0'],
+  lorry: ['#c96a1e', '#2b5fa8', '#b5272a', '#d8a51c', '#2f7a4c', '#d9d4c6'],
 };
+/** The buses of the highway: the college's yellow is one of many there */
+export const HIGHWAY_BUSES: readonly string[] = ['#2f7f6d', '#b8322c', '#e7e2d4', '#2b62ab', '#ecb41d', '#5e8f3c'];
 export const SHIRTS: readonly string[] = ['#e9e6dc', '#4f86c6', '#d66a4a', '#7fa65a', '#c9a13b', '#8a6fb0'];
 
 interface Kind {
@@ -384,10 +487,13 @@ export function createTraffic(shadeMaterial: THREE.Material, shadows: boolean): 
   material.name = 'ride-traffic';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float rideTint;\nattribute vec3 iPaint;\nattribute vec3 iShirt;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= rideTint < 0.5 ? vec3(1.0) : rideTint < 1.5 ? iPaint : iShirt;');
-    // the sky's bounce on paint and glass, so a car seen from its shaded side is never a black shape
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;');
+      .replace('#include <common>', '#include <common>\nattribute float rideTint;\nattribute vec3 iPaint;\nattribute vec3 iShirt;\nvarying float vRideLamp;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvRideLamp = step(2.5, rideTint);\nvColor.rgb *= rideTint < 0.5 || rideTint > 2.5 ? vec3(1.0) : rideTint < 1.5 ? iPaint : iShirt;');
+    shader.uniforms.uNight = sharedUniforms.uNight;
+    // the sky's bounce on paint and glass, so a car seen from its shaded side is never a black shape; after dark the lamps burn
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vRideLamp;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.16 + vRideLamp * uNight * 2.2);');
   };
   material.customProgramCacheKey = () => 'ride-traffic';
   const group = new THREE.Group();
@@ -433,8 +539,8 @@ export function clearTraffic(t: RideTraffic): void {
   for (const kind of TRAFFIC_KINDS) t.kinds[kind].mesh.count = 0;
 }
 
-/** One more on the road: a vehicle of `kind` at (x, z), its nose at `yaw`, leaning `roll`, grown in to `scale`; `w`, `l` its shade's size */
-export function placeVehicle(t: RideTraffic, kind: TrafficKind, x: number, y: number, z: number, yaw: number, roll: number, pitch: number, scale: number, paint: string, shirt: string, w: number, l: number): void {
+/** One more on the road: a vehicle of `kind` at (x, z), its nose at `yaw`, leaning `roll`, grown in to `scale`; `w`, `l` its shade's size; `ground`: the road under it */
+export function placeVehicle(t: RideTraffic, kind: TrafficKind, x: number, y: number, z: number, yaw: number, roll: number, pitch: number, scale: number, paint: string, shirt: string, w: number, l: number, ground = 0): void {
   if (t.placed >= RIDE_VEHICLES_MAX) return;
   const s = Math.max(1e-4, scale);
   const k = t.kinds[kind];
@@ -446,7 +552,7 @@ export function placeVehicle(t: RideTraffic, kind: TrafficKind, x: number, y: nu
   _c.set(shirt);
   k.shirt.setXYZ(i, _c.r, _c.g, _c.b);
   _rot.setFromEuler(_e.set(0, yaw, 0, 'YXZ'));
-  t.shade.setMatrixAt(t.placed++, _m.compose(_pos.set(x, 0.03, z), _rot, _s.set((w + 0.16) * s, 1, (l + 0.1) * s)));
+  t.shade.setMatrixAt(t.placed++, _m.compose(_pos.set(x, ground + 0.03, z), _rot, _s.set((w + 0.16) * s, 1, (l + 0.1) * s)));
 }
 
 /** All of them placed */

@@ -12,7 +12,7 @@ import { releaseRide, rideCalls, rideInput, type RideCall } from '../../core/rid
 /** How far the thumb goes for a full steer, px */
 const REACH = 58;
 /** How long each plate stays, ms */
-const LASTS: Record<RideCall['kind'], number> = { count: 850, go: 900, near: 900, mult: 1100, goal: 2000, bump: 1300, wall: 1200, air: 1000, fall: 2100, up: 1700, low: 1600, over: 1400 };
+const LASTS: Record<RideCall['kind'], number> = { count: 850, go: 900, near: 900, mult: 1100, goal: 2000, place: 2200, bump: 1300, wall: 1200, air: 1000, fall: 2100, up: 1700, low: 1600, over: 1400 };
 
 export const ICONS = {
   bell: 'M11 3a5 5 0 0 1 5 5v4l1.6 3H4.4L6 12V8a5 5 0 0 1 5-5zM9 18a2 2 0 0 0 4 0',
@@ -289,7 +289,7 @@ export const Calls: React.FC = () => {
           return (
             // two on one side at once: the older one moves up for the newer
             <p key={c.id} className={`ride-near ride-near-${c.side > 0 ? 'right' : 'left'} ride-near-${c.tier}`} style={{ '--n': near.filter((o) => o.kind === 'near' && o.side === c.side && o.id > c.id).length } as React.CSSProperties}>
-              <b>+{c.points}</b>
+              {c.points > 0 && <b>+{c.points}</b>}
               <span>{c.oncoming ? copy.calls.oncoming : copy.calls.near[c.tier]}</span>
             </p>
           );
@@ -314,6 +314,12 @@ export const Calls: React.FC = () => {
               </span>
             </p>
           );
+        if (c.kind === 'place')
+          return (
+            <p key={c.id} className="ride-goal">
+              <b>{copy.highway.reached[c.place]}</b>
+            </p>
+          );
         if (c.kind === 'air')
           return (
             <p key={c.id} className="ride-goal ride-air">
@@ -331,7 +337,7 @@ export const Calls: React.FC = () => {
         }
         return (
           <p key={c.id} className={`ride-word ride-word-${c.kind}`}>
-            {c.kind === 'bump' ? copy.calls.bump[c.vehicle] : c.kind === 'wall' ? copy.calls.wall : c.kind === 'low' ? copy.calls.low : copy.calls.over}
+            {c.kind === 'bump' ? `${copy.calls.bump[c.vehicle]}${c.free ? '' : ` ${copy.calls.lost}`}` : c.kind === 'wall' ? copy.calls.wall : c.kind === 'low' ? copy.calls.low : copy.calls.over}
           </p>
         );
       })}

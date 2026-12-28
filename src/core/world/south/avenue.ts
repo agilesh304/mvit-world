@@ -212,6 +212,7 @@ export const GATE_PLANTERS: { west: P2[]; east: P2[]; island: P2[] } = {
   island: [[-41.3, 173.8], [-40.3, 177], [-40, 182.8], [-40.6, 184.4], [-43, 184.6], [-43.5, 181], [-42.4, 175.4]],
 };
 /** The police barricades across the two ways: the end of the walk, on the main road's shoulder. One straight line with the island in it */
+/** The second gap, on the left as one leaves, stands open: riders go out there onto the highway (core/highway), nobody on foot does (tag `feet`) */
 export const BARRICADES = { from: [-47.8, 184.2] as P2, to: [-35.8, 183] as P2, gaps: [[0.05, 0.36], [0.67, 0.98]] as ReadonlyArray<readonly [number, number]>, each: 2 } as const;
 /** Everywhere one can stand south of the park road, all round: the avenue, the hospital's deck and yards, the plaza, the forecourt, the gate's mouth (verify) */
 export const AVENUE_YARD: P2[] = [

@@ -1,4 +1,4 @@
-import { DRIVE_SPECS, bendOf, boxesMeet, knock, newDrive, stepDrive, topple, type Box, type Drive, type DriveEvent, type DriveInput, type DriveSpec, type FallWhy, type RideVehicleId } from './drive';
+import { DRIVE_SPECS, bendOf, boxesMeet, knock, newDrive, stepDrive, topple, type Box, type Drive, type DriveEvent, type DriveInput, type DriveSpec, type FallWhy, type MountId, type RideVehicleId } from './drive';
 import type { RideGround, Wall } from './rideGround';
 import {
   STATION_IDS, bendAt, beside, campusRoads, circuits, cueOf, nearestRoad, newSpot, newTrack, spotAt, trackOf, turnTo, wayTo, type Cue, type RoadNet, type Station, type StationId, type Track,
@@ -45,7 +45,7 @@ export const RIDE = {
   stuck: 1.5,
 } as const;
 
-export type TrafficKind = 'scooter' | 'auto' | 'car' | 'bus' | 'bike' | 'cycle';
+export type TrafficKind = 'scooter' | 'auto' | 'car' | 'bus' | 'bike' | 'cycle' | 'lorry';
 /** Size, the pace it keeps, how far left of the middle it goes, how often it comes, how much it wanders, and its weight: a cycle under a scooter under an auto
  *  under a car, and a college bus many times all of them together */
 export const TRAFFIC: Record<TrafficKind, { width: number; length: number; pace: number; lane: number; share: number; wander: number; mass: number }> = {
@@ -55,6 +55,8 @@ export const TRAFFIC: Record<TrafficKind, { width: number; length: number; pace:
   bus: { width: 2.05, length: 7.2, pace: 5, lane: 1.25, share: 0.1, wander: 0.04, mass: 45 },
   bike: { width: 0.66, length: 1.9, pace: 7.8, lane: 1.4, share: 0.14, wander: 0.24, mass: 1.2 },
   cycle: { width: 0.56, length: 1.7, pace: 3.9, lane: 1.8, share: 0.1, wander: 0.12, mass: 0.6 },
+  // never on the campus's roads (no share of them): it is the highway's (core/highway/flow.ts)
+  lorry: { width: 2.12, length: 7.5, pace: 5, lane: 1.2, share: 0, wander: 0.03, mass: 60 },
 };
 const KINDS = Object.keys(TRAFFIC) as TrafficKind[];
 
@@ -312,7 +314,7 @@ function yieldTo(t: Traffic, side: number): void {
 }
 
 /** So much heavier than you that nothing you do moves it */
-export const heavy = (kind: TrafficKind, me: RideVehicleId): boolean => TRAFFIC[kind].mass >= RIDE.heavy.times * DRIVE_SPECS[me].mass;
+export const heavy = (kind: TrafficKind, me: MountId): boolean => TRAFFIC[kind].mass >= RIDE.heavy.times * DRIVE_SPECS[me].mass;
 
 function moveTraffic(r: RideState, dt: number): void {
   const all = circuits();

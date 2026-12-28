@@ -5,7 +5,9 @@ import {
   SPORTS_GROUND_SPEC, splinePoints, type DistrictZone,
 } from '../core/world/layout';
 import { placeLabel, useCopy } from '../core/copy/VibeContext';
+import { useStore } from '../core/activities/store';
 import type { ActivitySession } from '../core/activities/types';
+import { outNow, outPlan } from '../core/highway/outside';
 import { NEWS_STANDS, SMALL_CANTEEN_SITE } from '../core/world/newsStands';
 import { PEN_BENCH } from '../core/world/penBench';
 import { nearestPlayable, travelTo, type Playable } from '../core/world/playables';
@@ -248,11 +250,15 @@ const PlayerArrow: React.FC<{ markerRef: React.RefObject<SVGGElement | null>; sc
 /** Half the width of the minimap's picture, in the game's units: outside, and in the lobby */
 const MAP_SPAN = 34;
 const LOBBY_SPAN = 13;
+const ROAD_SPAN = 78;
 export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number; session: ActivitySession | null; plays: readonly Playable[]; indoors: boolean; isTouchDevice: boolean; onOpen: () => void }> = ({ playerPosRef, headingDeg, session, plays, indoors, isTouchDevice, onOpen }) => {
   const copy = useCopy();
   const svgRef = useRef<SVGSVGElement>(null);
   // indoors the map comes closer, and what is drawn on it keeps its size in the picture
-  const span = indoors ? LOBBY_SPAN : MAP_SPAN;
+  // out on the highway it draws back: the road ahead, at the pace one rides
+  const out = useStore(outNow) > 0;
+  const plan = useStore(outPlan);
+  const span = indoors ? LOBBY_SPAN : out ? ROAD_SPAN : MAP_SPAN;
   const size = span / MAP_SPAN;
   const marker = usePlayerMarker(playerPosRef, headingDeg, svgRef, span);
   return (
@@ -264,7 +270,21 @@ export const MiniMap: React.FC<{ playerPosRef: LivePosition; headingDeg: number;
       className="hud-minimap panel pointer-events-auto relative h-[84px] w-[84px] overflow-hidden p-0 transition active:scale-95 sm:h-[136px] sm:w-[136px] [@media(max-height:480px)]:h-[92px] [@media(max-height:480px)]:w-[92px]"
     >
       <svg ref={svgRef} viewBox="-34 -34 68 68" className="block h-full w-full">
+        {plan && (
+          <g fill="none" strokeLinejoin="round">
+            <rect x={-1200} y={-1200} width={2400} height={5200} fill="#7d8f5c" />
+            <path d={plan.lanes} stroke="#6d716c" strokeWidth={5} />
+            <path d={plan.highway} stroke="#454b4d" strokeWidth={6.4} />
+          </g>
+        )}
         <CampusPlan />
+        {out && plan && (
+          <g fill="none" strokeLinejoin="round">
+            <path d={plan.lanes} stroke="#59605f" strokeWidth={6.4} />
+            <path d={plan.highway} stroke="#454b4d" strokeWidth={6.4} />
+            <circle cx={plan.finish[0]} cy={plan.finish[1]} r={9} fill="#ffc21f" stroke="#17233a" strokeWidth={3} />
+          </g>
+        )}
         {indoors && <LobbyPlan />}
         {!session && <PlayDots plays={plays} playerPosRef={playerPosRef} span={span} r={3.1 * size} />}
         <TargetDot session={session} playerPosRef={playerPosRef} span={span} scale={size} />

@@ -1,17 +1,19 @@
 import * as THREE from 'three';
+import { helmet } from '../ride/helmet';
 import { OWN_PAINT } from '../ride/paint';
 import { DRIVE_SPECS, type MountId } from '../ride/drive';
-import { pieces, shadeGeometry } from '../ride/trafficMesh';
+import { LAMP, pieces, shadeGeometry } from '../ride/trafficMesh';
 import { GeoBuilder } from './geo';
 import { createGroundShadeMaterial, sharedUniforms } from './materials';
 
 /**
- * Every scooter and auto anyone can ride about the campus, in one instanced mesh and one draw call: the pair by the Main Gate, the player's own under them or
- * where they left it, and the other students'. Built from the Campus Ride's own two (ride/trafficMesh.ts) with nobody on them: the riders are the players.
- * Each stands in its own frame (+Z ahead, the ground at 0, its left at +X); a vertex knows which of the two it belongs to and whether it turns with the
+ * Every scooter, auto and motorbike anyone can ride about the campus, in one instanced mesh and one draw call: those by the two gates, the player's own under them or
+ * where they left it, and the other students'. Built from the Campus Ride's own (ride/trafficMesh.ts) with nobody on them: the riders are the players.
+ * Each stands in its own frame (+Z ahead, the ground at 0, its left at +X); a vertex knows which of them it belongs to and whether it turns with the
  * bars, and the shader folds away the one an instance is not
  */
-export type MountKind = 'scooter' | 'auto';
+export type MountKind = 'scooter' | 'auto' | 'moto' | 'helmet';
+const KINDS: readonly MountKind[] = ['scooter', 'auto', 'moto', 'helmet'];
 export const MOUNT_MAX = 26;
 /** Farther from the lens than this none is drawn: a dot, and a draw call saved over most of the campus */
 export const MOUNT_SEEN = 95;
@@ -20,7 +22,7 @@ export function mountGeometry(): THREE.BufferGeometry {
   const b = new GeoBuilder();
   const part: number[] = [];
   const tint: number[] = [];
-  (['scooter', 'auto'] as const).forEach((kind, k) => {
+  KINDS.forEach((kind, k) => {
     let n = 0;
     const put = (t: number, hex: string, draw: (g: GeoBuilder) => void, turns?: boolean) => {
       b.mat(0, hex);
@@ -29,12 +31,17 @@ export function mountGeometry(): THREE.BufferGeometry {
       for (let i = from; i < b.vertexCount; i++) {
         const [, y, z] = b.at(i);
         // the front wheel is drawn first (three pieces); on a scooter the headset, the grips, the mirrors and the front of the mudguard go with it
-        const steers = turns || n < 3 || (kind === 'scooter' && ((y > 0.868 && z > 0.2) || (z > 0.6 && y < 0.58)));
-        part.push(k, steers ? 1 : 0, kind === 'scooter' ? 0.42 : turns ? 0.5 : 0.98);
-        tint.push(t === 1 ? 1 : 0);
+        const steers = turns || (n < 3 && kind !== 'moto' && kind !== 'helmet') || (kind === 'scooter' && ((y > 0.868 && z > 0.2) || (z > 0.6 && y < 0.58)));
+        part.push(k, steers ? 1 : 0, kind === 'scooter' ? 0.42 : kind === 'moto' ? 0.46 : turns ? 0.5 : 0.98);
+        // 1 the paint, 2 a lamp
+        tint.push(t === 1 ? 1 : t === LAMP ? 2 : 0);
       }
       n++;
     };
+    if (kind === 'helmet') {
+      put(0, '#ffffff', helmet, false);
+      return;
+    }
     pieces(kind, put);
     // an auto's bars, out of sight behind the glass until someone holds them
     if (kind === 'auto') put(0, '#24262a', (g) => g.bar([-0.31, 0.975, 0.44], [0.31, 0.975, 0.44], 0.03, 5).bar([0, 0.6, 0.58], [0, 0.975, 0.44], 0.035, 5), true);
@@ -49,7 +56,7 @@ export function mountGeometry(): THREE.BufferGeometry {
 
 export interface MountMesh {
   mesh: THREE.InstancedMesh;
-  /** per instance: which (0 the scooter, 1 the auto), the bars, radians, + to the left */
+  /** per instance: which (0 the scooter, 1 the auto, 2 the motorbike), the bars, radians, + to the left */
   mount: THREE.InstancedBufferAttribute;
   paint: THREE.InstancedBufferAttribute;
 }
@@ -70,9 +77,10 @@ export function createMountMesh(shadows: boolean): MountMesh {
         attribute vec3 mountPart;
         attribute float mountTint;
         attribute vec2 aMount;
-        attribute vec3 aPaint;`
+        attribute vec3 aPaint;
+        varying float vMountLamp;`
       )
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= mix(vec3(1.0), aPaint, mountTint);')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvMountLamp = step(1.5, mountTint);\nvColor.rgb *= mountTint > 0.5 && mountTint < 1.5 ? aPaint : vec3(1.0);')
       .replace(
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
@@ -87,10 +95,10 @@ export function createMountMesh(shadows: boolean): MountMesh {
         if (abs(mountPart.x - aMount.x) > 0.5) mountPos = vec3(0.0);`
       )
       .replace('#include <begin_vertex>', 'vec3 transformed = mountPos;');
-    // the sky's bounce, so its shaded side is never a black shape; after dark there is none
+    // the sky's bounce, so its shaded side is never a black shape; after dark there is none, but its lamps burn
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.14, 0.05, uNight);');
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vMountLamp;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (mix(0.14, 0.05, uNight) + vMountLamp * uNight * 2.2);');
   };
   material.customProgramCacheKey = () => 'mounts';
   const mesh = new THREE.InstancedMesh(geometry, material, MOUNT_MAX);
@@ -113,8 +121,8 @@ const _c = new THREE.Color();
 export function placeMount(m: MountMesh, i: number, kind: MountKind, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, steer: number): void {
   if (i >= MOUNT_MAX) return;
   m.mesh.setMatrixAt(i, _m.compose(_pos.set(x, y, z), _rot.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ')), _one));
-  m.mount.setXY(i, kind === 'auto' ? 1 : 0, steer);
-  _c.set(OWN_PAINT[kind]);
+  m.mount.setXY(i, KINDS.indexOf(kind), steer);
+  _c.set(kind === 'helmet' ? '#ffffff' : OWN_PAINT[kind]);
   m.paint.setXYZ(i, _c.r, _c.g, _c.b);
 }
 

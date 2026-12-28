@@ -1,9 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../core/activities/store';
 import { useCopy } from '../../core/copy/VibeContext';
 import { mountHud, releaseRide, resetLook, rideLook } from '../../core/ride/rideLive';
 import { ownKind } from '../../core/world/bicycle';
+import { outNow } from '../../core/highway/outside';
 import { useSheetFocused } from '../hudFocus';
+import { WayCard, sureHome } from './WayCard';
 import { Calls, ICONS, Icon, Pad, Pedals, SoundPad, SteerPad, useRideKeys } from './RideControls';
 
 interface MountHUDProps {
@@ -78,6 +80,14 @@ export const MountHUD: React.FC<MountHUDProps> = ({ visible, isTouchDevice, onOf
   const copy = useCopy().ride;
   const hud = useStore(mountHud);
   const focused = useSheetFocused();
+  const out = useStore(outNow) > 0;
+  // out on the highway the way back asks once more: E does as well (App), and both show it here
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!out) return setSure(false);
+    const id = window.setInterval(() => setSure(performance.now() < sureHome.until), 150);
+    return () => window.clearInterval(id);
+  }, [out]);
   const live = visible && !focused;
   useRideKeys(live);
   // a window opened under a moving thumb: nobody rides on while nobody looks
@@ -106,6 +116,7 @@ export const MountHUD: React.FC<MountHUDProps> = ({ visible, isTouchDevice, onOf
       </div>
       <div className={`ride-hud mount-over ${isTouchDevice ? 'is-touch' : ''}`}>
         <Calls />
+        {out && <WayCard />}
         {/* on a phone the dial over the bars says it, and the pedal shows the boost */}
         {(!isTouchDevice || view !== 'first') && (
           <div className={`mount-dash ${boost >= 0.18 ? 'is-ready' : ''}`}>
@@ -122,12 +133,13 @@ export const MountHUD: React.FC<MountHUDProps> = ({ visible, isTouchDevice, onOf
             )}
           </div>
         )}
+        {!isTouchDevice && sure && <p className="way-sure">{copy.highway.sure}</p>}
         {isTouchDevice && (
           <>
             <div className="mount-tools">
-              <Pad className="ride-btn-pill" label={copy.free.off} onDown={onOff}>
+              <Pad className={`ride-btn-pill ${sure ? 'is-sure' : ''}`} label={out ? copy.highway.home : copy.free.off} onDown={onOff}>
                 <Icon d={ICONS.leave} size={17} />
-                <span>{copy.free.off}</span>
+                <span>{out ? (sure ? copy.highway.sure : copy.highway.home) : copy.free.off}</span>
               </Pad>
               <SoundPad />
             </div>

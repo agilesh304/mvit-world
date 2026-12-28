@@ -34,6 +34,22 @@ export const FAR_BLOCK = { x: -112, z: -128, w: 30, d: 22, floors: 3 };
 
 /** The treeline's radius round the campus at angle `a`, and its height: a steady wobble so it never reads as a ring */
 const treeR = (a: number) => 360 + Math.sin(a * 5) * 18 + Math.sin(a * 13 + 1.3) * 7;
+/** On the west it keeps this side of the service road and the highway beside it (core/highway: verify holds the two apart), and lets the village road through */
+export const WEST_LINE: readonly P2[] = [[-342, -430], [-346, -335], [-351, -240], [-357, -145], [-360, -50], [-346, 45], [-326, 140], [-306, 235], [-286, 330]];
+const westAt = (z: number): number => {
+  const i = Math.max(1, WEST_LINE.findIndex((q) => q[1] >= z));
+  const [a, b] = [WEST_LINE[i - 1], WEST_LINE[i]];
+  return a[0] + ((b[0] - a[0]) * Math.max(0, Math.min(1, (z - a[1]) / (b[1] - a[1]))));
+};
+const treeAt = (a: number, r = treeR(a)): P2 => {
+  const [x, z] = [CENTRE[0] + Math.cos(a) * r, CENTRE[1] + Math.sin(a) * r];
+  return [Math.max(x, westAt(z)), z];
+};
+/** Beside the service road it is a hedge, not a wall of trees: the campus shows over it as one rides past */
+const lowAt = (a: number): number => (CENTRE[0] + Math.cos(a) * treeR(a) < westAt(CENTRE[1] + Math.sin(a) * treeR(a)) + 4 ? 0.3 : 1);
+/** Where the village road goes out through it */
+export const TREE_GAP = { z0: 150, z1: 190 } as const;
+const inGap = ([x, z]: P2): boolean => x < 0 && z > TREE_GAP.z0 && z < TREE_GAP.z1;
 const treeH = (a: number) => 9 + Math.sin(a * 23) * 2.2 + Math.sin(a * 61 + 0.7) * 1.4;
 
 export function buildSurroundings(ctx: CampusContext): void {
@@ -49,16 +65,18 @@ export function buildSurroundings(ctx: CampusContext): void {
   const N = 72;
   for (let i = 0; i < N; i++) {
     const [a0, a1] = [(i / N) * Math.PI * 2, ((i + 1) / N) * Math.PI * 2];
-    const p = (a: number, y: number): P3 => [CENTRE[0] + Math.cos(a) * treeR(a), y, CENTRE[1] + Math.sin(a) * treeR(a)];
+    const p = (a: number, y: number): P3 => { const [x, z] = treeAt(a); return [x, y, z]; };
+    if (inGap(treeAt((a0 + a1) / 2)) || inGap(treeAt(a0)) || inGap(treeAt(a1))) continue;
     g.mat(SURF.LEAF, i % 3 ? '#35562a' : '#2f4f27');
-    const q: [P3, P3, P3, P3] = [p(a0, 0), p(a1, 0), p(a1, treeH(a1)), p(a0, treeH(a0))];
+    const q: [P3, P3, P3, P3] = [p(a0, 0), p(a1, 0), p(a1, treeH(a1) * lowAt(a1)), p(a0, treeH(a0) * lowAt(a0))];
     g.quad(q[0], q[1], q[2], q[3]).quad(q[3], q[2], q[1], q[0]);
   }
   // coconut palms standing proud of the treeline: a slim trunk and a crown of five fronds each
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + Math.sin(i * 3.7) * 0.05;
     const r = treeR(a) - 14 - (i % 3) * 5;
-    const [x, z] = [CENTRE[0] + Math.cos(a) * r, CENTRE[1] + Math.sin(a) * r];
+    const [x, z] = treeAt(a, r);
+    if (inGap([x, z])) continue;
     const h = 14 + (i % 4) * 1.6;
     g.mat(SURF.PAINT, '#6d5a45').bar([x, 0, z], [x + 0.6, h, z + 0.3], 0.5, 3);
     g.mat(SURF.LEAF, '#3d6b2c');

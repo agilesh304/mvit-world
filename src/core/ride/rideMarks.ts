@@ -179,6 +179,7 @@ export function dustOff(m: RideMarks, x: number, y: number, z: number, n: number
 /** The wheels that slide, from the middle of the vehicle: across, along */
 const TREADS: Record<MountId, ReadonlyArray<readonly [number, number]>> = {
   cycle: [[0, -0.46]],
+  moto: [[0, -0.62]],
   scooter: [[0, -0.56], [0, 0.62]],
   auto: [[0.5, -0.72], [-0.5, -0.72], [0, 0.98]],
 };

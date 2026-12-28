@@ -37,7 +37,7 @@ export const HOP = {
 /** The carrier's top in the bike's own frame (bikeMesh.ts: the rack at y 0.62, 0.012 thick, centred at `BIKE.rear + 0.02`) */
 export const CARRIER = { y: 0.626, z: -0.46 } as const;
 /** The back seat of each: its top and how far back; `ahead`: they face the way it goes (an auto's bench), not its left */
-const BACK: Record<MountId, { y: number; z: number; ahead?: boolean }> = { cycle: CARRIER, scooter: { y: 0.83, z: -0.62 }, auto: { y: 0.68, z: -0.8, ahead: true } };
+const BACK: Record<MountId, { y: number; z: number; ahead?: boolean }> = { cycle: CARRIER, scooter: { y: 0.83, z: -0.62 }, moto: { y: 0.88, z: -0.68 }, auto: { y: 0.68, z: -0.8, ahead: true } };
 export const backTop = (kind: MountId): number => BACK[kind].y;
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));

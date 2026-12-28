@@ -172,7 +172,10 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
     }
     steerGreeting();
     steerEmote(liveNpcPositionsRef.current, camera.position);
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState(), ownKind(), bikeLive.me.fall > 0));
+    // further down the highway than the room carries places (`readPose`, 400 units) they would stand frozen where they left its reach: there they are put out of everyone's sight instead
+    const gone = Math.abs(livePlayer.x) > 396 || Math.abs(livePlayer.z) > 396;
+    if (gone) setMyPose(packPose(398, 0, 398, 0, false, false));
+    else setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState(), ownKind(), bikeLive.me.fall > 0));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);

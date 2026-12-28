@@ -7,7 +7,7 @@ import type { TrafficKind } from './rideRules';
 
 /**
  * What a ride sounds like: the machines' voices (rideSynth.ts) given gears, a throttle and a road. An engine is five loops from its idle to flat out, each kept
- * near the pace it was made at and faded into the next, so it climbs like one engine; three gears, so it sings up, drops and sings again; the throttle
+ * near the pace it was made at and faded into the next, so it climbs like one engine; its gears, so it sings up, drops and sings again; the throttle
  * shut at speed, and it misses and crackles. A cycle only ticks and hums. Everything goes through the game's one sound switch (sfx.ts `muted`), nothing
  * plays until a tap has opened the sound, the music steps back while an engine runs, and all of it stops with `stop`
  */
@@ -94,7 +94,9 @@ interface Engine {
   from: number;
 }
 /** How far along the pace each gear begins, and how far its revs have dropped when it does */
-const GEARS = [{ at: 0, low: 0.16 }, { at: 0.33, low: 0.5 }, { at: 0.66, low: 0.64 }] as const;
+const THREE = [{ at: 0, low: 0.16 }, { at: 0.33, low: 0.5 }, { at: 0.66, low: 0.64 }] as const;
+/** The motorbike has five, and is in the last by eighty */
+const GEARS: Record<EngineId, ReadonlyArray<{ at: number; low: number }>> = { scooter: THREE, auto: THREE, moto: [{ at: 0, low: 0.16 }, { at: 0.17, low: 0.46 }, { at: 0.34, low: 0.55 }, { at: 0.53, low: 0.62 }, { at: 0.75, low: 0.68 }] };
 
 export function createRideSound(): RideSound {
   let nodes: { ctx: AudioContext; out: AudioNode; master: GainNode; road: AudioNode; wind: GainNode; windTone: BiquadFilterNode; rush: GainNode; squeal: { src: AudioBufferSourceNode; gain: GainNode }; tick: { src: AudioBufferSourceNode; gain: GainNode }; noise: AudioBuffer; stops: AudioBufferSourceNode[] } | null = null;
@@ -268,16 +270,17 @@ export function createRideSound(): RideSound {
   const turnOver = (e: Engine, ctx: AudioContext, dt: number, k: number, gas: number, boosting: boolean, air: boolean) => {
     const t = ctx.currentTime;
     const v = ENGINES[e.id];
+    const gears = GEARS[e.id];
     // up a gear as it gathers pace, down again a little later; the clutch in between
-    const up = e.gear < GEARS.length - 1 && k > GEARS[e.gear + 1].at + 0.03 && gas > 0.2;
-    const down = e.gear > 0 && k < GEARS[e.gear].at - 0.07;
+    const up = e.gear < gears.length - 1 && k > gears[e.gear + 1].at + 0.03 && gas > 0.2;
+    const down = e.gear > 0 && k < gears[e.gear].at - 0.07;
     if (up || down) {
       e.gear += up ? 1 : -1;
       e.clutch = up ? 0.14 : 0.05;
     }
     e.clutch = Math.max(0, e.clutch - dt);
-    const g = GEARS[e.gear];
-    const end = GEARS[e.gear + 1]?.at ?? 1;
+    const g = gears[e.gear];
+    const end = gears[e.gear + 1]?.at ?? 1;
     const along = clamp((k - g.at) / (end - g.at), 0, 1.15);
     const wheels = k < 0.02 ? 0 : g.low + (1 - g.low) * along;
     // standing, the clutch slips and the throttle has the engine to itself; off the ground there is nothing to push against
@@ -383,7 +386,7 @@ export function createRideSound(): RideSound {
     },
     toot(vehicle, side) {
       if (vehicle === 'cycle') for (const d of [0, 0.12]) ping(1760, 0.16, 0.08, d, 'triangle', 1725);
-      else if (ok()) blowHorn(vehicle === 'bike' ? 'scooter' : vehicle, 0.45, side);
+      else if (ok()) blowHorn(vehicle === 'bike' ? 'scooter' : vehicle === 'lorry' ? 'bus' : vehicle, 0.45, side);
     },
     goal(mult) {
       [659, 784, 988, 1319].forEach((f, i) => ping(f * (1 + 0.02 * (mult - 1)), 0.2, 0.17, i * 0.07, 'triangle'));

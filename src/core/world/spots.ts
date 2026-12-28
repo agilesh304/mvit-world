@@ -15,15 +15,15 @@ import { BOARD_SPOT, LIFT_SPOT } from './build/mainBlock/lobbyPlan';
  * Everything on campus that answers when you walk up to it. `sit` takes a seat (seats.ts), `horn` and `pattani` belong to Prof. Bora's
  * car in West Parking (pattani.ts), the others open a window (`league`: the Ground League desk on the Sports Ground's west rim)
  */
-export type SpotAction = 'tomorrow' | 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'ride-scooter' | 'ride-auto' | 'rush' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal' | 'directory' | 'lift' | 'parcel';
+export type SpotAction = 'tomorrow' | 'paper' | 'canteen' | 'board' | 'pens' | 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'league' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'ride-scooter' | 'ride-auto' | 'ride-moto' | 'rush' | 'get-off' | 'ride-home' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal' | 'directory' | 'lift' | 'parcel';
 /**
  * `wear-id` is never a place: App offers it while a guard asks for the ID (guardWatch.ts). `feed` and `pat` follow Biscuit, the canteen
  * dog, wherever it is (world/dog.ts): App offers them next to it. `wish` (the day's first star) and `bell` are the Christmas tree's, offered
  * while the season's layer says the player is at it (seasons/festive.ts). `rain` (Make It Rain, for show only) and `petition` (the locked box)
  * are Sheru Bhai's VIP corner: him on his sofa in the gazebo, the box at the garden's front steps (vipCorner.ts). `classroom` is the Main
  * Block's glass doors: Go to Class (core/classroom), beside the "Opening soon" tease. `cricket` is the parked Super Over's stumps, only with `?cricket=1`
- * (core/devFlags.ts). `ride` is offered next to a cycle the player can take, `ride-scooter` and `ride-auto` next to those two
- * (world/bicycle.ts: the West Parking stand, the pair by the Main Gate, or their own left somewhere), `get-off` all the while they ride. `rush` is the Campus Ride's stand by
+ * (core/devFlags.ts). `ride` is offered next to a cycle the player can take, `ride-scooter`, `ride-auto` and `ride-moto` next to those
+ * (world/bicycle.ts: the West Parking stand, the pair by the Main Gate, or their own left somewhere), `get-off` all the while they ride, and `ride-home` in its place out on the highway (core/highway). `rush` is the Campus Ride's stand by
  * the Main Gate (core/ride/stand.ts). `postcard` is the courtyard's
  * photo spot (playables.ts): the camera, already lined up on the Buddha and the red tower. `pongal` is the clay pot's, offered while Pongal's
  * layer says the player is at it (seasons/pongal/bridge.ts): a shout, and it boils over. `directory` and `lift` are in the main block's lobby: the
@@ -31,7 +31,7 @@ export type SpotAction = 'tomorrow' | 'paper' | 'canteen' | 'board' | 'pens' | '
  * reception through Christmas week (seasons/christmas/fun.ts, lobbyPlan.ts DESK_SPOT), and `tomorrow` (Tomorrow's MVIT Daily) from Dec 30: never
  * both (seasons/newYear/reception.ts)
  */
-export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'ride-scooter' | 'ride-auto' | 'rush' | 'get-off' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal'> | 'nodues';
+export type WindowId = Exclude<SpotAction, 'sit' | 'horn' | 'pattani' | 'wear-id' | 'feed' | 'pat' | 'wish' | 'bell' | 'rain' | 'petition' | 'classroom' | 'cricket' | 'ride' | 'ride-scooter' | 'ride-auto' | 'ride-moto' | 'rush' | 'get-off' | 'ride-home' | 'hop-on' | 'hop-off' | 'sleigh-board' | 'sleigh-again' | 'sleigh-off' | 'sleigh-gift' | 'celebrate' | 'postcard' | 'pongal'> | 'nodues';
 
 export interface Spot {
   action: SpotAction;
