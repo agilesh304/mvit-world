@@ -1,9 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-29 (Production unchanged: `main` `6da5789`, deployment `29bdf81e`, room Worker `c50d9e20`. Waiting on Preview: `feat/highway`; parked: `feat/main-block-floors`). Update this file at the end of every session._
+_Last updated: 2026-12-29 (Production: `main` `e7f80ac`, deployment `0e0b9f9c`, room Worker `c50d9e20`. Nothing waiting on Preview; parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-29 (latest): the chat filter, the real weather, the visual pass and two more reels. On Preview only. Branch `feat/highway`, commits `b564ac4` (filter) and `b970e12`, deployment `194dbb42`, https://feat-highway.mvit-world.pages.dev.**
+- **2026-12-29 (latest): the highway, the open campus chat and its filter, the real weather and the visual pass: SHIPPED to Production on the user's word**, after their test of `feat-highway` on their phone (ride, headlight, rain, two-device chat).
+  `feat/highway` merged into `main` as **`e7f80ac`**, no conflicts; tsc clean, verify 874 checks, 0 FAIL, build clean on `main`. **Production deployment `0e0b9f9c`**, serving `index-BoH2ph9-.js`. `origin/main` and `origin/preview` pushed, `preview` deployed (`926a0d54`).
+  To go back: roll back to `29bdf81e` in the Cloudflare dashboard. Not touched: the room Worker, SQL, secrets, `/ops`, the season calendar.
+  - **Decided by the user:** the OG character stays as he is (no subsurface light); the invitation keeps Dec 31, 11:30 PM IST.
+  - **Read-only checks on Production** (headless, every request that is not a GET stopped): votes 865 on 31 cards before and after, none missing; `/ops` 200 and noindex, its data 401 without the passcode; all three seasons on `auto`; the chat switch on; `/api/weather` answers and the clock shows it; the test links do nothing;
+    with the browser's clock moved, the title shows "2027" after midnight (IST) going into Dec 30. No page errors.
+  - **Next:** the user posts reels 6 and 7. Watch the chat's reports on New Year's Eve (a wrongly blocked sender: `chat_devices.blocked`).
+- **2026-12-29 (earlier; since shipped, see above): the chat filter, the real weather, the visual pass and two more reels. On Preview only. Branch `feat/highway`, commits `b564ac4` (filter) and `b970e12`, deployment `194dbb42`, https://feat-highway.mvit-world.pages.dev.**
   Asked for as a run over night. `main`, Production, `preview`, the votes, `/ops`, the room Worker, the season calendar, the New Year switch on Dec 30 and `feat/main-block-floors` are as they were. Nothing pushed to GitHub. **Nothing to turn on: no Action, Worker, SQL or secret.**
   - **Chat filter** (`src/server/chatWords.ts`): spaced, dotted, emoji-split and cut-up words, number and symbol swaps, respellings, English, Tamil, Tanglish and Hindi, and one player's last lines read together. No filter catches everything: report, mute and the block stay.
   - **Weather** (`src/core/weather`, `functions/api/weather.ts`): Open-Meteo's forecast for the campus through our own Pages Function (no key; an Action was not used because schedules only run from `main` and would need a commit or a secret). Clear, partly, cloudy, fog, drizzle, rain, storm; wet ground and puddles that dry, rain outside only, sound, thunder far off, an icon and the degrees by the clock. It follows the hourly **forecast**, not a sensor. If the fetch fails: the device's kept forecast, the edge's last good one for 12 h, then the usual fair sky. `?weather=rain` and so on on Preview.
