@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HERO_SHAPE } from './heroShape';
+import { HERO_GRIDS, HERO_SHAPE, type HeroGrid } from './heroShape';
 import { CARRY, carryArm } from './avatarMesh';
 import { sharedUniforms } from '../world/materials';
 import { registerDataTexture } from '../world/textures';
@@ -10,14 +10,14 @@ import { emotePose, newEmotePose } from './emotePose';
 import { LOBBY_LAMPS_GLSL } from '../world/lobbyLamps';
 
 /**
- * The playable hero: one low-poly body lofted from the turnaround's silhouette (scripts/hero-atlas.py writes the rings and the atlas),
+ * The playable hero: one body sculpted from the turnaround (scripts/hero-atlas.py writes its grids of points and the atlas),
  * photo-mapped from the front, side and back views, skinned to 12 bones, one material: one draw call.
  *
  * - Bind pose: arms hanging (the picture's A-pose is turned down about the shoulder, `ARM_REST` left out to the side), legs nearly straight.
  * - UVs: each part (head, torso, each arm, each leg) wraps one cylindrical strip of the atlas, seam on the back's midline. The strips are
  *   baked from the front, side and back views blended by the surface's own normal (scripts/hero-atlas.py), so no view meets another at a
  *   hard cut across a cheek or a sleeve.
- * - `uvAlt` is the front of the torso baked with the ID painted out, shown when the ID is off (`uNoId`).
+ * - The ID, its clip and its straps are pieces of their own, folded away when the ID is off (`uNoId`).
  * - Jersey tint: the shader keys the shirt by its cyan (min(g, b) - r) on the shirt's own parts and recolours it, keeping the folds.
  *   Remote students also get a look preset (skin tone, trousers); the Santa hat is in the mesh, folded away unless worn.
  * - The poses follow the old avatar's shader (`avatarMesh.ts`) value for value: stride, carry channel, wave, sit, lean and hip turn,
@@ -47,41 +47,40 @@ const OLD_HIP_Y = 0.71;
 const ELBOW_ROW = 585;
 const KNEE_ROW = 1150;
 const NECK_ROW = 292;
-/** How far the neck's normals tip up from straight out (rise over run) */
-const NECK_LIFT = 0.4;
 
 const rowY = (py: number) => (S.sole - py) * S.K;
-const HEAD_RINGS = S.head as readonly Ring[];
 const TORSO_RINGS = S.torso as readonly Ring[];
 export const HERO_HIP_Y = rowY(880);
 const KNEE_Y = rowY(KNEE_ROW);
 const NECK_Y = rowY(NECK_ROW);
 
 // ---- parts
-const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7, badge: 8, lanyard: 9, phone: 10, screen: 11, stick: 12, flash: 13 } as const;
+const PART = { head: 0, torso: 1, arm: 2, leg: 3, hat: 4, cap: 5, backpack: 6, glasses: 7, badge: 8, lanyard: 9, phone: 10, screen: 11, stick: 12, flash: 13, id: 14, lock: 15, cord: 16 } as const;
 /**
  * `partKind` in the shader: 0-2 the body, 3 the Santa hat, then the wardrobe (data/wardrobe.ts), each folded away unless worn; 9-12 Selfie
- * Mode's phone (body, screen, the stick, the flash), folded away unless a selfie is on (the stick: unless it is out)
+ * Mode's phone (body, screen, the stick, the flash), folded away unless a selfie is on (the stick: unless it is out). 2.7: the ID (2.75 its straps, which the gold lanyard replaces),
+ * folded away when the ID is off; 0.1: the hair's locks, folded away under a hat or a cap
  */
 const KIND_OF: Partial<Record<number, number>> = {
   [PART.hat]: 3, [PART.cap]: 4, [PART.backpack]: 5, [PART.glasses]: 6, [PART.badge]: 7, [PART.lanyard]: 8,
   [PART.phone]: 9, [PART.screen]: 10, [PART.stick]: 11, [PART.flash]: 12,
+  [PART.id]: 2.7, [PART.cord]: 2.75, [PART.lock]: 0.1,
 };
 /** The `partKind`s of the selfie's phone and stick */
 export const PHONE_KINDS = { phone: 9, screen: 10, stick: 11, flash: 12 } as const;
-type StripKey = 'head' | 'torso' | 'armR' | 'armL' | 'legR' | 'legL';
-type Strip = { x: number; y: number; w: number; h: number; t?: readonly number[] };
-const STRIPS = S.strips as unknown as Record<StripKey | 'torsoNoId', Strip> & { swatch: { red: readonly number[]; white: readonly number[] } };
+type Strip = { x: number; y: number; w: number; h: number };
+const STRIPS = S.strips as unknown as Record<string, Strip>;
 
 interface Built {
   pos: number[]; // bind positions (arms hanging)
   src: number[]; // where the vertex sat in the picture (A-pose)
   part: number[];
-  /** the strip, the ring (-1 the start cap's centre, -2 the end cap's) and the column round the ring; a hat vertex's colour (1 red, 2 white),
-   * or a wardrobe piece's shade (0 to 1) */
-  strip: Array<StripKey | null>;
-  ring: number[];
-  col: number[];
+  /** a body vertex's place on its strip (s < 0: none, a flat colour); a hat vertex's colour (1 red, 2 white), or a wardrobe piece's shade (0 to 1) */
+  strip: Array<string | null>;
+  s: number[];
+  t: number[];
+  /** the piece's last column's place: a triangle that holds it and column 0 crosses the seam */
+  last: number[];
   tone: number[];
   skin: number[]; // 2 bones, 2 weights per vertex
   index: number[];
@@ -89,13 +88,12 @@ interface Built {
 
 /**
  * Loft rings into a closed tube: each ring is a superellipse round `c` in the plane of `u` (width) and `v` (depth), its columns starting at
- * the back's midline (-v), as the atlas strips are baked (scripts/hero-atlas.py `ring_points`). `place` turns an A-pose point into its bind
+ * the back's midline (-v). The hat, the wardrobe and the phone are made this way; the body is `HERO_GRIDS`. `place` turns an A-pose point into its bind
  * position, `bind` gives its two bones and the second one's weight
  */
 function loft(
   b: Built,
   part: number,
-  strip: StripKey | null,
   rings: ReadonlyArray<{ c: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; hw: number; hd: number }>,
   seg: number,
   exponent: number,
@@ -107,14 +105,15 @@ function loft(
   const start = b.pos.length / 3;
   const e = 2 / exponent;
   const se = (t: number) => Math.sign(t) * Math.pow(Math.abs(t), e);
-  const push = (src: THREE.Vector3, ring: number, col: number) => {
+  const push = (src: THREE.Vector3, ring: number) => {
     const p = place(src.clone());
     b.pos.push(p.x, p.y, p.z);
     b.src.push(src.x, src.y, src.z);
     b.part.push(part);
-    b.strip.push(strip);
-    b.ring.push(ring);
-    b.col.push(col);
+    b.strip.push(null);
+    b.s.push(-1);
+    b.t.push(0);
+    b.last.push(2);
     b.tone.push(tone(ring < 0 ? (ring === -1 ? 0 : rings.length - 1) : ring));
     const [i0, i1, w] = bind(src);
     b.skin.push(i0, i1, 1 - w, w);
@@ -122,7 +121,7 @@ function loft(
   rings.forEach((r, i) => {
     for (let j = 0; j < seg; j++) {
       const a = -Math.PI / 2 + (j / seg) * Math.PI * 2;
-      push(r.c.clone().addScaledVector(r.u, r.hw * se(Math.cos(a))).addScaledVector(r.v, r.hd * se(Math.sin(a))), i, j);
+      push(r.c.clone().addScaledVector(r.u, r.hw * se(Math.cos(a))).addScaledVector(r.v, r.hd * se(Math.sin(a))), i);
     }
   });
   const at = (i: number) => v3(b.src[i * 3], b.src[i * 3 + 1], b.src[i * 3 + 2]);
@@ -148,13 +147,49 @@ function loft(
     const r = rings[ri];
     const other = rings[k === 0 ? 1 : rings.length - 2];
     const centre = b.pos.length / 3;
-    push(r.c.clone(), k === 0 ? -1 : -2, -1);
+    push(r.c.clone(), k === 0 ? -1 : -2);
     const out = r.c.clone().sub(other.c).normalize();
     for (let j = 0; j < seg; j++) tri(centre, start + ri * seg + j, start + ri * seg + ((j + 1) % seg), out);
   });
 }
 
-const horizontal = (r: Ring) => ({ c: v3(r[1], r[0], r[3]), u: v3(1, 0, 0), v: v3(0, 0, 1), hw: r[2], hd: r[4] });
+/**
+ * One piece of the body as `scripts/hero-atlas.py` sculpted it. `light`: every other row and column of the pieces that can spare them (the
+ * other players' heroes, seen from further off). A row whose points all meet (a tip, a cap) is one point: one triangle a column, not two
+ */
+function layGrid(b: Built, g: HeroGrid, part: number, light: boolean, place: (p: THREE.Vector3) => THREE.Vector3, bind: (src: THREE.Vector3) => [number, number, number]): void {
+  const every = (n: number, last: boolean) => Array.from({ length: n }, (_, i) => i).filter((i) => !light || !g.thin || i % 2 === 0 || (last && i === n - 1));
+  const rows = every(g.rows, true);
+  const cols = every(g.cols, false);
+  const start = b.pos.length / 3;
+  const point = (r: number, c: number) => v3(g.p[(r * g.cols + c) * 3], g.p[(r * g.cols + c) * 3 + 1], g.p[(r * g.cols + c) * 3 + 2]).multiplyScalar(1e-4);
+  for (const r of rows)
+    for (const c of cols) {
+      const src = point(r, c);
+      const p = place(src.clone());
+      b.pos.push(p.x, p.y, p.z);
+      b.src.push(src.x, src.y, src.z);
+      b.part.push(part);
+      b.strip.push(g.strip);
+      b.s.push(g.s[c]);
+      b.t.push(g.t[r]);
+      b.last.push(g.s[cols[cols.length - 1]]);
+      b.tone.push(0);
+      const [i0, i1, w] = bind(src);
+      b.skin.push(i0, i1, 1 - w, w);
+    }
+  const n = cols.length;
+  const shut = rows.map((r) => cols.every((c) => point(r, c).distanceToSquared(point(r, 0)) < 1e-9));
+  for (let i = 0; i < rows.length - 1; i++)
+    for (let j = 0; j < n; j++) {
+      const a = start + i * n + j;
+      const c = start + i * n + ((j + 1) % n);
+      const d = a + n;
+      const e = c + n;
+      if (!shut[i]) b.index.push(...(g.flip ? [a, d, c] : [a, c, d]));
+      if (!shut[i + 1]) b.index.push(...(g.flip ? [c, d, e] : [c, e, d]));
+    }
+}
 
 /** The joints of the bind pose (arms hanging), in the body's own frame: soles at 0, facing +Z */
 export interface HeroJoints {
@@ -246,12 +281,12 @@ const STRAP = { x: 0.085, low: 0.104, air: 0.012, thick: 0.005, wide: 0.013 };
 /** The press badge (the `press-badge` milestone): a little card clipped on the left chest, [x, y] of its middle, half width and height */
 const BADGE = { x: 0.056, y: 1.1, hw: 0.023, hh: 0.017, deep: 0.004, air: 0.004 };
 /**
- * The gold lanyard (the `gold-lanyard` milestone): straps over the painted green ones, from the side of the neck down the chest to the ID's
+ * The gold lanyard (the `gold-lanyard` milestone): straps in place of the green ones, from under the collar down the chest to the ID's
  * clip. [x, y] down the front, a breath off the shirt (`air`); the ID card itself stays the picture's
  */
-const GOLD = { front: [[0.05, 1.215], [0.042, 1.17], [0.031, 1.12], [0.02, 1.07], [0.01, 1.025], [0.003, 1.0]] as const, air: 0.006, thick: 0.004, wide: 0.009 };
+const GOLD = { front: [[0.0525, 1.224], [0.042, 1.17], [0.031, 1.12], [0.02, 1.07], [0.01, 1.025], [0.003, 1.0]] as const, air: 0.008, thick: 0.004, wide: 0.009 };
 /** The glasses: two rims round the eyes, a bridge and the arms back to the ears */
-const SPECS = { x: 0.036, y: 1.372, z: 0.118, a: 0.026, b: 0.019, thick: 0.006, wide: 0.005, wrap: 0.3 };
+const SPECS = { x: 0.032, y: 1.3595, z: 0.121, a: 0.0245, b: 0.015, thick: 0.006, wide: 0.005, wrap: 0.3 };
 
 /** The torso's own surface: the front (+1) or the back (-1) at `x` across, at height `y`, from the lofted rings */
 function torsoZ(x: number, y: number, side: 1 | -1): number {
@@ -260,7 +295,7 @@ function torsoZ(x: number, y: number, side: 1 | -1): number {
   while (i < rs.length - 2 && rs[i + 1][0] > y) i++;
   const t = Math.min(1, Math.max(0, (rs[i][0] - y) / (rs[i][0] - rs[i + 1][0])));
   const [cz, hw, hd] = [3, 2, 4].map((k) => lerp(rs[i][k], rs[i + 1][k], t));
-  const e = S.parts.torso.exp;
+  const e = S.torsoExp;
   const u = Math.min(1, Math.abs(x) / hw);
   return cz + side * hd * Math.pow(1 - Math.pow(u, e), 1 / e);
 }
@@ -285,7 +320,7 @@ function tube(
     const along = pts[Math.min(pts.length - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
     return { c, u: along.clone().cross(w).normalize(), v: w.clone().normalize(), hw: thick, hd: wide };
   });
-  loft(b, part, null, rings, seg, 2, (p) => p, () => [bone, bone, 0], caps, () => shade);
+  loft(b, part, rings, seg, 2, (p) => p, () => [bone, bone, 0], caps, () => shade);
 }
 
 function buildWardrobe(b: Built): void {
@@ -294,14 +329,14 @@ function buildWardrobe(b: Built): void {
   const flat = (cx: number, y: number, cz: number, hw: number, hd: number) => ({ c: v3(cx, y, cz), u: v3(1, 0, 0), v: v3(0, 0, 1), hw, hd });
   const same = (p: THREE.Vector3) => p;
 
-  // cap: the crown (open below: the head fills it), then the peak
-  loft(b, PART.cap, null, CAP_CROWN.map(([y, hw, hd]) => flat(0, y, CAP_Z, hw, hd)), 10, 2.2, same, toHead, [false, true], () => 1);
+  // cap: the crown (closed below, inside the head), then the peak
+  loft(b, PART.cap, CAP_CROWN.map(([y, hw, hd]) => flat(0, y, CAP_Z, hw, hd)), 10, 2.2, same, toHead, [true, true], () => 1);
   const pivot = v3(0, (CAP_PEAK.y[0] + CAP_PEAK.y[1]) / 2, 0.06);
   const tip = (p: THREE.Vector3) => p.sub(pivot).applyAxisAngle(v3(1, 0, 0), CAP_PEAK.tilt).add(pivot);
-  loft(b, PART.cap, null, CAP_PEAK.y.map((y) => flat(0, y, CAP_PEAK.z, CAP_PEAK.hw, CAP_PEAK.hd)), 12, 2.2, tip, toHead, [true, true], () => 0.72);
+  loft(b, PART.cap, CAP_PEAK.y.map((y) => flat(0, y, CAP_PEAK.z, CAP_PEAK.hw, CAP_PEAK.hd)), 12, 2.2, tip, toHead, [true, true], () => 0.72);
 
   // backpack: the bag on the back, then a strap over each shoulder down the chest, a breath off the shirt
-  loft(b, PART.backpack, null, PACK.map(([y, hw, hd]) => flat(0, y, PACK_Z, hw, hd)), 10, 3.2, same, toSpine, [true, true], () => 1);
+  loft(b, PART.backpack, PACK.map(([y, hw, hd]) => flat(0, y, PACK_Z, hw, hd)), 10, 3.2, same, toSpine, [true, true], () => 1);
   for (const s of [-1, 1] as const) {
     const x = s * STRAP.x;
     // over the shoulder, then down the chest, out a little towards the armpit, where it ends (as under the arm to the bag)
@@ -330,17 +365,16 @@ function buildWardrobe(b: Built): void {
 
   /** a flat card facing forward on the chest: two rings stacked along z, nearly square corners */
   const card = (part: number, x: number, y: number, hw: number, hh: number, z: number, deep: number, shade: number) =>
-    loft(b, part, null, [z, z + deep].map((cz) => ({ c: v3(x, y, cz), u: v3(1, 0, 0), v: v3(0, 1, 0), hw, hd: hh })), 8, 8, same, toSpine, [true, true], () => shade);
+    loft(b, part, [z, z + deep].map((cz) => ({ c: v3(x, y, cz), u: v3(1, 0, 0), v: v3(0, 1, 0), hw, hd: hh })), 8, 8, same, toSpine, [true, true], () => shade);
 
   // press badge: on the left chest (+x, the hero's left), a breath off the shirt at its most forward point
   const badgeZ = Math.max(...[-1, 0, 1].flatMap((i) => [-1, 1].map((j) => torsoZ(BADGE.x + i * BADGE.hw, BADGE.y + j * BADGE.hh, 1)))) + BADGE.air;
   card(PART.badge, BADGE.x, BADGE.y, BADGE.hw, BADGE.hh, badgeZ, BADGE.deep, 1);
 
-  // gold lanyard: round the side of the neck, then down the chest on each side, meeting at the clip over the ID
+  // gold lanyard: from under the collar down the chest on each side, in the green one's place, meeting at the clip over the ID
   for (const s of [-1, 1] as const) {
     const down = GOLD.front.map(([x, y]) => v3(s * x, y, torsoZ(s * x, y, 1) + GOLD.air));
-    const pts = [v3(s * 0.066, 1.262, 0.012), v3(s * 0.058, 1.246, 0.05), ...down];
-    tube(b, PART.lanyard, pts, v3(1, 0, 0), GOLD.thick, GOLD.wide, 4, HERO_BONE.spine, [true, true], 0.9);
+    tube(b, PART.lanyard, down, v3(1, 0, 0), GOLD.thick, GOLD.wide, 4, HERO_BONE.spine, [true, true], 0.9);
   }
   const clipZ = torsoZ(0, 0.995, 1) + GOLD.air;
   card(PART.lanyard, 0, 0.993, 0.009, 0.011, clipZ, 0.006, 1.25);
@@ -370,7 +404,7 @@ function buildPhone(b: Built): void {
   const same = (p: THREE.Vector3) => p;
   /** a rounded slab in the plane of `wide` and `long`, from `a` to `b` along the arm */
   const slab = (part: number, at: THREE.Vector3, a: number, bb: number, hw: number, hh: number, shade: number) =>
-    loft(b, part, null, [a, bb].map((t) => ({ c: at.clone().addScaledVector(down, t), u: wide, v: long, hw, hd: hh })), 10, 7, same, toPalm, [true, true], () => shade);
+    loft(b, part, [a, bb].map((t) => ({ c: at.clone().addScaledVector(down, t), u: wide, v: long, hw, hd: hh })), 10, 7, same, toPalm, [true, true], () => shade);
   slab(PART.phone, mid, -PHONE.deep / 2, PHONE.deep / 2, PHONE.hw, PHONE.hh, 1);
   // the screen, a breath proud of the face that looks back up the arm
   slab(PART.screen, mid, -PHONE.deep / 2 - 0.0016, -PHONE.deep / 2 + 0.001, PHONE.hw - 0.0035, PHONE.hh - 0.006, 1);
@@ -383,7 +417,7 @@ function buildPhone(b: Built): void {
   tube(b, PART.stick, [from, from.clone().lerp(to, 0.5), to], long, PHONE.rod, PHONE.rod, 6, HERO_BONE.palmP, [true, true], 0.9);
 }
 
-let cached: THREE.BufferGeometry | null = null;
+const cached: { full?: THREE.BufferGeometry; light?: THREE.BufferGeometry } = {};
 let cachedJoints: HeroJoints | null = null;
 
 export function heroJoints(): HeroJoints {
@@ -391,51 +425,51 @@ export function heroJoints(): HeroJoints {
   return cachedJoints;
 }
 
-/** The hero's body: non-indexed (each triangle carries its strip UVs; the strips wrap at the back), soles at 0, facing +Z, arms hanging */
-export function getHeroGeometry(): THREE.BufferGeometry {
-  if (cached) return cached;
+/**
+ * The hero's body: non-indexed (each triangle carries its strip UVs; the strips wrap at the back), soles at 0, facing +Z, arms hanging.
+ * `light` is the other players' body: the same shape with fewer points
+ */
+export function getHeroGeometry(light = false): THREE.BufferGeometry {
+  const kept = light ? cached.light : cached.full;
+  if (kept) return kept;
   const J = heroJoints();
-  const b: Built = { pos: [], src: [], part: [], strip: [], ring: [], col: [], tone: [], skin: [], index: [] };
+  const b: Built = { pos: [], src: [], part: [], strip: [], s: [], t: [], last: [], tone: [], skin: [], index: [] };
   const same = (p: THREE.Vector3) => p;
-  const P = S.parts;
+  const B = HERO_BONE;
 
-  // head and neck: the head bone above the neck, the spine below
-  loft(b, PART.head, 'head', HEAD_RINGS.map(horizontal), P.head.seg, P.head.exp, same, (p) => [HERO_BONE.spine, HERO_BONE.head, smooth(NECK_Y - 0.015, NECK_Y + 0.04, p.y)], P.head.caps);
-  // torso: the hips below the belt, the spine above (bends for a lean, turns against the legs)
-  loft(b, PART.torso, 'torso', TORSO_RINGS.map(horizontal), P.torso.seg, P.torso.exp, same, (p) => [HERO_BONE.hips, HERO_BONE.spine, smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.13, p.y)], P.torso.caps);
-  // arms, rings across the arm's own line
-  for (const side of [-1, 1] as const) {
-    const key: StripKey = side < 0 ? 'armR' : 'armL';
-    const rings = armData(side).rings as readonly Ring[];
-    const sh = J.pos[side < 0 ? HERO_BONE.armN : HERO_BONE.armP];
-    const elbow = J.pos[side < 0 ? HERO_BONE.foreN : HERO_BONE.foreP];
-    const turn = J.armTurn[side];
-    const place = (p: THREE.Vector3) => p.sub(sh).applyAxisAngle(v3(0, 0, 1), turn).add(sh);
-    const tubes = rings.map((r, i) => {
-      const next = rings[Math.min(rings.length - 1, i + 1)];
-      const prev = rings[Math.max(0, i - 1)];
-      const along = v3(next[1] - prev[1], next[0] - prev[0], 0).normalize();
-      return { c: v3(r[1], r[0], r[3]), u: v3(-along.y, along.x, 0), v: v3(0, 0, 1), hw: r[2], hd: r[4] };
-    });
-    const upper = side < 0 ? HERO_BONE.armN : HERO_BONE.armP;
-    const fore = side < 0 ? HERO_BONE.foreN : HERO_BONE.foreP;
-    // the elbow: the bend shares out over a few centimetres either side, measured in the bind pose
-    loft(b, PART.arm, key, tubes, P[key].seg, P[key].exp, place, (p) => [upper, fore, smooth(elbow.y + 0.03, elbow.y - 0.03, place(p.clone()).y)], P[key].caps);
-  }
-  // legs and shoes: the thigh above the knee, the shin (and the shoe) below
-  for (const side of [-1, 1] as const) {
-    const key: StripKey = side < 0 ? 'legR' : 'legL';
-    const rings = (side < 0 ? S.legs.right : S.legs.left) as readonly Ring[];
-    const thigh = side < 0 ? HERO_BONE.thighN : HERO_BONE.thighP;
-    const shin = side < 0 ? HERO_BONE.shinN : HERO_BONE.shinP;
-    loft(b, PART.leg, key, rings.map(horizontal), P[key].seg, P[key].exp, (p) => legPlace(side, p), (p) => [thigh, shin, smooth(KNEE_Y + 0.035, KNEE_Y - 0.035, p.y)], P[key].caps);
-  }
+  HERO_GRIDS.forEach((g, i) => {
+    if (light && g.lock && i % 2) return;
+    const side = g.p[0] < 0 ? -1 : 1;
+    // head and neck: the head bone above the neck, the spine below. The locks turn with the head
+    if (g.part === 'head') layGrid(b, g, g.lock ? PART.lock : PART.head, light, same, (p) => [B.spine, B.head, smooth(NECK_Y - 0.015, NECK_Y + 0.04, p.y)]);
+    // the shirt and the seat of the trousers: the hips below the belt, the spine above (bends for a lean, turns against the legs)
+    else if (g.part === 'torso' || g.part === 'hips' || g.part === 'id')
+      layGrid(b, g, g.part === 'id' ? (g.strip === 'green' ? PART.cord : PART.id) : g.part === 'hips' ? PART.leg : PART.torso, light, same, (p) => [B.hips, B.spine, smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.13, p.y)]);
+    else if (g.part === 'arm') {
+      const sh = J.pos[side < 0 ? B.armN : B.armP];
+      const elbow = J.pos[side < 0 ? B.foreN : B.foreP];
+      const turn = J.armTurn[side];
+      const place = (p: THREE.Vector3) => p.sub(sh).applyAxisAngle(v3(0, 0, 1), turn).add(sh);
+      // the elbow: the bend shares out over a few centimetres either side, measured in the bind pose
+      layGrid(b, g, PART.arm, light, place, (p) => [side < 0 ? B.armN : B.armP, side < 0 ? B.foreN : B.foreP, smooth(elbow.y + 0.03, elbow.y - 0.03, place(p.clone()).y)]);
+    } else {
+      // legs and shoes: the thigh above the knee, the shin and the shoe below. A shoe moves in with its ankle and stays flat on the ground
+      const thigh = side < 0 ? B.thighN : B.thighP;
+      const shin = side < 0 ? B.shinN : B.shinP;
+      const ankle = v3(((side < 0 ? S.legs.right : S.legs.left) as readonly Ring[]).reduce((best, r) => (Math.abs(r[0] - 0.09) < Math.abs(best[0] - 0.09) ? r : best))[1], 0.09, 0);
+      const slide = legPlace(side, ankle.clone()).x - ankle.x;
+      if (g.part === 'shoe') layGrid(b, g, PART.leg, light, (p) => p.setX(p.x + slide), () => [thigh, shin, 1]);
+      else layGrid(b, g, PART.leg, light, (p) => legPlace(side, p), (p) =>
+          // the top of the thigh gives way to the hips, so the seat bends round when he sits or runs and no edge stands out
+          p.y > KNEE_Y + 0.05 ? [B.hips, thigh, smooth(0.735, 0.6, p.y)] : [thigh, shin, smooth(KNEE_Y + 0.035, KNEE_Y - 0.035, p.y)]);
+    }
+  });
   // the hat and its bobble, folded away unless worn
   const hatRing = (r: number, y: number) => ({ c: v3(0, y, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), hw: r, hd: r });
   const onHead = (p: THREE.Vector3) => p.applyMatrix4(HAT_PLACE);
   const toHead = (): [number, number, number] => [HERO_BONE.head, HERO_BONE.head, 0];
-  loft(b, PART.hat, null, HAT_RINGS.map(([r, y]) => hatRing(r, y)), 8, 2, onHead, toHead, [false, true], (i) => HAT_RINGS[i][2]);
-  loft(b, PART.hat, null, BOBBLE.map(([r, y]) => hatRing(r, y)), 6, 2, onHead, toHead, [true, true], () => 2);
+  loft(b, PART.hat, HAT_RINGS.map(([r, y]) => hatRing(r, y)), 8, 2, onHead, toHead, [false, true], (i) => HAT_RINGS[i][2]);
+  loft(b, PART.hat, BOBBLE.map(([r, y]) => hatRing(r, y)), 6, 2, onHead, toHead, [true, true], () => 2);
   buildWardrobe(b);
   buildPhone(b);
 
@@ -445,72 +479,49 @@ export function getHeroGeometry(): THREE.BufferGeometry {
   ig.setIndex(b.index);
   ig.computeVertexNormals();
   const nrm = ig.attributes.normal as THREE.BufferAttribute;
-  // the neck's rings face out from their own axis, tipped a little up (`NECK_LIFT`): averaged with the chin's underside they would tip down
-  // and shade the crease dark. The collar's edge (the torso's top ring) faces straight out, no rim lit round it; and the throat's skin in the
-  // collar's V (the front of the torso's top rings, `S.collar`) faces as the neck does, so neck and V take one light
+  // the neck and the throat's skin in the collar's V face straight out from the neck's own line, tipped a little up: one skin in one light,
+  // with no hard line where the neck goes into the shirt
   const out = new THREE.Vector3();
   const was = new THREE.Vector3();
-  for (let i = 0; i < b.ring.length; i++) {
-    const ring = b.ring[i];
-    const neck = b.strip[i] === 'head' && ring >= S.neck;
-    const collar = b.strip[i] === 'torso' && ring >= 0 && ring < S.collar;
-    if (!neck && !collar) continue;
-    const [, cx, hw, cz, hd] = (neck ? HEAD_RINGS : TORSO_RINGS)[ring];
-    out.set((b.src[i * 3] - cx) / (hw * hw), 0, (b.src[i * 3 + 2] - cz) / (hd * hd)).normalize();
-    const front = Math.max(0, out.z);
-    out.y = neck || ring > 0 ? NECK_LIFT : 0;
-    out.normalize();
-    // past the V's edges the torso's top keeps its own normals: the shoulders' slope takes the sun from above
-    const share = neck || ring === 0 ? 1 : smooth(0.35, 0.85, front);
+  for (let i = 0; i < b.part.length; i++) {
+    const [x, y, z] = [b.src[i * 3], b.src[i * 3 + 1], b.src[i * 3 + 2]];
+    const neck = b.part[i] === PART.head ? smooth(1.25, 1.238, y) : 0;
+    const throat = b.strip[i] === 'torso' && z > 0 ? smooth(1.165, 1.195, y) * smooth(0.06, 0.04, Math.abs(x)) : 0;
+    const share = Math.max(neck, throat);
+    if (!share) continue;
+    out.set(x, 0, z + 0.01).normalize().setY(0.35).normalize();
     was.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).lerp(out, share).normalize();
     nrm.setXYZ(i, was.x, was.y, was.z);
   }
-
   const n = b.index.length;
   const POS = new Float32Array(n * 3);
   const NRM = new Float32Array(n * 3);
   const UV = new Float32Array(n * 2);
-  const UV2 = new Float32Array(n * 2);
   const SHIRT = new Float32Array(n);
   const KIND = new Float32Array(n);
   const SI = new Uint16Array(n * 4);
   const SW = new Float32Array(n * 4);
   const A = S.atlas;
-  const sw = STRIPS.swatch;
+  const flat = (q: Strip): [number, number] => [(q.x + q.w / 2) / A, 1 - (q.y + q.h / 2) / A];
   for (let t = 0; t < n; t += 3) {
     const ids = [b.index[t], b.index[t + 1], b.index[t + 2]];
     const part = b.part[ids[0]];
     const key = b.strip[ids[0]];
-    // round each ring: a triangle across the back's seam takes column `seg` (s = 1) for its column-0 corners
-    const seg = key ? S.parts[key].seg : 1;
-    const cols = ids.map((i) => b.col[i]);
-    const wraps = cols.includes(0) && cols.includes(seg - 1);
-    const s = cols.map((c) => (c < 0 ? -1 : (wraps && c === 0 ? seg : c) / seg));
-    const ringS = s.filter((v) => v >= 0);
-    const mid = ringS.reduce((a, v) => a + v, 0) / Math.max(1, ringS.length);
-    const sOf = s.map((v) => (v < 0 ? mid : v));
-    const front = part === PART.torso && sOf.every((v) => v > 0.27 && v < 0.73);
+    // round each piece: a triangle across its seam takes the strip's far end (s = 1) for its first column's corners
+    const sOf = ids.map((i) => b.s[i]);
+    if (Math.max(...sOf) >= b.last[ids[0]]) sOf.forEach((v, k) => { if (v === 0) sOf[k] = 1; });
     for (let k = 0; k < 3; k++) {
       const i = ids[k];
       const o = t + k;
       POS.set([b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]], o * 3);
       NRM.set([nrm.getX(i), nrm.getY(i), nrm.getZ(i)], o * 3);
-      if (key) {
-        const st = STRIPS[key];
-        const ring = b.ring[i];
-        const tv = ring === -1 ? 0 : ring === -2 ? 1 : st.t![ring];
-        const uvIn = (q: Strip): [number, number] => [(q.x + sOf[k] * q.w) / A, 1 - (q.y + tv * q.h) / A];
-        UV.set(uvIn(st), o * 2);
-        UV2.set(uvIn(front ? STRIPS.torsoNoId : st), o * 2);
-      } else {
-        const c = part === PART.hat && b.tone[i] === 1 ? sw.red : sw.white;
-        UV.set([c[0], c[1]], o * 2);
-        UV2.set([c[0], c[1]], o * 2);
-      }
+      const st = key ? STRIPS[key] : null;
+      const uv = st ? [(st.x + sOf[k] * st.w) / A, 1 - (st.y + b.t[i] * st.h) / A] : flat(part === PART.hat && b.tone[i] === 1 ? STRIPS.red : STRIPS.white);
+      UV.set(uv, o * 2);
       // the shirt's own parts (the torso above the belt, the arms down to the cuff); the trousers (under the belt, down to the shoe); the hat
       const y = b.src[i * 3 + 1];
       const worn = KIND_OF[part];
-      SHIRT[o] = part === PART.torso ? smooth(HERO_HIP_Y + 0.02, HERO_HIP_Y + 0.06, y) : part === PART.arm ? smooth(rowY(640), rowY(600), y) : worn && worn > 3 ? b.tone[i] : 0;
+      SHIRT[o] = part === PART.torso ? 1 : part === PART.arm ? smooth(rowY(640), rowY(600), y) : worn && worn > 3 ? b.tone[i] : 0;
       KIND[o] = worn ?? (part === PART.torso ? 2 * (1 - SHIRT[o]) : part === PART.leg ? 2 * smooth(0.085, 0.12, y) : 0);
       SI.set([b.skin[i * 4], b.skin[i * 4 + 1], 0, 0], o * 4);
       SW.set([b.skin[i * 4 + 2], b.skin[i * 4 + 3], 0, 0], o * 4);
@@ -520,14 +531,14 @@ export function getHeroGeometry(): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.BufferAttribute(POS, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(NRM, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
-  g.setAttribute('uvAlt', new THREE.BufferAttribute(UV2, 2));
   g.setAttribute('shirtPart', new THREE.BufferAttribute(SHIRT, 1));
   g.setAttribute('partKind', new THREE.BufferAttribute(KIND, 1));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
   g.boundingSphere = new THREE.Sphere(v3(0, 0.75, 0), 1.0);
   ig.dispose();
-  cached = g;
+  if (light) cached.light = g;
+  else cached.full = g;
   return g;
 }
 
@@ -637,8 +648,8 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sharedUniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 uvAlt;\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nuniform float uPhone;\nuniform float uStick;\nuniform vec3 uStickReach;\nuniform float uCut;\nvarying float vShirtPart;\nvarying float vPartKind;\nvarying vec3 vRest;`)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = mix(vMapUv, (mapTransform * vec3(uvAlt, 1.0)).xy, uNoId);\n#endif\nvShirtPart = shirtPart;\nvPartKind = partKind;\nvRest = position;`)
+      .replace('#include <common>', `#include <common>\nattribute float shirtPart;\nattribute float partKind;\nuniform float uNoId;\nuniform float uHat;\nuniform vec4 uWear;\nuniform float uGoldOn;\nuniform float uPhone;\nuniform float uStick;\nuniform vec3 uStickReach;\nuniform float uCut;\nvarying float vShirtPart;\nvarying float vPartKind;\nvarying vec3 vRest;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\nvShirtPart = shirtPart;\nvPartKind = partKind;\nvRest = position;`)
       // the hat and each piece of the wardrobe, unless worn, fold to one point inside the head: no triangle is drawn
       .replace(
         '#include <begin_vertex>',
@@ -648,14 +659,15 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           vec3 fromHead = position - vec3(0.0, 1.375, 0.01);
           float crown = smoothstep(1.4, 1.45, position.y);
           float back = smoothstep(0.05, -0.02, position.z) * smoothstep(1.32, 1.37, position.y);
-          float hairy = max(crown, back);
+          // (not the ears, which stand at the sides below the hair)
+          float hairy = max(crown, back * (1.0 - step(0.058, abs(position.x)) * smoothstep(1.378, 1.366, position.y)));
           if (uCut < 1.5) transformed += normalize(fromHead) * 0.034 * hairy;
           else if (uCut < 2.5) transformed += vec3(0.0, 0.05, 0.022) * crown * smoothstep(-0.09, 0.07, position.z);
           else transformed -= normalize(fromHead) * 0.011 * hairy;
         }
-        float wornPiece = partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : partKind < 6.5 ? uWear.z : partKind < 7.5 ? uWear.w
+        float wornPiece = partKind < 2.8 ? (1.0 - uNoId) * (partKind > 2.72 ? 1.0 - uGoldOn : 1.0) : partKind < 3.5 ? uHat : partKind < 4.5 ? uWear.x : partKind < 5.5 ? uWear.y : partKind < 6.5 ? uWear.z : partKind < 7.5 ? uWear.w
           : partKind < 8.5 ? uGoldOn * (1.0 - uNoId) : partKind > 10.5 && partKind < 11.5 ? uPhone * uStick : uPhone;
-        if (partKind > 2.5 && wornPiece < 0.5) transformed = vec3(0.0, 1.32, 0.0);
+        if ((partKind > 2.5 && wornPiece < 0.5) || (partKind > 0.05 && partKind < 0.15 && uHat + uWear.x > 0.5)) transformed = vec3(0.0, 1.32, 0.0);
         // the phone rides out to the stick's end when the stick is out
         else if (partKind > 8.5 && (partKind < 10.5 || partKind > 11.5)) transformed += uStickReach * uStick;`
       );
@@ -720,7 +732,7 @@ export function createHeroMaterial(): THREE.MeshLambertMaterial & { userData: { 
           if (uHairMix > 0.0 && vRest.y > 1.27 && worn > 0.5) {
             // the hair: what is not skin on the head, but for the face's own (the brows, the eyes, the beard)
             float face = smoothstep(0.03, 0.06, vRest.z) * smoothstep(1.405, 1.394, vRest.y) * smoothstep(0.086, 0.07, abs(vRest.x));
-            float hair = (1.0 - smoothstep(0.004, 0.03, c.r - c.b)) * (1.0 - face) * smoothstep(1.29, 1.31, vRest.y);
+            float hair = (1.0 - smoothstep(0.012, 0.04, c.r - c.b)) * (1.0 - face) * smoothstep(1.29, 1.31, vRest.y);
             c = mix(c, uHair * clamp(pow(luma / 0.05, 0.65), 0.25, 2.4), hair * uHairMix);
           }
           // the wardrobe: one colour each, shaded by the piece's own value (the cap's peak, the straps); the glasses' frames are near black
@@ -757,7 +769,7 @@ export interface HeroRig {
 }
 
 /** One hero: the skinned mesh (one draw call) and its bones; pose it with poseHero() */
-export function createHeroRig(): HeroRig {
+export function createHeroRig(light = false): HeroRig {
   const J = heroJoints();
   const bones = J.pos.map(() => new THREE.Bone());
   bones.forEach((bone, i) => {
@@ -767,7 +779,7 @@ export function createHeroRig(): HeroRig {
     if (p >= 0) bones[p].add(bone);
   });
   const material = createHeroMaterial();
-  const mesh = new THREE.SkinnedMesh(getHeroGeometry(), material);
+  const mesh = new THREE.SkinnedMesh(getHeroGeometry(light), material);
   mesh.add(bones[0]);
   mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones));

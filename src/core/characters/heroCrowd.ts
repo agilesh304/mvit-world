@@ -87,7 +87,7 @@ export function remoteSelfieHand(out: THREE.Vector3, stick: boolean, faceY: numb
 
 let base: HeroRig | null = null;
 function baseRig(): HeroRig {
-  if (!base) base = createHeroRig();
+  if (!base) base = createHeroRig(true);
   return base;
 }
 

@@ -4817,14 +4817,16 @@ console.log('\n== Sit and chill ==');
   {
     const heroGeo = getHeroGeometry();
     const tris = heroTriangles();
-    const uvs = [heroGeo.attributes.uv.array, heroGeo.attributes.uvAlt.array].flatMap((a) => Array.from(a as Float32Array));
+    const lightGeo = getHeroGeometry(true);
+    const lightTris = lightGeo.attributes.position.count / 3;
+    const uvs = [heroGeo, lightGeo].flatMap((g) => Array.from(g.attributes.uv.array as Float32Array));
     const rig = createHeroRig();
     const atlasBytes = statSync('public/textures/hero-atlas.webp').size;
     const heroRigBytes = statSync('src/core/characters/heroRig.ts').size + statSync('src/core/characters/heroShape.ts').size;
     check(
-      'the hero is one skinned mesh with one material: one draw call, 800 to 2,800 triangles (body, Santa hat, wardrobe and the selfie phone, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
-      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 2800 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
-      `${tris} triangles, ${rig.bones.length} bones`
+      'the hero is one skinned mesh with one material: one draw call, up to 10,500 triangles for the player and under half of that for everyone else (body, Santa hat, wardrobe and the selfie phone, folded unless worn), a 12-bone skeleton, UVs inside the atlas',
+      rig.mesh.isSkinnedMesh && !Array.isArray(rig.mesh.material) && rig.mesh.geometry.groups.length === 0 && tris >= 800 && tris <= 10500 && lightTris < tris * 0.5 && rig.bones.length === 12 && uvs.every((v) => v > 0 && v < 1) && !rig.mesh.castShadow,
+      `${tris} triangles, ${lightTris} for the others, ${rig.bones.length} bones`
     );
     check('the hero atlas and its code stay under 300 KB together', atlasBytes + heroRigBytes < 300_000, `atlas ${(atlasBytes / 1024).toFixed(1)} KB + rig and shape ${(heroRigBytes / 1024).toFixed(1)} KB`);
     const base: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: false };
@@ -4861,7 +4863,7 @@ console.log('\n== Sit and chill ==');
     pool.end();
     const got = drawn.filter((r): r is NonNullable<typeof r> => r !== null);
     const mats = new Set(got.map((r) => r.mesh.material));
-    const sharing = got.every((r) => r.mesh.geometry === heroGeo && (r.mesh.material as THREE.MeshLambertMaterial).map === (got[0].mesh.material as THREE.MeshLambertMaterial).map && !r.mesh.castShadow && r.bones.length === 12);
+    const sharing = got.every((r) => r.mesh.geometry === lightGeo && (r.mesh.material as THREE.MeshLambertMaterial).map === (got[0].mesh.material as THREE.MeshLambertMaterial).map && !r.mesh.castShadow && r.bones.length === 12);
     const full = pool.visibleCount;
     pool.begin();
     pool.draw('peer-0', new THREE.Vector3(), 0, base, { shirt: '#fff', tint: 0, id: true, hat: false, wear: 0, look: 0 }, 2);
@@ -4909,7 +4911,7 @@ console.log('\n== Sit and chill ==');
         if (bone[i * 4] !== (k === 4 || k === 6 ? 2 : 1)) faults.push(`a piece ${k} vertex is not on its bone`);
         if (k === 4 && !(y > 1.36 && y < 1.5)) faults.push(`cap at y ${y.toFixed(3)}`);
         if (k === 5 && !(y > 0.78 && y < 1.26 && (z < -0.1 || Math.abs(x) > 0.06))) faults.push(`backpack at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}`);
-        if (k === 6 && !(y > 1.34 && y < 1.4 && z > -0.02)) faults.push(`glasses at y ${y.toFixed(3)}, z ${z.toFixed(3)}`);
+        if (k === 6 && !(y > 1.335 && y < 1.385 && z > -0.02)) faults.push(`glasses at y ${y.toFixed(3)}, z ${z.toFixed(3)}`);
         if (k === 7 && !(y > 1.07 && y < 1.13 && x > 0.03 && x < 0.082)) faults.push(`press badge at ${x.toFixed(3)}, ${y.toFixed(3)}`);
         if (k === 8 && !(y > 0.97 && y < 1.27 && Math.abs(x) < 0.085 && z > 0)) faults.push(`gold lanyard at ${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}`);
         if ((k === 7 || (k === 8 && y < 1.21)) && i % 2 === 0) chestAir = Math.min(chestAir, z - frontAt(x, y));

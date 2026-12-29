@@ -852,8 +852,8 @@ export function ogPrints(): { body: string; shader: string; poses: string } {
   rig.dispose();
   return { body: h.digest('hex').slice(0, 16), shader: sha(`${shader.vertexShader}\n${shader.fragmentShader}\n${m.customProgramCacheKey()}`), poses: sha(numbers.join('\n')) };
 }
-/** Taken on `feat/ride-alive` (d190956), before the girl and the neutral character came. Change them only with the OG himself, on the owner's word */
-const OG_PRINTS = { body: 'd166d522a0e978c3', shader: 'aa67077ba8b46adb', poses: '2f16a0895f16cf2d' } as const;
+/** Body and shader taken on `feat/hero-from-turnaround`, when the owner asked for the OG to be modelled again from the turnaround; the poses are still those of `feat/ride-alive` (d190956). Change them only with the OG himself, on the owner's word */
+const OG_PRINTS = { body: 'fd145ae6e816d566', shader: 'ef775ce723589316', poses: '2f16a0895f16cf2d' } as const;
 export function ogChecks(check: Check): void {
   const now = ogPrints();
   const moved = (Object.keys(OG_PRINTS) as Array<keyof typeof OG_PRINTS>).filter((k) => now[k] !== OG_PRINTS[k]);
