@@ -458,6 +458,30 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     col *= 1.0 - 0.34 * joint;
   }
   /** Painted concrete at the roadside: the paint is never clean, least of all by the ground */
+  /** The village road's tar (SLAB, seed 1): u off its middle, v along it. Wheels have polished two tracks a side, oil has dripped between them, holes were filled in darker, sand lies in from the edges, the lines are half worn away */
+  void shadeTar(inout vec3 col, vec3 detail, vec4 macro) {
+    float u = vSUv.x;
+    float v = vSUv.y;
+    float fw = fwidth(u) + 1e-4;
+    float fv = fwidth(v) + 1e-4;
+    vec4 rough = texture(uNoise, vec2(u * 0.11, v * 0.037));
+    col *= detail * (0.74 + 0.5 * macro.r);
+    float lane = abs(abs(u) - 1.5);
+    col *= 1.0 - 0.2 * exp(-pow((lane - 0.6) / 0.25, 2.0)) - 0.13 * exp(-pow(lane / 0.2, 2.0));
+    vec2 cell = vec2(step(0.0, u), floor(v / 7.0));
+    float h = cHash(cell + 11.0);
+    vec2 size = vec2(0.35 + 0.5 * cHash(cell + 5.0), 0.5 + 1.5 * cHash(cell + 7.0));
+    vec2 d = abs(vec2(abs(u) - 0.9 - 1.0 * cHash(cell + 2.0), fract(v / 7.0) * 7.0 - 3.5) + (rough.rg - 0.5) * 0.16) - size;
+    float hole = step(0.55, h) * (1.0 - smoothstep(-fw, fw, d.x)) * (1.0 - smoothstep(-fv, fv, d.y));
+    col = mix(col, vec3(0.05, 0.051, 0.055) * detail, hole * 0.72);
+    float seen = 1.0 - smoothstep(0.02, 0.09, fw);
+    float crack = (1.0 - smoothstep(0.0, 0.012 + fw * 0.25, abs(texture(uNoise, vec2(u * 0.3, v * 0.1)).g - 0.52))) * smoothstep(0.56, 0.7, texture(uNoise, vec2(u * 0.05 + 0.3, v * 0.021)).b);
+    col *= 1.0 - 0.36 * crack * seen;
+    float line = max(aaLine(abs(abs(u) - 2.72), 0.055, fw), aaLine(abs(u), 0.06, fw) * step(fract(v / 6.0), 0.4));
+    col = mix(col, vec3(0.7, 0.69, 0.64) * detail, line * (0.4 + 0.6 * smoothstep(0.36, 0.56, rough.b)) * (1.0 - hole));
+    float sand = smoothstep(2.62, 3.3, abs(u) + (rough.r - 0.5) * 1.5 + (macro.g - 0.5) * 0.5);
+    col = mix(col, vec3(0.42, 0.33, 0.21) * detail, sand * 0.9);
+  }
   void shadeStripe(inout vec3 col, vec3 detail, vec4 macro) {
     int kind = int(vSeed + 0.5);
     float at = kind == 0 ? vSUv.x / 0.92 : kind == 2 ? vSUv.x / 1.5 : (vSUv.x + vSUv.y * 0.95) / 0.98;
@@ -561,7 +585,7 @@ const SURFACE_COLOR = /* glsl */ `
     int sid = int(vSurf + 0.5);
     int layer = sid < 12 ? sid : (sid == ${SURF.FACADE} ? 1 : 0);
     #ifdef SURF_ROAD
-    if (sid == ${SURF.SLAB}) layer = ${SURF.CONCRETE};
+    if (sid == ${SURF.SLAB}) layer = vSeed > 0.5 ? ${SURF.ASPHALT} : ${SURF.CONCRETE};
     else if (sid >= ${SURF.STRIPE}) layer = ${SURF.PLASTER};
     #endif
     vec2 tileUv = vSUv;
@@ -646,7 +670,8 @@ const SURFACE_COLOR = /* glsl */ `
       sOcc = 0.62 + 0.38 * smoothstep(0.0, 0.7, vSWorld.y);
     #ifdef SURF_ROAD
     } else if (sid == ${SURF.SLAB}) {
-      shadeSlab(col, detail, macro);
+      if (vSeed > 0.5) shadeTar(col, detail, macro);
+      else shadeSlab(col, detail, macro);
       sBump = 0.01;
       sRough = 0.88;
     } else if (sid == ${SURF.STRIPE}) {

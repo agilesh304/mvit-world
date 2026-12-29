@@ -30,7 +30,8 @@ const LIES = { over: 1.34, up: { cycle: 0.12, scooter: 0.24, auto: 0.5, moto: 0.
  */
 export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) => {
   const bikes = useMemo(() => createBikeMesh(high), [high]);
-  const mounts = useMemo(() => createMountMesh(shadows), [shadows]);
+  // on Full the motorbikes, richer, are a call of their own; on Fast a call is dearer than the few corners it would save
+  const both = useMemo(() => (high ? [createMountMesh(shadows, true, ['scooter', 'auto', 'helmet']), createMountMesh(shadows, true, ['moto'])] : [createMountMesh(shadows, false)]), [shadows, high]);
   useEffect(
     () => () => {
       bikes.mesh.geometry.dispose();
@@ -40,11 +41,13 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
   );
   useEffect(
     () => () => {
-      mounts.mesh.geometry.dispose();
-      (mounts.mesh.material as THREE.Material).dispose();
-      mounts.mesh.dispose();
+      for (const { mesh } of both) {
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+        mesh.dispose();
+      }
     },
-    [mounts]
+    [both]
   );
   const shade = useMemo(() => createMountShade(), []);
   useEffect(
@@ -68,14 +71,15 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
 
   useFrame(({ camera }) => {
     let n = 0;
-    let m = 0;
+    const m = [0, 0];
     let o = 0;
     const lean = BIKE.parkedLean;
     const under = (kind: MountId, x: number, y: number, z: number, yaw: number, over = 0) => {
       if (o < SHADE_MAX && Math.hypot(x - camera.position.x, z - camera.position.z) < SHADE_SEEN) placeShade(shade, o++, kind, x, y, z, yaw, over);
     };
-    const put = (kind: MountKind, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, steer: number) => {
-      if (m < MOUNT_MAX && Math.hypot(x - camera.position.x, z - camera.position.z) < MOUNT_SEEN) placeMount(mounts, m++, kind, x, y, z, yaw, pitch, roll, steer);
+    const put = (kind: MountKind, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, steer: number, wheel = 0) => {
+      const w = high && kind === 'moto' ? 1 : 0;
+      if (m[w] < MOUNT_MAX && Math.hypot(x - camera.position.x, z - camera.position.z) < MOUNT_SEEN) placeMount(both[w], m[w]++, kind, x, y, z, yaw, pitch, roll, steer, wheel);
     };
     // the stands: three cycles side by side, leaning on their side stands; the scooter and the auto by the gate
     for (let i = 0; i < MOUNTS; i++) {
@@ -97,7 +101,7 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
         const r = bikeLive.ride;
         const { y, pitch, roll } = bikeLive.on ? bikeLive.body : { y: 0, pitch: 0, roll: kind === 'auto' ? 0 : -lean };
         if (kind === 'cycle') placeBike(bikes, n++, p.x, y, p.z, p.yaw, -roll, r.steer, r.wheel, r.crank, bikeLive.on ? 0 : 1, bikeLive.bike, pitch);
-        else put(kind, p.x, y, p.z, p.yaw, pitch, roll, bikeLive.on ? r.steer : 0.3);
+        else put(kind, p.x, y, p.z, p.yaw, pitch, roll, bikeLive.on ? r.steer : 0.3, r.wheel);
         // off the ground its shade stays on it
         under(kind, p.x, bikeLive.on && bikeLive.me.air > 0 ? mountGround().height(p.x, p.z) : p.y, p.z, p.yaw, bikeLive.on ? overAt(bikeLive.me.fall) : 0);
       }
@@ -117,7 +121,7 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
         const head = HEAD_ON_MOTO[p.card.style === 'boy' ? 'og' : 'figure'];
         put('helmet', at.x + Math.sin(at.yaw) * head.z, p.y + head.y, at.z + Math.cos(at.yaw) * head.z, at.yaw, 0, 0, 0);
       }
-      if (kind !== 'cycle') put(kind, at.x, p.y + up, at.z, at.yaw, 0, -(over * LIES.over || (p.ride || kind === 'auto' ? 0 : lean)), steer);
+      if (kind !== 'cycle') put(kind, at.x, p.y + up, at.z, at.yaw, 0, -(over * LIES.over || (p.ride || kind === 'auto' ? 0 : lean)), steer, p.ride ? p.rideParts.wheel : 0);
       else if (n < BIKE_MAX) placeBike(bikes, n++, at.x, p.y + up, at.z, at.yaw, p.ride ? over * LIES.over : lean, steer, p.ride ? p.rideParts.wheel : 0, p.ride ? p.rideParts.crank : 0, p.ride ? 0 : 1, paintOf(p.id));
     }
     bikes.mesh.count = n;
@@ -127,19 +131,22 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
     shade.count = o;
     shade.visible = o > 0;
     if (o > 0) shade.instanceMatrix.needsUpdate = true;
-    mounts.mesh.count = m;
-    mounts.mesh.visible = m > 0;
-    if (m > 0) {
+    both.forEach((mounts, w) => {
+      mounts.mesh.count = m[w];
+      mounts.mesh.visible = m[w] > 0;
+      if (!m[w]) return;
       mounts.mesh.instanceMatrix.needsUpdate = true;
       mounts.mount.needsUpdate = true;
       mounts.paint.needsUpdate = true;
-    }
+    });
   });
 
   return (
     <>
       <primitive object={bikes.mesh} />
-      <primitive object={mounts.mesh} />
+      {both.map(({ mesh }) => (
+        <primitive key={mesh.uuid} object={mesh} />
+      ))}
       <primitive object={shade} />
     </>
   );

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, type P3 } from '../world/geo';
 import { sharedUniforms } from '../world/materials';
+import { SHINE_PARS, shineUniforms } from './shine';
 import { OWN_PAINT } from './paint';
 import type { MountId } from './drive';
 
@@ -16,7 +17,7 @@ import type { MountId } from './drive';
  */
 const MOVE = { still: 0, bars: 1, swing: 2, knee: 3 } as const;
 const TINT = { none: 0, paint: 1, skin: 2, sleeve: 3 } as const;
-const FACE = { none: 0, dial: 1, mirror: 2 } as const;
+const FACE = { none: 0, dial: 1, mirror: 2, chrome: 3, gloss: 4 } as const;
 const BOTH = 2;
 const CYCLE = 3;
 const MOTO = 4;
@@ -64,10 +65,25 @@ export function cockpitGeometry(): THREE.BufferGeometry {
     b.pop();
   };
 
+  /** a rounded ring in the plane of its frame, `R` to the middle of its wire, squeezed upright by `flat` */
+  const ring = (R: number, r: number, seg: number, flat = 1) => {
+    const base = b.vertexCount;
+    const sides = 8;
+    for (let i = 0; i <= seg; i++) for (let k = 0; k <= sides; k++) {
+      const [a, t] = [(i / seg) * Math.PI * 2, (k / sides) * Math.PI * 2];
+      const d = R + Math.cos(t) * r;
+      b.vert([Math.cos(a) * d, Math.sin(a) * d * flat, Math.sin(t) * r], [Math.cos(t) * Math.cos(a), Math.cos(t) * Math.sin(a), Math.sin(t)], 0, 0);
+    }
+    for (let i = 0; i < seg; i++) for (let k = 0; k < sides; k++) {
+      const a = base + i * (sides + 1) + k;
+      b.tri(a, a + sides + 1, a + sides + 2).tri(a, a + sides + 2, a + 1);
+    }
+  };
+
   // ---------------------------------------------------------------- the scooter
   const S = { v: 0, move: MOVE.bars };
   // the headset: a broad painted cowl sloping away, narrower at the grips
-  part({ ...S, tint: TINT.paint }, () => {
+  part({ ...S, tint: TINT.paint, face: FACE.gloss }, () => {
     const rows: ReadonlyArray<readonly [number, number, number, number]> = [[-0.215, 0.026, 0.03, 0.012], [-0.16, 0.046, 0.062, 0.006], [-0.08, 0.06, 0.088, 0], [0, 0.064, 0.096, -0.002], [0.08, 0.06, 0.088, 0], [0.16, 0.046, 0.062, 0.006], [0.215, 0.026, 0.03, 0.012]];
     const n = 9;
     const at = (k: number, i: number): [P3, P3] => {
@@ -277,12 +293,16 @@ export function cockpitGeometry(): THREE.BufferGeometry {
 
   // ---------------------------------------------------------------- the motorbike
   const M = { v: MOTO, move: MOVE.bars };
-  // the bars: one black tube, wide and nearly flat, on two clamps
-  part({ ...M, hex: '#17191c' }, () => {
+  // the bars: one chrome tube, wide and nearly flat, on two clamps
+  part({ ...M, hex: '#c9ced2', face: FACE.chrome }, () => {
     for (const s of [1, -1]) {
       const t: P3[] = [[0, -0.012, -0.05], [s * 0.1, -0.01, -0.048], [s * 0.165, 0.006, -0.02], [s * 0.21, 0.004, 0.006]];
-      for (let i = 0; i < t.length - 1; i++) limb(t[i], t[i + 1], 0.0145, 0.0145, 8);
-      for (const p of t.slice(1, -1)) b.ellipsoid(p[0], p[1], p[2], 0.0147, 0.0147, 0.0147, 8, 4);
+      for (let i = 0; i < t.length - 1; i++) limb(t[i], t[i + 1], 0.0135, 0.0135, 12);
+      for (const p of t.slice(1, -1)) b.ellipsoid(p[0], p[1], p[2], 0.0136, 0.0136, 0.0136, 12, 6);
+    }
+  });
+  part({ ...M, hex: '#17191c' }, () => {
+    for (const s of [1, -1]) {
       b.box(s * 0.055, -0.04, -0.05, 0.03, 0.045, 0.036);
       // a box of switches by each grip
       b.box(s * 0.183, -0.014, 0.0, 0.032, 0.036, 0.034);
@@ -291,46 +311,63 @@ export function cockpitGeometry(): THREE.BufferGeometry {
   part({ ...M, hex: RUBBER }, () => {
     for (const s of [1, -1]) {
       const [a, c] = grip(s);
-      limb(a, c, 0.0225, 0.0215, 9, true);
-      limb(between(a, c, 0.0), between(a, c, 0.05), 0.029, 0.029, 9);
+      limb(a, c, 0.0215, 0.0205, 14, true);
+      limb(between(a, c, 0.0), between(a, c, 0.05), 0.029, 0.029, 14);
+      // ribs to hold on to
+      for (let i = 0; i < 7; i++) limb(between(a, c, 0.12 + i * 0.12), between(a, c, 0.16 + i * 0.12), 0.0236, 0.0236, 12);
+      // the brake's jar of oil and the clutch's cable, down past the lamp
+      if (s > 0) b.box(0.15, 0.016, -0.03, 0.05, 0.03, 0.036);
+      b.bar([s * 0.2, 0.0, -0.035], [s * 0.15, -0.035, -0.1], 0.007, 5).bar([s * 0.15, -0.035, -0.1], [s * 0.1, -0.11, -0.12], 0.007, 5);
     }
   });
-  part({ ...M, hex: STEEL }, () => {
+  part({ ...M, hex: '#d2d7da', face: FACE.chrome }, () => {
     for (const s of [1, -1]) {
       const [a, c] = grip(s);
-      limb(between(a, c, 0.98), between(a, c, 1.06), 0.0245, 0.021, 9, true);
+      limb(between(a, c, 0.98), between(a, c, 1.06), 0.0245, 0.021, 14, true);
       b.bar([s * 0.19, 0.012, -0.03], [s * 0.26, 0.004, -0.05], 0.013, 5).bar([s * 0.26, 0.004, -0.05], [s * 0.355, -0.008, -0.01], 0.011, 5);
       // the forks' tops through the bridge
-      limb([s * 0.085, -0.07, -0.085], [s * 0.085, -0.03, -0.08], 0.021, 0.021, 10, true);
+      limb([s * 0.085, -0.07, -0.085], [s * 0.085, -0.03, -0.08], 0.021, 0.021, 16, true);
     }
     b.box(0, -0.066, -0.075, 0.23, 0.016, 0.06);
   });
   // the clock: one big round one in a chrome ring, on the back of the lamp
-  part({ ...M, hex: DARK }, () => b.ellipsoid(0, -0.02, -0.15, 0.125, 0.105, 0.085, 16, 8).ellipsoid(0, 0.06, -0.085, 0.076, 0.062, 0.04, 16, 6));
-  part({ ...M, hex: '#dfe4e7' }, () => disc([0, 0.071, -0.0445], 0.0745, 0.0655, -0.5, 0, 26));
-  part({ ...M, face: FACE.dial }, () => disc([0, 0.0716, -0.0428], 0.0665, 0.0575, -0.5, 0, 26));
+  part({ ...M, tint: TINT.paint, face: FACE.gloss }, () => b.ellipsoid(0, -0.02, -0.15, 0.125, 0.105, 0.085, 28, 14));
+  part({ ...M, hex: DARK }, () => b.ellipsoid(0, 0.052, -0.098, 0.076, 0.062, 0.04, 28, 8));
+  // (its rim a rounded ring, so the light runs round it)
+  part({ ...M, hex: '#dfe4e7', face: FACE.chrome }, () => {
+    b.pushMatrix(new THREE.Matrix4().compose(new THREE.Vector3(0, 0.071, -0.0445), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, 0)), new THREE.Vector3(1, 0.88, 1)));
+    ring(0.0715, 0.0055, 36);
+    b.pop();
+  });
+  part({ ...M, face: FACE.dial }, () => disc([0, 0.0716, -0.0428], 0.0685, 0.0595, -0.5, 0, 36));
   // two small lights under it: neutral, and the high beam
   part({ ...M, hex: '#3fd07a' }, () => b.ellipsoid(-0.03, 0.0, -0.066, 0.0055, 0.0055, 0.004, 6, 4));
   part({ ...M, hex: '#5aa7ff' }, () => b.ellipsoid(0.03, 0.0, -0.066, 0.0055, 0.0055, 0.004, 6, 4));
   // round mirrors on long stalks
-  part({ ...M, hex: STEEL }, () => {
-    for (const s of [1, -1]) b.bar([s * 0.185, 0.014, -0.01], [s * 0.225, 0.1, -0.04], 0.0095, 6).bar([s * 0.225, 0.1, -0.04], [s * 0.275, 0.165, -0.045], 0.0095, 6);
+  part({ ...M, hex: '#cdd2d6', face: FACE.chrome }, () => {
+    for (const s of [1, -1]) {
+      const t: P3[] = [[s * 0.185, 0.014, -0.01], [s * 0.205, 0.06, -0.03], [s * 0.235, 0.108, -0.042], [s * 0.275, 0.15, -0.045]];
+      for (let i = 1; i < t.length; i++) limb(t[i - 1], t[i], 0.0048, 0.0048, 8);
+      b.push(s * 0.297 - s * 0.0042, 0.198, -0.034, -s * 0.2);
+      ring(0.0585, 0.0042, 36, 0.9);
+      b.pop();
+    }
   });
   part({ ...M, hex: DARK }, () => {
     for (const s of [1, -1]) {
       b.push(s * 0.297, 0.198, -0.052, -s * 0.2);
-      b.ellipsoid(0, 0, 0, 0.066, 0.06, 0.02, 16, 6);
+      b.ellipsoid(0, 0, 0, 0.0585, 0.0525, 0.02, 32, 6);
       b.pop();
     }
   });
   part({ ...M, face: FACE.mirror }, () => {
-    for (const s of [1, -1]) disc([s * 0.297 - s * 0.0042, 0.198, -0.0325], 0.0575, 0.0515, 0, -s * 0.2, 20);
+    for (const s of [1, -1]) disc([s * 0.297 - s * 0.0042, 0.198, -0.0325], 0.0575, 0.0515, 0, -s * 0.2, 36);
   });
   // the tank between the knees, its cap and its cream line: it stays where it is while the bars turn
   const T = { v: MOTO, move: MOVE.still };
-  part({ ...T, tint: TINT.paint }, () => {
+  part({ ...T, tint: TINT.paint, face: FACE.gloss }, () => {
     b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
-    b.ellipsoid(0, 0, 0, 0.135, 0.09, 0.24, 20, 12);
+    b.ellipsoid(0, 0, 0, 0.135, 0.09, 0.24, 32, 18);
     b.pop();
   });
   part({ ...T, hex: '#efe3c4' }, () => {
@@ -348,9 +385,9 @@ export function cockpitGeometry(): THREE.BufferGeometry {
     }
     b.pop();
   });
-  part({ ...T, hex: '#cfd4d8' }, () => {
+  part({ ...T, hex: '#cfd4d8', face: FACE.chrome }, () => {
     b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
-    b.cyl(0, 0.084, -0.02, 0.034, 0.03, 0.013, 16);
+    b.cyl(0, 0.084, -0.02, 0.034, 0.03, 0.013, 24);
     b.pop();
   });
 
@@ -424,7 +461,7 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.name = 'ride-cockpit';
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, { uRideSkyTop: sharedUniforms.uSkyTop, uRideSky: sharedUniforms.uSkyHorizon });
+    Object.assign(shader.uniforms, uniforms, shineUniforms, { uRideSkyTop: sharedUniforms.uSkyTop, uRideSky: sharedUniforms.uSkyHorizon });
     const TURN = `
       vec3 ridePos = position;
       vec3 rideNor = normal;
@@ -473,25 +510,28 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
         uniform vec3 uRideSkyTop;
         uniform vec3 uRideSky;
         varying vec3 vFace;
+        ${SHINE_PARS}
         float rideLit = 0.2;
         float rideHash(float n) { return fract(sin(n * 91.7) * 4375.5); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vFace.z > 1.5) {
+        if (vFace.z > 1.5 && vFace.z < 2.5) {
           // the mirror: the road running away behind you, trees either side, the sky above
           vec2 m = vFace.xy;
           vec3 look = mix(uRideSky, uRideSkyTop, smoothstep(0.1, 1.0, m.y));
           float far = 0.06 - m.y;
+          float day = mix(1.0, 0.1, uShineNight); // (behind you it is as dark as ahead)
           float bank = 0.16 + 0.32 * abs(m.x) + 0.08 * rideHash(floor(m.x * 9.0 + 4.0)) ;
-          if (m.y < bank) look = mix(vec3(0.10, 0.19, 0.08), vec3(0.17, 0.28, 0.11), rideHash(floor((m.x + 2.0) * 14.0)));
+          if (m.y < bank) look = mix(vec3(0.10, 0.19, 0.08), vec3(0.17, 0.28, 0.11), rideHash(floor((m.x + 2.0) * 14.0))) * day;
           if (far > 0.0) {
             float road = smoothstep(0.03, -0.03, abs(m.x) - (0.10 + far * 0.85));
             float line = step(abs(m.x), 0.012 + far * 0.035) * step(0.5, fract(0.45 / (far + 0.03) + uWay * 0.35));
-            look = mix(vec3(0.16, 0.26, 0.10), vec3(0.23, 0.235, 0.25), road);
-            look = mix(look, vec3(0.8), line * road);
+            look = mix(vec3(0.16, 0.26, 0.10), vec3(0.23, 0.235, 0.25), road) * day;
+            look = mix(look, vec3(0.8) * day, line * road);
           }
-          diffuseColor.rgb = look;
+          // the glass is a little brighter at its upper edge
+          diffuseColor.rgb = look + uRideSky * 0.12 * smoothstep(0.55, 1.0, m.y - m.x * 0.35);
           rideLit = 0.75;
-        } else if (vFace.z > 0.5) {
+        } else if (vFace.z > 0.5 && vFace.z < 1.5) {
           // the dial: a sweep of ticks, the needle, the boost as a green arc under it
           vec2 d = vFace.xy * vec2(1.55, 1.0) + vec2(0.0, 0.32);
           float r = length(d);
@@ -511,7 +551,16 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
           diffuseColor.rgb = look;
           rideLit = 0.95;
         }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * rideLit;');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * rideLit;
+        if (vFace.z > 2.5) {
+          vec3 toEye = normalize(vViewPosition);
+          vec4 shine = shineOf(normal, toEye);
+          if (vFace.z < 3.5) {
+            totalEmissiveRadiance += diffuseColor.rgb * shine.rgb * 0.85 + vec3(1.0, 0.93, 0.8) * shine.w * 1.6;
+            diffuseColor.rgb *= 0.25;
+          } else totalEmissiveRadiance += shine.rgb * (0.05 + 0.55 * shineEdge(normal, toEye)) + vec3(1.0, 0.93, 0.8) * shine.w * 0.9;
+        }`);
   };
   material.customProgramCacheKey = () => 'ride-cockpit';
   material.userData.uniforms = uniforms;

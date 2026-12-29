@@ -517,22 +517,24 @@ for (const m of Object.values(bikeTiers)) m.count = BIKE_STAND.count + 1;
 // The scooter and the auto anyone can take (world/mountMesh.ts) and the shade under every one: one call each, drawn only near one, but the player and the others
 // ride them anywhere: counted in every view, on both settings. What a ride leaves on the road (ride/rideMarks.ts) and its bars take the place of calls already
 // counted: riding, the body's own shadow is not drawn, and in first person neither is the body
-const mountBudget = createMountMesh(true).mesh;
+const mountTiers = { full: createMountMesh(true, true, ['scooter', 'auto', 'helmet']).mesh, fast: createMountMesh(true, false).mesh };
+// on Full the motorbikes are a call of their own (BikeLayer.tsx)
+const motoBudget = createMountMesh(true, true, ['moto']).mesh;
 const mountShadeBudget = createMountShade();
-Object.assign(mountBudget, { count: 3, visible: true });
+for (const m of [mountTiers.full, mountTiers.fast, motoBudget]) Object.assign(m, { count: 3, visible: true });
 Object.assign(mountShadeBudget, { count: MOUNTS + 1, visible: true });
 {
   const marks = createMarks().mesh;
   const kit = readFileSync('src/core/characters/AvatarKit.tsx', 'utf8');
   const scene = readFileSync('src/core/ride/MountScene.tsx', 'utf8');
-  const quiet = [marks, mountBudget, mountShadeBudget].every((m) => m.isMesh && !m.castShadow && m.children.length === 0);
+  const quiet = [marks, mountTiers.full, mountTiers.fast, motoBudget, mountShadeBudget].every((m) => m.isMesh && !m.castShadow && m.children.length === 0);
   check('a ride costs no more than the walk it replaces: its marks are one mesh, drawn while the rider\'s own shadow is not, its bars one more in place of the body, and none of it casts a shadow',
     quiet && /blob\.visible = [^;]*!\(bikeLive\.on && /.test(kit) && scene.includes('shot.current.showsPlayer = !first;') && scene.includes('const inside = first && arrived > 0;') && (scene.match(/<primitive /g) ?? []).length === 2);
 }
 // Santa's sleigh (seasons/christmas/sleighMesh.ts), Christmas: one call, never culled (it flies anywhere), so counted in every view; no shadow
 const sleighTiers = { full: createSleighMesh(true).mesh, fast: createSleighMesh(false).mesh };
 extras.add(sleighTiers.full, sleighTiers.fast);
-extras.add(steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, nyTiers.full, nyTiers.fast, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast, mountBudget, mountShadeBudget);
+extras.add(steam, beacon, restingPens, pattaniMesh, ...guardMeshes, guardCones, christmas.decor, nyTiers.full, nyTiers.fast, dogBudget, heldBudget, ptBudget, ringBudget, stoneBudget, stoneMarks, rainBudget, bikeTiers.full, bikeTiers.fast, mountTiers.full, mountTiers.fast, motoBudget, mountShadeBudget);
 if (VIP_ON) extras.add(sheruTiers.full, sheruTiers.fast);
 const avatarTris = trisOf(createAvatarMesh([MOCK_NPC_ROSTER[0].look])) + trisOf(createBlobMesh(1));
 const pose = { x: 0, z: 0, yaw: 0, stride: 0, phase: 0 };
@@ -572,6 +574,8 @@ for (const [tier, scene] of [['full detail', full], ['low-spec', low]] as const)
   sheruTiers.fast.visible = scene === low;
   bikeTiers.full.visible = scene === full;
   bikeTiers.fast.visible = scene === low;
+  mountTiers.full.visible = motoBudget.visible = scene === full;
+  mountTiers.fast.visible = scene === low;
   sleighTiers.full.visible = scene === full;
   sleighTiers.fast.visible = scene === low;
   nyTiers.full.visible = scene === full;
@@ -8710,7 +8714,8 @@ console.log('\n== The lobby of the main block ==');
   const wasView = { drone: detailView.drone, fast: detailView.fast, focus: detailView.focus.clone() };
   for (const [tier, scene] of [['Full', full], ['Fast', low]] as const) {
     const pick = <T,>(k: { full: T; fast: T }) => (scene === full ? [k.full, k.fast] : [k.fast, k.full]);
-    for (const k of [sheruTiers, bikeTiers, sleighTiers, nyTiers] as Array<{ full: THREE.Object3D; fast: THREE.Object3D }>) { const [on, off] = pick(k); on.visible = true; off.visible = false; }
+    for (const k of [sheruTiers, bikeTiers, mountTiers, sleighTiers, nyTiers] as Array<{ full: THREE.Object3D; fast: THREE.Object3D }>) { const [on, off] = pick(k); on.visible = true; off.visible = false; }
+    motoBudget.visible = scene === full;
     detailView.drone = false;
     detailView.fast = scene === low;
     const lobbyMesh = scene.group.children.find((o) => o.name === 'chunk-lobby') as THREE.Mesh;

@@ -7,8 +7,8 @@ import { POSTS } from './roadside';
  * The highway under a rider's wheels, on its own numbers (route.ts): what is tar, how high it is, and what stands in the way: the middle's kerb, the rails and
  * parapets, the barricades, the posts of the signs, and the hedge or the shops' footpath a long way out. Free ground everywhere else: nothing here steers, holds or pulls anybody. Pure
  */
-/** How far one can stray from the village road (its shops stand at the kerb), past the village, and from the service road */
-const STRAY = { shops: 5.2, fields: 9, service: 6.5 } as const;
+/** How far one can stray from the village road (its stalls and lamps stand at the kerb: lane.ts), past the village, and from the service road */
+const STRAY = { shops: 4.6, fields: 9, service: 6.5 } as const;
 const _a: Along = { s: 0, d: 0 };
 const _o: Off = { off: 0, x: 0, z: 0, at: 0 };
 const _p: Spot = { x: 0, z: 0, yaw: 0, gap: 0, y: 0 };

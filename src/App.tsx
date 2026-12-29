@@ -233,15 +233,15 @@ import { UpdatePill } from './ui/UpdatePill';
 import { MountHUD } from './ui/ride/MountHUD';
 import { SURE_FOR, sureHome } from './ui/ride/WayCard';
 import { outNow, outside } from './core/highway/outside';
+import { loadHighway } from './core/highway/prepare';
 
 /** The picture and the sounds of riding about the campus, its own chunk. Without it (a dead connection) one rides all the same, seen by the follow camera */
 const loadMountScene = () => import('./core/ride/MountScene');
 const MountScene = lazy(() => loadMountScene().catch(() => ({ default: () => null })));
-/** The road past the Arch Gate and down NH332 (core/highway), its own chunk, fetched as soon as somebody stands by something to ride. Without it the gate stays shut */
-const loadHighway = () => import('./core/highway/HighwayLayer');
+/** The road past the Arch Gate and down NH332 (core/highway), its own chunk, fetched piece by piece once somebody rides or walks towards the arch (prepare.ts). Without it the gate stays shut */
 const HighwayLayer = lazy(() => loadHighway().catch(() => ({ default: () => null })));
 /** It is laid once a rider is this far south, or somebody on foot can see out through the open gap; and taken up again well north of that */
-const ROAD_FROM = { riding: 60, walking: 164, gone: 40 } as const;
+const ROAD_FROM = { riding: 60, walking: 164, gone: 40, soon: 112 } as const;
 /** Back from out there: just inside the Arch Gate, the campus ahead */
 /** Nothing near the player casts a shadow out there: the sun's map is left alone, drawn once over the empty land */
 const ROAD_SHADOW = { x: -39, z: 190, half: 30 } as const;
@@ -447,6 +447,7 @@ export function App() {
   const [riding, setRiding] = useState(false);
   /** The road past the arch is laid (HighwayLayer); 1 the player is out on it, 2 out of sight of the campus, which then rests but for its sky */
   const [roadOn, setRoadOn] = useState(false);
+  const [nearArch, setNearArch] = useState(false);
   const outOn = useStore(outNow);
   /** On foot at the open gap in the barricades: a word on whose road that is */
   const atGapRef = useRef(() => {});
@@ -1834,9 +1835,16 @@ export function App() {
   // next to one: its picture is fetched before anyone sits down
   useEffect(() => {
     if (!bikeHere) return;
-    loadMountScene().catch(() => {});
-    loadHighway().catch(() => {});
+    // (in a moment to spare: one often only walks past)
+    const go = () => void loadMountScene().catch(() => {});
+    if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 1200 });
+    else window.setTimeout(go, 200);
   }, [bikeHere]);
+  // the road out there, for whoever rides or walks on towards the arch: piece by piece (core/highway/prepare.ts)
+  const roadSoon = riding || nearArch;
+  useEffect(() => {
+    if (roadSoon) loadHighway(quality.highDetail).catch(() => {});
+  }, [roadSoon, quality.highDetail]);
   const endRide = (stop: RideStop) => {
     if (!bikeLive.on) return;
     // nobody is left standing on the highway: whatever ends a ride out there ends it back at the arch. Asked for (E, the button), it asks once more
@@ -3072,6 +3080,7 @@ export function App() {
       setAtWing(asleepRef.current || sleighLive.on ? null : wingAt(x, z));
       setTeaseSpot(asleepRef.current || sleighLive.on ? null : teaseNear(x, z));
       setRoadOn((was) => z > (bikeLive.on ? (was ? ROAD_FROM.gone : ROAD_FROM.riding) : was ? ROAD_FROM.walking - 30 : ROAD_FROM.walking) || outside.out);
+      setNearArch(z > ROAD_FROM.soon);
       // on foot by the open gap: whose road that is
       if (!bikeLive.on && !pillionLive.on && Math.hypot(x - GAP.x, z - GAP.z) < 5) atGapRef.current();
       setSoonSpot((was) => (asleepRef.current || sleighLive.on ? null : soonNear(x, z, was)));

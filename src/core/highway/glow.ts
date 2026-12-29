@@ -5,7 +5,7 @@ import { sharedUniforms } from '../world/materials';
  * The lights of the highway after dark, all in one additive call: the beam before your wheel, the lamps' pools on the tar, and the glow round each lamp and
  * each headlight that comes towards you. Nothing at all by day
  */
-export const GLOW_MAX = 72;
+export const GLOW_MAX = 100;
 export interface Glow {
   mesh: THREE.InstancedMesh;
   kind: THREE.InstancedBufferAttribute;

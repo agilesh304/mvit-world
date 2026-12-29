@@ -315,7 +315,8 @@ export function highwayChecks(check: Check): void {
       return Math.abs(Math.abs(d) - at(p.s).gap) < ROAD.half || (onBeside(p.s, d - 0.75) && onBeside(p.s, d + 0.75)) || offRoad(SERVICE, p.x, p.z).off < ROAD.service - 0.45 || offRoad(VILLAGE, p.x, p.z).off < ROAD.village;
     };
     for (const p of POSTS) if (wheels(p)) faults.push(`a post on a road at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
-    for (const p of [...PLANTS.trees, ...PLANTS.palms]) if (!clearOfRoads(p.x, p.z, 0.9) || inCampus(p.x, p.z)) faults.push(`a tree on the road or in the campus at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+    // (those by the village road stand nearer to it, in the campus's own country, but past where a rider can get)
+    for (const p of [...PLANTS.trees, ...PLANTS.palms]) if (p.lane ? offRoad(VILLAGE, p.x, p.z).off < 7.4 || roadGround().room(p.x, p.z) > -0.4 : !clearOfRoads(p.x, p.z, 0.9) || inCampus(p.x, p.z)) faults.push(`a tree on the road or in the campus at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
     if (!LAMPS.length || LAMPS.some((s) => s < ENDS.from || s > ENDS.to)) faults.push('the lamps');
     check('what is drawn of it is whole and light, and no tree stands on a road', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `${CHUNKS} pieces of ${(tris / CHUNKS).toFixed(0)} triangles, at most ${most}, Fast ${((plain / tris) * 100).toFixed(0)}% of it; ${TOWN.houses.length} shops and houses, ${PLANTS.trees.length} trees, ${PLANTS.palms.length} palms, ${LAMPS.length} lamps`);
   }
@@ -340,8 +341,11 @@ export function highwayChecks(check: Check): void {
     // the page: the road is a file of its own, fetched near the gate; the campus's own code knows only whether it is there
     const faults: string[] = [];
     const app = readFileSync('src/App.tsx', 'utf8');
-    if (!app.includes("import('./core/highway/HighwayLayer')")) faults.push('not loaded by itself');
-    for (const f of all('src').filter((q) => !q.includes('/highway/'))) for (const [line, from] of readFileSync(f, 'utf8').matchAll(/^import .*from '[^']*\/highway\/(\w+)';/gm)) if (from !== 'outside' && !line.startsWith('import type')) faults.push(`${f} pulls in ${from}`);
+    const prepare = readFileSync('src/core/highway/prepare.ts', 'utf8');
+    if (!prepare.includes("import('./HighwayLayer')") || /^import (?!type)/m.test(prepare)) faults.push('not loaded by itself');
+    // walking past the scooter by the Main Gate must not lay five kilometres of road (it stopped a phone for half a second)
+    if (/\[bikeHere\]/.test(app) && /loadHighway[\s\S]{0,40}\n  \}, \[bikeHere\]/.test(app)) faults.push('laid for whoever only walks past a scooter');
+    for (const f of all('src').filter((q) => !q.includes('/highway/'))) for (const [line, from] of readFileSync(f, 'utf8').matchAll(/^import .*from '[^']*\/highway\/(\w+)';/gm)) if (from !== 'outside' && from !== 'prepare' && !line.startsWith('import type')) faults.push(`${f} pulls in ${from}`);
     // only on the motorbike is a helmet worn, and always there
     const kinds: MountId[] = ['cycle', 'scooter', 'auto', 'moto'];
     if (!/helmetOn\.set\(ownKind\(\) === 'moto'\)/.test(app) || kinds.length !== 4) faults.push('the helmet');

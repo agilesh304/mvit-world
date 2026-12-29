@@ -905,7 +905,11 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
       if (Math.abs(box.min.y) > 0.02 || box.max.z - box.min.z > DRIVE_SPECS[kind].length + 0.45 || box.max.x - box.min.x > DRIVE_SPECS[kind].width + 0.45) faults.push(`${kind}: drawn ${(box.max.x - box.min.x).toFixed(2)} x ${(box.max.z - box.min.z).toFixed(2)} from ${box.min.y.toFixed(2)}`);
     });
     const size = tris(mounts.mesh.geometry);
-    if (size > 5200) faults.push(`${size} triangles for the three and the helmet`);
+    const lean = createMountMesh(false, false).mesh.geometry;
+    // (the motorbike is drawn by itself, so a scooter does not carry its spokes: BikeLayer.tsx)
+    if (size > 8200 || tris(lean) > 4300) faults.push(`${size} triangles for the three and the helmet, ${tris(lean)} on Fast`);
+    lean.dispose();
+    if (tris(createMountMesh(false, true, ['scooter', 'auto', 'helmet']).mesh.geometry) > 1400) faults.push('a scooter carries the motorbike');
     mounts.mesh.geometry.dispose();
     (mounts.mesh.material as THREE.Material).dispose();
     shade.geometry.dispose();

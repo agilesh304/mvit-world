@@ -170,7 +170,8 @@ export const ROUND_GARDEN = { x: 6.6, z: 122.5, r: 3.9 };
 /** Plain clumps of trees [x, z, size], solid low shapes in the ground's own mesh: no leaf cards, so nothing to blend on a phone */
 export const CLUMPS: Array<[number, number, number]> = [
   // the belt between the main road and the hospital
-  [-64, 172, 1.7], [-71, 180, 1.6], [-79, 170, 1.7], [-89, 178, 1.8], [-99, 169, 1.6], [-110, 180, 1.7], [-120, 169, 1.5], [-133, 180, 1.8], [-147, 170, 1.6], [-160, 182, 1.7], [-101, 187, 1.4], [-60, 183, 1.5],
+  // (by the wall itself stand the highway's own, real ones: core/highway/lane.ts)
+  [-64, 172, 1.7], [-79, 170, 1.7], [-89, 175, 1.7], [-99, 169, 1.6], [-110, 176, 1.6], [-120, 169, 1.5], [-133, 176, 1.7], [-147, 170, 1.6], [-160, 176, 1.6],
   // and between it and the college
   [0, 160, 1.7], [11, 152, 1.6], [22, 156, 1.8], [33, 150, 1.6], [45, 153, 1.7], [56, 147, 1.6], [68, 148, 1.8], [80, 142, 1.6], [92, 146, 1.5], [-9, 151, 1.7], [-8, 164, 1.6], [-14, 166, 1.4],
   // the college's garden, seen over the avenue's wall

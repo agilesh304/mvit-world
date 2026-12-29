@@ -1,5 +1,6 @@
 import { clearOfRoads, dice, inCampus } from './clear';
 import { ENDS, LENGTH, OPENINGS, PER_METRE, ROAD, SERVICE, SLIP, VILLAGE, along, at, isOpen, offRoad, railOff, roadAt, sideLimit } from './route';
+import { LANE_TREES } from './lane';
 import { SHOPS_FROM, TOWN } from './town';
 
 /**
@@ -74,6 +75,8 @@ export interface Plant {
   scale: number;
   turn: number;
   tint: number;
+  /** by the village road (lane.ts) */
+  lane?: true;
 }
 export const PLANTS: { trees: readonly Plant[]; palms: readonly Plant[] } = (() => {
   const [trees, palms]: [Plant[], Plant[]] = [[], []];
@@ -115,6 +118,8 @@ export const PLANTS: { trees: readonly Plant[]; palms: readonly Plant[] } = (() 
       (random() < 0.3 ? palms : trees).push(q);
     }
   }
+  // those that shade the way from the gate, in the campus's own country
+  for (const { palm, ...q } of LANE_TREES) (palm ? palms : trees).push({ ...q, lane: true });
   const order = (p: Plant, q: Plant) => p.s - q.s;
   return { trees: trees.sort(order), palms: palms.sort(order) };
 })();
