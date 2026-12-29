@@ -1,9 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-29 (Production: `main` `da2fda0`, deployment `d3a3924b`, room Worker `c50d9e20`; roll back to `10b8ca1e`. Parked: `feat/main-block-floors`). Update this file at the end of every session._
+_Last updated: 2026-12-30 (Production: `main` `da2fda0`, deployment `d3a3924b`, room Worker `c50d9e20`; roll back to `10b8ca1e`. Parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-29 (latest): the bike's view, the auditorium and the surroundings: SHIPPED to Production on the user's word**, after their test of `feat-pov-and-surroundings` on their phone.
+- **2026-12-30 (latest): START HERE. Where things stand, and the Main Gate to lobby lag. Docs only: no code changed, nothing deployed.**
+  - **Production:** `main` `da2fda0`, deployment **`d3a3924b`**, room Worker `c50d9e20`. **Roll back to `10b8ca1e`** (`10b8ca1e-e764-4d7d-996c-94db41672a67`) in the Cloudflare dashboard. Commits on `main` after `da2fda0` are handoffs only.
+  - **Main Gate to lobby lag: measured, not fixed.** Production's build, headless, 390x844, Fast (`lowspec=1`), processor slowed 4 times, two walks from the gate (z 12) through the doors (z -15); one went on to z -25.
+    - Most of the walk is steady: median frame 17 ms, 95th percentile 33 ms, nothing fetched on the way.
+    - **The repeated hitches are near the lobby:** one frame of 50 to 67 ms at about (-1, -9.5), on the way up to it, and one or two of 50 to 67 ms at about (-0.4, -15), in the doorway. Both walks had both.
+    - **No single culprit in the profile.** Those frames hold a normal draw, React and other library work, and 15 to 41 ms the profiler only calls "(program)", which is browser or graphics driver time. No safe quick fix came out of it, so none was made.
+    - The 283 ms frame at the end of each run is the profiler stopping, not the game.
+    - **Not measured:** Full quality, shadow redraws on the walk (the game's own meter showed one of about 300 ms, during loading), night against day, and a real phone's graphics chip. The lag the user feels may be in any of these.
+  - **Next for the lag, in this order:**
+    1. Ask which phone, Fast or Full, day or night, and whether it is a jerk at one spot or slow all the way.
+    2. Repeat the walk on Full and log each shadow redraw with its position.
+    3. In `src/core/world/campusScene.ts`, log on the two hitch frames what changes: the lobby's `reach` (18 on Fast, 26 on Full), `updateLobby`, the night doorway light's shader swap, and shader or buffer counts in `renderer.info`. These are suspects from reading the code, not proven causes.
+    4. If one is confirmed, spread that work over several frames or do it during warm-up. Then a Preview, and Production only on the user's word.
+    - Measuring tip: the camera turns with the player, so held keys walk in a curve. Steer by the direction actually travelled, and start at `&at=0,16,0` to miss the gate pier.
+  - **Left open:**
+    - The auditorium's inside: needs a clip from inside.
+    - The engine's sound does not follow the revs; the new sounds have not been listened to.
+    - The scooter still has painted mirrors.
+    - The unfinished building and the blue and grey blocks are placed by eye.
+    - `preview` is one release behind (`3603240`): bring it up to `main` before new work there. `feat/main-block-floors` stays parked.
+  - **New Year's Eve watch:** chat reports (`chat_devices.blocked`). To slow the chat without a deploy, set the `chat` row of `app_config` to `{"enabled": true, "slow": 3}`. Telemetry and the live room share one daily request limit.
+- **2026-12-29 (earlier): the bike's view, the auditorium and the surroundings: SHIPPED to Production on the user's word**, after their test of `feat-pov-and-surroundings` on their phone.
   `feat/pov-and-surroundings` (`633ad79`) merged into `main` as **`da2fda0`**, no conflicts; tsc clean, verify 877 PASS, 0 FAIL, build clean on `main`. **Production deployment `d3a3924b`**, serving `index-D5UiHR-q.js`. `origin/main` pushed.
   **To go back: roll back to `10b8ca1e`** (`10b8ca1e-e764-4d7d-996c-94db41672a67`) in the Cloudflare dashboard. `preview` was not asked for and stays at `3603240`; bring it up before the next work there.
   - **Read-only checks on Production** (headless, every request that is not a GET stopped, `?solo=1`): 918 votes on 31 cards before and after, none missing; `/ops` 200 and noindex, its data 401 without the passcode; all three seasons on `auto`; the chat switch on; the ride link does nothing; with the date moved past midnight (IST) going into Dec 30, "2027" shines over the tower. No page errors.
