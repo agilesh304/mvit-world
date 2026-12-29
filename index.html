@@ -6,8 +6,9 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>MVIT World</title>
-    <meta name="description" content="Walk around Manakula Vinayagar Institute of Technology in 3D, hang out at Small Canteen, dodge PT Sir, and squad up in 4v4 Ground League." />
+    <title>MVIT World — Explore the MVIT Puducherry Campus in 3D</title>
+    <meta name="description" content="Explore the MVIT Puducherry campus in 3D, free in your browser. Walk Manakula Vinayagar Institute of Technology, meet friends and play 4v4 Ground League." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <!-- Link previews (WhatsApp, X, Discord, LinkedIn): absolute URLs on the main site. The picture is made by `npm run og` (scripts/og-cover.mjs) -->
     <link rel="canonical" href="https://mvit-world.pages.dev/" />
     <meta property="og:type" content="website" />
@@ -20,12 +21,12 @@
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The MVIT Main Gate at golden hour, the Buddha courtyard and the Red Glass Tower behind it, with the title MVIT World" />
+    <meta property="og:image:alt" content="The MVIT courtyard and the Red Glass Tower lit up at night, with the title MVIT World" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="MVIT World — 3D Campus Explorer &amp; Ground League" />
     <meta name="twitter:description" content="Walk around Manakula Vinayagar Institute of Technology in 3D, hang out at Small Canteen, dodge PT Sir, and squad up in 4v4 Ground League." />
     <meta name="twitter:image" content="https://mvit-world.pages.dev/og-cover.jpg" />
-    <meta name="twitter:image:alt" content="The MVIT Main Gate at golden hour, the Buddha courtyard and the Red Glass Tower behind it, with the title MVIT World" />
+    <meta name="twitter:image:alt" content="The MVIT courtyard and the Red Glass Tower lit up at night, with the title MVIT World" />
     <!-- Structured data for search engines: matches the visible title and description above. WebSite gives Google the site name -->
     <script type="application/ld+json">
       {
@@ -35,21 +36,22 @@
         "@type": "WebSite",
         "@id": "https://mvit-world.pages.dev/#website",
         "name": "MVIT World",
-        "alternateName": ["MVIT Walk Around", "MVIT World Campus Explorer"],
-        "url": "https://mvit-world.pages.dev/"
+        "alternateName": ["MVIT Walk Around", "mvit-world.pages.dev"],
+        "url": "https://mvit-world.pages.dev/",
+        "inLanguage": "en"
       },
       {
-        "@type": "VideoGame",
+        "@type": ["VideoGame", "WebApplication"],
         "@id": "https://mvit-world.pages.dev/#game",
         "name": "MVIT World",
         "alternateName": "MVIT World — 3D Campus Explorer & Ground League",
-        "description": "Walk around Manakula Vinayagar Institute of Technology in 3D, hang out at Small Canteen, dodge PT Sir, and squad up in 4v4 Ground League.",
+        "description": "Explore the MVIT Puducherry campus in 3D, free in your browser. Walk Manakula Vinayagar Institute of Technology, meet friends and play 4v4 Ground League.",
         "url": "https://mvit-world.pages.dev/",
         "image": "https://mvit-world.pages.dev/og-cover.jpg",
         "inLanguage": "en",
         "genre": ["Exploration", "Multiplayer", "Simulation"],
         "gamePlatform": "Web browser",
-        "applicationCategory": "Game",
+        "applicationCategory": "GameApplication",
         "operatingSystem": "Any",
         "playMode": ["SinglePlayer", "MultiPlayer"],
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
@@ -71,11 +73,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <!-- Favicons: the vector mark public/favicon.svg (triangle, sunset, bold M; transparent), and PNGs rendered from it by `npm run favicons`
-         (scripts/favicons.mjs). Browsers that read SVG take it first; the rest, and Google Search, take the PNGs or the .ico -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+         (scripts/favicons.mjs). The PNGs come first: Google Search does not read SVG icons. Keep these addresses as they are -->
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/x-icon" sizes="48x48" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <!-- Fonts are self-hosted (public/fonts/, SIL OFL 1.1, variable woff2 from Google Fonts, latin + latin-ext): no third-party request, so
          they load for crawlers and on networks that block Google's font host. The latin faces the boot screen paints with are preloaded -->
@@ -122,6 +125,9 @@
       .boot-ribbon { position: absolute; left: 50%; top: 134px; transform: translateX(-50%) skewX(-12deg); padding: 3px 14px; border: 2px solid #ff4fa8; background: #1b1238;
         font: 800 12px/1.2 'DM Sans', system-ui, sans-serif; letter-spacing: 0.22em; white-space: nowrap; }
       .boot-ribbon span { display: inline-block; transform: skewX(12deg); }
+      .boot-name { margin: 0; font: 800 22px/1.2 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif; color: #fff; }
+      .boot-about { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: #c9d2d6; }
+      .boot-about a { color: #ffd75a; }
       .boot-bar { width: min(320px, 74vw); height: 8px; border-radius: 999px; background: #ffffff1a; overflow: hidden; box-shadow: inset 0 0 0 1px #ffd75a44; }
       .boot-fill { width: 6%; height: 100%; background: linear-gradient(90deg, #a3173a, #c22349 45%, #ffd75a); transition: width 300ms ease; box-shadow: 0 0 12px #ffd75a88; }
       .boot-note { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: min(340px, 84vw); text-align: center; }
@@ -132,7 +138,8 @@
     </style>
   </head>
   <body class="m-0 overflow-hidden bg-[#cfe4ee] text-[#1c2328] antialiased select-none">
-    <div id="boot" role="progressbar" aria-label="Loading MVIT Walk Around" aria-valuemin="0" aria-valuemax="100" aria-valuenow="6">
+    <!-- The name and the line under it are what a crawler without WebGL sees of this page: keep them real, visible text -->
+    <div id="boot">
       <div class="boot-logo" aria-hidden="true">
         <div class="boot-sun"></div>
         <div class="boot-tri"></div>
@@ -140,7 +147,9 @@
         <div class="boot-ribbon"><span>WALK AROUND</span></div>
       </div>
       <div class="boot-note">
-        <div class="boot-bar"><div class="boot-fill" id="boot-fill"></div></div>
+        <h1 class="boot-name">MVIT World</h1>
+        <p class="boot-about">Explore the Manakula Vinayagar Institute of Technology campus in Puducherry in 3D. <a href="/about">About the game</a></p>
+        <div class="boot-bar" id="boot-bar" role="progressbar" aria-label="Loading MVIT World" aria-valuemin="0" aria-valuemax="100" aria-valuenow="6"><div class="boot-fill" id="boot-fill"></div></div>
         <div class="boot-pct" id="boot-pct">Loading campus</div>
         <div class="boot-tip" id="boot-tip"></div>
       </div>
@@ -149,8 +158,8 @@
       // The app moves the bar through its stages (scripts, world, first picture); between them it creeps on, so it never stands still
       (function () {
         var shown = 6, goal = 22, done = false;
-        var fill = document.getElementById('boot-fill'), root = document.getElementById('boot');
-        function draw() { fill.style.width = shown.toFixed(1) + '%'; root.setAttribute('aria-valuenow', String(Math.round(shown))); }
+        var fill = document.getElementById('boot-fill'), root = document.getElementById('boot'), bar = document.getElementById('boot-bar');
+        function draw() { fill.style.width = shown.toFixed(1) + '%'; bar.setAttribute('aria-valuenow', String(Math.round(shown))); }
         var id = setInterval(function () { if (done) return; shown += Math.max(0.15, (goal - shown) * 0.08); if (shown > goal + 6) shown = goal + 6; if (shown > 97) shown = 97; draw(); }, 120);
         window.__boot = {
           stage: function (p) { if (!done) goal = Math.max(goal, Math.min(96, p)); },
@@ -161,7 +170,7 @@
     </script>
     <noscript>
       <main>
-        <h1>MVIT World — 3D Campus Explorer &amp; Ground League</h1>
+        <h2>MVIT World needs JavaScript</h2>
         <p>MVIT World is a free browser game where you walk around Manakula Vinayagar Institute of Technology (MVIT), Puducherry, in 3D:
           hang out at Small Canteen and APJ Space, dodge PT Sir, and squad up in 4v4 Ground League.</p>
         <p>Turn on JavaScript to play. Made by <a href="https://agilesh-portfolio.pages.dev/">Agilesh S</a>.</p>
