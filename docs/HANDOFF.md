@@ -1,9 +1,18 @@
 # Handoff
 
-_Last updated: 2026-12-29 (Production: `main` `e7f80ac`, deployment `0e0b9f9c`, room Worker `c50d9e20`. Nothing waiting on Preview; parked: `feat/main-block-floors`). Update this file at the end of every session._
+_Last updated: 2026-12-29 (Production: `main` `e7f80ac`, deployment `0e0b9f9c`, room Worker `c50d9e20`. Waiting on Preview for the user's test: `feat/chat-guard-arch`; parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-29 (latest): the highway, the open campus chat and its filter, the real weather and the visual pass: SHIPPED to Production on the user's word**, after their test of `feat-highway` on their phone (ride, headlight, rain, two-device chat).
+- **2026-12-29 (latest): chat pacing, the Main Gate lag, the Arch road and a new motorbike. On Preview only. Branch `feat/chat-guard-arch` off `main` `740f6b7`, commits `ba7db8f` (chat pacing, alone) and `06e92f5` (the rest), deployment `c4872b88`, https://feat-chat-guard-arch.mvit-world.pages.dev.**
+  Asked for as a run while the user was out. `main`, Production, `preview`, the votes, `/ops`, the room Worker, SQL, secrets, the season calendar and the New Year switch on Dec 30 are as they were. Nothing pushed to GitHub.
+  - **Try it:** `/?autospawn&ride=6&seen=chase` (on the bike inside the Arch, facing out); add `&time=16:30` or `&time=19:45` for day or night.
+  - **Chat pacing (`ba7db8f`, can ship by itself):** `PACE` in `roomChat.ts` stretches the asking with the number on campus: 3,720 asks an hour in total with 10, 25 or 60 people, by the check. A brake without a deploy: the `chat` row of `app_config` = `{"enabled": true, "slow": 3}`. Not covered: the telemetry beats (some 60 requests an hour per player, part of `/ops`) and the live room's own allowance of up to 80,000 a day share the same 100,000.
+  - **Main Gate lag, the cause:** coming near the parked scooter or auto loaded and set up the whole 4.86 km highway in one go, half of it testing whether each plant stood clear of every road. Now the highway loads only when riding or near the Arch, and is laid piece by piece (`highway/prepare.ts`, `route.ts` `nearRoad`). Phone size, processor slowed 4 times: worst frame 533 ms before, 33 to 34 ms now, median 17 ms (the slow frame at the very end of a run is the profiler stopping).
+  - **Arch to highway** (`highway/lane.ts`): worn tar, tea stall, fruit cart, kiosk, coconut stall, bus shelter, people, cows, lamps, wires, trees, wall flowers. No names on the shops. 24 to 37 draw calls there.
+  - **Motorbike** (`ride/motoMesh.ts`, `ride/shine.ts`): new model, turning wheels, paint and chrome that reflect the sky, a better cockpit; handling in `DRIVE_SPECS.moto`. 6,542 triangles on Full, 3,033 on Fast.
+  - **Checks:** tsc clean, verify 884 checks, 0 FAIL, build clean. Deployed page looked at headless on a phone size with writes blocked: no page errors. One load just after the deploy got 404 from `/api/config` and `/api/votes`; five loads after it were all 200 (most likely the deployment still spreading). Production still serves `index-BoH2ph9-.js`. **Not on a real phone, the sounds not listened to, no real chat line sent.**
+  - **Next, on the user's word:** they try it on their phone; then either `ba7db8f` alone or the whole branch goes into `main` and Pages.
+- **2026-12-29 (earlier): the highway, the open campus chat and its filter, the real weather and the visual pass: SHIPPED to Production on the user's word**, after their test of `feat-highway` on their phone (ride, headlight, rain, two-device chat).
   `feat/highway` merged into `main` as **`e7f80ac`**, no conflicts; tsc clean, verify 874 checks, 0 FAIL, build clean on `main`. **Production deployment `0e0b9f9c`**, serving `index-BoH2ph9-.js`. `origin/main` and `origin/preview` pushed, `preview` deployed (`926a0d54`).
   To go back: roll back to `29bdf81e` in the Cloudflare dashboard. Not touched: the room Worker, SQL, secrets, `/ops`, the season calendar.
   - **Decided by the user:** the OG character stays as he is (no subsurface light); the invitation keeps Dec 31, 11:30 PM IST.
