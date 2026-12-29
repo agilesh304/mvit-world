@@ -7,7 +7,7 @@ import { BIKE_PAINT, bikeLive, ownKind } from '../world/bicycle';
 import { createCockpit, placeCockpit, setCockpit } from './cockpitMesh';
 import { DRIVE_SPECS, type MountId } from './drive';
 import { mountGround } from './mount';
-import { barsOf, bodyOf, feelEvent, mountLens, newFeel, stepFeel } from './rideLens';
+import { barsOf, bodyOf, feelEvent, mountLens, newFeel, shake, stepFeel } from './rideLens';
 import { callOut, dialOf, kmh, loadRidePrefs, mountActs, mountHud, nextMountView, releaseRide, resetLook, rideCalls, rideLook, saveRidePrefs, stepLook, type MountView } from './rideLive';
 import { createMarks, dustOff, leaveMarks } from './rideMarks';
 import { createRideSound } from './rideSound';
@@ -46,6 +46,7 @@ const MountScene: FC<MountSceneProps> = ({ shadows, shirt, skin, view: asked, on
   horn.current = onHorn;
   const shot = useRef<CameraShot>({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 60, cut: true });
   const sway = useRef({ bob: 0, roll: 0 });
+  const lastMult = useRef(1);
 
   useEffect(() => {
     const s = createRideSound();
@@ -151,6 +152,30 @@ const MountScene: FC<MountSceneProps> = ({ shadows, shirt, skin, view: asked, on
         dustOff(marks, me.x, me.yf + 0.6, me.z, 6, 0.28, 0.7);
         feelEvent(f, e, calm);
       } else if (e.kind === 'boost') s?.boost();
+      // ---- out on the highway (core/highway)
+      else if (e.kind === 'near') {
+        s?.pass(e.side, (e.tier + 1) / 3, e.oncoming);
+        if (e.tier > 0 || e.oncoming) callOut({ ...e, points: 0 });
+        if (!calm) f.tip -= e.side * 0.014;
+        if (e.tier === 2) sfx.buzz(12);
+        if (e.mult > lastMult.current) sfx.streak(e.mult);
+        lastMult.current = e.mult;
+      } else if (e.kind === 'bump') {
+        if (me.fall <= 0) callOut({ kind: 'bump', vehicle: e.vehicle, free: true });
+        s?.bump();
+        sfx.buzz(60);
+        shake(f, 0.4, 1);
+        f.nodV -= 5;
+        lastMult.current = 1;
+      } else if (e.kind === 'toot') s?.toot(e.vehicle, e.side);
+      else if (e.kind === 'place') {
+        callOut({ kind: 'place', place: e.id });
+        s?.goal(1);
+      } else if (e.kind === 'finish') {
+        callOut({ kind: 'place', place: 'thiruvandarkoil' });
+        s?.goal(4);
+        sfx.buzz(40);
+      }
       else if (e.kind === 'horn') {
         s?.horn(kind);
         horn.current(kind);
@@ -196,7 +221,7 @@ const MountScene: FC<MountSceneProps> = ({ shadows, shirt, skin, view: asked, on
     const hud = mountHud.get();
     if (hud && o.hudAt > 0.12) {
       o.hudAt = 0;
-      const next = { kind, view: view.current, speed: kmh(me.speed), boost: Math.round(bikeLive.boost * 50) / 50, boosting: bikeLive.boosting };
+      const next = { kind, view: view.current, speed: kmh(me.speed, kind), boost: Math.round(bikeLive.boost * 50) / 50, boosting: bikeLive.boosting };
       if (next.speed !== hud.speed || next.boost !== hud.boost || next.boosting !== hud.boosting || next.view !== hud.view || next.kind !== hud.kind) mountHud.set(next);
     }
   }, -1);

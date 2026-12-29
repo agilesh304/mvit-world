@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { DistrictZone } from '../core/world/layout';
+import type { Weather } from '../core/weather/forecast';
 import type { ActivitySession } from '../core/activities/types';
 import type { ActivePerk } from '../core/canteen/perks';
 import type { CampusNPC } from '../core/npcs/mockRoster';
@@ -12,6 +13,8 @@ import { runLock, toggleRun } from '../core/controller/runToggle';
 import { useStore } from '../core/activities/store';
 import { nextCameraMode, type CameraMode } from '../core/controller/viewModes';
 import { MapPanel, MiniMap } from './CampusMap';
+import type { Graphics } from '../core/perf/quality';
+import { WEATHER_ICON } from './weatherIcon';
 import { FirstNudge } from './FirstNudge';
 import type { Playable } from '../core/world/playables';
 import { ActivityCard } from './ActivityCard';
@@ -30,6 +33,7 @@ import { IdChip } from './conduct/IdChip';
 import { PtWarningChip, type PtWarning } from './conduct/PtWarningChip';
 import { conductTier } from '../core/data/conduct';
 import type { WaveTarget } from '../core/presence/LiveLayer';
+import { RoomBadge } from './chat/RoomChat';
 import { useSheetFocus, useSheetFocused } from './hudFocus';
 import { actionSlot } from './actionSlot';
 
@@ -38,11 +42,15 @@ interface CampusHUDProps {
   onCycleCamera: () => void;
   visible: boolean;
   district: DistrictZone;
+  /** out on the highway: the plate names the road, not the campus's nearest corner */
+  onRoad?: boolean;
   /** in the main block's lobby: the place's name and the minimap follow */
   indoors: boolean;
   headingDeg: number;
   timeLabel: string;
-  lowSpec: boolean;
+  /** the weather over the campus (core/weather), null when there is no forecast */
+  weather: Weather | null;
+  graphics: Graphics;
   isTouchDevice: boolean;
   profile: PlayerProfile;
   progress: PlayerProgress;
@@ -66,6 +74,8 @@ interface CampusHUDProps {
   /** Selfie Mode (P), where it may start; absent where it may not */
   onSelfie?: () => void;
   /** the reaction bar (ui/SayBar.tsx), open or not (B) */
+  /** the room's open chat (ui/chat/RoomChat.tsx) */
+  onRoom?: () => void;
   onSay?: () => void;
   sayOpen?: boolean;
   /** a cycle's bell (H), while riding one (it takes the Selfie chip's place: no selfies on a cycle) */
@@ -75,7 +85,7 @@ interface CampusHUDProps {
   /** the view the button goes to, when it is not the walking one's next (riding: over the bars and from behind) */
   nextMode?: CameraMode;
   playerPosRef: React.MutableRefObject<{ x: number; y: number; z: number }>;
-  onToggleLowSpec: () => void;
+  onGraphics: (g: Graphics) => void;
   onTeleport: (district: DistrictZone) => void;
   onOpenProfileModal: () => void;
   onInspectNpc: (npc: CampusNPC) => void;
@@ -139,10 +149,12 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   onSelfie,
   visible,
   district,
+  onRoad = false,
   indoors,
   headingDeg,
   timeLabel,
-  lowSpec,
+  weather,
+  graphics,
   isTouchDevice,
   profile,
   progress,
@@ -159,13 +171,14 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
   wave,
   onWave,
   onChat,
+  onRoom,
   onSay,
   sayOpen = false,
   onBell,
   honks = false,
   nextMode,
   playerPosRef,
-  onToggleLowSpec,
+  onGraphics,
   onTeleport,
   onOpenProfileModal,
   onInspectNpc,
@@ -209,13 +222,17 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
       if (e.code === 'KeyF' && wave) onWave();
       if (e.code === 'KeyT' && wave?.kind === 'live') onChat();
       if (e.code === 'KeyP' && onSelfie) onSelfie();
+      if (e.code === 'KeyC' && onRoom) {
+        e.preventDefault();
+        onRoom();
+      }
       if (e.code === 'KeyB' && onSay) onSay();
       if (e.code === 'KeyH' && onBell) onBell();
       if (e.key === 'Escape') setMapOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie, onSay, onBell]);
+  }, [visible, onCycleCamera, wave, onWave, onChat, onSelfie, onRoom, onSay, onBell]);
 
   // The controls reminder leaves once the visitor has had time to read it, and does not come back
   useEffect(() => {
@@ -249,10 +266,17 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
               <circle r="2" fill="#14191d" />
             </svg>
             <div className="min-w-0 leading-tight">
-              <div className="hud-loc-title">{indoors ? copy.lobby.place : placeLabel(copy, district)}</div>
+              <div className="hud-loc-title">{onRoad ? copy.ride.highway.plate.title : indoors ? copy.lobby.place : placeLabel(copy, district)}</div>
               <div className="hud-loc-sub is-place">
                 <span>{timeLabel}</span>
-                <span> · {indoors ? copy.lobby.tagline : copy.places[district.id].tagline}</span>
+                {weather && (
+                  <span title={copy.weather.hint} data-weather={weather.kind}>
+                    {' '}
+                    · <span aria-hidden="true">{WEATHER_ICON[weather.kind]}</span> {weather.temp === null ? copy.weather.kinds[weather.kind] : `${weather.temp}°`}
+                    <span className="sr-only"> {copy.weather.kinds[weather.kind]}</span>
+                  </span>
+                )}
+                <span> · {onRoad ? copy.ride.highway.plate.line : indoors ? copy.lobby.tagline : copy.places[district.id].tagline}</span>
               </div>
             </div>
           </div>
@@ -364,6 +388,24 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
                 {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[H]</span>}
               </button>
             )}
+            {onRoom && (
+              <button
+                type="button"
+                data-ui-control="true"
+                onClick={(e) => {
+                  e.currentTarget.blur(); // or Space would press it again instead of jumping
+                  onRoom();
+                }}
+                aria-label={copy.chat.room.hint}
+                title={copy.chat.room.hint}
+                className={`relative ${isTouchDevice ? 'hud-quick-btn pointer-events-auto' : 'hud-chip pointer-events-auto w-[84px] justify-center px-0 sm:w-[136px] [@media(max-height:480px)]:w-[46px]'}`}
+              >
+                <span className="text-[16px] leading-none" aria-hidden="true">💬</span>
+                {!isTouchDevice && <span className="font-display font-extrabold uppercase [@media(max-height:480px)]:hidden">{copy.chat.room.button}</span>}
+                {!isTouchDevice && <span className="hud-keytag hidden sm:inline">[C]</span>}
+                <RoomBadge />
+              </button>
+            )}
             {onSay && (
               <button
                 type="button"
@@ -465,7 +507,7 @@ export const CampusHUD: React.FC<CampusHUDProps> = ({
         </div>
       </div>
 
-      {settingsOpen && <SettingsDrawer lowSpec={lowSpec} onToggleLowSpec={onToggleLowSpec} onClose={closeSettings} />}
+      {settingsOpen && <SettingsDrawer graphics={graphics} onGraphics={onGraphics} onClose={closeSettings} />}
 
       {mapOpen && (
         <MapPanel

@@ -9,6 +9,7 @@ import { useCopy } from '../copy/VibeContext';
 import type { CampusNPC } from '../npcs/mockRoster';
 import { crowd, setMyPose } from './campusNet';
 import { isMuted, mutedCards } from '../chat/chatClient';
+import { saidByMe, saidOver } from '../chat/roomChat';
 import { BELL, BUMP, GIFT_ACT, HOP_ACT, LAST_ACT, ME, NY_CHEER_ACT, NY_CHEERS, NY_CRACKER_ACT, NY_LANTERN_ACT, NY_WISHES, PHRASE, PHRASES, QUICK_LINES, SAY_SECONDS, SNAP_FLASH, packPose, type LivePerson, type SnapState } from './crowd';
 import { nyYear } from '../../seasons/newYear/schedule';
 import { nyLocal } from '../../seasons/newYear/bridge';
@@ -131,6 +132,14 @@ const EMOTE_HEARD = 12;
 /** Another player's cycle bell carries this far */
 const BELL_HEARD = 24;
 
+/** What this one has just said in the campus chat, if nobody else on campus wears the same name and department: a line is never hung on the wrong head */
+const roomWords = (p: LivePerson): string => {
+  const said = saidOver(p.card);
+  if (!said) return '';
+  for (const q of crowd.people.values()) if (q !== p && !q.away && q.card.name === p.card.name && q.card.dept === p.card.dept) return '';
+  return said;
+};
+
 interface LiveLayerProps {
   liveNpcPositionsRef: React.MutableRefObject<Array<{ npc: CampusNPC; x: number; z: number }>>;
   onNear: (target: WaveTarget | null) => void;
@@ -154,6 +163,8 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
   const t = useCopy().person;
   /** the player's own reaction while its bubble is up: its code and count */
   const [reaction, setReaction] = useState<{ code: number; turn: number } | null>(null);
+  /** the player's own last line in the campus chat */
+  const [told, setTold] = useState('');
   const s = useRef({ clock: 0, key: '', near: '', emote: '' });
   useEffect(() => () => onNear(null), [onNear]);
 
@@ -172,7 +183,10 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
     }
     steerGreeting();
     steerEmote(liveNpcPositionsRef.current, camera.position);
-    setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState(), ownKind(), bikeLive.me.fall > 0));
+    // further down the highway than the room carries places (`readPose`, 400 units) they would stand frozen where they left its reach: there they are put out of everyone's sight instead
+    const gone = Math.abs(livePlayer.x) > 396 || Math.abs(livePlayer.z) > 396;
+    if (gone) setMyPose(packPose(398, 0, 398, 0, false, false));
+    else setMyPose(packPose(livePlayer.x, livePlayer.y - PLAYER_REST_HEIGHT, livePlayer.z, liveBody.yaw, santaHat.get(), liveBody.sit > 0.5, snapNow(), liveSeat, bikeLive.on, pillionLive.on, sleighLive.on ? sleighLive.seat : -1, nyLocal.sparkler, emoteState(), ownKind(), bikeLive.me.fall > 0));
     for (const [id, g] of groups.current) {
       const p = crowd.people.get(id);
       if (p) g.position.set(p.x, p.y + 1.85, p.z);
@@ -190,7 +204,8 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
       s.current.emote = mineNow;
       setReaction(mineNow ? { code: playerEmote.code, turn: playerEmote.turn } : null);
     }
-    const key = around.map((p) => `${p.id}${p.card.name}${p.card.dept}${p.saidAgo < SAY_SECONDS ? p.said : ''}${reacts(p) ? `e${p.emote}${p.emoteTurn}` : ''}${p.snapOn ? 's' : ''}${p.snapAgo < SNAP_FLASH ? `f${p.snapShots}` : ''}`).sort().join();
+    setTold(saidByMe());
+    const key = around.map((p) => `${roomWords(p)}${p.id}${p.card.name}${p.card.dept}${p.saidAgo < SAY_SECONDS ? p.said : ''}${reacts(p) ? `e${p.emote}${p.emoteTurn}` : ''}${p.snapOn ? 's' : ''}${p.snapAgo < SNAP_FLASH ? `f${p.snapShots}` : ''}`).sort().join();
     if (key !== s.current.key) {
       s.current.key = key;
       setTags(around);
@@ -227,7 +242,7 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
         >
           <Html center zIndexRange={[8, 0]} pointerEvents="none">
             <span className={`name-plate relative${isMuted(p.card) ? ' is-muted' : ''}`}>
-              {isMuted(p.card) ? null : reacts(p) ? <Bubble key={`${p.emote}${p.emoteTurn}`} text={emoteWord(t, p.emote, santa)} /> : p.saidAgo < SAY_SECONDS && <Bubble text={actLine(t, p.said, p.mount)} />}
+              {isMuted(p.card) ? null : reacts(p) ? <Bubble key={`${p.emote}${p.emoteTurn}`} text={emoteWord(t, p.emote, santa)} /> : p.saidAgo < SAY_SECONDS ? <Bubble text={actLine(t, p.said, p.mount)} /> : roomWords(p) && <Bubble key={roomWords(p)} text={roomWords(p)} />}
               {p.snapOn && <span key={p.snapAgo < SNAP_FLASH ? `flash${p.snapShots}` : 'up'} className={`name-plate-snap${p.snapAgo < SNAP_FLASH ? ' is-flash' : ''}`} aria-hidden>📸</span>}
               <span className="name-plate-dot" style={{ backgroundColor: p.card.colour }} />
               <span className="font-semibold">{p.card.name}</span>
@@ -236,10 +251,10 @@ export const LiveLayer: React.FC<LiveLayerProps> = ({ liveNpcPositionsRef, onNea
           </Html>
         </group>
       ))}
-      {(mine || reaction) && !framing && (
+      {(mine || reaction || told) && !framing && (
         <group ref={own}>
           <Html zIndexRange={[9, 0]} pointerEvents="none">
-            {reaction ? <Bubble key={reaction.turn} text={emoteWord(t, reaction.code, santa)} /> : mine && <Bubble text={actLine(t, mine.act, ownKind())} />}
+            {reaction ? <Bubble key={reaction.turn} text={emoteWord(t, reaction.code, santa)} /> : mine ? <Bubble text={actLine(t, mine.act, ownKind())} /> : <Bubble key={told} text={told} />}
           </Html>
         </group>
       )}

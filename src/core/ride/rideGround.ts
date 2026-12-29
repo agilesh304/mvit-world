@@ -98,7 +98,7 @@ export function createGround(o: { solids: readonly Solid[]; paved: ReadonlyArray
   const trunks = grid<{ x: number; z: number; r: number }>();
   for (const s of o.solids) {
     // the ground itself, and everything overhead
-    if (s.y1 <= 0.05 || s.y0 > HEAD) continue;
+    if (s.y1 <= 0.05 || s.y0 > HEAD || s.tag === 'feet') continue;
     const shape = shapeOf(s.pts, s.y1);
     const to = s.y1 <= CLIMB ? kerbs : walls;
     const m = to === walls ? REACH : 0;

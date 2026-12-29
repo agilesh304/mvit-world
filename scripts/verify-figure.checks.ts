@@ -751,7 +751,7 @@ export function figureCampusChecks(check: Check): void {
     const said: string[] = [];
     for (const style of FIGURE_STYLES) {
       rig.dress({ look: baseSpec(style), style, shirt: '#2d6a9f' });
-      for (const kind of ['cycle', 'scooter', 'auto'] as const) {
+      for (const kind of ['cycle', 'scooter', 'auto', 'moto'] as const) {
         const seat = SEATS[kind];
         let miss = 0;
         let slip = 0;

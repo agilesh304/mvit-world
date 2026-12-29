@@ -6,6 +6,7 @@ import { FINISH, LOBBY_LIGHT } from './build/mainBlock/lobbyPlan';
 import { HANGING_FRAME, HANGING_GLSL, LOBBY_GLSL } from './lobbyShade';
 import { COLLEGE } from './south/avenue';
 import { CINE } from '../../teaser/cine';
+import { roofUv } from '../weather/roofs';
 import { STONES, SURFACE_LAYERS, SURFACE_TILE_METRES, getFoliageAtlas, getLobbyMap, getNoiseTexture, getRailingTexture, getSurfaceArray } from './surfaces';
 
 /**
@@ -35,6 +36,12 @@ export const sharedUniforms = {
   uCloud: { value: 0.5 },
   /** low-lying haze, the film's look only (`WorldPalette.lowAir`) */
   uLowAir: { value: 0 },
+  /** the weather (core/weather): how wet the ground is, 0 dry .. 1; how hard it rains; a storm's far flash behind the clouds */
+  uWet: { value: 0 },
+  uRain: { value: 0 },
+  uFlash: { value: 0 },
+  /** how high the topmost surface stands over every spot of the campus (weather/roofs.ts), once it has rained */
+  uRoof: { value: null as THREE.Texture | null },
   uNoise: { value: null as THREE.Texture | null },
   /** the main block's lobby, its light seen from above (mainBlock/lobbyLight.ts) */
   uLobbyMap: { value: null as THREE.Texture | null },
@@ -61,6 +68,8 @@ export function applyPaletteToUniforms(p: WorldPalette): void {
   u.uHaze.value = p.haze;
   u.uCloud.value = p.cloudCover;
   u.uLowAir.value = p.lowAir;
+  u.uWet.value = p.wet;
+  u.uRain.value = p.rain;
 }
 
 /** The windows' wake alone (palette.ts `windowWakeAt`), for the live clock between palette builds */
@@ -185,22 +194,28 @@ export const LOBBY_REACH = 42;
  * What a surface material is for. One shader wore every surface on campus, and every pixel paid for all of it: a phone's GPU sets aside registers
  * for the whole program, whichever branch a pixel takes, so a road at the gazebo paid for the lobby's lamps and terrazzo.
  * - `ground`: only what lies on the ground (`SURF_GROUND`): no windows, facades, panels or lamps. `groundGlow`: with the lobby's light on it
+ * - `road`: the same and the highway's own three (slabs, painted stripes, house fronts), which nothing on campus wears
  * - `campus`: every surface, the lobby behind its glass plainly lit
  * - `porch`: with the lobby's light falling out over it as well
  * - `block`: with the lobby's shell in full (`LOBBY_SHELL`), the dearest of them by far, to draw and to compile
  */
-export type SurfaceUse = 'campus' | 'porch' | 'block' | 'ground' | 'groundGlow';
+export type SurfaceUse = 'campus' | 'porch' | 'block' | 'ground' | 'groundGlow' | 'road';
 const SURFACE_DEFINES: Record<SurfaceUse, readonly string[]> = {
-  campus: [], porch: ['LOBBY_GLOW'], block: ['LOBBY_GLOW', 'LOBBY_SHELL'], ground: ['SURF_GROUND'], groundGlow: ['SURF_GROUND', 'LOBBY_GLOW'],
+  campus: [], porch: ['LOBBY_GLOW'], block: ['LOBBY_GLOW', 'LOBBY_SHELL'], ground: ['SURF_GROUND'], groundGlow: ['SURF_GROUND', 'LOBBY_GLOW'], road: ['SURF_GROUND', 'SURF_ROAD'],
 };
 /** Every surface the `ground` materials draw: verify holds the ground chunk to it */
 export const GROUND_SURFACES: readonly number[] = [SURF.PAINT, SURF.PLASTER, SURF.GRASS, SURF.ASPHALT, SURF.CONCRETE, SURF.BRICK, SURF.PAVER, SURF.LEAF, SURF.EARTH, SURF.GLOSS];
+/** And what the highway's may */
+export const ROAD_SURFACES: readonly number[] = [...GROUND_SURFACES, SURF.SLAB, SURF.STRIPE, SURF.HOUSE];
 
 const SURFACE_FRAGMENT_PARS = /* glsl */ `
   ${SURFACE_VARYINGS}
   uniform vec3 uWindowGlow;
   uniform float uWindowWake;
   uniform vec3 uLampGlow;
+  uniform float uWet;
+  uniform float uRain;
+  uniform sampler2D uRoof;
   ${COMMON_GLSL}
   ${HAZE_GLSL}
   ${ARRAY_GLSL}
@@ -211,6 +226,50 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
   float sOcc;
   vec3 sEmissive;
   vec3 sTilt;
+  float sLeafy;
+  float sPool;
+  float sMirror; // how much of the sky a wet floor shows seen flat: blocks and trees stand in the rest of it
+
+  /** Rings of drops on standing water: the slope of the surface at this spot */
+  vec2 dropRings(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 o = vec2(cHash(cell + 1.7), cHash(cell + 8.3)) * 0.6 + 0.2;
+    vec2 d = fract(p) - o;
+    float r = length(d);
+    float k = fract(uTime * (0.8 + 0.5 * o.x) + o.y * 7.0);
+    return d / max(r, 0.01) * sin((r - k * 0.45) * 42.0) * smoothstep(0.1, 0.0, abs(r - k * 0.45)) * (1.0 - k);
+  }
+  /** Rain on the ground: under open sky it darkens what soaks it up, lies as a film on what does not, and stands in the hollows */
+  void soak(inout vec3 col, int sid) {
+    vec3 n = normalize(vSNormal);
+    float up = smoothstep(0.7, 0.96, n.y);
+    float roof = texture(uRoof, ${roofUv('vSWorld.xz')}).r;
+    float wet = uWet * (1.0 - smoothstep(0.3, 1.0, roof - vSWorld.y));
+    bool soft = sid == ${SURF.GRASS} || sid == ${SURF.LEAF};
+    col *= 1.0 - wet * (soft ? 0.16 : mix(0.1, sid == ${SURF.GLOSS} ? 0.14 : 0.46, up));
+    if (soft || up * wet < 0.02) return;
+    vec2 at = texture(uNoise, vSWorld.xz * 0.031 + 0.21).rb;
+    float hollow = at.x * 0.7 + at.y * 0.45 - sHeight * 0.1;
+    sPool = smoothstep(0.62 - 0.1 * wet, 0.7 - 0.08 * wet, hollow) * up * smoothstep(0.3, 0.7, wet);
+    col *= 1.0 - 0.38 * sPool;
+    sGlass = max(sGlass, up * wet * mix(sid == ${SURF.EARTH} ? 0.006 : 0.013, 0.08, sPool));
+    sRough = mix(sRough, mix(0.42, 0.07, sPool), up * wet);
+    sMirror = mix(1.0, mix(0.34, 0.6, sPool), up * wet);
+    sBump *= 1.0 - 0.92 * sPool;
+    sTilt = vec3(0.0);
+    if (uRain > 0.0) {
+      float near = smoothstep(16.0, 5.0, distance(vSWorld, cameraPosition));
+      if (near > 0.0 && sPool > 0.05) {
+        vec2 ring = dropRings(vSWorld.xz * 2.6);
+  #ifdef SURF_HIGH
+        ring += dropRings(vSWorld.xz * 3.7 + 5.0);
+  #endif
+        sTilt.xz = ring * 0.1 * near * sPool * (0.4 + 0.6 * uRain);
+      }
+    }
+    // the lamps along the ways, drawn out in the water after dark
+    sEmissive += vec3(1.0, 0.68, 0.36) * uNight * sPool * 0.05;
+  }
 
   #ifndef SURF_GROUND
   /**
@@ -381,6 +440,108 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
 
   #endif
 
+  #ifdef SURF_ROAD
+  /** Concrete laid slab by slab, some a shade off, dark where the tyres run and where oil drips, now and then a square of tar */
+  void shadeSlab(inout vec3 col, vec3 detail, vec4 macro) {
+    float fw = fwidth(vSUv.x) + 1e-4;
+    float fv = fwidth(vSUv.y) + 1e-4;
+    vec2 cell = vec2(step(0.0, vSUv.x), floor(vSUv.y / 4.6));
+    float h = cHash(cell + 3.0);
+    col *= detail * (0.86 + 0.24 * macro.r) * (0.955 + 0.09 * h);
+    float lane = abs(abs(vSUv.x) - 1.36);
+    float worn = exp(-pow((lane - 0.56) / 0.22, 2.0)) * 0.15 + exp(-pow(lane / 0.2, 2.0)) * 0.1;
+    col *= 1.0 - worn * (0.55 + 0.9 * macro.g);
+    float patchy = step(0.982, h) * (1.0 - smoothstep(0.93 - fw, 0.95 + fw, lane)) * (1.0 - smoothstep(1.66 - fv, 1.68 + fv, abs(fract(vSUv.y / 4.6) - 0.5) * 4.6));
+    col = mix(col, vec3(0.075, 0.075, 0.08) * detail, patchy * 0.8);
+    float along = abs(fract(vSUv.y / 4.6 + 0.5) - 0.5) * 4.6;
+    float joint = max(aaLine(along, 0.022, fv) * (1.0 - smoothstep(0.12, 0.6, fv)), aaLine(abs(vSUv.x), 0.018, fw) * (1.0 - smoothstep(0.06, 0.3, fw)));
+    col *= 1.0 - 0.34 * joint;
+  }
+  /** Painted concrete at the roadside: the paint is never clean, least of all by the ground */
+  void shadeStripe(inout vec3 col, vec3 detail, vec4 macro) {
+    int kind = int(vSeed + 0.5);
+    float at = kind == 0 ? vSUv.x / 0.92 : kind == 2 ? vSUv.x / 1.5 : (vSUv.x + vSUv.y * 0.95) / 0.98;
+    float w = clamp(fwidth(at), 0.001, 1.0);
+    if (kind == 2) at += floor(vSUv.y / 0.36);
+    float f = fract(at * 0.5) * 2.0;
+    // half and half, softened over a pixel, and plain grey where a stripe is smaller than one
+    float dark = clamp((0.5 - abs(f - 1.0)) / w + 0.5, 0.0, 1.0);
+    dark = mix(dark, 0.5, smoothstep(0.45, 1.0, w));
+    vec3 pale = kind == 3 ? vec3(0.86, 0.5, 0.02) : vec3(0.72, 0.71, 0.67);
+    col = mix(pale, vec3(0.028, 0.029, 0.032), dark) * detail * (0.8 + 0.4 * macro.r);
+    col = mix(vec3(0.3, 0.26, 0.2), col, 0.62 + 0.38 * smoothstep(0.0, 0.3, vSUv.y + macro.g * 0.12));
+  }
+  /** A whole street front from two triangles a wall */
+  void shadeHouse(inout vec3 col, vec3 grime, vec4 macro) {
+    float kind = mod(floor(vSeed + 0.5), 4.0);
+    float id = floor((vSeed + 0.5) / 4.0);
+    float u = vSUv.x;
+    float v = vSUv.y;
+    float fw = fwidth(u) + 1e-4;
+    float fv = fwidth(v) + 1e-4;
+    const float ST = 2.5;
+    float level = floor(v / ST);
+    float y = v - level * ST;
+    float awake = smoothstep(0.15, 0.6, uWindowWake);
+    // the walls: rain down from the top, dust up from the road, a band where each floor is
+    float run = texture(uNoise, vec2(u * 0.23 + id * 0.37, v * 0.02)).r;
+    vec3 wall = col * grime * (1.0 - 0.3 * smoothstep(0.5, 0.85, run)) * mix(vec3(0.74, 0.66, 0.56), vec3(1.0), smoothstep(0.0, 0.8, v));
+    wall = mix(wall, wall * 0.62 + 0.12, aaLine(abs(y - ST + 0.08), 0.07, fv));
+    vec3 lit = vec3(0.0);
+    float glass = 0.0;
+    if (level < 0.5 && kind > 0.5 && kind < 2.5) {
+      bool shop = kind < 1.5;
+      float bay = shop ? 2.5 : 1.5;
+      float cell = floor(u / bay);
+      float x = u - cell * bay;
+      float h = cHash(vec2(cell + 1.0, id));
+      float hole = (1.0 - smoothstep(bay * 0.5 - 0.17 - fw, bay * 0.5 - 0.17 + fw, abs(x - bay * 0.5))) * (1.0 - smoothstep(2.0 - fv, 2.0 + fv, v)) * smoothstep(0.1 - fv, 0.1 + fv, v);
+      vec3 inside;
+      if (!shop) {
+        inside = mix(vec3(0.03, 0.045, 0.055), vec3(0.16, 0.17, 0.17), step(0.45, h) * smoothstep(1.4, 0.3, v));
+        glass = hole;
+        lit = vec3(1.0, 0.95, 0.85) * (0.4 + 0.4 * h);
+      } else if (h < 0.34) { // its shutter is down
+        float rib = 0.86 + 0.14 * sin(v * 52.0) * (1.0 - smoothstep(0.02, 0.07, fv));
+        vec3 paint = h < 0.12 ? vec3(0.09, 0.2, 0.34) : h < 0.22 ? vec3(0.32, 0.33, 0.33) : vec3(0.1, 0.27, 0.2);
+        inside = paint * rib * grime;
+      } else { // open: shelves of things, darker the deeper
+        vec2 shelf = vec2(floor(x / 0.27), floor(v / 0.42));
+        float what = cHash(shelf + cell * 3.1 + id);
+        vec3 goods = mix(vec3(0.42, 0.34, 0.24), 0.5 + 0.5 * cos(6.28 * (what + vec3(0.0, 0.33, 0.67))), 0.24);
+        float near = 1.0 - smoothstep(0.04, 0.13, fw);
+        goods *= mix(0.5, step(fract(v / 0.42), 0.4 + 0.45 * what), near);
+        inside = mix(vec3(0.03, 0.026, 0.022), goods * goods * 0.34, step(0.42, v)) * mix(0.4, 1.0, smoothstep(1.9, 0.5, v));
+        lit = vec3(1.0, 0.8, 0.52) * (0.14 + goods * 0.34) * (0.6 + 0.4 * v);
+      }
+      col = mix(wall, inside, hole);
+      lit *= hole;
+    } else {
+      float bay = 2.3;
+      float cell = floor(u / bay);
+      float x = u - cell * bay - bay * 0.5;
+      float h = cHash(vec2(cell + 7.0 * level, id + 2.0));
+      float door = step(0.5, 1.0 - level) * step(2.5, kind) * step(0.6, h);
+      vec2 half2 = vec2(door > 0.5 ? 0.42 : 0.52, door > 0.5 ? 0.98 : 0.5);
+      vec2 d = abs(vec2(x, y - (door > 0.5 ? 1.0 : 1.32))) - half2;
+      float there = step(0.12, h);
+      float win = (1.0 - smoothstep(-fw, fw, d.x)) * (1.0 - smoothstep(-fv, fv, d.y)) * there;
+      vec3 pane = mix(vec3(0.04, 0.05, 0.06), vec3(0.3, 0.17, 0.1), max(door, step(0.7, h)));
+      pane = mix(pane, vec3(0.42, 0.41, 0.38), aaLine(min(abs(x), abs(abs(x) - 0.5)), 0.025, fw) * (1.0 - smoothstep(0.08, 0.3, fw)));
+      // the sunshade over it and what it throws on the wall
+      float under = step(abs(x), 0.72) * there * (1.0 - door);
+      wall *= 1.0 - 0.34 * under * smoothstep(1.55, 1.86, y) * (1.0 - smoothstep(1.88, 1.9, y));
+      wall = mix(wall, vec3(0.5, 0.49, 0.45), under * smoothstep(1.88 - fv, 1.88 + fv, y) * (1.0 - smoothstep(1.98 - fv, 1.98 + fv, y)));
+      col = mix(wall, pane, win);
+      glass = win * (1.0 - door);
+      lit = vec3(1.0, 0.8, 0.5) * win * (1.0 - door) * step(0.45, h) * 0.6;
+    }
+    sEmissive = lit * awake * 0.55;
+    sGlass = glass * 0.06;
+    sRough = mix(0.9, 0.2, glass);
+  }
+  #endif
+
   vec3 bumpNormal(vec3 pos, vec3 n, float h, float face) {
     vec3 dpx = dFdx(pos);
     vec3 dpy = dFdy(pos);
@@ -399,6 +560,10 @@ const SURFACE_COLOR = /* glsl */ `
   {
     int sid = int(vSurf + 0.5);
     int layer = sid < 12 ? sid : (sid == ${SURF.FACADE} ? 1 : 0);
+    #ifdef SURF_ROAD
+    if (sid == ${SURF.SLAB}) layer = ${SURF.CONCRETE};
+    else if (sid >= ${SURF.STRIPE}) layer = ${SURF.PLASTER};
+    #endif
     vec2 tileUv = vSUv;
     #ifdef LOBBY_SHELL
     if (sid == ${SURF.INDOOR}) {
@@ -423,6 +588,9 @@ const SURFACE_COLOR = /* glsl */ `
     sOcc = 1.0;
     sEmissive = vec3(0.0);
     sTilt = vec3(0.0);
+    sPool = 0.0;
+    sMirror = 1.0;
+    sLeafy = sid == ${SURF.GRASS} ? 0.55 : sid == ${SURF.LEAF} ? 1.0 : 0.0;
     vec3 col = diffuseColor.rgb;
     float upright = 1.0 - smoothstep(0.3, 0.7, abs(vSNormal.y));
     float low = smoothstep(0.0, 1.7, vSWorld.y);
@@ -476,6 +644,20 @@ const SURFACE_COLOR = /* glsl */ `
       sBump = 0.07;
       sRough = 0.8;
       sOcc = 0.62 + 0.38 * smoothstep(0.0, 0.7, vSWorld.y);
+    #ifdef SURF_ROAD
+    } else if (sid == ${SURF.SLAB}) {
+      shadeSlab(col, detail, macro);
+      sBump = 0.01;
+      sRough = 0.88;
+    } else if (sid == ${SURF.STRIPE}) {
+      shadeStripe(col, detail, macro);
+      sBump = 0.01;
+      sRough = 0.75;
+    } else if (sid == ${SURF.HOUSE}) {
+      shadeHouse(col, detail, macro);
+      sBump = 0.006;
+      sOcc = mix(1.0, 0.72 + 0.28 * low, upright);
+    #endif
     } else if (sid == ${SURF.EARTH}) {
       col *= detail * (0.82 + 0.36 * macro.r);
       col = mix(col, col * vec3(0.72, 0.86, 0.55), smoothstep(0.58, 0.74, macro.g) * 0.75); // weeds creeping in
@@ -572,6 +754,7 @@ const SURFACE_COLOR = /* glsl */ `
     #endif
     // Warm spill from street lighting on everything near the ground at night
     sEmissive += col * vec3(1.0, 0.66, 0.34) * uNight * 0.16 * exp(-max(vSWorld.y, 0.0) * 0.22) * (0.6 + 0.8 * macro.r);
+    if (uWet > 0.0 && sid != ${SURF.INDOOR} && sid != ${SURF.LAMP}) soak(col, sid);
     diffuseColor.rgb = col;
   }
 `;
@@ -599,7 +782,9 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
         vec3 gn = normalize(normalize(vSNormal) + sTilt);
         vec3 gv = normalize(cameraPosition - vSWorld);
         float fres = sGlass + (1.0 - sGlass) * pow(1.0 - clamp(dot(gn, gv), 0.0, 1.0), 5.0) * min(1.0, sGlass * 14.0);
-        totalEmissiveRadiance += skyReflection(reflect(-gv, gn)) * fres;
+        vec3 gr = reflect(-gv, gn);
+        // low over a wet floor stand blocks and trees, not the bright sky: seen flat it shows little of it
+        totalEmissiveRadiance += skyReflection(gr) * fres * sMirror * (sMirror < 1.0 ? mix(0.22, 1.0, smoothstep(0.03, 0.55, gr.y)) : 1.0);
         float glint = pow(max(dot(gn, normalize(gv + uSunDir)), 0.0), 8.0 / (sRough * sRough));
         totalEmissiveRadiance += uSunColor * glint * sGlass * 1.6 * step(0.0, dot(gn, uSunDir));
       }`
@@ -608,7 +793,23 @@ function injectSurface(shader: { uniforms: Uniforms; vertexShader: string; fragm
       '#include <aomap_fragment>',
       `#include <aomap_fragment>
       reflectedLight.indirectDiffuse *= sOcc;
-      reflectedLight.directDiffuse *= mix(1.0, sOcc, 0.35);`
+      reflectedLight.directDiffuse *= mix(1.0, sOcc, 0.35);
+      #ifdef SURF_HIGH
+      {
+        // what the sun does besides Lambert, taken from its own shaded light so that no shadow ever shines: the low sun's sheen on rough
+        // ground (roughness as it is, brighter the flatter you look), and leaves and grass lit through from behind
+        vec3 toEye = normalize(vViewPosition);
+        vec3 toSun = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+        vec3 mid = normalize(toEye + toSun);
+        float a = max(sRough * sRough, 0.03);
+        float facing = max(dot(normal, mid), 0.0);
+        float fre = 0.035 + 0.965 * pow(1.0 - max(dot(toEye, mid), 0.0), 5.0);
+        float lobe = min(pow(facing, 2.0 / (a * a)) * (1.0 / (a * a) + 1.0) * 0.5, 24.0) * fre;
+        vec3 sunOn = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.03));
+        reflectedLight.directDiffuse += sunOn * lobe * (1.0 - sLeafy) * 0.8;
+        reflectedLight.directDiffuse *= 1.0 + vec3(0.95, 0.9, 0.3) * sLeafy * pow(max(dot(-toEye, toSun), 0.0), 3.0);
+      }
+      #endif`
     )
     .replace('#include <fog_fragment>', FOG_GLSL);
   if (!high) shader.fragmentShader = smoothShadow(shader.fragmentShader);
@@ -982,6 +1183,7 @@ export function createSkyMaterial(): THREE.ShaderMaterial {
       varying vec3 vDir;
       uniform vec3 uSunDisc;
       uniform float uCloud;
+      uniform float uFlash;
       uniform float uStars;
       uniform vec3 uAfterglow;
       ${COMMON_GLSL}
@@ -1002,7 +1204,10 @@ export function createSkyMaterial(): THREE.ShaderMaterial {
         float cover = smoothstep(0.64 - uCloud * 0.22, 0.86 - uCloud * 0.16, n) * smoothstep(0.015, 0.2, up);
         float lit = clamp(0.62 + (n - n2) * 2.4, 0.0, 1.0);
         vec3 cloudCol = mix(mix(uSkyTop, uSkyHorizon, 0.62) * 0.92, mix(vec3(1.0), uSunDisc, 0.35), lit);
+        // the thin rims towards the sun are lit through
+        cloudCol += uSunDisc * pow(sd, 7.0) * cover * (1.0 - cover) * 1.1 * (1.0 - uNight) * uHaze * 2.0;
         cloudCol = mix(cloudCol, uSkyTop * 1.9 + 0.02, uNight);
+        cloudCol += vec3(0.62, 0.68, 0.85) * uFlash * smoothstep(0.35, 0.75, n2) * (0.35 + 0.3 * uNight);
         col = mix(col, cloudCol, cover * mix(0.88, 0.4, uNight));
         // Sun or moon
         float disc = smoothstep(0.99935, 0.99965, sd);

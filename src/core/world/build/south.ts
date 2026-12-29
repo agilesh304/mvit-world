@@ -278,8 +278,12 @@ function mouth(ctx: CampusContext): void {
   const rot = Math.atan2(-dz, dx);
   for (const [t0, t1] of gaps) for (let i = 0; i < each; i++) {
     const pitch = (Math.hypot(dx, dz) * (t1 - t0)) / each;
-    const t = t0 + ((t1 - t0) * (i + 0.5)) / each;
-    b.push(from[0] + dx * t, 0, from[1] + dz * t, rot + (i ? 0.03 : -0.02));
+    const open = t0 === gaps[1][0];
+    const t = open ? (i ? t1 - 0.005 : t0 + 0.005) : t0 + ((t1 - t0) * (i + 0.5)) / each;
+    // the way out stands open: its two are swung round to the sides
+    const [bx, bz, turn] = [from[0] + dx * t + (open ? 0.1 : 0), from[1] + dz * t + (open ? 0.75 : 0), rot + (open ? Math.PI / 2 + (i ? 0.1 : -0.06) : i ? 0.03 : -0.02)];
+    if (open) ctx.colliders.box('low', bx, bz, pitch - 0.1, 0.4, 0, 1.1, turn);
+    b.push(bx, 0, bz, turn);
     b.mat(SURF.PAINT, '#efbf1f').box(0, 0.42, 0, pitch - 0.16, 0.62, 0.06, { bottom: true });
     b.mat(SURF.PAINT, '#22262a').box(0, 0.66, 0, pitch - 0.5, 0.14, 0.08, { left: false, right: false, top: false });
     b.mat(SURF.GLOSS, '#d9d9d2');
@@ -292,9 +296,13 @@ function mouth(ctx: CampusContext): void {
   b.push(at.x, 0, at.z, at.rot);
   [[-3.6, '#e0a21c'], [2.5, '#8e1b1b'], [4.4, '#1d1f22']].forEach(([x, c]) => { b.push(x as number, 0.05, rusi.d / 2 + 1.7, 2.2); motorbike(b, c as string); b.pop(); });
   b.pop();
-  // nobody gets past, but the camera sees over them when you turn round: low for it, tall for you (CampusContext.thin). It stops short of the houses
-  ctx.colliders.path('low', [from, to], 0.5, 0, 1.1);
-  ctx.thin.path('fence', [from, to], 0.5, 0, 4);
+  // nobody on foot gets past, but the camera sees over them when you turn round: low for it, tall for you (CampusContext.thin). It stops short of the houses.
+  // Through the open one wheels do
+  const cut = gaps[1][0] + 0.012;
+  const mid: P2 = [from[0] + dx * cut, from[1] + dz * cut];
+  ctx.colliders.path('low', [from, mid], 0.5, 0, 1.1);
+  ctx.thin.path('fence', [from, mid], 0.5, 0, 4);
+  ctx.thin.path('feet', [mid, to], 0.5, 0, 4);
   ctx.colliders.path('bounds', [-56, -44, -30, -16].map((x): P2 => [x, streetAt(x).z + 5.3]), 0.4, -1, 12);
 }
 

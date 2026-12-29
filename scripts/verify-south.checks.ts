@@ -349,7 +349,7 @@ export function southChecks(
     const reader = readFileSync('src/core/world/south/osmRoads.ts', 'utf8');
     const south = ['src/core/world/south/shell.ts', 'src/core/world/south/avenue.ts'].map((f) => readFileSync(f, 'utf8'));
     check('no page asks a map server for anything: the roads are a file in the repo, its only addresses are the credit and the licence, and what was placed by hand is kept in files of its own, with no OpenStreetMap data in them',
-      naming.join() === 'src/core/data/osm/surroundings-roads.json' && !/fetch\(|XMLHttp|import\(/.test(reader) && OSM.licence.includes('ODbL') && south.every((s) => !/^import .*(osmRoads|data\/osm)/m.test(s)) && !/^import .*(shell|avenue)'/m.test(reader),
+      naming.sort().join() === 'src/core/data/osm/highway-roads.json,src/core/data/osm/surroundings-roads.json' && !/fetch\(|XMLHttp|import\(/.test(reader) && OSM.licence.includes('ODbL') && south.every((s) => !/^import .*(osmRoads|data\/osm)/m.test(s)) && !/^import .*(shell|avenue)'/m.test(reader),
       naming.join(', '));
   }
 

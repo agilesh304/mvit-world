@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { Graphics } from '../../core/perf/quality';
 import { useVibe } from '../../core/copy/VibeContext';
 import { AVATAR_STYLES } from '../../core/characters/avatarMesh';
 import { DEPT_OPTIONS, saveProfile, type PlayerProfile } from '../SpawnModal';
@@ -19,8 +20,8 @@ interface TitleScreenProps {
   profile: PlayerProfile;
   /** a pick on the quick bar or in Customize: the avatar at the gate changes at once (saved on the way in) */
   onProfile: (profile: PlayerProfile) => void;
-  lowSpec: boolean;
-  onToggleLowSpec: () => void;
+  graphics: Graphics;
+  onGraphics: (g: Graphics) => void;
   /** in through the gate, or straight to the Sports Ground's Ground League */
   /** Run inside the Play tap itself, before the fade: full screen and sound are allowed only there (core/fullscreen.ts) */
   onTap: () => void;
@@ -34,7 +35,7 @@ interface TitleScreenProps {
  * The live title screen, as in an open-world game: the 3D campus stays on behind it (App frames the player's avatar outside the Main Gate at
  * night, titleShot.ts), the menu on the left, the quick bar (name, department, avatar) along the bottom. Arrow keys and Enter work too
  */
-export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lowSpec, onToggleLowSpec, onTap, onEnter, seasonBadge, notice }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, graphics, onGraphics, onTap, onEnter, seasonBadge, notice }) => {
   const { copy } = useVibe();
   const t = copy.title;
   const [focus, setFocus] = useState(0);
@@ -209,7 +210,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, lo
                   <div className="tac-row"><span>{t.settings.voice}</span><VibeToggle full /></div>
                   <div className="tac-row">
                     <span>{t.settings.graphics}</span>
-                    <GraphicsToggle lowSpec={lowSpec} onToggle={onToggleLowSpec} />
+                    <GraphicsToggle graphics={graphics} onPick={onGraphics} />
                   </div>
                   <div className="tac-row"><span>{t.settings.sound}</span><SoundButton className="panel panel-button px-3" /></div>
                   <div className="tac-row"><MusicSlider /></div>

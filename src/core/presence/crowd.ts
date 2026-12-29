@@ -58,10 +58,10 @@ export const EMOTE_TURN = 4096;
 /** On a cycle (world/bicycle.ts): the others draw the bike under them and the rider's pose. Clients from before it see a quick walker */
 export const RIDE = 65536;
 /**
- * What is ridden, in the bench's place bits while riding (nobody rides seated): SEAT_SLOT's two bits, 0 a cycle, 1 the scooter, 2 the auto; and RIDE_DOWN while
+ * What is ridden, in the bench's place bits while riding (nobody rides seated): SEAT_SLOT's two bits, 0 a cycle, 1 the scooter, 2 the auto, 3 a motorbike; and RIDE_DOWN while
  * it lies on its side after a bend taken too fast. Clients from before it draw a cycle, upright
  */
-export const MOUNT_BITS: readonly MountId[] = ['cycle', 'scooter', 'auto'];
+export const MOUNT_BITS: readonly MountId[] = ['cycle', 'scooter', 'auto', 'moto'];
 export const RIDE_DOWN = SEAT_BENCH;
 export const readMount = (bits: number): MountId => MOUNT_BITS[(bits >> 9) & 3] ?? 'cycle';
 /**

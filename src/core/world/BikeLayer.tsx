@@ -4,8 +4,8 @@ import { useFrame } from '@react-three/fiber';
 import { livePlayer } from '../controller/livePlayer';
 import { crowd } from '../presence/campusNet';
 import { overAt, type MountId } from '../ride/drive';
-import { campusGround } from '../ride/campusGround';
-import { stepMount } from '../ride/mount';
+import { HEAD_ON_MOTO } from '../ride/helmet';
+import { mountGround, stepMount } from '../ride/mount';
 import { BIKE, BIKE_RETURN, MOUNTS, SEATS, bikeLive, kindOf, ownKind, paintOf, standBike } from './bicycle';
 import { BIKE_MAX, createBikeMesh, placeBike } from './bikeMesh';
 import { MOUNT_MAX, MOUNT_SEEN, SHADE_MAX, createMountMesh, createMountShade, placeMount, placeShade, type MountKind } from './mountMesh';
@@ -20,7 +20,7 @@ interface BikeLayerProps {
 /** Past this the oval under one is too small to see */
 const SHADE_SEEN = 55;
 /** On its side: how far over, and lifted by half its width so it lies on the road, not in it */
-const LIES = { over: 1.34, up: { cycle: 0.12, scooter: 0.24, auto: 0.5 } } as const;
+const LIES = { over: 1.34, up: { cycle: 0.12, scooter: 0.24, auto: 0.5, moto: 0.27 } } as const;
 
 /**
  * Every cycle on the campus (world/bicycle.ts), in one instanced mesh (bikeMesh.ts), one draw call: the West Parking stand's (less the one
@@ -84,7 +84,7 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
       const kind = kindOf(i);
       under(kind, s.x, 0, s.z, s.yaw);
       if (kind === 'cycle') placeBike(bikes, n++, s.x, 0, s.z, s.yaw, lean, 0, 0, 0, 1, i);
-      else put(kind, s.x, 0, s.z, s.yaw, 0, kind === 'scooter' ? -0.09 : 0, kind === 'scooter' ? 0.35 : 0.12);
+      else put(kind, s.x, 0, s.z, s.yaw, 0, kind === 'auto' ? 0 : -0.09, kind === 'auto' ? 0.12 : 0.35);
     }
     // the player's own: ridden (ride/mount.ts keeps its pose), or left standing; left too far behind, it is back on the stand
     if (bikeLive.bike >= 0) {
@@ -99,7 +99,7 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
         if (kind === 'cycle') placeBike(bikes, n++, p.x, y, p.z, p.yaw, -roll, r.steer, r.wheel, r.crank, bikeLive.on ? 0 : 1, bikeLive.bike, pitch);
         else put(kind, p.x, y, p.z, p.yaw, pitch, roll, bikeLive.on ? r.steer : 0.3);
         // off the ground its shade stays on it
-        under(kind, p.x, bikeLive.on && bikeLive.me.air > 0 ? campusGround().height(p.x, p.z) : p.y, p.z, p.yaw, bikeLive.on ? overAt(bikeLive.me.fall) : 0);
+        under(kind, p.x, bikeLive.on && bikeLive.me.air > 0 ? mountGround().height(p.x, p.z) : p.y, p.z, p.yaw, bikeLive.on ? overAt(bikeLive.me.fall) : 0);
       }
     }
     // the others: under them while they ride (a bike's length ahead of the hips), or where they got off
@@ -112,6 +112,11 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
       const at = p.ride ? { x: p.x + Math.sin(p.yaw) * SEATS[kind].back, z: p.z + Math.cos(p.yaw) * SEATS[kind].back, yaw: p.yaw } : p.parked!;
       const steer = p.ride ? p.rideParts.steer : 0;
       under(kind, at.x, p.y, at.z, at.yaw, over);
+      // (over they go, helmet and all: it is not drawn for the second they lie there)
+      if (kind === 'moto' && p.ride && over < 0.05) {
+        const head = HEAD_ON_MOTO[p.card.style === 'boy' ? 'og' : 'figure'];
+        put('helmet', at.x + Math.sin(at.yaw) * head.z, p.y + head.y, at.z + Math.cos(at.yaw) * head.z, at.yaw, 0, 0, 0);
+      }
       if (kind !== 'cycle') put(kind, at.x, p.y + up, at.z, at.yaw, 0, -(over * LIES.over || (p.ride || kind === 'auto' ? 0 : lean)), steer);
       else if (n < BIKE_MAX) placeBike(bikes, n++, at.x, p.y + up, at.z, at.yaw, p.ride ? over * LIES.over : lean, steer, p.ride ? p.rideParts.wheel : 0, p.ride ? p.rideParts.crank : 0, p.ride ? 0 : 1, paintOf(p.id));
     }

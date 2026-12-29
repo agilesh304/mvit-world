@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SEATED_LIFT, carryHand, carryArm, raisedArm, raisedTilt, createAvatarMesh, createBlobMesh, setAvatarCarry, setAvatarFade, setAvatarLean, setAvatarLook, setAvatarShirt, setAvatarSit, setAvatarStride, setAvatarWave, type AvatarLook, type AvatarStyle } from './avatarMesh';
 import { useStore } from '../activities/store';
-import { emoteNow, greetMove, liveBody, playerEmote, playerWear, santaHat, standoffHat, waveNow } from '../presence/flair';
+import { emoteNow, greetMove, liveBody, playerEmote, playerWear, helmetOn, santaHat, standoffHat, waveNow } from '../presence/flair';
 import { emoteCode, emoteKind, stepEmoteShow } from '../presence/emotes';
 import { newOldEmote, oldEmote } from './emotePose';
 import { GREET_HAND, greetHandMotion, type GreetShow } from '../presence/greet';
@@ -24,6 +24,7 @@ import { lookStage } from '../scenic/lookStage';
 import { CARD, cardRig, snapMode } from '../selfie/postcard';
 import { SELFIE, SELFIE_POSES, selfieArmTarget, selfieOn, selfiePose, selfieRig } from '../selfie/selfie';
 import { loungeWarmth } from '../world/vipCorner';
+import { helmetMesh } from '../ride/helmet';
 import { newTumble, tumbleAt } from '../ride/tumble';
 import { SEATS, bikeLive, ownKind } from '../world/bicycle';
 import { figureKit, wantFigures } from '../avatar/kit';
@@ -210,9 +211,20 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({ accentColor, style
   // Clipping the ID on or off changes one bit of the look, not the mesh; so does the Santa hat
   const caught = useStore(santaHat);
   const accused = useStore(standoffHat);
-  const hat = caught || accused || SHOT_HAT;
+  const helmeted = useStore(helmetOn);
+  const hat = (caught || accused || SHOT_HAT) && !helmeted;
   const own = useStore(playerLookNow);
-  const wear = useStore(playerWear) | SHOT_WEAR;
+  const wear = (useStore(playerWear) | SHOT_WEAR) & (helmeted ? ~1 : ~0);
+  // it hangs from the head's own bone, whichever of the two rigs that is
+  const helmet = useMemo(helmetMesh, []);
+  useEffect(() => () => (helmet.material as THREE.Material).dispose(), [helmet]);
+  useEffect(() => {
+    const head = drawn?.bones.find((b) => b.name === 'head');
+    helmet.visible = helmeted;
+    if (!helmeted || !head) return;
+    head.add(helmet);
+    return () => void head.remove(helmet);
+  }, [drawn, helmeted, helmet]);
   const shown = useMemo(
     () => (isFigure(style) ? figureLook(style, chosen ?? baseFigure(style), inMatch ? accentColor : topOf(chosen ?? baseFigure(style), accentColor), lanyard, hat, wear) : playerLook(accentColor, lanyard, hat, own)),
     [style, chosen, inMatch, accentColor, lanyard, hat, wear, own]

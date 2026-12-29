@@ -6,7 +6,7 @@ import type { EngineId, HornId } from './rideSynth';
  */
 export const MIX = {
   /** an engine at its idle, and what an open throttle and high revs add to it */
-  engine: { scooter: { idle: 0.36, gas: 0.12, rev: 0.13 }, auto: { idle: 0.38, gas: 0.13, rev: 0.12 } } satisfies Record<EngineId, { idle: number; gas: number; rev: number }>,
+  engine: { scooter: { idle: 0.36, gas: 0.12, rev: 0.13 }, auto: { idle: 0.38, gas: 0.13, rev: 0.12 }, moto: { idle: 0.36, gas: 0.13, rev: 0.13 } } satisfies Record<EngineId, { idle: number; gas: number; rev: number }>,
   /** how bright it is, Hz: shut, and what the throttle and the revs open */
   tone: { shut: 2100, gas: 3200, rev: 1200 },
   /** kicked awake, and switched off */
@@ -14,7 +14,7 @@ export const MIX = {
   stop: 0.45,
   /** a phone's speaker has nothing under some 300 Hz: over `hz` the ride comes up by so many dB there, and not at all on anything bigger */
   shelf: { hz: 420, small: 4, big: 0 },
-  horn: { cycle: 1, scooter: 1.15, auto: 1.3, car: 0.95, bus: 0.95 } satisfies Record<HornId, number>,
+  horn: { cycle: 1, scooter: 1.15, auto: 1.3, moto: 1.15, car: 0.95, bus: 0.95 } satisfies Record<HornId, number>,
   /** while your own horn sounds the engine and the music step back: what is left of the engine, how deep the music dips */
   hush: { engine: 0.4, music: 0.6 },
   /** the music under a running engine */

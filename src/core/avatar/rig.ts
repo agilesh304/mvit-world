@@ -248,7 +248,7 @@ function setRot(bone: THREE.Bone, x: number, y = 0, z = 0): void {
 }
 
 /** These shoulders sit a little further back over the hips than the OG's: a touch more lean than his (`SEATS`), and the hands are on the grips */
-const RIDE_REACH = { cycle: 0.05, scooter: 0.075, auto: 0 } as const;
+const RIDE_REACH = { cycle: 0.05, scooter: 0.075, auto: 0, moto: 0.07 } as const;
 /** The sole sits this far over the pedal's axle (the pedal's own thickness) */
 const RIDE_SOLE = 0.012;
 const _bar = new THREE.Vector3();

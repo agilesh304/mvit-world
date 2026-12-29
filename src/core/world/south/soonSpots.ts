@@ -1,15 +1,15 @@
 import type { P2 } from '../geo';
 import { BACK_GATE } from '../layout';
-import { BARRICADES, HOSPITAL, SIDE_MOUTHS, atCollege } from './avenue';
+import { HOSPITAL, SIDE_MOUTHS, atCollege } from './avenue';
 import { YARD } from './yard';
 
 /**
- * "Building in progress": where the surroundings stop for now. Shut doors, booms, walls you only see over and the barricades each say so as you come
+ * "Building in progress": where the surroundings stop for now. Shut doors, booms and walls you only see over each say so as you come
  * near (ui/SoonNotice.tsx), so that nobody takes them for empty. HTML only: no geometry, no collider, no draw call. **No votes here**, unlike
  * the teases (world/teases.ts): Preview and the live site share one vote store, and a card in it is there for good.
  * When a place opens, take its line out here and its words out of the dictionary (`soon.places`). Pure: verify walks up to every one
  */
-export const SOON_IDS = ['gate', 'eastRoad', 'westRoad', 'hospital', 'college', 'temple', 'garden', 'canteen', 'court', 'wing', 'backGate'] as const;
+export const SOON_IDS = ['eastRoad', 'westRoad', 'hospital', 'college', 'temple', 'garden', 'canteen', 'court', 'wing', 'backGate'] as const;
 export type SoonId = (typeof SOON_IDS)[number];
 export interface SoonSpot {
   id: SoonId;
@@ -21,7 +21,6 @@ export interface SoonSpot {
 
 const face = HOSPITAL.x - HOSPITAL.deep;
 export const SOON_SPOTS: readonly SoonSpot[] = [
-  { id: 'gate', from: BARRICADES.from, to: BARRICADES.to, reach: 4 },
   { id: 'eastRoad', from: SIDE_MOUTHS.east[0], to: SIDE_MOUTHS.east[1], reach: 3.2 },
   { id: 'westRoad', from: SIDE_MOUTHS.west[0], to: SIDE_MOUTHS.west[1], reach: 3.2 },
   // its whole face: the doors on the deck and those on both yards

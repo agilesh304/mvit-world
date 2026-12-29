@@ -8,8 +8,9 @@ import type { RideGround, Wall } from './rideGround';
  * at 120 pictures a second (the page and `npm run verify` step the very same thing). Units are the campus's (1.2 m), + is to the left for every angle
  */
 export type RideVehicleId = 'scooter' | 'auto';
-/** Everything on the campus with a saddle or a driver's seat: the cycles of the West Parking ride on the same rules */
-export type MountId = 'cycle' | RideVehicleId;
+/** Everything on the campus with a saddle or a driver's seat: the cycles of the West Parking ride on the same rules, and so do the motorbikes (which are made for
+ *  the highway, core/highway, and take no part in the 8:25 Rush) */
+export type MountId = 'cycle' | RideVehicleId | 'moto';
 export interface DriveSpec {
   /** units per second: flat out, and with the boost */
   cruise: number;
@@ -48,6 +49,8 @@ export const DRIVE_SPECS: Record<MountId, DriveSpec> = {
   scooter: { cruise: 12, boost: 17, accel: 9.4, brake: 15.5, coast: 1.7, reverse: 2.4, grip: 14, lock: 0.52, answer: 11, spring: 92, damp: 14.5, base: 1.15, width: 0.62, length: 1.8, mass: 1, leans: true, safe: 8.6, wild: 0.48, hop: 0.92, leap: 5, thrown: 10.2 },
   // three wheels and a hood: slower to get going, slower to stop, and it leans out of a bend until a wheel comes up
   auto: { cruise: 11.2, boost: 15.6, accel: 7.2, brake: 12.5, coast: 1.5, reverse: 2.6, grip: 11, lock: 0.46, answer: 7.5, spring: 46, damp: 7.6, base: 1.6, width: 1.16, length: 2.5, mass: 2.6, leans: false, safe: 7.8, wild: 0.46, hop: 0.76, leap: 4.2, thrown: Infinity },
+  // a hundred on an open road (a unit a second is 4.66 km/h, true to size), a hundred and thirty flat out: heavy, long, planted, and it takes its time to lie down
+  moto: { cruise: 21.5, boost: 28, accel: 10.5, brake: 17.5, coast: 1.5, reverse: 1.8, grip: 16, lock: 0.42, answer: 10, spring: 78, damp: 14.5, base: 1.32, width: 0.66, length: 2.05, mass: 1.45, leans: true, safe: 15, wild: 0.34, hop: 0.8, leap: 4.6, thrown: 11 },
 };
 
 export const DRIVE = {
@@ -201,7 +204,9 @@ function one(d: Drive, spec: DriveSpec, i: DriveInput, ground: RideGround, h: nu
   const was = u;
   if (fallen) {
     // on its side it only slides, any way it was going, till the road has stopped it
-    const slide = Math.max(0, 1 - (DRIVE.fall.drag * h) / Math.max(1e-3, Math.hypot(u, w)));
+    // (at a highway's pace the leathers hold on harder: it has come to rest by the time it stands up)
+    const pace = Math.hypot(u, w);
+    const slide = Math.max(0, 1 - ((DRIVE.fall.drag + Math.max(0, pace - 18)) * h) / Math.max(1e-3, pace));
     u *= slide;
     w *= slide;
   } else if (down) {

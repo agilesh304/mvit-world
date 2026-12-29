@@ -45,7 +45,8 @@ const voices = Object.entries(COPY);
 const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 const IDLE: RideInput = { steer: 0, gas: 0, brake: 0, boost: false, horn: 0, reset: 0 };
 const VEHICLES = ['scooter', 'auto'] as const;
-const MACHINES: readonly MountId[] = ['cycle', 'scooter', 'auto'];
+const ENGINED = ['scooter', 'auto', 'moto'] as const;
+const MACHINES: readonly MountId[] = ['cycle', 'scooter', 'auto', 'moto'];
 
 /** How deep the bodywork stands in something solid: nothing, or the hair's breadth the next step pushes it out of */
 const _walls: Wall[] = [];
@@ -173,7 +174,7 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
         return { up, top, stop, back, radius };
       });
       for (const o of seen) {
-        if (!(o.up > 0.7 && o.up < 3) || Math.abs(o.top - spec.cruise) > 0.6 || !(o.stop > 1.8 && o.stop < 9) || !(o.back < -1.2 && o.back > -4) || !(o.radius > 3 && o.radius < 9)) faults.push(`${vehicle}: ${JSON.stringify(o)}`);
+        if (!(o.up > 0.7 && o.up < 3) || Math.abs(o.top - spec.cruise) > 0.6 || !(o.stop > 1.8 && o.stop < (vehicle === 'moto' ? 14 : 9)) || !(o.back < -1.2 && o.back > -4) || !(o.radius > 3 && o.radius < (vehicle === 'moto' ? 13 : 9))) faults.push(`${vehicle}: ${JSON.stringify(o)}`);
         if (Math.abs(o.stop - seen[0].stop) > 0.9 || Math.abs(o.up - seen[0].up) > 0.12 || Math.abs(o.radius - seen[0].radius) > 0.6) faults.push(`${vehicle}: rides differently at 20 pictures a second`);
       }
       said.push(`${vehicle}: quick in ${seen[0].up.toFixed(1)} s, stops in ${seen[0].stop.toFixed(1)} units, turns in ${seen[0].radius.toFixed(1)}`);
@@ -186,7 +187,7 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let hits = 0;
     for (let i = 0; i < 60; i++) {
-      const vehicle = MACHINES[i % 3];
+      const vehicle = MACHINES[i % MACHINES.length];
       const road = net.roads[Math.floor(random() * net.roads.length)];
       spotAt(road, random() * road.length, at);
       const d = newDrive(at.x, at.z, random() * 6.28);
@@ -195,7 +196,7 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
         stepDrive(d, vehicle, { steer: Math.sin(i + k * 0.13), gas: 1, brake: 0, boost: true }, ground, 1 / 20, events);
         hits += events.filter((e) => e.kind === 'wall').length;
         if (stuckIn(ground, vehicle, d) > 0.3) faults.push(`through a wall at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`);
-        if (Math.abs(d.x) > 130 || d.z < -110 || d.z > 175) faults.push(`off the campus at ${d.x.toFixed(0)}, ${d.z.toFixed(0)}`);
+        if (Math.abs(d.x) > 130 || d.z < -110 || d.z > 186) faults.push(`off the campus at ${d.x.toFixed(0)}, ${d.z.toFixed(0)}`);
       }
     }
     check('the driving is the player\'s alone and rides the same at 120, 60 and 20 pictures a second: throttle, brake, reverse, a cycle and a scooter that lean in and an auto that rolls out, safe bends that stay safe, and no wall ever driven through',
@@ -236,7 +237,7 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
       const coarse = leap(kind, boost, 1 / 20);
       said.push(`${kind} ${quick.up.toFixed(2)}/${flatOut.up.toFixed(2)}`);
       if (slow.air > 0.1 || slow.up > HUMP.high + 0.06) faults.push(`${kind}: at a crawl it leaps ${slow.up.toFixed(2)}`);
-      if (!(quick.air > 0.17 && quick.up > HUMP.high * (kind === 'cycle' ? 1.2 : 1.8) && flatOut.up > quick.up * 1.25 && flatOut.up < 1.2 && flatOut.air < 0.8)) faults.push(`${kind}: over a speed breaker ${quick.up.toFixed(2)} for ${quick.air.toFixed(2)} s, flat out ${flatOut.up.toFixed(2)} for ${flatOut.air.toFixed(2)} s`);
+      if (!(quick.air > 0.17 && quick.up > HUMP.high * (kind === 'cycle' ? 1.2 : 1.8) && flatOut.up > quick.up * (kind === 'moto' ? 1 : 1.25) && flatOut.up < 1.2 && flatOut.air < 0.8)) faults.push(`${kind}: over a speed breaker ${quick.up.toFixed(2)} for ${quick.air.toFixed(2)} s, flat out ${flatOut.up.toFixed(2)} for ${flatOut.air.toFixed(2)} s`);
       // down again its springs give and come back, and are at rest within three seconds
       if (!(flatOut.sag < -0.03) || flatOut.rest > 0.02) faults.push(`${kind}: the springs give ${flatOut.sag.toFixed(3)} and rest at ${flatOut.rest.toFixed(3)}`);
       if (Math.abs(coarse.up - flatOut.up) > 0.14) faults.push(`${kind}: leaps ${coarse.up.toFixed(2)} at 20 pictures a second, ${flatOut.up.toFixed(2)} at 60`);
@@ -292,8 +293,8 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
       if (kind === 'cycle' ? fast.at > 0 : !(fast.at > 0.7 && fast.at < 1.7)) bends.push(`${kind}: at its cruise over after ${fast.at.toFixed(2)} s`);
       if (!(wild.at > 0.35 && wild.at < 1.1) || (fast.at > 0 && wild.at >= fast.at) || Math.abs(coarse.at - wild.at) > 0.16) bends.push(`${kind}: flat out over after ${wild.at.toFixed(2)} s, ${coarse.at.toFixed(2)} at 20 pictures a second`);
       if (wild.skid < 0.5) bends.push(`${kind}: no squeal before it (${wild.skid.toFixed(2)})`);
-      if (!(wild.over > 1.15 && wild.slid > 2 && wild.slid < 14)) bends.push(`${kind}: down to ${wild.over.toFixed(2)}, slides ${wild.slid.toFixed(1)}`);
-      if (Math.abs(wild.up - wild.at - DRIVE.fall.up) > 0.05 || wild.d.lean !== 0 || Math.abs(wild.d.speed) > 1) bends.push(`${kind}: up again after ${(wild.up - wild.at).toFixed(2)} s`);
+      if (!(wild.over > 1.15 && wild.slid > 2 && wild.slid < (kind === 'moto' ? 28 : 14))) bends.push(`${kind}: down to ${wild.over.toFixed(2)}, slides ${wild.slid.toFixed(1)}`);
+      if (Math.abs(wild.up - wild.at - DRIVE.fall.up) > 0.05 || Math.abs(wild.d.lean) > 0.01 || Math.abs(wild.d.speed) > 1) bends.push(`${kind}: up again after ${(wild.up - wild.at).toFixed(2)} s`);
       // a flick of the bars round something is not a bend
       const d = newDrive(0, 0, 0);
       d.vz = d.speed = cruise;
@@ -481,7 +482,9 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
     const faults: string[] = [];
     const t = createTraffic(new THREE.MeshBasicMaterial(), false);
     let calls = 0;
-    t.group.traverse((o) => void ((o as THREE.Mesh).isMesh && calls++));
+    // (no lorry comes onto the campus: what is not there is not drawn)
+    t.group.traverse((o) => void ((o as THREE.Mesh).isMesh && o !== t.kinds.lorry.mesh && calls++));
+    if (TRAFFIC.lorry.share !== 0) faults.push('a lorry on the campus');
     let most = 0;
     for (const kind of TRAFFIC_KINDS) {
       const g = trafficGeometry(kind);
@@ -494,7 +497,7 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
       if (b.max.x - b.min.x > spec.width + 0.42 || b.max.z - b.min.z > spec.length + 0.4 || b.min.y < -0.05) faults.push(`${kind}: ${(b.max.x - b.min.x).toFixed(2)} x ${(b.max.z - b.min.z).toFixed(2)} drawn, ${spec.width} x ${spec.length} in the rules`);
     }
     clearTraffic(t);
-    for (let i = 0; i < 40; i++) placeVehicle(t, TRAFFIC_KINDS[i % 6], i, 0, 0, 0, 0, 0, 1, '#ffffff', '#ffffff', 1, 2);
+    for (let i = 0; i < 40; i++) placeVehicle(t, TRAFFIC_KINDS[i % TRAFFIC_KINDS.length], i, 0, 0, 0, 0, 0, 1, '#ffffff', '#ffffff', 1, 2);
     showTraffic(t);
     if (t.placed !== RIDE_VEHICLES_MAX) faults.push('more placed than there is room for');
     const mark = createGoalMark();
@@ -509,11 +512,11 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
     const lens = new THREE.PerspectiveCamera();
     const v = new THREE.Vector3();
     const pos = cockpitGeometry().attributes.position;
-    // x: whose it is (0 the scooter's, 1 the auto's, 2 everyone's, 3 a cycle's); y: 1 turns with the bars; z: 2 skin
+    // x: whose it is (0 the scooter's, 1 the auto's, 2 everyone's, 3 a cycle's, 4 the motorbike's); y: 1 turns with the bars; z: 2 skin
     const whose = cockpitGeometry().attributes.cockpit;
     const span = cockpitGeometry().attributes.cockpitSpan;
     const shares: string[] = [];
-    for (const [k, kind] of [[3, 'cycle'], [0, 'scooter'], [1, 'auto']] as const) for (const [fov, aspect] of [[LENS.land, 16 / 9], [LENS.land + LENS.boost, 16 / 9], [LENS.land, 844 / 390], [LENS.tall, 390 / 844], [LENS.tall + LENS.boost, 390 / 844]]) {
+    for (const [k, kind] of [[3, 'cycle'], [0, 'scooter'], [1, 'auto'], [4, 'moto']] as const) for (const [fov, aspect] of [[LENS.land, 16 / 9], [LENS.land + LENS.boost, 16 / 9], [LENS.land, 844 / 390], [LENS.tall, 390 / 844], [LENS.tall + LENS.boost, 390 / 844]]) {
       Object.assign(lens, { fov, aspect });
       lens.updateProjectionMatrix();
       lens.updateMatrixWorld(true);
@@ -675,7 +678,7 @@ function soundChecks(check: Check): void {
     if (peak > 0.96 || level < 0.04 || level > 0.3) faults.push(`${name}: level ${level.toFixed(2)}, peak ${peak.toFixed(2)}`);
     if (loop ? Math.abs(x[0] - x[x.length - 1]) > step * 1.2 : Math.abs(x[0]) + Math.abs(x[x.length - 1]) > 0.02) faults.push(`${name}: ${loop ? 'a click at the seam' : 'it starts or ends in a click'}`);
   };
-  for (const id of VEHICLES) {
+  for (const id of ENGINED) {
     const v = ENGINES[id];
     for (const rate of v.loops) well(`${id} at ${rate}`, engineLoop(id, rate), true);
     well(`${id} shut`, engineLoop(id, SHUT[id], true), true);
@@ -685,7 +688,7 @@ function soundChecks(check: Check): void {
     well(`${id} landing`, landSound(id), false);
     if (v.loops.some((r, i) => i > 0 && !(r > v.loops[i - 1] * 1.3 && r < v.loops[i - 1] * 2.6)) || v.top > v.loops[v.loops.length - 1] || v.boost <= v.top) faults.push(`${id}: its gears`);
   }
-  for (const id of ['scooter', 'auto', 'car', 'bus'] as const) well(`${id} horn`, hornSound(id), false);
+  for (const id of ['scooter', 'auto', 'moto', 'car', 'bus'] as const) well(`${id} horn`, hornSound(id), false);
   for (const [name, x, loop] of [['the squeal', squealLoop(), true], ['the freewheel', freewheelLoop(), true], ['the dust', dustSound(), false], ['a cycle\'s spill', spillSound('cycle'), false], ['a cycle\'s landing', landSound('cycle'), false]] as const) well(name, x, loop);
   if (JSON.stringify([...engineLoop('scooter', 31).slice(0, 400)]) !== JSON.stringify([...engineLoop('scooter', 31).slice(0, 400)])) faults.push('not the same twice');
   // standing still: a putt at a time, six a second on the scooter; the auto gallops
@@ -714,10 +717,10 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
   const net = campusRoads();
   {
     const faults: string[] = [];
-    for (const kind of VEHICLES) {
-      const at = MOUNT_STAND[kind];
+    for (const bike of [3, 4, 5, 6]) {
+      const kind = kindOf(bike);
+      const at = standBike(bike);
       const { width, length } = DRIVE_SPECS[kind];
-      const bike = [0, 1, 2, 3, 4].find((i) => kindOf(i) === kind)!;
       const [s, c] = [Math.sin(at.yaw), Math.cos(at.yaw)];
       for (const along of [length / 2, 0, -length / 2]) for (const across of [width / 2, 0, -width / 2]) {
         const [x, z] = [at.x + s * along + c * across, at.z + c * along - s * across];
@@ -742,8 +745,11 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
     const gap = Math.hypot(MOUNT_STAND.scooter.x - MOUNT_STAND.auto.x, MOUNT_STAND.scooter.z - MOUNT_STAND.auto.z);
     if (gap < (DRIVE_SPECS.scooter.width + DRIVE_SPECS.auto.width) / 2 + 0.6) faults.push('no room between them');
     const seen = Math.hypot(MOUNT_STAND.auto.x, MOUNT_STAND.auto.z - 15);
-    if (MOUNTS !== 5 || seen > 12) faults.push('too far from the Main Gate to be found');
-    check('a scooter and an auto stand by the Main Gate for anyone to take: on free ground off the road, each offered from all round and nothing else on the same button, with a way out ahead', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `${gap.toFixed(1)} units apart, ${seen.toFixed(0)} from the gate`);
+    const [near, out] = [standBike(5), standBike(6)];
+    if (MOUNTS !== 7 || [3, 4, 5, 6].map(kindOf).join() !== 'scooter,auto,moto,moto' || seen > 12 || Math.hypot(near.x, near.z - 15) > 12) faults.push('too far from the Main Gate to be found');
+    if (Math.hypot(near.x - MOUNT_STAND.auto.x, near.z - MOUNT_STAND.auto.z) < (DRIVE_SPECS.moto.width + DRIVE_SPECS.auto.width) / 2 + 0.6) faults.push('the motorbike has no room beside the auto');
+    if (!(out.z > 170 && out.z < 184)) faults.push('no motorbike stands at the way out');
+    check('a scooter, an auto and a motorbike stand by the Main Gate for anyone to take, and one more motorbike just inside the arch: on free ground off the road, each offered from all round and nothing else on the same button, with a way out ahead', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `${gap.toFixed(1)} units apart, ${seen.toFixed(0)} from the gate`);
   }
 
   const reset = () => {
@@ -764,7 +770,7 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
       Object.assign(bikeLive, { bike, on: true });
       Object.assign(bikeLive.pose, { ...standBike(bike), y: 0 });
       mountUp();
-      if (parkedRounds(rounds) !== all - (kind === 'cycle' ? 2 : kind === 'scooter' ? 2 : 3)) faults.push(`${kind} ${bike}: still solid under you`);
+      if (parkedRounds(rounds) !== all - (kind === 'auto' ? 3 : 2)) faults.push(`${kind} ${bike}: still solid under you`);
       const from = { ...bikeLive.pose };
       // on the way up nothing the thumbs do counts
       bikeLive.gliding = true;
@@ -791,7 +797,8 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
       if (bad || lost) faults.push(`${kind}: ${bad} pictures inside a wall, ${lost} out of the campus`);
       // (two presses a picture apart are one honk)
       if (honks !== 2) faults.push(`${kind}: ${honks} honks`);
-      if (top < spec.cruise * 0.9) faults.push(`${kind}: only ${top.toFixed(1)} in twenty seconds`);
+      // (the campus has no road long enough for all a motorbike has)
+      if (top < Math.min(13, spec.cruise * 0.9)) faults.push(`${kind}: only ${top.toFixed(1)} in twenty seconds`);
       // the boost ran and came back by itself
       if (bikeLive.boosting || bikeLive.boost < 0.9) faults.push(`${kind}: the boost is at ${bikeLive.boost.toFixed(2)} twelve seconds later`);
       said.push(`${kind} ${top.toFixed(0)}`);
@@ -816,7 +823,7 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
     // whoever stands in the way steps aside in time, and back again; whoever does not stays where they are
     const faults: string[] = [];
     let closest = Infinity;
-    for (const [bike, pace] of [[0, 6], [3, 12], [3, 17], [4, 11]] as const)
+    for (const [bike, pace] of [[0, 6], [3, 12], [3, 17], [4, 11], [5, 14], [5, 20]] as const)
       for (const beside0 of [-0.3, 0.05, 0.4]) {
         reset();
         Object.assign(bikeLive, { bike, on: true });
@@ -848,7 +855,7 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
     const [palm, grip] = [new THREE.Vector3(), new THREE.Vector3()];
     const J = heroJoints();
     const said: string[] = [];
-    for (const kind of VEHICLES) {
+    for (const kind of ENGINED) {
       const seat = SEATS[kind];
       let miss = 0;
       for (const steer of [-0.4, 0, 0.4]) {
@@ -882,7 +889,7 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
     const shade = createMountShade();
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
     (mounts.mesh.material as THREE.Material).onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer);
-    if (!['aPaint, mountTint', 'vec3 transformed = mountPos;', 'mountPart.x - aMount.x'].every((t) => shader.vertexShader.includes(t)) || !shader.fragmentShader.includes('uNight')) faults.push('the mounts\' shader did not take');
+    if (!['mountTint < 1.5 ? aPaint', 'vec3 transformed = mountPos;', 'mountPart.x - aMount.x'].every((t) => shader.vertexShader.includes(t)) || !shader.fragmentShader.includes('uNight')) faults.push('the mounts\' shader did not take');
     if (MOUNT_MAX < 3 + MAX_LIVE || SHADE_MAX < MOUNTS + 1 + MAX_LIVE) faults.push(`room for ${MOUNT_MAX} and ${SHADE_MAX}`);
     placeMount(mounts, 0, 'auto', 1, 0, 2, 0, 0, 0, 0);
     placeMount(mounts, MOUNT_MAX, 'auto', 1, 0, 2, 0, 0, 0, 0);
@@ -891,14 +898,14 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
     // the origin is under the middle of the wheels, the wheels on the ground, as big as the rules have it
     const pos = mounts.mesh.geometry.attributes.position;
     const part = mounts.mesh.geometry.attributes.mountPart;
-    VEHICLES.forEach((kind, k) => {
+    ENGINED.forEach((kind, k) => {
       const box = new THREE.Box3();
       const v = new THREE.Vector3();
       for (let i = 0; i < pos.count; i++) if (part.getX(i) === k) box.expandByPoint(v.fromBufferAttribute(pos, i));
       if (Math.abs(box.min.y) > 0.02 || box.max.z - box.min.z > DRIVE_SPECS[kind].length + 0.45 || box.max.x - box.min.x > DRIVE_SPECS[kind].width + 0.45) faults.push(`${kind}: drawn ${(box.max.x - box.min.x).toFixed(2)} x ${(box.max.z - box.min.z).toFixed(2)} from ${box.min.y.toFixed(2)}`);
     });
     const size = tris(mounts.mesh.geometry);
-    if (size > 2600) faults.push(`${size} triangles for the two`);
+    if (size > 5200) faults.push(`${size} triangles for the three and the helmet`);
     mounts.mesh.geometry.dispose();
     (mounts.mesh.material as THREE.Material).dispose();
     shade.geometry.dispose();

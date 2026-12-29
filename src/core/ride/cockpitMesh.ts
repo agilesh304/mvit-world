@@ -6,12 +6,12 @@ import type { MountId } from './drive';
 
 /**
  * What the rider sees of their own vehicle in first person: the scooter's headset with its dial, grips, levers and chrome mirrors, or the auto's
- * bars, dashboard, pillars and hood edge with a marigold string, or a cycle's chrome bars with the bell, the brake levers, the basket with a college bag in it
+ * bars, dashboard, pillars and hood edge with a marigold string, or the motorbike's wide black bars over the clock, the lamp and its tank, or a cycle's chrome bars with the bell, the brake levers, the basket with a college bag in it
  * and the rider's knees going round; and the rider's own two hands on the grips. One mesh, one draw call; the shader keeps the vehicle asked for. It stands in the lens's own frame (+X right, +Y up, +Z towards you), the middle of the bars at the origin, and is placed
  * at draw time (`cockpitMatrix`), so it can never lag behind the picture. It is squeezed into the first hundredth of the depth range:
  * always in front of the road, never cut by a car that passes close.
  *
- * `cockpit` per vertex: which vehicle (0 scooter, 1 auto, 2 all of them, 3 cycle), how it moves (`MOVE`), what colours it (`TINT`), what is drawn on it (`FACE`).
+ * `cockpit` per vertex: which vehicle (0 scooter, 1 auto, 2 all of them, 3 cycle, 4 motorbike), how it moves (`MOVE`), what colours it (`TINT`), what is drawn on it (`FACE`).
  * `cockpitSpan`: how far a vertex goes with the edges of the picture: the auto's pillars stand at the sides on a phone and on a laptop
  */
 const MOVE = { still: 0, bars: 1, swing: 2, knee: 3 } as const;
@@ -19,6 +19,7 @@ const TINT = { none: 0, paint: 1, skin: 2, sleeve: 3 } as const;
 const FACE = { none: 0, dial: 1, mirror: 2 } as const;
 const BOTH = 2;
 const CYCLE = 3;
+const MOTO = 4;
 const DARK = '#1d1f23';
 const RUBBER = '#26282c';
 const STEEL = '#b4bac0';
@@ -274,6 +275,85 @@ export function cockpitGeometry(): THREE.BufferGeometry {
     }
   });
 
+  // ---------------------------------------------------------------- the motorbike
+  const M = { v: MOTO, move: MOVE.bars };
+  // the bars: one black tube, wide and nearly flat, on two clamps
+  part({ ...M, hex: '#17191c' }, () => {
+    for (const s of [1, -1]) {
+      const t: P3[] = [[0, -0.012, -0.05], [s * 0.1, -0.01, -0.048], [s * 0.165, 0.006, -0.02], [s * 0.21, 0.004, 0.006]];
+      for (let i = 0; i < t.length - 1; i++) limb(t[i], t[i + 1], 0.0145, 0.0145, 8);
+      for (const p of t.slice(1, -1)) b.ellipsoid(p[0], p[1], p[2], 0.0147, 0.0147, 0.0147, 8, 4);
+      b.box(s * 0.055, -0.04, -0.05, 0.03, 0.045, 0.036);
+      // a box of switches by each grip
+      b.box(s * 0.183, -0.014, 0.0, 0.032, 0.036, 0.034);
+    }
+  });
+  part({ ...M, hex: RUBBER }, () => {
+    for (const s of [1, -1]) {
+      const [a, c] = grip(s);
+      limb(a, c, 0.0225, 0.0215, 9, true);
+      limb(between(a, c, 0.0), between(a, c, 0.05), 0.029, 0.029, 9);
+    }
+  });
+  part({ ...M, hex: STEEL }, () => {
+    for (const s of [1, -1]) {
+      const [a, c] = grip(s);
+      limb(between(a, c, 0.98), between(a, c, 1.06), 0.0245, 0.021, 9, true);
+      b.bar([s * 0.19, 0.012, -0.03], [s * 0.26, 0.004, -0.05], 0.013, 5).bar([s * 0.26, 0.004, -0.05], [s * 0.355, -0.008, -0.01], 0.011, 5);
+      // the forks' tops through the bridge
+      limb([s * 0.085, -0.07, -0.085], [s * 0.085, -0.03, -0.08], 0.021, 0.021, 10, true);
+    }
+    b.box(0, -0.066, -0.075, 0.23, 0.016, 0.06);
+  });
+  // the clock: one big round one in a chrome ring, on the back of the lamp
+  part({ ...M, hex: DARK }, () => b.ellipsoid(0, -0.02, -0.15, 0.125, 0.105, 0.085, 16, 8).ellipsoid(0, 0.06, -0.085, 0.076, 0.062, 0.04, 16, 6));
+  part({ ...M, hex: '#dfe4e7' }, () => disc([0, 0.071, -0.0445], 0.0745, 0.0655, -0.5, 0, 26));
+  part({ ...M, face: FACE.dial }, () => disc([0, 0.0716, -0.0428], 0.0665, 0.0575, -0.5, 0, 26));
+  // two small lights under it: neutral, and the high beam
+  part({ ...M, hex: '#3fd07a' }, () => b.ellipsoid(-0.03, 0.0, -0.066, 0.0055, 0.0055, 0.004, 6, 4));
+  part({ ...M, hex: '#5aa7ff' }, () => b.ellipsoid(0.03, 0.0, -0.066, 0.0055, 0.0055, 0.004, 6, 4));
+  // round mirrors on long stalks
+  part({ ...M, hex: STEEL }, () => {
+    for (const s of [1, -1]) b.bar([s * 0.185, 0.014, -0.01], [s * 0.225, 0.1, -0.04], 0.0095, 6).bar([s * 0.225, 0.1, -0.04], [s * 0.275, 0.165, -0.045], 0.0095, 6);
+  });
+  part({ ...M, hex: DARK }, () => {
+    for (const s of [1, -1]) {
+      b.push(s * 0.297, 0.198, -0.052, -s * 0.2);
+      b.ellipsoid(0, 0, 0, 0.066, 0.06, 0.02, 16, 6);
+      b.pop();
+    }
+  });
+  part({ ...M, face: FACE.mirror }, () => {
+    for (const s of [1, -1]) disc([s * 0.297 - s * 0.0042, 0.198, -0.0325], 0.0575, 0.0515, 0, -s * 0.2, 20);
+  });
+  // the tank between the knees, its cap and its cream line: it stays where it is while the bars turn
+  const T = { v: MOTO, move: MOVE.still };
+  part({ ...T, tint: TINT.paint }, () => {
+    b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
+    b.ellipsoid(0, 0, 0, 0.135, 0.09, 0.24, 20, 12);
+    b.pop();
+  });
+  part({ ...T, hex: '#efe3c4' }, () => {
+    b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
+    for (const s of [1, -1]) for (let i = 0; i < 9; i++) {
+      const at = (k: number, w: number): P3 => {
+        const z = -0.2 + k * 0.044;
+        const r = Math.sqrt(Math.max(0, 1 - (z / 0.24) ** 2)) * 1.012;
+        const a = 0.86 + w;
+        return [s * Math.cos(a) * 0.135 * r, Math.sin(a) * 0.09 * r, z];
+      };
+      const q = [at(i, 0), at(i + 1, 0), at(i + 1, 0.16), at(i, 0.16)] as const;
+      if (s < 0) b.quad(q[0], q[1], q[2], q[3]);
+      else b.quad(q[1], q[0], q[3], q[2]);
+    }
+    b.pop();
+  });
+  part({ ...T, hex: '#cfd4d8' }, () => {
+    b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
+    b.cyl(0, 0.084, -0.02, 0.034, 0.03, 0.013, 16);
+    b.pop();
+  });
+
   // ---------------------------------------------------------------- the rider's own hands, on all of them: a fist round each grip, the thumb under, the forearm to the corner
   const H = { v: BOTH, move: MOVE.bars };
   for (const s of [1, -1]) {
@@ -449,8 +529,8 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
 /** Everything that changes from frame to frame. `steer` -1 left .. 1 right (a little past it standing still, where the bars go right over); `swing`: what hangs, radians */
 export function setCockpit(mesh: THREE.Mesh, o: { vehicle: MountId; steer: number; speed: number; boost: number; way: number; swing: number; nod: number; crank?: number; paint?: string; skin?: THREE.Color; sleeve?: THREE.Color }): void {
   const u = (mesh.material as THREE.Material).userData.uniforms as CockpitUniforms;
-  u.uVehicle.value = o.vehicle === 'cycle' ? CYCLE : o.vehicle === 'auto' ? 1 : 0;
-  u.uTurn.value = -o.steer * (o.vehicle === 'cycle' ? 0.32 : o.vehicle === 'auto' ? 0.3 : 0.24);
+  u.uVehicle.value = o.vehicle === 'cycle' ? CYCLE : o.vehicle === 'auto' ? 1 : o.vehicle === 'moto' ? MOTO : 0;
+  u.uTurn.value = -o.steer * (o.vehicle === 'cycle' ? 0.32 : o.vehicle === 'auto' ? 0.3 : o.vehicle === 'moto' ? 0.2 : 0.24);
   u.uSwing.value.set(o.swing, o.nod);
   u.uDial.value.set(Math.max(0, Math.min(1, o.speed)), Math.max(0, Math.min(1, o.boost)));
   u.uWay.value = o.way % 1000;

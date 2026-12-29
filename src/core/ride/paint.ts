@@ -1,4 +1,4 @@
-import type { RideVehicleId } from './rideRules';
+import type { MountId } from './drive';
 
-/** The player's own two: the red scooter and the green auto that stand by the Main Gate */
-export const OWN_PAINT: Record<RideVehicleId, string> = { scooter: '#d8362f', auto: '#1f7d42' };
+/** What stands by the gates for anyone to take: the red scooter, the green auto, the blue motorbikes */
+export const OWN_PAINT: Record<Exclude<MountId, 'cycle'>, string> = { scooter: '#d8362f', auto: '#1f7d42', moto: '#1e479c' };

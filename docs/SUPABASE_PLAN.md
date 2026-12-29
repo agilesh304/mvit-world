@@ -40,6 +40,10 @@ the client says so; nothing breaks, like votes without KV.
 
 ## 3. The 5-message demo chat
 
+> **Since 2026-12-28 (branch `feat/highway`): opened up on the user's word.** No quota: private notes and a new open chat for everybody on
+> campus go through `src/server/chatPost.ts` (`/api/chat/send`, `/api/chat/room`), on the same tables, with the same filter, pacing, reports and
+> switch; 80 letters. No new SQL, no room Worker change. AGENTS.md has how it works now; what follows is how the demo was planned.
+
 ### Flow
 1. A live player's card (T or a tap) shows **💬 Message** when they are within wave range and their card says `chat: 1` (a new optional
    field in `LiveCard`; old clients drop it, so they are never offered).
@@ -66,7 +70,7 @@ measuring demand, never a vote.
 | Characters | Latin letters, digits, `. , ! ? ' -` and a small curated emoji set |
 | Links, handles | `http`, `www`, domain endings, "dot com", `@handle`, emails, "insta id", "snap", "dm me": contact-seeking matters with an Instagram audience that can include school students |
 | Phone numbers | 5 or more digits once spaces, dots and dashes are stripped |
-| Abuse filter (server) | NFKC, lowercase, leetspeak (`0 1 3 4 5 7 @ $ !`), separators between letters removed, repeats collapsed. Short words match whole tokens, long ones as substrings. English, Tanglish variants, caste and body-shaming terms, in **`src/server/chatWords.ts`**, never in the client bundle. A refusal never echoes the word |
+| Abuse filter (server) | NFKC, lowercase, leetspeak (`0 1 3 4 5 7 @ $ !`), separators between letters removed, repeats collapsed. Since 2026-12-29 also: single letters set apart by spaces, dots or emoji, words cut in pieces ("pu n da"), other spellings by sound, and one player's last lines read together, so a word sent letter by letter is caught. Short words match whole tokens, long ones as substrings; ordinary words that would be caught are in `FINE`. English, Tanglish variants, caste and body-shaming terms, in **`src/server/chatWords.ts`**, never in the client bundle. A refusal never echoes the word |
 | Pacing | One message per 3 s; the same text twice is refused |
 | Mute / hide | One tap on any player's card: hides their notes, bubbles, phrases and invites; their name tag dims; kept on the device. The body stays (collisions stay consistent) |
 | Report | One tap. The note is hidden at once; a sender reported by **2 different devices** is blocked |

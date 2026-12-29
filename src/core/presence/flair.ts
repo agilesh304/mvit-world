@@ -4,6 +4,8 @@ import { EMOTE_SECONDS, EmoteGuard, emoteCode, newEmoteShow, type EmoteKind, typ
 
 /** What the player's own student is doing or wearing for a while. The avatar reads it every frame; the campus channel sends it along */
 export const santaHat = createStore<boolean>(false);
+/** On the motorbike: its helmet goes on (ride/helmet.ts), and any hat comes off for it */
+export const helmetOn = createStore<boolean>(false);
 /** The same hat for as long as a Christmas standoff lasts (presence/emoteHere.ts). Never sent: every screen puts it on by the same rule */
 export const standoffHat = createStore<boolean>(false);
 /** The player's wardrobe as bits (data/wardrobe.ts `wearBits`), set by App from the saved progress */

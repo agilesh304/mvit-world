@@ -63,10 +63,11 @@ export interface CampusScene {
 export const SKYLINE_SHELL: ReadonlySet<string> = new Set(['chunk-ground', 'chunk-neighboursEast', 'trees-near', 'trees-far', 'palms-near', 'palms-far', 'shadow-trees', 'shadow-palms', 'contact-shade', 'sky']);
 /**
  * How much of the campus a sleeping scene keeps: `skyline` round an outdoor arena, `indoor` none at all (a closed room, no sky), `campus` all of it,
- * awake as ever (the Campus Ride runs through it; only the people, animals and seasonal extras App and CampusWorld mount are away)
+ * awake as ever (the Campus Ride runs through it; only the people, animals and seasonal extras App and CampusWorld mount are away), `road` the sky
+ * and nothing under it: far down the highway (core/highway), where the haze has had the rest
  */
-export type CampusShell = 'skyline' | 'indoor' | 'campus';
-export const CAMPUS_SHELLS: Readonly<Record<Exclude<CampusShell, 'campus'>, ReadonlySet<string>>> = { skyline: SKYLINE_SHELL, indoor: new Set() };
+export type CampusShell = 'skyline' | 'indoor' | 'campus' | 'road';
+export const CAMPUS_SHELLS: Readonly<Record<Exclude<CampusShell, 'campus'>, ReadonlySet<string>>> = { skyline: SKYLINE_SHELL, indoor: new Set(), road: new Set(['sky']) };
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();

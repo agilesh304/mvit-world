@@ -19,7 +19,9 @@ import type { CampusNPC } from './core/npcs/mockRoster';
 import {
   detectAutoLowSpec,
   getQualitySettings,
-  persistLowSpecPreference,
+  detectCinema,
+  persistGraphics,
+  type Graphics,
 } from './core/perf/quality';
 import { AdaptiveResolution } from './core/perf/AdaptiveResolution';
 import { ADAPT_OFF, FRAME_METER, FrameMeter } from './core/perf/FrameMeter';
@@ -177,13 +179,20 @@ import { EMOTE_KINDS, EMOTE_SECONDS, standoffBearings, type EmoteKind } from './
 import { emoteWorld, myStandoff } from './core/presence/emoteHere';
 import { standInFriends } from './core/presence/emoteMates';
 import { isPreviewHost } from './core/net/host';
+import { AFTER_RAIN, SAMPLE_WEATHER, type WeatherKind } from './core/weather/forecast';
+import { weatherLook } from './core/weather/look';
+import { startWeather, weatherNow } from './core/weather/weatherLive';
+import { frame } from './core/scene/frame';
+import { WeatherLayer } from './core/weather/WeatherLayer';
 import { blockLod } from './core/world/build/mainBlock/mainBlockLOD';
 import { surveyShot } from './core/world/surveyCamera';
-import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, santaHat, startEmote, startSay, startWave } from './core/presence/flair';
+import { liveBody, liveSeat, npcWavesBack, playerAct, playerActAgo, playerWear, helmetOn, santaHat, startEmote, startSay, startWave } from './core/presence/flair';
 import { LiveCard } from './ui/LiveCard';
 import { ChatSheet } from './ui/chat/ChatSheet';
 import { OverlayBoundary } from './ui/OverlayBoundary';
-import { isMuted, loadChatConfig, takeNote } from './core/chat/chatClient';
+import { chatConfig, isMuted, loadChatConfig, takeNote } from './core/chat/chatClient';
+import { listenToRoom } from './core/chat/roomChat';
+import { RoomChat, RoomTicker } from './ui/chat/RoomChat';
 import { castHype } from './core/data/hype';
 import { FULL_CHAT_CARD } from './core/data/hypeBook';
 import { FESTIVE_PAY, HAT_SECONDS, WISH_ARRIVAL, festive, festivePlace, readWish } from './seasons/festive';
@@ -216,16 +225,29 @@ import { duelSelf, duels } from './core/duel/duelLive';
 import { DuelBar } from './ui/DuelBar';
 import { DuelWait } from './ui/league/DuelWait';
 import { fullscreenOnTouch } from './core/fullscreen';
-import { setChimes, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
+import { setChimes, setRain, useWorldAmbience, type WorldScene } from './core/audio/worldAmbience';
 import { pickMusic, useSoundtrack } from './core/audio/soundtrack';
 import { useSheetFocus } from './ui/hudFocus';
 import { startUpdateCheck, typingNow, updateDemoAllowed } from './core/pwa/updateCheck';
 import { UpdatePill } from './ui/UpdatePill';
 import { MountHUD } from './ui/ride/MountHUD';
+import { SURE_FOR, sureHome } from './ui/ride/WayCard';
+import { outNow, outside } from './core/highway/outside';
 
 /** The picture and the sounds of riding about the campus, its own chunk. Without it (a dead connection) one rides all the same, seen by the follow camera */
 const loadMountScene = () => import('./core/ride/MountScene');
 const MountScene = lazy(() => loadMountScene().catch(() => ({ default: () => null })));
+/** The road past the Arch Gate and down NH332 (core/highway), its own chunk, fetched as soon as somebody stands by something to ride. Without it the gate stays shut */
+const loadHighway = () => import('./core/highway/HighwayLayer');
+const HighwayLayer = lazy(() => loadHighway().catch(() => ({ default: () => null })));
+/** It is laid once a rider is this far south, or somebody on foot can see out through the open gap; and taken up again well north of that */
+const ROAD_FROM = { riding: 60, walking: 164, gone: 40 } as const;
+/** Back from out there: just inside the Arch Gate, the campus ahead */
+/** Nothing near the player casts a shadow out there: the sun's map is left alone, drawn once over the empty land */
+const ROAD_SHADOW = { x: -39, z: 190, half: 30 } as const;
+/** The open gap in the barricades by the gate */
+const GAP = { x: -37.9, z: 183.2 } as const;
+const HOME = { position: [-38.5, 1.2, 173.2] as [number, number, number], yaw: 0 };
 
 const KEYBOARD_MAP: KeyboardControlsEntry[] = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -257,6 +279,13 @@ function leagueShotOptions(): Partial<LeagueOptions> {
 const TITLE_HOUR = '20:40';
 
 /** The page's link as the test links below read it: `?view=`, `?debug`, `?ride=`, `?id=` and `?dog=`. Empty on the live site, where they do nothing */
+/** The third graphics choice's own chunk; without it (offline, an old build) High is what it was */
+const Cinema = lazy(() =>
+  import('./core/scene/Cinema').catch(() => {
+    frame.wanted = false;
+    return { default: () => null };
+  })
+);
 const TEST_PARAMS = new URLSearchParams(typeof window !== 'undefined' && isPreviewHost() ? window.location.search : '');
 const MOUNT_VIEW: MountView | undefined = MOUNT_VIEWS.find((v) => v === TEST_PARAMS.get('seen'));
 /** A ride's views under the names the campus has for them */
@@ -287,15 +316,30 @@ export function App() {
       window.clearInterval(timer);
     };
   }, []);
+  // The weather outside (core/weather): the forecast's hour over the campus and the highway. The films and any page with `?time=` keep a fair
+  // sky unless `?weather=` names one (Preview and local only), so a picture taken twice is the same picture
+  const [sampleWeather] = useState(() => (TEST_PARAMS.get('weather') === 'after' ? AFTER_RAIN : (SAMPLE_WEATHER[TEST_PARAMS.get('weather') as WeatherKind] ?? null)));
+  const liveWeather = !sampleWeather && !CINE && !timeParam;
+  useEffect(() => {
+    if (!liveWeather) return;
+    return startWeather();
+  }, [liveWeather]);
+  const forecast = useStore(weatherNow);
+  const weather = sampleWeather ?? (liveWeather ? forecast : null);
+  const weatherId = weather ? `${weather.kind},${weather.cloud},${weather.rain},${weather.wet},${weather.fog},${weather.wind}` : '';
+  // the light changes with the weather, never with the thermometer
+  const skyWeather = useMemo(() => weather, [weatherId]);
   const palette = useMemo(
-    () => buildWorldPalette(timeParam, activeSeason.palettePatch, { cinematic: CINE }),
-    [timeParam, activeSeason.palettePatch]
+    () => weatherLook(buildWorldPalette(timeParam, activeSeason.palettePatch, { cinematic: CINE }), skyWeather),
+    [timeParam, activeSeason.palettePatch, skyWeather]
   );
 
   const dayPart = useMemo(() => dayPartOf(parseTimeParam(timeParam).hourFloat), [timeParam]);
 
-  const [lowSpec, setLowSpec] = useState<boolean>(() => detectAutoLowSpec());
-  const quality = useMemo(() => getQualitySettings(lowSpec), [lowSpec]);
+  const [graphics, setGraphicsNow] = useState<Graphics>(() => (detectAutoLowSpec() ? 'smooth' : detectCinema() ? 'cinema' : 'high'));
+  const lowSpec = graphics === 'smooth';
+  const quality = useMemo(() => getQualitySettings(lowSpec, graphics === 'cinema'), [lowSpec, graphics]);
+  frame.wanted = quality.cinema;
 
   const [profile, setProfile] = useState<PlayerProfile>(() => loadSavedProfile());
   const [spawnModalOpen, setSpawnModalOpen] = useState<boolean>(
@@ -401,6 +445,11 @@ export function App() {
   const [spot, setSpot] = useState<SpotAction | null>(null);
   /** On a West Parking cycle, and next to one that can be taken (world/bicycle.ts) */
   const [riding, setRiding] = useState(false);
+  /** The road past the arch is laid (HighwayLayer); 1 the player is out on it, 2 out of sight of the campus, which then rests but for its sky */
+  const [roadOn, setRoadOn] = useState(false);
+  const outOn = useStore(outNow);
+  /** On foot at the open gap in the barricades: a word on whose road that is */
+  const atGapRef = useRef(() => {});
   const [bikeHere, setBikeHere] = useState<MountId | null>(null);
   /** Riding doubles (presence/pillion.ts): the rider whose back seat this player sits on, and the rider near enough to hop on behind */
   const [pillion, setPillion] = useState<string | null>(null);
@@ -474,8 +523,8 @@ export function App() {
       if (which === 'rush') return rideRef.current.enter();
       if (which === 'cricket') return cricketRef.current();
       if (which === 'postcard') return postcardRef.current();
-      if (which === 'ride' || which === 'ride-scooter' || which === 'ride-auto') return void cycleActs.current.mount();
-      if (which === 'get-off') return cycleActs.current.end('off');
+      if (which === 'ride' || which === 'ride-scooter' || which === 'ride-auto' || which === 'ride-moto') return void cycleActs.current.mount();
+      if (which === 'get-off' || which === 'ride-home') return cycleActs.current.end('off');
       if (which === 'hop-on') return pillionActs.current.on();
       if (which === 'hop-off') return pillionActs.current.off('off');
       if (which === 'sleigh-board' || which === 'sleigh-again') return sleighActs.current.board();
@@ -1018,6 +1067,10 @@ export function App() {
   const partNow = dayPartOf(hour);
   const worldScene: WorldScene | null = !hasArrived || seat || cutOn ? null : leagueOn ? 'arena' : rideOn ? 'day' : asleep ? null : partNow === 'night' || partNow === 'golden' ? 'night' : 'day';
   useWorldAmbience(worldScene);
+  const rainfall = skyWeather?.rain ?? 0;
+  useEffect(() => {
+    setRain(rainfall * (indoors ? 0.35 : 1));
+  }, [rainfall, indoors]);
   useEffect(() => {
     setChimes(district.id === 'main_block' && activeSeason.id === 'christmas' && worldScene === 'night' ? 1 : 0);
   }, [district.id, activeSeason.id, worldScene]);
@@ -1103,8 +1156,9 @@ export function App() {
     else leaveCampus();
   }, [onCampus, profile.name, profile.dept, wear, sentLook]);
   useEffect(() => {
-    setCampusAway(asleep);
-  }, [asleep]);
+    // out on the highway too: the others are told of places on the campus and by its gate only
+    setCampusAway(asleep || outOn > 0);
+  }, [asleep, outOn]);
   useEffect(() => () => leaveCampus(), []);
   useEffect(() => startVoteSync(), []);
   /** Another player, or a student of the campus, close enough to wave at */
@@ -1133,7 +1187,7 @@ export function App() {
     setLivePeer((old) => (old === id ? null : id));
   };
   const closeLive = useCallback(() => setLivePeer(null), []);
-  // ---- The 5-message demo chat (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): Message on a live player's card opens the sheet; only the
+  // ---- Private notes (docs/SUPABASE_PLAN.md, ui/chat/ChatSheet.tsx): Message on a live player's card opens the sheet; only the
   // addressee gets a note (its id through the hub, its text from /api/chat/msg); `/api/config` switches it on
   const [chatWith, setChatWith] = useState<string | null>(null);
   const openChat = useCallback((id: string) => {
@@ -1143,6 +1197,22 @@ export function App() {
     setChatWith(id);
   }, []);
   const closeChat = useCallback(() => setChatWith(null), []);
+  // ---- The room's open chat (core/chat/roomChat.ts, ui/chat/RoomChat.tsx): everybody on campus, from the 💬 button or C
+  const [roomOpen, setRoomSheet] = useState(false);
+  const openRoom = useCallback(() => {
+    thumbStick.release();
+    loadChatConfig();
+    setLivePeer(null);
+    setSelectedNpc(null);
+    setChatWith(null);
+    setRoomSheet(true);
+  }, []);
+  const closeRoom = useCallback(() => setRoomSheet(false), []);
+  const chatOn = useStore(chatConfig).enabled;
+  useEffect(() => {
+    if (!hasArrived) return;
+    return listenToRoom(() => ({ asleep: asleepRef.current, others: campusNet.get().others }));
+  }, [hasArrived]);
   const liveNotice = useCallback((n: { title: string; body: string }) => say({ general: n.title, local: n.title }, { general: n.body, local: n.body }), [say]);
   // asked on the title screen too: the same answer holds the season switches and the top notice (core/net/siteConfig.ts)
   useEffect(() => {
@@ -1150,6 +1220,7 @@ export function App() {
   }, [hasArrived]);
   useEffect(() => {
     if (busy || seat || asleep) setChatWith(null);
+    if (busy || asleep) setRoomSheet(false);
   }, [busy, seat, asleep]);
   useEffect(() => {
     if (selectedNpc || busy || seat || asleep) setLivePeer(null);
@@ -1367,7 +1438,7 @@ export function App() {
     sfx.buzz(20);
     sayCopy((c) => c.person.wavedAt(p.card.name));
   };
-  // a demo-chat note for this player: the text from our server; a toast unless their thread is open
+  // a private note for this player: the text from our server; a toast unless their thread is open
   campusEvents.noted = (p, id) => {
     if (asleepRef.current || isMuted(p.card)) return;
     const name = p.card.name;
@@ -1655,7 +1726,7 @@ export function App() {
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [announced, hasArrived, titleOn, roaming, sayCopy]);
-  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? 'get-off' : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? (bikeHere === 'cycle' ? 'ride' : `ride-${bikeHere}`) : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : pongalOn && potPlace === 'at' && !seat && (!spot || spot === 'postcard') ? 'pongal' : (spot ?? (desk && atDesk && indoors && !seat ? (desk === 'daily' ? 'tomorrow' : 'parcel') : treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
+  const shownSpot: SpotAction | null = asleep ? null : watched && roaming && !seat ? 'wear-id' : riding ? (outOn ? 'ride-home' : 'get-off') : pillion ? 'hop-off' : onSleigh ? (sleigh.stage === 'board' ? 'sleigh-off' : sleigh.stage === 'fly' && sleighGiftLap !== sleighLive.lap ? 'sleigh-gift' : null) : dogNear && held ? 'feed' : hopHere && !seat ? 'hop-on' : bikeHere && !seat ? (bikeHere === 'cycle' ? 'ride' : `ride-${bikeHere}`) : sleighBoards && !seat ? (flewSleigh ? 'sleigh-again' : 'sleigh-board') : pongalOn && potPlace === 'at' && !seat && (!spot || spot === 'postcard') ? 'pongal' : (spot ?? (desk && atDesk && indoors && !seat ? (desk === 'daily' ? 'tomorrow' : 'parcel') : treePlace === 'at' ? (litToday ? 'bell' : 'wish') : dogNear ? 'pat' : nyOn && nySpot && !seat && !nearestNpc ? 'celebrate' : null));
   shownSpotRef.current = shownSpot;
   const tapGuard = useCallback(
     (id: GuardId) => {
@@ -1749,6 +1820,7 @@ export function App() {
     Object.assign(bikeLive.pose, { x: b.x, z: b.z, yaw: b.yaw });
     mountUp();
     bikeLive.on = true;
+    helmetOn.set(ownKind() === 'moto');
     setRiding(true);
     setBikeHere(null);
     setSelectedNpc(null);
@@ -1756,14 +1828,30 @@ export function App() {
     if (once(`${kind}-on`, 600)) sayCopy((c) => (kind === 'cycle' ? (touchHints ? c.cycle.touchOn : c.cycle.on) : (touchHints ? c.ride.free.touchOn : c.ride.free.on)[kind]));
     return true;
   };
+  atGapRef.current = () => {
+    if (hasArrived && roaming && once('road-walk', 240)) sayCopy((c) => c.ride.highway.walk);
+  };
   // next to one: its picture is fetched before anyone sits down
   useEffect(() => {
-    if (bikeHere) loadMountScene().catch(() => {});
+    if (!bikeHere) return;
+    loadMountScene().catch(() => {});
+    loadHighway().catch(() => {});
   }, [bikeHere]);
   const endRide = (stop: RideStop) => {
     if (!bikeLive.on) return;
+    // nobody is left standing on the highway: whatever ends a ride out there ends it back at the arch. Asked for (E, the button), it asks once more
+    if (outside.out && stop !== 'travel') {
+      if (stop === 'off' && performance.now() > sureHome.until) {
+        sureHome.until = performance.now() + SURE_FOR;
+        return;
+      }
+      sureHome.until = 0;
+      outside.out = false;
+      return movePlayer(HOME.position, HOME.yaw, true);
+    }
     const kind = ownKind();
     bikeLive.on = false;
+    helmetOn.set(false);
     setRiding(false);
     // across the map it goes back to the stand; for a scene it waits right here, and says so
     if (stop === 'travel') bikeLive.bike = -1;
@@ -2690,12 +2778,9 @@ export function App() {
     setCanvasKey((k) => k + 1);
   }, []);
 
-  const handleToggleLowSpec = useCallback(() => {
-    setLowSpec((prev) => {
-      const next = !prev;
-      persistLowSpecPreference(next);
-      return next;
-    });
+  const setGraphics = useCallback((g: Graphics) => {
+    persistGraphics(g);
+    setGraphicsNow(g);
   }, []);
 
   const handleTeleport = useCallback((target: DistrictZone) => {
@@ -2722,7 +2807,8 @@ export function App() {
     // No cleanup: this runs once, and a later render (progress, StrictMode) must not cancel the sitting down or the match.
     // The player's controller mounts only once the colliders are built: a move sent before that is lost, so everything waits a moment
     const later = (ms: number, f: () => void) => window.setTimeout(f, ms);
-    if (at && at.length >= 2 && at.every(Number.isFinite)) later(1000, () => bringTo([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, () => {}));
+    const outThere = at && TEST_PARAMS.has('ride') && (at[1] > 184 || at[0] < -110);
+    if (at && at.length >= 2 && at.every(Number.isFinite) && !outThere) later(1000, () => bringTo([at[0], at[3] ?? 1.6, at[1]], at[2] ?? 0, () => {}));
     // `?xmas=1&from=Name&dept=CSE` (a friend's wish link): straight to the tree, their star lit and waiting
     if (friendWish && !at && !bench && searchParams.get('arena') !== '1')
       later(1000, () => {
@@ -2755,6 +2841,23 @@ export function App() {
       later(1100, () => {
         if (asleepRef.current) return;
         const stand = standBike(rideAsked);
+        // a place past the gate: got on by the arch, and set down there once its road is laid
+        if (at && outThere) {
+          const [x, z, turn = 0] = at;
+          movePlayer(HOME.position, HOME.yaw, true);
+          whenAt(HOME.position[0], HOME.position[2], () =>
+            later(400, () => {
+              cycleActs.current.mount(rideAsked);
+              const go = () => {
+                if (!bikeLive.on || bikeLive.gliding || !outside.ground) return void window.setTimeout(go, 120);
+                const y = outside.ground.height(x, z);
+                outside.out = true;
+                Object.assign(bikeLive.me, { x, z, yaw: turn + Math.PI, yf: y, yr: y });
+              };
+              go();
+            }), 30000);
+          return;
+        }
         const back = MOUNT_SEATS[kindOf(rideAsked)].back;
         const yaw = at && at.length >= 3 ? at[2] + Math.PI : stand.yaw; // the body faces the camera's yaw plus a half turn
         const [rx, rz] = at ? [at[0], at[1]] : [stand.x - Math.sin(yaw) * back, stand.z - Math.cos(yaw) * back];
@@ -2968,9 +3071,12 @@ export function App() {
       setAtDesk(!asleepRef.current && !sleighLive.on && Math.hypot(x - DESK_SPOT.x, z - DESK_SPOT.z) < DESK_SPOT.reach);
       setAtWing(asleepRef.current || sleighLive.on ? null : wingAt(x, z));
       setTeaseSpot(asleepRef.current || sleighLive.on ? null : teaseNear(x, z));
+      setRoadOn((was) => z > (bikeLive.on ? (was ? ROAD_FROM.gone : ROAD_FROM.riding) : was ? ROAD_FROM.walking - 30 : ROAD_FROM.walking) || outside.out);
+      // on foot by the open gap: whose road that is
+      if (!bikeLive.on && !pillionLive.on && Math.hypot(x - GAP.x, z - GAP.z) < 5) atGapRef.current();
       setSoonSpot((was) => (asleepRef.current || sleighLive.on ? null : soonNear(x, z, was)));
-      const nextDistrict = detectDistrict(x, z);
-      setDistrict((prev) => (prev.id === nextDistrict.id ? prev : nextDistrict));
+      const nextDistrict = outside.out ? null : detectDistrict(x, z);
+      setDistrict((prev) => (!nextDistrict || prev.id === nextDistrict.id ? prev : nextDistrict));
       if (debugEnabled) {
         setTelemetry((prev) => ({
           ...prev,
@@ -3056,7 +3162,7 @@ export function App() {
           key={canvasKey}
           className="campus-canvas"
           shadows="percentage"
-          dpr={quality.dpr}
+          dpr={CINE ? window.devicePixelRatio : quality.dpr}
           camera={{ fov: 46, near: 0.25, far: 900, position: [0, 4.2, 26] }}
           onCreated={CINE ? ({ gl, camera }) => void Object.assign(cineStage, { gl, camera }) : undefined}
           gl={{
@@ -3079,10 +3185,11 @@ export function App() {
             envVersion={envVersion}
             showSatelliteOverlay={showSatelliteOverlay}
             drone={(mountView ? campusViewOf(mountView) : cameraMode) === 'drone'}
-            hibernate={shell}
-            shadowPin={leagueOn ? ARENA_SHADOW : rideOn ? RIDE_SHADOW : null}
+            hibernate={shell ?? (outOn === 2 ? 'road' : null)}
+            shadowPin={leagueOn ? ARENA_SHADOW : rideOn ? RIDE_SHADOW : outOn === 2 ? ROAD_SHADOW : null}
           />
 
+          {skyWeather !== null && skyWeather.wet > 0 && worldPalette === palette && <WeatherLayer weather={skyWeather} high={quality.highDetail} />}
           {!asleep && <LiveLayer liveNpcPositionsRef={liveNpcPositionsRef} onNear={setWaveTarget} />}
           {!asleep && (
           <CampusNPCs
@@ -3118,6 +3225,11 @@ export function App() {
           {riding && (
             <Suspense fallback={null}>
               <MountScene shadows={quality.shadows} {...ownHands(profile.style, profile.color)} view={MOUNT_VIEW} onHorn={honked} />
+            </Suspense>
+          )}
+          {roadOn && (
+            <Suspense fallback={null}>
+              <HighwayLayer high={quality.highDetail} shadows={quality.shadows} />
             </Suspense>
           )}
           <PlayableLayer list={rings} hidden={CINE || titleOn || !hasArrived || session !== null || seat !== null || cutOn || onSleigh} />
@@ -3164,10 +3276,15 @@ export function App() {
             onPlayerMove={handlePlayerMove}
           />
 
-          {!CINE && !ADAPT_OFF && <AdaptiveResolution key={String(lowSpec)} maxDpr={quality.dpr[1]} smooth={lowSpec} hold={selfieMode} />}
+          {!CINE && !ADAPT_OFF && <AdaptiveResolution key={graphics} maxDpr={quality.dpr[1]} smooth={lowSpec} hold={selfieMode} />}
 
           <DebugProbe enabled={debugEnabled} onSample={handleDebugSample} />
           {FRAME_METER && <FrameMeter />}
+          {quality.cinema && (
+            <Suspense fallback={null}>
+              <Cinema />
+            </Suspense>
+          )}
           <BootCompile />
           <SelfieShutter />
           <BootProbe />
@@ -3186,10 +3303,12 @@ export function App() {
         honks={riding && ownKind() !== 'cycle'}
         playerPosRef={playerPosRef}
         district={district}
+        onRoad={outOn > 0}
         indoors={indoors}
         headingDeg={headingDeg}
         timeLabel={palette.timeLabel}
-        lowSpec={lowSpec}
+        weather={weather}
+        graphics={graphics}
         isTouchDevice={quality.isTouchDevice || forceTouch}
         profile={profile}
         progress={progress}
@@ -3210,9 +3329,10 @@ export function App() {
         wave={roaming && !seat ? waveTarget : null}
         onWave={onWave}
         onChat={onChat}
+        onRoom={chatOn ? openRoom : undefined}
         onSay={!seat ? toggleSayBar : undefined}
         sayOpen={sayOpen}
-        onToggleLowSpec={handleToggleLowSpec}
+        onGraphics={setGraphics}
         onTeleport={handleTeleport}
         onOpenProfileModal={() => setSpawnModalOpen(true)}
         onInspectNpc={setSelectedNpc}
@@ -3299,6 +3419,10 @@ export function App() {
       <OverlayBoundary name="chat-sheet" sheet="chat" onError={closeChat}>
         {chatWith && roaming && !hudHidden && !asleep && !selfieMode && <ChatSheet peer={chatWith} me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeChat} />}
       </OverlayBoundary>
+      <OverlayBoundary name="room-chat" sheet="chat" onError={closeRoom}>
+        {roomOpen && chatOn && roaming && !hudHidden && !asleep && !selfieMode && <RoomChat me={{ name: profile.name || COPY.general.arrival.fallbackName, dept: profile.dept }} onClose={closeRoom} />}
+      </OverlayBoundary>
+      <OverlayBoundary name="room-ticker">{chatOn && !roomOpen && roaming && !hudHidden && !asleep && !selfieMode && <RoomTicker onOpen={openRoom} />}</OverlayBoundary>
       <OverlayBoundary name="duel-bar" onError={dropDuel}>
         {onCampus && roaming && !hudHidden && !asleep && !selfieMode && <DuelBar />}
       </OverlayBoundary>
@@ -3393,8 +3517,8 @@ export function App() {
         <TitleScreen
           profile={profile}
           onProfile={setProfile}
-          lowSpec={lowSpec}
-          onToggleLowSpec={handleToggleLowSpec}
+          graphics={graphics}
+          onGraphics={setGraphics}
           seasonBadge={activeSeason.badgeText}
           notice={announced?.text}
           onTap={() => {

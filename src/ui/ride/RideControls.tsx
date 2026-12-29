@@ -11,8 +11,11 @@ import { releaseRide, rideCalls, rideInput, type RideCall } from '../../core/rid
 
 /** How far the thumb goes for a full steer, px */
 const REACH = 58;
+/** On an upright phone the thumb bends more and slides further: a longer way to full lock, gentler round the middle */
+const TALL = { reach: 74, soft: 1.55 } as const;
+const isTall = (): boolean => window.innerHeight > window.innerWidth;
 /** How long each plate stays, ms */
-const LASTS: Record<RideCall['kind'], number> = { count: 850, go: 900, near: 900, mult: 1100, goal: 2000, bump: 1300, wall: 1200, air: 1000, fall: 2100, up: 1700, low: 1600, over: 1400 };
+const LASTS: Record<RideCall['kind'], number> = { count: 850, go: 900, near: 900, mult: 1100, goal: 2000, place: 2200, bump: 1300, wall: 1200, air: 1000, fall: 2100, up: 1700, low: 1600, over: 1400 };
 
 export const ICONS = {
   bell: 'M11 3a5 5 0 0 1 5 5v4l1.6 3H4.4L6 12V8a5 5 0 0 1 5-5zM9 18a2 2 0 0 0 4 0',
@@ -83,7 +86,7 @@ export function useRideKeys(on: boolean, press?: (code: string) => void): void {
 
 /** The bars under the left thumb: wherever it lands is the middle, and that comes along when it goes further than full lock. Before it lands, a grip shows where */
 export const SteerPad: React.FC<{ touch: boolean; className?: string }> = ({ touch, className = '' }) => {
-  const from = useRef<{ id: number; x: number } | null>(null);
+  const from = useRef<{ id: number; x: number; reach: readonly [number, number]; soft: number } | null>(null);
   const [knob, setKnob] = useState<{ x: number; y: number; d: number } | null>(null);
   const end = (id: number) => {
     if (from.current?.id !== id) return;
@@ -99,17 +102,21 @@ export const SteerPad: React.FC<{ touch: boolean; className?: string }> = ({ tou
       onPointerDown={(e) => {
         if (from.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        from.current = { id: e.pointerId, x: e.clientX };
+        // a thumb that lands near the edge has less way to go on that side: full lock is always within its reach
+        const tall = isTall();
+        const far = tall ? TALL.reach : REACH;
+        from.current = { id: e.pointerId, x: e.clientX, reach: [tall ? Math.max(26, Math.min(far, e.clientX - 14)) : far, far], soft: tall ? TALL.soft : 1.25 };
         setKnob({ x: e.clientX, y: e.clientY, d: 0 });
       }}
       onPointerMove={(e) => {
         const f = from.current;
         if (!f || f.id !== e.pointerId) return;
         const d = e.clientX - f.x;
-        if (Math.abs(d) > REACH) f.x = e.clientX - Math.sign(d) * REACH;
-        const s = Math.max(-1, Math.min(1, d / REACH));
+        const reach = f.reach[d < 0 ? 0 : 1];
+        if (Math.abs(d) > reach) f.x = e.clientX - Math.sign(d) * reach;
+        const s = Math.max(-1, Math.min(1, d / reach));
         // a little dead in the middle, and gentler at first: a thumb is never quite still
-        rideInput.steer = Math.sign(s) * Math.pow(Math.max(0, (Math.abs(s) - 0.05) / 0.95), 1.25);
+        rideInput.steer = Math.sign(s) * Math.pow(Math.max(0, (Math.abs(s) - 0.05) / 0.95), f.soft);
         setKnob({ x: f.x, y: e.clientY, d: s * REACH });
       }}
       onPointerUp={(e) => end(e.pointerId)}
@@ -125,21 +132,29 @@ export const SteerPad: React.FC<{ touch: boolean; className?: string }> = ({ tou
   );
 };
 
-type Pedal = 'gas' | 'brake' | 'boost' | 'horn';
+type Pedal = 'gas' | 'brake' | 'boost' | 'horn' | 'auto';
 /**
  * The right thumb's pedals: go, brake (and back up, standing still), boost, and the horn (a cycle's bell). A thumb rests between them and slides from one to
- * the next without looking: each finger presses whichever is nearest. Boost is the throttle too
+ * the next without looking: each finger presses whichever is nearest. Boost is the throttle too. `auto`: on an upright phone a switch over GO keeps the
+ * throttle open by itself till the brake is touched, so a long road needs no thumb held down
  */
-export const Pedals: React.FC<{ boost: number; standing: boolean; bell?: boolean }> = ({ boost, standing, bell = false }) => {
+export const Pedals: React.FC<{ boost: number; standing: boolean; bell?: boolean; auto?: boolean }> = ({ boost, standing, bell = false, auto = false }) => {
   const copy = useCopy().ride;
   const box = useRef<HTMLDivElement>(null);
   const fingers = useRef(new Map<number, Pedal>());
   const [down, setDown] = useState<readonly Pedal[]>([]);
+  const going = useRef(false);
+  const [goes, setGoes] = useState(false);
+  const keepGoing = (on: boolean) => {
+    going.current = on;
+    setGoes(on);
+  };
   const nearest = (x: number, y: number): Pedal => {
     let best: Pedal = 'gas';
     let least = Infinity;
     for (const el of box.current?.querySelectorAll<HTMLElement>('[data-pedal]') ?? []) {
       const r = el.getBoundingClientRect();
+      if (!r.width) continue; // not shown this way up
       // from its edge, not its middle: the big one is as easy to hit as it looks
       const d = Math.hypot(Math.max(0, Math.abs(x - (r.left + r.right) / 2) - r.width / 2), Math.max(0, Math.abs(y - (r.top + r.bottom) / 2) - r.height / 2));
       if (d < least) [least, best] = [d, el.dataset.pedal as Pedal];
@@ -148,7 +163,8 @@ export const Pedals: React.FC<{ boost: number; standing: boolean; bell?: boolean
   };
   const apply = () => {
     const on = [...new Set(fingers.current.values())];
-    rideInput.gas = on.includes('gas') ? 1 : 0;
+    if (on.includes('brake') && going.current) keepGoing(false);
+    rideInput.gas = on.includes('gas') || going.current ? 1 : 0;
     rideInput.brake = on.includes('brake') ? 1 : 0;
     rideInput.boost = on.includes('boost');
     setDown(on);
@@ -157,9 +173,10 @@ export const Pedals: React.FC<{ boost: number; standing: boolean; bell?: boolean
     const to = nearest(x, y);
     if (fingers.current.get(id) === to) return;
     // a thumb on the pedals never honks by sliding past it
-    if (to === 'horn') {
+    if (to === 'horn' || to === 'auto') {
       if (!landed) return;
-      rideInput.horn++;
+      if (to === 'horn') rideInput.horn++;
+      else keepGoing(!going.current);
     }
     fingers.current.set(id, to);
     apply();
@@ -168,6 +185,17 @@ export const Pedals: React.FC<{ boost: number; standing: boolean; bell?: boolean
     if (fingers.current.delete(id)) apply();
   };
   useEffect(() => () => releaseRide(), []);
+  // turned on its side the switch is gone, and so is what it held
+  useEffect(() => {
+    if (!goes) return;
+    const turned = () => {
+      if (isTall()) return;
+      keepGoing(false);
+      apply();
+    };
+    window.addEventListener('resize', turned);
+    return () => window.removeEventListener('resize', turned);
+  }, [goes]);
   const is = (p: Pedal) => (down.includes(p) ? 'is-down' : '');
   return (
     <div
@@ -182,7 +210,7 @@ export const Pedals: React.FC<{ boost: number; standing: boolean; bell?: boolean
       }}
       onPointerMove={(e) => {
         const at = fingers.current.get(e.pointerId);
-        if (at && at !== 'horn') press(e.pointerId, e.clientX, e.clientY, false);
+        if (at && at !== 'horn' && at !== 'auto') press(e.pointerId, e.clientX, e.clientY, false);
       }}
       onPointerUp={(e) => lift(e.pointerId)}
       onPointerCancel={(e) => lift(e.pointerId)}
@@ -205,7 +233,12 @@ export const Pedals: React.FC<{ boost: number; standing: boolean; bell?: boolean
       <span data-pedal="brake" role="button" aria-label={copy.hud.brake} className={`ride-pedal ride-pedal-brake ${is('brake')}`}>
         <b>{standing ? copy.hud.reverse : copy.hud.brake}</b>
       </span>
-      <span data-pedal="gas" role="button" aria-label={copy.hud.gas} className={`ride-pedal ride-pedal-gas ${is('gas')}`}>
+      {auto && (
+        <span data-pedal="auto" role="button" aria-label={copy.free.autoLong} aria-pressed={goes} className={`ride-pedal ride-pedal-auto ${goes ? 'is-on' : ''} ${is('auto')}`}>
+          <b>{copy.free.auto}</b>
+        </span>
+      )}
+      <span data-pedal="gas" role="button" aria-label={copy.hud.gas} className={`ride-pedal ride-pedal-gas ${goes ? 'is-held' : ''} ${is('gas')}`}>
         <b>{copy.hud.gas}</b>
       </span>
     </div>
@@ -289,7 +322,7 @@ export const Calls: React.FC = () => {
           return (
             // two on one side at once: the older one moves up for the newer
             <p key={c.id} className={`ride-near ride-near-${c.side > 0 ? 'right' : 'left'} ride-near-${c.tier}`} style={{ '--n': near.filter((o) => o.kind === 'near' && o.side === c.side && o.id > c.id).length } as React.CSSProperties}>
-              <b>+{c.points}</b>
+              {c.points > 0 && <b>+{c.points}</b>}
               <span>{c.oncoming ? copy.calls.oncoming : copy.calls.near[c.tier]}</span>
             </p>
           );
@@ -314,6 +347,12 @@ export const Calls: React.FC = () => {
               </span>
             </p>
           );
+        if (c.kind === 'place')
+          return (
+            <p key={c.id} className="ride-goal">
+              <b>{copy.highway.reached[c.place]}</b>
+            </p>
+          );
         if (c.kind === 'air')
           return (
             <p key={c.id} className="ride-goal ride-air">
@@ -331,7 +370,7 @@ export const Calls: React.FC = () => {
         }
         return (
           <p key={c.id} className={`ride-word ride-word-${c.kind}`}>
-            {c.kind === 'bump' ? copy.calls.bump[c.vehicle] : c.kind === 'wall' ? copy.calls.wall : c.kind === 'low' ? copy.calls.low : copy.calls.over}
+            {c.kind === 'bump' ? `${copy.calls.bump[c.vehicle]}${c.free ? '' : ` ${copy.calls.lost}`}` : c.kind === 'wall' ? copy.calls.wall : c.kind === 'low' ? copy.calls.low : copy.calls.over}
           </p>
         );
       })}
