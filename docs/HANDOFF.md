@@ -1,9 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-29 (Production: `main` `e7f80ac`, deployment `0e0b9f9c`, room Worker `c50d9e20`. Waiting on Preview for the user's test: `feat/chat-guard-arch`; parked: `feat/main-block-floors`). Update this file at the end of every session._
+_Last updated: 2026-12-29 (Production: `main` `31cabaa`, deployment `10b8ca1e`, room Worker `c50d9e20`; roll back to `0e0b9f9c`. Parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-29 (latest): chat pacing, the Main Gate lag, the Arch road and a new motorbike. On Preview only. Branch `feat/chat-guard-arch` off `main` `740f6b7`, commits `ba7db8f` (chat pacing, alone) and `06e92f5` (the rest), deployment `c4872b88`, https://feat-chat-guard-arch.mvit-world.pages.dev.**
+- **2026-12-29 (latest): chat pacing, the smooth Main Gate, the Arch road, the motorbike and the fixes after the user's phone test: SHIPPED to Production on the user's word.**
+  `feat/chat-guard-arch` (`ba7db8f`, `06e92f5`, `e67524e`) merged into `main` as **`31cabaa`**, no conflicts; tsc clean, verify 876 PASS lines, 0 FAIL, build clean on `main`. **Production deployment `10b8ca1e`**, serving `index-DZ0s4iZP.js`. `origin/main` and `origin/preview` pushed, `preview` deployed (`d91efbf5`).
+  **To go back: roll back to `0e0b9f9c`** (`0e0b9f9c-95da-4645-a448-4cc6dd482e77`) in the Cloudflare dashboard. Not touched: the room Worker, SQL, secrets, `/ops`, the season calendar, the votes.
+  - **Put right after the phone test (`e67524e`):**
+    - **Helmet:** open face, smoked see-through visor on the player's own; nothing crosses the mouth or shades the eyes.
+    - **Rider:** astride, both elbows out alike, soles on the pegs (`characters/twoBone.ts`); both mirrors whole.
+    - **Motorbike:** round tyres and rims, dark finned engine, black engine bar, side panels, black-spring shocks, shorter silencer, glass headlight with a bulb, indicators on stalks, a side stand that folds while ridden. 10,814 triangles on Full, 4,590 on Fast.
+    - **Cockpit:** curved bars, gloves, switch housings, small low mirrors that reflect the sky, a clock with numbers 0 to 140, the km/h chip in every view. The scooter keeps its painted mirrors.
+    - **Road:** the black bars were a black barrier seen through a railing whose texture faded to black; now solid yellow. Smaller, worn zebra. Gravel, grass and a paved strip between the road and the shops.
+  - **Checks:** headless pictures from the final build (front, side, cockpit, night, upright phone, zebra): 24 to 39 draw calls. Main Gate at phone size, processor slowed 4 times: 33 to 34 ms worst in three runs of four, one 67 ms frame in the other (533 ms before).
+  - **Read-only checks on Production** (headless, every request that is not a GET stopped, `?solo=1`): 908 votes on 31 cards before and after, none missing; `/ops` 200 and noindex, its data 401 without the passcode; all three seasons on `auto`; the chat switch on; the ride link does nothing; with the browser's date moved past midnight (IST) going into Dec 30, the gate's stars are gone and "2027" shines over the tower. No page errors. The first load after the deploy still got the old version, every later one the new.
+  - **Not on a real phone since these fixes; the sounds not listened to.**
+  - **Next:** the user rides it on their phone. Watch the chat's reports on New Year's Eve (a wrongly blocked sender: `chat_devices.blocked`). If requests run high, slow the chat without a deploy: the `chat` row of `app_config` = `{"enabled": true, "slow": 3}`.
+- **2026-12-29 (earlier; since shipped, see above): chat pacing, the Main Gate lag, the Arch road and a new motorbike. On Preview only. Branch `feat/chat-guard-arch` off `main` `740f6b7`, commits `ba7db8f` (chat pacing, alone) and `06e92f5` (the rest), deployment `c4872b88`, https://feat-chat-guard-arch.mvit-world.pages.dev.**
   Asked for as a run while the user was out. `main`, Production, `preview`, the votes, `/ops`, the room Worker, SQL, secrets, the season calendar and the New Year switch on Dec 30 are as they were. Nothing pushed to GitHub.
   - **Try it:** `/?autospawn&ride=6&seen=chase` (on the bike inside the Arch, facing out); add `&time=16:30` or `&time=19:45` for day or night.
   - **Chat pacing (`ba7db8f`, can ship by itself):** `PACE` in `roomChat.ts` stretches the asking with the number on campus: 3,720 asks an hour in total with 10, 25 or 60 people, by the check. A brake without a deploy: the `chat` row of `app_config` = `{"enabled": true, "slow": 3}`. Not covered: the telemetry beats (some 60 requests an hour per player, part of `/ops`) and the live room's own allowance of up to 80,000 a day share the same 100,000.
