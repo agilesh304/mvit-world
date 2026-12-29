@@ -3,7 +3,15 @@
 _Last updated: 2026-12-30 (Production: `main` `da2fda0`, deployment `d3a3924b`, room Worker `c50d9e20`; roll back to `10b8ca1e`. Parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-30 (latest): START HERE. Where things stand, and the Main Gate to lobby lag. Docs only: no code changed, nothing deployed.**
+- **2026-12-30 (latest): how the site looks to Google. On Preview only: branch `feat/search-appearance` off `main` `63a2838`, https://feat-search-appearance.mvit-world.pages.dev. Production is still `d3a3924b`.**
+  Google Search showed the site name "Cloudflare" and a grey globe. The user's Search Console does show our logo, so Google can read the icon.
+  - **Found:** without WebGL (as crawlers usually render) the page stopped at "MVIT / WALK AROUND / LOADING CAMPUS", with no heading, no link and no "MVIT World". With WebGL its only `<h1>` said "MVIT Walk Around". The first icon offered was the SVG, a format Google Search does not list. `WebSite` data, `og:site_name`, canonical, robots.txt and the PNG icons were already right.
+  - **Changed:** name, one line and an `/about` link as visible text on the boot screen; `<h1>` "MVIT World"; PNG icons first; fuller title and description; domain as a fallback `alternateName`; new plain page `public/about.html` (`/about`), linked from Credits and in the sitemap; the share picture's description now matches the picture.
+  - **`/about`, second pass:** the opening is the real campus at the hour it is in Puducherry, with a slider through the day; the page's colours follow. One plain file (`public/about.html`), no library, readable without JavaScript. Pictures: `node scripts/about-shots.mjs` after a build. Links to Agilesh's portfolio.
+  - **Keep:** the icon addresses and the name "MVIT World" stable. `/ops` stays out of all of this.
+  - **Checks:** tsc, build and verify clean; Preview read as a crawler with and without WebGL.
+  - **Next:** Production on the user's word. Then, in Search Console: URL inspection of `/` and `/about`, Request indexing, and resubmit `sitemap.xml`. Google says days to weeks, and it chooses the name and icon itself.
+- **2026-12-30 (earlier): START HERE. Where things stand, and the Main Gate to lobby lag. Docs only: no code changed, nothing deployed.**
   - **Production:** `main` `da2fda0`, deployment **`d3a3924b`**, room Worker `c50d9e20`. **Roll back to `10b8ca1e`** (`10b8ca1e-e764-4d7d-996c-94db41672a67`) in the Cloudflare dashboard. Commits on `main` after `da2fda0` are handoffs only.
   - **Main Gate to lobby lag: measured, not fixed.** Production's build, headless, 390x844, Fast (`lowspec=1`), processor slowed 4 times, two walks from the gate (z 12) through the doors (z -15); one went on to z -25.
     - Most of the walk is steady: median frame 17 ms, 95th percentile 33 ms, nothing fetched on the way.

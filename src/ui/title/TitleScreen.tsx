@@ -94,7 +94,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, gr
           <div className="boot-ribbon"><span>WALK AROUND</span></div>
         </div>
       </div>
-      <h1 className="sr-only">MVIT Walk Around</h1>
+      <h1 className="sr-only">MVIT World</h1>
 
       {/* the voice, before anything else: new players see at once that there is Tanglish */}
       <VibeToggle full className="title-vibe" />
@@ -229,6 +229,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ profile, onProfile, gr
                       ))}
                     </li>
                   ))}
+                  <li className="tac-card text-[13px] leading-snug"><a href="/about" className="underline">About MVIT World</a></li>
                 </ul>
               )}
             </div>
