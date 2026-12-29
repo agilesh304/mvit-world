@@ -75,7 +75,7 @@ export const CampusPlan: React.FC = React.memo(() => {
         <rect key={`${x},${z}`} x={x - w / 2} y={z - d / 2} width={w} height={d} fill="#3c79ad" stroke="#d8d9d6" strokeWidth={0.6} />
       ))}
       <polygon points={pts(CLAY_COURT)} fill="#c98a58" />
-      <polygon points={pts(POND_SPEC.shore)} fill="#4d8a8c" />
+      <polygon points={pts(POND_SPEC.shore)} fill="#8fae62" />
       {roads.map((r) => (
         <polyline key={r.id} points={r.d} fill="none" stroke="#59605f" strokeWidth={r.w} />
       ))}

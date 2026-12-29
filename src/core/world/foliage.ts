@@ -224,7 +224,10 @@ export function createPalmGeometry(): THREE.BufferGeometry {
   for (let i = 0; i < 11; i++) {
     const upper = i % 2 === 0;
     const l = upper ? 1.0 : 0.82;
-    c.setRGB(l, l, l * 0.9);
+    // the older, lower fronds go yellow and brown before they fall
+    if (upper) c.setRGB(l, l, l * 0.9);
+    else if (i % 4 === 1) c.setRGB(1.5, 1.02, 0.6);
+    else c.setRGB(1.12, 0.94, 0.6);
     b.frond(top, (i / 11) * Math.PI * 2 + (upper ? 0 : 0.13), upper ? 0.72 : 0.28, 2.75, 1.15, upper ? 0.72 : 0.82, c);
   }
   return b.build(PALM_CANOPY);
@@ -239,7 +242,8 @@ export function createFarPalmGeometry(): THREE.BufferGeometry {
   for (let i = 0; i < 7; i++) {
     const upper = i % 2 === 0;
     const l = upper ? 1.0 : 0.82;
-    c.setRGB(l, l, l * 0.9);
+    if (upper) c.setRGB(l, l, l * 0.9);
+    else c.setRGB(1.3, 0.98, 0.6);
     b.frond([0.1, 6.98, -0.04], (i / 7) * Math.PI * 2, upper ? 0.72 : 0.28, 2.75, 1.4, upper ? 0.72 : 0.82, c);
   }
   return b.build(PALM_CANOPY);
@@ -365,6 +369,22 @@ const GROUND_FAR_GROVES: Array<[number, number, number, number]> = [[136, -142, 
 const GROUND_PALMS: Array<[number, number, number, number]> = [
   [125.4, -138.0, 2, 1.6], [125.6, -158.0, 2, 1.6], [125.2, -180.0, 2, 1.6], [88.0, -187.4, 2, 1.8], [106.0, -188.0, 1, 1.4],
 ];
+
+/**
+ * The woods the back balconies look out over (the user's clips): mango, neem and coconut right up to the horizon, north and east, all past the walls.
+ * Rows of [x, z, length along x, length along z, trees], planted last with a generator of their own
+ */
+const WOODS: Array<[number, number, number, number, number]> = [
+  [-84, -120, 34, 60, 16], [-70, -196, 60, 34, 20], [-14, -190, 44, 20, 14], [24, -228, 90, 24, 22], [78, -214, 50, 26, 12],
+  [96, -80, 26, 24, 9], [104, -54, 22, 34, 11], [138, -112, 24, 70, 15], [146, -30, 40, 60, 14], [108, 16, 16, 30, 5],
+];
+const WOOD_TINTS = ['#38582a', '#41622d', '#2f4f26', '#4c6833', '#56693a'];
+const WOOD_PALMS: Array<[number, number, number, number, number]> = [[-40, -190, 90, 20, 7], [60, -200, 80, 20, 6], [97, -64, 12, 60, 6], [58.4, -84, 3, 12, 3], [130, -84, 20, 60, 5]];
+/** Creepers, castor and thorn round the pond: [x, z, spread, bushes] */
+const SCRUB: Array<[number, number, number, number]> = [
+  [-31, -90, 4.6, 9], [-32, -102, 4.6, 10], [-26, -112, 4.8, 11], [-15, -114.5, 4.4, 9], [-6, -108, 3.8, 8], [-24, -83.5, 3.6, 7], [-33, -112, 4, 7], [-20, -120, 6, 9], [-8, -122, 5, 7],
+];
+const SCRUB_TINTS = ['#35591f', '#406423', '#2e4f1e', '#4d6b2a', '#3b5a28'];
 
 export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
   let rand = mulberry32(42069);
@@ -496,6 +516,21 @@ export function buildFoliagePlan(ctx: CampusContext, density = 1): FoliagePlan {
   scatter(GROUND_GROVES, near, BROADLEAF_CANOPY.r * 0.86, 0.78, 1.12, 2.0, LEAF_TINTS, canPlantNow);
   scatter(GROUND_FAR_GROVES, far, BROADLEAF_CANOPY.r * 0.86, 0.9, 1.5, 1.9, LEAF_TINTS, canPlantNow);
   scatter(GROUND_PALMS, palms, 1.2, 0.72, 1.1, 1.3, PALM_TINTS, canPlantNow);
+
+  // the wild ground round the pond, and the woods past the walls (they stand in nobody's way and move nothing)
+  rand = mulberry32(2712);
+  for (const [cx, cz, spread, full] of SCRUB) for (let i = 0; i < Math.round(full * density); i++) {
+    const [a, d] = [rand() * Math.PI * 2, Math.sqrt(rand()) * spread];
+    const [x, z, s] = [cx + Math.cos(a) * d, cz + Math.sin(a) * d, 1.5 + rand() * 1.5];
+    if (canPlantNow(x, z, 0.5 * s, 0.5 * s)) shrub(x, z, -0.05, s, SCRUB_TINTS[Math.floor(rand() * 5)], 0.75 + rand() * 0.4);
+  }
+  for (const [x, z, rx, rz] of POND_SPEC.islets) for (let i = 0; i < 5; i++) shrub(x + (rand() - 0.5) * rx * 1.1, z + (i / 4 - 0.5) * rz * 1.5, -0.12, 1.15 + rand() * 0.5, SCRUB_TINTS[i % 5], 0.8);
+  for (const [rows, out] of [[WOODS, far], [WOOD_PALMS, palms]] as const) for (const [x, z, w, d, full] of rows) for (let i = 0; i < Math.round(full * density); i++) {
+    const s = out === far ? 1.35 + rand() * 0.9 : 1.1 + rand() * 0.5;
+    const [px, pz] = [x + (rand() - 0.5) * w, z + (rand() - 0.5) * d];
+    if (inWalkable(px, pz, -4) || !canPlantNow(px, pz, 2.4 * s) || !spaced(px, pz, 1.7)) continue;
+    out.push({ x: px, z: pz, s, rot: rand() * 6.28, color: out === far ? WOOD_TINTS[Math.floor(rand() * 5)] : PALM_TINTS[Math.floor(rand() * 3)] });
+  }
 
   // The numbered shade trees on the Black Steps walk (NUMBERED_TREES): planted on purpose, at a fixed size and turn so their painted plates
   // sit on the trunks; a rolled tree or palm crowding one gives way, and nothing else moves

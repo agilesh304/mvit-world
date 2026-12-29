@@ -61,6 +61,9 @@ export function buildTerrain(ctx: CampusContext): void {
 
   // Landscape: open fields to the horizon with the pond cut out
   b.mat(SURF.GRASS, GRASS).poly(circle(0, -45, 640, 36), 0, [POND_SPEC.shore]);
+  // rank grass and creepers all round it, trodden mud along its edge (the balcony clips)
+  b.mat(SURF.GRASS, '#5c7a36').poly(offsetPolygon(POND_SPEC.shore, 7), 0.004, [POND_SPEC.shore]);
+  b.mat(SURF.EARTH, '#94805c').poly(offsetPolygon(POND_SPEC.shore, 1.5), 0.008, [POND_SPEC.shore]);
   const bed = offsetPolygon(POND_SPEC.shore, -2.2);
   b.mat(SURF.EARTH, '#7c6d4b');
   const shore = POND_SPEC.shore;
@@ -71,6 +74,8 @@ export function buildTerrain(ctx: CampusContext): void {
     b.quad([p[0], 0.0, p[1]], [q[0], 0.0, q[1]], [r[0], -0.75, r[1]], [s[0], -0.75, s[1]]);
   });
   b.mat(SURF.EARTH, '#8f8258').wallAlong(offsetPolygon(shore, 0.5), 1.0, 0, 0.05, true);
+  // the bushy spit that all but cuts its near corner off
+  for (const [x, z, rx, rz] of POND_SPEC.islets) b.mat(SURF.EARTH, '#7d7147').ellipsoid(x, -0.34, z, rx, 0.34, rz, 10, 4);
   ctx.colliders.path('water', [...shore, shore[0]], 0.5, -1, 2.2);
   ctx.pave(offsetPolygon(shore, 0.8));
 

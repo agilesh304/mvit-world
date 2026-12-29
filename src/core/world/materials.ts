@@ -1297,7 +1297,10 @@ export function createSkyMaterial(): THREE.ShaderMaterial {
 
 // ---------------------------------------------------------------- Water
 
-/** Campus pond: algae-green body, wind ripples, sky reflection and sun glitter. uv.x = metres from the shore */
+/**
+ * Campus pond (the balcony clips): a skin of duckweed over nearly all of it, split by a few dark leads of open water that ripple, mirror the sky and glitter.
+ * uv.x = metres from the shore
+ */
 export function createWaterMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     fog: true,
@@ -1337,8 +1340,17 @@ export function createWaterMaterial(): THREE.ShaderMaterial {
         vec3 h = normalize(v + uSunDir);
         float spec = pow(max(dot(n, h), 0.0), 260.0);
         col += uSunColor * spec * 0.9;
+        // the weed: matt, blotched, thickest away from the leads, drifting too slowly to see
+        vec2 drift = vec2(uTime * 0.0016, -uTime * 0.001);
+        float patchy = texture(uNoise, w * 0.032 + drift + 0.37).r * 0.62 + texture(uNoise, w * 0.11 + drift * 2.0).g * 0.38;
+        float grain = texture(uNoise, w * 0.9).b;
+        float weed = smoothstep(0.31, 0.36, patchy + (grain - 0.5) * 0.07);
+        vec3 skin = mix(vec3(0.115, 0.19, 0.035), vec3(0.2, 0.265, 0.06), smoothstep(0.4, 0.7, texture(uNoise, w * 0.055 + 0.6).b));
+        skin *= 0.86 + 0.28 * grain;
+        skin *= uSunColor * max(uSunDir.y, 0.0) * 0.42 + uSkyLight * 0.75;
+        col = mix(col, skin + mix(uSkyHorizon, uSkyTop, 0.3) * fres * 0.1, weed * 0.96);
         float lap = vShore - 0.28 - 0.16 * sin(uTime * 0.8 + w.x * 1.3 + w.y * 0.9);
-        col = mix(col, vec3(0.62, 0.64, 0.52) * (uSkyLight + uSunColor * 0.3), smoothstep(0.16, 0.0, abs(lap)) * 0.35);
+        col = mix(col, vec3(0.62, 0.64, 0.52) * (uSkyLight + uSunColor * 0.3), smoothstep(0.16, 0.0, abs(lap)) * 0.35 * (1.0 - weed));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

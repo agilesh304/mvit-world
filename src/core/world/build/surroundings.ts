@@ -22,7 +22,7 @@ export const FIELDS: Array<{ x: number; z: number; w: number; d: number; rot: nu
   { x: 160, z: 94, w: 28, d: 40, rot: 0.12, colour: '#6c943a' },
   { x: 175, z: -60, w: 40, d: 44, rot: -0.1, colour: '#a7a35b' },
   { x: 175, z: -200, w: 44, d: 34, rot: 0.18, colour: '#7aa043' },
-  { x: 40, z: -260, w: 64, d: 30, rot: 0.05, colour: '#9d7a52' },
+  { x: 40, z: -260, w: 64, d: 30, rot: 0.05, colour: '#6d8a3f' },
   { x: -110, z: -240, w: 46, d: 40, rot: -0.3, colour: '#6f9a3c' },
   { x: -210, z: 20, w: 36, d: 70, rot: 0.04, colour: '#a59d5a' },
 ];
@@ -73,6 +73,18 @@ export function buildSurroundings(ctx: CampusContext): void {
     if (inGap(treeAt((a0 + a1) / 2)) || inGap(treeAt(a0)) || inGap(treeAt(a1))) continue;
     g.mat(SURF.LEAF, i % 3 ? '#35562a' : '#2f4f27');
     const q: [P3, P3, P3, P3] = [p(a0, 0), p(a1, 0), p(a1, treeH(a1) * lowAt(a1)), p(a0, treeH(a0) * lowAt(a0))];
+    g.quad(q[0], q[1], q[2], q[3]).quad(q[3], q[2], q[1], q[0]);
+  }
+  // the woods run up to it on the north and the east: two more bands in front of it, lower and lighter, each its own waves (the balcony clips)
+  for (const [r0, h0, hex] of [[300, 9, '#456b30'], [232, 7.5, '#4f7636']] as const) for (let i = 0; i < 30; i++) {
+    const at = (k: number, y: (a: number) => number): P3 => {
+      const a = -Math.PI * 0.86 + (k / 30) * Math.PI * 1.02;
+      const r = r0 + Math.sin(a * 9 + r0) * 10;
+      return [CENTRE[0] + Math.cos(a) * r, y(a), CENTRE[1] + Math.sin(a) * r];
+    };
+    const crest = (a: number) => h0 + Math.sin(a * 31 + r0) * 1.5 + Math.sin(a * 53) * 1.1;
+    g.mat(SURF.LEAF, hex);
+    const q: [P3, P3, P3, P3] = [at(i, () => 0), at(i + 1, () => 0), at(i + 1, crest), at(i, crest)];
     g.quad(q[0], q[1], q[2], q[3]).quad(q[3], q[2], q[1], q[0]);
   }
   // coconut palms standing proud of the treeline: a slim trunk and a crown of five fronds each

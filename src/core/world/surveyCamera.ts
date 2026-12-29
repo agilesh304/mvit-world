@@ -68,6 +68,10 @@ export const SURVEYS = {
   hall: { campus: true, from: [-3, 15, -63], look: [40, 3.5, -72], fov: 70 },
   /** where the user's balcony photo was taken, on B's round balcony: the auditorium's slope, the rear of C, the red tower of the back gate */
   balcony: { campus: true, from: [-8.4, 15.8, -55.8], look: [24, 0.5, -56.5], fov: 80 },
+  /** the user's clips of December 2026 from the same balconies: over the auditorium's end wall, along its ribs, over the pond to the north */
+  hallEnd: { campus: true, from: [-9, 14.4, -56], look: [18, 1.6, -82], fov: 48 },
+  ribs: { campus: true, from: [-8, 14.6, -57.5], look: [30, 3.4, -72], fov: 46 },
+  pond: { campus: true, from: [-14, 14.4, -54], look: [-13, 5.4, -100], fov: 46 },
   /** the back gate from over the lawn */
   backGate: { campus: true, from: [18.6, 9, -52], look: [26.4, 7.2, -36.6], fov: 62 },
   /** where two of the user's photos of November 2014 were taken: the globe with the rose tower behind it, and the palm lawn with the terracotta frame */

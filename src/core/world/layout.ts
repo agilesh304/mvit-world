@@ -550,6 +550,8 @@ export const PARKING_LOT: { outline: P2[]; apron: P2[]; cars: Array<[number, num
 // ---------------------------------------------------------------- North: pond, bus yard; east: the sports ground
 export const POND_SPEC = {
   center: [-17.5, 0, -98.0] as [number, number, number],
+  /** the bushy spit in it: [x, z, rx, rz] */
+  islets: [[-20.6, -91.4, 1.1, 2.4], [-19.2, -94.6, 1.0, 1.5]] as Array<[number, number, number, number]>,
   /** closed shoreline, traced from the satellite image (dry-season size from the drone footage) */
   shore: ((): P2[] => {
     const pts: Array<[number, number]> = [[-28.4, -101], [-27.6, -92], [-22, -86.6], [-14, -85.8], [-8, -89.6], [-5.4, -97], [-8.6, -104.6], [-13.4, -109.4], [-20.4, -111], [-26, -107.8]];
@@ -660,7 +662,7 @@ export const OTHER_BLOCKS: BuildingSpec[] = [
   { id: 'smvec-canteen', pts: rect(0, 67.5, 28, 101.5), floors: 4, wall: '#f6f2ec', base: '#dabfb5', accent: '#c98d85', roof: TILE },
   // The hospitals beyond the west road, the college's ring and south wing: south/shell.ts, at their real places
   // East of the road, north of the hostels: the yellow block with the arched blue glass, then a white one
-  { id: 'yellow-arch', pts: rect(64, -138, 79, -92), floors: 3, wall: '#f0e4c4', accent: '#d8b98a', roof: TILE, landmark: 'archedGlass' },
+  { id: 'yellow-arch', pts: rect(64, -138, 79, -92), floors: 3, wall: '#f2d9a6', accent: '#d8a86a', roof: TILE, landmark: 'archedGlass' },
   { id: 'north-east', pts: rect(62, -172, 78, -146), floors: 3, wall: '#f0ece4', accent: '#c98a4e', roof: '#a8564a', turrets: true },
   { id: 'smv-school', pts: [[2, -196], [16, -196], [16, -192], [32, -192], [32, -196], [48, -196], [48, -210], [2, -210]], floors: 4, wall: '#f1ece0', accent: '#5f8d94', roof: TILE },
   // Staff quarters south-east
