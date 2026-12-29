@@ -1,9 +1,14 @@
 # Handoff
 
-_Last updated: 2026-12-29 (Production: `main` `31cabaa`, deployment `10b8ca1e`, room Worker `c50d9e20`; roll back to `0e0b9f9c`. Waiting on Preview for the user's test: `feat/pov-and-surroundings`; parked: `feat/main-block-floors`). Update this file at the end of every session._
+_Last updated: 2026-12-29 (Production: `main` `da2fda0`, deployment `d3a3924b`, room Worker `c50d9e20`; roll back to `10b8ca1e`. Parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-29 (latest): the bike's view, the auditorium and the surroundings after the user's screenshot and four clips. On Preview only. Branch `feat/pov-and-surroundings` off `main` `3603240`, commit `633ad79`, deployment `5af4723b`, https://feat-pov-and-surroundings.mvit-world.pages.dev.**
+- **2026-12-29 (latest): the bike's view, the auditorium and the surroundings: SHIPPED to Production on the user's word**, after their test of `feat-pov-and-surroundings` on their phone.
+  `feat/pov-and-surroundings` (`633ad79`) merged into `main` as **`da2fda0`**, no conflicts; tsc clean, verify 877 PASS, 0 FAIL, build clean on `main`. **Production deployment `d3a3924b`**, serving `index-D5UiHR-q.js`. `origin/main` pushed.
+  **To go back: roll back to `10b8ca1e`** (`10b8ca1e-e764-4d7d-996c-94db41672a67`) in the Cloudflare dashboard. `preview` was not asked for and stays at `3603240`; bring it up before the next work there.
+  - **Read-only checks on Production** (headless, every request that is not a GET stopped, `?solo=1`): 918 votes on 31 cards before and after, none missing; `/ops` 200 and noindex, its data 401 without the passcode; all three seasons on `auto`; the chat switch on; the ride link does nothing; with the date moved past midnight (IST) going into Dec 30, "2027" shines over the tower. No page errors.
+  - **Next:** open ideas: the auditorium's inside (needs a clip from inside), the engine's sound following the revs. Watch the chat's reports on New Year's Eve (`chat_devices.blocked`).
+- **2026-12-29 (earlier; since shipped, see above): the bike's view, the auditorium and the surroundings after the user's screenshot and four clips. On Preview only. Branch `feat/pov-and-surroundings` off `main` `3603240`, commit `633ad79`, deployment `5af4723b`, https://feat-pov-and-surroundings.mvit-world.pages.dev.**
   `main`, Production (`10b8ca1e`), `preview`, the votes, `/ops`, the room Worker, SQL, secrets, the season calendar and the New Year switch are as they were. Nothing pushed to GitHub.
   - **What they gave** (`tmp_infra/`, not in Git): `1000138700.jpg`, a cafe racer game's first-person view (a reference for the layout, nothing copied from it), and `1000138147`, `152`, `155`, `561.mp4`, filmed from the Main Block's back balconies. The clips show the auditorium from outside only: its inside is unchanged.
   - **Motorbike's view** (`ride/cockpitMesh.ts`): speed and rev clocks side by side, a bolted yoke with the key, the long tank with its filler, tan leather gloves, a red kill switch, wider mirrors. It stands higher, so on an upright phone the clocks clear the buttons. The revs follow the speed through five made-up gears; the sound does not change with them. Scooter, auto and cycle as before.
