@@ -9,18 +9,18 @@ import { DRIVE_SPECS, type MountId } from './drive';
 
 /**
  * What the rider sees of their own vehicle in first person: the scooter's headset with its dial, grips, levers and chrome mirrors, or the auto's
- * bars, dashboard, pillars and hood edge with a marigold string, or the motorbike's wide black bars over the clock, the lamp and its tank, or a cycle's chrome bars with the bell, the brake levers, the basket with a college bag in it
+ * bars, dashboard, pillars and hood edge with a marigold string, or the motorbike's bars behind two clocks, its bolted yoke and the long tank under the eyes, or a cycle's chrome bars with the bell, the brake levers, the basket with a college bag in it
  * and the rider's knees going round; and the rider's own two hands on the grips. One mesh, one draw call; the shader keeps the vehicle asked for. It stands in the lens's own frame (+X right, +Y up, +Z towards you), the middle of the bars at the origin, and is placed
  * at draw time (`cockpitMatrix`), so it can never lag behind the picture. It is squeezed into the first hundredth of the depth range:
  * always in front of the road, never cut by a car that passes close.
  *
  * `cockpit` per vertex: which vehicle (0 scooter, 1 auto, 2 all of them, 3 cycle, 4 motorbike), how it moves (`MOVE`), what colours it (`TINT`), what is drawn on it (`FACE`).
- * The motorbike's mirrors are tinted glass with the real sky, the horizon and the ground's tone in them (`glass`: they tip as it leans), not a picture; its clock has numbers.
+ * The motorbike's mirrors are tinted glass with the real sky, the horizon and the ground's tone in them (`glass`: they tip as it leans), not a picture; its clocks have numbers: the speed, and the revs with the boost round them.
  * `cockpitSpan`: how far a vertex goes with the edges of the picture: the auto's pillars stand at the sides on a phone and on a laptop
  */
 const MOVE = { still: 0, bars: 1, swing: 2, knee: 3 } as const;
 const TINT = { none: 0, paint: 1, skin: 2, sleeve: 3 } as const;
-const FACE = { none: 0, dial: 1, mirror: 2, chrome: 3, gloss: 4, glass: 5, clock: 6 } as const;
+const FACE = { none: 0, dial: 1, mirror: 2, chrome: 3, gloss: 4, glass: 5, clock: 6, revs: 7 } as const;
 const BOTH = 2;
 const CYCLE = 3;
 const MOTO = 4;
@@ -294,22 +294,65 @@ export function cockpitGeometry(): THREE.BufferGeometry {
     }
   });
 
-  // ---------------------------------------------------------------- the motorbike
+  // ---------------------------------------------------------------- the motorbike: a café racer's cockpit (the user's picture): two clocks, a bolted yoke, the long tank running back under the eyes
   const M = { v: MOTO, move: MOVE.bars };
   const curve = (pts: readonly P3[], n: number): P3[] => new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal').getPoints(n).map((q): P3 => [q.x, q.y, q.z]);
   const wire = (pts: readonly P3[], r: number, sides: number) => sweep(b, pts, r, sides);
-  // the bars: one chrome tube from the clamps low before the clock, up and out in a bend, and back to the grips
-  part({ ...M, hex: '#bcc3c8', face: FACE.chrome }, () => wire([...curve([[-0.215, 0.006, 0.008], [-0.165, 0.016, -0.018], [-0.115, -0.006, -0.052], [-0.065, -0.044, -0.066], [0, -0.05, -0.068], [0.065, -0.044, -0.066], [0.115, -0.006, -0.052], [0.165, 0.016, -0.018], [0.215, 0.006, 0.008]], 34)], 0.0125, 14));
+  const frame = (at: P3, tilt: number, draw: () => void) => {
+    b.pushMatrix(new THREE.Matrix4().makeRotationX(tilt).setPosition(...at));
+    draw();
+    b.pop();
+  };
+  part({ ...M, hex: '#aab1b7', face: FACE.chrome }, () => wire([...curve([[-0.215, 0.006, 0.008], [-0.165, 0.008, -0.014], [-0.115, -0.014, -0.034], [-0.065, -0.034, -0.044], [0, -0.038, -0.046], [0.065, -0.034, -0.044], [0.115, -0.014, -0.034], [0.165, 0.008, -0.014], [0.215, 0.006, 0.008]], 34)], 0.0125, 14));
+  // the yoke: a dark plate over the forks, waisted, with a lip
+  part({ ...M, hex: '#22252a', face: FACE.gloss }, () => {
+    b.ellipsoid(0, -0.062, -0.028, 0.062, 0.017, 0.05, 24, 8);
+    for (const s of [1, -1]) b.ellipsoid(s * 0.084, -0.06, -0.04, 0.036, 0.019, 0.036, 20, 8);
+    b.ellipsoid(0, -0.066, -0.036, 0.105, 0.013, 0.028, 24, 6);
+  });
   part({ ...M, hex: '#17191c' }, () => {
     for (const s of [1, -1]) {
-      // its clamps, and a round housing for the switches by each grip
-      b.ellipsoid(s * 0.05, -0.047, -0.067, 0.017, 0.022, 0.024, 14, 8);
-      limb([s * 0.186, 0.011, -0.006], [s * 0.214, 0.005, 0.007], 0.0215, 0.0235, 16, true);
-      b.ellipsoid(s * 0.186, 0.011, -0.006, 0.0215, 0.0215, 0.0215, 14, 8);
+      // a round housing for the switches by each grip, and the rubber its cables go into
+      limb([s * 0.18, 0.011, -0.007], [s * 0.216, 0.005, 0.008], 0.024, 0.026, 18, true);
+      limb([s * 0.1802, 0.011, -0.007], [s * 0.17, 0.012, -0.012], 0.024, 0.017, 18, true);
+      limb([s * 0.195, -0.004, -0.002], [s * 0.19, -0.034, -0.012], 0.013, 0.009, 10);
     }
-    // the bridge the bars stand on
-    b.ellipsoid(0, -0.078, -0.078, 0.112, 0.014, 0.034, 24, 8);
+    // the lower half of the bridge
+    b.ellipsoid(0, -0.092, -0.06, 0.105, 0.016, 0.036, 24, 8);
   });
+  part({ ...M, hex: '#c9ced3', face: FACE.chrome }, () => {
+    for (const s of [1, -1]) {
+      // fork caps, the bars' clamps, a block on each bar with its two bolts
+      b.cyl(s * 0.086, -0.045, -0.04, 0.0245, 0.0235, 0.007, 24);
+      b.box(s * 0.05, -0.052, -0.045, 0.026, 0.03, 0.032);
+      b.push(s * 0.145, -0.02, -0.022, s * 0.45);
+      b.box(0, 0, 0, 0.026, 0.038, 0.034, { bottom: true });
+      b.pop();
+    }
+  });
+  part({ ...M, hex: '#b8893f', face: FACE.chrome }, () => { for (const s of [1, -1]) b.cyl(s * 0.086, -0.038, -0.04, 0.0155, 0.0145, 0.006, 20); });
+  part({ ...M, hex: '#3b4048', face: FACE.chrome }, () => {
+    for (const s of [1, -1]) {
+      b.cyl(s * 0.086, -0.032, -0.04, 0.0085, 0.008, 0.007, 6, { flat: true });
+      for (const z of [-0.0525, -0.0375]) b.cyl(s * 0.05, -0.022, z, 0.0045, 0.0042, 0.004, 6, { flat: true });
+      b.push(s * 0.145, 0.018, -0.022, s * 0.45);
+      for (const z of [-0.009, 0.009]) b.cyl(0, 0, z, 0.0042, 0.004, 0.003, 6, { flat: true });
+      b.pop();
+    }
+    // the big nut on the steering head
+    b.cyl(0, -0.047, -0.02, 0.0235, 0.022, 0.006, 24);
+    b.cyl(0, -0.041, -0.02, 0.0165, 0.0155, 0.011, 6, { flat: true });
+  });
+  // the key in its lock, a leather strap on it
+  part({ ...M, hex: '#d5dade', face: FACE.chrome }, () => { b.cyl(0.02, -0.035, -0.062, 0.0105, 0.01, 0.014, 16); b.box(0.02, -0.021, -0.062, 0.013, 0.014, 0.003); });
+  part({ ...M, hex: '#8a4a26' }, () => wire(curve([[0.02, -0.012, -0.06], [0.006, -0.018, -0.045], [-0.016, -0.03, -0.018], [-0.026, -0.038, 0.004]], 8), 0.0052, 6));
+  // switches: a grey rocker and the horn on the left, the red kill switch on the right
+  part({ ...M, hex: '#8b9197' }, () => b.box(-0.198, 0.03, 0.004, 0.014, 0.009, 0.012).box(-0.19, 0.012, 0.024, 0.01, 0.008, 0.008));
+  part({ ...M, hex: '#d2301f' }, () => b.box(0.197, 0.031, 0.002, 0.021, 0.011, 0.014));
+  part({ ...M, hex: '#e8ebed' }, () => b.box(0.19, 0.012, 0.0245, 0.009, 0.008, 0.007));
+  // the brake fluid's pot by the right clock
+  part({ ...M, hex: '#9a6420', face: FACE.gloss }, () => b.cyl(0.128, 0.004, -0.052, 0.0165, 0.0165, 0.024, 20));
+  part({ ...M, hex: '#1b1d20', face: FACE.gloss }, () => b.cyl(0.128, 0.028, -0.052, 0.0185, 0.018, 0.009, 20));
   part({ ...M, hex: RUBBER }, () => {
     for (const s of [1, -1]) {
       const [a, c] = grip(s);
@@ -317,8 +360,9 @@ export function cockpitGeometry(): THREE.BufferGeometry {
       limb(between(a, c, 0.0), between(a, c, 0.045), 0.0265, 0.0265, 16, true);
       // ribs to hold on to
       for (let i = 0; i < 7; i++) limb(between(a, c, 0.12 + i * 0.12), between(a, c, 0.16 + i * 0.12), 0.0222, 0.0222, 12);
-      // the clutch's cable and the brake's hose, a loop each down past the lamp
-      wire(curve([[s * 0.178, 0.004, -0.03], [s * 0.15, 0.012, -0.085], [s * 0.112, -0.03, -0.125], [s * 0.085, -0.12, -0.13]], 9), 0.0034, 6);
+      // the clutch's cable and the brake's hose, a loop each round before the clocks and down past the lamp
+      wire(curve([[s * 0.178, 0.004, -0.03], [s * 0.158, 0.03, -0.085], [s * 0.118, 0.012, -0.135], [s * 0.085, -0.12, -0.14]], 12), 0.0036, 6);
+      wire(curve([[s * 0.19, -0.03, -0.012], [s * 0.165, -0.075, -0.02], [s * 0.12, -0.105, -0.05]], 8), 0.0042, 6);
     }
   });
   part({ ...M, hex: '#c3c9ce', face: FACE.chrome }, () => {
@@ -328,81 +372,105 @@ export function cockpitGeometry(): THREE.BufferGeometry {
       // the levers, one to each hand, with a ball at the end
       wire(curve([[s * 0.182, 0.012, -0.024], [s * 0.215, 0.008, -0.05], [s * 0.28, 0.0, -0.045], [s * 0.35, -0.01, -0.012]], 8), 0.0052, 8);
       b.ellipsoid(s * 0.35, -0.01, -0.012, 0.0075, 0.0075, 0.0075, 10, 6);
-      // the forks' tops through the bridge
-      limb([s * 0.085, -0.088, -0.086], [s * 0.085, -0.06, -0.081], 0.0185, 0.0185, 16, true);
     }
   });
-  // the clock: one big round one in a chrome ring, on the back of the lamp
-  part({ ...M, tint: TINT.paint, face: FACE.gloss }, () => b.ellipsoid(0, -0.02, -0.15, 0.125, 0.105, 0.085, 28, 14));
-  part({ ...M, hex: DARK }, () => b.ellipsoid(0, 0.052, -0.098, 0.076, 0.062, 0.04, 28, 8));
-  // (its rim a rounded ring, so the light runs round it)
-  part({ ...M, hex: '#dfe4e7', face: FACE.chrome }, () => {
-    b.pushMatrix(new THREE.Matrix4().compose(new THREE.Vector3(0, 0.071, -0.0445), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, 0)), new THREE.Vector3(1, 0.88, 1)));
-    ring(0.0715, 0.0055, 36);
-    b.pop();
-  });
-  part({ ...M, face: FACE.clock }, () => disc([0, 0.0716, -0.0428], 0.0685, 0.0603, -0.5, 0, 40));
-  // two small lights under it: neutral, and the high beam
-  part({ ...M, hex: '#3fd07a' }, () => b.ellipsoid(-0.03, 0.0, -0.066, 0.0055, 0.0055, 0.004, 6, 4));
-  part({ ...M, hex: '#5aa7ff' }, () => b.ellipsoid(0.03, 0.0, -0.066, 0.0055, 0.0055, 0.004, 6, 4));
-  // round mirrors on bent stalks, small and low: under the horizon, clear of the road ahead
-  const MIRROR = { x: 0.272, y: 0.112, z: -0.046, r: 0.041 } as const;
+  // the lamp's back, low before the yoke
+  part({ ...M, tint: TINT.paint, face: FACE.gloss }, () => b.ellipsoid(0, -0.055, -0.15, 0.1, 0.085, 0.07, 26, 12));
+  // the two clocks side by side in chrome rings: the speed on the left, the revs on the right
+  const DIAL = { x: 0.0545, y: 0.036, z: -0.088, r: 0.046, tilt: -0.62 } as const;
+  for (const s of [-1, 1]) {
+    const at: P3 = [s * DIAL.x, DIAL.y, DIAL.z];
+    part({ ...M, hex: '#15171a', face: FACE.gloss }, () => frame(at, DIAL.tilt, () => { b.ellipsoid(0, 0, -0.012, DIAL.r + 0.004, DIAL.r + 0.004, 0.03, 30, 10); }));
+    part({ ...M, hex: '#dfe4e7', face: FACE.chrome }, () => frame([at[0], at[1] + 0.0095, at[2] + 0.0135], DIAL.tilt, () => ring(DIAL.r + 0.0012, 0.0036, 40)));
+    part({ ...M, face: s < 0 ? FACE.clock : FACE.revs }, () => disc([at[0], at[1] + 0.0105, at[2] + 0.0148], DIAL.r, DIAL.r, DIAL.tilt, 0, 44));
+  }
+  // two small lights between them: neutral, and the high beam
+  part({ ...M, hex: '#3fd07a' }, () => b.ellipsoid(0, 0.012, -0.062, 0.0045, 0.0045, 0.003, 8, 4));
+  part({ ...M, hex: '#5aa7ff' }, () => b.ellipsoid(0, 0.075, -0.112, 0.0045, 0.0045, 0.003, 8, 4));
+  // round mirrors out past the hands on straight stalks: under the horizon, clear of the road ahead
+  const MIRROR = { x: 0.34, y: 0.142, z: -0.05, r: 0.052 } as const;
   part({ ...M, hex: '#bcc3c8', face: FACE.chrome }, () => {
     for (const s of [1, -1]) {
-      wire(curve([[s * 0.198, 0.02, -0.01], [s * 0.206, 0.05, -0.032], [s * 0.226, 0.078, -0.052], [s * 0.262, 0.1, -0.056]], 12), 0.0042, 8);
+      wire(curve([[s * 0.2, 0.022, -0.004], [s * 0.212, 0.044, -0.022], [s * 0.262, 0.088, -0.05], [s * (MIRROR.x - 0.02), MIRROR.y - 0.012, MIRROR.z - 0.012]], 12), 0.0046, 9);
+      b.cyl(s * 0.2, 0.012, -0.004, 0.0085, 0.0075, 0.014, 6, { flat: true });
       b.push(s * MIRROR.x, MIRROR.y, MIRROR.z + 0.014, -s * 0.22);
-      ring(MIRROR.r + 0.0008, 0.0028, 30, 0.92);
+      ring(MIRROR.r + 0.0008, 0.003, 34, 0.94);
       b.pop();
     }
   });
   part({ ...M, hex: DARK }, () => {
     for (const s of [1, -1]) {
       b.push(s * MIRROR.x, MIRROR.y, MIRROR.z, -s * 0.22);
-      b.ellipsoid(0, 0, 0, MIRROR.r, MIRROR.r * 0.92, 0.014, 32, 6);
+      b.ellipsoid(0, 0, 0, MIRROR.r, MIRROR.r * 0.94, 0.015, 32, 6);
       b.pop();
     }
   });
   part({ ...M, face: FACE.glass }, () => {
-    for (const s of [1, -1]) disc([s * MIRROR.x - s * 0.003, MIRROR.y, MIRROR.z + 0.0155], MIRROR.r - 0.0008, (MIRROR.r - 0.0008) * 0.92, 0, -s * 0.22, 40);
-  });
-  // the tank between the knees, its cap and its cream line: it stays where it is while the bars turn
-  const T = { v: MOTO, move: MOVE.still };
-  part({ ...T, tint: TINT.paint, face: FACE.gloss }, () => {
-    b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
-    b.ellipsoid(0, 0, 0, 0.135, 0.09, 0.24, 32, 18);
-    b.pop();
-  });
-  part({ ...T, hex: '#efe3c4' }, () => {
-    b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
-    for (const s of [1, -1]) for (let i = 0; i < 9; i++) {
-      const at = (k: number, w: number): P3 => {
-        const z = -0.2 + k * 0.044;
-        const r = Math.sqrt(Math.max(0, 1 - (z / 0.24) ** 2)) * 1.012;
-        const a = 0.86 + w;
-        return [s * Math.cos(a) * 0.135 * r, Math.sin(a) * 0.09 * r, z];
-      };
-      const q = [at(i, 0), at(i + 1, 0), at(i + 1, 0.16), at(i, 0.16)] as const;
-      if (s < 0) b.quad(q[0], q[1], q[2], q[3]);
-      else b.quad(q[1], q[0], q[3], q[2]);
-    }
-    b.pop();
-  });
-  part({ ...T, hex: '#cfd4d8', face: FACE.chrome }, () => {
-    b.pushMatrix(new THREE.Matrix4().makeRotationX(0.32).setPosition(0, -0.235, 0.16));
-    b.cyl(0, 0.084, -0.02, 0.034, 0.03, 0.013, 24);
-    b.pop();
+    for (const s of [1, -1]) disc([s * MIRROR.x - s * 0.003, MIRROR.y, MIRROR.z + 0.0155], MIRROR.r - 0.0008, (MIRROR.r - 0.0008) * 0.94, 0, -s * 0.22, 40);
   });
 
-  // ---------------------------------------------------------------- the motorbike's rider: gloves closed round the grips, bare forearms from low outside, elbows out
+  // the tank, from the yoke back between the knees until the picture ends: it stays where it is while the bars turn
+  const T = { v: MOTO, move: MOVE.still };
+  const TANK = { z0: -0.022, z1: 0.66 } as const;
+  const along = (keys: ReadonlyArray<readonly [number, number]>, t: number): number => {
+    const i = Math.max(1, keys.findIndex((k) => k[0] >= t));
+    const [[t0, v0], [t1, v1]] = [keys[i - 1], keys[i]];
+    const u = Math.min(1, (t - t0) / (t1 - t0));
+    return v0 + (v1 - v0) * u * u * (3 - 2 * u);
+  };
+  const wide = (t: number) => along([[0, 0.076], [0.08, 0.094], [0.3, 0.12], [0.62, 0.134], [1, 0.12]], t) * Math.min(1, 0.35 + 0.65 * Math.sqrt(Math.min(1, t / 0.07)));
+  const crest = (t: number) => along([[0, -0.094], [0.07, -0.084], [0.24, -0.078], [0.6, -0.094], [1, -0.142]], t);
+  /** the skin at `t` from front to back and `a` round it (0 the right edge, PI the left), lifted by `up` */
+  const skinAt = (t: number, a: number, up = 0): P3 => {
+    const pow = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 0.84);
+    return [pow(Math.cos(a)) * (wide(t) + up), crest(t) - 0.12 + pow(Math.sin(a)) * (0.12 + up), TANK.z0 + (TANK.z1 - TANK.z0) * t];
+  };
+  const skinNormal = (t: number, a: number): P3 => {
+    const [p, q, r, w] = [skinAt(Math.min(1, t + 0.004), a), skinAt(Math.max(0, t - 0.004), a), skinAt(t, Math.min(Math.PI, a + 0.02)), skinAt(t, Math.max(0, a - 0.02))].map((v) => new THREE.Vector3(...v));
+    const n = p.sub(q).cross(r.sub(w)).normalize();
+    return n.x * Math.cos(a) + n.y * Math.sin(a) < 0 ? [-n.x, -n.y, -n.z] : [n.x, n.y, n.z];
+  };
+  const loft = (t0: number, t1: number, rows: number, a0: number, a1: number, seg: number, up = 0) => {
+    const base = b.vertexCount;
+    for (let i = 0; i <= rows; i++) for (let k = 0; k <= seg; k++) {
+      const [t, a] = [t0 + ((t1 - t0) * i) / rows, a0 + ((a1 - a0) * k) / seg];
+      b.vert(skinAt(t, a, up), skinNormal(t, a), 0, 0);
+    }
+    for (let i = 0; i < rows; i++) for (let k = 0; k < seg; k++) {
+      const q = base + i * (seg + 1) + k;
+      b.tri(q, q + seg + 2, q + seg + 1).tri(q, q + 1, q + seg + 2);
+    }
+  };
+  part({ ...T, tint: TINT.paint, face: FACE.gloss }, () => {
+    loft(0, 1, 26, 0, Math.PI, 26);
+    // its rounded nose
+    const nose = b.vert([0, crest(0) - 0.05, TANK.z0 - 0.012], [0, 0.3, -0.95], 0, 0);
+    for (let k = 0; k <= 26; k++) b.vert(skinAt(0, (k / 26) * Math.PI), [0, 0.3, -0.95], 0, 0);
+    for (let k = 0; k < 26; k++) b.tri(nose, nose + 1 + k, nose + 2 + k);
+  });
+  // two gold lines down either side
+  part({ ...T, hex: '#d9b25c' }, () => {
+    for (const a of [0.52, Math.PI - 0.56]) loft(0.1, 0.98, 18, a, a + 0.04, 1, 0.0008);
+    for (const a of [0.64, Math.PI - 0.655]) loft(0.12, 0.97, 18, a, a + 0.015, 1, 0.0008);
+  });
+  // the filler: a chrome ring on six screws, the dark lid with its lock and its hinge
+  const CAP_T = 0.235;
+  const capAt = skinAt(CAP_T, Math.PI / 2);
+  const onTank = (draw: () => void) => frame([0, capAt[1] - 0.002, capAt[2]], 0.02, draw);
+  part({ ...T, hex: '#2a2d32', face: FACE.gloss }, () => onTank(() => b.cyl(0, 0, 0, 0.0475, 0.0465, 0.007, 36)));
+  part({ ...T, hex: '#d3d8dc', face: FACE.chrome }, () => onTank(() => { b.cyl(0, 0.007, 0, 0.0445, 0.0425, 0.005, 36); b.cyl(0, 0.0172, 0.002, 0.0115, 0.0105, 0.003, 20); b.box(0, 0.0165, 0.022, 0.011, 0.004, 0.024); b.box(0, 0.0165, 0.0335, 0.026, 0.0045, 0.007); }));
+  part({ ...T, hex: '#17191c', face: FACE.gloss }, () => onTank(() => { b.lathe(0, 0, [[0.034, 0.012], [0.032, 0.0155], [0.02, 0.0172], [0, 0.0175]], 32); }));
+  part({ ...T, hex: '#50565d' }, () => onTank(() => { for (let i = 0; i < 6; i++) b.cyl(Math.cos((i / 6) * Math.PI * 2 + 0.5) * 0.0387, 0.012, Math.sin((i / 6) * Math.PI * 2 + 0.5) * 0.0387, 0.0028, 0.0026, 0.0016, 6, { flat: true }); b.box(0, 0.0202, 0.002, 0.0022, 0.0012, 0.011); }));
+
+  // ---------------------------------------------------------------- the motorbike's rider: tan leather gloves closed round the grips, long cuffs, the arms from low outside, elbows out
   for (const s of [1, -1]) {
     const [a, c] = grip(s);
     const palm = between(a, c, 0.54);
     const wrist: P3 = [palm[0] + s * 0.022, palm[1] - 0.012, palm[2] + 0.06];
     const elbow: P3 = [palm[0] + s * 0.17, palm[1] - 0.25, palm[2] + 0.27];
-    const G = { ...M, hex: '#23262b' };
-    part(G, () => {
+    const on = (k: number): P3 => between([palm[0], palm[1] + 0.024, palm[2] - 0.006], wrist, k);
+    part({ ...M, hex: '#8c4d28' }, () => {
       // the back of the hand, from the knuckles to the wrist
-      const on = (k: number): P3 => between([palm[0], palm[1] + 0.024, palm[2] - 0.006], wrist, k);
       b.ellipsoid(...on(0.26), 0.041, 0.0185, 0.031, 18, 10);
       b.ellipsoid(...on(0.55), 0.0335, 0.0205, 0.032, 18, 10);
       for (let i = 0; i < 4; i++) {
@@ -411,19 +479,31 @@ export function cockpitGeometry(): THREE.BufferGeometry {
         // over the grip, down its far side and in under it
         const bend = curve([[k[0], k[1] + 0.029, k[2] + 0.014], [k[0], k[1] + 0.0325, k[2] - 0.008], [k[0], k[1] + 0.017, k[2] - 0.0295], [k[0], k[1] - 0.012, k[2] - 0.0275], [k[0], k[1] - 0.026, k[2] - 0.008]], 7);
         wire(bend, r, 8);
-        b.ellipsoid(k[0], k[1] + 0.0305, k[2] + 0.006, r * 1.12, r * 1.05, r * 1.3, 10, 6);
       }
       // the thumb, round the inner end from below
       const thumb = curve([[palm[0] - s * 0.026, palm[1] + 0.004, palm[2] + 0.036], [palm[0] - s * 0.05, palm[1] - 0.004, palm[2] + 0.027], [palm[0] - s * 0.06, palm[1] - 0.02, palm[2] + 0.006]], 5);
       wire(thumb, 0.0113, 9);
       b.ellipsoid(...thumb[thumb.length - 1], 0.011, 0.011, 0.011, 10, 6);
-      // the cuff
-      limb(between(wrist, elbow, -0.03), between(wrist, elbow, 0.1), 0.0285, 0.0315, 16);
+      // the long cuff, wider towards the elbow
+      limb(between(wrist, elbow, -0.05), between(wrist, elbow, 0.12), 0.0285, 0.0335, 18);
+      limb(between(wrist, elbow, 0.12), between(wrist, elbow, 0.38), 0.0335, 0.046, 18);
     });
-    // a pale line over the knuckles, and the cuff's edge
-    part({ ...M, hex: '#7c838a' }, () => limb(between(wrist, elbow, 0.085), between(wrist, elbow, 0.115), 0.0325, 0.0328, 16));
-    part({ ...M, tint: TINT.skin }, () => limb(between(wrist, elbow, 0.1), between(wrist, elbow, 0.7), 0.0265, 0.039, 16));
-    part({ ...M, tint: TINT.sleeve }, () => limb(between(wrist, elbow, 0.62), between(wrist, elbow, 1.3), 0.048, 0.062, 16));
+    // padded knuckles, ribs over the back of the hand, the strap round the wrist and the cuff's edge, in darker leather
+    part({ ...M, hex: '#55290f' }, () => {
+      for (let i = 0; i < 4; i++) {
+        const k = between(a, c, 0.31 + i * 0.155);
+        b.ellipsoid(k[0], k[1] + 0.0335, k[2] + 0.004, 0.0118, 0.0108, 0.0165, 12, 7);
+      }
+      for (let i = 0; i < 3; i++) {
+        const m = on(0.42 + i * 0.13);
+        wire(curve([[m[0] - 0.024, m[1] + 0.0145, m[2]], [m[0], m[1] + 0.0215, m[2] + 0.001], [m[0] + 0.024, m[1] + 0.0145, m[2]]], 5), 0.0028, 6);
+      }
+      limb(between(wrist, elbow, 0.03), between(wrist, elbow, 0.08), 0.0322, 0.0335, 18);
+      limb(between(wrist, elbow, 0.36), between(wrist, elbow, 0.385), 0.0468, 0.0474, 18);
+    });
+    part({ ...M, hex: '#c9ced3', face: FACE.chrome }, () => { const m = between(wrist, elbow, 0.055); b.box(m[0], m[1] + 0.0335, m[2] + 0.014, 0.012, 0.004, 0.01); });
+    part({ ...M, tint: TINT.skin }, () => limb(between(wrist, elbow, 0.36), between(wrist, elbow, 0.74), 0.036, 0.041, 16));
+    part({ ...M, tint: TINT.sleeve }, () => limb(between(wrist, elbow, 0.68), between(wrist, elbow, 1.3), 0.05, 0.064, 16));
   }
 
   // ---------------------------------------------------------------- the rider's own hands, on all of the others: a fist round each grip, the thumb under, the forearm to the corner
@@ -475,7 +555,9 @@ interface CockpitUniforms {
   uPaint: { value: THREE.Color };
   uSkin: { value: THREE.Color };
   uSleeve: { value: THREE.Color };
-  /** the motorbike's clock face (clockFace) */
+  /** the motorbike's revs, 0..1 of their clock (`revsAt`) */
+  uRevs: { value: number };
+  /** the motorbike's two clock faces side by side (clockFace) */
   uClock: { value: THREE.Texture | null };
 }
 
@@ -483,33 +565,48 @@ interface CockpitUniforms {
 export const CLOCK = { top: 140, turn: 2.2 } as const;
 /** Where on the clock a dial's 0..1 (rideLive.ts `dialOf`) stands, 0..1 of its own scale: the needle points at the number the road says */
 const ON_CLOCK = (DRIVE_SPECS.moto.boost * 1.12 * 4.66) / CLOCK.top;
-/** Its face, painted once: the marks, a number every twenty, and what they count */
+/** The revs' clock, thousands a minute: how far it goes and where the red begins */
+export const REVS = { top: 10, red: 8 } as const;
+/** What the revs' needle shows at a dial's 0..1: ticking over at a standstill, up through five gears, dropping back at each change */
+export const revsAt = (dial: number): number => {
+  const v = Math.max(0, Math.min(1, dial)) * 5;
+  const gear = Math.min(4, Math.floor(v));
+  return gear === 0 ? 0.12 + 0.6 * v : 0.44 + 0.3 * (v - gear);
+};
+/** The two faces, painted once, side by side: the marks, the numbers, and what they count */
 function clockFace(): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
-  return proceduralTexture('moto-clock', 256, 256, (g) => {
+  return proceduralTexture('moto-clocks', 512, 256, (g) => {
     g.fillStyle = '#0b0e13';
-    g.fillRect(0, 0, 256, 256);
-    g.translate(128, 128);
+    g.fillRect(0, 0, 512, 256);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    for (let v = 0; v <= CLOCK.top; v += 5) {
-      const a = ((v / CLOCK.top) * 2 - 1) * CLOCK.turn;
-      const [x, y] = [Math.sin(a), -Math.cos(a)];
-      const [big, mid] = [v % 20 === 0, v % 10 === 0];
-      g.strokeStyle = v >= 120 ? '#ff5a3a' : '#eef2f4';
-      g.lineWidth = big ? 5 : mid ? 3 : 2;
-      g.beginPath();
-      g.moveTo(x * 121, y * 121);
-      g.lineTo(x * (big ? 103 : mid ? 108 : 112), y * (big ? 103 : mid ? 108 : 112));
-      g.stroke();
-      if (!big) continue;
-      g.fillStyle = v >= 120 ? '#ff7a5c' : '#ffffff';
-      g.font = '800 28px system-ui, sans-serif';
-      g.fillText(String(v), x * 80, y * 82, 40);
-    }
-    g.fillStyle = '#b9c2c9';
-    g.font = '700 20px system-ui, sans-serif';
-    g.fillText('km/h', 0, 74);
+    const face = (cx: number, top: number, step: number, big: number, mid: number, red: number, label: string) => {
+      g.save();
+      g.translate(cx, 128);
+      for (let v = 0; v <= top + 1e-6; v += step) {
+        const a = ((v / top) * 2 - 1) * CLOCK.turn;
+        const [x, y] = [Math.sin(a), -Math.cos(a)];
+        const on = (n: number) => Math.abs(v / n - Math.round(v / n)) < 1e-6;
+        g.strokeStyle = v >= red ? '#ff5a3a' : '#eef2f4';
+        g.lineWidth = on(big) ? 5 : on(mid) ? 3 : 2;
+        const inner = on(big) ? 103 : on(mid) ? 108 : 112;
+        g.beginPath();
+        g.moveTo(x * 121, y * 121);
+        g.lineTo(x * inner, y * inner);
+        g.stroke();
+        if (!on(big)) continue;
+        g.fillStyle = v >= red ? '#ff7a5c' : '#ffffff';
+        g.font = '800 28px system-ui, sans-serif';
+        g.fillText(String(Math.round(v)), x * 80, y * 82, 40);
+      }
+      g.fillStyle = '#b9c2c9';
+      g.font = '700 20px system-ui, sans-serif';
+      g.fillText(label, 0, 74);
+      g.restore();
+    };
+    face(128, CLOCK.top, 5, 20, 10, 120, 'km/h');
+    face(384, REVS.top, 0.5, 2, 1, REVS.red, 'x1000 rpm');
   });
 }
 
@@ -528,6 +625,7 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
     uPaint: { value: new THREE.Color('#c8322f') },
     uSkin: { value: new THREE.Color('#c98f68') },
     uSleeve: { value: new THREE.Color('#2aa7c9') },
+    uRevs: { value: 0.12 },
     uClock: { value: clockFace() },
   };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -579,6 +677,7 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
       .replace('#include <common>', `#include <common>
         uniform vec2 uDial;
         uniform float uWay;
+        uniform float uRevs;
         uniform sampler2D uClock;
         uniform vec3 uRideSkyTop;
         uniform vec3 uRideSky;
@@ -605,15 +704,16 @@ export function createCockpit(shadows: boolean): THREE.Mesh<THREE.BufferGeometry
           diffuseColor.rgb = look + uRideSky * 0.12 * smoothstep(0.55, 1.0, m.y - m.x * 0.35);
           rideLit = 0.75;
         } else if (vFace.z > 5.5) {
-          // the motorbike's clock: its painted face, the needle on the number, the boost as a green arc inside the marks
+          // the motorbike's clocks: the painted face, the needle on the number; round the revs the boost as a green arc inside the marks
+          float revs = step(6.5, vFace.z);
           vec2 d = vFace.xy;
           float r = length(d);
           float turn = atan(d.x, d.y) / ${CLOCK.turn.toFixed(2)};
-          vec3 look = texture2D(uClock, d * 0.5 + 0.5).rgb;
+          vec3 look = texture2D(uClock, vec2(d.x * 0.25 + 0.25 + 0.5 * revs, d.y * 0.5 + 0.5)).rgb;
           float w = fwidth(r) + 0.004;
-          float arc = step(abs(turn), 1.0) * (1.0 - smoothstep(0.012, 0.012 + w, abs(r - 0.43)));
+          float arc = revs * step(abs(turn), 1.0) * (1.0 - smoothstep(0.012, 0.012 + w, abs(r - 0.43)));
           look = mix(look, turn * 0.5 + 0.5 < uDial.y ? vec3(0.12, 0.85, 0.55) : vec3(0.1, 0.14, 0.17), arc);
-          float at = (min(1.02, uDial.x * ${ON_CLOCK.toFixed(4)}) * 2.0 - 1.0) * ${CLOCK.turn.toFixed(2)};
+          float at = (min(1.02, mix(uDial.x * ${ON_CLOCK.toFixed(4)}, uRevs, revs)) * 2.0 - 1.0) * ${CLOCK.turn.toFixed(2)};
           vec2 dir = vec2(sin(at), cos(at));
           float along = dot(d, dir);
           float off = abs(dot(d, vec2(dir.y, -dir.x)));
@@ -684,6 +784,7 @@ export function setCockpit(mesh: THREE.Mesh, o: { vehicle: MountId; steer: numbe
   u.uTurn.value = -o.steer * (o.vehicle === 'cycle' ? 0.32 : o.vehicle === 'auto' ? 0.3 : o.vehicle === 'moto' ? 0.2 : 0.24);
   u.uSwing.value.set(o.swing, o.nod);
   u.uDial.value.set(Math.max(0, Math.min(1, o.speed)), Math.max(0, Math.min(1, o.boost)));
+  u.uRevs.value += (revsAt(o.speed) - u.uRevs.value) * 0.22; // the needle swings over, it does not jump
   u.uWay.value = o.way % 1000;
   u.uCrank.value = o.crank ?? 0;
   u.uPaint.value.set(o.paint ?? OWN_PAINT[o.vehicle === 'cycle' ? 'scooter' : o.vehicle]);
@@ -691,7 +792,8 @@ export function setCockpit(mesh: THREE.Mesh, o: { vehicle: MountId; steer: numbe
   if (o.sleeve) u.uSleeve.value.copy(o.sleeve);
 }
 
-export const COCKPIT = { depth: 0.6, widest: 0.41 } as const;
+/** `moto`: its bars stand higher in the picture and a little smaller, so that the tank shows under them on a wide screen too */
+export const COCKPIT = { depth: 0.6, widest: 0.41, moto: { widest: 0.4, most: 0.8, low: 0.34, tallLow: 0.36 } } as const;
 const _pos = new THREE.Vector3();
 const _rot = new THREE.Quaternion();
 const _tilt = new THREE.Euler();
@@ -705,15 +807,16 @@ const _in = new THREE.Matrix4();
 export function placeCockpit(mesh: THREE.Mesh, camera: THREE.PerspectiveCamera, bob: number, roll: number): void {
   const halfH = COCKPIT.depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const halfW = halfH * camera.aspect;
-  const s = Math.min(1.12, Math.max(0.42, halfW / COCKPIT.widest));
-  const low = camera.aspect < 1 ? 0.7 : 0.62;
+  const u = (mesh.material as THREE.Material).userData.uniforms as CockpitUniforms;
+  const moto = u.uVehicle.value === MOTO ? COCKPIT.moto : null;
+  const s = Math.min(moto?.most ?? 1.12, Math.max(0.42, halfW / (moto?.widest ?? COCKPIT.widest)));
+  const low = camera.aspect < 1 ? moto?.tallLow ?? 0.7 : moto?.low ?? 0.62;
   _pos.set(0, -halfH * low - 0.03 * s + bob, -COCKPIT.depth);
   _tilt.set(0.12, 0, roll);
   mesh.matrixWorld.compose(_pos, _rot.setFromEuler(_tilt), _scale.set(s, s, s));
   mesh.matrixWorld.premultiply(camera.matrixWorld);
   mesh.matrix.copy(mesh.matrixWorld);
   mesh.matrixWorldNeedsUpdate = false;
-  const u = (mesh.material as THREE.Material).userData.uniforms as CockpitUniforms;
   // the pillars stand a third deeper than the bars, and the hood's edge at the top of the picture
   const deep = (COCKPIT.depth + 0.3 * s) / COCKPIT.depth;
   u.uSpan.value.set((halfW * deep * 0.965) / s, (halfH * deep * 0.8 + halfH * low) / s);

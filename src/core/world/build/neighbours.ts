@@ -37,21 +37,21 @@ function westFront(b: GeoBuilder, s: BuildingSpec, draw: (half: number, h: numbe
 /** Twin stair towers with blue glass, stepped grey crown and the round lattice emblem (auditorium clip, July 2026 stills) */
 function twinTowerFront(b: GeoBuilder, s: BuildingSpec): void {
   westFront(b, s, (half, h) => {
-    const BLUE = '#1f62b4';
+    const BLUE = '#1f78ad';
     for (const k of [-1, 1]) {
       const x = k * (half - 2);
       b.mat(SURF.PLASTER, '#f4eedd').box(x, 0, 0.25, 4.6, h + 1.5, 0.5, { back: false, top: false });
       b.mat(SURF.GLOSS, BLUE).quad([x - 0.8, 3.2, 0.53], [x + 0.8, 3.2, 0.53], [x + 0.8, h - 1.1, 0.53], [x - 0.8, h - 1.1, 0.53]);
       disc(b, x, h + 0.25, 0.53, 0.78, 12);
     }
-    // Rust-red sunshade over every storey
-    b.mat(SURF.PAINT, '#a8513c');
+    // a weathered sunshade over every storey
+    b.mat(SURF.PAINT, '#b98b7a');
     for (let f = 0; f < s.floors; f++) b.box(0, f * FLOOR_H + 2.06, 0.3, (half - 4.5) * 2, 0.12, 0.6, { back: false, left: false, right: false, bottom: true });
     // Grey entrance bay
     b.mat(SURF.PLASTER, '#b9c0c2').box(0, 0, 0.6, 3.4, FLOOR_H * 2.4, 1.2, { back: false });
     b.mat(SURF.PAINT, '#1f2426').quad([-1.1, 0, 1.22], [1.1, 0, 1.22], [1.1, 2.3, 1.22], [-1.1, 2.3, 1.22]);
     // Crown: merlons stepping up to a shallow gable
-    b.mat(SURF.PLASTER, '#aeb6b8');
+    b.mat(SURF.PLASTER, '#cfd6d9');
     const panel = (x0: number, x1: number, y0: number, y1: number) => {
       b.quad([x0, h - 0.4, 0.36], [x1, h - 0.4, 0.36], [x1, h + y1, 0.36], [x0, h + y0, 0.36]);
       b.quad([x1, h, -0.1], [x0, h, -0.1], [x0, h + y0, -0.1], [x1, h + y1, -0.1]);
@@ -77,10 +77,10 @@ function twinTowerFront(b: GeoBuilder, s: BuildingSpec): void {
   });
 }
 
-/** Yellow end pavilions, terracotta eaves, and a hipped centre with a tall arch of blue glass */
+/** Apricot end pavilions, two storeys of arcade between them and the centre, terracotta eaves, and a hipped centre with a tall arch of blue glass (the balcony clips) */
 function archedGlassFront(b: GeoBuilder, s: BuildingSpec): void {
   westFront(b, s, (half, h) => {
-    const YELLOW = '#ecc44c';
+    const YELLOW = '#f0b866';
     const CLAY = '#b06650';
     const arch = (x: number, y0: number, spring: number, r: number, z: number, seg: number) => {
       b.quad([x - r, y0, z], [x + r, y0, z], [x + r, spring, z], [x - r, spring, z], [[x - r, y0], [x + r, y0], [x + r, spring], [x - r, spring]]);
@@ -93,15 +93,35 @@ function archedGlassFront(b: GeoBuilder, s: BuildingSpec): void {
       for (const dx of [-2.3, 2.3]) for (const f of [0, 1, 2]) arch(x + dx, f * FLOOR_H + 0.8, f * FLOOR_H + 1.6, 0.62, 1.43, 5);
       // Clay-tiled eaves between the pavilions and the centre
       const [a, e] = k < 0 ? [-half + 8.4, -6.6] : [6.6, half - 8.4];
+      // the arcade: a deep shadow behind cream piers, arches and parapets, one over the other
+      const bays = Math.max(2, Math.round((e - a) / 2.3));
+      const bay = (e - a) / bays;
+      for (const f of [0, 1, 2]) {
+        const y = f * FLOOR_H;
+        b.mat(SURF.PLASTER, '#f3e3bd').quad([a, y, 1.2], [e, y, 1.2], [e, y + FLOOR_H, 1.2], [a, y + FLOOR_H, 1.2]);
+        b.mat(SURF.PAINT, '#6a5746');
+        for (let i = 0; i < bays; i++) arch(a + (i + 0.5) * bay, y + 0.75, y + 1.75, bay * 0.36, 1.23, 7);
+        b.mat(SURF.PLASTER, '#f8edd2').box((a + e) / 2, y + 0.62, 1.26, e - a, 0.16, 0.2, { back: false, bottom: true });
+      }
       b.mat(SURF.ROOF, CLAY).quad([a, h - 0.2, 1.5], [e, h - 0.2, 1.5], [e, h + 1.1, -0.2], [a, h + 1.1, -0.2]);
     }
     b.mat(SURF.PLASTER, '#ead8b6').box(0, 0, 1.1, 13.2, h + 1.6, 2.2, { back: false, top: false });
+    // plum panels either side of the arch, up under the eaves
+    b.mat(SURF.PLASTER, '#7f6a70');
+    for (const s of [-1, 1]) b.box(s * 5.4, h - 1.6, 1.2, 2.5, 3.2, 2.24, { back: false, top: false });
+    b.mat(SURF.PLASTER, '#ead8b6');
     b.box(0, h, -5, 13.2, 1.6, 10, { front: false, top: false });
     b.mat(SURF.ROOF, CLAY).hipRoof(0, h + 1.6, -3.9, 14.8, 13.6, 3.4);
     b.mat(SURF.PLASTER, '#f6edd8');
     arch(0, 0, 5.6, 3.7, 2.22, 12);
-    b.mat(SURF.CURTAIN, '#ffffff', 55);
-    arch(0, 0.2, 5.6, 3.3, 2.25, 12);
+    b.mat(SURF.GLOSS, '#1c6b96');
+    arch(0, 0.2, 5.6, 3.3, 2.25, 14);
+    // its bands and mullions
+    b.mat(SURF.PAINT, '#9fd0e2');
+    for (let y = 1.4; y < 8.4; y += 1.3) {
+      const r = y < 5.6 ? 3.3 : Math.sqrt(Math.max(0, 3.3 * 3.3 - (y - 5.6) ** 2));
+      b.quad([-r, y, 2.27], [r, y, 2.27], [r, y + 0.09, 2.27], [-r, y + 0.09, 2.27]);
+    }
   });
 }
 
@@ -164,10 +184,9 @@ export function buildBlock(b: GeoBuilder, ctx: CampusContext, s: BuildingSpec): 
   if (s.landmark === 'twinTower') twinTowerFront(b, s);
   if (s.landmark === 'archedGlass') {
     archedGlassFront(b, s);
-    // The yellow end pavilions and the arched centre stand proud of the footprint, and the walk to the sports ground passes them
-    const half = (z1 - z0) / 2;
+    // The end pavilions, the arcades between and the arched centre stand proud of the footprint, and the walk to the sports ground passes them
     ctx.later(() => {
-      for (const k of [-1, 1]) ctx.colliders.box('building', x0 - 0.7, cz + k * (half - 4.2), 1.4, 8.4, 0, h + 0.9);
+      ctx.colliders.box('building', x0 - 0.7, cz, 1.4, z1 - z0, 0, h + 0.9);
       ctx.colliders.box('building', x0 - 1.1, cz, 2.2, 13.2, 0, h + 1.6);
     });
   }
@@ -191,7 +210,7 @@ export function buildNeighbours(ctx: CampusContext): void {
     b.mat(SURF.RIBBED, '#d8d9d6').walls(pts, 0, h);
     const rise = Math.min(w, d) * 0.16;
     const [hx, hz] = [w / 2 + 0.4, d / 2 + 0.4];
-    b.mat(SURF.RIBBED, '#3c79ad');
+    b.mat(SURF.RIBBED, '#3b97d2');
     b.push(x, h, z, d > w ? 0 : Math.PI / 2);
     const [sx, sz] = d > w ? [hx, hz] : [hz, hx];
     b.quad([0, rise, sz], [sx, 0, sz], [sx, 0, -sz], [0, rise, -sz]);

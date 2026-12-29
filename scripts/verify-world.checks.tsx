@@ -39,6 +39,7 @@ import { PORCH, PORCH_SHRUBS } from '../src/core/world/build/mainBlock/tower';
 import { surveyShot } from '../src/core/world/surveyCamera';
 import { BENCH_POST_Z } from '../src/core/world/build/props';
 import { AUD, DINING, HALL_HALF, slopeY } from '../src/core/world/build/auditorium';
+import { NORTH_BLOCKS, SHELL_SITE } from '../src/core/world/build/northView';
 import { CampusWorld } from '../src/core/world/CampusWorld';
 import { createCampusScene } from '../src/core/world/campusScene';
 import {
@@ -797,6 +798,20 @@ check('every destination can be walked to from the gate', unreachable.length ===
   }
   const rises = line.filter(([, y], i) => i > 0 && y > line[i - 1][1] - 0.005).map(([z]) => z.toFixed(1));
   const [peak, eave] = [line[0][1], line[line.length - 1]];
+  // The balcony clips of December 2026: broad ribs, the pond under its weed, the building going up behind the hall, the blue block past the wall, woods to the horizon
+  {
+    const S = SHELL_SITE;
+    const faults: string[] = [];
+    if (AUD.finThickness * AUDITORIUM_SPEC.scale < 0.9 || AUD.trussWidth > AUD.finThickness / 2) faults.push('the ribs are thin again');
+    if (!solids.some((s) => s.tag === 'building' && pointInPolygon((S.x0 + S.x1) / 2, (S.z0 + S.z1) / 2, s.pts))) faults.push('the unfinished building can be walked through');
+    if (NORTH_BLOCKS.some((n) => n.pts.some(([x, z]) => inWalkable(x, z)))) faults.push('a north block stands on the walkable map');
+    if (POND_SPEC.islets.some(([x, z]) => !pointInPolygon(x, z, POND_SPEC.shore))) faults.push('the spit is ashore');
+    const plan = buildFoliagePlan(context);
+    const wild = plan.shrubs.filter((p) => Math.hypot(p.x - POND_SPEC.center[0], p.z - POND_SPEC.center[2]) < 32).length;
+    const woods = plan.far.filter((p) => !inWalkable(p.x, p.z) && p.z < 25 && (p.z < -170 || p.x > 85 || p.x < -65)).length;
+    if (wild < 50 || woods < 90) faults.push(`${wild} bushes round the pond, ${woods} trees in the woods`);
+    check('the back balconies\' view: broad ribs, a wild pond with its spit, the unfinished building solid, the blue block past the wall, woods beyond', faults.length === 0, faults.join('; ') || `${wild} bushes, ${woods} trees`);
+  }
   check('auditorium: the roof falls from its shoulder over the avenue to a low eave at the back, one straight slope of 5 to 10 degrees (the balcony photo)',
     rises.length === 0 && peak - eave[1] > 1 && eave[1] > AUD.wallTopY && AUD.slope > (5 * Math.PI) / 180 && AUD.slope < (10 * Math.PI) / 180 && Math.abs(slopeY(0) - slopeY(-4) - 4 * Math.tan(AUD.slope)) < 1e-6,
     rises.length ? `rises again at z ${rises.join(', ')}` : `${(peak * s).toFixed(1)} high over the avenue, ${(eave[1] * s).toFixed(1)} at the back`);

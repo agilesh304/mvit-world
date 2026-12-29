@@ -18,7 +18,7 @@ export function buildSkyline(): GeoBuilder {
     b.mat(SURF.PLASTER, '#f0ede6').walls(s.pts, h, h + 0.85);
     b.mat(SURF.ROOF, s.roof).poly(s.pts, h + 0.8);
   }
-  for (const [x, z, w, d, h] of BLUE_SHEDS.filter(([x]) => x > 40)) b.mat(SURF.RIBBED, '#3c79ad').box(x, 0, z, w, h + 1, d);
+  for (const [x, z, w, d, h] of BLUE_SHEDS.filter(([x]) => x > 40)) b.mat(SURF.RIBBED, '#3b97d2').box(x, 0, z, w, h + 1, d);
   // the auditorium
   const [ax, , az] = AUDITORIUM_SPEC.position;
   const [aw, ad] = AUDITORIUM_SPEC.colliderSize;
@@ -36,6 +36,6 @@ export function buildSkyline(): GeoBuilder {
   for (const s of [-1, 1]) b.box(s * (G.width - post) * 0.5, 0, G.position[2], post, G.height, 1.25);
   b.box(0, G.height - 0.95, G.position[2], G.width, 0.95, 1.25, { bottom: true });
   // still water over the campus pond's bed
-  b.mat(SURF.GLOSS, '#4d8a8c').poly(POND_SPEC.shore, -0.3);
+  b.mat(SURF.GLOSS, '#8ba15f').poly(POND_SPEC.shore, -0.3);
   return b;
 }

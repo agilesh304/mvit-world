@@ -11,6 +11,7 @@ import { buildGate, buildGazebo } from './gate';
 import { buildMainBlock } from './mainBlock';
 import { buildMassing, type MainBlockGeometry } from './mainBlock/mainBlockLOD';
 import { buildNeighbours } from './neighbours';
+import { buildNorthView } from './northView';
 import { buildNewsStands } from './newsStands';
 import { buildProps } from './props';
 import { buildSkyline } from './skyline';
@@ -85,6 +86,8 @@ export function buildCampus(): CampusGeometry {
   buildCanteen(ctx);
   // the distant fields, treeline and far blocks (no paving, no colliders: they move no tree)
   buildSurroundings(ctx);
+  // the building going up behind the auditorium, the blue block past the north wall (all `later`)
+  buildNorthView(ctx);
   // the avenue, the big blocks round it and the village over the main road (all `later`: they move no tree)
   buildSouth(ctx);
   // the main block's mesh in three stretches, so that its draw range can leave out either end: the close-up detail first, the lobby's shell last

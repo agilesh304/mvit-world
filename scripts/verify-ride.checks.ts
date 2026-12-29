@@ -17,7 +17,7 @@ import { HUMP, breakers, createGround, type RideGround, type Wall } from '../src
 import { ERRANDS, RIDE, TRAFFIC, createRide, heavy, pilot, rankOf, stationOf, stepRide, type RideEvent, type RideInput, type RideState, type RideVehicleId, type TrafficKind } from '../src/core/ride/rideRules';
 import { STATIONS, STATION_IDS, beside, campusRoads, circuits, cueOf, nearestRoad, newSpot, newTrack, spotAt, trackOf, turnTo, wayTo, type CueKind, type StationId } from '../src/core/ride/roads';
 import { RIDE_VEHICLES_MAX, TRAFFIC_KINDS, clearTraffic, createTraffic, disposeTraffic, placeVehicle, showTraffic, trafficGeometry } from '../src/core/ride/trafficMesh';
-import { CLOCK, COCKPIT, cockpitGeometry, createCockpit, placeCockpit, setCockpit } from '../src/core/ride/cockpitMesh';
+import { CLOCK, COCKPIT, REVS, revsAt, cockpitGeometry, createCockpit, placeCockpit, setCockpit } from '../src/core/ride/cockpitMesh';
 import { createGoalMark } from '../src/core/ride/rideFx';
 import { drawBreakers } from '../src/core/ride/breakerMesh';
 import { MARKS, createMarks } from '../src/core/ride/rideMarks';
@@ -932,7 +932,26 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
     // over the bars: a clock with numbers, mirrors that hold no painted road, and the speed on the screen in every view
     const bars = cockpitGeometry().attributes.cockpit;
     const kinds = new Set(Array.from({ length: bars.count }, (_, i) => (bars.getX(i) === 4 ? bars.getW(i) : -1)));
-    if (kinds.has(1) || kinds.has(2) || !kinds.has(5) || !kinds.has(6)) faults.push('the old clock or the painted mirrors');
+    if (kinds.has(1) || kinds.has(2) || !kinds.has(5) || !kinds.has(6) || !kinds.has(7)) faults.push('the old clock or the painted mirrors');
+    // the revs beside it: they tick over at a standstill, never leave their clock, and fall back at every change of gear
+    const rev = Array.from({ length: 101 }, (_, i) => revsAt(i / 100));
+    if (!(rev[0] > 0.05 && rev[0] < 0.2) || rev.some((r) => !(r > 0 && r <= REVS.red / REVS.top)) || rev.filter((r, i) => i && r < rev[i - 1] - 0.1).length < 3) faults.push('the revs');
+    // the tank runs on under the eyes until the picture ends, upright and across
+    const [cock, eye, corner] = [createCockpit(false), new THREE.PerspectiveCamera(), new THREE.Vector3()];
+    for (const [fov, aspect] of [[LENS.land, 844 / 390], [LENS.land, 16 / 9], [LENS.tall, 390 / 844]]) {
+      Object.assign(eye, { fov, aspect });
+      eye.updateProjectionMatrix();
+      eye.updateMatrixWorld(true);
+      setCockpit(cock, { vehicle: 'moto', steer: 0, speed: 0.5, boost: 0.5, way: 0, swing: 0, nod: 0 });
+      placeCockpit(cock, eye, 0, 0);
+      let [hi, lo] = [-9, 9];
+      const at = cockpitGeometry().attributes.position;
+      for (let i = 0; i < at.count; i++) if (bars.getX(i) === 4 && bars.getY(i) === 0 && bars.getZ(i) === 1 && Math.abs(at.getX(i)) < 0.02 && at.getY(i) > -0.16) {
+        corner.fromBufferAttribute(at, i).applyMatrix4(cock.matrixWorld).applyMatrix4(eye.projectionMatrix);
+        [hi, lo] = [Math.max(hi, corner.y), Math.min(lo, corner.y)];
+      }
+      if (!(hi > -0.78 && hi < -0.4 && lo < -1)) faults.push(`the tank from ${hi.toFixed(2)} to ${lo.toFixed(2)} of the picture (${aspect.toFixed(2)})`);
+    }
     if (/view !== 'first'/.test(readFileSync('src/ui/ride/MountHUD.tsx', 'utf8'))) faults.push('no speed over the bars');
     if (Math.abs(kmh(DRIVE_SPECS.moto.boost, 'moto') - (dialOf('moto', DRIVE_SPECS.moto.boost) * DRIVE_SPECS.moto.boost * 1.12 * 4.66)) > 1 || CLOCK.top < kmh(DRIVE_SPECS.moto.boost, 'moto')) faults.push('the needle and the number do not agree');
     check('the motorbike: knees either side of the tank, soles on the pegs, elbows alike; nothing of the helmet over the face; round wheels, whole mirrors, a stand that folds under a rider; a clock with numbers and the speed on the screen in every view',
