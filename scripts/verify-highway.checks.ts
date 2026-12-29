@@ -10,13 +10,14 @@ import { HERO_BONE, createHeroRig, poseHero, type HeroPose } from '../src/core/c
 import { COPY } from '../src/core/copy/dictionary';
 import { createFlow, hereAt, newHere, stepFlow } from '../src/core/highway/flow';
 import { outside } from '../src/core/highway/outside';
-import { CHUNKS, linkGeometry, roadChunk } from '../src/core/highway/roadMesh';
+import { CHUNK, CHUNKS, linkGeometry, roadChunk } from '../src/core/highway/roadMesh';
 import { roadGround } from '../src/core/highway/roadGround';
 import { clearOfRoads, inCampus } from '../src/core/highway/clear';
 import { GLOW, createGlow, putGlow } from '../src/core/highway/glow';
 import { LAMPS, PLANTS, POSTS } from '../src/core/highway/roadside';
 import { TOWN } from '../src/core/highway/town';
-import { ENDS, FINISH, JUNCTION, LEGS, OPENINGS, PER_METRE, PLACES, ROAD, SERVICE, TOTAL, VILLAGE, along, at, heightAt, onBeside, offRoad, placeOnWay, sOf, wayAt } from '../src/core/highway/route';
+import { ENDS, FINISH, JUNCTION, LEGS, OPENINGS, PER_METRE, PLACES, ROAD, SERVICE, TOTAL, VILLAGE, along, at, heightAt, onBeside, offRoad, placeOnWay, sOf, sideLimit, wayAt } from '../src/core/highway/route';
+import { SURF } from '../src/core/world/geo';
 import { startRun, stepRun } from '../src/core/highway/run';
 import type { MountId } from '../src/core/ride/drive';
 import { HEAD_ON_MOTO } from '../src/core/ride/helmet';
@@ -319,6 +320,32 @@ export function highwayChecks(check: Check): void {
     for (const p of [...PLANTS.trees, ...PLANTS.palms]) if (p.lane ? offRoad(VILLAGE, p.x, p.z).off < 7.4 || roadGround().room(p.x, p.z) > -0.4 : !clearOfRoads(p.x, p.z, 0.9) || inCampus(p.x, p.z)) faults.push(`a tree on the road or in the campus at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
     if (!LAMPS.length || LAMPS.some((s) => s < ENDS.from || s > ENDS.to)) faults.push('the lamps');
     check('what is drawn of it is whole and light, and no tree stands on a road', faults.length === 0, [...new Set(faults)].slice(0, 4).join('; ') || `${CHUNKS} pieces of ${(tris / CHUNKS).toFixed(0)} triangles, at most ${most}, Fast ${((plain / tris) * 100).toFixed(0)}% of it; ${TOWN.houses.length} shops and houses, ${PLANTS.trees.length} trees, ${PLANTS.palms.length} palms, ${LAMPS.length} lamps`);
+  }
+
+  {
+    // what the owner saw on his phone: no black bars behind the yellow railing, no bare sand between the slabs and the shops
+    const faults: string[] = [];
+    const paint = readFileSync('src/core/world/materials.ts', 'utf8');
+    if (!/if \(kind == 1\) dark \*= 1\.0 - smoothstep/.test(paint)) faults.push('the barriers are striped to the top');
+    if (!/vMapUv\.y < \$\{[^}]*RAILING[^}]*\}\) diffuseColor\.rgb = vec3/.test(readFileSync('src/core/highway/prints.ts', 'utf8'))) faults.push('the railing thins out into black');
+    // from the slabs' edge to the footpath the ground is laid without a gap, on both sides, in the middle of a village
+    const s = OPENINGS[1].s - 30;
+    const g = roadChunk(Math.floor(s / CHUNK));
+    const [p, uv, surf] = [g.attributes.position, g.attributes.uv, g.attributes.surf];
+    for (const w of [1, -1]) {
+      let [near, far, shoulder] = [Infinity, 0, Infinity];
+      for (let i = 0; i < p.count; i++) {
+        if (surf.getX(i) !== SURF.SLAB || Math.round(surf.getY(i)) !== 2) continue;
+        const q = along(p.getX(i), p.getZ(i));
+        if (q.d * w < 0 || Math.abs(q.s - s) > 25) continue;
+        const off = Math.abs(q.d) - at(q.s).gap - ROAD.half;
+        if (uv.getX(i) < 8) shoulder = Math.min(shoulder, off);
+        else [near, far] = [Math.min(near, off), Math.max(far, Math.abs(q.d))];
+      }
+      if (!(shoulder < 0 && near < 2.7 && far > sideLimit(s, w) + 0.3)) faults.push(`side ${w}: from ${shoulder.toFixed(1)}, ${near.toFixed(1)} to ${far.toFixed(1)}`);
+    }
+    g.dispose();
+    check('through a village a tar shoulder, grass and a paved strip fill the way from the slabs to the shops; the yellow railing and the barrier behind it have no black bars', faults.length === 0, faults.join('; '));
   }
 
   {

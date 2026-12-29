@@ -3,6 +3,7 @@ import { CARRY, carryArm, type AvatarStyle } from '../characters/avatarMesh';
 import { SELFIE_ELBOW, SELFIE_FREE, SELFIE_PHONE, SELFIE_REST, kickAt, rideGrip, type HeroPose } from '../characters/heroRig';
 import { SEATS, pedalAt } from '../world/bicycle';
 import { emotePose, newEmotePose } from '../characters/emotePose';
+import { bendTo, type Limb } from '../characters/twoBone';
 import { emoteKind } from '../presence/emotes';
 import { bodyKey, type BodyRequest } from './body';
 import { AvatarPaint, createFigureMaterial, dropBody, takeBody, type FigureUniforms } from './skin';
@@ -266,6 +267,23 @@ const _grip = new THREE.Vector3();
 const HAND = { loose: [0.56, 0.44], fist: [1.75, 1.7], grip: [1.25, 1.15], open: [0.04, 0.02], point: [1.8, 0.02] } as const;
 type Hand = readonly [number, number];
 
+/** Astride (the motorbike), as the OG sits there: the elbows out and down, the knees up and ahead either side of the tank */
+const ASTRIDE = { elbow: [0.95, -0.75, -0.3], knee: [0.34, 0.45, 1] } as const;
+const _limb: Limb = { from: v3(), mid: v3(), end: v3(), hinge: 1 };
+/** The P leg to the ankle (in the hips' frame) or the P arm to the palm (at rest), or its mirror image */
+function limbOf(which: 'leg' | 'arm', side: 1 | -1): Limb {
+  const at = joints().pos;
+  const [a, b, c] = which === 'leg' ? [BONE.thighP, BONE.shinP, BONE.footP] : [BONE.armP, BONE.foreP, BONE.palmP];
+  for (const [to, i] of [[_limb.from, a], [_limb.mid, b], [_limb.end, c]] as const) {
+    to.copy(at[i]);
+    if (which === 'leg') to.sub(at[BONE.hips]);
+    to.x *= side;
+  }
+  _limb.hinge = which === 'leg' ? 1 : -1;
+  return _limb;
+}
+const _pole = v3();
+
 /** Pose the avatar's bones for one frame */
 export function poseFigure(rig: FigureRig, p: FigurePose): void {
   const B = rig.bones;
@@ -415,6 +433,15 @@ export function poseFigure(rig: FigureRig, p: FigurePose): void {
     // the foot keeps its own tilt and heading, whatever the leg over it does
     setRot(B[right ? BONE.footN : BONE.footP], pitch - thigh - knee, -hipYaw * up * 0.9, -out - hipRoll);
     setRot(B[right ? BONE.toeN : BONE.toeP], toe);
+    if (rd > 0 && seat.feet?.x && !em) {
+      const s = right ? -1 : 1;
+      const over = ankleOver();
+      const [upper, lower, foot] = [B[right ? BONE.thighN : BONE.thighP], B[right ? BONE.shinN : BONE.shinP], B[right ? BONE.footN : BONE.footP]];
+      _at.set(s * seat.feet.x, seat.feet.y + RIDE_SOLE + over.y - hipsY, seat.feet.z + seat.back + over.z);
+      bendTo(upper, lower, limbOf('leg', s), _at, _pole.set(s * ASTRIDE.knee[0], ASTRIDE.knee[1], ASTRIDE.knee[2]), rd);
+      // the sole flat on its peg, whatever the leg over it does
+      foot.quaternion.copy(upper.quaternion).multiply(lower.quaternion).invert();
+    }
     void side;
   }
 
@@ -509,6 +536,10 @@ export function poseFigure(rig: FigureRig, p: FigurePose): void {
     setRot(B[upper], shoulder, twist, out);
     B[upper].position.y = J.pos[upper].y - J.pos[BONE.chest].y + 0.0028 * breath * still;
     setRot(B[fore], elbow, 0, elbowOut);
+    if (rd > 0 && seat.feet?.x && !em && !(gr > 0) && !(sel > 0)) {
+      const s = side > 0 ? -1 : 1;
+      bendTo(B[upper], B[fore], limbOf('arm', s), toRest(rideGrip(s, steer, _grip, machine)), _pole.set(s * ASTRIDE.elbow[0], ASTRIDE.elbow[1], ASTRIDE.elbow[2]), rd * (carries ? 1 - Math.min(1, wave) : 1));
+    }
     setRot(B[fing], 0, 0, side * (hand[0] + curl));
     setRot(B[index], 0, 0, side * (hand[1] + curl));
   }

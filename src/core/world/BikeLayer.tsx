@@ -77,9 +77,9 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
     const under = (kind: MountId, x: number, y: number, z: number, yaw: number, over = 0) => {
       if (o < SHADE_MAX && Math.hypot(x - camera.position.x, z - camera.position.z) < SHADE_SEEN) placeShade(shade, o++, kind, x, y, z, yaw, over);
     };
-    const put = (kind: MountKind, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, steer: number, wheel = 0) => {
+    const put = (kind: MountKind, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, steer: number, wheel = 0, parked = false) => {
       const w = high && kind === 'moto' ? 1 : 0;
-      if (m[w] < MOUNT_MAX && Math.hypot(x - camera.position.x, z - camera.position.z) < MOUNT_SEEN) placeMount(both[w], m[w]++, kind, x, y, z, yaw, pitch, roll, steer, wheel);
+      if (m[w] < MOUNT_MAX && Math.hypot(x - camera.position.x, z - camera.position.z) < MOUNT_SEEN) placeMount(both[w], m[w]++, kind, x, y, z, yaw, pitch, roll, steer, wheel, parked);
     };
     // the stands: three cycles side by side, leaning on their side stands; the scooter and the auto by the gate
     for (let i = 0; i < MOUNTS; i++) {
@@ -88,7 +88,7 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
       const kind = kindOf(i);
       under(kind, s.x, 0, s.z, s.yaw);
       if (kind === 'cycle') placeBike(bikes, n++, s.x, 0, s.z, s.yaw, lean, 0, 0, 0, 1, i);
-      else put(kind, s.x, 0, s.z, s.yaw, 0, kind === 'auto' ? 0 : -0.09, kind === 'auto' ? 0.12 : 0.35);
+      else put(kind, s.x, 0, s.z, s.yaw, 0, kind === 'auto' ? 0 : -0.09, kind === 'auto' ? 0.12 : 0.35, 0, true);
     }
     // the player's own: ridden (ride/mount.ts keeps its pose), or left standing; left too far behind, it is back on the stand
     if (bikeLive.bike >= 0) {
@@ -101,7 +101,7 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
         const r = bikeLive.ride;
         const { y, pitch, roll } = bikeLive.on ? bikeLive.body : { y: 0, pitch: 0, roll: kind === 'auto' ? 0 : -lean };
         if (kind === 'cycle') placeBike(bikes, n++, p.x, y, p.z, p.yaw, -roll, r.steer, r.wheel, r.crank, bikeLive.on ? 0 : 1, bikeLive.bike, pitch);
-        else put(kind, p.x, y, p.z, p.yaw, pitch, roll, bikeLive.on ? r.steer : 0.3, r.wheel);
+        else put(kind, p.x, y, p.z, p.yaw, pitch, roll, bikeLive.on ? r.steer : 0.3, r.wheel, !bikeLive.on);
         // off the ground its shade stays on it
         under(kind, p.x, bikeLive.on && bikeLive.me.air > 0 ? mountGround().height(p.x, p.z) : p.y, p.z, p.yaw, bikeLive.on ? overAt(bikeLive.me.fall) : 0);
       }
@@ -121,7 +121,7 @@ export const BikeLayer: React.FC<BikeLayerProps> = ({ high, shadows, onBack }) =
         const head = HEAD_ON_MOTO[p.card.style === 'boy' ? 'og' : 'figure'];
         put('helmet', at.x + Math.sin(at.yaw) * head.z, p.y + head.y, at.z + Math.cos(at.yaw) * head.z, at.yaw, 0, 0, 0);
       }
-      if (kind !== 'cycle') put(kind, at.x, p.y + up, at.z, at.yaw, 0, -(over * LIES.over || (p.ride || kind === 'auto' ? 0 : lean)), steer, p.ride ? p.rideParts.wheel : 0);
+      if (kind !== 'cycle') put(kind, at.x, p.y + up, at.z, at.yaw, 0, -(over * LIES.over || (p.ride || kind === 'auto' ? 0 : lean)), steer, p.ride ? p.rideParts.wheel : 0, !p.ride);
       else if (n < BIKE_MAX) placeBike(bikes, n++, at.x, p.y + up, at.z, at.yaw, p.ride ? over * LIES.over : lean, steer, p.ride ? p.rideParts.wheel : 0, p.ride ? p.rideParts.crank : 0, p.ride ? 0 : 1, paintOf(p.id));
     }
     bikes.mesh.count = n;

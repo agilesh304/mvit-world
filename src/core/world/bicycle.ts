@@ -59,7 +59,7 @@ export const BIKE = {
 /**
  * How one sits on each: the hips this much higher than standing (on the saddle) and this far behind the machine's origin (the hero's feet are at the origin of
  * its own frame, so the machine stands this far ahead of the body), the upper body's lean to the bars, the grips in the machine's frame (the left at +X), and
- * where the feet rest (none: on the pedals)
+ * where the feet rest (none: on the pedals); with an `x` the legs go astride, a foot that far to each side (characters/twoBone.ts)
  */
 export interface Seat {
   /** the seat's own top, for the old body, which sits on it as on a bench */
@@ -68,15 +68,15 @@ export interface Seat {
   back: number;
   lean: number;
   grips: readonly [number, number, number];
-  feet: { y: number; z: number } | null;
+  feet: { y: number; z: number; x?: number } | null;
 }
 export const SEATS: Record<MountId, Seat> = {
   cycle: { top: BIKE.saddle[1], lift: 0.105, back: 0.2, lean: 0.42, grips: BIKE.grips, feet: null },
   scooter: { top: 0.83, lift: 0.215, back: 0.18, lean: 0.34, grips: [0.27, 1.0, 0.31], feet: { y: 0.3, z: 0.12 } },
   // behind the bars under the hood, knees up
   auto: { top: 0.72, lift: 0.06, back: -0.1, lean: 0.2, grips: [0.24, 0.98, 0.44], feet: { y: 0.42, z: 0.42 } },
-  // low in the saddle behind the tank, bent to flat bars, feet on the pegs under the hips
-  moto: { top: 0.8, lift: 0.2, back: 0.24, lean: 0.5, grips: [0.31, 1.03, 0.3], feet: { y: 0.33, z: -0.02 } },
+  // low in the saddle behind the tank, bent to flat bars, the knees either side of the tank and the soles on the pegs under them
+  moto: { top: 0.8, lift: 0.2, back: 0.24, lean: 0.5, grips: [0.31, 1.03, 0.3], feet: { y: 0.33, z: 0.05, x: 0.2 } },
 };
 /** The cycle's, which every saddle here began as */
 export const RIDER = SEATS.cycle;

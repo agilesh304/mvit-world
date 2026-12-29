@@ -209,6 +209,8 @@ export function printMaterial(): THREE.Material {
     // signs throw the lamps' light back
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uNight;')
+      // the railing is its paint all over: the picture only says where it is, or its bars turn black where they thin out into nothing
+      .replace('#include <map_fragment>', `#include <map_fragment>\nif (vMapUv.x < ${(RAILING[2] / SHEET).toFixed(4)} && vMapUv.y < ${(1 - RAILING[1] / SHEET).toFixed(4)}) diffuseColor.rgb = vec3(0.86, 0.47, 0.05);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.16 + uNight * 0.2);');
   };
   m.customProgramCacheKey = () => 'highway-prints';

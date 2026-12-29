@@ -19,6 +19,10 @@ import { MASTS, POLES, SHOPS_FROM, TOWN, type House } from './town';
 export const CHUNK = 160;
 export const CHUNKS = Math.ceil(LENGTH / CHUNK);
 const ROW = 10;
+/** How far the tar shoulder reaches beside the slabs through a village */
+const SHOULDER = 2.6;
+/** Paint on a road that wheels have been over */
+const WORN = '#c4c0b3';
 const SLAB = '#a39c90';
 const WHITE = '#efece2';
 const EARTH = '#a39277';
@@ -206,6 +210,8 @@ export function* chunkSteps(k: number, rich = true): Generator<void, THREE.Buffe
   const h = heightAt;
   const open = (s: number) => isOpen(s);
   const slip = (s: number) => s > SLIP.from && s < SLIP.to;
+  /** level ground between the shops */
+  const village = (s: number) => inTown(s) && h(s) < 0.05;
   const over = (s: number) => BRIDGES.some((q) => Math.abs(s - q.s) < q.half);
 
   // ---- the two carriageways and their paint
@@ -213,10 +219,21 @@ export function* chunkSteps(k: number, rich = true): Generator<void, THREE.Buffe
     const lane = (d: number) => (s: number) => w * (gapAt(s) + d);
     const strip = (r: readonly number[], d0: number, d1: number, y: On, u?: readonly [number, number]) => flat(b, r, lane(w > 0 ? d0 : d1), lane(w > 0 ? d1 : d0), y, y, u);
     b.mat(SURF.EARTH, EARTH);
-    strip(rows, ROAD.half - 0.05, ROAD.half + ROAD.rail + 0.3, (s) => h(s) + 0.02);
-    // through a village the dust reaches from the road to the shops, and there a footpath with a painted kerb
+    for (const r of runs((s) => !village(s))) strip(r, ROAD.half - 0.05, ROAD.half + ROAD.rail + 0.3, (s) => h(s) + 0.02);
+    // through a village a tar shoulder runs along the slabs, then rough grass, then a paved strip before the shops' footpath (materials.ts `shadeShoulder`)
+    b.mat(SURF.SLAB, WHITE, 2);
     for (const r of runs(inTown)) {
-      flat(b, r, w > 0 ? lane(ROAD.half + 0.4) : (s) => -sideLimit(s, w) - 0.5, w > 0 ? (s) => sideLimit(s, w) + 0.5 : lane(ROAD.half + 0.4), 0.007); // (over the campus's own field, which lies at 0)
+      const out = (s: number) => w * (sideLimit(s, w) + 0.5);
+      const wide = (s: number) => sideLimit(s, w) + 0.5 - gapAt(s) - ROAD.half - SHOULDER;
+      const near = lane(ROAD.half + SHOULDER);
+      const mid = w * wide((r[0] + r[r.length - 1]) / 2);
+      // (over the campus's own field, which lies at 0)
+      if (w > 0) flat(b, r, near, out, 0.009, 0.009, [20 - mid, 20]);
+      else flat(b, r, out, near, 0.009, 0.009, [20, 20 + mid]);
+    }
+    for (const r of runs(village)) {
+      if (w > 0) flat(b, r, lane(ROAD.half - 0.05), lane(ROAD.half + SHOULDER), (s) => h(s) + 0.022, 0.01, [0, SHOULDER]);
+      else flat(b, r, lane(ROAD.half + SHOULDER), lane(ROAD.half - 0.05), 0.01, (s) => h(s) + 0.022, [SHOULDER, 0]);
     }
     b.mat(SURF.SLAB, SLAB);
     strip(rows, -ROAD.half, ROAD.half, (s) => h(s) + 0.035, [-ROAD.half, ROAD.half]);
@@ -225,10 +242,10 @@ export function* chunkSteps(k: number, rich = true): Generator<void, THREE.Buffe
     for (const r of runs((s) => !(w > 0 && slip(s)))) strip(r, ROAD.edge - 0.07, ROAD.edge + 0.07, line);
     for (const r of runs((s) => !open(s))) strip(r, -ROAD.edge - 0.07, -ROAD.edge + 0.07, line);
     for (let s = Math.ceil(from / 6) * 6; s + 2.4 < to; s += 6) strip([s, s + 2.4], -0.065, 0.065, line);
-    // bars across it a little before each opening, for whoever comes that way
-    if (rich) for (const o of OPENINGS) for (let i = 0; i < 4; i++) {
-      const s = o.s - w * (o.half + 15 + i * 1.1);
-      if (inside(s)) strip([s, s + 0.36], -ROAD.edge + 0.15, ROAD.edge - 0.15, line);
+    // thin bars across it a little before each opening, for whoever comes that way
+    if (rich) for (const o of OPENINGS) for (let i = 0; i < 5; i++) {
+      const s = o.s - w * (o.half + 15 + i * 0.62);
+      if (inside(s)) strip([s, s + 0.13], -ROAD.edge + 0.15, ROAD.edge - 0.15, line);
     }
     // a painted kerb along its outer edge in a village, low enough to roll over
     for (const r of runs((s) => inTown(s) && !(w > 0 && slip(s)) && h(s) < 0.3 && !RAILS.some((q) => q.side === w && s > q.from && s < q.to))) {
@@ -242,7 +259,7 @@ export function* chunkSteps(k: number, rich = true): Generator<void, THREE.Buffe
     const side = (r: readonly number[], d0: number, d1: number, y0: On, y1: On) => flat(b, r, lane(w > 0 ? d0 : d1), lane(w > 0 ? d1 : d0), w > 0 ? y0 : y1, w > 0 ? y1 : y0);
     b.mat(SURF.EARTH, EARTH);
     const skirt = ROAD.half + ROAD.rail;
-    for (const r of runs((s) => h(s) < 0.7)) side(r, skirt + 0.28, skirt + 2.5, (s) => h(s) + 0.02, 0.004);
+    for (const r of runs((s) => h(s) < 0.7 && !village(s))) side(r, skirt + 0.28, skirt + 2.5, (s) => h(s) + 0.02, 0.004);
     b.mat(SURF.CONCRETE, WALL);
     for (const r of runs((s) => h(s) > 0.45 && !over(s))) upright(b, r, lane(skirt + 0.3), -0.05, (s) => h(s) + 0.03, w);
     // the deck over the cross road
@@ -595,9 +612,27 @@ export function linkGeometry(rich = true): THREE.BufferGeometry {
   const b = new GeoBuilder();
   const village = VILLAGE.path.filter(([x, z]) => Math.hypot(x, z + 45) > CAMPUS_ROADS);
   const out: P2[] = [...village, [JUNCTION[0] - 1.5, JUNCTION[1] - 0.4]];
-  b.mat(SURF.EARTH, EARTH).ribbon(out, 9.6, 0.022);
-  // dust up to the shops' doors
-  b.ribbon(out.filter(([x]) => x < SHOPS_FROM + 4), 21, 0.01);
+  b.mat(SURF.EARTH, EARTH).ribbon(out.filter(([x]) => x > SHOPS_FROM - 3), 9.6, 0.022);
+  // between the shops: grass and worn earth beside the tar, and a paved strip before their footpaths, as on the highway
+  {
+    const between = out.filter(([x]) => x < SHOPS_FROM + 4);
+    b.ribbon(between, 7.4, 0.02);
+    b.mat(SURF.SLAB, WHITE, 2);
+    // (their kerb stands 9.3 off the middle)
+    for (const w of [1, -1] as const) {
+      let [was, s] = [-1, 0];
+      const [near, far] = [beside2(between, w * 3), beside2(between, w * 10.6)];
+      between.forEach((p, i) => {
+        if (i) s += Math.hypot(p[0] - between[i - 1][0], p[1] - between[i - 1][1]);
+        const [l, r] = w > 0 ? [far, near] : [near, far];
+        const u = (q: typeof near) => (q === far ? 21.3 : 13.7);
+        const k = b.vert([r[i][0], 0.012, r[i][1]], [0, 1, 0], u(r), s);
+        b.vert([l[i][0], 0.012, l[i][1]], [0, 1, 0], u(l), s);
+        if (was >= 0) b.tri(was, k, k + 1).tri(was, k + 1, was + 1);
+        was = k;
+      });
+    }
+  }
   b.ribbon(SERVICE.path, 7.6, 0.017);
   // worn tar through the village, slabs on the service road, both with a broken line down the middle
   b.mat(SURF.SLAB, SLAB);
@@ -617,9 +652,9 @@ export function linkGeometry(rich = true): THREE.BufferGeometry {
   // a zebra where the two meet, and before it a stop line
   {
     const p = roadAt(VILLAGE, VILLAGE.length - 5.4, { x: 0, z: 0, yaw: 0 });
-    b.push(p.x, 0.062, p.z, p.yaw);
-    for (let i = -3; i <= 3; i++) b.quad([i * 0.86 - 0.24, 0, 1.3], [i * 0.86 + 0.24, 0, 1.3], [i * 0.86 + 0.24, 0, -1.3], [i * 0.86 - 0.24, 0, -1.3]);
-    b.quad([-3, 0, -2.1], [0, 0, -2.1], [0, 0, -2.4], [-3, 0, -2.4]).pop();
+    b.mat(SURF.PAINT, WORN).push(p.x, 0.062, p.z, p.yaw);
+    for (let i = -4; i <= 4; i++) b.quad([i * 0.62 - 0.155, 0, 0.8], [i * 0.62 + 0.155, 0, 0.8], [i * 0.62 + 0.155, 0, -0.8], [i * 0.62 - 0.155, 0, -0.8]);
+    b.quad([-2.75, 0, -1.55], [-0.1, 0, -1.55], [-0.1, 0, -1.71], [-2.75, 0, -1.71]).pop();
   }
   // the service road's painted kerb on the shops' side
   const kerb = beside2(SERVICE.path.filter(([, z]) => z < JUNCTION[1] - 9 && z > -330), ROAD.service + 0.25);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { helmet } from '../ride/helmet';
 import { OWN_PAINT } from '../ride/paint';
 import { DRIVE_SPECS, type MountId } from '../ride/drive';
-import { MOTO_WHEELS } from '../ride/motoMesh';
+import { MOTO_STAND, MOTO_WHEELS } from '../ride/motoMesh';
 import { SHINE_PARS, shineUniforms } from '../ride/shine';
 import { CHROME, LAMP, pieces, shadeGeometry } from '../ride/trafficMesh';
 import { GeoBuilder } from './geo';
@@ -28,7 +28,7 @@ export function mountGeometry(rich = true, of: readonly MountKind[] = KINDS): TH
   KINDS.forEach((kind, k) => {
     if (!of.includes(kind)) return;
     let n = 0;
-    const put = (t: number, hex: string, draw: (g: GeoBuilder) => void, turns?: boolean, spins?: boolean) => {
+    const put = (t: number, hex: string, draw: (g: GeoBuilder) => void, turns?: boolean, spins?: boolean, folds?: boolean) => {
       b.mat(0, hex);
       const from = b.vertexCount;
       draw(b);
@@ -36,15 +36,15 @@ export function mountGeometry(rich = true, of: readonly MountKind[] = KINDS): TH
         const [, y, z] = b.at(i);
         // the front wheel is drawn first (three pieces); on a scooter the headset, the grips, the mirrors and the front of the mudguard go with it
         const steers = turns || (n < 3 && kind !== 'moto' && kind !== 'helmet') || (kind === 'scooter' && ((y > 0.868 && z > 0.2) || (z > 0.6 && y < 0.58)));
-        // (1: with the bars; 2 more: round its own axle, whichever of the motorbike's two is nearer)
-        part.push(k, (steers ? 1 : 0) + (spins ? 2 : 0), kind === 'scooter' ? 0.42 : kind === 'moto' ? 0.46 : turns ? 0.5 : 0.98);
+        // (1: with the bars; 2 more: round its own axle, whichever of the motorbike's two is nearer; 4: the side stand, up while somebody rides)
+        part.push(k, (steers ? 1 : 0) + (spins ? 2 : 0) + (folds ? 4 : 0), kind === 'scooter' ? 0.42 : kind === 'moto' ? 0.46 : turns ? 0.5 : 0.98);
         // 1 the paint, 2 a lamp, 3 chrome
         tint.push(t === 1 ? 1 : t === LAMP ? 2 : t === CHROME ? 3 : 0);
       }
       n++;
     };
     if (kind === 'helmet') {
-      put(0, '#ffffff', helmet, false);
+      put(0, '#ffffff', (g) => helmet(g, rich), false);
       return;
     }
     pieces(kind, put, rich);
@@ -61,7 +61,7 @@ export function mountGeometry(rich = true, of: readonly MountKind[] = KINDS): TH
 
 export interface MountMesh {
   mesh: THREE.InstancedMesh;
-  /** per instance: which (0 the scooter, 1 the auto, 2 the motorbike), the bars, radians, + to the left, and how far its wheels have turned */
+  /** per instance: which (0 the scooter, 1 the auto, 2 the motorbike; and a half: parked, its stand down), the bars, radians, + to the left, and how far its wheels have turned */
   mount: THREE.InstancedBufferAttribute;
   paint: THREE.InstancedBufferAttribute;
 }
@@ -91,7 +91,19 @@ export function createMountMesh(shadows: boolean, rich = true, of: readonly Moun
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
         vec3 mountPos = position;
-        if (mountPart.y > 1.5) {
+        if (mountPart.y > 3.5) {
+          // the stand: down to the ground under one that is parked, folded back along the frame under a rider
+          if (fract(aMount.x) < 0.1) {
+            const vec3 hinge = vec3(${MOTO_STAND.hinge.map((v) => v.toFixed(3)).join(', ')});
+            float c = cos(${MOTO_STAND.fold.toFixed(3)}); float s = sin(${MOTO_STAND.fold.toFixed(3)});
+            mat2 up = mat2(c, s, -s, c);
+            mountPos -= hinge;
+            mountPos.x *= 0.25;
+            mountPos.yz = up * mountPos.yz;
+            mountPos += hinge;
+            objectNormal.yz = up * objectNormal.yz;
+          }
+        } else if (mountPart.y > 1.5) {
           vec2 axle = vec2(${MOTO_WHEELS.r.toFixed(3)}, position.z > 0.0 ? ${MOTO_WHEELS.front.toFixed(3)} : ${MOTO_WHEELS.rear.toFixed(3)});
           float c = cos(aMount.z); float s = sin(aMount.z);
           mat2 roll = mat2(c, s, -s, c);
@@ -105,7 +117,7 @@ export function createMountMesh(shadows: boolean, rich = true, of: readonly Moun
           mountPos = pivot + turn * (mountPos - pivot);
           objectNormal = turn * objectNormal;
         }
-        if (abs(mountPart.x - aMount.x) > 0.5) mountPos = vec3(0.0);`
+        if (abs(mountPart.x - floor(aMount.x + 0.01)) > 0.5) mountPos = vec3(0.0);`
       )
       .replace('#include <begin_vertex>', 'vec3 transformed = mountPos;');
     // the sky's bounce, so its shaded side is never a black shape; after dark there is none, but its lamps burn
@@ -141,10 +153,10 @@ const _rot = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _one = new THREE.Vector3(1, 1, 1);
 const _c = new THREE.Color();
-export function placeMount(m: MountMesh, i: number, kind: MountKind, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, steer: number, wheel = 0): void {
+export function placeMount(m: MountMesh, i: number, kind: MountKind, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, steer: number, wheel = 0, parked = false): void {
   if (i >= MOUNT_MAX) return;
   m.mesh.setMatrixAt(i, _m.compose(_pos.set(x, y, z), _rot.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ')), _one));
-  m.mount.setXYZ(i, KINDS.indexOf(kind), steer, wheel % (Math.PI * 2));
+  m.mount.setXYZ(i, KINDS.indexOf(kind) + (parked ? 0.5 : 0), steer, wheel % (Math.PI * 2));
   _c.set(kind === 'helmet' ? '#ffffff' : OWN_PAINT[kind]);
   m.paint.setXYZ(i, _c.r, _c.g, _c.b);
 }

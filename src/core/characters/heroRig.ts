@@ -5,6 +5,7 @@ import { sharedUniforms } from '../world/materials';
 import { registerDataTexture } from '../world/textures';
 import type { MountId } from '../ride/drive';
 import { BIKE, SEATS, pedalAt } from '../world/bicycle';
+import { bendTo, type Limb } from './twoBone';
 import { emotePose, newEmotePose } from './emotePose';
 import { LOBBY_LAMPS_GLSL } from '../world/lobbyLamps';
 
@@ -1044,6 +1045,28 @@ function rideArm(side: 1 | -1, steer: number, hipsY: number, forward: number, ki
   return reachArm(_bar, side < 0);
 }
 
+/** Astride (the motorbike): the elbows out and down, the knees up and ahead, held to the tank; the shoulders go a little with the bars */
+const ASTRIDE = { elbow: [0.95, -0.75, -0.3], knee: [0.34, 0.45, 1], turn: 0.45 } as const;
+let limbs: { leg: Limb; arm: Limb } | null = null;
+const _limb: Limb = { from: new THREE.Vector3(), mid: new THREE.Vector3(), end: new THREE.Vector3(), hinge: 1 };
+/** One of the P limbs, or its mirror image */
+function limbOf(which: 'leg' | 'arm', side: 1 | -1): Limb {
+  if (!limbs) {
+    const at = heroJoints().pos;
+    const knee = at[HERO_BONE.shinP];
+    limbs = {
+      leg: { from: at[HERO_BONE.thighP].clone().sub(at[HERO_BONE.hips]), mid: knee.clone().sub(at[HERO_BONE.hips]), end: v3(knee.x, FOOT_BALL.y, FOOT_BALL.z).sub(at[HERO_BONE.hips]), hinge: 1 },
+      arm: { from: at[HERO_BONE.armP].clone(), mid: at[HERO_BONE.foreP].clone(), end: at[HERO_BONE.palmP].clone(), hinge: -1 },
+    };
+  }
+  const l = limbs[which];
+  for (const k of ['from', 'mid', 'end'] as const) _limb[k].set(l[k].x * side, l[k].y, l[k].z);
+  _limb.hinge = l.hinge;
+  return _limb;
+}
+const _pole = new THREE.Vector3();
+const _back = new THREE.Quaternion();
+
 /** Pose the hero's bones for one frame */
 export function poseHero(rig: HeroRig, p: HeroPose): void {
   const B = rig.bones;
@@ -1077,6 +1100,8 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
   const bob = Math.abs(Math.cos(phase)) * (0.035 + 0.025 * run) * amt - 0.025 * run - 0.03 * kw;
   const hipsY = J.pos[HERO_BONE.hips].y + bob + (OLD_HIP_Y - HERO_HIP_Y) * p.seat + seat.lift * rd + (em ? (em.hop - em.drop) * ew : 0);
   const forward = 0.07 * Math.min(1, amt) + 0.12 * run + 0.14 * sprint + p.lean + kLean * kw + 0.012 * breath * (1 - Math.min(1, amt)) + seat.lean * rd + (em ? em.lean * ew : 0);
+
+  const astride = rd > 0 && !!seat.feet?.x && !em;
 
   // legs, as the old shader: side +1 is N (-X), -1 is P
   for (const side of [1, -1] as const) {
@@ -1113,6 +1138,11 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     }
     setRot(B[side > 0 ? HERO_BONE.thighN : HERO_BONE.thighP], thigh, 0, em ? -side * em.spread * ew * (1 - Math.min(1, amt)) : 0);
     setRot(B[side > 0 ? HERO_BONE.shinN : HERO_BONE.shinP], knee);
+    if (astride && seat.feet?.x) {
+      const s = side > 0 ? -1 : 1;
+      _bar.set(s * seat.feet.x, seat.feet.y + RIDE_SOLE - hipsY, seat.feet.z + seat.back);
+      bendTo(B[side > 0 ? HERO_BONE.thighN : HERO_BONE.thighP], B[side > 0 ? HERO_BONE.shinN : HERO_BONE.shinP], limbOf('leg', s), _bar, _pole.set(s * ASTRIDE.knee[0], ASTRIDE.knee[1], ASTRIDE.knee[2]), rd);
+    }
   }
 
   // arms: the P arm carries and waves (CARRY in avatarMesh.ts)
@@ -1193,11 +1223,20 @@ export function poseHero(rig: HeroRig, p: HeroPose): void {
     }
     setRot(B[side > 0 ? HERO_BONE.armN : HERO_BONE.armP], shoulder, twist, out);
     setRot(B[side > 0 ? HERO_BONE.foreN : HERO_BONE.foreP], elbow, 0, elbowOut);
+    if (astride && !(gr > 0) && !(sel > 0)) {
+      const s = side > 0 ? -1 : 1;
+      const rest = J.pos[HERO_BONE.spine];
+      _back.setFromAxisAngle(Y, ASTRIDE.turn * steer * rd).multiply(qx.setFromAxisAngle(X, forward)).invert();
+      rideGrip(s, steer, _bar, kind);
+      _bar.y -= hipsY;
+      _bar.applyQuaternion(_back).add(rest);
+      bendTo(B[side > 0 ? HERO_BONE.armN : HERO_BONE.armP], B[side > 0 ? HERO_BONE.foreN : HERO_BONE.foreP], limbOf('arm', s), _bar, _pole.set(s * ASTRIDE.elbow[0], ASTRIDE.elbow[1], ASTRIDE.elbow[2]), rd * (side < 0 ? 1 - Math.min(1, wave) : 1));
+    }
   }
 
   // body: the stride's lean and bob, the match's lean and hip turn, the kick's lean back, a rider's lean to the bars
   setRot(B[HERO_BONE.hips], 0, p.hip, 0);
-  setRot(B[HERO_BONE.spine], forward, -p.hip + (em ? em.twist * ew : 0), 0);
+  setRot(B[HERO_BONE.spine], forward, -p.hip + (em ? em.twist * ew : 0) + (astride ? ASTRIDE.turn * steer * rd : 0), 0);
   const look = p.steady ? 0 : Math.sin(p.time * 0.55 + p.idle * 3) * 0.35 * (1 - Math.min(1, amt)) * (1 - Math.min(1, wave)) * (1 - kw) * (1 - ew);
   // the head keeps the eyes level through a sprint's lean; in a selfie it turns to the lens over the left shoulder and tips up to it
   const lensPitch = Number.isFinite(p.selfiePitch) ? (p.selfiePitch as number) : 0;
