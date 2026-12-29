@@ -1,9 +1,19 @@
 # Handoff
 
-_Last updated: 2026-12-29 (Production: `main` `31cabaa`, deployment `10b8ca1e`, room Worker `c50d9e20`; roll back to `0e0b9f9c`. Parked: `feat/main-block-floors`). Update this file at the end of every session._
+_Last updated: 2026-12-29 (Production: `main` `31cabaa`, deployment `10b8ca1e`, room Worker `c50d9e20`; roll back to `0e0b9f9c`. Waiting on Preview for the user's test: `feat/pov-and-surroundings`; parked: `feat/main-block-floors`). Update this file at the end of every session._
 
 ## Status
-- **2026-12-29 (latest): chat pacing, the smooth Main Gate, the Arch road, the motorbike and the fixes after the user's phone test: SHIPPED to Production on the user's word.**
+- **2026-12-29 (latest): the bike's view, the auditorium and the surroundings after the user's screenshot and four clips. On Preview only. Branch `feat/pov-and-surroundings` off `main` `3603240`, commit `633ad79`, deployment `5af4723b`, https://feat-pov-and-surroundings.mvit-world.pages.dev.**
+  `main`, Production (`10b8ca1e`), `preview`, the votes, `/ops`, the room Worker, SQL, secrets, the season calendar and the New Year switch are as they were. Nothing pushed to GitHub.
+  - **What they gave** (`tmp_infra/`, not in Git): `1000138700.jpg`, a cafe racer game's first-person view (a reference for the layout, nothing copied from it), and `1000138147`, `152`, `155`, `561.mp4`, filmed from the Main Block's back balconies. The clips show the auditorium from outside only: its inside is unchanged.
+  - **Motorbike's view** (`ride/cockpitMesh.ts`): speed and rev clocks side by side, a bolted yoke with the key, the long tank with its filler, tan leather gloves, a red kill switch, wider mirrors. It stands higher, so on an upright phone the clocks clear the buttons. The revs follow the speed through five made-up gears; the sound does not change with them. Scooter, auto and cycle as before.
+  - **Auditorium** (`build/auditorium.ts`): broad pale ribs, greenish cream sheets, the blue annexe and cream wall at the canteen's end, round bushes on red paving with white kerbs.
+  - **Surroundings** (`build/northView.ts`, `neighbours.ts`, `foliage.ts`): the unfinished concrete building behind the auditorium, the blue and the grey block past the north wall, the orange block with its arcades and blue arch, the pond under duckweed with wild bushes, yellowing palms, woods to the horizon.
+  - **Set by eye:** the unfinished building stands some 10 units further north than on the clips, because the clay court is there and activities stand on it. The blue and the grey block are placed by their bearing and size on the clips, not on the satellite picture.
+  - **Checks:** tsc clean, verify 877 PASS, 0 FAIL (new: the balconies' view, the revs, the tank in every lens), build clean. Worst view 43 calls on Full, 39 on Fast; 197,101 and 157,565 triangles (Fast 80%). Main Gate, processor slowed 4 times: 34 ms worst in one run, a single 67 ms frame in the other. Looked at headless, day and night, both phone ways up, and the deployed page with writes blocked. **Not on a real phone.**
+  - **Try it:** `/?autospawn&ride=6&seen=first`; `?autospawn&survey=hallEnd`, `ribs` or `pond` stands where the clips were filmed.
+  - **Next, on the user's word:** they try it on their phone; then merge into `main`, push and deploy Pages.
+- **2026-12-29 (earlier): chat pacing, the smooth Main Gate, the Arch road, the motorbike and the fixes after the user's phone test: SHIPPED to Production on the user's word.**
   `feat/chat-guard-arch` (`ba7db8f`, `06e92f5`, `e67524e`) merged into `main` as **`31cabaa`**, no conflicts; tsc clean, verify 876 PASS lines, 0 FAIL, build clean on `main`. **Production deployment `10b8ca1e`**, serving `index-DZ0s4iZP.js`. `origin/main` and `origin/preview` pushed, `preview` deployed (`d91efbf5`).
   **To go back: roll back to `0e0b9f9c`** (`0e0b9f9c-95da-4645-a448-4cc6dd482e77`) in the Cloudflare dashboard. Not touched: the room Worker, SQL, secrets, `/ops`, the season calendar, the votes.
   - **Put right after the phone test (`e67524e`):**
