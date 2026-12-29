@@ -106,7 +106,7 @@ export const MountHUD: React.FC<MountHUDProps> = ({ visible, isTouchDevice, onOf
     };
   }, []);
   if (!live) return null;
-  const { kind, speed, boost, boosting, view } = hud ?? { kind: ownKind(), speed: 0, boost: 1, boosting: false, view: 'first' };
+  const { kind, speed, boost, boosting } = hud ?? { kind: ownKind(), speed: 0, boost: 1, boosting: false, view: 'first' };
   return (
     <>
       <div className={`ride-hud mount-under ${boosting ? 'is-boosting' : ''}`}>
@@ -117,22 +117,20 @@ export const MountHUD: React.FC<MountHUDProps> = ({ visible, isTouchDevice, onOf
       <div className={`ride-hud mount-over ${isTouchDevice ? 'is-touch' : ''}`}>
         <Calls />
         {out && <WayCard />}
-        {/* on a phone the dial over the bars says it, and the pedal shows the boost */}
-        {(!isTouchDevice || view !== 'first') && (
-          <div className={`mount-dash ${boost >= 0.18 ? 'is-ready' : ''}`}>
-            <p>
-              <b>{speed}</b> km/h
-            </p>
-            {!isTouchDevice && (
-              <span className="mount-boost">
-                <Icon d={ICONS.boost} size={16} />
-                <i>
-                  <u style={{ scale: `${boost} 1` }} />
-                </i>
-              </span>
-            )}
-          </div>
-        )}
+        {/* in every view, over the bars too: a dial that small is not read at a glance on a phone (there the pedal shows the boost) */}
+        <div className={`mount-dash ${boost >= 0.18 ? 'is-ready' : ''}`}>
+          <p>
+            <b>{speed}</b> km/h
+          </p>
+          {!isTouchDevice && (
+            <span className="mount-boost">
+              <Icon d={ICONS.boost} size={16} />
+              <i>
+                <u style={{ scale: `${boost} 1` }} />
+              </i>
+            </span>
+          )}
+        </div>
         {!isTouchDevice && sure && <p className="way-sure">{copy.highway.sure}</p>}
         {isTouchDevice && (
           <>

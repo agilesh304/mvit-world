@@ -46,7 +46,11 @@ const treeAt = (a: number, r = treeR(a)): P2 => {
   return [Math.max(x, westAt(z)), z];
 };
 /** Beside the service road it is a hedge, not a wall of trees: the campus shows over it as one rides past */
-const lowAt = (a: number): number => (CENTRE[0] + Math.cos(a) * treeR(a) < westAt(CENTRE[1] + Math.sin(a) * treeR(a)) + 4 ? 0.3 : 1);
+const lowAt = (a: number): number => {
+  const [x, z] = [CENTRE[0] + Math.cos(a) * treeR(a), CENTRE[1] + Math.sin(a) * treeR(a)];
+  // and where the village road runs close under it (z up to 260), or it stands there like a green cliff
+  return x < westAt(z) + 4 ? 0.3 : x < -120 && z > 180 && z < 280 ? 0.34 : 1;
+};
 /** Where the village road goes out through it */
 export const TREE_GAP = { z0: 150, z1: 190 } as const;
 const inGap = ([x, z]: P2): boolean => x < 0 && z > TREE_GAP.z0 && z < TREE_GAP.z1;

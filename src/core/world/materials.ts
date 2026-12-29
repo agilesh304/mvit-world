@@ -457,6 +457,61 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     float joint = max(aaLine(along, 0.022, fv) * (1.0 - smoothstep(0.12, 0.6, fv)), aaLine(abs(vSUv.x), 0.018, fw) * (1.0 - smoothstep(0.06, 0.3, fw)));
     col *= 1.0 - 0.34 * joint;
   }
+  /** The village road's tar (SLAB, seed 1): u off its middle, v along it. Wheels have polished two tracks a side, oil has dripped between them, holes were filled in darker, sand lies in from the edges, the lines are half worn away */
+  void shadeTar(inout vec3 col, vec3 detail, vec4 macro) {
+    float u = vSUv.x;
+    float v = vSUv.y;
+    float fw = fwidth(u) + 1e-4;
+    float fv = fwidth(v) + 1e-4;
+    vec4 rough = texture(uNoise, vec2(u * 0.11, v * 0.037));
+    col *= detail * (0.74 + 0.5 * macro.r);
+    float lane = abs(abs(u) - 1.5);
+    col *= 1.0 - 0.2 * exp(-pow((lane - 0.6) / 0.25, 2.0)) - 0.13 * exp(-pow(lane / 0.2, 2.0));
+    vec2 cell = vec2(step(0.0, u), floor(v / 7.0));
+    float h = cHash(cell + 11.0);
+    vec2 size = vec2(0.35 + 0.5 * cHash(cell + 5.0), 0.5 + 1.5 * cHash(cell + 7.0));
+    vec2 d = abs(vec2(abs(u) - 0.9 - 1.0 * cHash(cell + 2.0), fract(v / 7.0) * 7.0 - 3.5) + (rough.rg - 0.5) * 0.16) - size;
+    float hole = step(0.55, h) * (1.0 - smoothstep(-fw, fw, d.x)) * (1.0 - smoothstep(-fv, fv, d.y));
+    col = mix(col, vec3(0.05, 0.051, 0.055) * detail, hole * 0.72);
+    float seen = 1.0 - smoothstep(0.02, 0.09, fw);
+    float crack = (1.0 - smoothstep(0.0, 0.012 + fw * 0.25, abs(texture(uNoise, vec2(u * 0.3, v * 0.1)).g - 0.52))) * smoothstep(0.56, 0.7, texture(uNoise, vec2(u * 0.05 + 0.3, v * 0.021)).b);
+    col *= 1.0 - 0.36 * crack * seen;
+    float line = max(aaLine(abs(abs(u) - 2.72), 0.055, fw), aaLine(abs(u), 0.06, fw) * step(fract(v / 6.0), 0.4));
+    col = mix(col, vec3(0.7, 0.69, 0.64) * detail, line * (0.4 + 0.6 * smoothstep(0.36, 0.56, rough.b)) * (1.0 - hole));
+    float sand = smoothstep(2.62, 3.3, abs(u) + (rough.r - 0.5) * 1.5 + (macro.g - 0.5) * 0.5);
+    col = mix(col, vec3(0.42, 0.33, 0.21) * detail, sand * 0.9);
+  }
+  /**
+   * Beside the highway in a village (SLAB, seed 2). Under 8, u is how far off the slabs: a tar shoulder, broken along its edge into gravel. Over it, 20 less how
+   * far it is to the shops' footpath: a paved strip to park on before them, and between the two rough grass with the earth worn through where people cross
+   */
+  void shadeShoulder(inout vec3 col, vec3 detail, vec4 macro) {
+    float u = vSUv.x;
+    float v = vSUv.y;
+    vec4 rough = texture(uNoise, vSWorld.xz * 0.043);
+    vec4 fine = texture(uNoise, vSWorld.xz * 0.21);
+    vec3 earth = vec3(0.35, 0.275, 0.18) * detail * (0.8 + 0.4 * macro.r);
+    vec3 grass = mix(vec3(0.115, 0.17, 0.05), vec3(0.2, 0.235, 0.085), rough.g) * detail * (0.75 + 0.5 * fine.r);
+    vec3 rest = mix(earth, grass, smoothstep(0.36, 0.52, rough.r + (fine.g - 0.5) * 0.35 + 0.06));
+    if (u < 8.0) {
+      float edge = u + (rough.b - 0.5) * 1.1 + (fine.r - 0.5) * 0.35;
+      vec3 tar = vec3(0.215, 0.208, 0.196) * detail * (0.82 + 0.36 * macro.g);
+      vec3 gravel = vec3(0.31, 0.28, 0.23) * detail * (0.7 + 0.6 * fine.b);
+      col = mix(mix(tar, gravel, smoothstep(1.55, 1.75, edge)), rest, smoothstep(1.95, 2.45, edge));
+    } else {
+      float off = 20.0 - u;
+      float fu = fwidth(u) + 1e-4;
+      float fv = fwidth(v) + 1e-4;
+      vec2 at = vec2(off / 0.24, v / 0.48);
+      at.y += 0.5 * mod(floor(at.x), 2.0);
+      vec2 cell = floor(at);
+      vec2 seam = abs(fract(at) - 0.5) * vec2(0.24, 0.48);
+      float gap = max(smoothstep(0.12 - 0.014 - fu, 0.12 - 0.007, seam.x), smoothstep(0.24 - 0.014 - fv, 0.24 - 0.007, seam.y)) * (1.0 - smoothstep(0.05, 0.18, max(fu, fv)));
+      vec3 block = mix(vec3(0.36, 0.33, 0.29), vec3(0.4, 0.27, 0.21), step(0.62, cHash(cell + 9.0))) * detail * (0.88 + 0.2 * cHash(cell)) * (0.85 + 0.3 * macro.r) * (1.0 - 0.4 * gap);
+      float kerb = 1.0 - smoothstep(0.05, 0.05 + fu, abs(off - 3.05));
+      col = mix(mix(block, vec3(0.45, 0.43, 0.39) * detail, kerb), rest, smoothstep(3.1, 3.12 + fu, off + (fine.r - 0.5) * 0.04));
+    }
+  }
   /** Painted concrete at the roadside: the paint is never clean, least of all by the ground */
   void shadeStripe(inout vec3 col, vec3 detail, vec4 macro) {
     int kind = int(vSeed + 0.5);
@@ -467,8 +522,10 @@ const SURFACE_FRAGMENT_PARS = /* glsl */ `
     // half and half, softened over a pixel, and plain grey where a stripe is smaller than one
     float dark = clamp((0.5 - abs(f - 1.0)) / w + 0.5, 0.0, 1.0);
     dark = mix(dark, 0.5, smoothstep(0.45, 1.0, w));
+    // a barrier wears its stripes low, on the foot a wheel would meet; over them it is plain concrete (whoever looks at it through the railing sees no black bars)
+    if (kind == 1) dark *= 1.0 - smoothstep(0.0, 0.012 + fwidth(vSUv.y), vSUv.y - 0.3);
     vec3 pale = kind == 3 ? vec3(0.86, 0.5, 0.02) : vec3(0.72, 0.71, 0.67);
-    col = mix(pale, vec3(0.028, 0.029, 0.032), dark) * detail * (0.8 + 0.4 * macro.r);
+    col = mix(pale, vec3(0.062, 0.062, 0.064), dark) * detail * (0.8 + 0.4 * macro.r);
     col = mix(vec3(0.3, 0.26, 0.2), col, 0.62 + 0.38 * smoothstep(0.0, 0.3, vSUv.y + macro.g * 0.12));
   }
   /** A whole street front from two triangles a wall */
@@ -561,7 +618,7 @@ const SURFACE_COLOR = /* glsl */ `
     int sid = int(vSurf + 0.5);
     int layer = sid < 12 ? sid : (sid == ${SURF.FACADE} ? 1 : 0);
     #ifdef SURF_ROAD
-    if (sid == ${SURF.SLAB}) layer = ${SURF.CONCRETE};
+    if (sid == ${SURF.SLAB}) layer = vSeed > 0.5 ? ${SURF.ASPHALT} : ${SURF.CONCRETE};
     else if (sid >= ${SURF.STRIPE}) layer = ${SURF.PLASTER};
     #endif
     vec2 tileUv = vSUv;
@@ -646,7 +703,9 @@ const SURFACE_COLOR = /* glsl */ `
       sOcc = 0.62 + 0.38 * smoothstep(0.0, 0.7, vSWorld.y);
     #ifdef SURF_ROAD
     } else if (sid == ${SURF.SLAB}) {
-      shadeSlab(col, detail, macro);
+      if (vSeed > 1.5) shadeShoulder(col, detail, macro);
+      else if (vSeed > 0.5) shadeTar(col, detail, macro);
+      else shadeSlab(col, detail, macro);
       sBump = 0.01;
       sRough = 0.88;
     } else if (sid == ${SURF.STRIPE}) {

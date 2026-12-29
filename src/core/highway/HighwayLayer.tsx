@@ -12,8 +12,9 @@ import { inWalkable } from '../world/layout';
 import { createFoliageMaterials, createGroundShadeMaterial, createSurfaceMaterial, sharedUniforms } from '../world/materials';
 import { createFlow, stepFlow, type Flow } from './flow';
 import { GLOW, createGlow, putGlow } from './glow';
+import { LANE_BULBS, LANE_LAMPS, LANE_PARKED } from './lane';
 import { outNow, outPlan, outside, runHud } from './outside';
-import { CHUNK, CHUNKS, linkGeometry, roadChunk } from './roadMesh';
+import { CHUNK, CHUNKS, chunkSteps, takeLink } from './roadMesh';
 import { printGeometry, printMaterial } from './prints';
 import { roadGround } from './roadGround';
 import { LAMPS, PLANTS, type Plant } from './roadside';
@@ -107,7 +108,7 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
     b.mat(SURF.GRASS, '#75834a').quad([-1, 0, 1], [1, 0, 1], [1, 0, -1], [-1, 0, -1]);
     const land = mesh(b.build(), 'highway-land');
     land.frustumCulled = false;
-    const link = mesh(linkGeometry(high), 'highway-link');
+    const link = mesh(takeLink(high), 'highway-link');
     const prints = new THREE.Mesh(printGeometry(), printMaterial());
     prints.name = 'highway-prints';
     prints.matrixAutoUpdate = false;
@@ -139,6 +140,8 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
     return { group, ground, land, link, prints, leaf: leaf.material, trees, palms, shade, traffic, glow, mesh };
   }, [high, shadows]);
   const chunks = useRef(new Map<number, THREE.Mesh>());
+  /** the piece being laid */
+  const work = useRef<{ k: number; steps: ReturnType<typeof chunkSteps> } | null>(null);
   const state = useRef<{ flow: Flow | null; run: Run | null; hudAt: number; landAt: THREE.Vector2; plantsAt: THREE.Vector3 }>({ flow: null, run: null, hudAt: 0, landAt: new THREE.Vector2(NaN, NaN), plantsAt: new THREE.Vector3(NaN, 0, 0) });
 
   useEffect(() => {
@@ -155,6 +158,7 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
       runHud.set(null);
       for (const m of laid.values()) m.geometry.dispose();
       laid.clear();
+      work.current = null;
       made.land.geometry.dispose();
       made.link.geometry.dispose();
       made.prints.geometry.dispose();
@@ -225,16 +229,26 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
     const { x, z } = bikeLive.on ? bikeLive.me : livePlayer;
     along(x, z, _a);
     const here = _a.s;
-    // the road: what is missing nearest first, one piece a frame; the gate opens when it lies there
+    // the road: what is missing nearest first, a few thousandths of a second of it a frame; the gate opens when it lies there
     const laid = chunks.current;
     let want = -1;
+    let job = work.current;
     let gap = Infinity;
     for (let k = Math.max(0, Math.floor((here - SEEN) / CHUNK)); k < CHUNKS && k * CHUNK < here + SEEN; k++) {
       const d = Math.abs((k + 0.5) * CHUNK - here);
       if (!laid.has(k) && d < gap) [want, gap] = [k, d];
     }
-    if (want >= 0) laid.set(want, made.mesh(roadChunk(want, high), `highway-${want}`));
-    else if (!outside.ground) outside.ground = roadGround();
+    if (!job && want >= 0) job = { k: want, steps: chunkSteps(want, high) };
+    if (job) {
+      const until = performance.now() + (outside.ground ? 2.5 : 7);
+      do {
+        const step = job.steps.next();
+        if (!step.done) continue;
+        laid.set(job.k, made.mesh(step.value, `highway-${job.k}`));
+        job = null;
+      } while (job && performance.now() < until);
+      work.current = job;
+    } else if (!outside.ground) outside.ground = roadGround();
     for (const [k, m] of laid) if (Math.abs((k + 0.5) * CHUNK - here) > SEEN + CHUNK * 1.2) {
       made.group.remove(m);
       m.geometry.dispose();
@@ -314,6 +328,11 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
       const size = TRAFFIC[q.kind];
       placeVehicle(traffic, q.kind, q.x, 0.18, q.z, q.yaw, 0, 0, 1, PAINTS[q.kind][q.paint], SHIRTS[q.paint], size.width, size.length, 0.18);
     }
+    if (x > -300 && z > 100) for (const q of LANE_PARKED) {
+      if (Math.abs(q.x - x) > PARKED_SEEN) continue;
+      const size = TRAFFIC[q.kind];
+      placeVehicle(traffic, q.kind, q.x, 0.02, q.z, q.yaw, 0, 0, 1, PAINTS[q.kind][q.paint], SHIRTS[q.paint], size.width, size.length, 0.02);
+    }
     showTraffic(traffic);
     // after dark: your beam, and the lamps by the villages
     if (night > 0.05) {
@@ -324,6 +343,18 @@ const HighwayLayer: FC<HighwayLayerProps> = ({ high, shadows }) => {
         const [y0, y1] = [(me.yf + me.yr) / 2, g.height(me.x + fx * 15, me.z + fz * 15)];
         // its narrow end at the lamp, the wide one down the road, lying on the climb it shines up
         putGlow(glow, GLOW.beam, me.x + fx * BEAM.mid, y0 + ((y1 - y0) * BEAM.mid) / 15 + 0.12, me.z + fz * BEAM.mid, BEAM.wide, BEAM.long, me.yaw, -Math.atan2(y1 - y0, 15), 0.62, 0.57, 0.45);
+      }
+      if (x > -380 && z > 60 && z < 330) {
+        for (const q of LANE_LAMPS) {
+          if (Math.abs(q.x - x) > 150) continue;
+          putGlow(glow, GLOW.halo, q.head[0], 6.18, q.head[1], 1.3, 1, 0, 0, 1, 0.86, 0.62);
+          putGlow(glow, GLOW.pool, q.head[0], 0.09, q.head[1], 7.5, 7.5, 0, 0, 0.17, 0.13, 0.08);
+        }
+        for (const q of LANE_BULBS) {
+          if (Math.abs(q.x - x) > 90) continue;
+          putGlow(glow, GLOW.halo, q.x, q.y, q.z, 0.8, 1, 0, 0, 1, 0.74, 0.4);
+          putGlow(glow, GLOW.pool, q.x, 0.1, q.z, 3.4, 3.4, 0, 0, 0.32, 0.2, 0.09);
+        }
       }
       for (const q of LAMPS) {
         if (Math.abs(q - here) > 190) continue;

@@ -277,23 +277,46 @@ export interface Off {
   at: number;
 }
 export function offRoad(r: Road, x: number, z: number, out: Off = { off: 0, x: 0, z: 0, at: 0 }): Off {
+  const { path, cum } = r;
   let best = Infinity;
-  for (let i = 1; i < r.path.length; i++) {
-    const [ax, az] = r.path[i - 1];
-    const [bx, bz] = r.path[i];
-    const [dx, dz] = [bx - ax, bz - az];
+  // (written out plainly: it is asked for thousands of places when the road is laid, and every frame of a ride)
+  for (let i = 1; i < path.length; i++) {
+    const [p, q] = [path[i - 1], path[i]];
+    const ax = p[0];
+    const az = p[1];
+    const dx = q[0] - ax;
+    const dz = q[1] - az;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    const [px, pz] = [ax + dx * t, az + dz * t];
+    const px = ax + dx * t;
+    const pz = az + dz * t;
     const d = (px - x) * (px - x) + (pz - z) * (pz - z);
     if (d < best) {
       best = d;
       out.x = px;
       out.z = pz;
-      out.at = r.cum[i - 1] + (r.cum[i] - r.cum[i - 1]) * t;
+      out.at = cum[i - 1] + (cum[i] - cum[i - 1]) * t;
     }
   }
   out.off = Math.sqrt(best);
   return out;
+}
+/** Whether a place is nearer a line than `reach`: what `offRoad` would say, without the sums for all of it that is plainly further away */
+export function nearRoad(path: readonly P2[], x: number, z: number, reach: number): boolean {
+  for (let i = 1; i < path.length; i++) {
+    const p = path[i - 1];
+    const q = path[i];
+    const ax = p[0];
+    const az = p[1];
+    const bx = q[0];
+    const bz = q[1];
+    if ((ax < bx ? ax : bx) - x > reach || x - (ax > bx ? ax : bx) > reach || (az < bz ? az : bz) - z > reach || z - (az > bz ? az : bz) > reach) continue;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const [ex, ez] = [ax + dx * t - x, az + dz * t - z];
+    if (Math.sqrt(ex * ex + ez * ez) < reach) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- the ride, from the gate

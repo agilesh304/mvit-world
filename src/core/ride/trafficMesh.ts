@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, SURF, type P2, type P3 } from '../world/geo';
 import { sharedUniforms } from '../world/materials';
+import { drawMoto } from './motoMesh';
 import type { TrafficKind } from './rideRules';
 
 /**
@@ -13,8 +14,8 @@ export const TRAFFIC_KINDS: readonly TrafficKind[] = ['scooter', 'auto', 'car', 
 /** The player's own, from behind, and at most sixteen others */
 export const RIDE_VEHICLES_MAX = 17;
 
-/** `lamp`: glows after dark */
-const TINT = { none: 0, paint: 1, shirt: 2, lamp: 3 } as const;
+/** `lamp`: glows after dark; `chrome`: the ridden motorbike's bright metal (world/mountMesh.ts) */
+const TINT = { none: 0, paint: 1, shirt: 2, lamp: 3, chrome: 4 } as const;
 const TYRE = '#17181b';
 const DARK = '#24262a';
 const STEEL = '#8b9198';
@@ -22,7 +23,7 @@ const GLASS = '#26323b';
 const SKINS = ['#b9835a', '#9c6a45', '#c69068', '#8a5a3a'] as const;
 
 /** `turns`: it goes with the bars (only the motorbike says so: the other two are told apart by where a piece is, world/mountMesh.ts) */
-type Part = (tint: number, hex: string, draw: (b: GeoBuilder) => void, turns?: boolean) => void;
+type Part = (tint: number, hex: string, draw: (b: GeoBuilder) => void, turns?: boolean, spins?: boolean) => void;
 
 /** A limb or a tube between two points, `r0` thick at the first */
 function limb(b: GeoBuilder, a: P3, c: P3, r0: number, r1: number, sides = 5): void {
@@ -332,65 +333,6 @@ function lorry(part: Part): void {
   for (const s of [1, -1]) part(TINT.none, DARK, (b) => b.bar([s * 0.95, 2.05, 3.3], [s * 1.16, 2.0, 3.45], 0.03, 3).box(s * 1.18, 1.6, 3.46, 0.14, 0.42, 0.05));
 }
 
-/**
- * The motorbike anyone can take (never on the road with somebody else on it: they are `motorbike`): a round lamp, a long tank with its knee pads, a big single
- * standing up between the down-tube and the saddle, two shocks, one long silencer. No maker's name, and nobody's shape in particular
- */
-function moto(part: Part): void {
-  const front: Part = (tint, hex, draw) => part(tint, hex, draw, true);
-  wheel(front, 0, 0.7, 0.315, 0.1, 14, '#c3c8cc');
-  wheel(part, 0, -0.62, 0.315, 0.12, 14, '#c3c8cc');
-  for (const z of [0.7, -0.62]) (z > 0 ? front : part)(TINT.none, '#25272b', (b) => { for (const s of [1, -1]) b.box(s * 0.058, 0.315 - 0.085, z, 0.012, 0.17, 0.17).box(s * 0.05, 0.315 - 0.03, z, 0.05, 0.06, 0.06); });
-  part(TINT.paint, '#ffffff', (b) => {
-    // the tank, its tail between the knees; the side covers; the mudguard over the back wheel
-    hull(b, [[-0.13, 0.085, 0.74, 0.84], [-0.02, 0.135, 0.7, 0.93], [0.16, 0.165, 0.68, 0.98], [0.32, 0.145, 0.69, 0.965], [0.42, 0.075, 0.74, 0.89]]);
-    hull(b, [[-0.46, 0.115, 0.47, 0.7], [-0.24, 0.14, 0.44, 0.72], [-0.1, 0.105, 0.48, 0.7]]);
-    hull(b, [[-1.04, 0.055, 0.56, 0.61], [-0.88, 0.07, 0.67, 0.72], [-0.62, 0.075, 0.7, 0.76], [-0.42, 0.07, 0.62, 0.7]]);
-  });
-  part(TINT.none, '#efe3c4', (b) => {
-    // a cream line along each side of the tank
-    for (const s of [1, -1]) {
-      const q: [P3, P3, P3, P3] = [[s * 0.168, 0.86, 0.16], [s * 0.14, 0.85, -0.02], [s * 0.14, 0.885, -0.02], [s * 0.168, 0.9, 0.16]];
-      const r: [P3, P3, P3, P3] = [[s * 0.149, 0.86, 0.32], [s * 0.168, 0.86, 0.16], [s * 0.168, 0.9, 0.16], [s * 0.149, 0.895, 0.32]];
-      for (const p of [q, r]) if (s > 0) b.quad(...p);
-      else b.quad(p[1], p[0], p[3], p[2]);
-    }
-  });
-  part(TINT.none, DARK, (b) => {
-    // the saddle, the knee pads, the frame's tubes, the pegs
-    hull(b, [[-0.9, 0.1, 0.79, 0.88], [-0.62, 0.15, 0.76, 0.875], [-0.4, 0.155, 0.74, 0.815], [-0.2, 0.125, 0.74, 0.8], [-0.08, 0.09, 0.75, 0.83]]);
-    b.bar([0, 0.88, 0.38], [0, 0.3, 0.3], 0.05, 5).bar([0, 0.3, 0.3], [0, 0.27, -0.2], 0.05, 5).bar([0, 0.7, -0.1], [0, 0.3, -0.24], 0.05, 5);
-    for (const s of [1, -1]) b.bar([s * 0.085, 0.315, -0.62], [s * 0.08, 0.33, -0.2], 0.04, 4).bar([s * 0.1, 0.33, 0], [s * 0.23, 0.33, 0], 0.035, 5).bar([s * 0.1, 0.36, -0.42], [s * 0.2, 0.36, -0.42], 0.03, 4);
-    b.ellipsoid(0, 0.34, 0.04, 0.115, 0.13, 0.2, 10, 6);
-  });
-  part(TINT.none, '#9da4aa', (b) => {
-    // the engine: fins one over the other, the covers either side
-    for (let i = 0; i < 5; i++) b.box(0, 0.455 + i * 0.045, 0.12, 0.2 - i * 0.008, 0.024, 0.22 - i * 0.01);
-    b.box(0, 0.45, 0.12, 0.13, 0.24, 0.15);
-    for (const s of [1, -1]) b.ellipsoid(s * 0.09, 0.33, 0.05, 0.045, 0.095, 0.13, 9, 5);
-    // the shocks, the grab rail, and the silencer with its pipe
-    for (const s of [1, -1]) b.bar([s * 0.105, 0.34, -0.64], [s * 0.115, 0.7, -0.5], 0.05, 6);
-    b.bar([0.12, 0.78, -0.72], [0.1, 0.86, -0.98], 0.022, 4).bar([-0.12, 0.78, -0.72], [-0.1, 0.86, -0.98], 0.022, 4).bar([-0.1, 0.86, -0.98], [0.1, 0.86, -0.98], 0.022, 4);
-    b.bar([-0.05, 0.56, 0.22], [-0.11, 0.4, 0.34], 0.045, 6).bar([-0.11, 0.4, 0.34], [-0.14, 0.24, 0.2], 0.045, 6).bar([-0.14, 0.24, 0.2], [-0.16, 0.25, -0.2], 0.05, 6).bar([-0.16, 0.25, -0.2], [-0.175, 0.33, -0.98], 0.085, 8);
-    b.cyl(0, 0.975, 0.16, 0.035, 0.03, 0.016, 8);
-  });
-  front(TINT.none, STEEL, (b) => {
-    for (const s of [1, -1]) b.bar([s * 0.08, 0.315, 0.7], [s * 0.08, 0.98, 0.4], 0.045, 6);
-    b.bar([-0.2, 1.0, 0.37], [0.2, 1.0, 0.37], 0.03, 5);
-    for (const s of [1, -1]) b.bar([s * 0.2, 1.0, 0.37], [s * 0.27, 1.03, 0.31], 0.03, 5).bar([s * 0.2, 1.02, 0.35], [s * 0.3, 1.22, 0.32], 0.014, 4);
-  });
-  front(TINT.paint, '#ffffff', (b) => hull(b, [[0.42, 0.05, 0.6, 0.64], [0.56, 0.065, 0.65, 0.695], [0.76, 0.068, 0.655, 0.7], [0.96, 0.052, 0.555, 0.6]]));
-  front(TINT.none, DARK, (b) => {
-    b.ellipsoid(0, 0.925, 0.5, 0.115, 0.115, 0.13, 11, 7).ellipsoid(0, 1.03, 0.42, 0.075, 0.035, 0.06, 9, 4);
-    for (const s of [1, -1]) b.bar([s * 0.265, 1.03, 0.315], [s * 0.38, 1.03, 0.28], 0.05, 7).ellipsoid(s * 0.32, 1.24, 0.32, 0.066, 0.05, 0.022, 9, 4);
-  });
-  front(TINT.none, '#d5dade', (b) => b.ellipsoid(0, 0.925, 0.56, 0.112, 0.112, 0.075, 12, 6));
-  front(TINT.lamp, '#fff6d8', (b) => b.ellipsoid(0, 0.925, 0.585, 0.096, 0.096, 0.06, 11, 5));
-  front(TINT.none, '#e88a1a', (b) => { for (const s of [1, -1]) b.ellipsoid(s * 0.18, 0.93, 0.44, 0.035, 0.032, 0.03, 6, 4); });
-  part(TINT.lamp, '#c42420', (b) => b.ellipsoid(0, 0.72, -1.0, 0.05, 0.045, 0.035, 8, 4));
-  part(TINT.none, '#f3f1ea', (b) => b.box(0, 0.5, -1.045, 0.2, 0.115, 0.015));
-}
-
 /** One standing on the campus with nobody on it, drawn into the campus's own vehicles at the builder's current place */
 export function parkedVehicle(b: GeoBuilder, kind: 'scooter' | 'auto', paint: string): void {
   const c = new THREE.Color();
@@ -401,12 +343,13 @@ export function parkedVehicle(b: GeoBuilder, kind: 'scooter' | 'auto', paint: st
 }
 
 /** The same two by the piece, for whoever gives them bars that turn (world/mountMesh.ts): each piece in order, `tint` 1 where the paint goes */
-export function pieces(kind: 'scooter' | 'auto' | 'moto', part: Part): void {
-  if (kind === 'moto') moto(part);
+export function pieces(kind: 'scooter' | 'auto' | 'moto', part: Part, rich = true): void {
+  if (kind === 'moto') drawMoto(part, TINT, rich);
   else (kind === 'scooter' ? scooter : auto)(part, true);
 }
 /** Which of the tints glows after dark (world/mountMesh.ts) */
 export const LAMP = TINT.lamp;
+export const CHROME = TINT.chrome;
 
 const BUILD: Record<TrafficKind, (part: Part) => void> = { scooter, auto, car, bus, bike: motorbike, cycle, lorry };
 

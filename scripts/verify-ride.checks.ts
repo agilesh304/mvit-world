@@ -17,14 +17,18 @@ import { HUMP, breakers, createGround, type RideGround, type Wall } from '../src
 import { ERRANDS, RIDE, TRAFFIC, createRide, heavy, pilot, rankOf, stationOf, stepRide, type RideEvent, type RideInput, type RideState, type RideVehicleId, type TrafficKind } from '../src/core/ride/rideRules';
 import { STATIONS, STATION_IDS, beside, campusRoads, circuits, cueOf, nearestRoad, newSpot, newTrack, spotAt, trackOf, turnTo, wayTo, type CueKind, type StationId } from '../src/core/ride/roads';
 import { RIDE_VEHICLES_MAX, TRAFFIC_KINDS, clearTraffic, createTraffic, disposeTraffic, placeVehicle, showTraffic, trafficGeometry } from '../src/core/ride/trafficMesh';
-import { COCKPIT, cockpitGeometry, createCockpit, placeCockpit, setCockpit } from '../src/core/ride/cockpitMesh';
+import { CLOCK, COCKPIT, cockpitGeometry, createCockpit, placeCockpit, setCockpit } from '../src/core/ride/cockpitMesh';
 import { createGoalMark } from '../src/core/ride/rideFx';
 import { drawBreakers } from '../src/core/ride/breakerMesh';
 import { MARKS, createMarks } from '../src/core/ride/rideMarks';
 import { newTumble, tumbleAt } from '../src/core/ride/tumble';
 import { WAY, makeWay, newAside } from '../src/core/ride/makeWay';
 import { MOUNT, mountGround, mountUp, parkedRounds, stepMount, stepOffMount } from '../src/core/ride/mount';
-import { rideInput, releaseRide } from '../src/core/ride/rideLive';
+import { dialOf, kmh, rideInput, releaseRide } from '../src/core/ride/rideLive';
+import { helmet } from '../src/core/ride/helmet';
+import { drawMoto } from '../src/core/ride/motoMesh';
+import { createFigureRig, figureMark, poseFigure } from '../src/core/avatar/rig';
+import { BONE } from '../src/core/avatar/skeleton';
 import { LENS, newFeel, pitchOf, feelEvent, stepFeel, heightOf } from '../src/core/ride/rideLens';
 import { ENGINES, SHUT, SYNTH_RATE, dustSound, engineLoop, engineStart, engineStop, freewheelLoop, hornSound, landSound, spillSound, squealLoop } from '../src/core/ride/rideSynth';
 import { GeoBuilder } from '../src/core/world/geo';
@@ -526,10 +530,11 @@ export function rideChecks(check: Check, hitAt: HitAt): void {
       const hands = [Infinity, -Infinity];
       for (let i = 0; i < pos.count; i++) {
         // the auto's pillars and hood go with the picture's edges
-        if ((whose.getX(i) !== k && whose.getX(i) !== 2) || span.getX(i) || span.getY(i)) continue;
+        // (the motorbike's rider has hands of his own, in gloves)
+        if ((whose.getX(i) !== k && (whose.getX(i) !== 2 || k === 4)) || span.getX(i) || span.getY(i)) continue;
         v.fromBufferAttribute(pos, i).applyMatrix4(cockpit.matrixWorld).applyMatrix4(lens.projectionMatrix);
         if (Math.abs(v.x) < 0.12) top = Math.max(top, v.y);
-        if (whose.getY(i) === 1 && whose.getZ(i) === 2 && Math.abs(pos.getZ(i)) < 0.045) for (const [e, edge] of [[0, Math.min], [1, Math.max]] as const) hands[e] = edge(hands[e], v.x);
+        if (whose.getY(i) === 1 && (whose.getZ(i) === 2 || k === 4) && Math.abs(pos.getZ(i)) < 0.045) for (const [e, edge] of [[0, Math.min], [1, Math.max]] as const) hands[e] = edge(hands[e], v.x);
       }
       if (aspect === 16 / 9 && fov === LENS.land) shares.push(`${kind} ${top.toFixed(2)}`);
       if (!(top > -0.75 && top < 0.12)) faults.push(`${kind}: the middle of the bars at ${top.toFixed(2)} of the picture (${fov}, ${aspect.toFixed(2)})`);
@@ -849,6 +854,92 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
   }
 
   {
+    // the motorbike, as its owner found it on his phone and wanted it mended: how one sits astride it, what is before the face, what is round and what is closed
+    const faults: string[] = [];
+    const v = new THREE.Vector3();
+    const { x: pegX, y: pegY, z: pegZ } = SEATS.moto.feet as { x: number; y: number; z: number };
+    const back = SEATS.moto.back;
+    const hero = createHeroRig();
+    const figure = createFigureRig();
+    const pose: HeroPose = { phase: 0, amount: 0, speed: 0, sit: 0, seat: 0, arm: 0, wave: 0, lean: 0, hip: 0, kick: 0, time: 0, idle: 0, steady: true, ride: 1, rideCrank: 0, rideSteer: 0, rideKind: 'moto' };
+    poseHero(hero, pose);
+    poseFigure(figure, pose);
+    const J = heroJoints();
+    for (const [who, rig, bones] of [
+      ['the OG', hero, { knees: [HERO_BONE.shinP, HERO_BONE.shinN], elbows: [HERO_BONE.foreP, HERO_BONE.foreN] }],
+      ['the girl', figure, { knees: [BONE.shinP, BONE.shinN], elbows: [BONE.foreP, BONE.foreN] }],
+    ] as const) {
+      rig.mesh.updateMatrixWorld(true);
+      const at = (i: number): THREE.Vector3 => rig.bones[i].getWorldPosition(new THREE.Vector3());
+      const [kneeP, kneeN, elbowP, elbowN] = [...bones.knees, ...bones.elbows].map(at);
+      if (Math.min(kneeP.x, -kneeN.x) < 0.15) faults.push(`${who}: a knee in the tank`);
+      for (const [p, n, what] of [[kneeP, kneeN, 'knees'], [elbowP, elbowN, 'elbows']] as const) if (Math.hypot(p.x + n.x, p.y - n.y, p.z - n.z) > 0.012) faults.push(`${who}: ${what} not alike`);
+      if (elbowP.x < 0.24) faults.push(`${who}: the elbows in the ribs`);
+    }
+    for (const [bone, s] of [[HERO_BONE.shinP, 1], [HERO_BONE.shinN, -1]] as const) {
+      const knee = J.pos[HERO_BONE.shinP];
+      v.set(0, -knee.y, 0.06 - knee.z);
+      hero.bones[bone].localToWorld(v);
+      if (Math.hypot(v.x - s * pegX, v.y - pegY - 0.012, v.z - back - pegZ) > 0.02) faults.push(`a sole ${v.toArray().map((n) => n.toFixed(2)).join()} off its peg`);
+    }
+    for (const [mark, s] of [['ballP', 1], ['ballN', -1]] as const) {
+      figureMark(figure, mark, v);
+      if (Math.abs(v.x - s * pegX) > 0.03 || Math.abs(v.y - pegY - 0.012) > 0.02 || Math.abs(v.z - back - pegZ) > 0.04) faults.push(`the girl's sole at ${v.toArray().map((n) => n.toFixed(2)).join()}`);
+    }
+    hero.dispose();
+    figure.dispose();
+    // nothing solid of the helmet before the face, chin to brow
+    const shell = new GeoBuilder();
+    helmet(shell);
+    for (let i = 0; i < shell.vertexCount; i++) {
+      const [x, y, z] = shell.at(i);
+      if (z > 0.07 && Math.abs(x) < 0.07 && y < 0.19) faults.push(`the helmet crosses the face at ${y.toFixed(2)}`);
+    }
+    for (const rich of [true, false]) {
+      let folds = 0;
+      let round = 0;
+      let mirrors = 0;
+      drawMoto((_t, _hex, draw, _turns, spins, away) => {
+        const b = new GeoBuilder();
+        b.mat(0, '#ffffff');
+        draw(b);
+        if (away) folds++;
+        const g = b.build();
+        const p = g.attributes.position;
+        if (spins) {
+          const spots = new Set<string>();
+          for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0 && Math.abs(Math.hypot(p.getY(i) - 0.315, p.getZ(i) - 0.7) - 0.315) < 0.002) spots.add(Math.atan2(p.getY(i) - 0.315, p.getZ(i) - 0.7).toFixed(2));
+          round = Math.max(round, spots.size);
+        } else {
+          // the outside mirrors show their backs to whoever stands ahead
+          const [a, e, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+          for (let i = 0; i < g.index!.count; i += 3) {
+            a.fromBufferAttribute(p, g.index!.getX(i));
+            if (Math.abs(a.x) < 0.27 || a.y < 1.165) continue;
+            e.fromBufferAttribute(p, g.index!.getX(i + 1)).sub(a);
+            c.fromBufferAttribute(p, g.index!.getX(i + 2)).sub(a);
+            if (e.cross(c).z > 1e-6) mirrors += Math.sign(a.x) > 0 ? 1 : 1000;
+          }
+        }
+        g.dispose();
+      }, { none: 0, paint: 1, lamp: 2, chrome: 3 }, rich);
+      if (folds !== 1) faults.push('no stand that folds');
+      if (round < (rich ? 32 : 20)) faults.push(`a wheel of ${round} corners`);
+      if (mirrors % 1000 < 8 || Math.floor(mirrors / 1000) < 8) faults.push('a mirror one looks through from ahead');
+    }
+    const layer = readFileSync('src/core/world/BikeLayer.tsx', 'utf8');
+    if (!layer.includes('r.wheel, !bikeLive.on)') || !readFileSync('src/core/world/mountMesh.ts', 'utf8').includes('if (fract(aMount.x) < 0.1)')) faults.push('the stand is down under a rider');
+    // over the bars: a clock with numbers, mirrors that hold no painted road, and the speed on the screen in every view
+    const bars = cockpitGeometry().attributes.cockpit;
+    const kinds = new Set(Array.from({ length: bars.count }, (_, i) => (bars.getX(i) === 4 ? bars.getW(i) : -1)));
+    if (kinds.has(1) || kinds.has(2) || !kinds.has(5) || !kinds.has(6)) faults.push('the old clock or the painted mirrors');
+    if (/view !== 'first'/.test(readFileSync('src/ui/ride/MountHUD.tsx', 'utf8'))) faults.push('no speed over the bars');
+    if (Math.abs(kmh(DRIVE_SPECS.moto.boost, 'moto') - (dialOf('moto', DRIVE_SPECS.moto.boost) * DRIVE_SPECS.moto.boost * 1.12 * 4.66)) > 1 || CLOCK.top < kmh(DRIVE_SPECS.moto.boost, 'moto')) faults.push('the needle and the number do not agree');
+    check('the motorbike: knees either side of the tank, soles on the pegs, elbows alike; nothing of the helmet over the face; round wheels, whole mirrors, a stand that folds under a rider; a clock with numbers and the speed on the screen in every view',
+      faults.length === 0, [...new Set(faults)].slice(0, 6).join('; '));
+  }
+
+  {
     // how one sits: both palms on the grips as the bars turn, the feet where they rest with knees that can bend that far
     const faults: string[] = [];
     const rig = createHeroRig();
@@ -889,7 +980,7 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
     const shade = createMountShade();
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
     (mounts.mesh.material as THREE.Material).onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer);
-    if (!['mountTint < 1.5 ? aPaint', 'vec3 transformed = mountPos;', 'mountPart.x - aMount.x'].every((t) => shader.vertexShader.includes(t)) || !shader.fragmentShader.includes('uNight')) faults.push('the mounts\' shader did not take');
+    if (!['mountTint < 1.5 ? aPaint', 'vec3 transformed = mountPos;', 'mountPart.x - floor(aMount.x'].every((t) => shader.vertexShader.includes(t)) || !shader.fragmentShader.includes('uNight')) faults.push('the mounts\' shader did not take');
     if (MOUNT_MAX < 3 + MAX_LIVE || SHADE_MAX < MOUNTS + 1 + MAX_LIVE) faults.push(`room for ${MOUNT_MAX} and ${SHADE_MAX}`);
     placeMount(mounts, 0, 'auto', 1, 0, 2, 0, 0, 0, 0);
     placeMount(mounts, MOUNT_MAX, 'auto', 1, 0, 2, 0, 0, 0, 0);
@@ -905,7 +996,11 @@ function mountChecks(check: Check, hitAt: HitAt, ground: RideGround): void {
       if (Math.abs(box.min.y) > 0.02 || box.max.z - box.min.z > DRIVE_SPECS[kind].length + 0.45 || box.max.x - box.min.x > DRIVE_SPECS[kind].width + 0.45) faults.push(`${kind}: drawn ${(box.max.x - box.min.x).toFixed(2)} x ${(box.max.z - box.min.z).toFixed(2)} from ${box.min.y.toFixed(2)}`);
     });
     const size = tris(mounts.mesh.geometry);
-    if (size > 5200) faults.push(`${size} triangles for the three and the helmet`);
+    const lean = createMountMesh(false, false).mesh.geometry;
+    // (the motorbike is drawn by itself, so a scooter does not carry its spokes: BikeLayer.tsx)
+    if (size > 13000 || tris(lean) > 5700) faults.push(`${size} triangles for the three and the helmet, ${tris(lean)} on Fast`);
+    lean.dispose();
+    if (tris(createMountMesh(false, true, ['scooter', 'auto', 'helmet']).mesh.geometry) > 1900) faults.push('a scooter carries the motorbike');
     mounts.mesh.geometry.dispose();
     (mounts.mesh.material as THREE.Material).dispose();
     shade.geometry.dispose();

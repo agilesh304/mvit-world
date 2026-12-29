@@ -50,7 +50,7 @@ export const DRIVE_SPECS: Record<MountId, DriveSpec> = {
   // three wheels and a hood: slower to get going, slower to stop, and it leans out of a bend until a wheel comes up
   auto: { cruise: 11.2, boost: 15.6, accel: 7.2, brake: 12.5, coast: 1.5, reverse: 2.6, grip: 11, lock: 0.46, answer: 7.5, spring: 46, damp: 7.6, base: 1.6, width: 1.16, length: 2.5, mass: 2.6, leans: false, safe: 7.8, wild: 0.46, hop: 0.76, leap: 4.2, thrown: Infinity },
   // a hundred on an open road (a unit a second is 4.66 km/h, true to size), a hundred and thirty flat out: heavy, long, planted, and it takes its time to lie down
-  moto: { cruise: 21.5, boost: 28, accel: 10.5, brake: 17.5, coast: 1.5, reverse: 1.8, grip: 16, lock: 0.42, answer: 10, spring: 78, damp: 14.5, base: 1.32, width: 0.66, length: 2.05, mass: 1.45, leans: true, safe: 15, wild: 0.34, hop: 0.8, leap: 4.6, thrown: 11 },
+  moto: { cruise: 21.5, boost: 28, accel: 12, brake: 18.5, coast: 1.35, reverse: 1.8, grip: 16.5, lock: 0.42, answer: 11.5, spring: 88, damp: 14.8, base: 1.32, width: 0.66, length: 2.05, mass: 1.45, leans: true, safe: 15, wild: 0.34, hop: 0.8, leap: 4.6, thrown: 11 },
 };
 
 export const DRIVE = {
