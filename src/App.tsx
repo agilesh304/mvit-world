@@ -1211,7 +1211,7 @@ export function App() {
   const chatOn = useStore(chatConfig).enabled;
   useEffect(() => {
     if (!hasArrived) return;
-    return listenToRoom(() => ({ asleep: asleepRef.current, others: campusNet.get().others }));
+    return listenToRoom(() => ({ asleep: asleepRef.current, others: Math.max(campusNet.get().others, campusNet.get().total - 1) }));
   }, [hasArrived]);
   const liveNotice = useCallback((n: { title: string; body: string }) => say({ general: n.title, local: n.title }, { general: n.body, local: n.body }), [say]);
   // asked on the title screen too: the same answer holds the season switches and the top notice (core/net/siteConfig.ts)

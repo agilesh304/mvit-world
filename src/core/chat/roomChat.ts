@@ -145,14 +145,48 @@ export async function sayInRoom(text: string, card: { name: string; dept: string
 }
 
 /**
- * How long until the room is asked again (ms), or null for not at all: quick while the sheet is open or people are talking, slow when it is
- * quiet, never in a hidden tab, asleep, alone on campus with the sheet closed, or with the chat switched off
+ * What the reading may cost. Cloudflare's free plan has 100,000 requests a day (from 5:30 in the morning, IST) for the whole account, and the live
+ * room may take 80,000 of them (`ROOM_LIMITS`), so the chat is paced by how many are on campus: `least` (ms) while they are few, `each` (ms) for every head
+ * once they are many. All of them together then ask about once a second, whether they are ten or sixty. A device that has asked `free` times
+ * today slows down from there, up to `most` times
  */
-export function askAgain(s: { on: boolean; hidden: boolean; asleep: boolean; open: boolean; others: number; sinceLine: number; failed: number }): number | null {
+export const PACE = { open: { least: 3000, each: 400 }, talk: { least: 6000, each: 1500 }, quiet: { least: 15_000, each: 2250 }, free: 300, most: 4, giveUp: 300_000 } as const;
+
+/**
+ * How long until the room is asked again (ms), or null for not at all: quick while the sheet is open or people are talking, slow when it is
+ * quiet, never in a hidden tab, asleep, alone on campus with the sheet closed, or with the chat switched off. `spent`: this device's asks today; `slow`:
+ * what the server says (`app_config`, chat.slow), so that everybody can be slowed down without a deploy
+ */
+export function askAgain(s: { on: boolean; hidden: boolean; asleep: boolean; open: boolean; others: number; sinceLine: number; failed: number; spent?: number; slow?: number }): number | null {
   if (!s.on || s.hidden || s.asleep) return null;
   if (!s.open && s.others <= 0) return null;
-  const pace = s.open ? 3000 : s.sinceLine < 90_000 ? 6000 : 15_000;
-  return s.failed ? Math.max(pace, Math.min(60_000, 5000 * 2 ** Math.min(s.failed, 4))) : pace;
+  const p = s.open ? PACE.open : s.sinceLine < 90_000 ? PACE.talk : PACE.quiet;
+  const worn = Math.min(PACE.most, Math.max(1, (s.spent ?? 0) / PACE.free));
+  const pace = Math.round(Math.max(p.least, (s.others + 1) * p.each) * worn * Math.max(1, s.slow ?? 1));
+  // a server that does not answer (the day's requests are gone, say) is left alone longer and longer
+  return s.failed ? Math.max(pace, Math.min(PACE.giveUp, 5000 * 2 ** Math.min(s.failed, 6))) : pace;
+}
+
+const SPENT_STORE = 'mvit-chat-asked';
+/** The day the requests are counted in: UTC's, as Cloudflare does */
+const spendDay = (now: number): number => Math.floor(now / 86_400_000);
+let spent = { day: -1, n: 0 };
+/** This device's asks today; `more` adds to them. Kept, so a reload is no way round it */
+export function askedToday(now = Date.now(), more = 0): number {
+  const day = spendDay(now);
+  if (spent.day !== day) {
+    const [d, n] = (box()?.getItem(SPENT_STORE) ?? '').split(':').map(Number);
+    spent = { day, n: d === day && Number.isFinite(n) && n > 0 ? n : 0 };
+  }
+  if (more) {
+    spent.n += more;
+    try {
+      box()?.setItem(SPENT_STORE, `${spent.day}:${spent.n}`);
+    } catch {
+      // a full or shut store: counted for this visit only
+    }
+  }
+  return spent.n;
 }
 
 let wake: () => void = () => {};
@@ -171,16 +205,19 @@ export function listenToRoom(state: () => { asleep: boolean; others: number }): 
   let asked = -1e9;
   let busy = false;
   let failed = 0;
+  let slow = 1;
   let stopped = false;
   const ask = async () => {
     busy = true;
     asked = Date.now();
+    askedToday(asked, 1);
     let heard = false;
     try {
       const res = await fetch('/api/chat/room', { headers: { accept: 'application/json' }, credentials: 'same-origin' });
-      const r = (await res.json()) as { ok?: boolean; lines?: unknown };
+      const r = (await res.json()) as { ok?: boolean; lines?: unknown; slow?: unknown };
       if (stopped) return;
       heard = r.ok === true && Array.isArray(r.lines);
+      slow = typeof r.slow === 'number' && r.slow >= 1 ? Math.min(20, r.slow) : 1;
       if (heard) takeRoom(r.lines as unknown[]);
     } catch {
       // asked again later
@@ -193,12 +230,12 @@ export function listenToRoom(state: () => { asleep: boolean; others: number }): 
   const look = () => {
     if (busy || stopped) return;
     const lines = roomLines.get();
-    const wait = askAgain({ on: chatConfig.get().enabled, hidden: typeof document !== 'undefined' && document.hidden, ...state(), open: sheetOpen, sinceLine: Date.now() - (lines[lines.length - 1]?.at ?? 0), failed });
+    const wait = askAgain({ on: chatConfig.get().enabled, hidden: typeof document !== 'undefined' && document.hidden, ...state(), open: sheetOpen, sinceLine: Date.now() - (lines[lines.length - 1]?.at ?? 0), failed, spent: askedToday(), slow });
     if (wait !== null && Date.now() - asked >= wait) void ask();
   };
   wake = () => {
-    failed = 0;
-    if (Date.now() - asked > 1000) asked = -1e9;
+    // opening the sheet reads at once, but opening and closing it is no way to ask faster; and a server that is down stays left alone
+    if (!failed && Date.now() - asked > PACE.open.least) asked = -1e9;
     look();
   };
   timer = window.setInterval(look, 1000);

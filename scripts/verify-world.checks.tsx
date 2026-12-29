@@ -2516,8 +2516,18 @@ console.log('\n== Live students and votes ==');
       const [open, talk, quiet] = [askAgain({ ...q, open: true }), askAgain({ ...q, sinceLine: 5000 }), askAgain(q)];
       if (!open || !talk || !quiet || open > 4000 || !(open < talk && talk < quiet)) faults.push(`asks every ${open}, ${talk}, ${quiet}`);
       for (const never of [{ on: false }, { hidden: true }, { asleep: true }, { others: 0 }]) if (askAgain({ ...q, ...never }) !== null) faults.push(`asks with ${JSON.stringify(never)}`);
-      if ((askAgain({ ...q, open: true, failed: 9 }) ?? 0) < 30_000) faults.push('hammers a server that is down');
+      if ((askAgain({ ...q, open: true, failed: 9 }) ?? 0) < 240_000) faults.push('hammers a server that is down');
       check('the open chat on a device: old lines are no news, new ones count and hang over the right head, a muted or reported one stays away, one\'s own shows once; it asks every few seconds while open or talking, slowly when quiet, never hidden, asleep, alone or switched off', faults.length === 0, faults.slice(0, 4).join('; '));
+      // Cloudflare's free plan: 100,000 requests a day, of which the room may take 80,000 (ROOM_LIMITS)
+      const anHour = (heads: number, reading: number): number => {
+        const on = { ...q, others: heads - 1, sinceLine: 5000 };
+        return 3600e3 * (reading / askAgain({ ...on, open: true })! + (heads - reading) / askAgain(on)!);
+      };
+      const busy = [10, 25, 60].map((n) => Math.round(anHour(n, Math.ceil(n / 5))));
+      let [t, asks] = [0, 0];
+      for (; t < 5 * 3600e3; asks++) t += askAgain({ ...q, others: 9, open: true, sinceLine: 5000, spent: asks })!;
+      const braked = askAgain({ ...q, open: true, slow: 3 }) === 9000;
+      check('the open chat keeps to its share of the day: however many are on campus, all of them together ask some once a second; a sheet left open for five hours costs under 2,000; the brake in app_config slows everybody', busy.every((n) => n < 4600) && asks < 2000 && braked, `${busy.join(', ')} an hour with 10, 25 and 60 on campus; ${asks} in five hours open`);
     }
 
     // the SQL: RLS on every table, the functions closed to the publishable key, chat off at first, 7-day retention

@@ -53,15 +53,18 @@ const whoOf = async (salt: string, device: string): Promise<string> => (await sh
 /** What is left of a message without its signs and case, to know the same words again */
 const bare = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') || s;
 
-let switched: { until: number; on: boolean } | null = null;
+let switched: { until: number; on: boolean; slow: number } | null = null;
 /** Is the chat on? The row in `app_config`; no answer is off */
 async function chatOn(env: ChatEnv, fetcher: typeof fetch, now: number): Promise<boolean> {
   if (switched && now < switched.until) return switched.on;
-  const raw = await rpc<{ chat?: { enabled?: unknown } }>(env, 'app_config_read', {}, fetcher);
+  const raw = await rpc<{ chat?: { enabled?: unknown; slow?: unknown } }>(env, 'app_config_read', {}, fetcher);
   if (raw === null) return false;
-  switched = { until: now + ROOM.switchMs, on: raw.chat?.enabled === true };
+  const slow = Number(raw.chat?.slow);
+  switched = { until: now + ROOM.switchMs, on: raw.chat?.enabled === true, slow: slow >= 1 ? Math.min(20, slow) : 1 };
   return switched.on;
 }
+/** How many times slower everybody is to read (`{"enabled": true, "slow": 3}` in the `chat` row): the brake for a day that runs out of requests */
+export const roomSlow = (): number => switched?.slow ?? 1;
 const kept = new Map<string, { until: number; lines: RoomLine[]; at: number }>();
 /** Verify: forget what this instance keeps */
 export const forgetRoom = (): void => {
